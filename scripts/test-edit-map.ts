@@ -1,6 +1,6 @@
 import {
-  editedDuration, keepRanges, parseEditMap, splitAt, removeSplitAt,
-  splitPoints, wholeTrack, type EditMap, type Segment,
+  editedDuration, excludeWhere, keepRanges, parseEditMap, splitAt, removeSplitAt,
+  splitPoints, toEditedTime, toOriginalTime, wholeTrack, type EditMap, type Segment,
 } from "../lib/edit-map";
 
 const D = 100;
@@ -46,6 +46,72 @@ check("bring it back",     show(keepRanges(asMap(segs), D)), "0–100");
 check("  -> merged to one range", String(keepRanges(asMap(segs), D).length), "1");
 segs = removeSplitAt(segs, 40);
 check("remove split at 40", splitPoints(segs).join(","), "60");
+
+console.log("\n=== exclusion (delete + Fatihah chip share this path) ===");
+{
+  const base = splitAt(splitAt(wholeTrack(D), 40), 60);   // 0–40 | 40–60 | 60–100
+
+  // Delete: the selected piece, matched by its start offset.
+  const deleted = excludeWhere(base, (s) => Math.abs(s.start - 40) < 1e-6);
+  check("delete middle piece", show(keepRanges(asMap(deleted), D)), "0–40  60–100");
+  check("  -> boundaries survive", splitPoints(deleted).join(","), "40,60");
+  check("  -> kept duration", String(editedDuration(asMap(deleted), D)), "80");
+
+  // Fatihah chip: split at the boundary, then exclude everything before it.
+  const leadIn = excludeWhere(splitAt(wholeTrack(D), 42.5), (s) => s.end <= 42.5 + 1e-6);
+  check("chip cuts the lead-in", show(keepRanges(asMap(leadIn), D)), "42.5–100");
+  check("  -> kept duration", String(editedDuration(asMap(leadIn), D)), "57.5");
+
+  // Same array back when nothing matched, so callers can compare by reference.
+  check("no match returns same ref", String(excludeWhere(base, () => false) === base), "true");
+  check("already-excluded is a no-op", String(excludeWhere(deleted, (s) => s.start === 40) === deleted), "true");
+
+  // Deleting every piece is allowed here; the save route is what refuses it.
+  const none = excludeWhere(base, () => true);
+  check("delete everything", show(keepRanges(asMap(none), D)), "(nothing)");
+}
+
+console.log("\n=== collapsed timeline mapping ===");
+{
+  // 0–20 kept, 20–40 gone, 40–100 kept  ->  80s of edited audio.
+  const segs = [
+    { start: 0,  end: 20,  keep: true },
+    { start: 20, end: 40,  keep: false },
+    { start: 40, end: 100, keep: true },
+  ];
+  const r = keepRanges(asMap(segs), D);
+  const fwd = (t: number) => String(Number(toEditedTime(r, t).toFixed(4)));
+  const back = (t: number) => String(Number(toOriginalTime(r, t).toFixed(4)));
+
+  check("original 0 -> edited",    fwd(0),   "0");
+  check("original 10 -> edited",   fwd(10),  "10");
+  check("original 20 (gap edge)",  fwd(20),  "20");
+  check("original 30 (in a gap)",  fwd(30),  "20");   // reports where playback resumes
+  check("original 40 -> edited",   fwd(40),  "20");
+  check("original 70 -> edited",   fwd(70),  "50");
+  check("original 100 -> edited",  fwd(100), "80");
+
+  check("edited 0 -> original",    back(0),   "0");
+  check("edited 20 -> original",   back(20),  "40");  // straight over the gap
+  check("edited 50 -> original",   back(50),  "70");
+  check("edited 80 -> original",   back(80),  "100");
+  check("edited past the end",     back(999), "100");
+  check("edited negative clamps",  back(-5),  "0");
+
+  // Round trip has to be exact for every kept offset, or the playhead drifts.
+  const kept = [0, 5, 19.9, 40, 55.5, 99.9, 100];
+  const drift = kept.map((t) => Math.abs(toOriginalTime(r, toEditedTime(r, t)) - t));
+  check("round trip is lossless", String(Math.max(...drift) < 1e-9), "true");
+
+  // Nothing kept: every position collapses to zero rather than throwing.
+  const empty = keepRanges(asMap(wholeTrack(D).map((s) => ({ ...s, keep: false }))), D);
+  check("no kept audio -> edited", String(toEditedTime(empty, 50)), "0");
+  check("no kept audio -> original", String(toOriginalTime(empty, 50)), "0");
+
+  // An untouched track maps to itself, so the collapsed view is a no-op there.
+  const whole = keepRanges(asMap(wholeTrack(D)), D);
+  check("untouched maps to itself", String(toEditedTime(whole, 42) === 42 && toOriginalTime(whole, 42) === 42), "true");
+}
 
 console.log("\n=== guards ===");
 check("split too close to edge ignored", splitPoints(splitAt(wholeTrack(D), 0.1)).join(",") || "(none)", "(none)");

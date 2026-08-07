@@ -60,11 +60,24 @@ and is **not on PATH** — use the full path.
   from the previous render — that's what stops edits compounding. The pure model
   is `lib/edit-map.ts` (importable from the client); `lib/audio-edit.ts` spawns
   ffmpeg and is server-only.
+- **A piece leaves an edit through `excludeWhere`, and only there.** The delete
+  button and the Fatihah suggestion both go through it, so "excluded" has one
+  definition and one shape in `editMap`. Excluding is not destructive — the
+  boundary stays with `keep: false`, which is what lets a save re-derive from
+  the original.
+- **The trim editor's timeline is collapsed, the data is not.** `toEditedTime`
+  and `toOriginalTime` map between the two. Everything stored, played or cut
+  stays in original offsets; only the drawing is in edited ones. `WaveLayout`'s
+  `toX`/`toTime` deliberately take and return **original** seconds and collapse
+  inside, so callers never hold an edited offset — that asymmetry is what keeps
+  the playhead on the waveform, and it's the thing to preserve when changing
+  either file. `pnpm test:edit-map` covers the round trip.
 - **All audio cuts use `-c copy`.** Never re-encode: this is an archive.
 - **Waveform peaks are computed server-side** (`lib/audio-peaks.ts`). Decoding a
   37-minute recitation in the browser is ~800 MB as Float32 and will crash mobile
   Safari. The waveform is hand-drawn on a canvas so zoom, scroll and overlays stay
-  pixel-aligned.
+  pixel-aligned — and, since the strip collapses, so the bars can be drawn on one
+  grid across a cut rather than laid out range by range, which leaves a seam.
 - **Deleting a track prunes its reciter** if that was their last one
   (`lib/reciter-cleanup.ts`). Hard delete — these profiles are auto-created.
 

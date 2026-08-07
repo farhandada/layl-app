@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
+import { toEditedTime, toOriginalTime, type KeepRange } from "@/lib/edit-map";
 
 /** What a parent can drive from outside — the timestamps are theirs, not ours. */
 export type WaveformHandle = {
@@ -17,9 +18,18 @@ export type WaveformHandle = {
 };
 
 export type WaveLayout = {
+  /** The recording's full length, whatever is currently drawn. */
   durationSeconds: number;
+  /** What the strip actually shows — less than the above once pieces are cut. */
+  shownDurationSeconds: number;
   /** Full drawn width in px — the zoomed width, not the visible box. */
   width: number;
+  /**
+   * Both of these speak **original** seconds, whether or not the strip is
+   * collapsed. Callers hold offsets into the original — that's what `editMap`
+   * stores and what the audio element plays — so the collapse is handled in
+   * here rather than at every call site.
+   */
   toX: (seconds: number) => number;
   toTime: (x: number) => number;
 };
@@ -35,6 +45,12 @@ type Props = {
    * a number zooms in and lets the strip scroll.
    */
   pxPerSec?: number | "fit";
+  /**
+   * Kept stretches of the original, in original seconds. Supplying these
+   * collapses the strip: discarded audio isn't drawn and takes no width, so
+   * what you see is what the edit will produce. Omit for the whole recording.
+   */
+  timeline?: KeepRange[];
   /** Drawn over the waveform, inside the same scrolled content. */
   overlay?: (layout: WaveLayout) => React.ReactNode;
   /** A second strip showing the whole track and where the viewport sits. */
@@ -65,6 +81,7 @@ export default function Waveform({
   peaksSource = "current",
   height = 120,
   pxPerSec = "fit",
+  timeline,
   overlay,
   minimap,
   onReady,
@@ -87,8 +104,22 @@ export default function Waveform({
     handlers.current = { onReady, onTimeUpdate, onPinchZoom };
   });
 
+  /**
+   * The strip's own length. Equal to the recording unless a timeline collapses
+   * it, in which case every measurement below — width, zoom, scroll, the canvas
+   * — is in these seconds rather than the original's.
+   */
+  const ranges = useMemo<KeepRange[]>(
+    () => timeline ?? (duration > 0 ? [{ start: 0, end: duration }] : []),
+    [timeline, duration],
+  );
+  const shownDuration = useMemo(
+    () => ranges.reduce((total, r) => total + (r.end - r.start), 0),
+    [ranges],
+  );
+
   const contentWidth =
-    pxPerSec === "fit" ? boxWidth : Math.max(boxWidth, duration * pxPerSec);
+    pxPerSec === "fit" ? boxWidth : Math.max(boxWidth, shownDuration * pxPerSec);
 
   // ---------------------------------------------------------------- peaks
 
@@ -159,13 +190,22 @@ export default function Waveform({
     const step = barWidth + gap;
     const mid = height / 2;
 
+    if (shownDuration <= 0 || duration <= 0) return;
+
+    // Walk each bar in strip space and ask the mapping which moment of the
+    // original it belongs to. Going this way rather than laying the ranges out
+    // one after another means the bars stay on the same grid across a cut, so
+    // collapsing a piece can't leave a seam or a half-width bar at the join.
     ctx.fillStyle = "#52525b";
     for (let x = 0; x < contentWidth; x += step) {
+      const fromSec = toOriginalTime(ranges, (x / contentWidth) * shownDuration);
+      const toSec = toOriginalTime(ranges, ((x + step) / contentWidth) * shownDuration);
+
+      const from = Math.floor((fromSec / duration) * peaks.length);
+      const to = Math.max(from + 1, Math.floor((toSec / duration) * peaks.length));
+
       // Each bar covers a slice of the peak array; take its loudest so a zoomed
       // out view still shows transients rather than averaging them away.
-      const from = Math.floor((x / contentWidth) * peaks.length);
-      const to = Math.max(from + 1, Math.floor(((x + step) / contentWidth) * peaks.length));
-
       let peak = 0;
       for (let i = from; i < to && i < peaks.length; i++) {
         if (peaks[i] > peak) peak = peaks[i];
@@ -174,7 +214,7 @@ export default function Waveform({
       const h = Math.max(2, (peak / loudest) * height * 0.9);
       ctx.fillRect(x, mid - h / 2, barWidth, h);
     }
-  }, [contentWidth, height, loading]);
+  }, [contentWidth, height, loading, ranges, shownDuration, duration]);
 
   // ------------------------------------------------------------- playback
 
@@ -192,11 +232,17 @@ export default function Waveform({
   }, [loading]);
 
   // Read by `reveal`, which runs long after render and needs current numbers.
-  const geometryRef = useRef({ contentWidth: 0, duration: 0, fitted: true });
+  const geometryRef = useRef<{
+    contentWidth: number;
+    shownDuration: number;
+    ranges: KeepRange[];
+    fitted: boolean;
+  }>({ contentWidth: 0, shownDuration: 0, ranges: [], fitted: true });
   useEffect(() => {
     geometryRef.current = {
       contentWidth,
-      duration,
+      shownDuration,
+      ranges,
       fitted: pxPerSec === "fit",
     };
   });
@@ -220,10 +266,10 @@ export default function Waveform({
       now: () => audioRef.current?.currentTime ?? 0,
       reveal: (seconds) => {
         const el = scrollRef.current;
-        const { contentWidth: w, duration: d, fitted } = geometryRef.current;
+        const { contentWidth: w, shownDuration: d, ranges: rs, fitted } = geometryRef.current;
         if (!el || fitted || d <= 0) return;
 
-        const x = (seconds / d) * w;
+        const x = (toEditedTime(rs, seconds) / d) * w;
         // Only scroll once it's near an edge, so the strip doesn't creep
         // sideways on every timeupdate while playing.
         if (x < el.scrollLeft + 48 || x > el.scrollLeft + el.clientWidth - 48) {
@@ -246,10 +292,12 @@ export default function Waveform({
       const [a, b] = [e.touches[0], e.touches[1]];
       pinchRef.current = {
         distance: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY),
-        pxPerSec: contentWidth / (duration || 1),
+        // Against the strip's own length, so a pinch means the same thing
+        // whether or not pieces have been cut out of it.
+        pxPerSec: contentWidth / (shownDuration || 1),
       };
     },
-    [contentWidth, duration, onPinchZoom],
+    [contentWidth, shownDuration, onPinchZoom],
   );
 
   const onTouchMove = useCallback((e: React.TouchEvent) => {
@@ -269,9 +317,14 @@ export default function Waveform({
 
   const layout: WaveLayout = {
     durationSeconds: duration,
+    shownDurationSeconds: shownDuration,
     width: contentWidth,
-    toX: (s) => (duration > 0 ? (s / duration) * contentWidth : 0),
-    toTime: (x) => (contentWidth > 0 ? (x / contentWidth) * duration : 0),
+    toX: (s) =>
+      shownDuration > 0 ? (toEditedTime(ranges, s) / shownDuration) * contentWidth : 0,
+    toTime: (x) =>
+      contentWidth > 0
+        ? toOriginalTime(ranges, (x / contentWidth) * shownDuration)
+        : 0,
   };
 
   const viewport = {

@@ -188,6 +188,33 @@ export function splitAt(segments: Segment[], at: number): Segment[] {
 }
 
 /**
+ * The single definition of "this piece is no longer part of the recitation".
+ *
+ * Deleting the selected piece and the Fatihah lead-in suggestion both come
+ * through here, so there is one place that decides what exclusion means and one
+ * shape written into `editMap`. Excluding is not destructive: the boundary stays
+ * in the list with `keep: false`, which is what lets a later save re-derive the
+ * whole edit from the untouched original.
+ *
+ * Returns the original array when nothing matched, matching `splitAt`, so
+ * callers can compare by reference to tell whether anything happened.
+ */
+export function excludeWhere(
+  segments: Segment[],
+  predicate: (segment: Segment) => boolean,
+): Segment[] {
+  let changed = false;
+
+  const next = segments.map((s) => {
+    if (!s.keep || !predicate(s)) return s;
+    changed = true;
+    return { ...s, keep: false };
+  });
+
+  return changed ? next : segments;
+}
+
+/**
  * Removes the boundary at `at`, rejoining the segments either side.
  *
  * The result takes the keep flag of the earlier half, since that's the one the
@@ -240,6 +267,48 @@ export function keepRanges(
   }
 
   return ranges.filter((r) => r.end - r.start >= MIN_SEGMENT_SECONDS);
+}
+
+export type KeepRange = { start: number; end: number };
+
+/**
+ * Where an offset in the original sits once the discarded stretches are gone.
+ *
+ * This is the mapping a collapsed timeline needs: the editor draws and measures
+ * in edited time, while the audio element, `editMap` and every stored offset
+ * stay in original time. Keeping the conversion here means there is one
+ * definition of it rather than one per call site — the drawing, the playhead
+ * and the scrub all have to agree or the playhead drifts off the waveform.
+ *
+ * An offset inside a discarded stretch has no edited position of its own, so it
+ * reports the start of the next kept range: that's where playback resumes, and
+ * where the playhead should appear while it skips.
+ */
+export function toEditedTime(ranges: KeepRange[], originalSeconds: number): number {
+  let elapsed = 0;
+
+  for (const range of ranges) {
+    if (originalSeconds < range.start) return elapsed;
+    if (originalSeconds < range.end) return elapsed + (originalSeconds - range.start);
+    elapsed += range.end - range.start;
+  }
+
+  return elapsed;
+}
+
+/** The inverse: an offset in the collapsed timeline, back in original terms. */
+export function toOriginalTime(ranges: KeepRange[], editedSeconds: number): number {
+  if (ranges.length === 0) return 0;
+  if (editedSeconds <= 0) return ranges[0].start;
+
+  let elapsed = 0;
+  for (const range of ranges) {
+    const span = range.end - range.start;
+    if (editedSeconds < elapsed + span) return range.start + (editedSeconds - elapsed);
+    elapsed += span;
+  }
+
+  return ranges[ranges.length - 1].end;
 }
 
 /** Total length the edit will produce. */

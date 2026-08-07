@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import {
   ChevronFirst,
   ChevronLast,
@@ -12,17 +12,23 @@ import {
   RotateCcw,
   Scissors,
   Sparkles,
+  Trash2,
+  Undo2,
 } from "lucide-react";
 import { usePlayer } from "@/components/player-provider";
 import Waveform, { type WaveLayout, type WaveformHandle } from "@/components/waveform";
 import {
   MIN_SEGMENT_SECONDS,
   editedDuration,
+  excludeWhere,
   keepRanges,
   parseEditMap,
   splitAt,
   splitPoints,
+  toEditedTime,
+  toOriginalTime,
   wholeTrack,
+  type KeepRange,
   type Segment,
 } from "@/lib/edit-map";
 import { formatTime, type PlayerTrack } from "@/lib/types";
@@ -38,11 +44,54 @@ const ZOOM_STEP = 1.6;
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(v, hi));
 
 /**
+ * Segments plus the stack that can put them back.
+ *
+ * Held in a reducer rather than two `useState`s so recording history *is* how a
+ * change is made — there's no call site that could edit the segments and forget
+ * to push the previous value, and no updater with a side effect in it that
+ * React could run twice. `change` returning the same array (a split too close
+ * to a boundary, deleting something already deleted) is not an edit and doesn't
+ * earn an undo step, so the button never sits there doing nothing.
+ */
+type EditState = { segments: Segment[]; history: Segment[][] };
+
+type EditAction =
+  | { type: "load"; segments: Segment[] }
+  | { type: "change"; change: (current: Segment[]) => Segment[] }
+  | { type: "undo" };
+
+function editReducer(state: EditState, action: EditAction): EditState {
+  switch (action.type) {
+    case "load":
+      // Opening the sheet is not an edit, so it starts a fresh stack.
+      return { segments: action.segments, history: [] };
+
+    case "change": {
+      const next = action.change(state.segments);
+      if (next === state.segments) return state;
+      return { segments: next, history: [...state.history, state.segments] };
+    }
+
+    case "undo": {
+      const previous = state.history.at(-1);
+      if (!previous) return state;
+      return { segments: previous, history: state.history.slice(0, -1) };
+    }
+  }
+}
+
+/**
  * Splits a recitation into segments and drops the ones you don't want.
  *
- * Everything is one idea: cut the audio wherever you like, then tap a piece to
- * discard it. Removing an intro and removing a cough in the middle are the same
- * gesture, so there's nothing extra to learn for either.
+ * Select then delete, the way a video editor works: tap a piece to select it,
+ * then hit delete to take it out. Removing an intro and removing a cough in the
+ * middle are the same pair of actions, so there's nothing extra to learn for
+ * either. Selecting is view-only — nothing changes until delete is pressed.
+ *
+ * Deleting is one-way from the timeline — a deleted piece is inert and can't be
+ * tapped back to life. Undo is the way back, and it covers splits and the
+ * lead-in suggestion too. See `excludeWhere` for the single definition of
+ * exclusion, and `editReducer` for why history can't miss a step.
  *
  * Offsets describe the **original** audio and are stored in `Track.editMap`.
  * Each save re-renders from the untouched source, so edits never compound and
@@ -59,11 +108,32 @@ export default function TrackTrimSheet({
   const { isPlaying: appIsPlaying, stop: stopAppPlayback } = usePlayer();
 
   const [duration, setDuration] = useState(0);
-  const [segments, setSegments] = useState<Segment[]>([]);
+  const [{ segments, history }, dispatch] = useReducer(editReducer, {
+    segments: [],
+    history: [],
+  });
   const [position, setPosition] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [rateIndex, setRateIndex] = useState(0);
   const [pxPerSec, setPxPerSec] = useState<number | "fit">("fit");
+
+  /**
+   * The selected piece, identified by its start offset rather than its index.
+   * Splitting renumbers the list, so an index would quietly point at a
+   * different piece afterwards; a start offset is unique and stays put.
+   */
+  const [selectedStart, setSelectedStart] = useState<number | null>(null);
+
+  /**
+   * Double-tap bookkeeping: when the last tap landed and which piece it hit.
+   *
+   * Lives here rather than in the overlay because the overlay only renders once
+   * the waveform has a measured width, so it unmounts and remounts as the
+   * layout settles just after opening. Held there, a double tap made straight
+   * away lost its first tap and registered as two selections instead of a
+   * split. The parent doesn't remount, so the gesture survives.
+   */
+  const tapRef = useRef({ at: 0, index: -1 });
 
   const [leadIn, setLeadIn] = useState<{ endsAt: number; name: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -98,9 +168,10 @@ export default function TrackTrimSheet({
     setDuration(seconds);
 
     const stored = parseEditMap(track.editMap);
-    setSegments(
-      stored.segments.length > 0 ? stored.segments : wholeTrack(seconds),
-    );
+    dispatch({
+      type: "load",
+      segments: stored.segments.length > 0 ? stored.segments : wholeTrack(seconds),
+    });
   }
 
   // ------------------------------------------------------------- detection
@@ -136,31 +207,57 @@ export default function TrackTrimSheet({
     () => ({ version: 2 as const, segments, sourceDurationSeconds: duration }),
     [segments, duration],
   );
+  const keptRanges = useMemo(
+    () => (duration > 0 ? keepRanges(map, duration) : []),
+    [map, duration],
+  );
   const kept = duration > 0 ? editedDuration(map, duration) : 0;
   const dirty = segments.some((s) => !s.keep);
 
   function splitHere() {
     const at = waveRef.current?.now() ?? position;
-    const next = splitAt(segments, at);
-    if (next === segments) {
+    if (splitAt(segments, at) === segments) {
       setError(`Too close to an existing cut — needs ${MIN_SEGMENT_SECONDS}s either side.`);
       return;
     }
     setError(null);
-    setSegments(next);
+    dispatch({ type: "change", change: (current) => splitAt(current, at) });
   }
 
-  function toggleSegment(index: number) {
-    setSegments((current) =>
-      current.map((s, i) => (i === index ? { ...s, keep: !s.keep } : s)),
-    );
+  /** Takes the selected piece out of the recitation. */
+  function deleteSelected() {
+    if (selectedStart === null) return;
+    dispatch({
+      type: "change",
+      change: (current) =>
+        excludeWhere(current, (s) => Math.abs(s.start - selectedStart) < 1e-6),
+    });
+    setSelectedStart(null);
   }
 
-  /** Discards everything before `at`, splitting first if needed. */
+  /**
+   * Discards everything before `at`, splitting first if needed.
+   *
+   * Runs through `excludeWhere` like the delete button, so the suggestion and a
+   * hand-made deletion leave exactly the same thing in `editMap` — and one undo
+   * takes the whole suggestion back, since it's a single change.
+   */
   function discardBefore(at: number) {
-    const withSplit = splitAt(segments, at);
-    setSegments(withSplit.map((s) => (s.end <= at + 1e-6 ? { ...s, keep: false } : s)));
+    dispatch({
+      type: "change",
+      change: (current) => excludeWhere(splitAt(current, at), (s) => s.end <= at + 1e-6),
+    });
+    setSelectedStart(null);
     seek(at);
+  }
+
+  function undo() {
+    dispatch({ type: "undo" });
+    // The piece that comes back may not be the one that was selected, and a
+    // selection pointing at a start offset that no longer exists would leave
+    // the delete button armed over nothing.
+    setSelectedStart(null);
+    setError(null);
   }
 
   // -------------------------------------------------------------- playback
@@ -350,28 +447,37 @@ export default function TrackTrimSheet({
                 next <= fittedPxPerSec ? "fit" : clamp(next, MIN_PX_PER_SEC, MAX_PX_PER_SEC),
               )
             }
+            // Collapses the strip onto what will actually be produced: a
+            // deleted piece takes no width, and the rest closes over it.
+            timeline={keptRanges}
             overlay={(layout) => (
               <SegmentOverlay
                 layout={layout}
                 segments={segments}
                 position={position}
-                onToggle={toggleSegment}
+                selectedStart={selectedStart}
+                onSelect={setSelectedStart}
+                tapRef={tapRef}
                 onScrub={seek}
                 onSplitAtPoint={(t) => {
-                  // Functional: this lands in the same batch as the toggle a
-                  // double tap reverts, so it has to see that revert rather
-                  // than the segments captured at render.
-                  setSegments((current) => splitAt(current, t));
+                  // The reducer reads the segments as they are when it runs,
+                  // not as they were at render — the double-tap path depends
+                  // on that.
+                  dispatch({ type: "change", change: (current) => splitAt(current, t) });
+                  // The selected piece has just become two; leaving the
+                  // selection on the first half would put the delete button
+                  // over something the user didn't aim at.
+                  setSelectedStart(null);
                 }}
                 onFitted={setFittedPxPerSec}
               />
             )}
             minimap={
               zoomed
-                ? ({ durationSeconds, viewport }) => (
+                ? ({ shownDurationSeconds, viewport }) => (
                     <Minimap
-                      durationSeconds={durationSeconds}
-                      segments={segments}
+                      shownDurationSeconds={shownDurationSeconds}
+                      keptRanges={keptRanges}
                       viewport={viewport}
                       position={position}
                       onScrub={seek}
@@ -436,7 +542,9 @@ export default function TrackTrimSheet({
             </IconButton>
           </div>
 
-          <div className="mt-3 flex items-center justify-center gap-2">
+          {/* Wraps: Delete joins this row only when something is selected, and
+              five full-size targets don't fit a 375px phone on one line. */}
+          <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
             <button
               type="button"
               onClick={splitHere}
@@ -445,6 +553,28 @@ export default function TrackTrimSheet({
               <Scissors size={16} />
               Split
             </button>
+
+            {/* The only way back from a delete, so it stays put as long as
+                there's anything to undo — not tied to the selection. */}
+            {history.length > 0 && (
+              <IconButton label="Undo" onClick={undo}>
+                <Undo2 size={17} />
+              </IconButton>
+            )}
+
+            {/* Only appears with something selected, so there's no armed
+                delete sitting on the toolbar waiting to be hit by accident. */}
+            {selectedStart !== null && (
+              <button
+                type="button"
+                onClick={deleteSelected}
+                aria-label="Delete selected piece"
+                className="flex min-h-12 items-center gap-2 rounded-xl bg-red-500/15 px-5 text-sm font-semibold text-red-400 transition hover:bg-red-500/25"
+              >
+                <Trash2 size={16} />
+                Delete
+              </button>
+            )}
 
             <IconButton label="Speed" onClick={cycleSpeed}>
               <span className="text-xs font-semibold tabular-nums">
@@ -459,9 +589,9 @@ export default function TrackTrimSheet({
             </IconButton>
           </div>
 
-          {segments.some((s) => !s.keep) && (
+          {selectedStart !== null && (
             <p className="mt-3 text-center text-xs text-muted">
-              Tap a greyed-out piece to bring it back.
+              Delete removes that piece. Undo puts it back.
             </p>
           )}
 
@@ -517,7 +647,9 @@ function SegmentOverlay({
   layout,
   segments,
   position,
-  onToggle,
+  selectedStart,
+  onSelect,
+  tapRef,
   onScrub,
   onSplitAtPoint,
   onFitted,
@@ -525,68 +657,85 @@ function SegmentOverlay({
   layout: WaveLayout;
   segments: Segment[];
   position: number;
-  onToggle: (index: number) => void;
+  selectedStart: number | null;
+  onSelect: (start: number | null) => void;
+  /** Owned by the parent so it outlives this component's remounts. */
+  tapRef: React.RefObject<{ at: number; index: number }>;
   onScrub: (seconds: number) => void;
   onSplitAtPoint: (seconds: number) => void;
   onFitted: (pxPerSec: number) => void;
 }) {
-  const { toX, toTime, durationSeconds, width } = layout;
-  const lastTap = useRef(0);
-  // Which piece that tap landed on. Two quick taps on *different* pieces are
-  // two separate toggles, not a double tap — easy to do when pieces are narrow.
-  const lastTapIndex = useRef(-1);
+  const { toX, toTime, shownDurationSeconds, width } = layout;
 
-  // The parent needs "whole track fits the box" as a zoom baseline.
+  // The parent needs "the whole strip fits the box" as a zoom baseline, which
+  // is what's shown rather than the recording — they differ once pieces go.
   useEffect(() => {
-    if (durationSeconds > 0) onFitted(width / durationSeconds);
-  }, [width, durationSeconds, onFitted]);
+    if (shownDurationSeconds > 0) onFitted(width / shownDurationSeconds);
+  }, [width, shownDurationSeconds, onFitted]);
 
   return (
     <div className="absolute inset-0">
-      {segments.map((segment, i) => (
-        <button
-          key={`${segment.start}-${i}`}
-          type="button"
-          aria-label={`${segment.keep ? "Discard" : "Keep"} ${formatTime(segment.start)} to ${formatTime(segment.end)}`}
-          onClick={(e) => {
-            const now = Date.now();
-            const rect = e.currentTarget.parentElement!.getBoundingClientRect();
-            const t = toTime(e.clientX - rect.left);
+      {segments.map((segment, i) => {
+        // A deleted piece has no width on a collapsed strip, so there is
+        // nothing to draw and nothing to aim at. Undo is what brings it back.
+        if (!segment.keep) return null;
 
-            // Double tap splits where you tapped; a single tap toggles the
-            // piece, which is the far more common action — so the toggle
-            // fires straight away and the second tap takes it back, rather
-            // than every toggle waiting out the double-tap window. Both
-            // updates are functional, so the revert and the split compose in
-            // one batch. Toggling first and splitting second is what makes a
-            // double tap leave the piece as it was; doing only the split
-            // discards the whole segment, because tap one already flipped it.
-            if (now - lastTap.current < 300 && lastTapIndex.current === i) {
-              onToggle(i);
-              onSplitAtPoint(t);
-              lastTap.current = 0;
-              lastTapIndex.current = -1;
-              return;
-            }
-            lastTap.current = now;
-            lastTapIndex.current = i;
-            onToggle(i);
-          }}
-          style={{ left: toX(segment.start), width: Math.max(2, toX(segment.end) - toX(segment.start)) }}
-          className={`absolute inset-y-0 border-r border-accent/60 transition last:border-r-0 ${
-            segment.keep ? "bg-transparent" : "bg-bg/75"
-          }`}
-        />
-      ))}
+        const selected =
+          selectedStart !== null && Math.abs(segment.start - selectedStart) < 1e-6;
 
-      {/* Cut markers sit above the segments so they stay visible either way. */}
-      {segments.slice(1).map((segment, i) => (
-        <div
-          key={`cut-${i}`}
-          style={{ left: toX(segment.start) }}
-          className="pointer-events-none absolute inset-y-0 w-0.5 -translate-x-1/2 bg-accent"
-        />
-      ))}
+        return (
+          <button
+            key={`${segment.start}-${i}`}
+            type="button"
+            aria-label={`${selected ? "Selected: " : ""}${formatTime(segment.start)} to ${formatTime(segment.end)}`}
+            aria-pressed={selected}
+            onClick={(e) => {
+              const now = Date.now();
+              const rect = e.currentTarget.parentElement!.getBoundingClientRect();
+              const t = toTime(e.clientX - rect.left);
+
+              // Double tap splits where you tapped. Selecting on the first tap
+              // is view-only — it never touches `segments` — so unlike the old
+              // toggle there is nothing for the second tap to take back, and
+              // the split can't land on a piece the first tap already changed.
+              // The split goes through the reducer, which reads the segments as
+              // they are when it runs, and the second tap still has to be the
+              // same piece, so two quick taps on neighbouring pieces remain two
+              // separate selections rather than a split.
+              const tap = tapRef.current;
+              if (now - tap.at < 300 && tap.index === i) {
+                onSplitAtPoint(t);
+                tap.at = 0;
+                tap.index = -1;
+                return;
+              }
+              tap.at = now;
+              tap.index = i;
+              onSelect(selected ? null : segment.start);
+            }}
+            style={{ left: toX(segment.start), width: Math.max(2, toX(segment.end) - toX(segment.start)) }}
+            className={`absolute inset-y-0 border-r border-accent/60 transition last:border-r-0 ${
+              selected ? "bg-accent/15 ring-2 ring-inset ring-accent" : "bg-transparent"
+            }`}
+          />
+        );
+      })}
+
+      {/* Cut markers sit above the segments so they stay visible either way.
+          Only kept pieces get one, and not the first: on a collapsed strip a
+          deleted piece's boundaries land on the same x as its neighbour's, so
+          drawing every boundary would stack markers on top of each other. What
+          is left is exactly the seams you can hear. */}
+      {segments
+        .filter((s) => s.keep)
+        .slice(1)
+        .map((segment, i) => (
+          <div
+            key={`cut-${i}`}
+            style={{ left: toX(segment.start) }}
+            className="pointer-events-none absolute inset-y-0 w-0.5 -translate-x-1/2 bg-accent"
+          />
+        ))}
 
       <div
         style={{ left: toX(position) }}
@@ -605,45 +754,57 @@ function SegmentOverlay({
   );
 }
 
-/** The whole track at a glance, with the visible window marked. */
+/**
+ * The whole strip at a glance, with the visible window marked.
+ *
+ * Works in the same collapsed space as the waveform above it — the viewport box
+ * is placed from offsets the waveform reported, so if this measured the
+ * original instead, the box would sit somewhere the strip isn't.
+ */
 function Minimap({
-  durationSeconds,
-  segments,
+  shownDurationSeconds,
+  keptRanges,
   viewport,
   position,
   onScrub,
 }: {
-  durationSeconds: number;
-  segments: Segment[];
+  shownDurationSeconds: number;
+  keptRanges: KeepRange[];
   viewport: { start: number; end: number };
   position: number;
   onScrub: (seconds: number) => void;
 }) {
-  const pct = (s: number) => `${(s / durationSeconds) * 100}%`;
+  /** Original seconds in, fraction across the collapsed strip out. */
+  const at = (s: number) =>
+    shownDurationSeconds > 0 ? toEditedTime(keptRanges, s) / shownDurationSeconds : 0;
+  const pct = (fraction: number) => `${fraction * 100}%`;
 
   return (
     <div
       role="presentation"
       onClick={(e) => {
         const rect = e.currentTarget.getBoundingClientRect();
-        onScrub(((e.clientX - rect.left) / rect.width) * durationSeconds);
+        onScrub(
+          toOriginalTime(
+            keptRanges,
+            ((e.clientX - rect.left) / rect.width) * shownDurationSeconds,
+          ),
+        );
       }}
       className="relative h-8 cursor-pointer overflow-hidden rounded-lg bg-surface-2"
     >
-      {segments.map((segment, i) => (
-        <div
-          key={i}
-          style={{ left: pct(segment.start), width: pct(segment.end - segment.start) }}
-          className={`absolute inset-y-0 ${segment.keep ? "bg-accent/30" : "bg-transparent"}`}
-        />
-      ))}
+      {/* Everything on a collapsed strip is kept audio, so this is one band. */}
+      <div className="absolute inset-0 bg-accent/30" />
 
       <div
-        style={{ left: pct(viewport.start), width: pct(Math.max(0, viewport.end - viewport.start)) }}
+        style={{
+          left: pct(at(viewport.start)),
+          width: pct(Math.max(0, at(viewport.end) - at(viewport.start))),
+        }}
         className="pointer-events-none absolute inset-y-0 rounded border-2 border-text/80"
       />
       <div
-        style={{ left: pct(position) }}
+        style={{ left: pct(at(position)) }}
         className="pointer-events-none absolute inset-y-0 w-px bg-text"
       />
     </div>
