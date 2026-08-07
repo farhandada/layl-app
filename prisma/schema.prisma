@@ -1,0 +1,147 @@
+// Quran recitation streaming app — data model
+// Single-admin personal app: no user table, favorites are global.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../app/generated/prisma"
+}
+
+// Connection URL lives in prisma.config.ts (for the CLI) and is passed to the
+// PrismaClient constructor via the pg driver adapter (see lib/prisma.ts).
+datasource db {
+  provider = "postgresql"
+}
+
+/// How a recitation's surah/ayah was determined.
+enum DetectionMethod {
+  /// Parsed from the source title or caption.
+  title
+  /// Whisper transcription matched against the Quran corpus.
+  audio
+  /// OCR of burned-in captions matched against the Quran corpus.
+  ocr
+  /// Entered or corrected by hand.
+  manual
+}
+
+model Reciter {
+  id        String   @id @default(cuid())
+  /// The clean name and nothing else — no titles. Stays canonical for display,
+  /// sorting, search and autofill matching, so honorifics live in their own
+  /// field rather than being jammed in here by whatever a video title said.
+  name      String   @unique
+  /// How the reciter is addressed. "Qari" for everyone by default; "Sheikh" is
+  /// set by hand for those who hold a formal position or scholarly standing,
+  /// never inferred from video metadata.
+  honorific String   @default("Qari")
+  bio       String?
+  photoUrl  String?
+  createdAt DateTime @default(now())
+
+  tracks Track[]
+
+  @@index([name])
+}
+
+model Track {
+  id              String   @id @default(cuid())
+  reciterId       String
+  title           String
+  surahName       String?
+  surahNumber     Int?
+  // Ayah range this recitation covers. Both null = the whole surah.
+  // ayahStart == ayahEnd for a single ayah.
+  ayahStart       Int?
+  ayahEnd         Int?
+  // What the app plays. If dead air was trimmed off the front, this is the
+  // trimmed file and originalAudioUrl keeps the untouched download.
+  audioUrl        String
+  originalAudioUrl String?
+  // Seconds removed from the start, when a trim was applied. Written for
+  // display only — editMap.trimStart is the truth.
+  trimOffsetSeconds Float?
+  /// Non-destructive record of every edit, as offsets in the *original*:
+  ///   { version: 1, trimStart: number|null, trimEnd: number|null,
+  ///     cuts: [{ start: number, end: number }] }
+  /// audioUrl is a render of this against originalAudioUrl, and every save
+  /// re-derives it from there — so edits never compound, quality never stacks,
+  /// and a cut made weeks ago can still be widened. Null means untouched.
+  editMap           Json?
+  coverUrl        String?
+  durationSeconds Int      @default(0)
+  // Original YouTube/TikTok link, or the upstream API url. Used to dedupe imports.
+  // Not unique on its own: one recording split across several surahs produces a
+  // track per surah, all sharing the source. They're told apart — and still
+  // protected from double-import — by the offset below.
+  sourceUrl       String?
+  // Where this track starts within the source recording. 0 for a whole import.
+  // Non-null with a default on purpose: Postgres treats NULLs in a unique
+  // constraint as distinct, so a nullable column would silently let the same
+  // link be imported twice.
+  sourceStartSeconds Float @default(0)
+  // Where it ends. Null means it runs to the end of the source.
+  sourceEndSeconds   Float?
+  createdAt       DateTime @default(now())
+
+  // How the surah/ayah above was determined, and how much to trust it.
+  detectionMethod     DetectionMethod?
+  /// 0–1. Null for manual entry, which is taken as certain.
+  detectionConfidence Float?
+  /// Set when detection produced a guess below the auto-apply threshold, or
+  /// produced nothing at all. Surfaced for manual confirmation rather than
+  /// treated as final — a wrong ayah label is worse than an absent one.
+  needsReview         Boolean          @default(false)
+
+  // Listening history, used for the home page recommendations.
+  playCount             Int       @default(0)
+  lastPlayedAt          DateTime?
+  // Where playback stopped, so a long surah can be picked back up.
+  // Cleared once the track finishes.
+  resumePositionSeconds Int?
+
+  reciter        Reciter         @relation(fields: [reciterId], references: [id], onDelete: Cascade)
+  playlistTracks PlaylistTrack[]
+  favorite       Favorite?
+
+  // A given stretch of a given source can only be imported once. Rows with a
+  // null sourceUrl (seeded tracks) are unconstrained, which is what we want.
+  @@unique([sourceUrl, sourceStartSeconds])
+  @@index([reciterId])
+  @@index([surahNumber])
+  @@index([title])
+  // Finds the siblings a split produced.
+  @@index([sourceUrl])
+  // Drives "continue listening" and "recently played".
+  @@index([lastPlayedAt])
+  // Drives the "needs tagging" queue.
+  @@index([needsReview])
+}
+
+model Playlist {
+  id        String   @id @default(cuid())
+  name      String
+  createdAt DateTime @default(now())
+
+  tracks PlaylistTrack[]
+}
+
+// Join table. `position` keeps playlist ordering stable and reorderable.
+model PlaylistTrack {
+  playlistId String
+  trackId    String
+  position   Int
+  addedAt    DateTime @default(now())
+
+  playlist Playlist @relation(fields: [playlistId], references: [id], onDelete: Cascade)
+  track    Track    @relation(fields: [trackId], references: [id], onDelete: Cascade)
+
+  @@id([playlistId, trackId])
+  @@index([playlistId, position])
+}
+
+model Favorite {
+  trackId   String   @id
+  createdAt DateTime @default(now())
+
+  track Track @relation(fields: [trackId], references: [id], onDelete: Cascade)
+}

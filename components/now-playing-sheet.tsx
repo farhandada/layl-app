@@ -1,0 +1,397 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import {
+  ChevronDown,
+  Gauge,
+  ListMusic,
+  Moon,
+  Pause,
+  Play,
+  Repeat,
+  Repeat1,
+  SkipBack,
+  SkipForward,
+} from "lucide-react";
+import { SPEEDS, usePlayer } from "@/components/player-provider";
+import ReciterAvatar from "@/components/reciter-avatar";
+import { formatTime } from "@/lib/types";
+
+const SLEEP_OPTIONS = [5, 10, 15, 30, 45, 60] as const;
+
+export default function NowPlayingSheet({
+  open,
+  onClose,
+}: {
+  open: boolean;
+  onClose: () => void;
+}) {
+  const {
+    queue,
+    index,
+    current,
+    isPlaying,
+    currentTime,
+    duration,
+    repeat,
+    playbackRate,
+    sleepEndsAt,
+    sleepAfterTrack,
+    toggle,
+    next,
+    prev,
+    seek,
+    playAt,
+    cycleRepeat,
+    setPlaybackRate,
+    setSleepTimer,
+    setSleepAfterTrack,
+  } = usePlayer();
+
+  const [panel, setPanel] = useState<"none" | "speed" | "sleep">("none");
+
+  // Lock background scroll while the sheet covers the screen.
+  useEffect(() => {
+    if (!open) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previous;
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") (panel === "none" ? onClose : () => setPanel("none"))();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open, onClose, panel]);
+
+  if (!open || !current) return null;
+
+  const max = duration > 0 ? duration : current.durationSeconds || 0;
+
+  return (
+    <div className="fixed inset-0 z-50 flex flex-col bg-bg pt-safe pb-safe">
+      <header className="flex items-center justify-between px-4 py-3">
+        <button
+          onClick={onClose}
+          aria-label="Close now playing"
+          className="rounded-full p-2 text-muted transition hover:text-text"
+        >
+          <ChevronDown size={22} />
+        </button>
+        <p className="text-xs font-medium tracking-wide text-muted uppercase">
+          Now playing
+        </p>
+        <div className="w-9" aria-hidden />
+      </header>
+
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-6 pb-6">
+        {/* ---- artwork ---- */}
+        <div className="mx-auto w-full max-w-sm shrink-0">
+          {current.coverUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={current.coverUrl}
+              alt=""
+              className="aspect-square w-full rounded-2xl object-cover shadow-2xl"
+            />
+          ) : (
+            <ReciterAvatar
+              name={current.reciterName}
+              src={current.reciterPhotoUrl}
+              className="aspect-square w-full rounded-2xl shadow-2xl"
+            />
+          )}
+        </div>
+
+        {/* ---- title ---- */}
+        <div className="mx-auto mt-6 w-full max-w-sm">
+          <h2 className="truncate text-2xl font-semibold tracking-tight">
+            {current.title}
+          </h2>
+          <p className="mt-1 truncate text-muted">{current.reciterName}</p>
+        </div>
+
+        {/* ---- scrubber ---- */}
+        <div className="mx-auto mt-6 w-full max-w-sm">
+          <input
+            type="range"
+            min={0}
+            max={max || 1}
+            step={1}
+            value={Math.min(currentTime, max)}
+            onChange={(e) => seek(Number(e.target.value))}
+            aria-label="Seek"
+            className="h-1 w-full"
+          />
+          <div className="mt-1.5 flex justify-between font-mono text-[11px] text-muted">
+            <span>{formatTime(currentTime)}</span>
+            <span>-{formatTime(Math.max(0, max - currentTime))}</span>
+          </div>
+        </div>
+
+        {/* ---- transport ---- */}
+        <div className="mx-auto mt-5 flex w-full max-w-sm items-center justify-center gap-8">
+          <button
+            onClick={prev}
+            aria-label="Previous"
+            className="rounded-full p-2 text-muted transition hover:text-text"
+          >
+            <SkipBack size={26} fill="currentColor" />
+          </button>
+
+          <button
+            onClick={toggle}
+            aria-label={isPlaying ? "Pause" : "Play"}
+            className="flex h-16 w-16 items-center justify-center rounded-full bg-text text-bg transition hover:scale-105"
+          >
+            {isPlaying ? (
+              <Pause size={26} fill="currentColor" />
+            ) : (
+              <Play size={26} fill="currentColor" className="ml-1" />
+            )}
+          </button>
+
+          <button
+            onClick={next}
+            disabled={index + 1 >= queue.length && repeat !== "all"}
+            aria-label="Next"
+            className="rounded-full p-2 text-muted transition hover:text-text disabled:opacity-30"
+          >
+            <SkipForward size={26} fill="currentColor" />
+          </button>
+        </div>
+
+        {/* ---- repeat / speed / sleep ---- */}
+        <div className="mx-auto mt-6 flex w-full max-w-sm items-center justify-around">
+          <ControlButton
+            active={repeat !== "off"}
+            onClick={cycleRepeat}
+            label={
+              repeat === "one"
+                ? "Repeat one"
+                : repeat === "all"
+                  ? "Repeat all"
+                  : "Repeat off"
+            }
+          >
+            {repeat === "one" ? <Repeat1 size={20} /> : <Repeat size={20} />}
+            <span>
+              {repeat === "one" ? "One" : repeat === "all" ? "All" : "Repeat"}
+            </span>
+          </ControlButton>
+
+          <ControlButton
+            active={playbackRate !== 1}
+            onClick={() => setPanel(panel === "speed" ? "none" : "speed")}
+            label="Playback speed"
+          >
+            <Gauge size={20} />
+            <span>{playbackRate}×</span>
+          </ControlButton>
+
+          <ControlButton
+            active={sleepEndsAt !== null || sleepAfterTrack}
+            onClick={() => setPanel(panel === "sleep" ? "none" : "sleep")}
+            label="Sleep timer"
+          >
+            <Moon size={20} />
+            <SleepLabel endsAt={sleepEndsAt} afterTrack={sleepAfterTrack} />
+          </ControlButton>
+        </div>
+
+        {panel === "speed" && (
+          <Panel title="Playback speed">
+            {SPEEDS.map((speed) => (
+              <PanelOption
+                key={speed}
+                selected={playbackRate === speed}
+                onClick={() => {
+                  setPlaybackRate(speed);
+                  setPanel("none");
+                }}
+              >
+                {speed}×{speed === 1 && " (normal)"}
+              </PanelOption>
+            ))}
+          </Panel>
+        )}
+
+        {panel === "sleep" && (
+          <Panel title="Stop playing after">
+            {SLEEP_OPTIONS.map((minutes) => (
+              <PanelOption
+                key={minutes}
+                selected={false}
+                onClick={() => {
+                  setSleepTimer(minutes);
+                  setPanel("none");
+                }}
+              >
+                {minutes} minutes
+              </PanelOption>
+            ))}
+            <PanelOption
+              selected={sleepAfterTrack}
+              onClick={() => {
+                setSleepAfterTrack(true);
+                setPanel("none");
+              }}
+            >
+              End of this recitation
+            </PanelOption>
+            {(sleepEndsAt !== null || sleepAfterTrack) && (
+              <PanelOption
+                selected={false}
+                onClick={() => {
+                  setSleepTimer(null);
+                  setSleepAfterTrack(false);
+                  setPanel("none");
+                }}
+              >
+                Turn off
+              </PanelOption>
+            )}
+          </Panel>
+        )}
+
+        {/* ---- queue ---- */}
+        <div className="mx-auto mt-8 w-full max-w-sm">
+          <h3 className="mb-2 flex items-center gap-2 text-sm font-medium tracking-wide text-muted uppercase">
+            <ListMusic size={15} />
+            Next up · {queue.length} in queue
+          </h3>
+
+          <ul className="divide-y divide-border/60">
+            {queue.map((track, i) => {
+              const isCurrent = i === index;
+              return (
+                <li key={`${track.id}-${i}`}>
+                  <button
+                    onClick={() => playAt(i)}
+                    className={`flex w-full items-center gap-3 rounded-lg px-2 py-2.5 text-left transition ${
+                      isCurrent ? "bg-surface-2/60" : "hover:bg-surface-2/40"
+                    }`}
+                  >
+                    <span
+                      className={`w-5 shrink-0 text-center font-mono text-xs ${
+                        isCurrent ? "text-accent" : "text-muted"
+                      }`}
+                    >
+                      {isCurrent && isPlaying ? "▶" : (track.surahNumber ?? i + 1)}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span
+                        className={`block truncate text-sm ${
+                          isCurrent ? "font-medium text-accent" : ""
+                        }`}
+                      >
+                        {track.title}
+                      </span>
+                      <span className="block truncate text-xs text-muted">
+                        {track.reciterName}
+                      </span>
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ pieces
+
+function ControlButton({
+  active,
+  onClick,
+  label,
+  children,
+}: {
+  active: boolean;
+  onClick: () => void;
+  label: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      onClick={onClick}
+      aria-label={label}
+      className={`flex min-w-16 flex-col items-center gap-1 rounded-lg px-3 py-2 text-[11px] transition ${
+        active ? "text-accent" : "text-muted hover:text-text"
+      }`}
+    >
+      {children}
+    </button>
+  );
+}
+
+function Panel({
+  title,
+  children,
+}: {
+  title: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="mx-auto mt-3 w-full max-w-sm overflow-hidden rounded-xl border border-border bg-surface">
+      <p className="px-4 pt-3 pb-1 text-[11px] font-medium tracking-wide text-muted uppercase">
+        {title}
+      </p>
+      <ul className="pb-1">{children}</ul>
+    </div>
+  );
+}
+
+function PanelOption({
+  selected,
+  onClick,
+  children,
+}: {
+  selected: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <li>
+      <button
+        onClick={onClick}
+        className={`w-full px-4 py-2.5 text-left text-sm transition hover:bg-surface-2 ${
+          selected ? "text-accent" : ""
+        }`}
+      >
+        {children}
+      </button>
+    </li>
+  );
+}
+
+/** Ticks down once a second so the remaining time stays honest. */
+function SleepLabel({
+  endsAt,
+  afterTrack,
+}: {
+  endsAt: number | null;
+  afterTrack: boolean;
+}) {
+  const [, force] = useState(0);
+
+  useEffect(() => {
+    if (endsAt === null) return;
+    const id = setInterval(() => force((n) => n + 1), 1000);
+    return () => clearInterval(id);
+  }, [endsAt]);
+
+  if (afterTrack) return <span>Track</span>;
+  if (endsAt === null) return <span>Sleep</span>;
+
+  const remaining = Math.max(0, Math.round((endsAt - Date.now()) / 1000));
+  return <span>{formatTime(remaining)}</span>;
+}

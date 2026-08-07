@@ -1,0 +1,291 @@
+/**
+ * Pulls the surah and ayah range out of a video's title and caption.
+ *
+ *   "Surah Ikhlas, Ayah 1-3"  ->  surah 112, ayah 1–3
+ *
+ * Reciter names are deliberately NOT handled here — see lib/extract-reciter.ts.
+ * Scanning a description for a person's name produced sentence fragments like
+ * "VRIC on their channel on March th", so name extraction now works from the
+ * title and channel only. Descriptions remain fine for the surah, because that
+ * search is anchored on keywords rather than picking the longest phrase.
+ */
+import { findAllSurahsInText, surahByNumber } from "@/lib/surah-match";
+
+/** One surah named in the source, with any ayah range stated alongside it. */
+export type SurahCandidate = {
+  number: number;
+  name: string;
+  ayahStart: number | null;
+  ayahEnd: number | null;
+};
+
+export type ParsedTitle = {
+  surahNumber: number | null;
+  surahName: string | null;
+  ayahStart: number | null;
+  ayahEnd: number | null;
+  /**
+   * Every surah named in the source. More than one means the upload spans
+   * several, and the fields above are deliberately left blank rather than
+   * guessing which one the entry represents.
+   */
+  candidates: SurahCandidate[];
+  /** Dev-facing account of what matched, surfaced in the probe response. */
+  trace: {
+    surah: string;
+    ayah: string;
+  };
+};
+
+/**
+ * A lone endpoint means a single ayah; a reversed range is corrected rather
+ * than rejected, since it's almost always a typo in the source title.
+ */
+export function normalizeAyahRange(
+  start: number | null | undefined,
+  end: number | null | undefined,
+): { ayahStart: number | null; ayahEnd: number | null } {
+  if (start == null && end == null) return { ayahStart: null, ayahEnd: null };
+
+  const a = start ?? end ?? null;
+  const b = end ?? start ?? null;
+  if (a === null || b === null) return { ayahStart: null, ayahEnd: null };
+
+  return { ayahStart: Math.min(a, b), ayahEnd: Math.max(a, b) };
+}
+
+const AYAH_WORD = String.raw`(?:ayah?s?|ayat|aayah?|aayat|ayaat|verses?|v)`;
+const DASH = String.raw`(?:\s*(?:-|–|—|to|through|until|till)\s*)`;
+
+/**
+ * Marks text as being about the Qur'an, which unlocks English surah names
+ * ("Cave", "Light"). Without that gate, everyday words like "time" (Al-Asr)
+ * tag unrelated videos.
+ */
+const QURANIC_CONTEXT =
+  /\b(qur[’']?an|quraan|qoran|koran|recit|tilaw|surah?|surat|sura|ayah?|ayat|aayah|verse|juz|tajweed|tajwid|qari|sheikh|shaykh|imam|hafiz)/i;
+
+/** Whether any text here suggests the video is a recitation at all. */
+export function hasQuranicContext(...texts: (string | null | undefined)[]): boolean {
+  return QURANIC_CONTEXT.test(texts.filter(Boolean).join(" "));
+}
+
+/**
+ * Titles that carry no information.
+ *
+ * Instagram gives every reel a title of "Video by <handle>" and puts the real
+ * caption in the description, so the title alone is worthless there.
+ */
+const PLACEHOLDER_TITLE = /^\s*(video|reel|post|photo|clip)\s+by\s+\S+\s*$/i;
+
+/** Strips URLs, #hashtags and @mentions, which otherwise pollute matching. */
+function sanitize(text: string): string {
+  return text
+    .replace(/https?:\/\/\S+/g, " ")
+    .replace(/[#＃@][\p{L}\p{N}_.]+/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+export type AyahHit = {
+  start: number;
+  end: number;
+  /** Set when the text used `25:71-73`, which names the surah too. */
+  surahFromColon: number | null;
+  /** Which pattern produced this, for the debug trace. */
+  via: string;
+};
+
+/**
+ * Finds an ayah range from an explicit numeric pattern, or null.
+ *
+ * Only unambiguous forms count — a bare number floating in a title is far more
+ * likely to be a view count, a year or a part number than an ayah, so it is
+ * ignored. Ordered most-specific first so `2:255-256` isn't read as just `255`.
+ */
+export function findAyah(text: string): AyahHit | null {
+  // 25:71-73
+  let m = new RegExp(
+    String.raw`(\d{1,3})\s*[:：]\s*(\d{1,3})${DASH}(\d{1,3})`,
+    "i",
+  ).exec(text);
+  if (m) {
+    return {
+      surahFromColon: Number(m[1]),
+      start: Number(m[2]),
+      end: Number(m[3]),
+      via: "surah:ayah-ayah",
+    };
+  }
+
+  // 112:1
+  m = /(\d{1,3})\s*[:：]\s*(\d{1,3})/.exec(text);
+  if (m) {
+    return {
+      surahFromColon: Number(m[1]),
+      start: Number(m[2]),
+      end: Number(m[2]),
+      via: "surah:ayah",
+    };
+  }
+
+  // "Ayah 1-20", "verses 5 to 10", and crucially "Ayah 1 - Ayah 45".
+  //
+  // The trailing word is optional but must be allowed: writing the unit twice
+  // is completely normal, and without it this pattern failed and execution fell
+  // through to the single-ayah case below — which matched just "Ayah 1" and
+  // reported a 45-ayah recitation as ayah 1 to 1.
+  m = new RegExp(
+    String.raw`${AYAH_WORD}\.?\s*(\d{1,3})${DASH}(?:${AYAH_WORD}\.?\s*)?(\d{1,3})`,
+    "i",
+  ).exec(text);
+  if (m) {
+    return {
+      surahFromColon: null,
+      start: Number(m[1]),
+      end: Number(m[2]),
+      via: "ayah N-M",
+    };
+  }
+
+  // "Ayah 255" — a genuine single ayah.
+  m = new RegExp(String.raw`${AYAH_WORD}\.?\s*(\d{1,3})`, "i").exec(text);
+  if (m) {
+    return {
+      surahFromColon: null,
+      start: Number(m[1]),
+      end: Number(m[1]),
+      via: "ayah N",
+    };
+  }
+
+  return null;
+}
+
+export function parseTitle(
+  title: string,
+  /** Post caption / video description — where Instagram keeps the real text. */
+  description?: string | null,
+): ParsedTitle {
+  const cleanTitle = sanitize(title ?? "");
+  const cleanDescription = sanitize(description ?? "");
+
+  // A placeholder title ("Video by handle") carries nothing, so the caption
+  // leads. Otherwise the title leads and the caption is the fallback.
+  const titleIsUseless = !cleanTitle || PLACEHOLDER_TITLE.test(cleanTitle);
+  const texts = (
+    titleIsUseless
+      ? [cleanDescription, cleanTitle]
+      : [cleanTitle, cleanDescription]
+  ).filter(Boolean);
+
+  // English surah names are only trusted when the text is clearly Quranic.
+  const allowEnglishNames = QURANIC_CONTEXT.test(texts.join(" "));
+
+  // Collect every surah named across both sources, each with whatever ayah
+  // range sits beside it.
+  // Merged across sources rather than first-wins: a title commonly lists the
+  // surahs bare ("Surah Qaf + Surah Adh-Dhariyat") while the description
+  // carries the ranges, so stopping at the first mention loses them.
+  const byNumber = new Map<number, SurahCandidate>();
+
+  for (const text of texts) {
+    const occurrences = findAllSurahsInText(text, { allowEnglishNames });
+
+    occurrences.forEach((occurrence, i) => {
+      // A range is looked for only between this surah and the next one named,
+      // so "Surah Qaf, Ayah 1-45 + Surah Adh-Dhariyat, Ayah 1-30" gives each
+      // its own instead of applying the first to both. Sliced from the raw
+      // text so the punctuation a range depends on survives.
+      const until = occurrences[i + 1]?.charIndex ?? text.length;
+      const slice = text.slice(occurrence.charIndex, until);
+      const range = findAyah(slice);
+      const { ayahStart, ayahEnd } = normalizeAyahRange(
+        range?.start ?? null,
+        range?.end ?? null,
+      );
+
+      const existing = byNumber.get(occurrence.number);
+      if (!existing) {
+        byNumber.set(occurrence.number, {
+          number: occurrence.number,
+          name: occurrence.name,
+          ayahStart,
+          ayahEnd,
+        });
+        return;
+      }
+
+      // Keep the first mention's position in the list, but fill in a range
+      // once some source states one.
+      if (existing.ayahStart === null && ayahStart !== null) {
+        existing.ayahStart = ayahStart;
+        existing.ayahEnd = ayahEnd;
+      }
+    });
+  }
+
+  const candidates: SurahCandidate[] = [...byNumber.values()];
+
+  // A range written without naming a surah, e.g. a bare "Ayah 1-20".
+  const looseAyah = texts.map(findAyah).find(Boolean) ?? null;
+  const fromColon =
+    looseAyah?.surahFromColon != null
+      ? surahByNumber(looseAyah.surahFromColon)
+      : null;
+
+  if (candidates.length === 0 && fromColon) {
+    const { ayahStart, ayahEnd } = normalizeAyahRange(
+      looseAyah?.start ?? null,
+      looseAyah?.end ?? null,
+    );
+    candidates.push({
+      number: fromColon.number,
+      name: fromColon.name,
+      ayahStart,
+      ayahEnd,
+    });
+  }
+
+  // Exactly one surah is unambiguous and fills the form. Several means the
+  // upload spans more than one, and choosing silently would mislabel it — the
+  // caller surfaces the choice instead.
+  const only = candidates.length === 1 ? candidates[0] : null;
+
+  // Fall back to a loose range only when the single surah didn't carry one.
+  const looseRange =
+    only && only.ayahStart === null && looseAyah
+      ? normalizeAyahRange(looseAyah.start, looseAyah.end)
+      : null;
+
+  const ayahStart = only?.ayahStart ?? looseRange?.ayahStart ?? null;
+  const ayahEnd = only?.ayahEnd ?? looseRange?.ayahEnd ?? null;
+
+  return {
+    surahNumber: only?.number ?? null,
+    surahName: only?.name ?? null,
+    ayahStart,
+    ayahEnd,
+    candidates,
+    trace: {
+      surah:
+        candidates.length === 0
+          ? "no match"
+          : candidates.length === 1
+            ? `single match: ${only!.number} ${only!.name}`
+            : `AMBIGUOUS — ${candidates.length} surahs named (${candidates
+                .map((c) => c.name)
+                .join(", ")}); left blank for the user to choose`,
+      ayah:
+        ayahStart === null
+          ? candidates.length > 1
+            ? "no match (ambiguous: each surah has its own range)"
+            : "no match"
+          : `${ayahStart}-${ayahEnd} via ${
+              only?.ayahStart !== null && only?.ayahStart !== undefined
+                ? "range stated beside the surah"
+                : (looseAyah?.via ?? "unknown")
+            }`,
+    },
+  };
+}

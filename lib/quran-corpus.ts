@@ -1,0 +1,114 @@
+// No "server-only" guard here on purpose: the node:fs import already keeps this
+// off the client, and omitting it lets the matcher be exercised directly with
+// tsx, which matters for tuning detection quality.
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { arabicWords } from "@/lib/arabic";
+
+/**
+ * The Qur'an text, used as the reference for matching transcriptions and OCR.
+ *
+ * Tanzil.net Uthmani edition, vendored at data/quran-uthmani.txt (~1.3 MB,
+ * 6,236 ayat) so nothing is fetched at runtime. Format is `surah|ayah|text`.
+ */
+
+export type Ayah = {
+  surah: number;
+  ayah: number;
+  text: string;
+  /** Normalised words, precomputed once — matching is hot. */
+  words: string[];
+};
+
+let cache: Ayah[] | null = null;
+let indexCache: Map<string, number[]> | null = null;
+let bySurahCache: Map<number, Ayah[]> | null = null;
+
+/**
+ * The corpus grouped by surah.
+ *
+ * Boundary detection asks "how much of this text belongs to surah N?" for two
+ * specific surahs, over and over; filtering all 6,236 ayat each time is the
+ * whole cost of that pass.
+ */
+export function loadBySurah(): Map<number, Ayah[]> {
+  if (bySurahCache) return bySurahCache;
+
+  const grouped = new Map<number, Ayah[]>();
+  for (const ayah of loadCorpus()) {
+    const list = grouped.get(ayah.surah);
+    if (list) list.push(ayah);
+    else grouped.set(ayah.surah, [ayah]);
+  }
+
+  bySurahCache = grouped;
+  return bySurahCache;
+}
+
+/**
+ * word -> indices of ayat containing it, for words distinctive enough to be
+ * worth indexing.
+ *
+ * Scoring all 6,236 ayat against every transcript is wasteful; this narrows the
+ * field to ayat sharing an uncommon word. Words appearing in more than
+ * `MAX_DOC_FREQUENCY` ayat (الله, من, في …) are skipped — they select almost
+ * the whole corpus and cost more than they narrow.
+ */
+const MAX_DOC_FREQUENCY = 300;
+
+export function loadIndex(): Map<string, number[]> {
+  if (indexCache) return indexCache;
+
+  const corpus = loadCorpus();
+  const byWord = new Map<string, number[]>();
+
+  corpus.forEach((ayah, i) => {
+    // Dedupe within an ayah so repeated words don't add duplicate entries.
+    for (const word of new Set(ayah.words)) {
+      const list = byWord.get(word);
+      if (list) list.push(i);
+      else byWord.set(word, [i]);
+    }
+  });
+
+  for (const [word, list] of byWord) {
+    if (list.length > MAX_DOC_FREQUENCY) byWord.delete(word);
+  }
+
+  indexCache = byWord;
+  return indexCache;
+}
+
+export function loadCorpus(): Ayah[] {
+  if (cache) return cache;
+
+  const file = path.join(process.cwd(), "data", "quran-uthmani.txt");
+  const raw = readFileSync(file, "utf8");
+
+  const ayat: Ayah[] = [];
+  for (const line of raw.split("\n")) {
+    if (!line.trim()) continue;
+
+    const first = line.indexOf("|");
+    const second = line.indexOf("|", first + 1);
+    if (first < 0 || second < 0) continue;
+
+    const surah = Number(line.slice(0, first));
+    const ayah = Number(line.slice(first + 1, second));
+    const text = line.slice(second + 1).trim();
+    if (!Number.isInteger(surah) || !Number.isInteger(ayah) || !text) continue;
+
+    ayat.push({ surah, ayah, text, words: arabicWords(text) });
+  }
+
+  if (ayat.length !== 6236) {
+    // Loud rather than silent: a truncated corpus would quietly degrade every
+    // detection rather than fail outright.
+    console.warn(
+      `Quran corpus has ${ayat.length} ayat, expected 6236 — detection may be unreliable.`,
+    );
+  }
+
+  cache = ayat;
+  return cache;
+}

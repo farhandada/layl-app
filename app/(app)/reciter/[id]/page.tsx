@@ -1,0 +1,70 @@
+import { notFound } from "next/navigation";
+import ReciterCoverageSection from "@/components/reciter-coverage";
+import ReciterHonorific from "@/components/reciter-honorific";
+import ReciterPhotoUpload from "@/components/reciter-photo-upload";
+import TrackList from "@/components/track-list";
+import PlayAllButton from "@/components/play-all-button";
+import { getReciter, getReciterCoverage, getReciterTracks } from "@/lib/queries";
+
+export const dynamic = "force-dynamic";
+
+type Props = { params: Promise<{ id: string }> };
+
+export async function generateMetadata({ params }: Props) {
+  const { id } = await params;
+  const reciter = await getReciter(id);
+  return { title: reciter ? `${reciter.name} · Recitations` : "Recitations" };
+}
+
+export default async function ReciterPage({ params }: Props) {
+  const { id } = await params;
+
+  const [reciter, tracks, coverage] = await Promise.all([
+    getReciter(id),
+    getReciterTracks(id),
+    getReciterCoverage(id),
+  ]);
+
+  if (!reciter) notFound();
+
+  return (
+    <div className="mx-auto max-w-5xl px-4 pt-6 md:px-8 md:pt-10">
+      <header className="mb-8 flex flex-col items-center gap-5 text-center sm:flex-row sm:items-end sm:text-left">
+        <ReciterPhotoUpload
+          reciterId={reciter.id}
+          name={reciter.name}
+          photoUrl={reciter.photoUrl}
+        />
+
+        <div className="min-w-0 flex-1">
+          {/* Above the name, never part of it. List and grid views leave this
+              off entirely so names don't crowd or truncate. */}
+          <ReciterHonorific
+            reciterId={reciter.id}
+            honorific={reciter.honorific}
+          />
+          <h1 className="mt-0.5 text-3xl font-bold tracking-tight sm:text-4xl">
+            {reciter.name}
+          </h1>
+          {reciter.bio && (
+            <p className="mt-2 max-w-prose text-sm text-muted">{reciter.bio}</p>
+          )}
+          <p className="mt-2 text-sm text-muted">
+            {tracks.length} {tracks.length === 1 ? "recitation" : "recitations"}
+          </p>
+        </div>
+      </header>
+
+      <div className="mb-5">
+        <PlayAllButton tracks={tracks} />
+      </div>
+
+      <TrackList
+        tracks={tracks}
+        emptyMessage="No recitations for this reciter yet."
+      />
+
+      <ReciterCoverageSection coverage={coverage} />
+    </div>
+  );
+}

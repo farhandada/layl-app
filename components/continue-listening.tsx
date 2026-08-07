@@ -1,0 +1,88 @@
+"use client";
+
+import { Play } from "lucide-react";
+import { usePlayer } from "@/components/player-provider";
+import ReciterAvatar from "@/components/reciter-avatar";
+import { formatTime, type PlayerTrack } from "@/lib/types";
+
+export default function ContinueListening({
+  tracks,
+}: {
+  tracks: PlayerTrack[];
+}) {
+  const { playQueue, current, isPlaying, toggle } = usePlayer();
+
+  if (tracks.length === 0) return null;
+
+  return (
+    // Horizontal scroll keeps this to one row however many are queued up.
+    <ul className="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2 md:-mx-8 md:px-8">
+      {tracks.map((track) => {
+        const position = track.resumePositionSeconds ?? 0;
+        const total = track.durationSeconds || 0;
+        const percent = total > 0 ? Math.min((position / total) * 100, 100) : 0;
+        const remaining = total > 0 ? Math.max(total - position, 0) : 0;
+        const isCurrent = current?.id === track.id;
+
+        return (
+          <li key={track.id} className="w-40 shrink-0 snap-start">
+            <button
+              onClick={() =>
+                isCurrent ? toggle() : playQueue([track], 0, position)
+              }
+              className="group w-full text-left"
+              aria-label={
+                isCurrent && isPlaying
+                  ? `Pause ${track.title}`
+                  : `Resume ${track.title}`
+              }
+            >
+              <span className="relative block">
+                {track.coverUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={track.coverUrl}
+                    alt=""
+                    className="aspect-square w-full rounded-xl object-cover"
+                  />
+                ) : (
+                  <ReciterAvatar
+                    name={track.reciterName}
+                    src={track.reciterPhotoUrl}
+                    className="aspect-square w-full rounded-xl"
+                  />
+                )}
+
+                <span className="absolute right-2 bottom-2 flex h-9 w-9 items-center justify-center rounded-full bg-accent text-black shadow-lg transition group-hover:scale-105">
+                  <Play size={16} fill="currentColor" className="ml-0.5" />
+                </span>
+              </span>
+
+              <span className="mt-2 block truncate text-sm font-medium">
+                {track.title}
+              </span>
+              <span className="block truncate text-xs text-muted">
+                {track.reciterName}
+              </span>
+
+              <span className="mt-1.5 block h-1 w-full overflow-hidden rounded-full bg-surface-2">
+                <span
+                  className="block h-full bg-accent"
+                  style={{ width: `${percent}%` }}
+                />
+              </span>
+              <span className="mt-1 block text-[11px] text-muted">
+                {/* Duration is unknown until the track has been played once. */}
+                {total > 0
+                  ? remaining > 0
+                    ? `${formatTime(remaining)} left`
+                    : "Almost done"
+                  : `${formatTime(position)} in`}
+              </span>
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}

@@ -1,0 +1,350 @@
+import "server-only";
+import { prisma } from "@/lib/prisma";
+import type { PlayerTrack, ReciterSummary } from "@/lib/types";
+
+/** Everything a track row needs to become a PlayerTrack. */
+const TRACK_INCLUDE = {
+  reciter: { select: { id: true, name: true, photoUrl: true } },
+  favorite: { select: { trackId: true } },
+} as const;
+
+type TrackRow = {
+  id: string;
+  title: string;
+  audioUrl: string;
+  coverUrl: string | null;
+  durationSeconds: number;
+  surahName: string | null;
+  surahNumber: number | null;
+  ayahStart: number | null;
+  ayahEnd: number | null;
+  trimOffsetSeconds: number | null;
+  originalAudioUrl: string | null;
+  editMap: unknown;
+  resumePositionSeconds: number | null;
+  detectionMethod: "title" | "audio" | "ocr" | "manual" | null;
+  detectionConfidence: number | null;
+  needsReview: boolean;
+  reciter: { id: string; name: string; photoUrl: string | null };
+  favorite: { trackId: string } | null;
+};
+
+function toPlayerTrack(row: TrackRow): PlayerTrack {
+  return {
+    id: row.id,
+    title: row.title,
+    audioUrl: row.audioUrl,
+    coverUrl: row.coverUrl,
+    durationSeconds: row.durationSeconds,
+    surahName: row.surahName,
+    surahNumber: row.surahNumber,
+    ayahStart: row.ayahStart,
+    ayahEnd: row.ayahEnd,
+    reciterId: row.reciter.id,
+    reciterName: row.reciter.name,
+    reciterPhotoUrl: row.reciter.photoUrl,
+    trimOffsetSeconds: row.trimOffsetSeconds,
+    // The original is only kept once something has been edited, so its presence
+    // is what "can be reset" means.
+    hasEdits: row.originalAudioUrl !== null,
+    originalAudioUrl: row.originalAudioUrl,
+    // Carried raw; the editor parses it so reopening a track shows the edits
+    // already on it instead of a blank slate.
+    editMap: row.editMap ?? null,
+    resumePositionSeconds: row.resumePositionSeconds,
+    detectionMethod: row.detectionMethod,
+    detectionConfidence: row.detectionConfidence,
+    needsReview: row.needsReview,
+    isFavorite: row.favorite !== null,
+  };
+}
+
+/** Surah order first, then title — the order you'd expect to listen in. */
+const TRACK_ORDER = [
+  { surahNumber: "asc" },
+  { title: "asc" },
+] as const;
+
+export async function getReciters(): Promise<ReciterSummary[]> {
+  const rows = await prisma.reciter.findMany({
+    orderBy: { name: "asc" },
+    include: { _count: { select: { tracks: true } } },
+  });
+
+  return rows.map((r) => ({
+    id: r.id,
+    name: r.name,
+    bio: r.bio,
+    photoUrl: r.photoUrl,
+    trackCount: r._count.tracks,
+  }));
+}
+
+export async function getReciter(id: string) {
+  return prisma.reciter.findUnique({ where: { id } });
+}
+
+export async function getReciterTracks(reciterId: string): Promise<PlayerTrack[]> {
+  const rows = await prisma.track.findMany({
+    where: { reciterId },
+    include: TRACK_INCLUDE,
+    orderBy: [...TRACK_ORDER],
+  });
+  return rows.map(toPlayerTrack);
+}
+
+export async function getRecentTracks(limit = 12): Promise<PlayerTrack[]> {
+  const rows = await prisma.track.findMany({
+    include: TRACK_INCLUDE,
+    orderBy: { createdAt: "desc" },
+    take: limit,
+  });
+  return rows.map(toPlayerTrack);
+}
+
+export async function getFavorites(): Promise<PlayerTrack[]> {
+  const rows = await prisma.track.findMany({
+    where: { favorite: { isNot: null } },
+    include: TRACK_INCLUDE,
+    orderBy: [...TRACK_ORDER],
+  });
+  return rows.map(toPlayerTrack);
+}
+
+export async function searchTracks(query: string): Promise<PlayerTrack[]> {
+  const q = query.trim();
+  if (!q) return [];
+
+  // A bare number is almost certainly a surah number.
+  const asNumber = Number(q);
+  const surahNumber =
+    Number.isInteger(asNumber) && asNumber >= 1 && asNumber <= 114
+      ? asNumber
+      : null;
+
+  const rows = await prisma.track.findMany({
+    where: {
+      OR: [
+        { title: { contains: q, mode: "insensitive" } },
+        { surahName: { contains: q, mode: "insensitive" } },
+        { reciter: { name: { contains: q, mode: "insensitive" } } },
+        ...(surahNumber !== null ? [{ surahNumber }] : []),
+      ],
+    },
+    include: TRACK_INCLUDE,
+    orderBy: [...TRACK_ORDER],
+    take: 100,
+  });
+
+  return rows.map(toPlayerTrack);
+}
+
+export async function searchReciters(query: string): Promise<ReciterSummary[]> {
+  const q = query.trim();
+  if (!q) return [];
+
+  const rows = await prisma.reciter.findMany({
+    where: { name: { contains: q, mode: "insensitive" } },
+    orderBy: { name: "asc" },
+    include: { _count: { select: { tracks: true } } },
+    take: 20,
+  });
+
+  return rows.map((r) => ({
+    id: r.id,
+    name: r.name,
+    bio: r.bio,
+    photoUrl: r.photoUrl,
+    trackCount: r._count.tracks,
+  }));
+}
+
+/** Below this it's a false start, not something worth resuming. */
+const MIN_RESUME_SECONDS = 30;
+/** Past this fraction it's effectively finished. */
+const NEARLY_FINISHED = 0.95;
+
+/**
+ * Recitations left partway through, most recent first.
+ *
+ * The "not nearly finished" test compares two columns, which Prisma can't
+ * express in `where`, so this over-fetches and filters in memory. The row count
+ * is tiny — only tracks with a saved position qualify at all.
+ */
+export async function getContinueListening(limit = 6): Promise<PlayerTrack[]> {
+  const rows = await prisma.track.findMany({
+    where: { resumePositionSeconds: { gte: MIN_RESUME_SECONDS } },
+    include: TRACK_INCLUDE,
+    orderBy: { lastPlayedAt: "desc" },
+    take: limit * 4,
+  });
+
+  return rows
+    .filter((r) => {
+      // Duration 0 means unknown, so there's no percentage to judge by.
+      if (!r.durationSeconds) return true;
+      return (r.resumePositionSeconds ?? 0) < r.durationSeconds * NEARLY_FINISHED;
+    })
+    .slice(0, limit)
+    .map(toPlayerTrack);
+}
+
+/**
+ * Anything awaiting confirmation: no surah at all, or a low-confidence guess.
+ * Built fresh each call — Prisma's filter types are mutable, so a shared
+ * `as const` object won't type-check.
+ */
+function needsReviewWhere() {
+  return { OR: [{ surahNumber: null }, { needsReview: true }] };
+}
+
+/**
+ * Imports that need a human to confirm the surah.
+ *
+ * Two cases share this queue: nothing was identified at all, and detection
+ * produced a guess it wasn't confident enough to apply. Both are surfaced
+ * rather than left to sit — an untagged recitation is invisible to search by
+ * surah and never counts towards coverage, and an unconfirmed guess could be
+ * wrong.
+ */
+export async function getTracksNeedingReview(limit = 50): Promise<PlayerTrack[]> {
+  const rows = await prisma.track.findMany({
+    where: needsReviewWhere(),
+    include: TRACK_INCLUDE,
+    orderBy: { createdAt: "desc" },
+    take: limit,
+  });
+  return rows.map(toPlayerTrack);
+}
+
+export async function countTracksNeedingReview(): Promise<number> {
+  return prisma.track.count({ where: needsReviewWhere() });
+}
+
+export type TopReciter = ReciterSummary & { playCount: number };
+
+/** Reciters ranked by how often you've played them. */
+export async function getTopReciters(limit = 6): Promise<TopReciter[]> {
+  const grouped = await prisma.track.groupBy({
+    by: ["reciterId"],
+    where: { playCount: { gt: 0 } },
+    _sum: { playCount: true },
+    orderBy: { _sum: { playCount: "desc" } },
+    take: limit,
+  });
+
+  if (grouped.length === 0) return [];
+
+  const reciters = await prisma.reciter.findMany({
+    where: { id: { in: grouped.map((g) => g.reciterId) } },
+    include: { _count: { select: { tracks: true } } },
+  });
+  const byId = new Map(reciters.map((r) => [r.id, r]));
+
+  return grouped.flatMap((g) => {
+    const reciter = byId.get(g.reciterId);
+    if (!reciter) return [];
+    return [
+      {
+        id: reciter.id,
+        name: reciter.name,
+        bio: reciter.bio,
+        photoUrl: reciter.photoUrl,
+        trackCount: reciter._count.tracks,
+        playCount: g._sum.playCount ?? 0,
+      },
+    ];
+  });
+}
+
+export type CoverageEntry = {
+  trackId: string;
+  title: string;
+  surahNumber: number | null;
+  surahName: string | null;
+  ayahStart: number | null;
+  ayahEnd: number | null;
+  importedAt: Date;
+};
+
+export type ReciterCoverage = {
+  entries: CoverageEntry[];
+  /** Distinct surahs with at least one recitation. */
+  surahsCovered: number;
+  /** Entries carrying an explicit ayah range rather than a whole surah. */
+  partialCount: number;
+  /** Entries with no surah identified at all — candidates for retagging. */
+  untaggedCount: number;
+};
+
+/**
+ * What's been imported for a reciter, oldest first — the running record of
+ * coverage over time.
+ *
+ * Derived from the tracks themselves rather than kept in a second table: a
+ * separate log would need writing on every import and delete, and would drift
+ * out of sync the moment either path missed an update.
+ */
+export async function getReciterCoverage(
+  reciterId: string,
+): Promise<ReciterCoverage> {
+  const rows = await prisma.track.findMany({
+    where: { reciterId },
+    select: {
+      id: true,
+      title: true,
+      surahNumber: true,
+      surahName: true,
+      ayahStart: true,
+      ayahEnd: true,
+      createdAt: true,
+    },
+    orderBy: { createdAt: "asc" },
+  });
+
+  const entries: CoverageEntry[] = rows.map((r) => ({
+    trackId: r.id,
+    title: r.title,
+    surahNumber: r.surahNumber,
+    surahName: r.surahName,
+    ayahStart: r.ayahStart,
+    ayahEnd: r.ayahEnd,
+    importedAt: r.createdAt,
+  }));
+
+  return {
+    entries,
+    surahsCovered: new Set(
+      entries.map((e) => e.surahNumber).filter((n): n is number => n !== null),
+    ).size,
+    partialCount: entries.filter((e) => e.ayahStart !== null).length,
+    untaggedCount: entries.filter((e) => e.surahNumber === null).length,
+  };
+}
+
+export async function getPlaylists() {
+  return prisma.playlist.findMany({
+    orderBy: { createdAt: "desc" },
+    include: { _count: { select: { tracks: true } } },
+  });
+}
+
+export async function getPlaylist(id: string) {
+  const playlist = await prisma.playlist.findUnique({
+    where: { id },
+    include: {
+      tracks: {
+        orderBy: { position: "asc" },
+        include: { track: { include: TRACK_INCLUDE } },
+      },
+    },
+  });
+  if (!playlist) return null;
+
+  return {
+    id: playlist.id,
+    name: playlist.name,
+    createdAt: playlist.createdAt,
+    tracks: playlist.tracks.map((pt) => toPlayerTrack(pt.track)),
+  };
+}

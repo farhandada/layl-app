@@ -1,0 +1,111 @@
+import { NextResponse } from "next/server";
+import { randomUUID } from "node:crypto";
+import path from "node:path";
+import { prisma } from "@/lib/prisma";
+import { deleteObject, putObject, storageKeyFor } from "@/lib/storage";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+type Ctx = { params: Promise<{ id: string }> };
+
+const ALLOWED_EXT = new Set([".jpg", ".jpeg", ".png", ".webp", ".avif", ".gif"]);
+const MAX_BYTES = 8 * 1024 * 1024;
+
+const CONTENT_TYPES: Record<string, string> = {
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".png": "image/png",
+  ".webp": "image/webp",
+  ".avif": "image/avif",
+  ".gif": "image/gif",
+};
+
+/**
+ * Uploads a reciter photo. Manual only — no attempt is made to lift one from a
+ * video thumbnail, which would just capture whatever frame happened to be first.
+ */
+export async function POST(req: Request, ctx: Ctx) {
+  const { id } = await ctx.params;
+
+  const reciter = await prisma.reciter.findUnique({
+    where: { id },
+    select: { id: true, photoUrl: true },
+  });
+  if (!reciter) {
+    return NextResponse.json({ error: "Reciter not found" }, { status: 404 });
+  }
+
+  let form: FormData;
+  try {
+    form = await req.formData();
+  } catch {
+    return NextResponse.json({ error: "Expected an image upload" }, { status: 400 });
+  }
+
+  const file = form.get("file");
+  if (!(file instanceof File) || file.size === 0) {
+    return NextResponse.json({ error: "Choose an image" }, { status: 400 });
+  }
+  if (file.size > MAX_BYTES) {
+    return NextResponse.json(
+      { error: `Image is too large (max ${MAX_BYTES / 1024 / 1024}MB).` },
+      { status: 413 },
+    );
+  }
+
+  const ext = path.extname(file.name).toLowerCase();
+  if (!ALLOWED_EXT.has(ext)) {
+    return NextResponse.json(
+      { error: `Unsupported image type "${ext || "unknown"}".` },
+      { status: 400 },
+    );
+  }
+
+  const buffer = Buffer.from(await file.arrayBuffer());
+  const photoUrl = await putObject(
+    `reciters/${randomUUID()}${ext}`,
+    buffer,
+    CONTENT_TYPES[ext] ?? "application/octet-stream",
+  );
+
+  const updated = await prisma.reciter.update({
+    where: { id },
+    data: { photoUrl },
+  });
+
+  // Drop the previous upload only after the row points at the new one, so a
+  // failure here leaves a stray file rather than a broken image.
+  const previous = storageKeyFor(reciter.photoUrl);
+  if (previous) {
+    await deleteObject(previous).catch((err) => {
+      console.error(`failed to delete old reciter photo ${previous}`, err);
+    });
+  }
+
+  return NextResponse.json({ ok: true, reciter: updated });
+}
+
+/** Removes the photo, falling the UI back to the generated initials avatar. */
+export async function DELETE(_req: Request, ctx: Ctx) {
+  const { id } = await ctx.params;
+
+  const reciter = await prisma.reciter.findUnique({
+    where: { id },
+    select: { id: true, photoUrl: true },
+  });
+  if (!reciter) {
+    return NextResponse.json({ error: "Reciter not found" }, { status: 404 });
+  }
+
+  await prisma.reciter.update({ where: { id }, data: { photoUrl: null } });
+
+  const key = storageKeyFor(reciter.photoUrl);
+  if (key) {
+    await deleteObject(key).catch((err) => {
+      console.error(`failed to delete reciter photo ${key}`, err);
+    });
+  }
+
+  return NextResponse.json({ ok: true });
+}

@@ -1,0 +1,11 @@
+node_modules
+.next
+.git
+.env
+.env.*
+!.env.example
+storage
+app/generated
+npm-debug.log*
+.DS_Store
+README.md

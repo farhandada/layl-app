@@ -1,0 +1,122 @@
+# Working on this project
+
+A personal Quran recitation streaming app — single admin, password-gated,
+**used almost entirely on an iPhone**. [README.md](README.md) documents what the
+features do and why; this file covers how to work on them.
+
+## Standing constraints
+
+These have been stated repeatedly. Don't re-litigate them.
+
+- **Nothing may cost money.** No paid APIs, no hosted inference, no per-minute
+  services. Everything runs locally: yt-dlp, ffmpeg, whisper.cpp, and a vendored
+  Quran corpus. If a feature seems to need a paid service, find another way or
+  say it can't be done.
+- **A wrong label is worse than no label.** Low-confidence detection goes to the
+  "Needs tagging" queue; it is never auto-applied. Same rule for reciter names,
+  ayah ranges and honorifics — blank beats a confident guess.
+- **Nothing is inferred from video metadata** for reciter names or honorifics.
+  That is exactly what put junk in the database originally.
+- **Mobile first.** 48px minimum touch targets, bottom sheets rather than
+  dropdowns or anchored menus, controls within thumb reach.
+
+## Stack
+
+Next 16 (App Router, Turbopack) · React 19 · Tailwind v4 · Prisma 7 + `@prisma/adapter-pg`
+· local PostgreSQL 16 · TypeScript.
+
+Auth is one `ADMIN_PASSWORD` (in `.env`) plus an HMAC cookie, checked in
+`proxy.ts` — Next 16's replacement for `middleware.ts`.
+
+### Prisma 7 gotchas
+
+- v7 removed `datasourceUrl` and schema-level `url`. The connection lives in
+  `prisma.config.ts` and reaches the client via the pg driver adapter
+  (`lib/prisma.ts`).
+- **`prisma migrate dev` fails here** — it's interactive and this environment
+  isn't. Use:
+  ```bash
+  npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --script 2>/dev/null > prisma/migrations/<timestamp>_<name>/migration.sql
+  npx prisma migrate deploy && npx prisma generate
+  ```
+- **After any migration, fully restart the dev server** (`preview_stop` →
+  `rm -rf .next` → `preview_start`). Turbopack HMR does not reload the
+  regenerated Prisma client, and the errors it produces are misleading.
+
+### Local binaries
+
+`ffmpeg`, `yt-dlp`, `whisper-cli` (with `ggml-base.bin` in
+`~/.cache/whisper-models/`). `psql` is at `/opt/homebrew/opt/postgresql@16/bin`
+and is **not on PATH** — use the full path.
+
+## Architecture notes
+
+- **`lib/storage.ts`** is the only thing that touches files. Local disk in dev,
+  Cloudflare R2 in production, one env var apart. `storageKeyFor()` is the
+  inverse of `publicUrl()`; use it rather than re-deriving keys.
+- **Non-destructive audio editing.** `Track.editMap` holds `{start, end, keep}`
+  segments as offsets in the *original*; `originalAudioUrl` keeps the untouched
+  file; `audioUrl` is a render. **Every save re-derives from the original**, never
+  from the previous render — that's what stops edits compounding. The pure model
+  is `lib/edit-map.ts` (importable from the client); `lib/audio-edit.ts` spawns
+  ffmpeg and is server-only.
+- **All audio cuts use `-c copy`.** Never re-encode: this is an archive.
+- **Waveform peaks are computed server-side** (`lib/audio-peaks.ts`). Decoding a
+  37-minute recitation in the browser is ~800 MB as Float32 and will crash mobile
+  Safari. The waveform is hand-drawn on a canvas so zoom, scroll and overlays stay
+  pixel-aligned.
+- **Deleting a track prunes its reciter** if that was their last one
+  (`lib/reciter-cleanup.ts`). Hard delete — these profiles are auto-created.
+
+## Conventions
+
+- **Comments explain *why*, not *what*.** Most valuable on the non-obvious
+  decisions: a tuned threshold, a rejected alternative, a workaround. Several
+  constants in this codebase carry the measurements that produced them — keep
+  that up.
+- **Reuse before adding.** Check for an existing helper first; several bugs here
+  came from parallel implementations of the same idea.
+- **`react-hooks/set-state-in-effect` is an error, not a warning.** Don't call
+  `setState` synchronously in an effect body. Use `.then()` callbacks (the rule
+  can't see through `await`), derive values instead of mirroring props into
+  state, and set flags in event handlers where they belong.
+- **Five files have pre-existing lint errors** — `admin-client`,
+  `now-playing-sheet`, `player-provider`, `search-client`, `track-list`. Not
+  yours; don't be alarmed, and don't fix them as a side quest.
+
+## Testing discipline
+
+- **Never test destructively against the real library.** Copy an audio file,
+  insert a throwaway `Track` with `sourceUrl` like `https://example.test/…`, test
+  against that, then delete it and its files. Confirm afterwards that files on
+  disk match rows in the database — a mismatch means something leaked.
+- **Prove it, don't assert it.** For audio: compare `volumedetect` mean/max
+  fingerprints at exact offsets, with a deliberately wrong offset as a control,
+  and check duration arithmetic. For detection: sweep the threshold and show
+  where it flips.
+- **React batches within one JS execution.** When driving the UI through
+  `javascript_tool`, dispatch an event in one call and read the DOM in the *next*
+  — reads in the same call see stale DOM and will look like a bug.
+- **Multi-tap gestures need real timing, and batching *hides* their bugs.** Two
+  taps dispatched in one execution batch into a single commit, so a handler
+  reading `segments` from the render closure still sees the pre-first-tap value
+  and can silently paper over the first tap's effect. Fire tap one, then tap two
+  from a `setTimeout` inside the double-tap window (~150ms), so React commits in
+  between exactly as it does on a phone. Double-tap-to-split passed for weeks
+  under same-execution dispatch while discarding the whole recitation on a real
+  iPhone. Same rule for any second event that is meant to amend the first.
+- **Prefer functional `setState` for anything a gesture can fire twice.** The
+  bug above was a stale closure feeding `splitAt`.
+- **React `onBlur` listens for `focusout`**, not `blur`, which doesn't bubble.
+- Run `npx tsc --noEmit`, `npx eslint <files>` and `pnpm build` before saying
+  something is done.
+- **`pnpm test:edit-map` covers `lib/edit-map.ts`** — every v1 record shape plus
+  the v2 segments model and its guards, exiting non-zero on failure. It is the
+  cheapest way to know a change to the edit model didn't break back-compat with
+  edits already in the database. Run it after touching that file.
+
+## How the user works
+
+Prefers being asked about genuine forks rather than guessed at, wants the
+reasoning behind a recommendation, and expects claims backed by evidence. Ship
+milestones and check in between them rather than delivering everything at once.

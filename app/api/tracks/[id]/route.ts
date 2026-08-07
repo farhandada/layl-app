@@ -1,0 +1,121 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { normalizeAyahRange } from "@/lib/parse-title";
+import { prisma } from "@/lib/prisma";
+import { pruneReciterIfOrphaned } from "@/lib/reciter-cleanup";
+import { deleteObject, storageKeyFor } from "@/lib/storage";
+import { surahName } from "@/lib/surahs";
+
+export const runtime = "nodejs";
+
+type Ctx = { params: Promise<{ id: string }> };
+
+const PatchBody = z.object({
+  title: z.string().trim().min(1).max(300).optional(),
+  reciterId: z.string().trim().min(1).optional(),
+  surahNumber: z.number().int().min(1).max(114).nullable().optional(),
+  ayahStart: z.number().int().min(1).max(286).nullable().optional(),
+  ayahEnd: z.number().int().min(1).max(286).nullable().optional(),
+});
+
+/** Corrects metadata the title parser couldn't determine or got wrong. */
+export async function PATCH(req: Request, ctx: Ctx) {
+  const { id } = await ctx.params;
+
+  const parsed = PatchBody.safeParse(await req.json().catch(() => null));
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: parsed.error.issues[0]?.message ?? "Invalid request" },
+      { status: 400 },
+    );
+  }
+
+  const body = parsed.data;
+
+  const existing = await prisma.track.findUnique({
+    where: { id },
+    select: { id: true },
+  });
+  if (!existing) {
+    return NextResponse.json({ error: "Track not found" }, { status: 404 });
+  }
+
+  if (body.reciterId) {
+    const reciter = await prisma.reciter.findUnique({
+      where: { id: body.reciterId },
+      select: { id: true },
+    });
+    if (!reciter) {
+      return NextResponse.json({ error: "Reciter not found" }, { status: 400 });
+    }
+  }
+
+  const data: Record<string, unknown> = {};
+  if (body.title !== undefined) data.title = body.title;
+  if (body.reciterId !== undefined) data.reciterId = body.reciterId;
+
+  // surahName is always derived from the number, never accepted from the
+  // client, so the two can't drift apart.
+  if (body.surahNumber !== undefined) {
+    data.surahNumber = body.surahNumber;
+    data.surahName = body.surahNumber === null ? null : surahName(body.surahNumber);
+
+    // Saving the edit dialog is the confirmation step, whether the value was
+    // changed or merely accepted. Either way it's now human-verified, so it
+    // leaves the review queue and stops being attributed to detection.
+    data.detectionMethod = "manual";
+    data.detectionConfidence = null;
+    data.needsReview = false;
+  }
+
+  if (body.ayahStart !== undefined || body.ayahEnd !== undefined) {
+    const { ayahStart, ayahEnd } = normalizeAyahRange(body.ayahStart, body.ayahEnd);
+    data.ayahStart = ayahStart;
+    data.ayahEnd = ayahEnd;
+  }
+
+  if (Object.keys(data).length === 0) {
+    return NextResponse.json({ error: "Nothing to update" }, { status: 400 });
+  }
+
+  const track = await prisma.track.update({ where: { id }, data });
+  return NextResponse.json({ ok: true, track });
+}
+
+export async function DELETE(_req: Request, ctx: Ctx) {
+  const { id } = await ctx.params;
+
+  const track = await prisma.track.findUnique({
+    where: { id },
+    select: {
+      id: true,
+      reciterId: true,
+      audioUrl: true,
+      originalAudioUrl: true,
+      coverUrl: true,
+    },
+  });
+  if (!track) {
+    return NextResponse.json({ error: "Track not found" }, { status: 404 });
+  }
+
+  // Remove the row first: an orphaned file is a smaller problem than a row
+  // pointing at a file that's already gone.
+  await prisma.track.delete({ where: { id } });
+
+  // Reciters are created automatically on import, so one with nothing left
+  // attached is an artefact — drop it rather than leave an empty profile.
+  const removedReciter = await pruneReciterIfOrphaned(track.reciterId);
+
+  // originalAudioUrl must be included, or undoing a trim leaves the untrimmed
+  // copy behind on every delete.
+  for (const url of [track.audioUrl, track.originalAudioUrl, track.coverUrl]) {
+    const key = storageKeyFor(url);
+    if (!key) continue;
+    await deleteObject(key).catch((err) => {
+      console.error(`failed to delete stored object ${key}`, err);
+    });
+  }
+
+  return NextResponse.json({ ok: true, removedReciter });
+}
