@@ -74,6 +74,11 @@ model Track {
   /// rewriting either file — see lib/audio-loudness.ts. Null means unmeasured,
   /// which plays at the file's own level rather than a guessed one.
   loudnessLufs    Float?
+  /// True peak in dBTP, from the same measurement. Caps how far a quiet track
+  /// can be lifted: loudness and headroom are independent, so a recording can
+  /// be quiet on average and still peak near full scale, where the lift its
+  /// loudness asks for would clip it.
+  truePeakDb      Float?
   // Original YouTube/TikTok link, or the upstream API url. Used to dedupe imports.
   // Not unique on its own: one recording split across several surahs produces a
   // track per surah, all sharing the source. They're told apart — and still

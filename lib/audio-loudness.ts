@@ -24,6 +24,14 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { gainDbFor, TARGET_LUFS } from "@/lib/loudness";
 
+/** What one measurement pass yields. */
+export type LoudnessReading = {
+  /** Integrated loudness, LUFS. */
+  lufs: number;
+  /** True peak, dBTP. Independent of loudness, and what caps a boost. */
+  truePeakDb: number | null;
+};
+
 const execFileAsync = promisify(execFile);
 
 const FFMPEG = process.env.FFMPEG_PATH || "ffmpeg";
@@ -32,12 +40,14 @@ const FFMPEG = process.env.FFMPEG_PATH || "ffmpeg";
 const SILENCE_LUFS = -70;
 
 /**
- * Integrated loudness in LUFS, or null when it can't be measured.
+ * Loudness and true peak in one pass, or null when it can't be measured.
  *
- * `input` may be a local path or a URL — ffmpeg reads both, so a track that
- * streams from elsewhere can be measured without ever storing it.
+ * Both come out of the same loudnorm analysis, so measuring the peak is free —
+ * and it has to be measured, or a quiet-but-peaky recording gets boosted into
+ * clipping. `input` may be a local path or a URL: ffmpeg reads both, so a track
+ * that streams from elsewhere is measurable without ever storing it.
  */
-export async function measureLoudnessLufs(input: string): Promise<number | null> {
+export async function measureLoudness(input: string): Promise<LoudnessReading | null> {
   // loudnorm's analysis pass prints JSON to stderr; -f null discards the audio.
   const args = [
     "-hide_banner",
@@ -71,10 +81,15 @@ export async function measureLoudnessLufs(input: string): Promise<number | null>
   if (!match) return null;
 
   try {
-    const parsed = JSON.parse(match) as { input_i?: string };
+    const parsed = JSON.parse(match) as { input_i?: string; input_tp?: string };
     const lufs = Number(parsed.input_i);
     if (!Number.isFinite(lufs) || lufs <= SILENCE_LUFS) return null;
-    return Number(lufs.toFixed(2));
+
+    const tp = Number(parsed.input_tp);
+    return {
+      lufs: Number(lufs.toFixed(2)),
+      truePeakDb: Number.isFinite(tp) ? Number(tp.toFixed(2)) : null,
+    };
   } catch {
     return null;
   }
@@ -90,13 +105,13 @@ export async function measureLoudnessLufs(input: string): Promise<number | null>
 export async function measureLoudnessOfBuffer(
   buffer: Buffer,
   extension = ".mp3",
-): Promise<number | null> {
+): Promise<LoudnessReading | null> {
   let dir: string | null = null;
   try {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), "quran-loudness-"));
     const filePath = path.join(dir, `audio${extension}`);
     await fs.writeFile(filePath, buffer);
-    return await measureLoudnessLufs(filePath);
+    return await measureLoudness(filePath);
   } catch (err) {
     console.error("loudness measurement failed; storing unmeasured", err);
     return null;
@@ -115,14 +130,22 @@ export async function measureAndLogLoudness(
   buffer: Buffer,
   label: string,
   extension = ".mp3",
-): Promise<number | null> {
-  const lufs = await measureLoudnessOfBuffer(buffer, extension);
-  if (lufs === null) {
+): Promise<LoudnessReading | null> {
+  const reading = await measureLoudnessOfBuffer(buffer, extension);
+
+  if (reading === null) {
     console.warn(`loudness: ${label} — unmeasured, will play at file level`);
-  } else {
-    console.log(
-      `loudness: ${label} — ${lufs} LUFS, playback gain ${gainDbFor(lufs) > 0 ? "+" : ""}${gainDbFor(lufs)} dB (target ${TARGET_LUFS})`,
-    );
+    return null;
   }
-  return lufs;
+
+  const gain = gainDbFor(reading.lufs, reading.truePeakDb);
+  const wanted = gainDbFor(reading.lufs, 0 - Infinity);
+  console.log(
+    `loudness: ${label} — ${reading.lufs} LUFS, peak ${reading.truePeakDb ?? "?"} dBTP, ` +
+      `playback gain ${gain > 0 ? "+" : ""}${gain} dB (target ${TARGET_LUFS})` +
+      // Worth saying out loud: the track is levelled as far as its headroom
+      // allows and no further, which is not the same as being levelled.
+      (wanted > gain + 0.01 ? ` — capped from ${wanted > 0 ? "+" : ""}${wanted} to stay under the ceiling` : ""),
+  );
+  return reading;
 }

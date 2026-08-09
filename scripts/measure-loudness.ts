@@ -14,7 +14,7 @@
  */
 import "dotenv/config";
 import path from "node:path";
-import { measureLoudnessLufs } from "@/lib/audio-loudness";
+import { measureLoudness } from "@/lib/audio-loudness";
 import { gainDbFor, TARGET_LUFS } from "@/lib/loudness";
 import { prisma } from "@/lib/prisma";
 
@@ -46,11 +46,15 @@ function inputFor(audioUrl: string): string | null {
 }
 
 async function main() {
-  const remaining = await prisma.track.count({ where: { loudnessLufs: null } });
+  const remaining = await prisma.track.count({
+    where: { OR: [{ loudnessLufs: null }, { truePeakDb: null }] },
+  });
 
   const tracks = await prisma.track.findMany({
     where: {
-      loudnessLufs: null,
+      // truePeakDb too: rows measured before the peak column existed can't be
+      // boosted safely, so they need another pass rather than being skipped.
+      OR: [{ loudnessLufs: null }, { truePeakDb: null }],
       ...(LOCAL_ONLY ? { audioUrl: { startsWith: FILES_PREFIX } } : {}),
     },
     select: { id: true, title: true, audioUrl: true, reciter: { select: { name: true } } },
@@ -85,20 +89,27 @@ async function main() {
       continue;
     }
 
-    const lufs = await measureLoudnessLufs(input);
-    if (lufs === null) {
+    const reading = await measureLoudness(input);
+    if (reading === null) {
       console.log(`${String(i + 1).padStart(4)}  ${label} FAILED`);
       failed++;
       continue;
     }
 
-    const gain = gainDbFor(lufs);
+    const gain = gainDbFor(reading.lufs, reading.truePeakDb);
+    const wanted = gainDbFor(reading.lufs, -Infinity);
     console.log(
-      `${String(i + 1).padStart(4)}  ${label} ${String(lufs).padStart(7)} LUFS  gain ${gain > 0 ? "+" : ""}${gain} dB`,
+      `${String(i + 1).padStart(4)}  ${label} ${String(reading.lufs).padStart(7)} LUFS  ` +
+        `peak ${String(reading.truePeakDb ?? "?").padStart(6)} dBTP  ` +
+        `gain ${gain > 0 ? "+" : ""}${gain} dB` +
+        (wanted > gain + 0.01 ? `  (capped from ${wanted > 0 ? "+" : ""}${wanted})` : ""),
     );
 
     if (!DRY_RUN) {
-      await prisma.track.update({ where: { id: track.id }, data: { loudnessLufs: lufs } });
+      await prisma.track.update({
+        where: { id: track.id },
+        data: { loudnessLufs: reading.lufs, truePeakDb: reading.truePeakDb },
+      });
     }
     measured++;
   }

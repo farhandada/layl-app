@@ -29,16 +29,41 @@ export const MAX_GAIN_DB = 12;
 export const MIN_GAIN_DB = -12;
 
 /**
+ * Highest a boosted track may peak, in dBTP.
+ *
+ * Loudness and headroom are different measurements and a track can be low on
+ * one while being high on the other. Maher's Al-Fatihah measures -19.51 LUFS,
+ * which asks for +3.51 dB, but it already peaks at -3.05 dBFS — applying the
+ * full lift would put it at +0.46 and clip. Levelling on loudness alone
+ * distorts exactly the quiet tracks it is trying to rescue.
+ */
+export const PEAK_CEILING_DBTP = -1;
+
+/**
  * How much to lift or cut a track at playback, in dB.
  *
  * Null loudness has to read as "leave it alone" rather than "assume it's
  * quiet": a track played at a guessed gain is worse than one played as it
  * arrived, and most of this library was never measured.
+ *
+ * A lift is capped at the headroom the recording actually has. Cuts are left
+ * alone — turning a track down can't clip it — and the cap only ever shrinks a
+ * boost toward zero, never flips it into an attenuation the loudness didn't
+ * ask for. With no peak measurement the track is boosted not at all rather
+ * than blindly, since a clipped track sounds worse than an uneven one.
  */
-export function gainDbFor(loudnessLufs: number | null | undefined): number {
+export function gainDbFor(
+  loudnessLufs: number | null | undefined,
+  truePeakDb?: number | null,
+): number {
   if (loudnessLufs === null || loudnessLufs === undefined) return 0;
-  const raw = TARGET_LUFS - loudnessLufs;
-  return Number(Math.max(MIN_GAIN_DB, Math.min(MAX_GAIN_DB, raw)).toFixed(2));
+
+  const wanted = Math.max(MIN_GAIN_DB, Math.min(MAX_GAIN_DB, TARGET_LUFS - loudnessLufs));
+  if (wanted <= 0) return Number(wanted.toFixed(2));
+
+  if (truePeakDb === null || truePeakDb === undefined) return 0;
+  const headroom = Math.max(0, PEAK_CEILING_DBTP - truePeakDb);
+  return Number(Math.min(wanted, headroom).toFixed(2));
 }
 
 /** dB to the linear multiplier a gain node wants. 0 dB is 1, unchanged. */
