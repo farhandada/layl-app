@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import ReciterCoverageSection from "@/components/reciter-coverage";
 import ReciterHonorific from "@/components/reciter-honorific";
+import ReciterMenu from "@/components/reciter-menu";
 import ReciterPhotoUpload from "@/components/reciter-photo-upload";
 import TrackList from "@/components/track-list";
 import PlayAllButton from "@/components/play-all-button";
@@ -43,9 +44,16 @@ export default async function ReciterPage({ params }: Props) {
             reciterId={reciter.id}
             honorific={reciter.honorific}
           />
-          <h1 className="mt-0.5 text-3xl font-bold tracking-tight sm:text-4xl">
-            {reciter.name}
-          </h1>
+          <div className="mt-0.5 flex items-start justify-center gap-1 sm:justify-start">
+            <h1 className="min-w-0 text-3xl font-bold tracking-tight sm:text-4xl">
+              {reciter.name}
+            </h1>
+            <ReciterMenu
+              reciterId={reciter.id}
+              name={reciter.name}
+              trackCount={tracks.length}
+            />
+          </div>
           {reciter.bio && (
             <p className="mt-2 max-w-prose text-sm text-muted">{reciter.bio}</p>
           )}

@@ -63,3 +63,25 @@ export function checkPassword(candidate: string): boolean {
   if (!expected) throw new Error("ADMIN_PASSWORD is not set. See .env.example.");
   return safeEqual(candidate, expected);
 }
+
+/**
+ * Second gate, for deleting a reciter and everything they've recited.
+ *
+ * Separate from ADMIN_PASSWORD deliberately. Signing in is routine and the
+ * session lasts a month, so by the time this screen is reached the app stopped
+ * asking who you are weeks ago — which is fine for playing audio and wrong for
+ * an irreversible bulk delete. Asking again is what makes it a decision rather
+ * than a mis-tap.
+ *
+ * Verified here, on the server, and never sent to the client. A password
+ * compared in the browser isn't a check: whatever it's compared against has to
+ * be shipped there to do the comparison, and the request could be made without
+ * loading the page at all.
+ */
+export function checkReciterDeletePassword(candidate: string): boolean {
+  const expected = process.env.RECITER_DELETE_PASSWORD;
+  if (!expected) {
+    throw new Error("RECITER_DELETE_PASSWORD is not set. See .env.example.");
+  }
+  return safeEqual(candidate, expected);
+}

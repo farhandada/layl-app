@@ -78,6 +78,17 @@ and is **not on PATH** — use the full path.
   Safari. The waveform is hand-drawn on a canvas so zoom, scroll and overlays stay
   pixel-aligned — and, since the strip collapses, so the bars can be drawn on one
   grid across a cut rather than laid out range by range, which leaves a seam.
+- **Volume is levelled at playback, never baked into the file.** `Track.loudnessLufs`
+  holds a measured figure (`lib/audio-loudness.ts`, ffmpeg `loudnorm`); the player
+  turns it into gain via `lib/loudness.ts` and a Web Audio gain node. Applying gain
+  to a file would mean re-encoding it, which the `-c copy` rule above rules out —
+  and this way the mp3quran streams get levelled too, and the target can change
+  without reprocessing. Two things to preserve: **null loudness must mean "play it
+  as it is"**, not a guessed level, since most of the library is still unmeasured;
+  and the `<audio>` element **must keep `crossOrigin="anonymous"`**, because routing
+  a cross-origin element through Web Audio outputs silence unless the fetch was made
+  in CORS mode. Every host here returns `access-control-allow-origin: *`.
+  Backfill with `pnpm loudness:measure`.
 - **Deleting a track prunes its reciter** if that was their last one
   (`lib/reciter-cleanup.ts`). Hard delete — these profiles are auto-created.
 

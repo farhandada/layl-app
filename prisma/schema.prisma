@@ -69,6 +69,11 @@ model Track {
   editMap           Json?
   coverUrl        String?
   durationSeconds Int      @default(0)
+  /// Integrated loudness in LUFS, measured once. The player levels against it
+  /// so a phone capture and a studio download sit at the same volume, without
+  /// rewriting either file — see lib/audio-loudness.ts. Null means unmeasured,
+  /// which plays at the file's own level rather than a guessed one.
+  loudnessLufs    Float?
   // Original YouTube/TikTok link, or the upstream API url. Used to dedupe imports.
   // Not unique on its own: one recording split across several surahs produces a
   // track per surah, all sharing the source. They're told apart — and still
