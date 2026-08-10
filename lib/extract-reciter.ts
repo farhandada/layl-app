@@ -5,24 +5,50 @@
  * from a dropdown in a second; a bogus name silently creates a junk reciter
  * profile that then has to be found and cleaned up.
  *
- * Deliberately does NOT read the description. Descriptions are free prose, and
- * scanning them for names produced clauses like "VRIC on their channel on March
- * th" — a sentence fragment with the digits stripped out. Descriptions remain
- * useful for finding the *surah* (that search is anchored on keywords), but for
- * a person's name only the title and the channel are trustworthy sources.
+ * Names are read from three places, in descending order of trust: the title,
+ * the channel, and — only ever as a suggestion the user has to accept — the
+ * description.
+ *
+ * Descriptions were excluded outright for a long time, because scanning them
+ * for names produced clauses like "VRIC on their channel on March th": a
+ * sentence fragment with the digits stripped out. Two things changed. The read
+ * is now anchored on an honorific ("Qari <Name>") instead of hunting for the
+ * longest phrase, which is the specific mistake that produced that fragment.
+ * And a description-sourced name never fills the field on its own — it is
+ * offered as "Detected: <name>" and applied only on a tap, so a bad read costs
+ * a dismissal rather than a junk profile. The confirm step is what makes the
+ * weaker source safe to consult at all.
  */
 import { levenshtein } from "@/lib/arabic";
 import { matchSurahName } from "@/lib/surah-match";
 
 export type KnownReciter = { id: string; name: string };
 
+/** Which text the name was read out of. */
+export type ReciterSource = "title" | "channel" | "description";
+
 export type ReciterGuess = {
   /** The name to use — an existing reciter's exact name when one matched. */
   name: string;
   /** Where it came from, for explaining the guess. */
-  source: "title" | "channel" | "existing";
+  source: ReciterSource;
   /** Set when this resolved to a reciter already in the library. */
   existingId: string | null;
+  /**
+   * Whether the user has to approve this before it fills the field.
+   *
+   * False in exactly one case: a name from the title or channel that resolved
+   * to a reciter already in the library. Nothing new gets created and the
+   * source is one this file has always trusted, so it selects itself as it
+   * always has.
+   *
+   * Everything else is a suggestion. A name with no match would create a
+   * profile, and auto-creating profiles from a guess is what filled the
+   * database with junk originally; a name out of a description is a weak read
+   * even when it lands on someone real, because the text may only be
+   * mentioning them in passing rather than naming who is reciting.
+   */
+  needsConfirmation: boolean;
 };
 
 /** Titles honour reciters; none of these are part of the name. */
@@ -89,8 +115,32 @@ const MONTHS = new Set([
   "jan", "feb", "mar", "apr", "jun", "jul", "aug", "sep", "sept", "oct", "nov", "dec",
 ]);
 
+/**
+ * Occasions and hype that sit between a reciter's name and the passage.
+ *
+ * Separate from FUNCTION_WORDS because of where they appear: these are what a
+ * title puts *around* a name ("NEW <name> BREATHTAKING Tarawih 2026 Surah
+ * Taha"), so they double as the boundaries that isolate one — see nameRuns.
+ *
+ * Occasions that are also given names — Ramadan, Eid — are deliberately absent,
+ * and the omission is load-bearing. looksLikePersonName consults this set
+ * before the library is ever searched, so listing "ramadan" would not merely
+ * skip a guess: a reciter actually called Ramadan could never be matched again,
+ * even once you had added him by hand. Every word kept here is one nobody is
+ * named, which is what makes rejecting it safe.
+ */
+const OCCASION_WORDS = new Set([
+  "tarawih", "taraweeh", "taraweh", "qiyam", "qiyaam", "witr", "witir",
+  "jumuah", "night", "nights",
+  "breathtaking", "stunning", "incredible", "moving", "mashallah",
+  "masha", "subhanallah", "debut", "exclusive", "viral", "trending",
+]);
+
 /** A segment saying this is describing the recitation, not the reciter. */
 const SURAH_KEYWORD = /\b(surah?|surat|sura|chapter|juz|para|ayah?|ayat|verses?)\b/i;
+
+/** The same keywords as whole words, for walking a segment token by token. */
+const SURAH_WORD = /^(surah?|surat|sura|chapter|juz|para|ayah?|ayat|verses?)$/i;
 
 /**
  * Auto-generated titles that name the uploader, not the reciter.
@@ -156,6 +206,7 @@ export function looksLikePersonName(raw: string): boolean {
     if (!k) return false;
     if (FUNCTION_WORDS.has(k)) return false;
     if (BRAND_MARKERS.has(k)) return false;
+    if (OCCASION_WORDS.has(k)) return false;
     if (MONTHS.has(k)) return false;
   }
 
@@ -264,10 +315,122 @@ function titleSegments(title: string): string[] {
     .filter(Boolean);
 }
 
+/**
+ * Name-shaped runs inside one title segment.
+ *
+ * The strict pass throws a whole segment away when it names a surah or carries
+ * a year, which is why "NEW Abdullah Abualnaja BREATHTAKING Tarawih 2026 Surah
+ * Taha" yielded nothing at all: the reciter is right there, with no punctuation
+ * anywhere for titleSegments to split on. This walks the segment instead and
+ * returns the longest stretches of words that could still belong to a name,
+ * cutting at every word that couldn't.
+ *
+ * A surah name is only cut when the word "Surah" introduces it. Reciters are
+ * named Ibrahim, Yusuf and Maryam often enough that dropping bare matches would
+ * eat the very name this is trying to recover — the same reasoning behind
+ * `anchored` in lib/surah-match.ts.
+ */
+function nameRuns(segment: string): string[] {
+  const tokens = words(segment);
+  const runs: string[] = [];
+  let current: string[] = [];
+
+  const flush = () => {
+    if (current.length > 0) runs.push(current.join(" "));
+    current = [];
+  };
+
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i];
+
+    // Trailing punctuation is the title's, not the name's — "Abdullah
+    // Abualnaja!" must still read as a name. Stripped at the edges only, so the
+    // hyphen in Al-Dosari and the apostrophe in An'am survive.
+    const cleaned = token.replace(/^[^\p{L}]+|[^\p{L}]+$/gu, "");
+    const k = key(cleaned);
+
+    if (SURAH_WORD.test(cleaned.replace(/[^\p{L}]/gu, ""))) {
+      flush();
+      // Consume the name it announces, two-word form first ("Adh Dhariyat"),
+      // mirroring how surah-match reads an announced name.
+      if (i + 2 < tokens.length && matchSurahName(tokens[i + 1] + tokens[i + 2])) {
+        i += 2;
+      } else if (i + 1 < tokens.length && matchSurahName(tokens[i + 1])) {
+        i += 1;
+      }
+      continue;
+    }
+
+    // A word with no Latin letters at all (Arabic script, Arabic-Indic digits)
+    // ends the run: it can't be compared against any of the word lists here.
+    // The digit test reads the original token, so "Tarawih2026" still cuts.
+    if (
+      !k ||
+      /\d/.test(token) ||
+      FUNCTION_WORDS.has(k) ||
+      BRAND_MARKERS.has(k) ||
+      OCCASION_WORDS.has(k) ||
+      MONTHS.has(k) ||
+      STRIPPABLE_BRAND.has(k)
+    ) {
+      flush();
+      continue;
+    }
+
+    current.push(cleaned);
+  }
+
+  flush();
+
+  // Honorifics stay inside a run — stripDecoration removes them later, and
+  // their presence is evidence a name follows rather than noise.
+  return runs;
+}
+
+/**
+ * Honorifics and phrases whose job is to introduce a name.
+ *
+ * Anchoring on these is what separates this from the description scanning that
+ * was removed: nothing goes looking for "the name in this text", it only reads
+ * what directly follows a word that precedes one by definition.
+ */
+const NAME_ANCHOR =
+  /\b(?:recited\s+by|recitation\s+by|read\s+by|qari|qaari|sheikh|shaikh|shaykh|sheik|ustadh|ustaz|imam|hafiz|hafidh|mufti|maulana|molana|moulana)\b[\s:.\-–—]*/i;
+
+/**
+ * The name introduced by an honorific in a description, or null.
+ *
+ * Capitalisation decides where the name ends. English prose drops to lowercase
+ * the moment the name is over — "Qari Abdullah Abualnaja a young rising quran
+ * reciter" — so taking only the capitalised run is what stops this running on
+ * into the sentence. That is also why the anchor is matched case-insensitively
+ * but the name that follows it is not.
+ */
+function nameAfterAnchor(description: string): string | null {
+  // Links first: a URL's path splits into capitalised-looking words often
+  // enough to be read as a name.
+  const prose = description.replace(/https?:\/\/\S+/g, " ");
+
+  const anchor = NAME_ANCHOR.exec(prose);
+  if (!anchor) return null;
+
+  const rest = prose.slice(anchor.index + anchor[0].length);
+  const capitalised = /^(?:[\p{Lu}][\p{L}'’.\-]*(?:\s+|$)){1,4}/u.exec(rest);
+  if (!capitalised) return null;
+
+  const name = capitalised[0].trim();
+  return looksLikePersonName(name) ? name : null;
+}
+
 export type ExtractInput = {
   title?: string | null;
   /** Channel / uploader name. */
   channel?: string | null;
+  /**
+   * Video description / post caption. Read last and only through an honorific
+   * anchor, and anything found here always comes back needing confirmation.
+   */
+  description?: string | null;
   knownReciters?: KnownReciter[];
   /**
    * Whether anything about this video says it's a recitation.
@@ -283,44 +446,80 @@ export type ExtractInput = {
 /**
  * Best guess at the reciter, or null.
  *
- * Priority: a clean name in the title, then the channel if it reads as a person
- * rather than a brand. Anything else yields null and the field stays empty.
+ * Priority runs strongest source first: a clean field of the title, then a name
+ * salvaged from inside a busier field of it, then the channel if it reads as a
+ * person rather than a brand, then an honorific-anchored name in the
+ * description. Anything else yields null and the field stays empty.
+ *
+ * Only the first two of those can fill the field unprompted, and then only by
+ * selecting a reciter who already exists — see `needsConfirmation`.
  */
 export function extractReciter(input: ExtractInput): ReciterGuess | null {
   const known = input.knownReciters ?? [];
 
-  const resolve = (
-    name: string,
-    source: "title" | "channel",
-  ): ReciterGuess => {
+  const resolve = (name: string, source: ReciterSource): ReciterGuess => {
     const existing = matchExistingReciter(name, known);
     if (existing) {
-      return { name: existing.name, source: "existing", existingId: existing.id };
+      return {
+        name: existing.name,
+        source,
+        existingId: existing.id,
+        needsConfirmation: source === "description",
+      };
     }
-    return { name: stripDecoration(name) ?? name, source, existingId: null };
+    return {
+      name: stripDecoration(name) ?? name,
+      source,
+      existingId: null,
+      needsConfirmation: true,
+    };
   };
 
-  // (a) The title, when a field of it reads cleanly as a name. An
-  // auto-generated "Video by <handle>" title names the uploader, so it's
+  // An auto-generated "Video by <handle>" title names the uploader, so it is
   // skipped rather than mined for a name.
   const title = (input.title ?? "").trim();
-  if (title && !PLACEHOLDER_TITLE.test(title)) {
-    for (const segment of titleSegments(title)) {
-      // Skip fields describing the passage rather than the person.
-      if (SURAH_KEYWORD.test(segment)) continue;
-      if (/\d/.test(segment)) continue;
-      if (!looksLikePersonName(segment)) continue;
-      return resolve(segment, "title");
+  const segments =
+    title && !PLACEHOLDER_TITLE.test(title) ? titleSegments(title) : [];
+
+  // (a) A field of the title that reads cleanly as a name on its own.
+  for (const segment of segments) {
+    // Skip fields describing the passage rather than the person.
+    if (SURAH_KEYWORD.test(segment)) continue;
+    if (/\d/.test(segment)) continue;
+    if (!looksLikePersonName(segment)) continue;
+    return resolve(segment, "title");
+  }
+
+  // (b) A name inside a field that (a) had to reject wholesale. Runs as a
+  // second pass rather than in place of the first so that a title with a clean
+  // field still resolves from it, unchanged.
+  for (const segment of segments) {
+    for (const run of nameRuns(segment)) {
+      // Two words minimum here, unlike (a). A lone word plucked out of the
+      // middle of a hype title is thin evidence — "NEW Abdullah BREATHTAKING"
+      // would otherwise offer to create a reciter called Abdullah.
+      if (words(run).length < 2) continue;
+      if (!looksLikePersonName(run)) continue;
+      return resolve(run, "title");
     }
   }
 
-  // (b) The channel, only if it isn't a brand — and only when something marks
+  // (c) The channel, only if it isn't a brand — and only when something marks
   // this as a recitation in the first place.
   const channel = (input.channel ?? "").trim();
   if (input.looksQuranic !== false && channel && looksLikePersonName(channel)) {
     return resolve(channel, "channel");
   }
 
-  // (c) Nothing trustworthy — leave it blank.
+  // (d) The description, read only through an honorific. Last because it is the
+  // weakest source, and gated on the same Quranic signal as the channel: an
+  // "Imam" in unrelated prose is not a reciter.
+  const description = (input.description ?? "").trim();
+  if (input.looksQuranic !== false && description) {
+    const anchored = nameAfterAnchor(description);
+    if (anchored) return resolve(anchored, "description");
+  }
+
+  // (e) Nothing trustworthy — leave it blank.
   return null;
 }

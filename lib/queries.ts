@@ -1,5 +1,6 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
+import { localDateKey } from "@/lib/local-date";
 import type { PlayerTrack, ReciterSummary } from "@/lib/types";
 
 /** Everything a track row needs to become a PlayerTrack. */
@@ -19,6 +20,8 @@ type TrackRow = {
   ayahStart: number | null;
   ayahEnd: number | null;
   trimOffsetSeconds: number | null;
+  loudnessLufs: number | null;
+  truePeakDb: number | null;
   originalAudioUrl: string | null;
   editMap: unknown;
   resumePositionSeconds: number | null;
@@ -44,6 +47,8 @@ function toPlayerTrack(row: TrackRow): PlayerTrack {
     reciterName: row.reciter.name,
     reciterPhotoUrl: row.reciter.photoUrl,
     trimOffsetSeconds: row.trimOffsetSeconds,
+    loudnessLufs: row.loudnessLufs,
+    truePeakDb: row.truePeakDb,
     // The original is only kept once something has been edited, so its presence
     // is what "can be reset" means.
     hasEdits: row.originalAudioUrl !== null,
@@ -320,6 +325,46 @@ export async function getReciterCoverage(
     partialCount: entries.filter((e) => e.ayahStart !== null).length,
     untaggedCount: entries.filter((e) => e.surahNumber === null).length,
   };
+}
+
+/**
+ * A day only counts towards the streak once you've listened this long —
+ * opening a track and immediately closing it shouldn't keep a streak alive.
+ */
+export const STREAK_THRESHOLD_SECONDS = 5 * 60;
+
+export type ListeningStats = {
+  /** Consecutive days past the 5-minute threshold, ending today or yesterday. */
+  streakDays: number;
+};
+
+/**
+ * The current streak, read off ListenDay. `today` is the *listener's*
+ * calendar date (see lib/local-date.ts) — the server's own clock may be in a
+ * different timezone, and using it here would check the wrong row for
+ * "today" even though the rows themselves are keyed correctly.
+ */
+export async function getListeningStats(today: string): Promise<ListeningStats> {
+  // One row per calendar day the app has ever been used — small enough to
+  // read in full rather than guess how far back a streak might reach.
+  const days = await prisma.listenDay.findMany({ orderBy: { date: "desc" } });
+  const byDate = new Map(days.map((d) => [d.date, d]));
+
+  const clearsThreshold = (date: string) =>
+    (byDate.get(date)?.secondsListened ?? 0) >= STREAK_THRESHOLD_SECONDS;
+
+  // Walk backward from today while consecutive days clear the threshold. A
+  // streak isn't broken by "haven't listened enough yet today" — only by a
+  // fully-missed (or too-short) day.
+  let streakDays = 0;
+  const cursor = new Date(`${today}T00:00:00`);
+  if (!clearsThreshold(today)) cursor.setDate(cursor.getDate() - 1);
+  while (clearsThreshold(localDateKey(cursor))) {
+    streakDays++;
+    cursor.setDate(cursor.getDate() - 1);
+  }
+
+  return { streakDays };
 }
 
 export async function getPlaylists() {

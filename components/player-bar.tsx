@@ -5,7 +5,7 @@ import { ChevronUp, Moon, Pause, Play, Repeat1, SkipBack, SkipForward, X } from 
 import { usePlayer } from "@/components/player-provider";
 import NowPlayingSheet from "@/components/now-playing-sheet";
 import ReciterAvatar from "@/components/reciter-avatar";
-import { formatTime } from "@/lib/types";
+import { formatTime, trackDisplayTitle } from "@/lib/types";
 
 export default function PlayerBar() {
   const {
@@ -70,7 +70,9 @@ export default function PlayerBar() {
 
             <span className="min-w-0 flex-1 leading-tight">
               <span className="flex items-center gap-1.5">
-                <span className="truncate text-sm font-medium">{current.title}</span>
+                <span className="truncate text-sm font-medium">
+                  {trackDisplayTitle(current)}
+                </span>
                 {repeat === "one" && (
                   <Repeat1 size={12} className="shrink-0 text-accent" />
                 )}

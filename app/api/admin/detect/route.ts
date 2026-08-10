@@ -1,0 +1,380 @@
+import { NextResponse } from "next/server";
+import { transcribeWithTimestamps, whisperAvailable, withAudioFile } from "@/lib/detect-audio";
+import {
+  MIN_SECTION_CONFIDENCE,
+  SECTION_FLOOR_SECONDS,
+  findSections,
+  groupContinuations,
+  type SurahGroup,
+  type SurahSection,
+} from "@/lib/detect-boundaries";
+import { AUTO_APPLY_CONFIDENCE } from "@/lib/detect-chain";
+import { ExtractError, extractAudioForDetection } from "@/lib/extract";
+import { loadBySurah } from "@/lib/quran-corpus";
+import { FATIHAH_SURAH_NUMBER } from "@/lib/surahs";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+// Downloading and transcribing a whole recitation is quick, but not instant.
+export const maxDuration = 600;
+
+/**
+ * Identifies the passage from the audio *before* anything is published.
+ *
+ * The import route already runs detection, but on the way to writing a row —
+ * far too late to put a range in front of the user while the Add form is still
+ * open. This exists so the form can show what the recitation actually says and
+ * let it be corrected, instead of the range first appearing on a track that
+ * already exists.
+ *
+ * The whole recording is transcribed rather than the opening five minutes that
+ * detect-chain settles for. That matters here: detectAyahRange reports the
+ * longest contiguous run it can see, so on a five-minute window a complete
+ * Surah Ta-Ha comes back as "ayah 20-26" — a range that would be written into
+ * the title as fact. findSections reads the entire recitation and reports the
+ * span from its lowest ayah to its highest, which is the only way to tell a
+ * genuine excerpt from a full surah. It also already returns a blank range for
+ * a surah recited end to end, which is exactly how a full recording should be
+ * labelled.
+ */
+export type DetectResponse = {
+  surahNumber: number | null;
+  surahName: string | null;
+  ayahStart: number | null;
+  ayahEnd: number | null;
+  confidence: number | null;
+  /**
+   * Whether the client may fill the form with this.
+   *
+   * The same bar the importer uses to auto-apply a surah. Below it the answer
+   * still comes back — the dev log is worth having — but the form stays blank
+   * rather than showing a guess as though it were read off the recitation.
+   */
+  confident: boolean;
+  /**
+   * Set when the recording covers more than one surah — or the same surah
+   * twice with something in between that isn't a straight continuation.
+   *
+   * A single From/To pair can't describe that, so the From/To fields stay
+   * blank and the client offers `sections` as a picker instead.
+   */
+  multipleSurahs: boolean;
+  /**
+   * Set when a range was read but thrown away as impossible.
+   *
+   * Distinguishes the two reasons a range comes back blank, which otherwise
+   * look identical: "this is the whole surah" and "the reading was nonsense".
+   * The form says different things about each.
+   */
+  rangeDropped: boolean;
+  /**
+   * Every piece the audio was confident about, in the order recited — one
+   * entry per track a split would produce, not one per raw seam.
+   *
+   * Al-Fatihah is left out here (see `fatihahRanges` instead): it opens a
+   * rakah rather than being a subject of the recording, and that's exactly as
+   * true the fifth time as the first. A surah picked back up in a later rakah
+   * is folded into the section that started it when the pickup is a genuine
+   * continuation — `rakahs` says how many raw sections went into a piece, so
+   * the form can say so.
+   *
+   * Empty when nothing cleared the bar.
+   */
+  sections: SurahPick[];
+  /**
+   * Every trusted Al-Fatihah occurrence, as the range to cut if asked.
+   *
+   * Kept apart from `sections` because Fatihah is never something to pick as
+   * the subject of an entry, but every recurrence of it is still something to
+   * offer excluding — a Taraweeh recording says it once per rakah, not once.
+   */
+  fatihahRanges: { startSeconds: number; endSeconds: number }[];
+  /**
+   * Trusted sections were cleared, but the corpus matcher wasn't confident
+   * enough about this many more to name them. A split doesn't drop these —
+   * see splitRecording — so the count is surfaced up front rather than let
+   * them show up as a surprise afterward.
+   */
+  unsureCount: number;
+};
+
+/** One piece the audio was confident about — what a split turns into a track. */
+export type SurahPick = {
+  surahNumber: number;
+  surahName: string;
+  startSeconds: number;
+  /** Null when the last underlying section runs to the end of the recording. */
+  endSeconds: number | null;
+  ayahStart: number | null;
+  ayahEnd: number | null;
+  confidence: number;
+  /** How many raw sections were stitched into this piece. 1 means it wasn't
+   *  combined with anything else. */
+  rakahs: number;
+};
+
+const EMPTY: DetectResponse = {
+  surahNumber: null,
+  surahName: null,
+  ayahStart: null,
+  ayahEnd: null,
+  confidence: null,
+  confident: false,
+  multipleSurahs: false,
+  rangeDropped: false,
+  sections: [],
+  fatihahRanges: [],
+  unsureCount: 0,
+};
+
+function logDetect(source: string, result: DetectResponse, note?: string): void {
+  if (process.env.NODE_ENV === "production") return;
+
+  const what = note
+    ? note
+    : result.surahNumber
+      ? `${result.surahName} ` +
+        (result.ayahStart === null
+          ? "(whole surah)"
+          : `${result.ayahStart}-${result.ayahEnd}`) +
+        ` · confidence ${result.confidence} — ${
+          result.confident ? "autofilled" : "below 0.8, left blank"
+        }`
+      : "no match";
+  console.log(`\n[detect] ${source}\n    ${what}\n`);
+}
+
+/**
+ * Slowest credible recitation pace, in seconds per ayah.
+ *
+ * A guard on the *range*, not the surah, because the two are not equally
+ * trustworthy and the confidence score only speaks to the surah. Measured: the
+ * 27:43 Ta-Ha this was built against runs 12.3s per ayah across 135 ayat. The
+ * failure it catches is an order of magnitude off that — a 116-second stretch
+ * of As-Saffat came back as "ayah 1-163", which is 0.7s per ayah and cannot be
+ * a recitation of anything. It scored 0.866, so confidence would have waved it
+ * straight through into the title.
+ *
+ * Raised from 2 to 4 after 2 let a real failure through. On the As-Saffat
+ * recording the merged reading is "ayah 1-163" over 382 seconds — 2.34s per
+ * ayah, which cleared a threshold of 2 and would have been autofilled as fact.
+ * Observed band: verified recitation sits at 12.3s per ayah, every false
+ * reading seen so far at 2.3, so 4 sits in the gap with margin either side
+ * rather than splitting the difference.
+ *
+ * It only ever runs on a partial range. A surah recited end to end reports a
+ * blank range long before this, so short surahs — where the pace is genuinely
+ * quickest — are not the ones being judged here.
+ */
+const MIN_SECONDS_PER_AYAH = 4;
+
+/** Whether a range could physically have been recited in the time available. */
+function rangeIsPlausible(
+  section: SurahSection,
+  recordingSeconds: number,
+): boolean {
+  if (section.ayahStart === null || section.ayahEnd === null) return true;
+
+  const ayat = section.ayahEnd - section.ayahStart + 1;
+  if (ayat <= 0) return false;
+
+  const span =
+    (section.endSeconds ?? recordingSeconds) - section.startSeconds;
+  if (span <= 0) return false;
+
+  return span / ayat >= MIN_SECONDS_PER_AYAH;
+}
+
+function toPick(group: SurahGroup): SurahPick {
+  return {
+    surahNumber: group.surahNumber,
+    surahName: group.surahName,
+    startSeconds: group.sections[0].startSeconds,
+    endSeconds: group.sections[group.sections.length - 1].endSeconds,
+    ayahStart: group.ayahStart,
+    ayahEnd: group.ayahEnd,
+    confidence: group.confidence,
+    rakahs: group.sections.length,
+  };
+}
+
+function toResponse(
+  group: SurahGroup,
+  recordingSeconds: number,
+  picks: SurahPick[],
+  fatihahRanges: { startSeconds: number; endSeconds: number }[],
+  unsureCount: number,
+): DetectResponse {
+  const merged: SurahSection = {
+    surahNumber: group.surahNumber,
+    surahName: group.surahName,
+    startSeconds: group.sections[0].startSeconds,
+    endSeconds: group.sections[group.sections.length - 1].endSeconds,
+    ayahStart: group.ayahStart,
+    ayahEnd: group.ayahEnd,
+    confidence: group.confidence,
+  };
+
+  // An implausible range is dropped while the surah is kept. `confident`
+  // deliberately does not fold in plausibility: it speaks for the surah, which
+  // is the only thing the confidence score measures, so a bad range costs the
+  // range and nothing else. Folding it in here made a rejected range suppress
+  // the surah too, which is not what the field means.
+  const plausible = rangeIsPlausible(merged, recordingSeconds);
+  const hadRange = merged.ayahStart !== null || merged.ayahEnd !== null;
+
+  return {
+    surahNumber: merged.surahNumber,
+    surahName: merged.surahName,
+    ayahStart: plausible ? merged.ayahStart : null,
+    ayahEnd: plausible ? merged.ayahEnd : null,
+    confidence: merged.confidence,
+    confident: merged.confidence >= AUTO_APPLY_CONFIDENCE,
+    multipleSurahs: false,
+    rangeDropped: hadRange && !plausible,
+    sections: picks,
+    fatihahRanges,
+    unsureCount,
+  };
+}
+
+export async function POST(req: Request) {
+  // Whisper missing isn't something the user can act on — the form just stays
+  // blank, exactly as it does today.
+  if (!(await whisperAvailable())) {
+    return NextResponse.json({ ...EMPTY, unavailable: true });
+  }
+
+  const contentType = req.headers.get("content-type") ?? "";
+
+  let audio: Buffer;
+  let source: string;
+
+  try {
+    if (contentType.includes("multipart/form-data")) {
+      const form = await req.formData();
+      const file = form.get("file");
+      if (!(file instanceof File) || file.size === 0) {
+        return NextResponse.json({ error: "Expected an audio file" }, { status: 400 });
+      }
+      audio = Buffer.from(await file.arrayBuffer());
+      source = `upload: ${file.name}`;
+    } else {
+      const body = (await req.json().catch(() => null)) as { url?: unknown } | null;
+      const url = typeof body?.url === "string" ? body.url.trim() : "";
+      if (!url) {
+        return NextResponse.json({ error: "A link is required" }, { status: 400 });
+      }
+      audio = await extractAudioForDetection(url);
+      source = url;
+    }
+  } catch (err) {
+    if (err instanceof ExtractError) {
+      return NextResponse.json({ error: err.message }, { status: 400 });
+    }
+    console.error("detect: could not read the audio", err);
+    return NextResponse.json(EMPTY);
+  }
+
+  try {
+    const result = await withAudioFile(audio, async (audioPath) => {
+      const segments = await transcribeWithTimestamps(audioPath);
+      if (!segments) return { response: EMPTY, note: "couldn't transcribe" };
+
+      const sections = findSections(segments, {
+        minSectionSeconds: SECTION_FLOOR_SECONDS,
+      });
+
+      if (sections.length === 0) {
+        return { response: EMPTY, note: "matched nothing in the corpus" };
+      }
+
+      // A section too unsure to cut on is too unsure to *count* as a surah.
+      // Without this, a false seam sinks the whole answer: a 7-minute As-Saffat
+      // was reported as multi-surah on the strength of a 113-second Al-Mu'minun
+      // scoring 0.500, sitting between two real As-Saffat sections.
+      const trusted = sections.filter(
+        (s) => s.confidence >= MIN_SECTION_CONFIDENCE,
+      );
+      if (trusted.length === 0) {
+        return {
+          response: EMPTY,
+          note: `nothing above ${MIN_SECTION_CONFIDENCE} (best ${Math.max(
+            ...sections.map((s) => s.confidence),
+          )})`,
+        };
+      }
+
+      // Offered separately from the picker below: every trusted Fatihah
+      // recitation is something to cut, regardless of how many times it
+      // recurs or which piece ends up chosen.
+      const fatihahRanges = trusted
+        .filter((s) => s.surahNumber === FATIHAH_SURAH_NUMBER && s.endSeconds !== null)
+        .map((s) => ({
+          startSeconds: s.startSeconds,
+          endSeconds: s.endSeconds as number,
+        }));
+
+      // Not dropped by a split (see splitRecording), so surfaced here rather
+      // than let it come as a surprise once one runs.
+      const unsureCount = sections.length - trusted.length;
+
+      // Drops Fatihah (unless it's all there is) and stitches a surah back
+      // together across a rakah boundary only when the pickup genuinely
+      // continues where the last one left off.
+      const groups = groupContinuations(trusted);
+      const picks = groups.map(toPick);
+
+      if (groups.length > 1) {
+        return {
+          response: {
+            ...EMPTY,
+            multipleSurahs: true,
+            sections: picks,
+            fatihahRanges,
+            unsureCount,
+          },
+          note: `${groups.length} pieces (${picks
+            .map((p) => p.surahName)
+            .join(", ")}) — offering a picker`,
+        };
+      }
+
+      // One logical piece — possibly several rakahs of the same surah,
+      // stitched together above. Widening onto the whole surah is written as
+      // a blank range rather than "1 to the last ayah", same as everywhere
+      // else in the app; `groupContinuations` doesn't know the surah's total
+      // ayah count, so that rule is re-applied here on the stitched result.
+      const only = groups[0];
+      let ayahStart = only.ayahStart;
+      let ayahEnd = only.ayahEnd;
+      const total = loadBySurah().get(only.surahNumber)?.length ?? 0;
+      if (ayahStart === 1 && total > 0 && ayahEnd !== null && ayahEnd >= total - 1) {
+        ayahStart = null;
+        ayahEnd = null;
+      }
+
+      const recordingSeconds = segments[segments.length - 1].endSeconds;
+      const response = toResponse(
+        { ...only, ayahStart, ayahEnd },
+        recordingSeconds,
+        picks,
+        fatihahRanges,
+        unsureCount,
+      );
+      return {
+        response,
+        note:
+          only.ayahStart !== null && response.ayahStart === null
+            ? `range ${only.ayahStart}-${only.ayahEnd} was impossible in the time available — surah kept, range dropped`
+            : undefined,
+      };
+    });
+
+    logDetect(source, result.response, result.note);
+    return NextResponse.json(result.response);
+  } catch (err) {
+    console.error("detect failed", err);
+    return NextResponse.json(EMPTY);
+  }
+}

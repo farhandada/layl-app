@@ -16,6 +16,16 @@ export type PlayerTrack = {
   reciterPhotoUrl: string | null;
   /** Seconds of dead air removed from the start, if any. */
   trimOffsetSeconds: number | null;
+  /**
+   * Measured loudness in LUFS, or null when it was never measured.
+   *
+   * The player levels against this so tracks don't jump in volume between
+   * queue entries. Null has to mean "play it as it is" rather than a guessed
+   * level — see gainDbFor in lib/audio-loudness.ts.
+   */
+  loudnessLufs: number | null;
+  /** True peak in dBTP; caps how far a quiet track may be lifted. */
+  truePeakDb: number | null;
   /** Whether an untouched original is being kept, so edits can be undone. */
   hasEdits: boolean;
   /**
@@ -45,6 +55,35 @@ export type ReciterSummary = {
   photoUrl: string | null;
   trackCount: number;
 };
+
+/**
+ * The title as it should read in the library: "Maryam (16-33)".
+ *
+ * Composed at render time rather than baked into `title` when the track is
+ * created, so the two stay independently editable — changing the ayah range in
+ * the edit dialog reflows the label without anyone having to rewrite the title,
+ * and the title never drifts out of step with the range it claims.
+ *
+ * A whole surah is written without a range. "Maryam (1-98)" is the same
+ * recording as "Maryam" and only adds noise; the parentheses are there to tell
+ * two partial recordings of one surah apart, which is a job they can't do when
+ * every track has them.
+ */
+export function trackDisplayTitle(track: {
+  title: string;
+  ayahStart: number | null;
+  ayahEnd: number | null;
+}): string {
+  const { title, ayahStart, ayahEnd } = track;
+
+  // Either end may be the one that's set: normalizeAyahRange fills both from a
+  // single entry, but a track edited by hand can still arrive half-filled.
+  const start = ayahStart ?? ayahEnd;
+  const end = ayahEnd ?? ayahStart;
+  if (start === null || end === null) return title;
+
+  return start === end ? `${title} (${start})` : `${title} (${start}-${end})`;
+}
 
 /** Formats seconds as m:ss (or h:mm:ss past an hour). */
 export function formatTime(seconds: number): string {

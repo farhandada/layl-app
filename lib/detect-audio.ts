@@ -203,6 +203,30 @@ export async function transcribeWithTimestamps(
 }
 
 /**
+ * Runs `fn` with the audio available as a file on disk, cleaning up after.
+ *
+ * Whisper and ffmpeg both take paths, so something has to put the bytes down;
+ * doing it in one place keeps every caller from repeating the mkdtemp/rm dance
+ * and from each inventing its own cleanup.
+ */
+export async function withAudioFile<T>(
+  audio: Buffer,
+  fn: (audioPath: string) => Promise<T>,
+): Promise<T> {
+  const workDir = await fs.mkdtemp(path.join(os.tmpdir(), "quran-audio-"));
+  // No extension: this can be webm, m4a or mp3 depending on where it came from,
+  // and ffmpeg probes the content rather than trusting the name.
+  const audioPath = path.join(workDir, "audio");
+
+  try {
+    await fs.writeFile(audioPath, audio);
+    return await fn(audioPath);
+  } finally {
+    await fs.rm(workDir, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
+/**
  * Transcribes and locates the passage. Returns null when Whisper is missing,
  * fails, or the transcript matches nothing — never throws into the import.
  */

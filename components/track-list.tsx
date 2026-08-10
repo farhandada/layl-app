@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { Heart, Pause, Play } from "lucide-react";
 import { usePlayer } from "@/components/player-provider";
-import { formatTime, type PlayerTrack } from "@/lib/types";
+import { formatTime, trackDisplayTitle, type PlayerTrack } from "@/lib/types";
 import TrackMenu from "@/components/track-menu";
 
 export default function TrackList({
@@ -97,7 +97,7 @@ export default function TrackList({
                   isCurrent ? "font-medium text-accent" : "text-text"
                 }`}
               >
-                {track.title}
+                {trackDisplayTitle(track)}
               </p>
               <p className="truncate text-xs text-muted">
                 {[

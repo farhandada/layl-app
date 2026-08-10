@@ -1,9 +1,9 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link2, Loader2, Upload } from "lucide-react";
-import { SURAH_NAMES } from "@/lib/surahs";
+import { FATIHAH_SURAH_NUMBER, SURAH_NAMES } from "@/lib/surahs";
 import { extractReciter } from "@/lib/extract-reciter";
 import { parseTitle } from "@/lib/parse-title";
 import { AyahField, Field, SurahField } from "@/components/metadata-fields";
@@ -25,8 +25,25 @@ type Detected = {
   ayahEnd: number | null;
   reciterName: string | null;
   reciterId: string | null;
+  reciterSource: ReciterSource | null;
+  /**
+   * True when the guess has to be approved rather than applied. Set for any
+   * name that would create a new reciter, and for anything read out of a
+   * description. See lib/extract-reciter.ts.
+   */
+  reciterNeedsConfirmation: boolean;
   /** Every surah named. More than one means the upload spans several. */
   candidates: SurahCandidate[];
+};
+
+type ReciterSource = "title" | "channel" | "description";
+
+/** A detected reciter awaiting a yes/no, as opposed to one already applied. */
+type ReciterSuggestion = {
+  name: string;
+  /** Set when the name resolved to someone already in the library. */
+  existingId: string | null;
+  source: ReciterSource | null;
 };
 
 type ProbeResult = {
@@ -94,6 +111,361 @@ function TabButton({
   );
 }
 
+// ------------------------------------------------------------ ayah detection
+
+/**
+ * One piece of the recording the audio was confident about — what a split
+ * would turn into a track. Al-Fatihah never appears here; see
+ * `fatihahRanges` on `DetectResponse` instead.
+ */
+export type DetectedSection = {
+  surahNumber: number;
+  surahName: string;
+  /** Where the first underlying rakah starts. */
+  startSeconds: number;
+  /** Null when the last underlying rakah runs to the end of the recording. */
+  endSeconds: number | null;
+  ayahStart: number | null;
+  ayahEnd: number | null;
+  confidence: number;
+  /** How many rakahs were stitched into this piece. 1 means it wasn't
+   *  combined with anything else. */
+  rakahs: number;
+};
+
+type DetectResponse = {
+  surahNumber: number | null;
+  surahName: string | null;
+  ayahStart: number | null;
+  ayahEnd: number | null;
+  confidence: number | null;
+  confident: boolean;
+  multipleSurahs: boolean;
+  rangeDropped: boolean;
+  sections: DetectedSection[];
+  /** Every trusted Al-Fatihah occurrence, as the range to cut if asked — a
+   *  Taraweeh recording says it once per rakah, not once. */
+  fatihahRanges: { startSeconds: number; endSeconds: number }[];
+  /** Stretches the corpus matcher wasn't confident enough to name. A split
+   *  keeps these as their own unlabelled, needs-review pieces rather than
+   *  dropping them, so it's worth saying up front that they exist. */
+  unsureCount: number;
+};
+
+/**
+ * Fills the ayah range in from the recitation itself, in the background.
+ *
+ * Runs only when the range is still unknown, and never blocks the form: a
+ * 27-minute recording takes over a minute to transcribe, so the alternative to
+ * letting this arrive late is not having it at all. Submitting before it lands
+ * simply imports without a range, which is what happens today.
+ *
+ * Nothing is written over the top of the user. A range typed by hand wins, a
+ * superseded request is dropped rather than applied to whatever link is on
+ * screen by then, and a reading that disagrees with the chosen surah is
+ * reported rather than used — filling ayah numbers from one surah into another
+ * is exactly the kind of confident wrong label this app refuses to produce.
+ */
+function useAyahDetection(form: {
+  surahNumber: string;
+  ayahTouched: boolean;
+  setSurahNumber: (v: string) => void;
+  setAyahStart: (v: string) => void;
+  setAyahEnd: (v: string) => void;
+}) {
+  const [running, setRunning] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  // The pieces the audio found, kept so the form can offer them as a picker
+  // and read a chosen one's range and timestamps back out.
+  const [sections, setSections] = useState<DetectedSection[]>([]);
+  // Every trusted Al-Fatihah occurrence, kept apart from `sections` since it's
+  // never something to pick as the subject of an entry — only ever something
+  // to offer excluding.
+  const [fatihahRanges, setFatihahRanges] = useState<
+    { startSeconds: number; endSeconds: number }[]
+  >([]);
+  const [multipleSurahs, setMultipleSurahs] = useState(false);
+  const [unsureCount, setUnsureCount] = useState(0);
+
+  // Read from async callbacks, where captured state would be whatever it was
+  // when the request went out rather than what it is when the answer lands.
+  const surahRef = useRef(form.surahNumber);
+  const touchedRef = useRef(form.ayahTouched);
+  useEffect(() => {
+    surahRef.current = form.surahNumber;
+  }, [form.surahNumber]);
+  useEffect(() => {
+    touchedRef.current = form.ayahTouched;
+  }, [form.ayahTouched]);
+
+  // Bumped by every new request, so an older one can tell it's been overtaken.
+  const token = useRef(0);
+
+  const { setSurahNumber, setAyahStart, setAyahEnd } = form;
+
+  const cancel = useCallback(() => {
+    token.current++;
+    setRunning(false);
+    setNote(null);
+    setSections([]);
+    setFatihahRanges([]);
+    setMultipleSurahs(false);
+    setUnsureCount(0);
+  }, []);
+
+  const run = useCallback(
+    async (payload: { url: string } | FormData) => {
+      const mine = ++token.current;
+      setRunning(true);
+      setNote(null);
+      setSections([]);
+      setFatihahRanges([]);
+      setMultipleSurahs(false);
+      setUnsureCount(0);
+
+      try {
+        const res = await fetch(
+          "/api/admin/detect",
+          payload instanceof FormData
+            ? { method: "POST", body: payload }
+            : {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(payload),
+              },
+        );
+        const detected = (await res.json()) as DetectResponse;
+        if (mine !== token.current) return;
+        if (!res.ok) return;
+
+        // Kept whatever the verdict: a trusted Al-Fatihah occurrence comes
+        // back even on a single-surah recording, and the exclude option is
+        // built from it.
+        const found = detected.sections ?? [];
+        setSections(found);
+        setFatihahRanges(detected.fatihahRanges ?? []);
+        setMultipleSurahs(detected.multipleSurahs);
+        setUnsureCount(detected.unsureCount ?? 0);
+
+        if (detected.multipleSurahs) {
+          // Only promise a picker when there is one. Sections are what it
+          // renders from, so with none there is nothing below to point at.
+          setNote(
+            found.length > 0
+              ? "This covers more than one surah — pick the one you're adding."
+              : "This sounds like more than one surah, but the sections weren't clear enough to choose from.",
+          );
+          return;
+        }
+
+        if (!detected.confident || !detected.surahNumber) return;
+        if (touchedRef.current) return;
+
+        const chosen = surahRef.current;
+        if (!chosen) {
+          setSurahNumber(String(detected.surahNumber));
+        } else if (Number(chosen) !== detected.surahNumber) {
+          setNote(
+            `The recitation sounds like ${detected.surahName}, so the ayah range was left blank.`,
+          );
+          return;
+        }
+
+        setAyahStart(detected.ayahStart === null ? "" : String(detected.ayahStart));
+        setAyahEnd(detected.ayahEnd === null ? "" : String(detected.ayahEnd));
+        setNote(
+          detected.rangeDropped
+            ? "Couldn't pin down the ayah range from the audio, so it's been left blank."
+            : detected.ayahStart === null
+              ? "Heard the whole surah, so no range is needed."
+              : `Read ayah ${detected.ayahStart}–${detected.ayahEnd} off the recitation.`,
+        );
+      } catch {
+        // A convenience, not a requirement — on failure the fields stay blank.
+      } finally {
+        if (mine === token.current) setRunning(false);
+      }
+    },
+    [setSurahNumber, setAyahStart, setAyahEnd],
+  );
+
+  /**
+   * Applies one detected section to the form.
+   *
+   * The range comes from that section's own reading rather than the merged
+   * answer, which is the point of the picker: on a recording covering two
+   * surahs the merged range describes neither of them.
+   */
+  const choose = useCallback(
+    (section: DetectedSection) => {
+      setSurahNumber(String(section.surahNumber));
+      setAyahStart(section.ayahStart === null ? "" : String(section.ayahStart));
+      setAyahEnd(section.ayahEnd === null ? "" : String(section.ayahEnd));
+      const combined =
+        section.rakahs > 1 ? ` (combined from ${section.rakahs} rakahs)` : "";
+      setNote(
+        section.ayahStart === null
+          ? `${section.surahName} — heard end to end, so no range is needed.${combined}`
+          : `${section.surahName} — ayah ${section.ayahStart}–${section.ayahEnd} off the recitation.${combined}`,
+      );
+    },
+    [setSurahNumber, setAyahStart, setAyahEnd],
+  );
+
+  return {
+    running,
+    note,
+    sections,
+    fatihahRanges,
+    multipleSurahs,
+    unsureCount,
+    run,
+    cancel,
+    choose,
+  };
+}
+
+/**
+ * Picker over the surahs the audio actually found.
+ *
+ * Replaces a picker that rendered from the *title's* parsed candidates, which
+ * could only ever appear when the title already named several surahs — the one
+ * case where audio detection isn't what discovered them. When the title said
+ * nothing, the old picker rendered nothing while the note still said "pick one
+ * below", and on the upload tab there was no picker at all.
+ */
+function SectionPicker({
+  sections,
+  surahNumber,
+  onChoose,
+}: {
+  sections: DetectedSection[];
+  surahNumber: string;
+  onChoose: (section: DetectedSection) => void;
+}) {
+  if (sections.length === 0) return null;
+
+  return (
+    <div className="rounded-xl bg-amber-500/10 p-3">
+      <p className="text-sm text-amber-300">
+        Heard {sections.length} pieces in this recording.
+      </p>
+      <p className="mt-1 text-xs text-muted">
+        Pick the one this entry is for — its ayah range fills in too. Check
+        &ldquo;Split it into separate tracks&rdquo; above to get every piece as
+        its own track instead of just this one.
+      </p>
+      <div className="mt-2.5 flex flex-wrap gap-2">
+        {sections.map((section) => {
+          const selected = surahNumber === String(section.surahNumber);
+          return (
+            <button
+              // Start time rather than surah number: a recording can return to
+              // the same surah, and React needs the two entries kept apart.
+              key={`${section.surahNumber}-${section.startSeconds}`}
+              type="button"
+              onClick={() => onChoose(section)}
+              className={`min-h-12 rounded-lg px-3 py-1.5 text-left text-sm transition ${
+                selected ? "bg-accent text-black" : "bg-surface-2 hover:bg-surface-2/70"
+              }`}
+            >
+              {section.surahNumber}. {section.surahName}
+              <span className="ml-1.5 opacity-70">
+                {section.ayahStart === null
+                  ? "all"
+                  : `${section.ayahStart}${
+                      section.ayahEnd && section.ayahEnd !== section.ayahStart
+                        ? `–${section.ayahEnd}`
+                        : ""
+                    }`}
+              </span>
+              {section.rakahs > 1 && (
+                <span className="ml-1.5 opacity-70">
+                  · {section.rakahs} rakahs combined
+                </span>
+              )}
+              <span className="block text-xs opacity-60">
+                from {formatTime(section.startSeconds)}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The Al-Fatihah ranges to offer cutting, or an empty array.
+ *
+ * Offered only once a different surah is settled on: with nothing chosen there
+ * is no "the rest" to keep, and on a recording that really is Al-Fatihah the
+ * option would propose deleting the whole thing. Every trusted occurrence is
+ * offered together — a Taraweeh recording says it once per rakah, not once.
+ */
+function fatihahRangesToExclude(
+  fatihahRanges: { startSeconds: number; endSeconds: number }[],
+  surahNumber: string,
+): { startSeconds: number; endSeconds: number }[] {
+  if (!surahNumber || Number(surahNumber) === FATIHAH_SURAH_NUMBER) return [];
+  return fatihahRanges;
+}
+
+/** Checkbox offering to cut every detected Fatihah occurrence out of the recording. */
+function ExcludeFatihah({
+  ranges,
+  checked,
+  onChange,
+}: {
+  ranges: { startSeconds: number; endSeconds: number }[];
+  checked: boolean;
+  onChange: (v: boolean) => void;
+}) {
+  const heard = ranges
+    .map((r) => `${formatTime(r.startSeconds)}–${formatTime(r.endSeconds)}`)
+    .join(", ");
+
+  return (
+    <label className="flex cursor-pointer items-start gap-2.5 rounded-lg bg-surface-2/50 p-3">
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+        className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-accent)]"
+      />
+      <span className="text-sm">
+        {ranges.length > 1
+          ? `Exclude ${ranges.length} Al-Fatihah openings`
+          : "Exclude Surah Al-Fatihah opening"}
+        <span className="block text-xs text-muted">
+          {ranges.length > 1
+            ? "Trims out every Fatihah recitation heard in this recording, not just the first."
+            : "Trims out the Fatihah recitation, keeping only the selected surah."}{" "}
+          Heard at {heard}, and undoable from the editor.
+        </span>
+      </span>
+    </label>
+  );
+}
+
+/** The "listening…" line under the ayah fields. */
+function DetectionHint({
+  running,
+  note,
+}: {
+  running: boolean;
+  note: string | null;
+}) {
+  if (!running && !note) return null;
+
+  return (
+    <p className="mt-1.5 flex items-center gap-1.5 text-xs text-muted">
+      {running && <Loader2 size={12} className="animate-spin" />}
+      {running ? "Listening to the recitation for an ayah range…" : note}
+    </p>
+  );
+}
+
 // --------------------------------------------------------------- link import
 
 function LinkImport({ reciters }: { reciters: ReciterSummary[] }) {
@@ -107,14 +479,41 @@ function LinkImport({ reciters }: { reciters: ReciterSummary[] }) {
   const [title, setTitle] = useState("");
   const [reciterId, setReciterId] = useState("");
   const [newReciter, setNewReciter] = useState("");
+  const [suggestion, setSuggestion] = useState<ReciterSuggestion | null>(null);
   const [surahNumber, setSurahNumber] = useState("");
   const [ayahStart, setAyahStart] = useState("");
   const [ayahEnd, setAyahEnd] = useState("");
   const [trimSilence, setTrimSilence] = useState(true);
+  const [excludeFatihah, setExcludeFatihah] = useState(false);
   const [splitOnImport, setSplitOnImport] = useState(false);
+  // Whether a surah picked back up in a later rakah becomes one track or
+  // stays as one per rakah. Only shown, and only sent, when splitting.
+  const [combineContinuations, setCombineContinuations] = useState(true);
   const [importing, setImporting] = useState(false);
   // Once the title is edited by hand, stop rewriting it underneath the user.
   const [titleTouched, setTitleTouched] = useState(false);
+  // Same idea for the ayah range: a value typed here outranks anything the
+  // background detection comes back with.
+  const [ayahTouched, setAyahTouched] = useState(false);
+
+  const detection = useAyahDetection({
+    surahNumber,
+    ayahTouched,
+    setSurahNumber,
+    setAyahStart,
+    setAyahEnd,
+  });
+
+  const excludableFatihahRanges = fatihahRangesToExclude(
+    detection.fatihahRanges,
+    surahNumber,
+  );
+  // The title's own parse can name several surahs even when the audio hasn't
+  // been asked yet; the audio can find more than the title ever could. Either
+  // is reason enough to offer splitting.
+  const offerSplit =
+    (probed?.detected?.candidates?.length ?? 0) > 1 || detection.multipleSurahs;
+  const anyCombinedRakahs = detection.sections.some((s) => s.rakahs > 1);
 
   // Keep an untouched title in step with the surah selection. Only the surah
   // name — the ayah range lives in its own field and isn't duplicated here.
@@ -133,9 +532,20 @@ function LinkImport({ reciters }: { reciters: ReciterSummary[] }) {
     setProbed(null);
     // A fresh link gets a freshly generated title.
     setTitleTouched(false);
+    // The reciter starts blank too, like every other field. Carrying the last
+    // import's pick into the next link is how a track gets the wrong name on
+    // it, and it would sit underneath any suggestion this fetch turns up.
+    setReciterId("");
+    setNewReciter("");
+    setSuggestion(null);
     // Splitting is per-recording and costs a transcription pass, so it never
     // carries over to the next link.
     setSplitOnImport(false);
+    setCombineContinuations(true);
+    // Drop any detection still running for the previous link.
+    setAyahTouched(false);
+    setExcludeFatihah(false);
+    detection.cancel();
 
     try {
       const res = await fetch("/api/admin/probe", {
@@ -160,12 +570,26 @@ function LinkImport({ reciters }: { reciters: ReciterSummary[] }) {
       setAyahStart(d?.ayahStart ? String(d.ayahStart) : "");
       setAyahEnd(d?.ayahEnd ? String(d.ayahEnd) : "");
 
-      if (d?.reciterId) {
-        // The title named a reciter we already have.
+      // The title almost never states a range even when it names the surah, so
+      // this is the common case rather than a fallback. Deliberately not
+      // awaited: it transcribes the whole recording, and the form is usable
+      // throughout.
+      if (!d?.ayahStart && !d?.ayahEnd) {
+        void detection.run({ url: data.sourceUrl });
+      }
+
+      // A guess fills the field only when it landed on a reciter already in the
+      // library, from the title or the channel. Everything else is offered as a
+      // prompt: creating a profile should cost a tap rather than happen as a
+      // side effect of pressing Fetch.
+      if (d?.reciterName && d.reciterNeedsConfirmation) {
+        setSuggestion({
+          name: d.reciterName,
+          existingId: d.reciterId,
+          source: d.reciterSource,
+        });
+      } else if (d?.reciterId) {
         setReciterId(d.reciterId);
-      } else if (d?.reciterName) {
-        setReciterId(NEW_RECITER);
-        setNewReciter(d.reciterName);
       }
     } catch {
       setError("Network error — is the dev server still running?");
@@ -197,6 +621,14 @@ function LinkImport({ reciters }: { reciters: ReciterSummary[] }) {
           thumbnailUrl: probed.thumbnailUrl,
           trimSilence,
           splitOnImport,
+          combineContinuations,
+          // Sent as the ranges themselves so the server doesn't have to
+          // transcribe the recording a second time to find what the form
+          // already knows.
+          excludeRanges:
+            excludeFatihah && excludableFatihahRanges.length > 0
+              ? excludableFatihahRanges
+              : null,
         }),
       });
       const data = await res.json();
@@ -214,12 +646,14 @@ function LinkImport({ reciters }: { reciters: ReciterSummary[] }) {
         : "";
 
       const split = data.split as
-        | { applied: true; sections: { surahName: string }[] }
+        | { applied: true; sections: { surahName: string; rakahs: number }[] }
         | { applied: false; reason: string | null }
         | null;
 
       if (split?.applied) {
-        const names = split.sections.map((s) => s.surahName).join(" and ");
+        const names = split.sections
+          .map((s) => (s.rakahs > 1 ? `${s.surahName} (${s.rakahs} rakahs)` : s.surahName))
+          .join(", ");
         setSuccess(
           `Split into ${split.sections.length} tracks: ${names}.${trimNote}`,
         );
@@ -241,12 +675,34 @@ function LinkImport({ reciters }: { reciters: ReciterSummary[] }) {
       setAyahEnd("");
       setTitleTouched(false);
       setSplitOnImport(false);
+      setCombineContinuations(true);
       router.refresh();
     } catch {
       setError("Import failed — the download may have timed out.");
     } finally {
       setImporting(false);
     }
+  }
+
+  function acceptSuggestion() {
+    if (!suggestion) return;
+
+    if (suggestion.existingId) {
+      // Already in the library, so this is a selection rather than a creation.
+      setReciterId(suggestion.existingId);
+    } else {
+      setReciterId(NEW_RECITER);
+      setNewReciter(suggestion.name);
+    }
+    setSuggestion(null);
+  }
+
+  function dismissSuggestion() {
+    // Back to the plain empty picker. A rejected guess leaves nothing behind in
+    // the name box, or it would be imported the moment the form is submitted.
+    setSuggestion(null);
+    setReciterId("");
+    setNewReciter("");
   }
 
   return (
@@ -314,19 +770,30 @@ function LinkImport({ reciters }: { reciters: ReciterSummary[] }) {
           <ReciterField
             reciters={reciters}
             reciterId={reciterId}
-            setReciterId={setReciterId}
+            setReciterId={(v) => {
+              // Choosing from the dropdown answers the prompt's question, so
+              // the prompt goes — leaving both up reads as two competing
+              // answers, and the one you didn't pick still looks pending.
+              setSuggestion(null);
+              setReciterId(v);
+            }}
             newReciter={newReciter}
             setNewReciter={setNewReciter}
-            suggestion={probed.uploader}
+            newReciterDefault={probed.uploader}
+            suggestion={suggestion}
+            onAcceptSuggestion={acceptSuggestion}
+            onDismissSuggestion={dismissSuggestion}
           />
 
-          {/* Several surahs named means the upload spans more than one, so
-              nothing was filled in — picking one silently would mislabel it. */}
-          {(probed.detected?.candidates?.length ?? 0) > 1 && (
+          {/* Several surahs named — by the title or by the audio — means the
+              upload spans more than one, so nothing was filled in — picking
+              one silently would mislabel it. */}
+          {offerSplit && (
             <div className="rounded-xl bg-amber-500/10 p-3">
               <p className="text-sm text-amber-300">
-                This video looks like it covers{" "}
-                {probed.detected!.candidates.length} surahs.
+                This recording looks like it covers{" "}
+                {probed.detected?.candidates?.length ?? detection.sections.length}{" "}
+                surahs.
               </p>
               <label className="mt-2 flex cursor-pointer items-start gap-2.5">
                 <input
@@ -341,49 +808,47 @@ function LinkImport({ reciters }: { reciters: ReciterSummary[] }) {
                     Listens to the recitation to find where each surah starts,
                     then cuts there. Adds a minute or so to the import — every
                     other field below is worked out per piece.
+                    {detection.unsureCount > 0 &&
+                      ` It also heard ${detection.unsureCount} stretch${
+                        detection.unsureCount === 1 ? "" : "es"
+                      } it couldn't confidently match to a surah — those come in as their own untitled tracks flagged for review, rather than being dropped or guessed at.`}
                   </span>
                 </span>
               </label>
 
-              {/* Only one entry is being made, so it needs to say which surah
-                  it's for. Irrelevant once the recording is being split up. */}
-              {!splitOnImport && (
-                <>
-                  <p className="mt-2.5 text-xs text-muted">
-                    Or pick the one this entry is for — its ayah range fills in
-                    too. The entry still holds the whole recording.
-                  </p>
-                  <div className="mt-2.5 flex flex-wrap gap-2">
-                    {probed.detected!.candidates.map((c) => (
-                      <button
-                        key={c.number}
-                        type="button"
-                        onClick={() => {
-                          setSurahNumber(String(c.number));
-                          setAyahStart(c.ayahStart ? String(c.ayahStart) : "");
-                          setAyahEnd(c.ayahEnd ? String(c.ayahEnd) : "");
-                        }}
-                        className={`rounded-lg px-3 py-1.5 text-sm transition ${
-                          surahNumber === String(c.number)
-                            ? "bg-accent text-black"
-                            : "bg-surface-2 hover:bg-surface-2/70"
-                        }`}
-                      >
-                        {c.number}. {c.name}
-                        {c.ayahStart && (
-                          <span className="ml-1.5 opacity-70">
-                            {c.ayahStart}
-                            {c.ayahEnd && c.ayahEnd !== c.ayahStart
-                              ? `–${c.ayahEnd}`
-                              : ""}
-                          </span>
-                        )}
-                      </button>
-                    ))}
-                  </div>
-                </>
+              {splitOnImport && anyCombinedRakahs && (
+                <label className="mt-2 flex cursor-pointer items-start gap-2.5">
+                  <input
+                    type="checkbox"
+                    checked={!combineContinuations}
+                    onChange={(e) => setCombineContinuations(!e.target.checked)}
+                    className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-accent)]"
+                  />
+                  <span className="text-xs">
+                    Keep each rakah separate
+                    <span className="block text-muted">
+                      A surah picked back up in a later rakah is combined into
+                      one track by default. Check this to get one track per
+                      rakah instead.
+                    </span>
+                  </span>
+                </label>
               )}
             </div>
+          )}
+
+          {/* Which surah this entry is for, from what the audio heard rather
+              than what the title claimed. Irrelevant once the recording is
+              being split up, since then every piece gets its own. */}
+          {!splitOnImport && detection.multipleSurahs && (
+            <SectionPicker
+              sections={detection.sections}
+              surahNumber={surahNumber}
+              onChoose={(section) => {
+                setAyahTouched(true);
+                detection.choose(section);
+              }}
+            />
           )}
 
           <SurahField value={surahNumber} onChange={setSurahNumber} />
@@ -391,25 +856,49 @@ function LinkImport({ reciters }: { reciters: ReciterSummary[] }) {
           <AyahField
             start={ayahStart}
             end={ayahEnd}
-            onStart={setAyahStart}
-            onEnd={setAyahEnd}
+            onStart={(v) => {
+              setAyahTouched(true);
+              setAyahStart(v);
+            }}
+            onEnd={(v) => {
+              setAyahTouched(true);
+              setAyahEnd(v);
+            }}
           />
+          <DetectionHint running={detection.running} note={detection.note} />
 
-          <label className="flex cursor-pointer items-start gap-2.5 rounded-lg bg-surface-2/50 p-3">
-            <input
-              type="checkbox"
-              checked={trimSilence}
-              onChange={(e) => setTrimSilence(e.target.checked)}
-              className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-accent)]"
+          {/* Splitting drops every Fatihah occurrence and any silence itself,
+              per piece — offering these as if they still did something on
+              top of that would be misleading, and applying them to the
+              pre-split download would put them out of step with the pieces
+              splitRecording actually cuts. */}
+          {!splitOnImport && excludableFatihahRanges.length > 0 && (
+            <ExcludeFatihah
+              ranges={excludableFatihahRanges}
+              checked={excludeFatihah}
+              onChange={setExcludeFatihah}
             />
-            <span className="text-sm">
-              Skip the silent lead-in
-              <span className="block text-xs text-muted">
-                Starts playback at the recitation. Silence only — a spoken intro
-                isn&apos;t silence, so it stays.
+          )}
+
+          {/* Cutting the Fatihah starts playback at the recitation already, so
+              the two would be describing the same edit. */}
+          {!splitOnImport && !excludeFatihah && (
+            <label className="flex cursor-pointer items-start gap-2.5 rounded-lg bg-surface-2/50 p-3">
+              <input
+                type="checkbox"
+                checked={trimSilence}
+                onChange={(e) => setTrimSilence(e.target.checked)}
+                className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-accent)]"
+              />
+              <span className="text-sm">
+                Skip the silent lead-in
+                <span className="block text-xs text-muted">
+                  Starts playback at the recitation. Silence only — a spoken
+                  intro isn&apos;t silence, so it stays.
+                </span>
               </span>
-            </span>
-          </label>
+            </label>
+          )}
 
           <button
             type="submit"
@@ -450,6 +939,24 @@ function FileUpload({ reciters }: { reciters: ReciterSummary[] }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  const [ayahTouched, setAyahTouched] = useState(false);
+  const [excludeFatihah, setExcludeFatihah] = useState(false);
+  const [splitOnUpload, setSplitOnUpload] = useState(false);
+  const [combineContinuations, setCombineContinuations] = useState(true);
+
+  const detection = useAyahDetection({
+    surahNumber,
+    ayahTouched,
+    setSurahNumber,
+    setAyahStart,
+    setAyahEnd,
+  });
+
+  const excludableFatihahRanges = fatihahRangesToExclude(
+    detection.fatihahRanges,
+    surahNumber,
+  );
+  const anyCombinedRakahs = detection.sections.some((s) => s.rakahs > 1);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -470,6 +977,15 @@ function FileUpload({ reciters }: { reciters: ReciterSummary[] }) {
     }
     if (ayahStart) form.set("ayahStart", ayahStart);
     if (ayahEnd) form.set("ayahEnd", ayahEnd);
+    if (splitOnUpload) {
+      form.set("splitOnUpload", "true");
+      form.set("combineContinuations", String(combineContinuations));
+    }
+    // JSON in a form field: multipart carries strings, and the server would
+    // rather parse one value than reassemble loose numbers.
+    if (excludeFatihah && excludableFatihahRanges.length > 0) {
+      form.set("excludeRanges", JSON.stringify(excludableFatihahRanges));
+    }
 
     try {
       const res = await fetch("/api/admin/upload", { method: "POST", body: form });
@@ -480,12 +996,30 @@ function FileUpload({ reciters }: { reciters: ReciterSummary[] }) {
         return;
       }
 
-      setSuccess(`Added “${title}” to your library.`);
+      const split = data.split as
+        | { applied: true; sections: { surahName: string; rakahs: number }[] }
+        | { applied: false; reason: string | null }
+        | null;
+
+      if (split?.applied) {
+        const names = split.sections
+          .map((s) => (s.rakahs > 1 ? `${s.surahName} (${s.rakahs} rakahs)` : s.surahName))
+          .join(", ");
+        setSuccess(`Split into ${split.sections.length} tracks: ${names}.`);
+      } else if (split) {
+        setSuccess(
+          `Added “${title}” as one track — couldn't split it (${split.reason}).`,
+        );
+      } else {
+        setSuccess(`Added “${title}” to your library.`);
+      }
       setTitle("");
       setSurahNumber("");
       setAyahStart("");
       setAyahEnd("");
       setFile(null);
+      setSplitOnUpload(false);
+      setCombineContinuations(true);
       router.refresh();
     } catch {
       setError("Upload failed.");
@@ -503,14 +1037,32 @@ function FileUpload({ reciters }: { reciters: ReciterSummary[] }) {
           onChange={(e) => {
             const picked = e.target.files?.[0] ?? null;
             setFile(picked);
+            detection.cancel();
+            setAyahTouched(false);
+            setExcludeFatihah(false);
+            setSplitOnUpload(false);
+            setCombineContinuations(true);
+            if (!picked) return;
+
+            // Whether anything already says which ayat these are. Tracked here
+            // rather than read back off state because the setters below haven't
+            // committed yet by the time this decides.
+            let rangeKnown = Boolean(ayahStart || ayahEnd);
+
             // Seed the fields from the filename so there's less to type.
-            if (picked && !title) {
+            if (!title) {
               const base = picked.name.replace(/\.[^.]+$/, "").replace(/[_]+/g, " ");
 
               const d = parseTitle(base);
               if (d.surahNumber) setSurahNumber(String(d.surahNumber));
-              if (d.ayahStart) setAyahStart(String(d.ayahStart));
-              if (d.ayahEnd) setAyahEnd(String(d.ayahEnd));
+              if (d.ayahStart) {
+                setAyahStart(String(d.ayahStart));
+                rangeKnown = true;
+              }
+              if (d.ayahEnd) {
+                setAyahEnd(String(d.ayahEnd));
+                rangeKnown = true;
+              }
 
               // Title is the surah name, or the filename when there's no surah
               // to name it after.
@@ -523,6 +1075,16 @@ function FileUpload({ reciters }: { reciters: ReciterSummary[] }) {
                 knownReciters: reciters,
               });
               if (guess?.existingId) setReciterId(guess.existingId);
+            }
+
+            // Filenames state a range far less often than they name a surah, so
+            // this is where an uploaded recording usually gets one. The file is
+            // sent again on submit; that costs a second trip over the local
+            // network and saves keeping a half-uploaded file server-side.
+            if (!rangeKnown) {
+              const body = new FormData();
+              body.set("file", picked);
+              void detection.run(body);
             }
           }}
           className="w-full rounded-lg border border-border bg-surface px-3 py-2.5 text-sm file:mr-3 file:rounded-md file:border-0 file:bg-surface-2 file:px-3 file:py-1.5 file:text-sm file:text-text"
@@ -544,17 +1106,97 @@ function FileUpload({ reciters }: { reciters: ReciterSummary[] }) {
         setReciterId={setReciterId}
         newReciter={newReciter}
         setNewReciter={setNewReciter}
-        suggestion={null}
+        newReciterDefault={null}
       />
+
+      {/* Several surahs found in the audio means the upload spans more than
+          one — offer every piece as its own track rather than forcing one
+          label onto the whole file. */}
+      {detection.multipleSurahs && (
+        <div className="rounded-xl bg-amber-500/10 p-3">
+          <p className="text-sm text-amber-300">
+            This recording looks like it covers {detection.sections.length} surahs.
+          </p>
+          <label className="mt-2 flex cursor-pointer items-start gap-2.5">
+            <input
+              type="checkbox"
+              checked={splitOnUpload}
+              onChange={(e) => setSplitOnUpload(e.target.checked)}
+              className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-accent)]"
+            />
+            <span className="text-xs">
+              Split it into separate tracks
+              <span className="block text-muted">
+                Listens to the recitation to find where each surah starts, then
+                cuts there. Adds a minute or so — every other field below is
+                worked out per piece.
+                {detection.unsureCount > 0 &&
+                  ` It also heard ${detection.unsureCount} stretch${
+                    detection.unsureCount === 1 ? "" : "es"
+                  } it couldn't confidently match to a surah — those come in as their own untitled tracks flagged for review, rather than being dropped or guessed at.`}
+              </span>
+            </span>
+          </label>
+
+          {splitOnUpload && anyCombinedRakahs && (
+            <label className="mt-2 flex cursor-pointer items-start gap-2.5">
+              <input
+                type="checkbox"
+                checked={!combineContinuations}
+                onChange={(e) => setCombineContinuations(!e.target.checked)}
+                className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-accent)]"
+              />
+              <span className="text-xs">
+                Keep each rakah separate
+                <span className="block text-muted">
+                  A surah picked back up in a later rakah is combined into one
+                  track by default. Check this to get one track per rakah
+                  instead.
+                </span>
+              </span>
+            </label>
+          )}
+        </div>
+      )}
+
+      {/* Which surah this entry is for, from what the audio heard. Irrelevant
+          once the recording is being split up, since then every piece gets
+          its own. */}
+      {!splitOnUpload && detection.multipleSurahs && (
+        <SectionPicker
+          sections={detection.sections}
+          surahNumber={surahNumber}
+          onChoose={(section) => {
+            setAyahTouched(true);
+            detection.choose(section);
+          }}
+        />
+      )}
 
       <SurahField value={surahNumber} onChange={setSurahNumber} />
 
       <AyahField
         start={ayahStart}
         end={ayahEnd}
-        onStart={setAyahStart}
-        onEnd={setAyahEnd}
+        onStart={(v) => {
+          setAyahTouched(true);
+          setAyahStart(v);
+        }}
+        onEnd={(v) => {
+          setAyahTouched(true);
+          setAyahEnd(v);
+        }}
       />
+      <DetectionHint running={detection.running} note={detection.note} />
+
+      {/* Splitting already drops every Fatihah occurrence per piece. */}
+      {!splitOnUpload && excludableFatihahRanges.length > 0 && (
+        <ExcludeFatihah
+          ranges={excludableFatihahRanges}
+          checked={excludeFatihah}
+          onChange={setExcludeFatihah}
+        />
+      )}
 
       {error && <Banner tone="error">{error}</Banner>}
       {success && <Banner tone="success">{success}</Banner>}
@@ -589,14 +1231,22 @@ function ReciterField({
   setReciterId,
   newReciter,
   setNewReciter,
-  suggestion,
+  newReciterDefault,
+  suggestion = null,
+  onAcceptSuggestion,
+  onDismissSuggestion,
 }: {
   reciters: ReciterSummary[];
   reciterId: string;
   setReciterId: (v: string) => void;
   newReciter: string;
   setNewReciter: (v: string) => void;
-  suggestion: string | null;
+  /** Seeds the name box when "New reciter…" is chosen by hand. */
+  newReciterDefault: string | null;
+  /** A detected name awaiting a yes/no. Absent on the upload tab. */
+  suggestion?: ReciterSuggestion | null;
+  onAcceptSuggestion?: () => void;
+  onDismissSuggestion?: () => void;
 }) {
   return (
     <Field label="Reciter">
@@ -605,8 +1255,12 @@ function ReciterField({
         onChange={(e) => {
           setReciterId(e.target.value);
           // Offer the channel name as a starting point for a new reciter.
-          if (e.target.value === NEW_RECITER && suggestion && !newReciter) {
-            setNewReciter(suggestion);
+          if (
+            e.target.value === NEW_RECITER &&
+            newReciterDefault &&
+            !newReciter
+          ) {
+            setNewReciter(newReciterDefault);
           }
         }}
         className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm focus:border-accent focus:outline-none"
@@ -619,6 +1273,40 @@ function ReciterField({
         ))}
         <option value={NEW_RECITER}>＋ New reciter…</option>
       </select>
+
+      {/* A guess that can't apply itself, offered rather than imposed. Anything
+          that would create a reciter profile lands here, so a misread name
+          costs a dismissal instead of a row to clean up later. */}
+      {suggestion && (
+        <div className="mt-2 rounded-lg border border-accent/30 bg-accent/5 p-3">
+          <p className="text-sm">
+            Detected: <span className="font-medium">{suggestion.name}</span>
+          </p>
+          <p className="mt-0.5 text-xs text-muted">
+            {suggestion.existingId
+              ? "Already in your library."
+              : "Not in your library yet."}
+            {suggestion.source === "description" &&
+              " Read from the description, so it's worth a look."}
+          </p>
+          <div className="mt-2.5 flex gap-2">
+            <button
+              type="button"
+              onClick={onAcceptSuggestion}
+              className="min-h-12 flex-1 rounded-lg bg-accent px-3 text-sm font-semibold text-black transition hover:brightness-110"
+            >
+              {suggestion.existingId ? "Use this reciter" : "Add as new reciter"}
+            </button>
+            <button
+              type="button"
+              onClick={onDismissSuggestion}
+              className="min-h-12 rounded-lg bg-surface-2 px-4 text-sm font-medium transition hover:bg-surface-2/70"
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
 
       {reciterId === NEW_RECITER && (
         <input

@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { Camera, Loader2, Trash2 } from "lucide-react";
 import ReciterAvatar from "@/components/reciter-avatar";
+import ReciterPhotoCropper from "@/components/reciter-photo-cropper";
 
 /**
  * The reciter's avatar, doubling as its own upload control.
@@ -24,6 +25,7 @@ export default function ReciterPhotoUpload({
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [pickedFile, setPickedFile] = useState<File | null>(null);
 
   async function upload(file: File) {
     setBusy(true);
@@ -92,12 +94,23 @@ export default function ReciterPhotoUpload({
           className="hidden"
           onChange={(e) => {
             const picked = e.target.files?.[0];
-            if (picked) upload(picked);
+            if (picked) setPickedFile(picked);
             // Clear it so picking the same file again still fires onChange.
             e.target.value = "";
           }}
         />
       </div>
+
+      {pickedFile && (
+        <ReciterPhotoCropper
+          file={pickedFile}
+          onCancel={() => setPickedFile(null)}
+          onConfirm={(blob) => {
+            setPickedFile(null);
+            upload(new File([blob], "cropped.jpg", { type: "image/jpeg" }));
+          }}
+        />
+      )}
 
       {photoUrl && !busy && (
         <button

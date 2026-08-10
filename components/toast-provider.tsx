@@ -8,7 +8,7 @@ import {
   useMemo,
   useState,
 } from "react";
-import { Check } from "lucide-react";
+import { Check, Flame } from "lucide-react";
 
 /**
  * Brief confirmations for things that would otherwise succeed silently.
@@ -19,10 +19,21 @@ import { Check } from "lucide-react";
  */
 
 const VISIBLE_MS = 2600;
+/** A streak is worth reading twice; a playlist confirmation isn't. */
+const CELEBRATE_VISIBLE_MS = 4500;
 
-type Toast = { id: number; message: string };
+/**
+ * "confirm" acknowledges something you just did. "celebrate" marks something
+ * the app noticed on its own, so it lingers and carries its own icon — you
+ * weren't necessarily looking at the screen when it appeared.
+ */
+export type ToastTone = "confirm" | "celebrate";
 
-const ToastContext = createContext<((message: string) => void) | null>(null);
+type Toast = { id: number; message: string; tone: ToastTone };
+
+type ShowToast = (message: string, tone?: ToastTone) => void;
+
+const ToastContext = createContext<ShowToast | null>(null);
 
 /** Shows a short confirmation. Safe to call from anywhere under the provider. */
 export function useToast() {
@@ -40,8 +51,11 @@ export default function ToastProvider({
 }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
 
-  const show = useCallback((message: string) => {
-    setToasts((current) => [...current.slice(-2), { id: Date.now() + Math.random(), message }]);
+  const show = useCallback<ShowToast>((message, tone = "confirm") => {
+    setToasts((current) => [
+      ...current.slice(-2),
+      { id: Date.now() + Math.random(), message, tone },
+    ]);
   }, []);
 
   // One timer per toast, cleared together so a fast burst doesn't leak any.
@@ -51,7 +65,7 @@ export default function ToastProvider({
     const timers = toasts.map((t) =>
       setTimeout(
         () => setToasts((current) => current.filter((x) => x.id !== t.id)),
-        VISIBLE_MS,
+        t.tone === "celebrate" ? CELEBRATE_VISIBLE_MS : VISIBLE_MS,
       ),
     );
     return () => timers.forEach(clearTimeout);
@@ -72,9 +86,17 @@ export default function ToastProvider({
         {toasts.map((toast) => (
           <div
             key={toast.id}
-            className="flex max-w-sm items-center gap-2 rounded-full bg-text px-4 py-2.5 text-sm font-medium text-bg shadow-2xl"
+            className={
+              toast.tone === "celebrate"
+                ? "flex max-w-sm items-center gap-2 rounded-full bg-accent px-4 py-2.5 text-sm font-medium text-bg shadow-2xl"
+                : "flex max-w-sm items-center gap-2 rounded-full bg-text px-4 py-2.5 text-sm font-medium text-bg shadow-2xl"
+            }
           >
-            <Check size={15} className="shrink-0" />
+            {toast.tone === "celebrate" ? (
+              <Flame size={15} className="shrink-0" />
+            ) : (
+              <Check size={15} className="shrink-0" />
+            )}
             <span className="truncate">{toast.message}</span>
           </div>
         ))}

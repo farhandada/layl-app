@@ -4,28 +4,50 @@ import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { z } from "zod";
-import {
-  planSegments,
-  sliceSegments,
-  snapCuts,
-  type Snapped,
-} from "@/lib/audio-split";
-import { transcribeWithTimestamps } from "@/lib/detect-audio";
-import {
-  MIN_SECTION_CONFIDENCE,
-  findSections,
-  type SurahSection,
-} from "@/lib/detect-boundaries";
+import { cutRanges } from "@/lib/audio-edit";
+import type { EditMap } from "@/lib/edit-map";
 import { runDetectionChain } from "@/lib/detect-chain";
 import { normalizeAyahRange } from "@/lib/parse-title";
 import { prisma } from "@/lib/prisma";
+import { measureAndLogLoudness } from "@/lib/audio-loudness";
 import { putObject } from "@/lib/storage";
+import { splitRecording, type SplitAttempt, type SplitPiece } from "@/lib/split-recording";
+import { formatTime } from "@/lib/types";
 import {
   ExtractError,
   extractAudio,
   fetchThumbnail,
   validateSourceUrl,
 } from "@/lib/extract";
+
+/** What a split piece becomes on the Track row. */
+function pieceData(piece: SplitPiece) {
+  if (piece.group) {
+    return {
+      title: piece.group.surahName,
+      surahName: piece.group.surahName,
+      surahNumber: piece.group.surahNumber,
+      ayahStart: piece.group.ayahStart,
+      ayahEnd: piece.group.ayahEnd,
+      needsReview: false,
+    };
+  }
+
+  // Cut out and kept rather than dropped, but not confident enough to name —
+  // the same "blank beats a guess" rule as everywhere else in the app, and it
+  // lands in the same Needs tagging queue as any other unconfirmed detection.
+  const range = `${formatTime(piece.startSeconds)}–${
+    piece.endSeconds === null ? "end" : formatTime(piece.endSeconds)
+  }`;
+  return {
+    title: `Unidentified piece (${range})`,
+    surahName: null,
+    surahNumber: null,
+    ayahStart: null,
+    ayahEnd: null,
+    needsReview: true,
+  };
+}
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -59,6 +81,28 @@ const Body = z.object({
    * and one that takes a minute or two.
    */
   splitOnImport: z.boolean().default(false),
+  /**
+   * Whether a surah picked back up in a later rakah becomes one track or stays
+   * as one track per rakah. Only meaningful alongside `splitOnImport`.
+   */
+  combineContinuations: z.boolean().default(true),
+  /**
+   * Every Al-Fatihah opening to cut out, as offsets in the untouched download.
+   *
+   * A Taraweeh recording says it once per rakah, not once, so this is a list
+   * rather than the single range it used to be. Sent as ranges rather than a
+   * flag because the server would otherwise have to transcribe the recording a
+   * second time to rediscover something the Add form already knows —
+   * detection ran there before this request was made.
+   */
+  excludeRanges: z
+    .array(
+      z.object({
+        startSeconds: z.number().min(0),
+        endSeconds: z.number().min(0),
+      }),
+    )
+    .nullish(),
 });
 
 export async function POST(req: Request) {
@@ -105,10 +149,40 @@ export async function POST(req: Request) {
   }
 
   try {
+    // Cutting the Fatihah out takes the place of the silence trim rather than
+    // stacking on it. The opening starts at zero, so removing it removes any
+    // dead air in front of it anyway, and running both would leave detection's
+    // offsets — which describe the untouched download — pointing at audio that
+    // had already been shifted underneath them.
+    //
+    // Splitting turns both off outright, not just the exclude/trim tradeoff
+    // between each other: splitRecording drops every Fatihah occurrence and
+    // any silence itself, per piece, and it needs `raw` and `mp3` on the
+    // identical, unshifted timeline to line cuts up correctly — which a trim
+    // or an exclude applied to `mp3` alone would break.
+    const excluding =
+      !body.splitOnImport && body.excludeRanges && body.excludeRanges.length > 0
+        ? body.excludeRanges
+        : null;
     const extracted = await extractAudio(sourceUrl, {
-      trimSilence: body.trimSilence,
+      trimSilence: body.splitOnImport ? false : excluding ? false : body.trimSilence,
     });
-    const { mp3, durationSeconds, original, trim } = extracted;
+    let { mp3, durationSeconds } = extracted;
+    const { raw, original, trim } = extracted;
+
+    // Recorded as an ordinary edit, so the editor opens showing the cuts and
+    // can undo them — the same contract the silence trim already honours.
+    let excludeMap: EditMap | null = null;
+    let excludedOriginal: Buffer | null = null;
+    if (excluding) {
+      const cut = await cutRanges(mp3, excluding);
+      if (cut) {
+        excludedOriginal = mp3;
+        mp3 = cut.mp3;
+        durationSeconds = cut.durationSeconds;
+        excludeMap = cut.editMap;
+      }
+    }
 
     let coverUrl: string | null = null;
     if (body.thumbnailUrl) {
@@ -133,7 +207,9 @@ export async function POST(req: Request) {
     // alongside them would leave a dead copy of every split import — around
     // 200 MB for a four-hour one.
     const split = body.splitOnImport
-      ? await attemptSplit(mp3, durationSeconds)
+      ? await splitRecording(raw, mp3, durationSeconds, {
+          combine: body.combineContinuations,
+        })
       : null;
 
     if (split?.pieces) {
@@ -143,18 +219,14 @@ export async function POST(req: Request) {
             tx.track.create({
               data: {
                 reciterId: reciter.id,
-                title: piece.section.surahName,
-                surahName: piece.section.surahName,
-                surahNumber: piece.section.surahNumber,
-                ayahStart: piece.section.ayahStart,
-                ayahEnd: piece.section.ayahEnd,
+                ...pieceData(piece),
                 detectionMethod: "audio",
-                detectionConfidence: piece.section.confidence,
-                // Every piece cleared MIN_SECTION_CONFIDENCE to get here.
-                needsReview: false,
+                detectionConfidence: piece.confidence,
                 audioUrl: piece.audioUrl,
                 coverUrl,
                 durationSeconds: piece.durationSeconds,
+                loudnessLufs: piece.loudnessLufs,
+                truePeakDb: piece.truePeakDb,
                 sourceUrl,
                 sourceStartSeconds: piece.startSeconds,
                 sourceEndSeconds: piece.endSeconds,
@@ -173,11 +245,17 @@ export async function POST(req: Request) {
         trim,
         split: {
           applied: true,
-          cuts: split.cuts,
-          sections: split.pieces.map((p) => p.section),
+          sections: split.pieces.map((p) => ({
+            surahName: p.group?.surahName ?? "Unidentified piece",
+            rakahs: p.group?.sections.length ?? 1,
+          })),
         },
       });
     }
+
+    // Measured against what will actually be played: after any trim, so
+    // leading silence can't drag the average down and over-boost the track.
+    const loudness = await measureAndLogLoudness(mp3, body.title);
 
     // One track, so the whole recording is what gets stored.
     const audioUrl = await putObject(
@@ -187,15 +265,25 @@ export async function POST(req: Request) {
     );
 
     // The untouched download is kept only when we actually cut something, so
-    // the trim can be undone later without re-downloading.
-    const originalAudioUrl = original
-      ? await putObject(`audio/${randomUUID()}-original.mp3`, original, "audio/mpeg")
+    // the trim can be undone later without re-downloading. A Fatihah cut counts
+    // as cutting something, and its source is the download before the cut.
+    const keepAsOriginal = excludedOriginal ?? original;
+    const originalAudioUrl = keepAsOriginal
+      ? await putObject(
+          `audio/${randomUUID()}-original.mp3`,
+          keepAsOriginal,
+          "audio/mpeg",
+        )
       : null;
 
     // Detection only has to work when the form didn't already answer it. The
     // audio is written to a temp file because transcription needs a path, and
-    // by this point the mp3 only exists in memory and in storage.
-    const detection = await withTempAudio(mp3, (audioPath) =>
+    // by this point the mp3 only exists in memory and in storage. Transcribed
+    // from `raw` rather than `mp3` for the same reason splitRecording is: one
+    // lossy generation from the source instead of two. Passage identity
+    // doesn't need to line up with any offset into the stored `mp3`, so using
+    // the untouched download here is safe even when `mp3` was trimmed or cut.
+    const detection = await withTempAudio(raw, (audioPath) =>
       runDetectionChain({
         providedSurahNumber: body.surahNumber ?? null,
         providedAyahStart: ayahStart,
@@ -225,19 +313,25 @@ export async function POST(req: Request) {
         trimOffsetSeconds: trim?.applied ? trim.offsetSeconds : null,
         // The automatic trim is recorded as an edit like any other, so the
         // audio editor opens showing it and can widen or undo it. Without this
-        // the import would be a second, invisible kind of edit.
-        editMap: trim?.applied
-          ? {
-              version: 1,
-              trimStart: trim.offsetSeconds,
-              trimEnd: null,
-              cuts: [],
-              sourceDurationSeconds:
-                durationSeconds + Math.round(trim.offsetSeconds),
-            }
-          : undefined,
+        // the import would be a second, invisible kind of edit. The Fatihah cut
+        // is the same idea and is mutually exclusive with the trim above, since
+        // excluding it turns the silence trim off.
+        editMap:
+          excludeMap ??
+          (trim?.applied
+            ? {
+                version: 1,
+                trimStart: trim.offsetSeconds,
+                trimEnd: null,
+                cuts: [],
+                sourceDurationSeconds:
+                  durationSeconds + Math.round(trim.offsetSeconds),
+              }
+            : undefined),
         coverUrl,
         durationSeconds,
+        loudnessLufs: loudness?.lufs ?? null,
+        truePeakDb: loudness?.truePeakDb ?? null,
         sourceUrl,
       },
     });
@@ -263,27 +357,6 @@ export async function POST(req: Request) {
   }
 }
 
-type SplitPiece = {
-  section: SurahSection;
-  audioUrl: string;
-  durationSeconds: number;
-  startSeconds: number;
-  endSeconds: number | null;
-};
-
-type SplitAttempt = {
-  pieces: SplitPiece[] | null;
-  cuts: Snapped[];
-  /** Why no split happened, for the response and the log. */
-  reason: string | null;
-};
-
-const NO_SPLIT = (reason: string): SplitAttempt => ({
-  pieces: null,
-  cuts: [],
-  reason,
-});
-
 /**
  * Dev-facing account of what the splitter decided, matching the [probe] log.
  *
@@ -295,13 +368,12 @@ function logSplit(url: string, attempt: SplitAttempt): void {
 
   const lines = attempt.pieces
     ? attempt.pieces.map((p, i) => {
-        const s = p.section;
-        const range = s.ayahStart ? `${s.ayahStart}-${s.ayahEnd}` : "whole surah";
-        const snap = attempt.cuts[i - 1];
-        const cut = snap
-          ? `cut ${snap.atSeconds}s${snap.snapped ? " (snapped to a pause)" : " (no pause nearby)"}`
-          : "from the start";
-        return `    ${String(i + 1).padStart(2)}. ${s.surahName.padEnd(14)} ${range.padEnd(12)} conf ${s.confidence.toFixed(2)}  ${cut}`;
+        const g = p.group;
+        const name = g ? g.surahName : "unidentified";
+        const range = g?.ayahStart ? `${g.ayahStart}-${g.ayahEnd}` : g ? "whole surah" : "—";
+        const rakahs =
+          g && g.sections.length > 1 ? ` — ${g.sections.length} rakahs stitched together` : "";
+        return `    ${String(i + 1).padStart(2)}. ${name.padEnd(14)} ${range.padEnd(12)} conf ${p.confidence.toFixed(2)}${rakahs}`;
       })
     : [`    declined — ${attempt.reason}`];
 
@@ -309,94 +381,20 @@ function logSplit(url: string, attempt: SplitAttempt): void {
 }
 
 /**
- * Works out where the surahs change and cuts the recording there.
- *
- * Bails out rather than guessing at every step: a recording that turns out to
- * hold one surah, a transcript that matches nothing, or a section the corpus
- * isn't sure of all end with the import falling back to a single track. A wrong
- * cut is much worse than no cut, since it silently mislabels both halves.
- */
-async function attemptSplit(
-  mp3: Buffer,
-  durationSeconds: number,
-): Promise<SplitAttempt> {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "quran-autosplit-"));
-  const audioPath = path.join(dir, "audio.mp3");
-
-  try {
-    await fs.writeFile(audioPath, mp3);
-
-    const transcript = await transcribeWithTimestamps(audioPath);
-    if (!transcript) return NO_SPLIT("couldn't transcribe the recording");
-
-    const sections = findSections(transcript);
-    if (sections.length === 0) {
-      return NO_SPLIT("the recitation didn't match the corpus");
-    }
-    if (sections.length === 1) {
-      return NO_SPLIT("only one surah found — nothing to split");
-    }
-
-    const unsure = sections.filter((s) => s.confidence < MIN_SECTION_CONFIDENCE);
-    if (unsure.length > 0) {
-      return NO_SPLIT(
-        `not confident enough about ${unsure.map((s) => s.surahName).join(", ")}`,
-      );
-    }
-
-    // Land each cut on the pause the reciter leaves between surahs.
-    const cuts = await snapCuts(
-      audioPath,
-      sections.slice(1).map((s) => s.startSeconds),
-    );
-
-    const plan = planSegments(
-      cuts.map((c) => c.atSeconds),
-      durationSeconds,
-    );
-    if (plan.length !== sections.length) {
-      return NO_SPLIT("the detected sections were too short to cut");
-    }
-
-    const sliced = await sliceSegments(audioPath, plan, dir);
-
-    const pieces: SplitPiece[] = [];
-    for (const [i, segment] of sliced.entries()) {
-      pieces.push({
-        section: sections[i],
-        audioUrl: await putObject(
-          `audio/${randomUUID()}.mp3`,
-          await fs.readFile(segment.filePath),
-          "audio/mpeg",
-        ),
-        durationSeconds: segment.durationSeconds,
-        startSeconds: segment.startSeconds,
-        endSeconds: segment.endSeconds,
-      });
-    }
-
-    return { pieces, cuts, reason: null };
-  } catch (err) {
-    console.error("auto-split failed", err);
-    return NO_SPLIT("splitting failed");
-  } finally {
-    await fs.rm(dir, { recursive: true, force: true }).catch(() => {});
-  }
-}
-
-/**
  * Runs `fn` with the audio available as a file on disk, cleaning up after.
  * Detection tools take paths, not buffers.
  */
 async function withTempAudio<T>(
-  mp3: Buffer,
+  audio: Buffer,
   fn: (audioPath: string) => Promise<T>,
 ): Promise<T> {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "quran-detect-"));
-  const audioPath = path.join(dir, "audio.mp3");
+  // No extension: `audio` may be the raw, pre-transcode download in whatever
+  // container the source used, and ffmpeg probes content rather than the name.
+  const audioPath = path.join(dir, "audio");
 
   try {
-    await fs.writeFile(audioPath, mp3);
+    await fs.writeFile(audioPath, audio);
     return await fn(audioPath);
   } finally {
     await fs.rm(dir, { recursive: true, force: true }).catch(() => {});

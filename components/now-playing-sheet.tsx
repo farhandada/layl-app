@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import { SPEEDS, usePlayer } from "@/components/player-provider";
 import ReciterAvatar from "@/components/reciter-avatar";
-import { formatTime } from "@/lib/types";
+import { formatTime, trackDisplayTitle } from "@/lib/types";
 
 const SLEEP_OPTIONS = [5, 10, 15, 30, 45, 60] as const;
 
@@ -111,7 +111,7 @@ export default function NowPlayingSheet({
         {/* ---- title ---- */}
         <div className="mx-auto mt-6 w-full max-w-sm">
           <h2 className="truncate text-2xl font-semibold tracking-tight">
-            {current.title}
+            {trackDisplayTitle(current)}
           </h2>
           <p className="mt-1 truncate text-muted">{current.reciterName}</p>
         </div>
@@ -290,7 +290,7 @@ export default function NowPlayingSheet({
                           isCurrent ? "font-medium text-accent" : ""
                         }`}
                       >
-                        {track.title}
+                        {trackDisplayTitle(track)}
                       </span>
                       <span className="block truncate text-xs text-muted">
                         {track.reciterName}

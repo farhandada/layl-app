@@ -1,9 +1,9 @@
 "use client";
 
-import { Play } from "lucide-react";
+import { Pause, Play } from "lucide-react";
 import { usePlayer } from "@/components/player-provider";
 import ReciterAvatar from "@/components/reciter-avatar";
-import { formatTime, type PlayerTrack } from "@/lib/types";
+import { formatTime, trackDisplayTitle, type PlayerTrack } from "@/lib/types";
 
 export default function ContinueListening({
   tracks,
@@ -33,8 +33,8 @@ export default function ContinueListening({
               className="group w-full text-left"
               aria-label={
                 isCurrent && isPlaying
-                  ? `Pause ${track.title}`
-                  : `Resume ${track.title}`
+                  ? `Pause ${trackDisplayTitle(track)}`
+                  : `Resume ${trackDisplayTitle(track)}`
               }
             >
               <span className="relative block">
@@ -54,12 +54,16 @@ export default function ContinueListening({
                 )}
 
                 <span className="absolute right-2 bottom-2 flex h-9 w-9 items-center justify-center rounded-full bg-accent text-black shadow-lg transition group-hover:scale-105">
-                  <Play size={16} fill="currentColor" className="ml-0.5" />
+                  {isCurrent && isPlaying ? (
+                    <Pause size={16} fill="currentColor" />
+                  ) : (
+                    <Play size={16} fill="currentColor" className="ml-0.5" />
+                  )}
                 </span>
               </span>
 
               <span className="mt-2 block truncate text-sm font-medium">
-                {track.title}
+                {trackDisplayTitle(track)}
               </span>
               <span className="block truncate text-xs text-muted">
                 {track.reciterName}

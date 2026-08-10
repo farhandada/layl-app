@@ -66,14 +66,16 @@ export async function POST(req: Request) {
     // everything there.
     const passage = parseTitle(result.title, result.description);
 
-    // The reciter is worked out separately, from the title and channel only.
-    // The uploader is no longer used as a blind fallback: most channel names
-    // are brands, and filling the field with one is exactly how junk reciter
-    // profiles got created. extractReciter accepts a channel name only when it
-    // reads as a person's.
+    // The reciter is worked out separately. The uploader is not a blind
+    // fallback: most channel names are brands, and filling the field with one
+    // is exactly how junk reciter profiles got created. extractReciter accepts
+    // a channel name only when it reads as a person's, and reads the
+    // description only through an honorific and only as a suggestion the user
+    // has to accept.
     const reciter = extractReciter({
       title: result.title,
       channel: result.uploader,
+      description: result.description,
       knownReciters,
       looksQuranic:
         passage.surahNumber !== null ||
@@ -85,12 +87,19 @@ export async function POST(req: Request) {
       reciterName: reciter?.name ?? null,
       reciterId: reciter?.existingId ?? null,
       reciterSource: reciter?.source ?? null,
+      /**
+       * Whether the client may apply this itself. When true it is offered as a
+       * prompt instead, so nothing creates a reciter profile without a tap.
+       */
+      reciterNeedsConfirmation: reciter?.needsConfirmation ?? false,
     };
 
     logProbe(result.sourceUrl, {
       title: suggestedTitleFor(passage),
       reciter: reciter
-        ? `"${reciter.name}" via ${reciter.source}`
+        ? `"${reciter.name}" via ${reciter.source} — ` +
+          (reciter.existingId ? "existing reciter" : "new") +
+          (reciter.needsConfirmation ? ", needs confirming" : ", auto-applied")
         : "no match — left blank",
       surah: passage.trace.surah,
       ayah: passage.trace.ayah,

@@ -4,6 +4,7 @@ import ReciterGrid from "@/components/reciter-grid";
 import TrackList from "@/components/track-list";
 import PlayAllButton from "@/components/play-all-button";
 import ContinueListening from "@/components/continue-listening";
+import ListeningStats from "@/components/listening-stats";
 import {
   getContinueListening,
   getFavorites,
@@ -37,6 +38,7 @@ export default async function HomePage() {
           {reciters.length} {reciters.length === 1 ? "reciter" : "reciters"} in your
           library
         </p>
+        <ListeningStats />
       </header>
 
       {continueListening.length > 0 && (

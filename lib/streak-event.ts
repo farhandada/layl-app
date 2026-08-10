@@ -1,0 +1,32 @@
+/**
+ * The moment a day's listening crosses the streak threshold, announced from
+ * the play reporter to whoever wants to react to it.
+ *
+ * A window event rather than React state for two reasons. PlayerProvider —
+ * the only thing that talks to /api/plays — wraps ToastProvider in
+ * app/(app)/layout.tsx, so it cannot call useToast() itself. And this is a
+ * one-shot announcement, not a value: as state it would need clearing after
+ * every read, and two listeners (the toast and the header figure) would have
+ * to coordinate over who clears it.
+ *
+ * The server decides when this fires, exactly once per day — see the crossing
+ * check in app/api/plays/route.ts.
+ */
+
+const EVENT = "recitations:streak-earned";
+
+export type StreakEarned = {
+  /** Days in the streak, including the one just earned. */
+  streakDays: number;
+};
+
+export function emitStreakEarned(detail: StreakEarned): void {
+  window.dispatchEvent(new CustomEvent<StreakEarned>(EVENT, { detail }));
+}
+
+/** Returns an unsubscribe function, shaped for an effect cleanup. */
+export function onStreakEarned(handler: (detail: StreakEarned) => void): () => void {
+  const listener = (e: Event) => handler((e as CustomEvent<StreakEarned>).detail);
+  window.addEventListener(EVENT, listener);
+  return () => window.removeEventListener(EVENT, listener);
+}

@@ -155,3 +155,21 @@ model Favorite {
 
   track Track @relation(fields: [trackId], references: [id], onDelete: Cascade)
 }
+
+// One row per calendar day something was played. Drives the streak and
+// weekly-total stats on the home page.
+model ListenDay {
+  /// The listener's own device date (YYYY-MM-DD), not UTC. A UTC boundary
+  /// falls mid-evening in most timezones and would split or merge a single
+  /// evening's listening across two rows, breaking the streak count.
+  date String @id
+
+  /// Tracks started this day. Mirrors Track.playCount's rule: a resume from
+  /// pause doesn't recount, only a fresh play.
+  playCount Int @default(0)
+
+  /// Wall-clock seconds spent with something playing, accumulated from the
+  /// same throttled reports that drive resume position — approximate by
+  /// design, in the same spirit as those.
+  secondsListened Int @default(0)
+}

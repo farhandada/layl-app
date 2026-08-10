@@ -121,6 +121,13 @@ export function surahName(number: number | null | undefined): string | null {
   return SURAH_NAMES[number - 1];
 }
 
+/**
+ * Al-Fatihah, which opens a Taraweeh recording (once per rakah) without being
+ * its subject. Shared so detection, splitting and the Add form all agree on
+ * which surah gets this treatment.
+ */
+export const FATIHAH_SURAH_NUMBER = 1;
+
 // Title parsing lives in lib/surah-match.ts and lib/parse-title.ts. The old
 // substring-based guessSurah was replaced: it matched "sad" inside unrelated
 // words and couldn't handle transliteration variants like Yaseen or Noor.

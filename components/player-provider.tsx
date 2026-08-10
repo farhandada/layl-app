@@ -9,7 +9,10 @@ import {
   useRef,
   useState,
 } from "react";
-import type { PlayerTrack } from "@/lib/types";
+import { dbToLinear, gainDbFor } from "@/lib/loudness";
+import { localDateKey } from "@/lib/local-date";
+import { emitStreakEarned, type StreakEarned } from "@/lib/streak-event";
+import { trackDisplayTitle, type PlayerTrack } from "@/lib/types";
 
 export type RepeatMode = "off" | "all" | "one";
 
@@ -24,6 +27,8 @@ const SAVE_INTERVAL_MS = 5000;
  * only needs to be good enough to resume from.
  */
 const REPORT_INTERVAL_MS = 15_000;
+/** Mirrors MAX_ELAPSED_SECONDS in app/api/plays/route.ts. */
+const MAX_ELAPSED_SECONDS = 30;
 
 export const SPEEDS = [0.75, 1, 1.25, 1.5, 1.75, 2] as const;
 
@@ -104,17 +109,107 @@ export default function PlayerProvider({
   const currentIdRef = useRef<string | null>(null);
   // The track we've already counted a play for, so re-renders don't double-count.
   const countedStartRef = useRef<string | null>(null);
+  // Wall-clock time of the last report, for the elapsedSeconds sent alongside
+  // it — every report (play, pause, interval tick, pagehide) resets this, so
+  // time spent paused is never counted as listened.
+  const lastReportAtRef = useRef<number | null>(null);
+  // Read when the gain graph is built, which happens mid-gesture rather than on
+  // render, so it can't rely on the closure being current.
+  const currentLoudnessRef = useRef<{ lufs: number | null; peak: number | null }>({
+    lufs: null,
+    peak: null,
+  });
+
+  /**
+   * Web Audio graph used to level tracks against each other.
+   *
+   * The element's own `volume` can only attenuate, and levelling by turning
+   * everything down to meet the quietest track would make the whole library
+   * quiet. Lifting a soft recording needs gain above 1, which only a gain node
+   * can do.
+   *
+   * Built on the first user-initiated play rather than on mount: iOS starts an
+   * AudioContext suspended, and an element routed through a suspended context
+   * outputs nothing at all. Created once and reused — `createMediaElementSource`
+   * throws if called twice for the same element.
+   */
+  const gainGraphRef = useRef<{
+    ctx: AudioContext;
+    gain: GainNode;
+  } | null>(null);
+  // Set when the graph can't be built, so we stop retrying and leave the
+  // element on its native path. Silence would be far worse than uneven volume.
+  const gainUnavailableRef = useRef(false);
+
+  const ensureGainGraph = useCallback(() => {
+    if (gainGraphRef.current || gainUnavailableRef.current) return gainGraphRef.current;
+
+    const audio = audioRef.current;
+    if (!audio) return null;
+
+    try {
+      const Ctor = window.AudioContext ?? (window as unknown as {
+        webkitAudioContext?: typeof AudioContext;
+      }).webkitAudioContext;
+      if (!Ctor) throw new Error("Web Audio unavailable");
+
+      const ctx = new Ctor();
+      const source = ctx.createMediaElementSource(audio);
+      const gain = ctx.createGain();
+      // Set before anything is connected, so the first track doesn't play a
+      // moment at unity gain before the effect below catches up.
+      gain.gain.value = dbToLinear(
+        gainDbFor(currentLoudnessRef.current.lufs, currentLoudnessRef.current.peak),
+      );
+      source.connect(gain).connect(ctx.destination);
+
+      gainGraphRef.current = { ctx, gain };
+      return gainGraphRef.current;
+    } catch (err) {
+      // Routing failed, so the element is still on its own output and audible.
+      console.warn("volume levelling unavailable; playing at file level", err);
+      gainUnavailableRef.current = true;
+      return null;
+    }
+  }, []);
 
   const current = queue[index] ?? null;
 
   useEffect(() => {
     currentIdRef.current = current?.id ?? null;
+    currentLoudnessRef.current = {
+      lufs: current?.loudnessLufs ?? null,
+      peak: current?.truePeakDb ?? null,
+    };
+  }, [current]);
+
+  /**
+   * Levels the current track against the rest.
+   *
+   * Ramped rather than assigned: a step change in gain is an audible click, and
+   * this fires as one track hands over to the next. An unmeasured track gets
+   * 0 dB, so it plays exactly as it did before any of this existed.
+   */
+  useEffect(() => {
+    const graph = gainGraphRef.current;
+    if (!graph) return;
+
+    const target = dbToLinear(gainDbFor(current?.loudnessLufs, current?.truePeakDb));
+    const now = graph.ctx.currentTime;
+    graph.gain.gain.cancelScheduledValues(now);
+    graph.gain.gain.setValueAtTime(graph.gain.gain.value, now);
+    graph.gain.gain.linearRampToValueAtTime(target, now + 0.05);
   }, [current]);
 
   /**
    * Fire-and-forget listening telemetry. Failures are swallowed: recommendation
    * data is never worth interrupting playback for. `keepalive` lets a report
    * issued as the page closes still reach the server.
+   *
+   * Also feeds the streak/weekly stats on the home page: elapsedSeconds is
+   * real time since the previous report, not audio position, so seeking
+   * within a track doesn't affect it and a "start" resets the clock without
+   * counting anything yet.
    */
   const report = useCallback(
     (
@@ -123,6 +218,16 @@ export default function PlayerProvider({
       positionSeconds?: number,
     ) => {
       if (!trackId) return;
+
+      const now = Date.now();
+      const elapsedSeconds =
+        event === "start" || lastReportAtRef.current === null
+          ? undefined
+          : Math.min(
+              Math.max((now - lastReportAtRef.current) / 1000, 0),
+              MAX_ELAPSED_SECONDS,
+            );
+      lastReportAtRef.current = now;
 
       // Seeded tracks are stored with duration 0; send what the browser read
       // off the file so the server can fill it in.
@@ -135,9 +240,25 @@ export default function PlayerProvider({
       fetch("/api/plays", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ trackId, event, positionSeconds, durationSeconds }),
+        body: JSON.stringify({
+          trackId,
+          event,
+          positionSeconds,
+          durationSeconds,
+          elapsedSeconds,
+          localDate: localDateKey(),
+        }),
         keepalive: true,
-      }).catch(() => {});
+      })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data: { streakEarned?: StreakEarned } | null) => {
+          // The server raises this on exactly the one report that takes the
+          // day past the threshold. A report sent from `pagehide` may never
+          // settle, so a streak earned as the app closes goes unannounced —
+          // the figure in the header still catches up on the next load.
+          if (data?.streakEarned) emitStreakEarned(data.streakEarned);
+        })
+        .catch(() => {});
     },
     [],
   );
@@ -390,10 +511,14 @@ export default function PlayerProvider({
       pendingSeekRef.current = startAtSeconds ?? null;
       // Let the same track be counted again when explicitly restarted.
       countedStartRef.current = null;
+      // Also a user gesture, and the more common way playback starts — the
+      // context has to be opened here too or the first track plays silent.
+      const graph = ensureGainGraph();
+      if (graph?.ctx.state === "suspended") void graph.ctx.resume();
       setQueue(tracks);
       setIndex(Math.min(Math.max(startIndex, 0), tracks.length - 1));
     },
-    [],
+    [ensureGainGraph],
   );
 
   const toggle = useCallback(() => {
@@ -402,11 +527,15 @@ export default function PlayerProvider({
 
     if (audio.paused) {
       autoPlayRef.current = true;
+      // This call is inside a user gesture, which is the only time iOS will
+      // let the context start.
+      const graph = ensureGainGraph();
+      if (graph?.ctx.state === "suspended") void graph.ctx.resume();
       audio.play().catch(() => setIsPlaying(false));
     } else {
       audio.pause();
     }
-  }, []);
+  }, [ensureGainGraph]);
 
   const playTrack = useCallback(
     (track: PlayerTrack, nextQueue?: PlayerTrack[]) => {
@@ -539,7 +668,9 @@ export default function PlayerProvider({
       : [];
 
     navigator.mediaSession.metadata = new MediaMetadata({
-      title: current.title,
+      // Same label as everywhere else, so the lock screen can tell two partial
+      // recordings of one surah apart just as the library can.
+      title: trackDisplayTitle(current),
       artist: current.reciterName,
       album: current.surahName ?? "Recitations",
       artwork,
@@ -667,8 +798,16 @@ export default function PlayerProvider({
   return (
     <PlayerContext.Provider value={value}>
       {children}
-      {/* Lives at the provider root so playback survives client navigation. */}
-      <audio ref={audioRef} preload="metadata" playsInline />
+      {/* Lives at the provider root so playback survives client navigation.
+
+          crossOrigin is required, not cosmetic: routing a cross-origin element
+          through Web Audio taints the graph and outputs silence unless the
+          fetch was made in CORS mode. Every host serving this library — the
+          five mp3quran.net servers and our own /api/files — returns
+          `access-control-allow-origin: *`, so the stricter fetch still
+          succeeds. A host that didn't would fail to load at all rather than
+          play quietly, which is why this is worth stating here. */}
+      <audio ref={audioRef} preload="metadata" playsInline crossOrigin="anonymous" />
     </PlayerContext.Provider>
   );
 }

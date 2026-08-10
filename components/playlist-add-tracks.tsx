@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Check, Loader2, Plus, Search, X } from "lucide-react";
 import { useToast } from "@/components/toast-provider";
-import { formatTime, type PlayerTrack } from "@/lib/types";
+import { formatTime, trackDisplayTitle, type PlayerTrack } from "@/lib/types";
 
 /** Long enough that typing doesn't fire a request per keystroke. */
 const DEBOUNCE_MS = 250;
@@ -171,7 +171,7 @@ export default function PlaylistAddTracks({
               >
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-medium">
-                    {track.title}
+                    {trackDisplayTitle(track)}
                   </span>
                   <span className="block truncate text-xs text-muted">
                     {track.reciterName}

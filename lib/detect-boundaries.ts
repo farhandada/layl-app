@@ -22,7 +22,7 @@ import { arabicWords, wordsMatch } from "@/lib/arabic";
 import type { TranscriptSegment } from "@/lib/detect-audio";
 import { detectAyahRange } from "@/lib/detect-ayah";
 import { loadBySurah } from "@/lib/quran-corpus";
-import { surahName } from "@/lib/surahs";
+import { FATIHAH_SURAH_NUMBER, surahName } from "@/lib/surahs";
 
 /**
  * Transcript lines per coarse window (~60s at whisper's usual line length).
@@ -43,6 +43,30 @@ const MIN_RUN_WINDOWS = 3;
  * something to keep. Anything long enough to actually be a recitation survives.
  */
 const MIN_SECTION_SECONDS = 60;
+
+/**
+ * Shortest run `findSections` should keep as a section of its own, for either
+ * caller that needs a Fatihah recitation to survive as its own section rather
+ * than folded into whatever follows it.
+ *
+ * Measured on a real recording: the default (60s) reported three sections and
+ * no Fatihah at all, while 15s surfaced it at 0-43s with confidence 1.000. A
+ * Fatihah recitation runs roughly 30-90 seconds, so 20 clears the shortest by
+ * a margin while still folding away anything too brief to be real recitation.
+ * Shorter spurious matches are handled before this by MIN_RUN_WINDOWS and
+ * after it by the confidence filter, neither of which this changes.
+ *
+ * Both the picker preview and the actual splitter need this: folding a
+ * Fatihah into its neighbour at the default floor doesn't just lose the
+ * ability to offer trimming it — `findSections`'s own merge step (below)
+ * treats a same-surah section right after a folded one as a refinement
+ * artifact and silently extends the earlier one's boundary to cover it,
+ * discarding its ayah range. That's correct when it *is* an artifact of the
+ * same take; it's wrong when the fold happened to erase a real rakah
+ * boundary. Keeping Fatihah as its own section avoids the ambiguity rather
+ * than trying to resolve it after the fact.
+ */
+export const SECTION_FLOOR_SECONDS = 20;
 
 /** Below this, the section isn't trusted enough to cut on. */
 export const MIN_SECTION_CONFIDENCE = 0.6;
@@ -258,11 +282,12 @@ function smooth(
  * Returns a single section when the recording never changes surah, and an empty
  * array when nothing matched the corpus at all.
  *
- * `minSectionSeconds` is what the two callers disagree about. Splitting wants
- * the default: a 40-second Fatihah before the surah is a real change but a
- * pointless *track*, so it's folded into what follows. Trimming wants it kept,
- * because that opening is precisely the thing being cut off — so it passes
- * something small.
+ * `minSectionSeconds` defaults to folding a short opening away, which suits a
+ * one-off caller that just wants "what surah is this, roughly". Every caller
+ * that has to reason about individual sections — deciding what to split into
+ * its own track, or what to offer trimming — passes `SECTION_FLOOR_SECONDS`
+ * instead, so a real Fatihah recitation survives as a section rather than
+ * disappearing into whichever surah follows it. See that constant for why.
  */
 export function findSections(
   segments: TranscriptSegment[],
@@ -356,4 +381,87 @@ export function findSections(
   if (merged.length > 0) merged[0].startSeconds = 0;
 
   return merged;
+}
+
+/** One or more sections that should become a single track. */
+export type SurahGroup = {
+  surahNumber: number;
+  surahName: string;
+  ayahStart: number | null;
+  ayahEnd: number | null;
+  /** The weakest member's score — a group is only as trusted as its worst seam. */
+  confidence: number;
+  /** The section(s) making up this group, in the order recited. More than one
+   *  means the same surah was picked back up in a later rakah. */
+  sections: SurahSection[];
+};
+
+/**
+ * Groups sections into what should become one track each.
+ *
+ * Two things happen here, both aimed at the same failure mode: a recording
+ * split naively at every seam turns a normal Taraweeh reading into a pile of
+ * mislabelled fragments.
+ *
+ * 1. Al-Fatihah is dropped. It opens a rakah rather than being a subject of
+ *    the recording, and that's just as true the fifth time it's recited as
+ *    the first — unless it's the *only* thing recited, in which case it's
+ *    what the recording actually is.
+ * 2. A surah recited again later is only folded into its earlier section when
+ *    the pickup is a genuine continuation: the new section's first ayah is
+ *    exactly the one after where the last section of that surah left off.
+ *    Anything else recorded under the same surah number — a gap, an overlap,
+ *    numbers running backwards — is kept as its own group instead of being
+ *    guessed into a range that misstates what's actually on the recording.
+ *    (Concretely: ayah 165-173 followed later by 1-86 of the same surah is
+ *    not a continuation, and is kept as two groups rather than merged into a
+ *    nonsense 1-173.)
+ *
+ * `combine: false` turns off rule 2 — every trusted section becomes its own
+ * group — for when the rakahs are wanted as separate tracks on purpose.
+ */
+export function groupContinuations(
+  sections: SurahSection[],
+  { combine = true }: { combine?: boolean } = {},
+): SurahGroup[] {
+  const withoutFatihah = sections.filter(
+    (s) => s.surahNumber !== FATIHAH_SURAH_NUMBER,
+  );
+  // Unless Fatihah is the whole recording, in which case it's the subject.
+  const content = withoutFatihah.length > 0 ? withoutFatihah : sections;
+
+  const groups: SurahGroup[] = [];
+  // The most recent group seen for each surah, so a later section can be
+  // tested against where that surah last left off — regardless of what other
+  // surahs (or a dropped Fatihah) sit between them in time.
+  const openGroup = new Map<number, SurahGroup>();
+
+  for (const section of content) {
+    const pending = combine ? openGroup.get(section.surahNumber) : undefined;
+    const continues =
+      pending !== undefined &&
+      pending.ayahEnd !== null &&
+      section.ayahStart !== null &&
+      section.ayahStart === pending.ayahEnd + 1;
+
+    if (continues && pending) {
+      pending.sections.push(section);
+      pending.ayahEnd = section.ayahEnd;
+      pending.confidence = Math.min(pending.confidence, section.confidence);
+      continue;
+    }
+
+    const group: SurahGroup = {
+      surahNumber: section.surahNumber,
+      surahName: section.surahName,
+      ayahStart: section.ayahStart,
+      ayahEnd: section.ayahEnd,
+      confidence: section.confidence,
+      sections: [section],
+    };
+    groups.push(group);
+    openGroup.set(section.surahNumber, group);
+  }
+
+  return groups;
 }

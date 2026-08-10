@@ -16,7 +16,9 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
 import { sliceToFile } from "@/lib/audio-split";
-import { keepRanges, type EditMap } from "@/lib/edit-map";
+import { probeDuration } from "@/lib/audio-trim";
+import { keepRanges, type EditMap, type Segment } from "@/lib/edit-map";
+import os from "node:os";
 
 const execFileAsync = promisify(execFile);
 
@@ -92,4 +94,97 @@ export async function renderEdit(
   );
 
   return { ranges };
+}
+
+/**
+ * Cuts one or more stretches out of a recording, in memory.
+ *
+ * Exists so importing and uploading can drop every detected Al-Fatihah opening
+ * — a Taraweeh recording repeats it once per rakah, not just at the very start
+ * — without either of them growing its own copy of the temp-file/render/read-
+ * back dance, and so the cut is recorded the same way every other edit is. The
+ * map comes back with it: `audioUrl` is only ever a render, and without the map
+ * beside it the editor would have no idea anything had been removed and no way
+ * to put it back.
+ *
+ * Offsets are seconds in the audio passed in, which is the untouched download.
+ * Returns null when nothing survives the cuts, or when every range given
+ * collapses to nothing.
+ */
+export async function cutRanges(
+  audio: Buffer,
+  ranges: { startSeconds: number; endSeconds: number }[],
+): Promise<{
+  mp3: Buffer;
+  editMap: EditMap;
+  durationSeconds: number;
+} | null> {
+  const workDir = await fs.mkdtemp(path.join(os.tmpdir(), "quran-cut-"));
+  const sourcePath = path.join(workDir, "source.mp3");
+  const outputPath = path.join(workDir, "cut.mp3");
+
+  try {
+    await fs.writeFile(sourcePath, audio);
+    const durationSeconds = await probeDuration(sourcePath);
+    if (!Number.isFinite(durationSeconds) || durationSeconds <= 0) return null;
+
+    // Clamp to the file, drop anything that collapses to nothing, then sort
+    // and merge overlaps so touching or crossed ranges can't produce a
+    // zero-length "keep" sliver between two cuts.
+    const clamped = ranges
+      .map((r) => ({
+        start: Math.max(0, Math.min(r.startSeconds, durationSeconds)),
+        end: Math.max(0, Math.min(r.endSeconds, durationSeconds)),
+      }))
+      .filter((r) => r.end - r.start > 0)
+      .sort((a, b) => a.start - b.start);
+
+    const merged: { start: number; end: number }[] = [];
+    for (const r of clamped) {
+      const last = merged[merged.length - 1];
+      if (last && r.start <= last.end) {
+        last.end = Math.max(last.end, r.end);
+      } else {
+        merged.push({ ...r });
+      }
+    }
+    if (merged.length === 0) return null;
+
+    // The dropped stretches plus whatever survives between and around them.
+    // Written as segments rather than trim points so an internal cut and a
+    // cut-from-the-front are the same shape — the model stopped
+    // distinguishing them.
+    const segments: Segment[] = [];
+    let cursor = 0;
+    for (const { start, end } of merged) {
+      if (start > cursor) segments.push({ start: cursor, end: start, keep: true });
+      segments.push({ start, end, keep: false });
+      cursor = end;
+    }
+    if (cursor < durationSeconds) {
+      segments.push({ start: cursor, end: durationSeconds, keep: true });
+    }
+
+    const editMap: EditMap = { version: 2, segments, sourceDurationSeconds: durationSeconds };
+
+    const rendered = await renderEdit(
+      sourcePath,
+      outputPath,
+      editMap,
+      durationSeconds,
+      workDir,
+    );
+    // Nothing survived the cuts, so there is no track to make.
+    if (!rendered) return null;
+
+    const mp3 = await fs.readFile(outputPath);
+    const keptSeconds = rendered.ranges.reduce(
+      (total, r) => total + (r.end - r.start),
+      0,
+    );
+
+    return { mp3, editMap, durationSeconds: Math.round(keptSeconds) };
+  } finally {
+    await fs.rm(workDir, { recursive: true, force: true }).catch(() => {});
+  }
 }

@@ -14,11 +14,8 @@ import { analyseLeadingSilence, probeDuration, trimToFile } from "@/lib/audio-tr
 const execFileAsync = promisify(execFile);
 
 const YTDLP = process.env.YTDLP_PATH || "yt-dlp";
-
-// Only set when the user overrides it. Passing --ffmpeg-location with a bare
-// command name *replaces* yt-dlp's PATH lookup and makes it fail to find
-// ffmpeg/ffprobe entirely, so we leave the flag off unless there's a real path.
-const FFMPEG_LOCATION = process.env.FFMPEG_PATH || null;
+// Same override as lib/audio-trim.ts and friends.
+const FFMPEG = process.env.FFMPEG_PATH || "ffmpeg";
 
 /** Metadata probes are quick; downloads are not. */
 const PROBE_TIMEOUT_MS = 45_000;
@@ -171,9 +168,73 @@ export async function probe(rawUrl: string): Promise<ProbeResult> {
   };
 }
 
+/**
+ * Downloads a recording's audio stream as-is, for identifying the passage.
+ *
+ * Deliberately *not* `--download-sections`, even though detection only ever
+ * reads the opening few minutes. Measured on the 27-minute recording this was
+ * built against: a plain download of the whole stream took **2.6s**, while
+ * asking for just the first 5 minutes took **2m31s**. Ranges make yt-dlp stream
+ * the media through ffmpeg at roughly 2x playback speed, where a normal
+ * download uses parallel HTTP range requests at full line rate. Fetching
+ * everything and ignoring most of it is two orders of magnitude faster.
+ *
+ * No mp3 conversion either — the transcriber's first move is to make a 16 kHz
+ * mono WAV out of whatever it's handed, so an intermediate encode is pure loss.
+ */
+export async function extractAudioForDetection(rawUrl: string): Promise<Buffer> {
+  const url = validateSourceUrl(rawUrl);
+  const workDir = await fs.mkdtemp(path.join(os.tmpdir(), "quran-detect-dl-"));
+  const template = path.join(workDir, "audio.%(ext)s");
+
+  try {
+    try {
+      await execFileAsync(
+        YTDLP,
+        [
+          "-f",
+          "bestaudio/best",
+          "--no-playlist",
+          "--no-warnings",
+          "--no-progress",
+          ...cookieArgs(),
+          "-o",
+          template,
+          url,
+        ],
+        { timeout: DOWNLOAD_TIMEOUT_MS, maxBuffer: 32 * 1024 * 1024 },
+      );
+    } catch (err) {
+      throw toFriendlyError(err, siteForUrl(url));
+    }
+
+    const produced = (await fs.readdir(workDir))[0];
+    if (!produced) throw new ExtractError("Could not read the audio.");
+
+    return await fs.readFile(path.join(workDir, produced));
+  } finally {
+    await fs.rm(workDir, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
 export type ExtractedAudio = {
   /** What should be played — trimmed when a trim was applied. */
   mp3: Buffer;
+  /**
+   * The download exactly as yt-dlp produced it, before our own transcode to
+   * mp3 — whatever codec/container the source actually used.
+   *
+   * Kept apart from `mp3` for detection: whisper has to convert whatever it's
+   * given to 16 kHz mono WAV regardless, so handing it this instead of `mp3`
+   * means one lossy generation from the source rather than two. Measured on a
+   * real 40-minute Taraweeh recording: transcribing the twice-encoded mp3
+   * found 3 confidently-identified sections where transcribing this found 13,
+   * from the *same* recording. Never trimmed or cut — offsets computed from
+   * it have to land on the same timeline as `mp3` when both feed into the
+   * same operation (see splitRecording), which only holds when neither has
+   * been shifted independently of the other.
+   */
+  raw: Buffer;
   durationSeconds: number;
   /** The untrimmed download, kept only when a trim was applied. */
   original: Buffer | null;
@@ -186,8 +247,12 @@ export type ExtractedAudio = {
 };
 
 /**
- * Downloads the best audio stream, transcodes it to mp3, and optionally trims
- * leading silence so playback starts at the recitation.
+ * Downloads the best audio stream, transcodes it to mp3 ourselves, and
+ * optionally trims leading silence so playback starts at the recitation.
+ *
+ * The download and the mp3 transcode used to be one yt-dlp invocation
+ * (`--extract-audio --audio-format mp3`). They're separate steps now so the
+ * pre-transcode bytes can be kept around — see `raw` on `ExtractedAudio`.
  */
 export async function extractAudio(
   rawUrl: string,
@@ -195,7 +260,9 @@ export async function extractAudio(
 ): Promise<ExtractedAudio> {
   const url = validateSourceUrl(rawUrl);
   const workDir = await fs.mkdtemp(path.join(os.tmpdir(), "quran-import-"));
-  const template = path.join(workDir, "audio.%(ext)s");
+  const downloadDir = path.join(workDir, "download");
+  await fs.mkdir(downloadDir);
+  const template = path.join(downloadDir, "audio.%(ext)s");
 
   try {
     try {
@@ -206,12 +273,6 @@ export async function extractAudio(
           "bestaudio/best",
           "--no-playlist",
           "--no-warnings",
-          "--extract-audio",
-          "--audio-format",
-          "mp3",
-          "--audio-quality",
-          "0",
-          ...(FFMPEG_LOCATION ? ["--ffmpeg-location", FFMPEG_LOCATION] : []),
           ...cookieArgs(),
           "-o",
           template,
@@ -223,17 +284,45 @@ export async function extractAudio(
       throw toFriendlyError(err, siteForUrl(url));
     }
 
-    const produced = (await fs.readdir(workDir)).find((f) => f.endsWith(".mp3"));
-    if (!produced) {
-      throw new ExtractError("Audio extraction produced no mp3 file.");
+    // Its own directory, so this is the only file readdir can find — same
+    // trick extractAudioForDetection uses, and for the same reason: the
+    // filename's extension depends on whatever format yt-dlp picked.
+    const producedRaw = (await fs.readdir(downloadDir))[0];
+    if (!producedRaw) {
+      throw new ExtractError("Could not read the downloaded audio.");
+    }
+    const rawPath = path.join(downloadDir, producedRaw);
+
+    const filePath = path.join(workDir, "audio.mp3");
+    try {
+      await execFileAsync(
+        FFMPEG,
+        [
+          "-hide_banner",
+          "-nostats",
+          "-y",
+          "-i",
+          rawPath,
+          "-vn",
+          "-c:a",
+          "libmp3lame",
+          "-q:a",
+          "0",
+          filePath,
+        ],
+        { timeout: DOWNLOAD_TIMEOUT_MS, maxBuffer: 32 * 1024 * 1024 },
+      );
+    } catch (err) {
+      throw toFriendlyError(err, siteForUrl(url));
     }
 
-    const filePath = path.join(workDir, produced);
+    const raw = await fs.readFile(rawPath);
     const originalDuration = await probeDuration(filePath);
 
     if (!trimSilence) {
       return {
         mp3: await fs.readFile(filePath),
+        raw,
         durationSeconds: Math.round(originalDuration),
         original: null,
         trim: null,
@@ -245,6 +334,7 @@ export async function extractAudio(
     if (analysis.offsetSeconds <= 0) {
       return {
         mp3: await fs.readFile(filePath),
+        raw,
         durationSeconds: Math.round(originalDuration),
         original: null,
         trim: { applied: false, reason: analysis.skippedReason ?? null, offsetSeconds: 0 },
@@ -258,6 +348,7 @@ export async function extractAudio(
       // A failed trim shouldn't cost the whole import.
       return {
         mp3: await fs.readFile(filePath),
+        raw,
         durationSeconds: Math.round(originalDuration),
         original: null,
         trim: { applied: false, reason: "trim command failed", offsetSeconds: 0 },
@@ -271,6 +362,7 @@ export async function extractAudio(
 
     return {
       mp3,
+      raw,
       durationSeconds: Math.round(await probeDuration(trimmedPath)),
       original,
       trim: {
