@@ -52,6 +52,7 @@ Open http://localhost:3000 and sign in with your `ADMIN_PASSWORD`.
 | `SESSION_SECRET` | Signs the session cookie — keep secret |
 | `STORAGE_DRIVER` | `local` for development, `r2` in production |
 | `R2_ACCOUNT_ID` etc. | Cloudflare R2 credentials, only when driver is `r2` |
+| `STORAGE_QUOTA_BYTES` | Ceiling on total stored bytes. Defaults to 8GB, under R2's free tier |
 | `YTDLP_PATH` / `FFMPEG_PATH` | Optional overrides if the binaries aren't on `PATH` |
 
 Generate a session secret with:
@@ -637,6 +638,27 @@ rather than relying on nixpacks. Railway will detect and use it automatically.
 > **Use R2 in production.** With `STORAGE_DRIVER=local`, uploads are written to
 > the container's filesystem and are lost on every redeploy. The database rows
 > would survive and point at files that no longer exist.
+
+### Staying inside the free tier
+
+R2 bills on two meters — bytes stored and operations — and Cloudflare has no
+server-side spend cap, so the app enforces its own. Both limits exist because
+there is one shared `ADMIN_PASSWORD`: anyone who has it can upload, and a
+friend who doesn't know there's a ceiling shouldn't be able to produce a bill.
+
+- **Bytes.** `STORAGE_QUOTA_BYTES` (default 8GB, under the 10GB free tier) is
+  claimed in Postgres before each write and returned on delete. The claim is a
+  conditional `UPDATE`, so concurrent uploads can't both be told there's room
+  for only one of them — a plain read-then-write check would let a burst
+  overshoot.
+- **Operations.** The upload and import routes are rate limited per client
+  address, since a rejected request still costs an operation. The limiter is
+  in-process, which holds on a single container; running more than one
+  instance multiplies the effective limit and is the point to move it into
+  Postgres or Redis.
+
+Neither covers a leak of the R2 credentials themselves — those bypass the app
+and can only be revoked from the Cloudflare dashboard.
 
 ---
 

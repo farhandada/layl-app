@@ -9,7 +9,8 @@ import type { EditMap } from "@/lib/edit-map";
 import { normalizeAyahRange } from "@/lib/parse-title";
 import { prisma } from "@/lib/prisma";
 import { measureAndLogLoudness } from "@/lib/audio-loudness";
-import { putObject } from "@/lib/storage";
+import { clientKey, rateLimit } from "@/lib/rate-limit";
+import { putObject, StorageQuotaExceededError } from "@/lib/storage";
 import { splitRecording, type SplitPiece } from "@/lib/split-recording";
 import { formatTime } from "@/lib/types";
 
@@ -67,7 +68,30 @@ async function probeBufferDuration(buffer: Buffer): Promise<number> {
   }
 }
 
+/** Uploads are slow and large; this is well above any human pace. */
+const UPLOAD_LIMIT = 20;
+const UPLOAD_WINDOW_SECONDS = 60 * 10;
+
 export async function POST(req: Request) {
+  const limit = rateLimit(clientKey(req), UPLOAD_LIMIT, UPLOAD_WINDOW_SECONDS);
+  if (!limit.ok) {
+    return NextResponse.json(
+      { error: "Too many uploads. Try again in a few minutes." },
+      { status: 429, headers: { "retry-after": String(limit.retryAfterSeconds) } },
+    );
+  }
+
+  try {
+    return await handleUpload(req);
+  } catch (err) {
+    if (err instanceof StorageQuotaExceededError) {
+      return NextResponse.json({ error: err.message }, { status: 507 });
+    }
+    throw err;
+  }
+}
+
+async function handleUpload(req: Request) {
   let form: FormData;
   try {
     form = await req.formData();

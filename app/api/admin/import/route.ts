@@ -10,7 +10,8 @@ import { runDetectionChain } from "@/lib/detect-chain";
 import { normalizeAyahRange } from "@/lib/parse-title";
 import { prisma } from "@/lib/prisma";
 import { measureAndLogLoudness } from "@/lib/audio-loudness";
-import { putObject } from "@/lib/storage";
+import { clientKey, rateLimit } from "@/lib/rate-limit";
+import { putObject, StorageQuotaExceededError } from "@/lib/storage";
 import { splitRecording, type SplitAttempt, type SplitPiece } from "@/lib/split-recording";
 import { formatTime } from "@/lib/types";
 import {
@@ -105,7 +106,22 @@ const Body = z.object({
     .nullish(),
 });
 
+/**
+ * Tighter than uploads: an import spends a yt-dlp download and a transcode
+ * per request, so this is the more expensive endpoint to have hammered.
+ */
+const IMPORT_LIMIT = 10;
+const IMPORT_WINDOW_SECONDS = 60 * 10;
+
 export async function POST(req: Request) {
+  const limit = rateLimit(clientKey(req), IMPORT_LIMIT, IMPORT_WINDOW_SECONDS);
+  if (!limit.ok) {
+    return NextResponse.json(
+      { error: "Too many imports. Try again in a few minutes." },
+      { status: 429, headers: { "retry-after": String(limit.retryAfterSeconds) } },
+    );
+  }
+
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
     return NextResponse.json(
@@ -351,6 +367,9 @@ export async function POST(req: Request) {
   } catch (err) {
     if (err instanceof ExtractError) {
       return NextResponse.json({ error: err.message }, { status: 400 });
+    }
+    if (err instanceof StorageQuotaExceededError) {
+      return NextResponse.json({ error: err.message }, { status: 507 });
     }
     console.error("import failed", err);
     return NextResponse.json({ error: "Import failed" }, { status: 500 });

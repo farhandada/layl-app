@@ -123,6 +123,86 @@ export async function downloadToFile(
   return true;
 }
 
+export class StorageQuotaExceededError extends Error {
+  constructor(usedBytes: number, limitBytes: number) {
+    super(
+      `Storage quota reached (${(usedBytes / 1024 / 1024).toFixed(0)}MB of ` +
+        `${(limitBytes / 1024 / 1024).toFixed(0)}MB used). Delete something or ` +
+        `raise STORAGE_QUOTA_BYTES.`,
+    );
+    this.name = "StorageQuotaExceededError";
+  }
+}
+
+/**
+ * Hard ceiling on total stored bytes, enforced before every R2 write.
+ *
+ * The R2 free tier is 10GB — this defaults under that so a shared
+ * ADMIN_PASSWORD (see lib/auth.ts) in the wrong hands can't run up a bill by
+ * uploading in a loop. Cloudflare has no server-side spend cap for R2, so this
+ * is the actual stop; a billing alert only notifies after the fact.
+ */
+const DEFAULT_QUOTA_BYTES = 8 * 1024 * 1024 * 1024;
+
+function quotaBytes(): bigint {
+  const raw = process.env.STORAGE_QUOTA_BYTES;
+  const parsed = raw ? Number(raw) : NaN;
+  return BigInt(
+    Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : DEFAULT_QUOTA_BYTES,
+  );
+}
+
+/** Total bytes currently reserved against the quota. */
+export async function storageUsedBytes(): Promise<bigint> {
+  if (driver !== "r2") return BigInt(0);
+  const { prisma } = await import("@/lib/prisma");
+  const row = await prisma.storageUsage.findUnique({ where: { id: 1 } });
+  return row?.bytesUsed ?? BigInt(0);
+}
+
+/**
+ * Claims `amount` bytes against the quota, or returns false if that would
+ * cross it.
+ *
+ * The check and the increment are one conditional UPDATE rather than a read
+ * followed by a write, which is what makes this safe under concurrency: two
+ * uploads racing can't both see room that only one of them can have. Postgres
+ * serialises the row update, so the second one's WHERE clause sees the first
+ * one's bytes and matches zero rows.
+ */
+async function reserveBytes(amount: number): Promise<boolean> {
+  const { prisma } = await import("@/lib/prisma");
+  const limit = quotaBytes();
+
+  await prisma.$executeRaw`
+    INSERT INTO "StorageUsage" ("id", "bytesUsed") VALUES (1, 0)
+    ON CONFLICT ("id") DO NOTHING
+  `;
+
+  const updated = await prisma.$executeRaw`
+    UPDATE "StorageUsage"
+    SET "bytesUsed" = "bytesUsed" + ${BigInt(amount)}
+    WHERE "id" = 1 AND "bytesUsed" + ${BigInt(amount)} <= ${limit}
+  `;
+  return updated > 0;
+}
+
+/**
+ * Returns bytes to the quota after a delete, or after a write that failed
+ * once its bytes were already claimed.
+ *
+ * Clamped at zero: a double release would otherwise drive the counter
+ * negative and hand out storage that isn't there.
+ */
+async function releaseBytes(amount: number): Promise<void> {
+  const { prisma } = await import("@/lib/prisma");
+  await prisma.$executeRaw`
+    UPDATE "StorageUsage"
+    SET "bytesUsed" = GREATEST("bytesUsed" - ${BigInt(amount)}, 0)
+    WHERE "id" = 1
+  `;
+}
+
 export async function putObject(
   key: string,
   body: Buffer,
@@ -131,16 +211,34 @@ export async function putObject(
   assertSafeKey(key);
 
   if (driver === "r2") {
-    const { PutObjectCommand } = await import("@aws-sdk/client-s3");
-    const client = await r2();
-    await client.send(
-      new PutObjectCommand({
-        Bucket: requireEnv("R2_BUCKET_NAME"),
-        Key: key,
-        Body: body,
-        ContentType: contentType,
-      }),
-    );
+    // Claimed before the upload, not after: reserving first means a burst of
+    // concurrent uploads can't collectively overshoot while each is still
+    // in flight and none has been counted yet.
+    if (!(await reserveBytes(body.length))) {
+      throw new StorageQuotaExceededError(
+        Number(await storageUsedBytes()),
+        Number(quotaBytes()),
+      );
+    }
+
+    try {
+      const { PutObjectCommand } = await import("@aws-sdk/client-s3");
+      const client = await r2();
+      await client.send(
+        new PutObjectCommand({
+          Bucket: requireEnv("R2_BUCKET_NAME"),
+          Key: key,
+          Body: body,
+          ContentType: contentType,
+        }),
+      );
+    } catch (err) {
+      // The bytes were never written, so they must not stay claimed —
+      // otherwise a run of failed uploads would exhaust the quota with
+      // storage nobody is using.
+      await releaseBytes(body.length);
+      throw err;
+    }
   } else {
     const dest = path.join(LOCAL_ROOT, key);
     await fs.mkdir(path.dirname(dest), { recursive: true });
@@ -154,6 +252,11 @@ export async function deleteObject(key: string): Promise<void> {
   assertSafeKey(key);
 
   if (driver === "r2") {
+    // Asked before the delete, since afterwards there is nothing left to
+    // measure. Without this the quota would only ever climb, and deleting a
+    // track would free space in the bucket but not the right to use it.
+    const size = await objectSize(key);
+
     const { DeleteObjectCommand } = await import("@aws-sdk/client-s3");
     const client = await r2();
     await client.send(
@@ -162,6 +265,8 @@ export async function deleteObject(key: string): Promise<void> {
         Key: key,
       }),
     );
+
+    if (size !== null) await releaseBytes(size);
     return;
   }
 

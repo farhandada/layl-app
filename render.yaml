@@ -25,6 +25,11 @@ services:
         sync: false
       - key: R2_BUCKET_NAME
         sync: false
+      # Hard ceiling on stored bytes, enforced by the app before every write.
+      # 8GB, under R2's 10GB free tier, so uploads are refused before the
+      # bucket can reach a billable size.
+      - key: STORAGE_QUOTA_BYTES
+        value: "8589934592"
 
 databases:
   - name: quran-app-db

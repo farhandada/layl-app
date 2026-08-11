@@ -173,3 +173,15 @@ model ListenDay {
   /// design, in the same spirit as those.
   secondsListened Int @default(0)
 }
+
+/// Singleton row (id is always 1) tracking total bytes written to the storage
+/// driver. lib/storage.ts increments/decrements this atomically alongside
+/// every R2 write/delete, so the upload quota check never has to trust R2's
+/// own bucket listing — which is slower, costs a list operation, and isn't
+/// guaranteed to reflect a write made microseconds earlier by a concurrent
+/// request. A conditional `UPDATE ... WHERE bytesUsed + amount <= limit` on
+/// this row is what makes the quota race-proof.
+model StorageUsage {
+  id        Int    @id @default(1)
+  bytesUsed BigInt @default(0)
+}
