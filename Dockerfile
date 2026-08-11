@@ -22,6 +22,17 @@ COPY prisma ./prisma
 RUN pnpm install --frozen-lockfile
 
 COPY . .
+
+# `next build` collects page data, which imports every route module and so
+# lib/prisma.ts, whose connection check throws when DATABASE_URL is unset —
+# and no database exists while the image is being built. Nothing queries at
+# this stage, only constructs, so an unreachable placeholder is enough.
+#
+# ARG rather than ENV deliberately: it lives for the build only and never
+# reaches the running container, so a real DATABASE_URL still has to be
+# supplied at runtime and a missing one still fails loudly instead of
+# silently pointing at nowhere.
+ARG DATABASE_URL="postgresql://placeholder:placeholder@127.0.0.1:1/placeholder"
 RUN pnpm build
 
 ENV NODE_ENV=production
