@@ -5,6 +5,7 @@ import ReciterMenu from "@/components/reciter-menu";
 import ReciterPhotoUpload from "@/components/reciter-photo-upload";
 import TrackList from "@/components/track-list";
 import PlayAllButton from "@/components/play-all-button";
+import { addressOf } from "@/lib/honorifics";
 import { getReciter, getReciterCoverage, getReciterTracks } from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
@@ -14,7 +15,11 @@ type Props = { params: Promise<{ id: string }> };
 export async function generateMetadata({ params }: Props) {
   const { id } = await params;
   const reciter = await getReciter(id);
-  return { title: reciter ? `${reciter.name} · Recitations` : "Recitations" };
+  return {
+    title: reciter
+      ? `${addressOf(reciter.name, reciter.honorific)} · Recitations`
+      : "Recitations",
+  };
 }
 
 export default async function ReciterPage({ params }: Props) {
@@ -38,8 +43,11 @@ export default async function ReciterPage({ params }: Props) {
         />
 
         <div className="min-w-0 flex-1">
-          {/* Above the name, never part of it. List and grid views leave this
-              off entirely so names don't crowd or truncate. */}
+          {/* Above the name, never part of it. This page is the only place the
+              title is shown: elsewhere a reciter's name is a subtitle to a
+              track, where a title would crowd the line it shares with the
+              surah — and repeating "Sheikh" down a list of twelve turns a mark
+              of respect into wallpaper. */}
           <ReciterHonorific
             reciterId={reciter.id}
             honorific={reciter.honorific}

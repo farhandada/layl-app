@@ -94,3 +94,22 @@ export function splitHonorific(raw: string): SplitName {
 export function stripHonorific(raw: string): string {
   return splitHonorific(raw).name;
 }
+
+/**
+ * How a reciter should be addressed: "Sheikh Maher Al Meaqli".
+ *
+ * Composed at render time rather than stored, for the same reason
+ * `trackDisplayTitle` is: the name column stays canonical, so sorting, the A–Z
+ * index, search and autofill matching keep working on the bare name while every
+ * surface that *shows* a reciter can address them properly.
+ *
+ * The name is stripped first so a row that predates the backfill — or one typed
+ * in by hand — reads "Sheikh Maher Al Meaqli" rather than doubling the title.
+ * This is the same strip the write path in app/api/reciters/[id]/route.ts does,
+ * so the two agree on what counts as a title.
+ */
+export function addressOf(name: string, honorific: string): string {
+  const clean = stripHonorific(name);
+  const title = honorific.trim();
+  return title ? `${title} ${clean}` : clean;
+}
