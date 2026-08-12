@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { Search as SearchIcon } from "lucide-react";
 import TrackList from "@/components/track-list";
-import ReciterGrid from "@/components/reciter-grid";
+import ReciterList from "@/components/reciter-list";
 import type { PlayerTrack, ReciterSummary } from "@/lib/types";
 
 export default function SearchClient() {
@@ -89,7 +89,7 @@ export default function SearchClient() {
           <h2 className="mb-3 text-sm font-medium tracking-wide text-muted uppercase">
             Reciters
           </h2>
-          <ReciterGrid reciters={reciters} />
+          <ReciterList reciters={reciters} />
         </section>
       )}
 
