@@ -119,7 +119,8 @@ async function main() {
       surahNumber: number,
       audioUrl: audioUrl(moshaf.server, number),
       sourceUrl: audioUrl(moshaf.server, number),
-      // The API doesn't publish durations; the player fills this in on playback.
+      // The API doesn't publish durations. Playback fills this in, and
+      // `pnpm durations:backfill` fills in everything that hasn't been played.
       durationSeconds: 0,
     }));
 

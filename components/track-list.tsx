@@ -59,33 +59,40 @@ export default function TrackList({
         return (
           <li
             key={track.id}
-            className={`group flex items-center gap-3 rounded-lg px-2 py-2.5 transition ${
+            className={`group flex items-center gap-2 rounded-lg px-1 py-1.5 transition sm:gap-3 sm:px-2 ${
               isCurrent ? "bg-surface-2/60" : "hover:bg-surface-2/40"
             }`}
           >
+            <span
+              aria-hidden
+              className={`w-5 shrink-0 text-right font-mono text-xs ${
+                isCurrent ? "text-accent" : "text-muted"
+              }`}
+            >
+              {track.surahNumber ?? i + 1}
+            </span>
+
+            {/* Always drawn, never on hover: this app is used from a phone, and
+                a hover-only play button is a control that never appears there. */}
             <button
               onClick={() => playTrack(track, tracks)}
               aria-label={isCurrent && isPlaying ? "Pause" : `Play ${track.title}`}
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md"
+              className="flex h-12 w-12 shrink-0 items-center justify-center"
             >
-              {isCurrent && isPlaying ? (
-                <Pause size={16} className="text-accent" fill="currentColor" />
-              ) : (
-                <>
-                  <span
-                    className={`font-mono text-xs group-hover:hidden ${
-                      isCurrent ? "text-accent" : "text-muted"
-                    }`}
-                  >
-                    {track.surahNumber ?? i + 1}
-                  </span>
-                  <Play
-                    size={16}
-                    fill="currentColor"
-                    className="hidden text-text group-hover:block"
-                  />
-                </>
-              )}
+              <span
+                className={`flex h-9 w-9 items-center justify-center rounded-full border transition ${
+                  isCurrent
+                    ? "border-accent bg-accent/15 text-accent"
+                    : "border-border bg-surface-2 text-text group-hover:border-accent group-hover:text-accent"
+                }`}
+              >
+                {isCurrent && isPlaying ? (
+                  <Pause size={15} fill="currentColor" />
+                ) : (
+                  // Nudged right: a triangle's visual centre sits left of its box.
+                  <Play size={15} fill="currentColor" className="ml-0.5" />
+                )}
+              </span>
             </button>
 
             <button
@@ -133,11 +140,17 @@ export default function TrackList({
               )}
             </button>
 
-            {track.durationSeconds > 0 && (
-              <span className="hidden font-mono text-xs text-muted sm:block">
-                {formatTime(track.durationSeconds)}
-              </span>
-            )}
+            {/* Shown at every width — on a phone this is the only place the
+                length of a recitation appears before you commit to playing it.
+                An unknown duration keeps the column and says so: a dash is
+                honest, and 0:00 would read as a broken recording. */}
+            <span
+              className={`shrink-0 font-mono text-xs tabular-nums ${
+                track.durationSeconds > 0 ? "text-muted" : "text-muted/50"
+              }`}
+            >
+              {track.durationSeconds > 0 ? formatTime(track.durationSeconds) : "—"}
+            </span>
 
             <button
               onClick={() => toggleFavorite(track.id)}

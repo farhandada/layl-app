@@ -296,6 +296,17 @@ export default function NowPlayingSheet({
                         {track.reciterName}
                       </span>
                     </span>
+                    {/* Same column as the track lists: what's coming up is
+                        mostly a question of how long it runs. */}
+                    <span
+                      className={`shrink-0 font-mono text-xs tabular-nums ${
+                        track.durationSeconds > 0 ? "text-muted" : "text-muted/50"
+                      }`}
+                    >
+                      {track.durationSeconds > 0
+                        ? formatTime(track.durationSeconds)
+                        : "—"}
+                    </span>
                   </button>
                 </li>
               );
