@@ -1,10 +1,46 @@
 # Railway builds this instead of using nixpacks, because the import feature
 # needs real yt-dlp and ffmpeg binaries in the image.
+
+# whisper.cpp, built here and copied in below rather than installed into the
+# final image, so the compiler and its ~800MB of build dependencies don't ship.
+# What lands in the image is one binary and one model.
+#
+# The recitation gate is the reason this is here at all: without whisper the
+# server can't tell a recitation from a podcast, and both the upload and import
+# routes refuse what they can't check (see lib/recitation-check.ts). No whisper
+# would mean no uploads.
+#
+# The `base` model, not `small`: 148MB against 487MB, and the gate's threshold
+# was chosen to hold under either (see MIN_RECITATION_COVERAGE). The cost of the
+# smaller one is that heavily melismatic mujawwad recitation gets turned away —
+# set WHISPER_VERIFY_MODEL to a `small` model if that starts happening.
+FROM debian:bookworm-slim AS whisper
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends \
+       build-essential cmake git ca-certificates curl \
+  && rm -rf /var/lib/apt/lists/*
+RUN git clone --depth 1 https://github.com/ggml-org/whisper.cpp /src \
+  && cmake -S /src -B /build -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
+  && cmake --build /build --config Release -j "$(nproc)" --target whisper-cli
+RUN curl -fsSL --retry 3 \
+      -o /ggml-base.bin \
+      https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin \
+  && test -s /ggml-base.bin
+
 FROM node:24-bookworm-slim
 
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends ffmpeg ca-certificates curl python3 \
+  && apt-get install -y --no-install-recommends ffmpeg ca-certificates curl python3 libgomp1 \
   && rm -rf /var/lib/apt/lists/*
+
+# One binary and one model out of the builder above. WHISPER_BIN and
+# WHISPER_MODEL are what lib/detect-audio.ts looks for; without both set it
+# falls back to a ~/.cache path that only exists on a development machine.
+COPY --from=whisper /build/bin/whisper-cli /usr/local/bin/whisper-cli
+COPY --from=whisper /ggml-base.bin /opt/whisper/ggml-base.bin
+ENV WHISPER_BIN=/usr/local/bin/whisper-cli
+ENV WHISPER_MODEL=/opt/whisper/ggml-base.bin
+RUN whisper-cli --help > /dev/null 2>&1 || true
 
 # yt-dlp ships a self-contained binary; no pip/venv needed.
 RUN curl -fsSL https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp \

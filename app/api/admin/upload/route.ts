@@ -1,18 +1,24 @@
 import { NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
-import { promises as fs } from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { cutRanges } from "@/lib/audio-edit";
 import { probeDuration } from "@/lib/audio-trim";
+import { verifyRecitation, withAudioFile } from "@/lib/detect-audio";
 import type { EditMap } from "@/lib/edit-map";
 import { normalizeAyahRange } from "@/lib/parse-title";
 import { prisma } from "@/lib/prisma";
 import { measureAndLogLoudness } from "@/lib/audio-loudness";
 import { clientKey, rateLimit } from "@/lib/rate-limit";
+import { rejectionMessage } from "@/lib/recitation-check";
 import { putObject, StorageQuotaExceededError } from "@/lib/storage";
 import { splitRecording, type SplitPiece } from "@/lib/split-recording";
 import { formatTime } from "@/lib/types";
+import {
+  ALLOWED_UPLOAD_EXTENSIONS,
+  MAX_UPLOAD_BYTES,
+  MAX_UPLOAD_SECONDS,
+  tooLongMessage,
+} from "@/lib/upload-limits";
 
 /** What a split piece becomes on the Track row. Mirrors the import route. */
 function pieceData(piece: SplitPiece) {
@@ -44,8 +50,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 600;
 
-const ALLOWED_EXT = new Set([".mp3", ".m4a", ".aac", ".ogg", ".opus", ".wav"]);
-const MAX_BYTES = 300 * 1024 * 1024;
+const ALLOWED_EXT = new Set<string>(ALLOWED_UPLOAD_EXTENSIONS);
 
 const AUDIO_TYPES: Record<string, string> = {
   ".mp3": "audio/mpeg",
@@ -56,16 +61,53 @@ const AUDIO_TYPES: Record<string, string> = {
   ".wav": "audio/wav",
 };
 
-/** Writes a buffer out just long enough to ask ffprobe how long it runs. */
-async function probeBufferDuration(buffer: Buffer): Promise<number> {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "quran-probe-"));
-  const filePath = path.join(dir, "audio");
-  try {
-    await fs.writeFile(filePath, buffer);
-    return await probeDuration(filePath);
-  } finally {
-    await fs.rm(dir, { recursive: true, force: true }).catch(() => {});
-  }
+/** A refusal to accept the file at all, with the status to send it under. */
+type Refusal = { error: string; status: number };
+
+/**
+ * Everything that has to be true of the audio before any of it is kept.
+ *
+ * One pass over one temp file, before the first byte reaches storage and before
+ * any transcode: an upload that is going to be turned away should cost the
+ * refusal and nothing else.
+ */
+async function inspect(
+  buffer: Buffer,
+): Promise<{ durationSeconds: number } | Refusal> {
+  return withAudioFile(buffer, async (audioPath) => {
+    let durationSeconds: number;
+    try {
+      durationSeconds = await probeDuration(audioPath);
+    } catch {
+      return { error: "That file couldn't be read as audio.", status: 400 };
+    }
+    if (!Number.isFinite(durationSeconds) || durationSeconds <= 0) {
+      return { error: "That file couldn't be read as audio.", status: 400 };
+    }
+    if (durationSeconds > MAX_UPLOAD_SECONDS) {
+      return { error: tooLongMessage(durationSeconds), status: 413 };
+    }
+
+    const verdict = await verifyRecitation(audioPath, durationSeconds);
+
+    // Null is "couldn't check", not "not recitation", and the two must not be
+    // reported as the same thing. Refused either way: a library that only holds
+    // Qur'an can't be kept that way by a check that quietly stops running. The
+    // deployment note in the Dockerfile is what keeps this from firing.
+    if (verdict === null) {
+      return {
+        error:
+          "Uploads can't be checked right now, so nothing was added. " +
+          "Whisper isn't available on the server.",
+        status: 503,
+      };
+    }
+    if (!verdict.ok) {
+      return { error: rejectionMessage(verdict), status: 422 };
+    }
+
+    return { durationSeconds };
+  });
 }
 
 /** Uploads are slow and large; this is well above any human pace. */
@@ -103,9 +145,9 @@ async function handleUpload(req: Request) {
   if (!(file instanceof File) || file.size === 0) {
     return NextResponse.json({ error: "Choose an audio file" }, { status: 400 });
   }
-  if (file.size > MAX_BYTES) {
+  if (file.size > MAX_UPLOAD_BYTES) {
     return NextResponse.json(
-      { error: `File is too large (max ${MAX_BYTES / 1024 / 1024}MB).` },
+      { error: `File is too large (max ${MAX_UPLOAD_BYTES / 1024 / 1024}MB).` },
       { status: 413 },
     );
   }
@@ -121,6 +163,27 @@ async function handleUpload(req: Request) {
   const title = String(form.get("title") ?? "").trim();
   if (!title) {
     return NextResponse.json({ error: "Title is required" }, { status: 400 });
+  }
+
+  /**
+   * The audio is judged before the database is touched.
+   *
+   * Order matters here, not just tidiness: resolving the reciter *upserts* one
+   * by name, so checking the audio afterwards left a brand new reciter profile
+   * behind every time a recording was turned away — a row with no tracks, of
+   * exactly the junk kind this app already went through a cleanup to be rid of,
+   * and one that reciter pruning never reaches because pruning runs when a
+   * track is deleted and no track was ever created. A refused upload must cost
+   * nothing but the refusal.
+   */
+  const buffer = Buffer.from(await file.arrayBuffer());
+
+  const inspected = await inspect(buffer);
+  if ("error" in inspected) {
+    return NextResponse.json(
+      { error: inspected.error },
+      { status: inspected.status },
+    );
   }
 
   const reciterId = String(form.get("reciterId") ?? "").trim();
@@ -170,8 +233,6 @@ async function handleUpload(req: Request) {
     parseAyah("ayahEnd"),
   );
 
-  const buffer = Buffer.from(await file.arrayBuffer());
-
   /**
    * Every Al-Fatihah opening to cut out, as offsets in the uploaded file.
    *
@@ -210,7 +271,9 @@ async function handleUpload(req: Request) {
   // `audioUrl` is only ever a render, and the editor works from the original.
   let audio: Buffer = buffer;
   let editMap: EditMap | null = null;
-  let durationSeconds = 0;
+  // Already measured by `inspect` above, so the browser no longer has to fill
+  // it in on first play. A cut replaces it with the edited length below.
+  let durationSeconds = Math.round(inspected.durationSeconds);
   let originalAudioUrl: string | null = null;
 
   if (excluding) {
@@ -225,13 +288,6 @@ async function handleUpload(req: Request) {
         AUDIO_TYPES[ext] ?? "application/octet-stream",
       );
     }
-  }
-
-  // Splitting needs to know how long the file runs before it can build a
-  // piece per surah; the plain path below is fine leaving this at 0 and
-  // letting the browser fill it in on first play.
-  if (splitOnUpload && durationSeconds === 0) {
-    durationSeconds = Math.round(await probeBufferDuration(audio));
   }
 
   // An upload has no yt-dlp re-transcode to avoid: `audio` is already the

@@ -35,8 +35,10 @@ Open http://localhost:3000 and sign in with your `ADMIN_PASSWORD`.
 | `pnpm seed` | Seed a curated set of reciters from mp3quran.net |
 | `pnpm seed --all` | Seed all 241 reciters the API lists (very large) |
 | `pnpm seed --reciter=Ajmy` | Seed only matching reciters |
+| `pnpm durations:backfill` | Fill in the length of any recitation that doesn't have one |
 | `pnpm reciters:images` | Attach photos from `public/reciters/` (and list missing filenames) |
 | `pnpm reciters:prune` | List reciters with no recitations (`--apply` to remove) |
+| `pnpm test:recitation <dir>` | Check the Qur'an-only gate against labelled `P_*`/`N_*` audio |
 | `pnpm db:check` | Verify the database connection |
 | `pnpm db:studio` | Browse the database in Prisma Studio |
 | `pnpm exec tsx scripts/make-icons.ts` | Regenerate the app icons |
@@ -146,6 +148,23 @@ Removing a photo restores the generated avatar.
 
 The app ships with no reciter photographs: they're pictures of real people, so
 supply only images you have the right to use.
+
+### Track lists
+
+Every row carries its own play button, drawn at all times rather than on
+hover — the app is used from a phone, where a hover-only control is one that
+never appears at all. Tapping the row plays it too; the button is there so it's
+obvious that it can be.
+
+Each row also shows how long the recitation runs, at every screen width, since
+picking between a two-hour Al-Baqarah and a forty-second Al-Fatihah is most of
+what the list is for. The mp3quran.net API doesn't publish durations, so seeded
+tracks arrive with none. Two things fill them in: playing a track reports what
+the browser read off the file (`app/api/plays/route.ts`), and
+`pnpm durations:backfill` probes the rest of the library up front — ffprobe
+reads the header and the file size over a range request rather than downloading
+the audio, so it costs a few hundred milliseconds and a few KB per track.
+A length that can't be read stays a dash; a wrong one would be worse.
 
 ### The player
 
@@ -613,7 +632,33 @@ The **Add** tab has two modes:
 
    The app detects which case you hit and says so — login wall, rate limit, or
    expired cookies — rather than reporting a generic failure.
-2. **Upload a file** — pick an mp3/m4a you already have.
+2. **Upload a file** — pick an mp3/m4a you already have. Uploads are capped at
+   an hour and 300MB; anything longer has to be split up or come in by link.
+
+#### Only Qur'an gets in
+
+Both modes listen to the recording before keeping any of it, and refuse anything
+that isn't Qur'an recitation — a podcast, a lecture, a nasheed, an English video
+with an Arabic-sounding title. Nothing is written when a recording is turned
+away: no track, no file, and no reciter profile.
+
+This exists because the passage matchers can't tell. They answer "which surah is
+this most like", which has an answer for *any* audio, and a MrBeast video
+uploaded as a test came back confidently labelled Surah Yusuf. The gate asks the
+opposite question — how much of the recording is explained by the Qur'an — by
+transcribing three minutes sampled from across it and scoring what fraction of
+the distinct word pairs appear in the corpus. Sampled from across it, not from
+the front, so an hour of podcast behind thirty seconds of Bismillah doesn't pass.
+
+It needs whisper. Where whisper isn't installed the recording can't be checked,
+and an unverifiable upload is refused rather than waved through — so the
+`Dockerfile` builds `whisper-cli` and ships the base model. If genuine mujawwad
+recitation starts getting turned away, that's the base model failing to
+transcribe melisma: put a `small` model on the box and point
+`WHISPER_VERIFY_MODEL` at it.
+
+Run `pnpm test:recitation <dir>` over a folder of `P_*`/`N_*` audio to see where
+the threshold sits before changing it.
 
 Note that downloading from YouTube is against YouTube's Terms of Service,
 regardless of what the content is. The mp3quran.net API used by `pnpm seed` is

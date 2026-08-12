@@ -6,6 +6,7 @@ import { Link2, Loader2, Upload } from "lucide-react";
 import { FATIHAH_SURAH_NUMBER, SURAH_NAMES } from "@/lib/surahs";
 import { extractReciter } from "@/lib/extract-reciter";
 import { parseTitle } from "@/lib/parse-title";
+import { MAX_UPLOAD_SECONDS, tooLongMessage } from "@/lib/upload-limits";
 import { AyahField, Field, SurahField } from "@/components/metadata-fields";
 import { formatTime, type ReciterSummary } from "@/lib/types";
 
@@ -150,6 +151,10 @@ type DetectResponse = {
    *  keeps these as their own unlabelled, needs-review pieces rather than
    *  dropping them, so it's worth saying up front that they exist. */
   unsureCount: number;
+  /** The recording isn't Qur'an recitation. Adding it is refused server-side,
+   *  so the form says so and disables the button rather than letting someone
+   *  fill in a surah for something that will be turned away. */
+  notRecitation?: boolean;
 };
 
 /**
@@ -186,6 +191,8 @@ function useAyahDetection(form: {
   >([]);
   const [multipleSurahs, setMultipleSurahs] = useState(false);
   const [unsureCount, setUnsureCount] = useState(0);
+  // Not merged into `note`: this one stops the form rather than annotating it.
+  const [notRecitation, setNotRecitation] = useState(false);
 
   // Read from async callbacks, where captured state would be whatever it was
   // when the request went out rather than what it is when the answer lands.
@@ -211,6 +218,7 @@ function useAyahDetection(form: {
     setFatihahRanges([]);
     setMultipleSurahs(false);
     setUnsureCount(0);
+    setNotRecitation(false);
   }, []);
 
   const run = useCallback(
@@ -222,6 +230,7 @@ function useAyahDetection(form: {
       setFatihahRanges([]);
       setMultipleSurahs(false);
       setUnsureCount(0);
+      setNotRecitation(false);
 
       try {
         const res = await fetch(
@@ -237,6 +246,16 @@ function useAyahDetection(form: {
         const detected = (await res.json()) as DetectResponse;
         if (mine !== token.current) return;
         if (!res.ok) return;
+
+        // Nothing else on the response means anything once this is set — the
+        // server sends no sections, no surah and no range with it.
+        if (detected.notRecitation) {
+          setNotRecitation(true);
+          setNote(
+            "This doesn't sound like Qur'an recitation. Only Qur'an can be added.",
+          );
+          return;
+        }
 
         // Kept whatever the verdict: a trusted Al-Fatihah occurrence comes
         // back even on a single-surah recording, and the exclude option is
@@ -319,6 +338,7 @@ function useAyahDetection(form: {
     fatihahRanges,
     multipleSurahs,
     unsureCount,
+    notRecitation,
     run,
     cancel,
     choose,
@@ -900,10 +920,21 @@ function LinkImport({ reciters }: { reciters: ReciterSummary[] }) {
             </label>
           )}
 
+          {/* A link is as capable of pointing at a podcast as a file picker is,
+              and the import route refuses one the same way. */}
+          {detection.notRecitation && (
+            <Banner tone="error">
+              This doesn&rsquo;t sound like Qur&rsquo;an recitation, so it
+              can&rsquo;t be added. Only Qur&rsquo;an recitation goes in the
+              library.
+            </Banner>
+          )}
+
           <button
             type="submit"
             disabled={
               importing ||
+              detection.notRecitation ||
               !title.trim() ||
               (!reciterId ||
                 (reciterId === NEW_RECITER && !newReciter.trim()))
@@ -927,6 +958,35 @@ function LinkImport({ reciters }: { reciters: ReciterSummary[] }) {
 
 // --------------------------------------------------------------- file upload
 
+/**
+ * How long the picked file runs, read in the browser before it is sent.
+ *
+ * The upload route measures this too and is the one that decides, but it can
+ * only do so after the whole file has arrived — several minutes of phone
+ * tethering for a 300MB recording, to be told no at the end of it. This is the
+ * same answer, a moment after the file picker closes.
+ *
+ * Null when the browser can't decode the container. That isn't a rejection:
+ * ffprobe reads formats Safari won't, so an unreadable file is left to the
+ * server rather than refused here.
+ */
+function readDuration(file: File): Promise<number | null> {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file);
+    const audio = new Audio();
+    const finish = (seconds: number | null) => {
+      URL.revokeObjectURL(url);
+      resolve(seconds);
+    };
+
+    audio.preload = "metadata";
+    audio.onloadedmetadata = () =>
+      finish(Number.isFinite(audio.duration) ? audio.duration : null);
+    audio.onerror = () => finish(null);
+    audio.src = url;
+  });
+}
+
 function FileUpload({ reciters }: { reciters: ReciterSummary[] }) {
   const router = useRouter();
   const [title, setTitle] = useState("");
@@ -943,6 +1003,8 @@ function FileUpload({ reciters }: { reciters: ReciterSummary[] }) {
   const [excludeFatihah, setExcludeFatihah] = useState(false);
   const [splitOnUpload, setSplitOnUpload] = useState(false);
   const [combineContinuations, setCombineContinuations] = useState(true);
+  /** Set when the picked file is longer than an upload may be. */
+  const [tooLong, setTooLong] = useState<string | null>(null);
 
   const detection = useAyahDetection({
     surahNumber,
@@ -1042,6 +1104,8 @@ function FileUpload({ reciters }: { reciters: ReciterSummary[] }) {
             setExcludeFatihah(false);
             setSplitOnUpload(false);
             setCombineContinuations(true);
+            setTooLong(null);
+            setError(null);
             if (!picked) return;
 
             // Whether anything already says which ayat these are. Tracked here
@@ -1077,15 +1141,30 @@ function FileUpload({ reciters }: { reciters: ReciterSummary[] }) {
               if (guess?.existingId) setReciterId(guess.existingId);
             }
 
-            // Filenames state a range far less often than they name a surah, so
-            // this is where an uploaded recording usually gets one. The file is
-            // sent again on submit; that costs a second trip over the local
-            // network and saves keeping a half-uploaded file server-side.
-            if (!rangeKnown) {
+            // Length is settled before anything is sent anywhere. Detection
+            // waits on it rather than racing it: a two-hour file is going to be
+            // refused on submit regardless of what the recitation check says,
+            // and transcribing it first would only make the refusal slower.
+            void readDuration(picked).then((seconds) => {
+              if (seconds !== null && seconds > MAX_UPLOAD_SECONDS) {
+                setTooLong(tooLongMessage(seconds));
+                return;
+              }
+
+              // Filenames state a range far less often than they name a surah,
+              // so this is where an uploaded recording usually gets one — and,
+              // since the same request answers whether this is recitation at
+              // all, where a podcast gets stopped before the Add button. A
+              // filename that already stated a range skips this and is caught
+              // by the upload route instead; the server is the gate either way.
+              // The file is sent again on submit; that costs a second trip over
+              // the local network and saves keeping a half-uploaded file
+              // server-side.
+              if (rangeKnown) return;
               const body = new FormData();
               body.set("file", picked);
               void detection.run(body);
-            }
+            });
           }}
           className="w-full rounded-lg border border-border bg-surface px-3 py-2.5 text-sm file:mr-3 file:rounded-md file:border-0 file:bg-surface-2 file:px-3 file:py-1.5 file:text-sm file:text-text"
         />
@@ -1198,6 +1277,15 @@ function FileUpload({ reciters }: { reciters: ReciterSummary[] }) {
         />
       )}
 
+      {/* Both of these are refusals rather than notes, so they read as errors
+          and the button below goes with them. */}
+      {tooLong && <Banner tone="error">{tooLong}</Banner>}
+      {detection.notRecitation && (
+        <Banner tone="error">
+          This doesn&rsquo;t sound like Qur&rsquo;an recitation, so it can&rsquo;t
+          be added. Only Qur&rsquo;an recitation goes in the library.
+        </Banner>
+      )}
       {error && <Banner tone="error">{error}</Banner>}
       {success && <Banner tone="success">{success}</Banner>}
 
@@ -1206,6 +1294,8 @@ function FileUpload({ reciters }: { reciters: ReciterSummary[] }) {
         disabled={
           busy ||
           !file ||
+          Boolean(tooLong) ||
+          detection.notRecitation ||
           !title.trim() ||
           !reciterId ||
           (reciterId === NEW_RECITER && !newReciter.trim())

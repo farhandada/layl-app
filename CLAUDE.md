@@ -17,6 +17,9 @@ These have been stated repeatedly. Don't re-litigate them.
   ayah ranges and honorifics — blank beats a confident guess.
 - **Nothing is inferred from video metadata** for reciter names or honorifics.
   That is exactly what put junk in the database originally.
+- **Only Qur'an recitation goes in the library.** Everything else is refused at
+  the door, by both the upload and the import route. Not a filter over what gets
+  *labelled* — a gate over what gets *stored*.
 - **Mobile first.** 48px minimum touch targets, bottom sheets rather than
   dropdowns or anchored menus, controls within thumb reach.
 
@@ -48,6 +51,12 @@ Auth is one `ADMIN_PASSWORD` (in `.env`) plus an HMAC cookie, checked in
 `ffmpeg`, `yt-dlp`, `whisper-cli` (with `ggml-base.bin` in
 `~/.cache/whisper-models/`). `psql` is at `/opt/homebrew/opt/postgresql@16/bin`
 and is **not on PATH** — use the full path.
+
+`ggml-small.bin` sits alongside the base model and is picked up automatically by
+the recitation gate — only by the gate; detection still runs on base. It is
+there because base mangles mujawwad past recognition and would turn away real
+Abdul Basit recordings. Without it the gate falls back to base and keeps
+working, just stricter than it should be.
 
 ## Architecture notes
 
@@ -98,6 +107,21 @@ and is **not on PATH** — use the full path.
   would only break hosts that don't send the header.
 - **Deleting a track prunes its reciter** if that was their last one
   (`lib/reciter-cleanup.ts`). Hard delete — these profiles are auto-created.
+- **Nothing but recitation is accepted, and the check is server-side.**
+  `lib/recitation-check.ts` scores what fraction of a transcript's *distinct*
+  word pairs are Qur'anic; `verifyRecitation` in `lib/detect-audio.ts` samples
+  three 60-second windows from across the recording and asks it. Both the
+  upload and the import route gate on it, and `/api/admin/detect` calls **the
+  same function** so the form can't grey out a recording the server would take,
+  or vice versa. The passage matchers cannot do this job — `detectAyahRange`
+  scores how completely a matched *ayah* was quoted, so a few coincidental words
+  score 1.000 and a MrBeast video came back as Surah Yusuf. Distinct pairs
+  because whisper loops on non-speech; fuzzy pairs because it mangles mujawwad.
+  Read the threshold comment before touching the number.
+- **A refused upload must cost nothing but the refusal.** Both routes check the
+  audio *before* resolving the reciter, because resolving upserts one by name —
+  checking afterwards left an orphan reciter behind every rejection, invisible
+  to the pruning above since no track was ever created.
 
 ## Conventions
 
@@ -141,6 +165,12 @@ and is **not on PATH** — use the full path.
 - **React `onBlur` listens for `focusout`**, not `blur`, which doesn't bubble.
 - Run `npx tsc --noEmit`, `npx eslint <files>` and `pnpm build` before saying
   something is done.
+- **`pnpm test:recitation <dir>` covers the Qur'an-only gate.** Point it at a
+  directory of audio named `P_*` (recitation) and `N_*` (not); it runs the real
+  `verifyRecitation` over each and exits non-zero on a misclassification,
+  printing every score so the margin is visible. The negatives that matter are
+  the near misses — an Arabic lecture quoting hadith, a nasheed — not another
+  English video. Re-run it before changing `MIN_RECITATION_COVERAGE`.
 - **`pnpm test:edit-map` covers `lib/edit-map.ts`** — every v1 record shape plus
   the v2 segments model and its guards, exiting non-zero on failure. It is the
   cheapest way to know a change to the edit model didn't break back-compat with

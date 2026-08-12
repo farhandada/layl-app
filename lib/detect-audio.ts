@@ -8,19 +8,45 @@
  * Node runtime only.
  */
 import { execFile } from "node:child_process";
-import { promises as fs } from "node:fs";
+import { existsSync, promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { detectAyahRange, type DetectionResult } from "@/lib/detect-ayah";
+import { verdict, type RecitationVerdict } from "@/lib/recitation-check";
 
 const execFileAsync = promisify(execFile);
 
 const FFMPEG = process.env.FFMPEG_PATH || "ffmpeg";
 const WHISPER_BIN = process.env.WHISPER_BIN || "whisper-cli";
+const MODEL_DIR = path.join(os.homedir(), ".cache", "whisper-models");
 const WHISPER_MODEL =
-  process.env.WHISPER_MODEL ||
-  path.join(os.homedir(), ".cache", "whisper-models", "ggml-base.bin");
+  process.env.WHISPER_MODEL || path.join(MODEL_DIR, "ggml-base.bin");
+
+/**
+ * The model the recitation gate transcribes with, which is allowed to be a
+ * better one than detection uses.
+ *
+ * Identifying a passage and deciding whether something is recitation at all are
+ * not equally hard for the base model. Base transcribes murattal well enough to
+ * locate it, but mangles mujawwad past recognition: an Abdul Basit recording
+ * scored 0.324 against a 0.6 bar and would have been turned away as not being
+ * Qur'an. On `small` the same recording scores 0.707. That costs ~6 seconds
+ * more per upload — 7.6s to 13.6s on an M4, flat regardless of length, since
+ * the gate only ever hears three minutes.
+ *
+ * Falls back to whatever detection uses when `small` isn't on disk, so nothing
+ * has to be downloaded for this to work; the consequence of the fallback is
+ * that heavily melismatic recitation gets rejected. Fetch it with:
+ *
+ *   curl -fsSL -o ~/.cache/whisper-models/ggml-small.bin \
+ *     https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.bin
+ */
+const VERIFY_MODEL = (() => {
+  if (process.env.WHISPER_VERIFY_MODEL) return process.env.WHISPER_VERIFY_MODEL;
+  const small = path.join(MODEL_DIR, "ggml-small.bin");
+  return existsSync(small) ? small : WHISPER_MODEL;
+})();
 
 /**
  * Only the opening stretch is transcribed.
@@ -38,9 +64,11 @@ const TRANSCRIBE_TIMEOUT_MS = 10 * 60_000;
 export type AudioDetection = DetectionResult & { transcript: string };
 
 /** Whether the local Whisper setup is usable, so callers can skip cleanly. */
-export async function whisperAvailable(): Promise<boolean> {
+export async function whisperAvailable(
+  model: string = WHISPER_MODEL,
+): Promise<boolean> {
   try {
-    await fs.access(WHISPER_MODEL);
+    await fs.access(model);
   } catch {
     return false;
   }
@@ -200,6 +228,124 @@ export async function transcribeWithTimestamps(
   } finally {
     await fs.rm(workDir, { recursive: true, force: true }).catch(() => {});
   }
+}
+
+/**
+ * Seconds sampled from each place the recording is checked, and how many
+ * places.
+ *
+ * The recitation gate doesn't need to hear everything — it needs enough of the
+ * recording, from enough of it, to tell recitation from anything else. Three
+ * minutes total keeps the check flat regardless of length: a 58-minute upload
+ * costs the same few seconds of whisper as a five-minute one.
+ *
+ * Spread rather than taken from the front because the front is exactly where a
+ * recording lies about itself. An hour of podcast behind thirty seconds of
+ * Bismillah passes a check that only listens to the opening; it does not pass
+ * one that also listens at the middle and the end.
+ */
+const SAMPLE_WINDOW_SECONDS = 60;
+const SAMPLE_WINDOWS = 3;
+
+/** The offsets to sample from a recording of this length. */
+function sampleOffsets(durationSeconds: number): number[] {
+  const span = SAMPLE_WINDOW_SECONDS * SAMPLE_WINDOWS;
+  if (!Number.isFinite(durationSeconds) || durationSeconds <= span) return [];
+
+  // Evenly spaced, and pulled in from both ends: recordings routinely open on
+  // silence or a title card and close on one, and neither says anything about
+  // what the recording is.
+  const usable = durationSeconds - SAMPLE_WINDOW_SECONDS;
+  return Array.from({ length: SAMPLE_WINDOWS }, (_, i) =>
+    Math.max(0, Math.round((usable * (i + 0.5)) / SAMPLE_WINDOWS)),
+  );
+}
+
+/**
+ * Transcribes a few stretches from across the recording, pooled into one text.
+ *
+ * Deliberately not transcribeArabic with a longer cap: that function reads the
+ * opening in order to *identify* a passage, where reading on past the first
+ * five minutes buys nothing. This one is asked whether the recording is
+ * recitation throughout, which the opening cannot answer.
+ *
+ * Returns null when whisper is missing or fails, so a caller can tell "not
+ * recitation" apart from "couldn't check".
+ */
+export async function transcribeSample(
+  audioPath: string,
+  durationSeconds: number,
+): Promise<string | null> {
+  if (!(await whisperAvailable(VERIFY_MODEL))) return null;
+
+  const offsets = sampleOffsets(durationSeconds);
+  const workDir = await fs.mkdtemp(path.join(os.tmpdir(), "quran-sample-"));
+  const wavPath = path.join(workDir, "sample.wav");
+
+  try {
+    // Short enough to read whole; sampling it would only add seams.
+    const args =
+      offsets.length === 0
+        ? ["-i", audioPath, "-t", String(SAMPLE_WINDOW_SECONDS * SAMPLE_WINDOWS)]
+        : [
+            ...offsets.flatMap((offset) => [
+              "-ss",
+              String(offset),
+              "-t",
+              String(SAMPLE_WINDOW_SECONDS),
+              "-i",
+              audioPath,
+            ]),
+            "-filter_complex",
+            `${offsets.map((_, i) => `[${i}:a]`).join("")}concat=n=${offsets.length}:v=0:a=1[out]`,
+            "-map",
+            "[out]",
+          ];
+
+    await execFileAsync(
+      FFMPEG,
+      ["-y", "-loglevel", "error", ...args, "-ar", "16000", "-ac", "1", "-c:a", "pcm_s16le", wavPath],
+      { timeout: CONVERT_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 },
+    );
+
+    const { stdout } = await execFileAsync(
+      WHISPER_BIN,
+      [
+        "-m",
+        VERIFY_MODEL,
+        "-f",
+        wavPath,
+        "-l",
+        "ar", // forced, same as everywhere else — see transcribeArabic
+        "--no-timestamps",
+        "-np",
+      ],
+      { timeout: TRANSCRIBE_TIMEOUT_MS, maxBuffer: 32 * 1024 * 1024 },
+    );
+
+    return stdout.trim();
+  } catch (err) {
+    console.error("sample transcription failed", err);
+    return null;
+  } finally {
+    await fs.rm(workDir, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
+/**
+ * Whether a recording is Qur'an recitation, decided from the audio.
+ *
+ * Null means the question couldn't be asked — whisper missing, or ffmpeg
+ * unable to read the file — which is not the same answer as "no", and callers
+ * are expected to treat it differently.
+ */
+export async function verifyRecitation(
+  audioPath: string,
+  durationSeconds: number,
+): Promise<RecitationVerdict | null> {
+  const transcript = await transcribeSample(audioPath, durationSeconds);
+  if (transcript === null) return null;
+  return verdict(transcript);
 }
 
 /**

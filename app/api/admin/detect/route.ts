@@ -1,5 +1,11 @@
 import { NextResponse } from "next/server";
-import { transcribeWithTimestamps, whisperAvailable, withAudioFile } from "@/lib/detect-audio";
+import { probeDuration } from "@/lib/audio-trim";
+import {
+  transcribeWithTimestamps,
+  verifyRecitation,
+  whisperAvailable,
+  withAudioFile,
+} from "@/lib/detect-audio";
 import {
   MIN_SECTION_CONFIDENCE,
   SECTION_FLOOR_SECONDS,
@@ -96,6 +102,17 @@ export type DetectResponse = {
    * them show up as a surprise afterward.
    */
   unsureCount: number;
+  /**
+   * Set when the recording isn't Qur'an recitation at all.
+   *
+   * The form disables submission on this rather than letting someone fill in a
+   * surah and a reciter for something the upload route is going to refuse
+   * anyway. Answered by the same call the upload route gates on, so the two
+   * can't drift apart.
+   */
+  notRecitation?: boolean;
+  /** Whisper is missing, so nothing could be read off the audio either way. */
+  unavailable?: boolean;
 };
 
 /** One piece the audio was confident about — what a split turns into a track. */
@@ -278,6 +295,31 @@ export async function POST(req: Request) {
 
   try {
     const result = await withAudioFile(audio, async (audioPath) => {
+      const durationSeconds = await probeDuration(audioPath).catch(() => 0);
+
+      // Asked first, and asked with the identical call the upload and import
+      // routes gate on — not a second opinion assembled from the transcript
+      // below. The two must never disagree: a form that greys out Add for a
+      // recording the server would have taken is as much a bug as the reverse,
+      // and they transcribe with different models (see WHISPER_VERIFY_MODEL).
+      //
+      // The section matchers can't answer this. They answer "which surah is
+      // this most like", which has an answer for any audio at all — a MrBeast
+      // video came back as Surah Yusuf. Running this before them also means a
+      // podcast costs one three-minute sample instead of a full transcription.
+      const recitation = await verifyRecitation(audioPath, durationSeconds);
+      if (recitation === null) {
+        return { response: { ...EMPTY, unavailable: true }, note: "couldn't check" };
+      }
+      if (!recitation.ok) {
+        return {
+          response: { ...EMPTY, notRecitation: true },
+          note: `not recitation — ${recitation.coverage.toFixed(3)} of ${
+            recitation.pairs
+          } word pairs are Qur'anic (${recitation.reason})`,
+        };
+      }
+
       const segments = await transcribeWithTimestamps(audioPath);
       if (!segments) return { response: EMPTY, note: "couldn't transcribe" };
 

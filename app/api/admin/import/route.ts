@@ -7,10 +7,12 @@ import { z } from "zod";
 import { cutRanges } from "@/lib/audio-edit";
 import type { EditMap } from "@/lib/edit-map";
 import { runDetectionChain } from "@/lib/detect-chain";
+import { verifyRecitation, withAudioFile } from "@/lib/detect-audio";
 import { normalizeAyahRange } from "@/lib/parse-title";
 import { prisma } from "@/lib/prisma";
 import { measureAndLogLoudness } from "@/lib/audio-loudness";
 import { clientKey, rateLimit } from "@/lib/rate-limit";
+import { rejectionMessage } from "@/lib/recitation-check";
 import { putObject, StorageQuotaExceededError } from "@/lib/storage";
 import { splitRecording, type SplitAttempt, type SplitPiece } from "@/lib/split-recording";
 import { formatTime } from "@/lib/types";
@@ -155,9 +157,9 @@ export async function POST(req: Request) {
     );
   }
 
-  // Resolve the reciter before spending minutes on a download.
-  const reciter = await resolveReciter(body.reciterId, body.reciterName);
-  if (!reciter) {
+  // Checked before spending minutes on a download, but deliberately not
+  // *created* until the download has been checked — see reciterIsResolvable.
+  if (!(await reciterIsResolvable(body.reciterId, body.reciterName))) {
     return NextResponse.json(
       { error: "Pick an existing reciter or enter a new name." },
       { status: 400 },
@@ -185,6 +187,41 @@ export async function POST(req: Request) {
     });
     let { mp3, durationSeconds } = extracted;
     const { raw, original, trim } = extracted;
+
+    // Checked on the untouched download, before a cover is fetched or a byte is
+    // stored. Same gate as the upload route and for the same reason: a link is
+    // just as capable of pointing at a MrBeast video as a file picker is, and
+    // the passage matchers downstream will happily name a surah for one.
+    const recitation = await withAudioFile(mp3, (audioPath) =>
+      verifyRecitation(audioPath, durationSeconds),
+    );
+    if (recitation === null) {
+      return NextResponse.json(
+        {
+          error:
+            "Imports can't be checked right now, so nothing was added. " +
+            "Whisper isn't available on the server.",
+        },
+        { status: 503 },
+      );
+    }
+    if (!recitation.ok) {
+      return NextResponse.json(
+        { error: rejectionMessage(recitation) },
+        { status: 422 },
+      );
+    }
+
+    // Safe to create now: everything that could still turn this import away has
+    // had its say. Validated far above, so a missing one here is impossible
+    // rather than something the user can act on.
+    const reciter = await resolveReciter(body.reciterId, body.reciterName);
+    if (!reciter) {
+      return NextResponse.json(
+        { error: "Pick an existing reciter or enter a new name." },
+        { status: 400 },
+      );
+    }
 
     // Recorded as an ordinary edit, so the editor opens showing the cuts and
     // can undo them — the same contract the silence trim already honours.
@@ -420,6 +457,28 @@ async function withTempAudio<T>(
   }
 }
 
+/**
+ * Whether these fields name a reciter, without creating one.
+ *
+ * Split from the creation below so a request that is going to be refused —
+ * a dead link, or a recording that turns out not to be recitation — doesn't
+ * leave a reciter profile behind it. Creating on the way past is how the
+ * database filled up with junk profiles in the first place, and one attached to
+ * no tracks is invisible to the pruning in lib/reciter-cleanup.ts, which only
+ * runs when a track is deleted.
+ */
+async function reciterIsResolvable(id?: string, name?: string): Promise<boolean> {
+  if (id) {
+    const existing = await prisma.reciter.findUnique({
+      where: { id },
+      select: { id: true },
+    });
+    return existing !== null;
+  }
+  return Boolean(name);
+}
+
+/** Creates the reciter if needed. Only called once the import will go through. */
 async function resolveReciter(id?: string, name?: string) {
   if (id) {
     return prisma.reciter.findUnique({ where: { id }, select: { id: true } });
