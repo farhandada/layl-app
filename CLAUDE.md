@@ -80,15 +80,22 @@ and is **not on PATH** — use the full path.
   grid across a cut rather than laid out range by range, which leaves a seam.
 - **Volume is levelled at playback, never baked into the file.** `Track.loudnessLufs`
   holds a measured figure (`lib/audio-loudness.ts`, ffmpeg `loudnorm`); the player
-  turns it into gain via `lib/loudness.ts` and a Web Audio gain node. Applying gain
+  turns it into a volume via `playbackVolumeFor` in `lib/loudness.ts`. Applying gain
   to a file would mean re-encoding it, which the `-c copy` rule above rules out —
   and this way the mp3quran streams get levelled too, and the target can change
-  without reprocessing. Two things to preserve: **null loudness must mean "play it
-  as it is"**, not a guessed level, since most of the library is still unmeasured;
-  and the `<audio>` element **must keep `crossOrigin="anonymous"`**, because routing
-  a cross-origin element through Web Audio outputs silence unless the fetch was made
-  in CORS mode. Every host here returns `access-control-allow-origin: *`.
-  Backfill with `pnpm loudness:measure`.
+  without reprocessing. **Null loudness must mean "play it as it is"**, not a guessed
+  level, since most of the library is still unmeasured. Backfill with
+  `pnpm loudness:measure`.
+- **Nothing may route the `<audio>` element through Web Audio.** This is the one
+  rule that outranks levelling quality. iOS suspends an AudioContext the moment
+  Safari is backgrounded or the phone locks, and an element routed through a
+  suspended context is silent — so a gain node costs background playback entirely,
+  on the platform this app is almost only used from. The consequence is that
+  levelling can attenuate and never lift (`HTMLMediaElement.volume` is capped at 1),
+  which is why `playbackGainDb` clamps at 0: loud downloads come down toward the
+  target, quiet phone captures stay quiet. Same direction as Spotify. It also means
+  the element needs no `crossOrigin` — nothing reads its samples, and requiring CORS
+  would only break hosts that don't send the header.
 - **Deleting a track prunes its reciter** if that was their last one
   (`lib/reciter-cleanup.ts`). Hard delete — these profiles are auto-created.
 

@@ -9,7 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { dbToLinear, gainDbFor } from "@/lib/loudness";
+import { playbackVolumeFor } from "@/lib/loudness";
 import { localDateKey } from "@/lib/local-date";
 import { emitStreakEarned, type StreakEarned } from "@/lib/streak-event";
 import { trackDisplayTitle, type PlayerTrack } from "@/lib/types";
@@ -113,92 +113,28 @@ export default function PlayerProvider({
   // it — every report (play, pause, interval tick, pagehide) resets this, so
   // time spent paused is never counted as listened.
   const lastReportAtRef = useRef<number | null>(null);
-  // Read when the gain graph is built, which happens mid-gesture rather than on
-  // render, so it can't rely on the closure being current.
-  const currentLoudnessRef = useRef<{ lufs: number | null; peak: number | null }>({
-    lufs: null,
-    peak: null,
-  });
-
-  /**
-   * Web Audio graph used to level tracks against each other.
-   *
-   * The element's own `volume` can only attenuate, and levelling by turning
-   * everything down to meet the quietest track would make the whole library
-   * quiet. Lifting a soft recording needs gain above 1, which only a gain node
-   * can do.
-   *
-   * Built on the first user-initiated play rather than on mount: iOS starts an
-   * AudioContext suspended, and an element routed through a suspended context
-   * outputs nothing at all. Created once and reused — `createMediaElementSource`
-   * throws if called twice for the same element.
-   */
-  const gainGraphRef = useRef<{
-    ctx: AudioContext;
-    gain: GainNode;
-  } | null>(null);
-  // Set when the graph can't be built, so we stop retrying and leave the
-  // element on its native path. Silence would be far worse than uneven volume.
-  const gainUnavailableRef = useRef(false);
-
-  const ensureGainGraph = useCallback(() => {
-    if (gainGraphRef.current || gainUnavailableRef.current) return gainGraphRef.current;
-
-    const audio = audioRef.current;
-    if (!audio) return null;
-
-    try {
-      const Ctor = window.AudioContext ?? (window as unknown as {
-        webkitAudioContext?: typeof AudioContext;
-      }).webkitAudioContext;
-      if (!Ctor) throw new Error("Web Audio unavailable");
-
-      const ctx = new Ctor();
-      const source = ctx.createMediaElementSource(audio);
-      const gain = ctx.createGain();
-      // Set before anything is connected, so the first track doesn't play a
-      // moment at unity gain before the effect below catches up.
-      gain.gain.value = dbToLinear(
-        gainDbFor(currentLoudnessRef.current.lufs, currentLoudnessRef.current.peak),
-      );
-      source.connect(gain).connect(ctx.destination);
-
-      gainGraphRef.current = { ctx, gain };
-      return gainGraphRef.current;
-    } catch (err) {
-      // Routing failed, so the element is still on its own output and audible.
-      console.warn("volume levelling unavailable; playing at file level", err);
-      gainUnavailableRef.current = true;
-      return null;
-    }
-  }, []);
-
   const current = queue[index] ?? null;
 
   useEffect(() => {
     currentIdRef.current = current?.id ?? null;
-    currentLoudnessRef.current = {
-      lufs: current?.loudnessLufs ?? null,
-      peak: current?.truePeakDb ?? null,
-    };
   }, [current]);
 
   /**
-   * Levels the current track against the rest.
+   * Levels the current track against the rest, on the element itself.
    *
-   * Ramped rather than assigned: a step change in gain is an audible click, and
-   * this fires as one track hands over to the next. An unmeasured track gets
-   * 0 dB, so it plays exactly as it did before any of this existed.
+   * Deliberately not a Web Audio gain node: routing this element through an
+   * AudioContext is what stops playback when Safari is backgrounded or the
+   * phone locks, since iOS suspends the context and a suspended context is
+   * silent. See playbackVolumeFor — the cost is that levelling can only turn
+   * loud tracks down, never lift quiet ones.
+   *
+   * Assigned rather than ramped: `volume` changes as the track itself changes,
+   * so there is no continuous stream for a step to click in.
    */
   useEffect(() => {
-    const graph = gainGraphRef.current;
-    if (!graph) return;
-
-    const target = dbToLinear(gainDbFor(current?.loudnessLufs, current?.truePeakDb));
-    const now = graph.ctx.currentTime;
-    graph.gain.gain.cancelScheduledValues(now);
-    graph.gain.gain.setValueAtTime(graph.gain.gain.value, now);
-    graph.gain.gain.linearRampToValueAtTime(target, now + 0.05);
+    const audio = audioRef.current;
+    if (!audio) return;
+    audio.volume = playbackVolumeFor(current?.loudnessLufs, current?.truePeakDb);
   }, [current]);
 
   /**
@@ -511,14 +447,10 @@ export default function PlayerProvider({
       pendingSeekRef.current = startAtSeconds ?? null;
       // Let the same track be counted again when explicitly restarted.
       countedStartRef.current = null;
-      // Also a user gesture, and the more common way playback starts — the
-      // context has to be opened here too or the first track plays silent.
-      const graph = ensureGainGraph();
-      if (graph?.ctx.state === "suspended") void graph.ctx.resume();
       setQueue(tracks);
       setIndex(Math.min(Math.max(startIndex, 0), tracks.length - 1));
     },
-    [ensureGainGraph],
+    [],
   );
 
   const toggle = useCallback(() => {
@@ -527,15 +459,11 @@ export default function PlayerProvider({
 
     if (audio.paused) {
       autoPlayRef.current = true;
-      // This call is inside a user gesture, which is the only time iOS will
-      // let the context start.
-      const graph = ensureGainGraph();
-      if (graph?.ctx.state === "suspended") void graph.ctx.resume();
       audio.play().catch(() => setIsPlaying(false));
     } else {
       audio.pause();
     }
-  }, [ensureGainGraph]);
+  }, []);
 
   const playTrack = useCallback(
     (track: PlayerTrack, nextQueue?: PlayerTrack[]) => {
@@ -800,14 +728,12 @@ export default function PlayerProvider({
       {children}
       {/* Lives at the provider root so playback survives client navigation.
 
-          crossOrigin is required, not cosmetic: routing a cross-origin element
-          through Web Audio taints the graph and outputs silence unless the
-          fetch was made in CORS mode. Every host serving this library — the
-          five mp3quran.net servers and our own /api/files — returns
-          `access-control-allow-origin: *`, so the stricter fetch still
-          succeeds. A host that didn't would fail to load at all rather than
-          play quietly, which is why this is worth stating here. */}
-      <audio ref={audioRef} preload="metadata" playsInline crossOrigin="anonymous" />
+          No crossOrigin: it was here because Web Audio outputs silence for a
+          cross-origin element unless the fetch was made in CORS mode. Nothing
+          reads the samples any more, so requiring CORS would only mean a host
+          without `access-control-allow-origin` fails to play at all. Left off,
+          such a host still works. */}
+      <audio ref={audioRef} preload="metadata" playsInline />
     </PlayerContext.Provider>
   );
 }
