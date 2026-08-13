@@ -59,7 +59,11 @@ export default function TrackList({
         return (
           <li
             key={track.id}
-            className={`group flex items-center gap-2 rounded-lg px-1 py-1.5 transition sm:gap-3 sm:px-2 ${
+            // Anchor for "view what I just added" after an import — see
+            // ViewAddedTrackLink in admin-client.tsx and the :target rule in
+            // globals.css.
+            id={`track-${track.id}`}
+            className={`group flex scroll-mt-24 items-center gap-2 rounded-lg px-1 py-1.5 transition target:ring-2 target:ring-accent sm:gap-3 sm:px-2 ${
               isCurrent ? "bg-surface-2/60" : "hover:bg-surface-2/40"
             }`}
           >

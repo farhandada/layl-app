@@ -1,8 +1,9 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link2, Loader2, Upload } from "lucide-react";
+import { ArrowRight, Link2, Loader2, Upload } from "lucide-react";
 import { FATIHAH_SURAH_NUMBER, SURAH_NAMES } from "@/lib/surahs";
 import { extractReciter } from "@/lib/extract-reciter";
 import { parseTitle } from "@/lib/parse-title";
@@ -495,6 +496,7 @@ function LinkImport({ reciters }: { reciters: ReciterSummary[] }) {
   const [probed, setProbed] = useState<ProbeResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  const [addedTrack, setAddedTrack] = useState<AddedTrack | null>(null);
 
   const [title, setTitle] = useState("");
   const [reciterId, setReciterId] = useState("");
@@ -549,6 +551,7 @@ function LinkImport({ reciters }: { reciters: ReciterSummary[] }) {
     setProbing(true);
     setError(null);
     setSuccess(null);
+    setAddedTrack(null);
     setProbed(null);
     // A fresh link gets a freshly generated title.
     setTitleTouched(false);
@@ -687,6 +690,12 @@ function LinkImport({ reciters }: { reciters: ReciterSummary[] }) {
       } else {
         setSuccess(`Added “${title}” to your library.${trimNote}`);
       }
+      const tracks = data.tracks as { id: string; reciterId: string }[];
+      setAddedTrack({
+        trackId: tracks[0].id,
+        reciterId: tracks[0].reciterId,
+        multiple: tracks.length > 1,
+      });
       setProbed(null);
       setUrl("");
       setTitle("");
@@ -747,6 +756,7 @@ function LinkImport({ reciters }: { reciters: ReciterSummary[] }) {
 
       {error && <Banner tone="error">{error}</Banner>}
       {success && <Banner tone="success">{success}</Banner>}
+      {addedTrack && <ViewAddedTrackLink added={addedTrack} />}
 
       {probed && (
         <form
@@ -999,6 +1009,7 @@ function FileUpload({ reciters }: { reciters: ReciterSummary[] }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  const [addedTrack, setAddedTrack] = useState<AddedTrack | null>(null);
   const [ayahTouched, setAyahTouched] = useState(false);
   const [excludeFatihah, setExcludeFatihah] = useState(false);
   const [splitOnUpload, setSplitOnUpload] = useState(false);
@@ -1027,6 +1038,7 @@ function FileUpload({ reciters }: { reciters: ReciterSummary[] }) {
     setBusy(true);
     setError(null);
     setSuccess(null);
+    setAddedTrack(null);
 
     const form = new FormData();
     form.set("file", file);
@@ -1075,6 +1087,12 @@ function FileUpload({ reciters }: { reciters: ReciterSummary[] }) {
       } else {
         setSuccess(`Added “${title}” to your library.`);
       }
+      const tracks = data.tracks as { id: string; reciterId: string }[];
+      setAddedTrack({
+        trackId: tracks[0].id,
+        reciterId: tracks[0].reciterId,
+        multiple: tracks.length > 1,
+      });
       setTitle("");
       setSurahNumber("");
       setAyahStart("");
@@ -1288,6 +1306,7 @@ function FileUpload({ reciters }: { reciters: ReciterSummary[] }) {
       )}
       {error && <Banner tone="error">{error}</Banner>}
       {success && <Banner tone="success">{success}</Banner>}
+      {addedTrack && <ViewAddedTrackLink added={addedTrack} />}
 
       <button
         type="submit"
@@ -1408,6 +1427,28 @@ function ReciterField({
         />
       )}
     </Field>
+  );
+}
+
+/** What a successful import/upload hands back, for the "view it" link below. */
+type AddedTrack = { trackId: string; reciterId: string; multiple: boolean };
+
+/**
+ * There's no standalone track page, so "go see what I just added" means the
+ * reciter's page, scrolled and briefly highlighted at that exact row — see
+ * the `:target` rule in globals.css, which TrackList's row ids exist for.
+ * A split produces several tracks at once, so there's no single row to land
+ * on; the reciter page still shows all of them together.
+ */
+function ViewAddedTrackLink({ added }: { added: AddedTrack }) {
+  return (
+    <Link
+      href={`/reciter/${added.reciterId}${added.multiple ? "" : `#track-${added.trackId}`}`}
+      className="flex min-h-12 items-center justify-center gap-2 rounded-xl border border-border px-4 py-3 text-sm font-medium text-accent transition hover:bg-surface-2"
+    >
+      {added.multiple ? "View recitations" : "View recitation"}
+      <ArrowRight size={16} />
+    </Link>
   );
 }
 
