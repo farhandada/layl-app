@@ -14,7 +14,6 @@ export default function PlayerBar() {
     currentTime,
     duration,
     repeat,
-    playbackRate,
     sleepEndsAt,
     sleepAfterTrack,
     toggle,
@@ -77,11 +76,6 @@ export default function PlayerBar() {
                   <Repeat1 size={12} className="shrink-0 text-accent" />
                 )}
                 {sleeping && <Moon size={12} className="shrink-0 text-accent" />}
-                {playbackRate !== 1 && (
-                  <span className="shrink-0 font-mono text-[10px] text-accent">
-                    {playbackRate}×
-                  </span>
-                )}
               </span>
               <span className="block truncate text-xs text-muted">
                 {current.reciterName}
@@ -145,6 +139,7 @@ export default function PlayerBar() {
             onChange={(e) => seek(Number(e.target.value))}
             aria-label="Seek"
             className="h-1 flex-1"
+            style={{ "--range-progress": `${Math.min(progress, 100)}%` } as React.CSSProperties}
           />
           <span className="w-10 font-mono text-[11px] text-muted">
             {formatTime(max)}

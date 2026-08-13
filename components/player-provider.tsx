@@ -30,14 +30,11 @@ const REPORT_INTERVAL_MS = 15_000;
 /** Mirrors MAX_ELAPSED_SECONDS in app/api/plays/route.ts. */
 const MAX_ELAPSED_SECONDS = 30;
 
-export const SPEEDS = [0.75, 1, 1.25, 1.5, 1.75, 2] as const;
-
 type PersistedState = {
   queue: PlayerTrack[];
   index: number;
   position: number;
   repeat: RepeatMode;
-  rate: number;
 };
 
 type PlayerContextValue = {
@@ -48,7 +45,6 @@ type PlayerContextValue = {
   currentTime: number;
   duration: number;
   repeat: RepeatMode;
-  playbackRate: number;
   /** Epoch ms when playback should stop, or null. */
   sleepEndsAt: number | null;
   /** Stop when the current track finishes rather than at a fixed time. */
@@ -67,7 +63,6 @@ type PlayerContextValue = {
   seek: (seconds: number) => void;
   stop: () => void;
   cycleRepeat: () => void;
-  setPlaybackRate: (rate: number) => void;
   /** Minutes from now, or null to cancel. */
   setSleepTimer: (minutes: number | null) => void;
   setSleepAfterTrack: (enabled: boolean) => void;
@@ -95,7 +90,6 @@ export default function PlayerProvider({
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [repeat, setRepeat] = useState<RepeatMode>("off");
-  const [playbackRate, setRate] = useState(1);
   const [sleepEndsAt, setSleepEndsAt] = useState<number | null>(null);
   const [sleepAfterTrack, setSleepAfterTrack] = useState(false);
 
@@ -223,7 +217,6 @@ export default function PlayerProvider({
       if (saved.repeat === "all" || saved.repeat === "one" || saved.repeat === "off") {
         setRepeat(saved.repeat);
       }
-      if (typeof saved.rate === "number" && saved.rate > 0) setRate(saved.rate);
     } catch {
       // Corrupt or unavailable storage is not worth surfacing.
     }
@@ -244,13 +237,12 @@ export default function PlayerProvider({
         index: Math.min(index, MAX_PERSISTED_QUEUE - 1),
         position: audioRef.current?.currentTime ?? 0,
         repeat,
-        rate: playbackRate,
       };
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch {
       // Quota errors are survivable — resume is a convenience, not a guarantee.
     }
-  }, [queue, index, repeat, playbackRate]);
+  }, [queue, index, repeat]);
 
   // Save on meaningful changes, on a timer while playing, and before unload.
   useEffect(() => {
@@ -282,19 +274,10 @@ export default function PlayerProvider({
       setDuration(current.durationSeconds || 0);
     }
 
-    audio.playbackRate = playbackRate;
-
     if (autoPlayRef.current) {
       audio.play().catch(() => setIsPlaying(false));
     }
-    // playbackRate is applied separately; re-running on it would reload the src.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [current]);
-
-  useEffect(() => {
-    const audio = audioRef.current;
-    if (audio) audio.playbackRate = playbackRate;
-  }, [playbackRate]);
 
   // ---- advance / repeat --------------------------------------------------
   const advance = useCallback(() => {
@@ -549,8 +532,6 @@ export default function PlayerProvider({
     setRepeat((r) => (r === "off" ? "all" : r === "all" ? "one" : "off"));
   }, []);
 
-  const setPlaybackRate = useCallback((rate: number) => setRate(rate), []);
-
   const setSleepTimer = useCallback((minutes: number | null) => {
     setSleepAfterTrack(false);
     setSleepEndsAt(minutes === null ? null : Date.now() + minutes * 60_000);
@@ -663,12 +644,14 @@ export default function PlayerProvider({
       navigator.mediaSession.setPositionState({
         duration,
         position: Math.min(currentTime, duration),
-        playbackRate,
+        // Always 1 — there's no user-adjustable rate on the main player, only
+        // in the trim editor's own isolated audio element.
+        playbackRate: 1,
       });
     } catch {
       /* Safari throws if position briefly exceeds duration. */
     }
-  }, [currentTime, duration, playbackRate]);
+  }, [currentTime, duration]);
 
   const value = useMemo<PlayerContextValue>(
     () => ({
@@ -679,7 +662,6 @@ export default function PlayerProvider({
       currentTime,
       duration,
       repeat,
-      playbackRate,
       sleepEndsAt,
       sleepAfterTrack,
       playQueue,
@@ -691,7 +673,6 @@ export default function PlayerProvider({
       seek,
       stop,
       cycleRepeat,
-      setPlaybackRate,
       setSleepTimer,
       setSleepAfterTrack: setSleepAfterTrackMode,
       removeFromQueue,
@@ -704,7 +685,6 @@ export default function PlayerProvider({
       currentTime,
       duration,
       repeat,
-      playbackRate,
       sleepEndsAt,
       sleepAfterTrack,
       playQueue,
@@ -716,7 +696,6 @@ export default function PlayerProvider({
       seek,
       stop,
       cycleRepeat,
-      setPlaybackRate,
       setSleepTimer,
       setSleepAfterTrackMode,
       removeFromQueue,

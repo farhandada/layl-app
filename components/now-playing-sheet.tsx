@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import {
   ChevronDown,
-  Gauge,
   ListMusic,
   Moon,
   Pause,
@@ -13,7 +12,7 @@ import {
   SkipBack,
   SkipForward,
 } from "lucide-react";
-import { SPEEDS, usePlayer } from "@/components/player-provider";
+import { usePlayer } from "@/components/player-provider";
 import ReciterAvatar from "@/components/reciter-avatar";
 import { formatTime, trackDisplayTitle } from "@/lib/types";
 
@@ -34,7 +33,6 @@ export default function NowPlayingSheet({
     currentTime,
     duration,
     repeat,
-    playbackRate,
     sleepEndsAt,
     sleepAfterTrack,
     toggle,
@@ -43,12 +41,11 @@ export default function NowPlayingSheet({
     seek,
     playAt,
     cycleRepeat,
-    setPlaybackRate,
     setSleepTimer,
     setSleepAfterTrack,
   } = usePlayer();
 
-  const [panel, setPanel] = useState<"none" | "speed" | "sleep">("none");
+  const [panel, setPanel] = useState<"none" | "sleep">("none");
 
   // Lock background scroll while the sheet covers the screen.
   useEffect(() => {
@@ -127,6 +124,7 @@ export default function NowPlayingSheet({
             onChange={(e) => seek(Number(e.target.value))}
             aria-label="Seek"
             className="h-1 w-full"
+            style={{ "--range-progress": `${max > 0 ? (Math.min(currentTime, max) / max) * 100 : 0}%` } as React.CSSProperties}
           />
           <div className="mt-1.5 flex justify-between font-mono text-[11px] text-muted">
             <span>{formatTime(currentTime)}</span>
@@ -166,8 +164,8 @@ export default function NowPlayingSheet({
           </button>
         </div>
 
-        {/* ---- repeat / speed / sleep ---- */}
-        <div className="mx-auto mt-6 flex w-full max-w-sm items-center justify-around">
+        {/* ---- repeat / sleep ---- */}
+        <div className="mx-auto mt-6 flex w-full max-w-sm items-center justify-center gap-16">
           <ControlButton
             active={repeat !== "off"}
             onClick={cycleRepeat}
@@ -186,15 +184,6 @@ export default function NowPlayingSheet({
           </ControlButton>
 
           <ControlButton
-            active={playbackRate !== 1}
-            onClick={() => setPanel(panel === "speed" ? "none" : "speed")}
-            label="Playback speed"
-          >
-            <Gauge size={20} />
-            <span>{playbackRate}×</span>
-          </ControlButton>
-
-          <ControlButton
             active={sleepEndsAt !== null || sleepAfterTrack}
             onClick={() => setPanel(panel === "sleep" ? "none" : "sleep")}
             label="Sleep timer"
@@ -203,23 +192,6 @@ export default function NowPlayingSheet({
             <SleepLabel endsAt={sleepEndsAt} afterTrack={sleepAfterTrack} />
           </ControlButton>
         </div>
-
-        {panel === "speed" && (
-          <Panel title="Playback speed">
-            {SPEEDS.map((speed) => (
-              <PanelOption
-                key={speed}
-                selected={playbackRate === speed}
-                onClick={() => {
-                  setPlaybackRate(speed);
-                  setPanel("none");
-                }}
-              >
-                {speed}×{speed === 1 && " (normal)"}
-              </PanelOption>
-            ))}
-          </Panel>
-        )}
 
         {panel === "sleep" && (
           <Panel title="Stop playing after">

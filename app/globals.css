@@ -29,6 +29,41 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
+/*
+ * Tap responsiveness on iOS. Two separate problems, both felt as "lag".
+ *
+ * touch-action: manipulation drops the wait Safari would otherwise spend
+ * seeing whether a tap is the first half of a double-tap-to-zoom. The
+ * viewport's maximumScale: 1 mostly covers this already, but only mostly,
+ * and it costs nothing to say so directly. Deliberately not applied to
+ * everything: the cropper and the waveform set their own touch-action and
+ * a blanket rule would fight them.
+ *
+ * The bigger one is feedback. Tapping used to produce no visual response at
+ * all — the tap highlight is turned off above, and the controls express
+ * themselves through `hover:` styles, which a touchscreen never triggers. So
+ * nothing moved between the tap and whatever it kicked off, which reads as
+ * delay even when the work is instant. :active restores that, scoped to
+ * hover-less pointers so desktop keeps its hover treatment, with no
+ * transition in so the response is immediate rather than eased in.
+ */
+button,
+a,
+summary,
+label,
+[role="button"] {
+  touch-action: manipulation;
+}
+
+@media (hover: none) {
+  button:active,
+  a:active,
+  [role="button"]:active {
+    opacity: 0.55;
+    transition-duration: 0s;
+  }
+}
+
 /* Respect the iPhone home indicator so the player bar never sits under it. */
 @utility pb-safe {
   padding-bottom: env(safe-area-inset-bottom, 0px);
@@ -59,7 +94,21 @@ body {
   background: #3f3f46;
 }
 
-/* Range inputs are the scrub bar and volume slider — style both consistently. */
+/*
+ * Range inputs are the scrub bar and volume slider — style both consistently.
+ *
+ * The thumb used to be opacity:0 until :hover/:focus-visible/:active, a
+ * desktop-mouse pattern that's invisible the entire time on a touchscreen —
+ * there's no hover, so the "now" position had no visual marker at all while
+ * simply watching a recitation play, only the numeric time next to it. It's
+ * visible unconditionally now and grows slightly on :active for the same
+ * tactile feedback the hover state used to give a mouse.
+ *
+ * --range-progress is set inline per-render from currentTime/max (WebKit has
+ * no native played-vs-remaining pseudo-element, unlike Firefox's
+ * ::-moz-range-progress below), so the track itself reads as a fill rather
+ * than a uniform bar with a dot floating on it.
+ */
 input[type="range"] {
   -webkit-appearance: none;
   appearance: none;
@@ -69,7 +118,11 @@ input[type="range"] {
 input[type="range"]::-webkit-slider-runnable-track {
   height: 4px;
   border-radius: 9999px;
-  background: var(--color-surface-2);
+  background: linear-gradient(
+    to right,
+    var(--color-accent) var(--range-progress, 0%),
+    var(--color-surface-2) var(--range-progress, 0%)
+  );
 }
 input[type="range"]::-webkit-slider-thumb {
   -webkit-appearance: none;
@@ -79,18 +132,21 @@ input[type="range"]::-webkit-slider-thumb {
   margin-top: -4px;
   border-radius: 9999px;
   background: var(--color-text);
-  opacity: 0;
-  transition: opacity 120ms ease;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.4);
+  transition: transform 120ms ease;
 }
-input[type="range"]:hover::-webkit-slider-thumb,
-input[type="range"]:focus-visible::-webkit-slider-thumb,
 input[type="range"]:active::-webkit-slider-thumb {
-  opacity: 1;
+  transform: scale(1.25);
 }
 input[type="range"]::-moz-range-track {
   height: 4px;
   border-radius: 9999px;
   background: var(--color-surface-2);
+}
+input[type="range"]::-moz-range-progress {
+  height: 4px;
+  border-radius: 9999px;
+  background: var(--color-accent);
 }
 input[type="range"]::-moz-range-thumb {
   height: 12px;
@@ -98,6 +154,11 @@ input[type="range"]::-moz-range-thumb {
   border: none;
   border-radius: 9999px;
   background: var(--color-text);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.4);
+  transition: transform 120ms ease;
+}
+input[type="range"]:active::-moz-range-thumb {
+  transform: scale(1.25);
 }
 
 @media (prefers-reduced-motion: reduce) {
