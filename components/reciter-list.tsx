@@ -57,7 +57,12 @@ export default function ReciterList({
 
   if (variant === "card") {
     return (
-      <ul className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 lg:grid-cols-4">
+      // Three across on a phone rather than two: at two, six reciters ran to
+      // three rows of near-half-screen avatars and pushed everything below
+      // them off the page. Three still shows a face large enough to
+      // recognise, which is the whole point of cards over a list, while
+      // costing two rows instead of three.
+      <ul className="grid grid-cols-3 gap-x-3 gap-y-5 sm:grid-cols-4 lg:grid-cols-6">
         {reciters.map((reciter) => (
           <li key={reciter.id}>
             <Link

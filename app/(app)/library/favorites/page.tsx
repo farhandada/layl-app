@@ -1,0 +1,52 @@
+import { Heart } from "lucide-react";
+import TrackList from "@/components/track-list";
+import PlayAllButton from "@/components/play-all-button";
+import { getFavorites } from "@/lib/queries";
+
+export const dynamic = "force-dynamic";
+export const metadata = { title: "Favorites · Recitations" };
+
+/**
+ * Favorites as a destination of its own, laid out like a playlist.
+ *
+ * A static segment, so it resolves ahead of /library/[id] — no playlist can
+ * take this path, since playlist ids are cuids.
+ */
+export default async function FavoritesPage() {
+  const favorites = await getFavorites();
+
+  return (
+    <div className="mx-auto max-w-5xl px-4 pt-6 md:px-8 md:pt-10">
+      <header className="mb-6 flex flex-col items-center gap-5 text-center sm:flex-row sm:items-end sm:text-left">
+        {/* The one tile in the app that isn't someone's photo or artwork —
+            favorites belong to you rather than to a reciter, and the gradient
+            is what makes the row recognisable at a glance in the list. */}
+        <div className="flex h-36 w-36 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-accent to-accent-soft text-black shadow-2xl sm:h-44 sm:w-44">
+          <Heart size={48} fill="currentColor" />
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="text-xs font-medium tracking-wide text-muted uppercase">
+            Collection
+          </p>
+          <h1 className="mt-0.5 text-3xl font-bold tracking-tight sm:text-4xl">
+            Favorites
+          </h1>
+          <p className="mt-2 text-sm text-muted">
+            {favorites.length}{" "}
+            {favorites.length === 1 ? "recitation" : "recitations"}
+          </p>
+        </div>
+      </header>
+
+      <div className="mb-5">
+        <PlayAllButton tracks={favorites} />
+      </div>
+
+      <TrackList
+        tracks={favorites}
+        showReciter
+        emptyMessage="Tap the heart on any recitation to save it here."
+      />
+    </div>
+  );
+}
