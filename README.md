@@ -701,6 +701,45 @@ rather than relying on nixpacks. Railway will detect and use it automatically.
 > the container's filesystem and are lost on every redeploy. The database rows
 > would survive and point at files that no longer exist.
 
+### Volume levelling
+
+A phone capture and a studio download don't sit at the same volume, so the
+player levels them: `Track.loudnessLufs` holds a measured figure and the volume
+is derived from it at playback. Nothing is baked into the file — this is an
+archive, and the audio is never re-encoded.
+
+Levelling only ever turns a track **down**. Lifting one needs Web Audio, and an
+element routed through Web Audio goes silent the moment iOS backgrounds Safari
+or the phone locks, which would cost background playback on the platform this
+app is mostly used from. So loud recordings come down toward the target and
+quiet ones stay as they are — the same direction Spotify goes.
+
+A track with no measurement plays untouched, which is what makes the backfill
+optional and resumable:
+
+```bash
+pnpm loudness:measure --limit 200    # 25 at a time by default
+```
+
+It downloads each recording to read it, most-played first, so the levelling is
+audible from the first batch rather than the last.
+
+**Production needs its own pass** — measurements live in the database, so a
+local backfill does nothing for a deployed library. Rather than download
+everything a second time, carry the readings over:
+
+```bash
+pnpm loudness:export --out loudness.json
+DATABASE_URL=<production> pnpm loudness:apply --in loudness.json
+```
+
+Rows are matched on `(sourceUrl, sourceStartSeconds)`, the pair already under a
+unique constraint and the only identity shared between two databases — track
+ids are cuids and won't match. Applying fills blanks only; `--overwrite`
+replaces existing readings. Note that on R2, `loudness:measure` skips
+self-hosted files it can't open by path, so the transfer above is the practical
+route for anything uploaded or imported.
+
 ### Staying inside the free tier
 
 R2 bills on two meters — bytes stored and operations — and Cloudflare has no

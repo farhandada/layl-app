@@ -13,6 +13,8 @@
     "test:reciter": "tsx scripts/test-extract-reciter.ts",
     "test:recitation": "tsx scripts/test-recitation-check.ts",
     "loudness:measure": "tsx scripts/measure-loudness.ts",
+    "loudness:export": "tsx scripts/sync-loudness.ts",
+    "loudness:apply": "tsx scripts/sync-loudness.ts",
     "durations:backfill": "tsx scripts/backfill-durations.ts",
     "seed": "tsx scripts/seed.ts",
     "reciters:images": "tsx scripts/link-reciter-images.ts",
