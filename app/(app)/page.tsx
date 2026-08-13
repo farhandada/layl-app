@@ -1,14 +1,12 @@
 import Link from "next/link";
-import { Clock, Headphones, Heart, History, Sparkles } from "lucide-react";
+import { Clock, Headphones, History, Sparkles } from "lucide-react";
 import ReciterList from "@/components/reciter-list";
 import MostListenedReciters from "@/components/most-listened-reciters";
 import TrackList from "@/components/track-list";
-import PlayAllButton from "@/components/play-all-button";
 import ContinueListening from "@/components/continue-listening";
 import ListeningStats from "@/components/listening-stats";
 import {
   getContinueListening,
-  getFavorites,
   getMostListenedReciters,
   getRecentTracks,
   getReciters,
@@ -17,9 +15,8 @@ import {
 export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
-  const [reciters, favorites, recent, continueListening, mostListened] = await Promise.all([
+  const [reciters, recent, continueListening, mostListened] = await Promise.all([
     getReciters(),
-    getFavorites(),
     // Deliberately few: this used to dominate the page.
     getRecentTracks(4),
     getContinueListening(6),
@@ -56,41 +53,24 @@ export default async function HomePage() {
 
       {/*
         Ordered by how ready each section is to be acted on, most-ready first:
-        resume, then what you chose to keep, then what you actually play, then
-        what just arrived, and discovery last.
+        resume, then who you actually play, then what just arrived, and
+        discovery last.
+
+        Favorites is deliberately not here. It lives in the library beside the
+        playlists, which is where a collection you built belongs — repeating a
+        slice of it on home only grew less useful as it filled up, and the six
+        it could show stopped being the six you wanted.
 
         Featured used to sit second, on the reasoning that a newcomer with
         nothing to resume needs faces to tap. That reasoning has expired —
         this is a single-admin library with a full shelf and a year of plays
         behind it, so every personal section above renders, and the one thing
         home never was is a stranger's first screen.
-      */}
-      {favorites.length > 0 && (
-        <section className="mb-10">
-          <div className="mb-3 flex items-center justify-between gap-3">
-            <h2 className="flex items-center gap-2 text-lg font-semibold">
-              <Heart size={18} className="text-accent" fill="currentColor" />
-              Favorites
-            </h2>
-            <PlayAllButton tracks={favorites} />
-          </div>
-          <TrackList tracks={favorites.slice(0, 6)} showReciter />
-          {favorites.length > 6 && (
-            <Link
-              href="/library/favorites"
-              className="mt-2 inline-block px-2 text-sm text-muted hover:text-text"
-            >
-              See all {favorites.length} →
-            </Link>
-          )}
-        </section>
-      )}
 
-      {/*
-        Personal listening ranking, separate from Featured below it: this one
-        answers "who do I actually listen to", Featured answers "who has a
-        full library worth exploring". Hidden until there's a month of plays
-        behind it rather than padded out with zero-minute reciters.
+        Most listened answers "who do I actually listen to"; Featured below
+        answers "who has a full library worth exploring". Hidden until there's
+        a month of plays behind it rather than padded out with zero-minute
+        reciters.
       */}
       {mostListened.length > 0 && (
         <section className="mb-10">

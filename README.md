@@ -724,21 +724,37 @@ pnpm loudness:measure --limit 200    # 25 at a time by default
 It downloads each recording to read it, most-played first, so the levelling is
 audible from the first batch rather than the last.
 
-**Production needs its own pass** — measurements live in the database, so a
-local backfill does nothing for a deployed library. Rather than download
-everything a second time, carry the readings over:
+**Production needs its own pass.** Measurements live in the database, so a
+local backfill does nothing for a deployed library — see below.
+
+### Carrying measurements to production
+
+Two things about a recording are measured rather than published: how long it
+runs (the mp3quran API doesn't say, so seeded tracks land at 0 and the track
+list shows a dash) and how loud it is. Both live in the database, so a local
+backfill leaves a deployed library exactly as it was.
+
+Durations fill themselves in slowly — playing a track writes its real length
+back — but only for what you've already listened to. The rest needs a pass:
 
 ```bash
-pnpm loudness:export --out loudness.json
-DATABASE_URL=<production> pnpm loudness:apply --in loudness.json
+pnpm durations:backfill        # cheap: a header read per track, a minute or two
+```
+
+Loudness is not cheap, and on R2 `loudness:measure` can't open a stored file by
+path at all, so it skips exactly the uploads and imports. Rather than measure
+everything twice, carry both figures over from wherever they were measured:
+
+```bash
+pnpm measurements:export --out measurements.json
+DATABASE_URL=<production> pnpm measurements:apply --in measurements.json
 ```
 
 Rows are matched on `(sourceUrl, sourceStartSeconds)`, the pair already under a
 unique constraint and the only identity shared between two databases — track
-ids are cuids and won't match. Applying fills blanks only; `--overwrite`
-replaces existing readings. Note that on R2, `loudness:measure` skips
-self-hosted files it can't open by path, so the transfer above is the practical
-route for anything uploaded or imported.
+ids are cuids and won't match. Applying fills blanks only, judging each field
+separately, so a row that already knows its duration can still be given a
+loudness; `--overwrite` replaces what's there.
 
 ### Staying inside the free tier
 
