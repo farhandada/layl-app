@@ -9,6 +9,7 @@ import {
 import {
   MIN_SECTION_CONFIDENCE,
   SECTION_FLOOR_SECONDS,
+  extendPastAameen,
   findSections,
   groupContinuations,
   type SurahGroup,
@@ -354,7 +355,10 @@ export async function POST(req: Request) {
         .filter((s) => s.surahNumber === FATIHAH_SURAH_NUMBER && s.endSeconds !== null)
         .map((s) => ({
           startSeconds: s.startSeconds,
-          endSeconds: s.endSeconds as number,
+          // Out to the aameen as well: it belongs to the opening being
+          // dropped, not to the surah that follows, but no matcher claims it
+          // so the seam lands in front of it.
+          endSeconds: extendPastAameen(s.endSeconds as number, segments),
         }));
 
       // Not dropped by a split (see splitRecording), so surfaced here rather

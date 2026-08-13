@@ -383,6 +383,79 @@ export function findSections(
   return merged;
 }
 
+/** "Aameen" as lib/arabic.ts normalises آمين and أمين. */
+const AAMEEN = "امين";
+/** What whisper writes when it renders the same word in Latin script. */
+const AAMEEN_LATIN = /^a+m[ei]+n$/i;
+/**
+ * Longest a plausible aameen runs, drawn out. A segment longer than this that
+ * still looks like one is something else, and cutting it would take audio with
+ * it.
+ */
+const MAX_AAMEEN_SECONDS = 6;
+/** How far after the seam a segment can start and still count as adjacent to it. */
+const MAX_AAMEEN_GAP_SECONDS = 0.5;
+
+/**
+ * Collapses runs of a repeated letter, so a drawn-out آمييين folds onto آمين.
+ *
+ * Aameen is held and elongated, and whisper spells that out literally — far
+ * enough out that wordsMatch's edit budget alone rejects it (امييين is two
+ * deletions from امين, and a four-letter word only allows one). Applied only
+ * to the aameen test below, never to matching against the corpus.
+ */
+function collapseRuns(word: string): string {
+  return word.replace(/(.)\1+/g, "$1");
+}
+
+/** Whether a transcript line is an aameen and nothing else. */
+function isAameenOnly(text: string): boolean {
+  const words = arabicWords(text);
+  // wordsMatch rather than equality, for the same reason the matchers use it:
+  // whisper mangles what it hears over melisma.
+  if (words.length > 0) return words.every((w) => wordsMatch(collapseRuns(w), AAMEEN));
+
+  // Nothing Arabic survived normalisation, so this is either Latin or noise.
+  // Punctuation is stripped first: whisper ends the line "Ameen."
+  const latin = text.replace(/[^a-z]/gi, "");
+  return latin.length > 0 && AAMEEN_LATIN.test(latin);
+}
+
+/**
+ * Extends a Fatihah section's end over the "aameen" said straight after it.
+ *
+ * Aameen is not Qur'anic text, so no matcher claims it and the seam lands
+ * before it — which leaves it at the head of the surah that follows, and means
+ * excluding the Fatihah still leaves you hearing it.
+ *
+ * Deliberately conservative: it only swallows a line that is *nothing but*
+ * aameen, and only one adjacent to the seam. Whisper sometimes runs the aameen
+ * into the basmala behind it, and eating a second of real recitation is a worse
+ * outcome than leaving an aameen in — the same trade this file makes about
+ * labels everywhere else. When the transcript doesn't show a clean one, the
+ * original end is returned unchanged.
+ */
+export function extendPastAameen(
+  endSeconds: number,
+  segments: TranscriptSegment[],
+): number {
+  let end = endSeconds;
+  let grown = 0;
+
+  for (const segment of segments) {
+    // The seam is itself some segment's own start offset, hence the slack.
+    if (segment.startSeconds < end - 0.01) continue;
+    if (segment.startSeconds > end + MAX_AAMEEN_GAP_SECONDS) break;
+    if (!isAameenOnly(segment.text)) break;
+    if (grown + (segment.endSeconds - end) > MAX_AAMEEN_SECONDS) break;
+
+    grown += segment.endSeconds - end;
+    end = segment.endSeconds;
+  }
+
+  return end;
+}
+
 /** One or more sections that should become a single track. */
 export type SurahGroup = {
   surahNumber: number;
