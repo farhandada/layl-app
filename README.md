@@ -632,6 +632,23 @@ The **Add** tab has two modes:
 
    The app detects which case you hit and says so — login wall, rate limit, or
    expired cookies — rather than reporting a generic failure.
+
+   **YouTube sometimes needs cookies too, but for a different reason.** It
+   isn't a login wall — it's a bot check against the server's IP, which a
+   perfectly public video can still trip. yt-dlp reports it as "Sign in to
+   confirm you're not a bot," and the app's error message says so rather than
+   implying the video is private. The fix is the same cookies mechanism above:
+   export `cookies.txt` from a browser signed into YouTube.
+
+   On Railway, a `YTDLP_COOKIES_FILE` path doesn't survive a redeploy — the
+   container filesystem is wiped every time (same caveat as local storage,
+   below). Base64 the file instead and set it as `YTDLP_COOKIES_B64`; the
+   container decodes it back to a file on every boot, so it survives
+   redeploys and only needs updating when the cookies themselves expire:
+
+   ```bash
+   base64 -i cookies.txt | pbcopy   # macOS; paste the result into Railway
+   ```
 2. **Upload a file** — pick an mp3/m4a you already have. Uploads are capped at
    an hour and 300MB; anything longer has to be split up or come in by link.
 

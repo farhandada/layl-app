@@ -412,6 +412,32 @@ function authHint(site: SourceSite | null): string {
   );
 }
 
+/**
+ * YouTube's bot check, not a login wall — it challenges the *server's* IP,
+ * not the video. Most links this hits are entirely public; a residential
+ * browser session would play them with no account at all. Cookies from a
+ * signed-in session are still the fix (they're what convinces the check),
+ * but the wording matters: telling someone "this video needs an account"
+ * sends them looking for a private-video explanation that isn't there.
+ */
+function botCheckHint(): string {
+  if (hasCookies()) {
+    return (
+      " Your saved cookies were rejected — YouTube's bot check is stricter" +
+      " than a login wall and can reject stale or IP-mismatched cookies" +
+      " even when they'd still work in a browser. Re-export a fresh" +
+      " cookies.txt from a browser signed into YouTube and try again."
+    );
+  }
+  return (
+    " This isn't about the video being private — YouTube is challenging" +
+    " automated requests from this server's IP. Set" +
+    " YTDLP_COOKIES_FROM_BROWSER=chrome (or firefox/safari) in .env, or" +
+    " point YTDLP_COOKIES_FILE at a cookies.txt exported from a browser" +
+    " signed into YouTube, then try again."
+  );
+}
+
 function toFriendlyError(err: unknown, site: SourceSite | null = null): ExtractError {
   const e = err as { code?: string | number; killed?: boolean; stderr?: string };
 
@@ -434,6 +460,12 @@ function toFriendlyError(err: unknown, site: SourceSite | null = null): ExtractE
           ? " Signing in with cookies makes this much less frequent."
           : ""),
     );
+  }
+  // YouTube's own bot check, phrased as if it were a login wall — checked
+  // ahead of the generic "sign in" match below so it gets the accurate
+  // explanation instead of "that video is private".
+  if (/confirm.*(you're|you are) not a bot|not a bot/i.test(stderr)) {
+    return new ExtractError("YouTube blocked this as an automated request." + botCheckHint());
   }
   if (/login required|you need to log ?in|requires authentication|not logged in/i.test(stderr)) {
     return new ExtractError("That post requires a signed-in account." + authHint(site));

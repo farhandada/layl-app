@@ -75,5 +75,12 @@ ENV NODE_ENV=production
 ENV PORT=3000
 EXPOSE 3000
 
+# Railway's filesystem is wiped on every redeploy, so a cookies.txt placed by
+# hand (the local-dev workflow YTDLP_COOKIES_FILE documents) wouldn't survive
+# one. YTDLP_COOKIES_B64 is the deploy-safe equivalent: paste a base64'd
+# cookies.txt into a Railway variable once, and every boot rewrites it to disk
+# before yt-dlp ever runs. See README's "Adding recitations" section for how
+# to produce it.
+#
 # Apply any pending migrations before serving.
-CMD ["sh", "-c", "pnpm exec prisma migrate deploy && pnpm start"]
+CMD ["sh", "-c", "if [ -n \"$YTDLP_COOKIES_B64\" ]; then echo \"$YTDLP_COOKIES_B64\" | base64 -d > /tmp/yt-cookies.txt && export YTDLP_COOKIES_FILE=/tmp/yt-cookies.txt; fi; pnpm exec prisma migrate deploy && pnpm start"]
