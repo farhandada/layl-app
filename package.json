@@ -16,6 +16,7 @@
     "measurements:export": "tsx scripts/sync-measurements.ts",
     "measurements:apply": "tsx scripts/sync-measurements.ts",
     "durations:backfill": "tsx scripts/backfill-durations.ts",
+    "import:worker": "tsx scripts/import-worker.ts",
     "seed": "tsx scripts/seed.ts",
     "reciters:images": "tsx scripts/link-reciter-images.ts",
     "reciters:prune": "tsx scripts/prune-reciters.ts",

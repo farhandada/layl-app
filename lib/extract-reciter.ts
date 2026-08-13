@@ -18,8 +18,14 @@
  * offered as "Detected: <name>" and applied only on a tap, so a bad read costs
  * a dismissal rather than a junk profile. The confirm step is what makes the
  * weaker source safe to consult at all.
+ *
+ * The honorific is the one field here that *is* taken from metadata by design,
+ * and it rides along with whichever name won rather than being looked for
+ * separately — see `ReciterGuess.honorific`. Everything above about names still
+ * holds: a title is only ever as trustworthy as the name it was attached to.
  */
 import { levenshtein } from "@/lib/arabic";
+import { canonicalHonorific, honorificInFrontOf } from "@/lib/honorifics";
 import { matchSurahName } from "@/lib/surah-match";
 
 export type KnownReciter = { id: string; name: string };
@@ -30,6 +36,19 @@ export type ReciterSource = "title" | "channel" | "description";
 export type ReciterGuess = {
   /** The name to use — an existing reciter's exact name when one matched. */
   name: string;
+  /**
+   * The title the source used to address this person, canonically spelled, or
+   * null when it didn't use one.
+   *
+   * Read only from directly in front of the name that was actually taken — see
+   * `honorificInFrontOf`. This is the one thing here that is inferred from
+   * metadata by design rather than in spite of it: a caption writing "Sheikh
+   * Fulan" is stating how he is addressed, not being guessed at. It still never
+   * reaches the database without a tap, because the only write path that
+   * consults it is the creation of a new reciter, and creating one already
+   * costs a confirmation.
+   */
+  honorific: string | null;
   /** Where it came from, for explaining the guess. */
   source: ReciterSource;
   /** Set when this resolved to a reciter already in the library. */
@@ -174,6 +193,12 @@ function stripDecoration(raw: string): string | null {
   const kept = words(raw).filter((word) => {
     const k = key(word);
     if (!k) return false;
+    // A title fused to its article — "Ash-Shaykh" — is one token here and so
+    // matches neither "ash" nor "shaykh" in the set below. lib/honorifics.ts
+    // already knows how to take an article off a title, and asking it is what
+    // keeps the two files agreeing on what a title is; without this the name
+    // "Ash-Shaykh Ahmad Nufais" reaches the field with its title still on.
+    if (canonicalHonorific(word)) return false;
     return !HONORIFICS.has(k) && !STRIPPABLE_BRAND.has(k);
   });
 
@@ -398,15 +423,24 @@ const NAME_ANCHOR =
   /\b(?:recited\s+by|recitation\s+by|read\s+by|qari|qaari|sheikh|shaikh|shaykh|sheik|ustadh|ustaz|imam|hafiz|hafidh|mufti|maulana|molana|moulana)\b[\s:.\-–—]*/i;
 
 /**
- * The name introduced by an honorific in a description, or null.
+ * The name introduced by an honorific in a description, and that honorific.
  *
  * Capitalisation decides where the name ends. English prose drops to lowercase
  * the moment the name is over — "Qari Abdullah Abualnaja a young rising quran
  * reciter" — so taking only the capitalised run is what stops this running on
  * into the sentence. That is also why the anchor is matched case-insensitively
  * but the name that follows it is not.
+ *
+ * The honorific is returned separately rather than left on the front of the
+ * name because the anchor is consumed to find the name at all: by the time
+ * there is a name here, the title that introduced it is no longer attached to
+ * it, so `honorificInFrontOf` would find nothing. Null for the anchors that are
+ * phrases rather than titles — "recited by" says who, not how they're
+ * addressed.
  */
-function nameAfterAnchor(description: string): string | null {
+function nameAfterAnchor(
+  description: string,
+): { name: string; honorific: string | null } | null {
   // Links first: a URL's path splits into capitalised-looking words often
   // enough to be read as a name.
   const prose = description.replace(/https?:\/\/\S+/g, " ");
@@ -419,7 +453,16 @@ function nameAfterAnchor(description: string): string | null {
   if (!capitalised) return null;
 
   const name = capitalised[0].trim();
-  return looksLikePersonName(name) ? name : null;
+  if (!looksLikePersonName(name)) return null;
+
+  return {
+    // Two shapes of anchor, and both can carry a title. When the anchor *is*
+    // one ("Qari Fulan") it was consumed to find the name and has to be read
+    // back off the anchor itself; when it's a phrase ("recited by Sheikh
+    // Fulan") the title is still sitting on the front of the name.
+    name,
+    honorific: canonicalHonorific(anchor[0]) ?? honorificInFrontOf(name),
+  };
 }
 
 export type ExtractInput = {
@@ -457,11 +500,22 @@ export type ExtractInput = {
 export function extractReciter(input: ExtractInput): ReciterGuess | null {
   const known = input.knownReciters ?? [];
 
-  const resolve = (name: string, source: ReciterSource): ReciterGuess => {
+  /**
+   * `honorific` defaults to whatever sat in front of the name as the source
+   * wrote it, which is why the raw string is passed in here rather than a
+   * pre-cleaned one. The description path overrides it, having consumed its
+   * title as the anchor.
+   */
+  const resolve = (
+    name: string,
+    source: ReciterSource,
+    honorific: string | null = honorificInFrontOf(name),
+  ): ReciterGuess => {
     const existing = matchExistingReciter(name, known);
     if (existing) {
       return {
         name: existing.name,
+        honorific,
         source,
         existingId: existing.id,
         needsConfirmation: source === "description",
@@ -469,6 +523,7 @@ export function extractReciter(input: ExtractInput): ReciterGuess | null {
     }
     return {
       name: stripDecoration(name) ?? name,
+      honorific,
       source,
       existingId: null,
       needsConfirmation: true,
@@ -517,7 +572,9 @@ export function extractReciter(input: ExtractInput): ReciterGuess | null {
   const description = (input.description ?? "").trim();
   if (input.looksQuranic !== false && description) {
     const anchored = nameAfterAnchor(description);
-    if (anchored) return resolve(anchored, "description");
+    if (anchored) {
+      return resolve(anchored.name, "description", anchored.honorific);
+    }
   }
 
   // (e) Nothing trustworthy — leave it blank.

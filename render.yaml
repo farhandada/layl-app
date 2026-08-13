@@ -15,6 +15,14 @@ services:
         sync: false
       - key: RECITER_DELETE_PASSWORD
         sync: false
+      # Which client yt-dlp identifies as to YouTube. `android_vr` and
+      # `web_embedded` need no PO token, where the default `web` family does,
+      # which from a datacenter address is sometimes the difference between a
+      # refusal and a download. Change it here or in the dashboard and restart
+      # — it's read per call, so trying the next one costs a restart, not a
+      # rebuild. Not `tv`: it can't see audio-only formats. See README.
+      - key: YTDLP_PLAYER_CLIENT
+        value: android_vr
       - key: STORAGE_DRIVER
         value: r2
       - key: R2_ACCOUNT_ID

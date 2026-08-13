@@ -1,0 +1,187 @@
+/**
+ * Runs queued YouTube/TikTok/Instagram imports from a residential connection.
+ *
+ * The deployed app can't do this itself: YouTube challenges every yt-dlp call
+ * — probe, detection and download alike — from a datacenter IP, and there is
+ * no free, durable way around that (see the ImportJob model in
+ * prisma/schema.prisma for the full reasoning). Paste a link into the app
+ * from anywhere; it lands in the queue; this script, run on a machine with an
+ * ordinary home connection, claims it, does the fetch, and writes straight to
+ * the production database and storage — the same pipeline the direct import
+ * route uses, just run from a different address.
+ *
+ * Needs production credentials, not the local-dev ones in .env — copy
+ * .env.worker.example to .env.worker and fill in Render's external
+ * DATABASE_URL and the R2 credentials. Never commit .env.worker.
+ *
+ *   pnpm import:worker            # polls until Ctrl+C
+ *   pnpm import:worker --once     # claims and runs a single job, then exits
+ *   pnpm import:worker --drain    # runs everything queued, then exits
+ *
+ * `--drain` is what the launchd agent runs (see scripts/import-worker-agent.sh).
+ * A periodic run that took one job would clear a queue of five over five
+ * wake-ups, which for anyone else sharing the library reads as links being
+ * imported at random.
+ */
+// Must come first — it populates the environment the imports below read as
+// they load. See the file itself for why it isn't just a call in this body.
+import "./load-worker-env";
+
+import {
+  ExtractError,
+  QueuedImportBody,
+  ImportRejectedError,
+  runImportPipeline,
+  StorageQuotaExceededError,
+} from "@/lib/import-pipeline";
+import { parseTitle } from "@/lib/parse-title";
+import { probe } from "@/lib/extract";
+import { prisma } from "@/lib/prisma";
+
+const POLL_INTERVAL_MS = 20_000;
+// A worker that died mid-job leaves its claim behind; after this long treat
+// it as abandoned rather than let one crash wedge the queue forever.
+const STALE_CLAIM_MINUTES = 30;
+
+const ONCE = process.argv.includes("--once");
+const DRAIN = process.argv.includes("--drain");
+
+/**
+ * Reads one claimable row, then claims it with a compare-and-swap update so
+ * two workers polling at once can't both run it — matters more for the
+ * restart case (an old worker's stale claim) than for real concurrency, since
+ * this is a single-admin app, but it's the same cost either way.
+ */
+async function claimNext() {
+  const staleCutoff = new Date(Date.now() - STALE_CLAIM_MINUTES * 60_000);
+
+  const candidate = await prisma.importJob.findFirst({
+    where: {
+      OR: [{ status: "queued" }, { status: "claimed", claimedAt: { lt: staleCutoff } }],
+    },
+    orderBy: { createdAt: "asc" },
+  });
+  if (!candidate) return null;
+
+  const claim = await prisma.importJob.updateMany({
+    where: { id: candidate.id, status: candidate.status, claimedAt: candidate.claimedAt },
+    data: { status: "claimed", claimedAt: new Date(), error: null },
+  });
+  if (claim.count === 0) return null;
+
+  return candidate;
+}
+
+type Job = NonNullable<Awaited<ReturnType<typeof claimNext>>>;
+
+/** A rejection worth showing the user, as opposed to a bug worth a stack trace. */
+function isExpected(err: unknown): err is ImportRejectedError | ExtractError | StorageQuotaExceededError {
+  return (
+    err instanceof ImportRejectedError ||
+    err instanceof ExtractError ||
+    err instanceof StorageQuotaExceededError
+  );
+}
+
+async function runJob(job: Job): Promise<void> {
+  console.log(`\n[import] ${job.sourceUrl}`);
+
+  const options = (job.options as Record<string, unknown> | null) ?? {};
+
+  // What the Add form would have filled in from a probe, had the probe not
+  // been the thing that failed. Done here rather than left undone because a
+  // cover has no second chance: detection can still name an untitled track
+  // from the audio, but nothing downstream will ever go looking for artwork.
+  //
+  // Never fatal. A probe that fails here means the download is about to fail
+  // too, and the pipeline reports that far better than a bare probe error.
+  const prefill: Record<string, unknown> = {};
+  if (options.title === undefined || options.thumbnailUrl === undefined) {
+    try {
+      const probed = await probe(job.sourceUrl);
+      if (options.thumbnailUrl === undefined) prefill.thumbnailUrl = probed.thumbnailUrl;
+      if (options.title === undefined) {
+        // The surah name and nothing else, matching the probe route: a video's
+        // own title is branding, emoji and upload dates. Left unset when no
+        // single surah is named, for detection to answer from the audio.
+        const surahName = parseTitle(probed.title, probed.description).surahName;
+        if (surahName) prefill.title = surahName;
+      }
+    } catch (err) {
+      console.warn(`[import] probe failed, continuing without it — ${(err as Error).message}`);
+    }
+  }
+
+  // job.options was stored as exactly the rest of the Add form's body (see
+  // app/api/admin/import-jobs/route.ts), so reassembling it and re-validating
+  // against the same schema is what "the worker hands it straight back"
+  // means — no separate parsing logic to drift from the direct import route.
+  const body = QueuedImportBody.safeParse({
+    url: job.sourceUrl,
+    reciterId: job.reciterId ?? undefined,
+    reciterName: job.reciterName ?? undefined,
+    ...options,
+    ...prefill,
+  });
+  if (!body.success) {
+    const message = body.error.issues[0]?.message ?? "Invalid job";
+    await prisma.importJob.update({
+      where: { id: job.id },
+      data: { status: "failed", error: message },
+    });
+    console.error(`[import] rejected — malformed job: ${message}`);
+    return;
+  }
+
+  try {
+    const result = await runImportPipeline(job.sourceUrl, body.data);
+    await prisma.importJob.update({
+      where: { id: job.id },
+      data: { status: "done", trackId: result.track.id, error: null },
+    });
+    console.log(`[import] done — "${result.track.title}" (${result.track.id})`);
+  } catch (err) {
+    const message = isExpected(err) ? err.message : "Import failed";
+    await prisma.importJob.update({
+      where: { id: job.id },
+      data: { status: "failed", error: message },
+    });
+    console.error(`[import] failed — ${message}`);
+    if (!isExpected(err)) console.error(err);
+  }
+}
+
+async function main() {
+  const mode = ONCE ? " (--once)" : DRAIN ? " (--drain)" : "";
+  console.log(
+    `[import-worker] starting${mode}` +
+      (ONCE || DRAIN ? "" : `, polling every ${POLL_INTERVAL_MS / 1000}s`),
+  );
+
+  let ran = 0;
+  for (;;) {
+    const job = await claimNext();
+    if (job) {
+      await runJob(job);
+      ran += 1;
+      if (ONCE) break;
+      continue;
+    }
+    // Both one-shot modes stop on an empty queue; they differ only in whether
+    // they stop after the first job as well.
+    if (ONCE || DRAIN) {
+      console.log(
+        ran === 0 ? "[import-worker] nothing queued" : `[import-worker] drained ${ran} job(s)`,
+      );
+      break;
+    }
+    await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
+  }
+
+  await prisma.$disconnect();
+}
+
+main().catch((err) => {
+  console.error("[import-worker] fatal", err);
+  process.exit(1);
+});

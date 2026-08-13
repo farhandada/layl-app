@@ -22,12 +22,15 @@ const LIBRARY = [
   { id: "10", name: "Yasser Al-Dosari" },
 ];
 
+// The honorific is appended only when one was found, so a case that isn't about
+// titles reads exactly as it did before this was added — and any case that
+// starts inventing one becomes visible as a diff rather than blending in.
 const show = (g: ReciterGuess | null) =>
   g === null
     ? "(none)"
     : `${g.name} · ${g.source} · ${g.existingId ? "existing" : "new"} · ${
         g.needsConfirmation ? "confirm" : "auto"
-      }`;
+      }${g.honorific ? ` · +${g.honorific}` : ""}`;
 
 let fail = 0;
 const check = (label: string, got: string, want: string) => {
@@ -98,7 +101,7 @@ check(
 check(
   "spelling variant + honorific",
   run({ title: "Surah Al-Mulk | Sheikh Mishary Alafasy" }),
-  "Mishary Alafasi · title · existing · auto",
+  "Mishary Alafasi · title · existing · auto · +Sheikh",
 );
 check(
   "unknown person now prompts",
@@ -125,9 +128,9 @@ check(
   "Abdullah Abualnaja · title · new · confirm",
 );
 check(
-  "honorific rides along and is stripped",
+  "honorific rides along, stripped but kept",
   run({ title: "Sheikh Yasser Al-Dosari Surah Ar-Rahman 2024" }),
-  "Yasser Al-Dosari · title · existing · auto",
+  "Yasser Al-Dosari · title · existing · auto · +Sheikh",
 );
 check(
   "title punctuation and emoji don't break it",
@@ -166,7 +169,7 @@ console.log("\n=== a surah name that is also a person's name ===");
 check(
   "announced surah cut, bare name kept",
   run({ title: "Surah Furqan - Qari Ibrahim Idris" }),
-  "Ibrahim Idris · title · new · confirm",
+  "Ibrahim Idris · title · new · confirm · +Qari",
 );
 check(
   "unannounced surah word is not cut",
@@ -196,7 +199,7 @@ check(
     channel: "Quran Daily",
     description: "Recited by Sheikh Mishary Alafasi in Kuwait.",
   }),
-  "Mishary Alafasi · description · existing · confirm",
+  "Mishary Alafasi · description · existing · confirm · +Sheikh",
 );
 check(
   "no honorific -> nothing, even though the name is there",
@@ -219,7 +222,7 @@ check(
 check(
   "anchored name, Quranic context present",
   run({ description: "Imam Malik joined us today.", looksQuranic: true }),
-  "Malik · description · new · confirm",
+  "Malik · description · new · confirm · +Imam",
 );
 check(
   "…same text, gate closed -> nothing",
@@ -241,6 +244,66 @@ check(
     description: "Recited by Sheikh Saad Al-Ghamdi",
   }),
   "Mishary Alafasi · title · existing · auto",
+);
+
+console.log("\n=== the honorific: only from in front of the name ===");
+// Taken from metadata deliberately, unlike the name — a caption writing
+// "Sheikh Fulan" is stating how he's addressed. What keeps that safe is
+// adjacency: the title has to sit directly in front of the name that was
+// actually used, so the cases below that yield nothing matter most.
+check(
+  "no title in the source -> none",
+  run({ title: "Surah Al-Mulk | Mishary Alafasi" }),
+  "Mishary Alafasi · title · existing · auto",
+);
+check(
+  "spelling is canonicalised, not stored raw",
+  run({ title: "Surah Ar-Rahman | Shaykh Ahmad Nufais" }),
+  "Ahmad Nufais · title · new · confirm · +Sheikh",
+);
+check(
+  "…the same title glued to its article",
+  run({ title: "Surah Ar-Rahman | Ash-Shaykh Ahmad Nufais" }),
+  "Ahmad Nufais · title · new · confirm · +Sheikh",
+);
+check(
+  "a name particle is not a title",
+  run({ title: "Surah Al-Mulk | Abu Bakr Al Shatri" }),
+  "Abu Bakr Al Shatri · title · existing · auto",
+);
+check(
+  "an academic title is stripped but never stored",
+  run({ title: "Surah Ar-Rahman | Dr Ahmad Nufais" }),
+  "Ahmad Nufais · title · new · confirm",
+);
+check(
+  "…and doesn't mask a real title behind it",
+  run({ title: "Surah Ar-Rahman | Sheikh Dr Ahmad Nufais" }),
+  "Ahmad Nufais · title · new · confirm · +Sheikh",
+);
+check(
+  "a phrase anchor still reads the title after it",
+  run({ description: "Recited by Qari Ahmad Nufais at home." }),
+  "Ahmad Nufais · description · new · confirm · +Qari",
+);
+check(
+  "…and yields none when there is no title",
+  run({ description: "Recited by Ahmad Nufais at home." }),
+  "Ahmad Nufais · description · new · confirm",
+);
+// The title has to introduce the name that was taken, not merely be present.
+check(
+  "a title elsewhere in the caption is not borrowed",
+  run({
+    title: "Surah Al-Mulk | Ahmad Nufais",
+    description: "Filmed at the masjid of Sheikh Saad Al-Ghamdi.",
+  }),
+  "Ahmad Nufais · title · new · confirm",
+);
+check(
+  "the channel can carry one too",
+  run({ title: "Surah Yasin", channel: "Qari Ahmad Nufais" }),
+  "Ahmad Nufais · channel · new · confirm · +Qari",
 );
 
 console.log("\n=== nothing trustworthy ===");

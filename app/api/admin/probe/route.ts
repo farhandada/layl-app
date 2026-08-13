@@ -59,7 +59,11 @@ export async function POST(req: Request) {
         select: { id: true, title: true },
         orderBy: { sourceStartSeconds: "asc" },
       }),
-      prisma.reciter.findMany({ select: { id: true, name: true } }),
+      // The honorific rides along so a detected title can be compared against
+      // the one already stored, without a second query once a name matches.
+      prisma.reciter.findMany({
+        select: { id: true, name: true, honorific: true },
+      }),
     ]);
 
     // Surah and ayah read the caption as well as the title — Instagram puts
@@ -88,6 +92,19 @@ export async function POST(req: Request) {
       reciterId: reciter?.existingId ?? null,
       reciterSource: reciter?.source ?? null,
       /**
+       * The title the source addressed this reciter by, and the one already on
+       * their profile when they have one.
+       *
+       * Both are sent rather than a comparison, because the client needs the
+       * two words themselves to ask the question — "the caption says Sheikh,
+       * you have Qari" — and because the answer is only meaningful while the
+       * *detected* reciter is the one still selected in the form.
+       */
+      reciterHonorific: reciter?.honorific ?? null,
+      reciterCurrentHonorific:
+        knownReciters.find((r) => r.id === reciter?.existingId)?.honorific ??
+        null,
+      /**
        * Whether the client may apply this itself. When true it is offered as a
        * prompt instead, so nothing creates a reciter profile without a tap.
        */
@@ -101,6 +118,9 @@ export async function POST(req: Request) {
           (reciter.existingId ? "existing reciter" : "new") +
           (reciter.needsConfirmation ? ", needs confirming" : ", auto-applied")
         : "no match — left blank",
+      honorific: reciter
+        ? (reciter.honorific ?? "none in the source")
+        : undefined,
       surah: passage.trace.surah,
       ayah: passage.trace.ayah,
       candidates: passage.candidates.length,
@@ -111,7 +131,13 @@ export async function POST(req: Request) {
     return NextResponse.json({ ...result, existing, detected, suggestedTitle });
   } catch (err) {
     if (err instanceof ExtractError) {
-      return NextResponse.json({ error: err.message }, { status: 400 });
+      // A bot check means this server can't reach the link but the worker on
+      // a residential connection can, so the form offers the queue instead of
+      // the failure. Everything else is a real dead end and stays one.
+      return NextResponse.json(
+        { error: err.message, queueable: err.botCheck === true },
+        { status: 400 },
+      );
     }
     console.error("probe failed", err);
     return NextResponse.json({ error: "Probe failed" }, { status: 500 });

@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowRight, Link2, Loader2, Upload } from "lucide-react";
 import { FATIHAH_SURAH_NUMBER, SURAH_NAMES } from "@/lib/surahs";
 import { extractReciter } from "@/lib/extract-reciter";
+import { addressOf } from "@/lib/honorifics";
 import { parseTitle } from "@/lib/parse-title";
 import { MAX_UPLOAD_SECONDS, tooLongMessage } from "@/lib/upload-limits";
 import { AyahField, Field, SurahField } from "@/components/metadata-fields";
@@ -28,6 +29,10 @@ type Detected = {
   reciterName: string | null;
   reciterId: string | null;
   reciterSource: ReciterSource | null;
+  /** The title the source addressed the reciter by, canonically spelled. */
+  reciterHonorific: string | null;
+  /** What that reciter's profile says today, when they already exist. */
+  reciterCurrentHonorific: string | null;
   /**
    * True when the guess has to be approved rather than applied. Set for any
    * name that would create a new reciter, and for anything read out of a
@@ -45,6 +50,8 @@ type ReciterSuggestion = {
   name: string;
   /** Set when the name resolved to someone already in the library. */
   existingId: string | null;
+  /** The title the source used, shown so the yes/no covers it too. */
+  honorific: string | null;
   source: ReciterSource | null;
 };
 
@@ -501,7 +508,19 @@ function LinkImport({ reciters }: { reciters: ReciterSummary[] }) {
   const [title, setTitle] = useState("");
   const [reciterId, setReciterId] = useState("");
   const [newReciter, setNewReciter] = useState("");
+  // The title to create a *new* reciter with, once the detected name has been
+  // accepted. Null when the name was typed by hand — the server reads a title
+  // off the name itself in that case, so there is nothing to send.
+  const [newReciterHonorific, setNewReciterHonorific] = useState<string | null>(
+    null,
+  );
   const [suggestion, setSuggestion] = useState<ReciterSuggestion | null>(null);
+  // Whether the offer to retitle an *existing* reciter has been answered.
+  // Nothing is written until it is: their profile may say what it says because
+  // it was chosen there by hand.
+  const [honorificChoice, setHonorificChoice] = useState<
+    "pending" | "applied" | "dismissed"
+  >("pending");
   const [surahNumber, setSurahNumber] = useState("");
   const [ayahStart, setAyahStart] = useState("");
   const [ayahEnd, setAyahEnd] = useState("");
@@ -512,6 +531,13 @@ function LinkImport({ reciters }: { reciters: ReciterSummary[] }) {
   // stays as one per rakah. Only shown, and only sent, when splitting.
   const [combineContinuations, setCombineContinuations] = useState(true);
   const [importing, setImporting] = useState(false);
+  // The link a bot check kept us from reading, held so it can be queued for
+  // the worker instead. Never set for any other failure: everything else is a
+  // dead end that a different connection wouldn't fix either.
+  const [queueOffer, setQueueOffer] = useState<string | null>(null);
+  const [queueing, setQueueing] = useState(false);
+  // Bumped to make the queue list refetch once something lands in it.
+  const [queueVersion, setQueueVersion] = useState(0);
   // Once the title is edited by hand, stop rewriting it underneath the user.
   const [titleTouched, setTitleTouched] = useState(false);
   // Same idea for the ayah range: a value typed here outranks anything the
@@ -537,6 +563,28 @@ function LinkImport({ reciters }: { reciters: ReciterSummary[] }) {
     (probed?.detected?.candidates?.length ?? 0) > 1 || detection.multipleSurahs;
   const anyCombinedRakahs = detection.sections.some((s) => s.rakahs > 1);
 
+  /**
+   * The offer to retitle a reciter you already have, or null.
+   *
+   * Derived rather than kept in state so it re-answers itself as the picker
+   * changes — and the last condition is the one that matters: the detected
+   * title belongs to the detected *person*, so selecting somebody else takes
+   * the offer away rather than transplanting it onto them.
+   */
+  const detected = probed?.detected ?? null;
+  const honorificOffer =
+    detected?.reciterHonorific &&
+    detected.reciterId &&
+    detected.reciterCurrentHonorific &&
+    detected.reciterHonorific !== detected.reciterCurrentHonorific &&
+    reciterId === detected.reciterId
+      ? {
+          honorific: detected.reciterHonorific,
+          current: detected.reciterCurrentHonorific,
+          reciterId: detected.reciterId,
+        }
+      : null;
+
   // Keep an untouched title in step with the surah selection. Only the surah
   // name — the ayah range lives in its own field and isn't duplicated here.
   useEffect(() => {
@@ -553,6 +601,7 @@ function LinkImport({ reciters }: { reciters: ReciterSummary[] }) {
     setSuccess(null);
     setAddedTrack(null);
     setProbed(null);
+    setQueueOffer(null);
     // A fresh link gets a freshly generated title.
     setTitleTouched(false);
     // The reciter starts blank too, like every other field. Carrying the last
@@ -560,7 +609,9 @@ function LinkImport({ reciters }: { reciters: ReciterSummary[] }) {
     // it, and it would sit underneath any suggestion this fetch turns up.
     setReciterId("");
     setNewReciter("");
+    setNewReciterHonorific(null);
     setSuggestion(null);
+    setHonorificChoice("pending");
     // Splitting is per-recording and costs a transcription pass, so it never
     // carries over to the next link.
     setSplitOnImport(false);
@@ -579,7 +630,14 @@ function LinkImport({ reciters }: { reciters: ReciterSummary[] }) {
       const data = await res.json();
 
       if (!res.ok) {
-        setError(data.error ?? "Could not read that link.");
+        if (data.queueable) {
+          // The server's message explains cookies, which is the fix when
+          // *you* are the one running yt-dlp. Here there's a better answer a
+          // tap away, so the panel below speaks instead of the banner.
+          setQueueOffer(url.trim());
+        } else {
+          setError(data.error ?? "Could not read that link.");
+        }
         return;
       }
 
@@ -609,6 +667,7 @@ function LinkImport({ reciters }: { reciters: ReciterSummary[] }) {
         setSuggestion({
           name: d.reciterName,
           existingId: d.reciterId,
+          honorific: d.reciterHonorific,
           source: d.reciterSource,
         });
       } else if (d?.reciterId) {
@@ -637,6 +696,12 @@ function LinkImport({ reciters }: { reciters: ReciterSummary[] }) {
           title,
           reciterId: reciterId && reciterId !== NEW_RECITER ? reciterId : undefined,
           reciterName: reciterId === NEW_RECITER ? newReciter : undefined,
+          // Only ever sent alongside a new name. The server ignores it for an
+          // existing reciter, but not sending it makes that unmistakable.
+          reciterHonorific:
+            reciterId === NEW_RECITER
+              ? (newReciterHonorific ?? undefined)
+              : undefined,
           surahNumber: surahNumber ? Number(surahNumber) : null,
           surahName: surahNumber ? SURAH_NAMES[Number(surahNumber) - 1] : null,
           ayahStart: ayahStart ? Number(ayahStart) : null,
@@ -713,15 +778,69 @@ function LinkImport({ reciters }: { reciters: ReciterSummary[] }) {
     }
   }
 
+  /**
+   * Hands a link this server can't reach to the worker that can.
+   *
+   * Only the reciter is asked for, because it is the only label that can't be
+   * recovered later: a reciter's name is never inferred from video metadata,
+   * so nobody downstream will ever fill it in. The title, surah and cover all
+   * have a second chance — the worker probes from its own connection, and the
+   * audio detection runs there exactly as it would have run here.
+   */
+  async function onQueue(e: React.FormEvent) {
+    e.preventDefault();
+    if (!queueOffer || queueing) return;
+
+    setQueueing(true);
+    setError(null);
+
+    try {
+      const res = await fetch("/api/admin/import-jobs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          url: queueOffer,
+          reciterId: reciterId && reciterId !== NEW_RECITER ? reciterId : undefined,
+          reciterName: reciterId === NEW_RECITER ? newReciter : undefined,
+          reciterHonorific:
+            reciterId === NEW_RECITER ? (newReciterHonorific ?? undefined) : undefined,
+        }),
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+        setError(data.error ?? "Could not queue that link.");
+        return;
+      }
+
+      setSuccess("Queued. It'll be added next time the import worker runs.");
+      setQueueOffer(null);
+      setUrl("");
+      setReciterId("");
+      setNewReciter("");
+      setNewReciterHonorific(null);
+      setQueueVersion((v) => v + 1);
+    } catch {
+      setError("Network error — could not queue that link.");
+    } finally {
+      setQueueing(false);
+    }
+  }
+
   function acceptSuggestion() {
     if (!suggestion) return;
 
     if (suggestion.existingId) {
       // Already in the library, so this is a selection rather than a creation.
+      // Their stored title is left alone; if the source disagrees with it, the
+      // offer below asks rather than assumes.
       setReciterId(suggestion.existingId);
     } else {
       setReciterId(NEW_RECITER);
       setNewReciter(suggestion.name);
+      // Accepting the name accepts the title that came with it — it's shown in
+      // the prompt, and this is the tap that creates the profile.
+      setNewReciterHonorific(suggestion.honorific);
     }
     setSuggestion(null);
   }
@@ -732,6 +851,34 @@ function LinkImport({ reciters }: { reciters: ReciterSummary[] }) {
     setSuggestion(null);
     setReciterId("");
     setNewReciter("");
+    setNewReciterHonorific(null);
+  }
+
+  /**
+   * Retitles a reciter already in the library, on request.
+   *
+   * Goes through the same endpoint the reciter page's own picker uses, so
+   * there's one write path for the honorific and this can't drift from it.
+   * Applied straight away rather than carried along with the import: it is a
+   * fact about the person, not about this recording, and holding it until
+   * submit would make an abandoned import quietly discard the correction.
+   */
+  async function applyHonorific() {
+    if (!honorificOffer) return;
+
+    setHonorificChoice("applied");
+    try {
+      const res = await fetch(`/api/reciters/${honorificOffer.reciterId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ honorific: honorificOffer.honorific }),
+      });
+      if (!res.ok) throw new Error();
+      router.refresh();
+    } catch {
+      setHonorificChoice("pending");
+      setError("Could not update the reciter's title.");
+    }
   }
 
   return (
@@ -757,6 +904,48 @@ function LinkImport({ reciters }: { reciters: ReciterSummary[] }) {
       {error && <Banner tone="error">{error}</Banner>}
       {success && <Banner tone="success">{success}</Banner>}
       {addedTrack && <ViewAddedTrackLink added={addedTrack} />}
+
+      {/* Blocked, not broken. The link is fine; this server's address isn't,
+          and the worker's is — so this reads as a handoff rather than an
+          error, and asks for the one thing the handoff can't recover. */}
+      {queueOffer && (
+        <form
+          onSubmit={onQueue}
+          className="space-y-4 rounded-2xl border border-border bg-surface p-4"
+        >
+          <div className="text-sm">
+            <p className="font-medium">YouTube won&rsquo;t serve this to the server.</p>
+            <p className="mt-1 text-muted">
+              It blocks automated requests from this address — nothing to do
+              with the video. Queue it and the import worker will fetch it from
+              a home connection, filling in the title and surah itself.
+            </p>
+          </div>
+
+          <ReciterField
+            reciters={reciters}
+            reciterId={reciterId}
+            setReciterId={setReciterId}
+            newReciter={newReciter}
+            setNewReciter={setNewReciter}
+            // Nothing was probed, so there's no channel name to fall back on.
+            newReciterDefault={null}
+          />
+
+          <button
+            type="submit"
+            disabled={
+              queueing ||
+              !reciterId ||
+              (reciterId === NEW_RECITER && !newReciter.trim())
+            }
+            className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 text-sm font-semibold text-black transition disabled:opacity-40"
+          >
+            {queueing && <Loader2 size={16} className="animate-spin" />}
+            {queueing ? "Queueing…" : "Queue for the worker"}
+          </button>
+        </form>
+      )}
 
       {probed && (
         <form
@@ -808,11 +997,24 @@ function LinkImport({ reciters }: { reciters: ReciterSummary[] }) {
               setReciterId(v);
             }}
             newReciter={newReciter}
-            setNewReciter={setNewReciter}
+            setNewReciter={(v) => {
+              // A title detected for one name has no claim on another, so
+              // typing over the name drops it and the server falls back to
+              // reading whatever the typed name itself carries.
+              setNewReciterHonorific(null);
+              setNewReciter(v);
+            }}
             newReciterDefault={probed.uploader}
             suggestion={suggestion}
             onAcceptSuggestion={acceptSuggestion}
             onDismissSuggestion={dismissSuggestion}
+            newReciterHonorific={newReciterHonorific}
+            honorificOffer={honorificChoice === "pending" ? honorificOffer : null}
+            honorificApplied={
+              honorificChoice === "applied" && honorificOffer !== null
+            }
+            onApplyHonorific={applyHonorific}
+            onDismissHonorific={() => setHonorificChoice("dismissed")}
           />
 
           {/* Several surahs named — by the title or by the audio — means the
@@ -962,6 +1164,118 @@ function LinkImport({ reciters }: { reciters: ReciterSummary[] }) {
           )}
         </form>
       )}
+
+      <ImportQueue version={queueVersion} />
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- the queue
+
+type ImportJob = {
+  id: string;
+  sourceUrl: string;
+  status: "queued" | "claimed" | "done" | "failed";
+  error: string | null;
+  trackId: string | null;
+};
+
+const QUEUE_POLL_MS = 15_000;
+
+/**
+ * What's waiting on the worker, and what it choked on.
+ *
+ * Shown even when empty-ish is avoided — a queue with nothing outstanding is
+ * no information at all — but a *failed* job stays listed after the fact,
+ * because the alternative is a link you queued on your phone disappearing
+ * with no account of why.
+ */
+function ImportQueue({ version }: { version: number }) {
+  const router = useRouter();
+  const [jobs, setJobs] = useState<ImportJob[]>([]);
+
+  // Returns the rows rather than setting them, so the effect below can set
+  // state from a .then() callback — setState directly in an effect body is an
+  // error here, and the rule can't see through an await.
+  const load = useCallback(async (): Promise<ImportJob[] | null> => {
+    try {
+      const res = await fetch("/api/admin/import-jobs");
+      if (!res.ok) return null;
+      const data = await res.json();
+      return data.jobs ?? [];
+    } catch {
+      // A queue that can't be listed is not worth an error banner over the
+      // form; the next poll picks it up.
+      return null;
+    }
+  }, []);
+
+  useEffect(() => {
+    load().then((rows) => {
+      if (rows) setJobs(rows);
+    });
+  }, [load, version]);
+
+  // Only while something is actually outstanding. A finished queue has no
+  // reason to keep waking the phone's radio up.
+  const outstanding = jobs.some((j) => j.status === "queued" || j.status === "claimed");
+  useEffect(() => {
+    if (!outstanding) return;
+    const id = setInterval(
+      () => load().then((rows) => rows && setJobs(rows)),
+      QUEUE_POLL_MS,
+    );
+    return () => clearInterval(id);
+  }, [outstanding, load]);
+
+  const shown = jobs.filter((j) => j.status !== "done");
+  if (shown.length === 0) return null;
+
+  async function remove(id: string) {
+    const res = await fetch(`/api/admin/import-jobs?id=${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    });
+    if (res.ok) {
+      const rows = await load();
+      if (rows) setJobs(rows);
+      router.refresh();
+    }
+  }
+
+  return (
+    <div className="rounded-2xl border border-border bg-surface p-4">
+      <p className="text-sm font-medium">Waiting on the import worker</p>
+      <ul className="mt-3 space-y-2.5">
+        {shown.map((job) => (
+          <li key={job.id} className="flex items-start gap-3">
+            <div className="min-w-0 flex-1 text-sm">
+              <p className="truncate text-muted">{job.sourceUrl}</p>
+              <p
+                className={
+                  job.status === "failed" ? "mt-0.5 text-xs text-red-400" : "mt-0.5 text-xs text-muted"
+                }
+              >
+                {job.status === "claimed"
+                  ? "Fetching now…"
+                  : job.status === "failed"
+                    ? (job.error ?? "Failed.")
+                    : "Queued."}
+              </p>
+            </div>
+            {/* A job mid-fetch has no button: the worker is already spending
+                a download on it, and the route refuses the delete anyway. */}
+            {job.status !== "claimed" && (
+              <button
+                type="button"
+                onClick={() => void remove(job.id)}
+                className="min-h-12 shrink-0 px-2 text-sm text-muted transition hover:text-text"
+              >
+                Remove
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
@@ -1344,6 +1658,11 @@ function ReciterField({
   suggestion = null,
   onAcceptSuggestion,
   onDismissSuggestion,
+  newReciterHonorific = null,
+  honorificOffer = null,
+  honorificApplied = false,
+  onApplyHonorific,
+  onDismissHonorific,
 }: {
   reciters: ReciterSummary[];
   reciterId: string;
@@ -1356,6 +1675,13 @@ function ReciterField({
   suggestion?: ReciterSuggestion | null;
   onAcceptSuggestion?: () => void;
   onDismissSuggestion?: () => void;
+  /** The title a reciter about to be created will be given. */
+  newReciterHonorific?: string | null;
+  /** A title the source disagrees with, for a reciter you already have. */
+  honorificOffer?: { honorific: string; current: string } | null;
+  honorificApplied?: boolean;
+  onApplyHonorific?: () => void;
+  onDismissHonorific?: () => void;
 }) {
   return (
     <Field label="Reciter">
@@ -1389,12 +1715,23 @@ function ReciterField({
       {suggestion && (
         <div className="mt-2 rounded-lg border border-accent/30 bg-accent/5 p-3">
           <p className="text-sm">
-            Detected: <span className="font-medium">{suggestion.name}</span>
+            Detected:{" "}
+            <span className="font-medium">
+              {suggestion.honorific
+                ? addressOf(suggestion.name, suggestion.honorific)
+                : suggestion.name}
+            </span>
           </p>
           <p className="mt-0.5 text-xs text-muted">
             {suggestion.existingId
               ? "Already in your library."
               : "Not in your library yet."}
+            {/* Said out loud, because accepting the name accepts this too —
+                and because it's the one thing here taken from the caption on
+                purpose rather than in spite of it. */}
+            {suggestion.honorific &&
+              !suggestion.existingId &&
+              ` The source calls them ${suggestion.honorific}.`}
             {suggestion.source === "description" &&
               " Read from the description, so it's worth a look."}
           </p>
@@ -1417,14 +1754,59 @@ function ReciterField({
         </div>
       )}
 
+      {/* A reciter you already have, addressed differently by the source. Never
+          applied on its own: their profile may say what it says because it was
+          set there by hand, and a caption is not grounds to overrule that. */}
+      {honorificOffer && !honorificApplied && (
+        <div className="mt-2 rounded-lg border border-border bg-surface-2/50 p-3">
+          <p className="text-sm">
+            The source calls them{" "}
+            <span className="font-medium">{honorificOffer.honorific}</span>, but
+            their profile says {honorificOffer.current}.
+          </p>
+          <div className="mt-2.5 flex gap-2">
+            <button
+              type="button"
+              onClick={onApplyHonorific}
+              className="min-h-12 flex-1 rounded-lg bg-surface-2 px-3 text-sm font-semibold transition hover:brightness-125"
+            >
+              Use {honorificOffer.honorific}
+            </button>
+            <button
+              type="button"
+              onClick={onDismissHonorific}
+              className="min-h-12 rounded-lg px-4 text-sm font-medium text-muted transition hover:text-text"
+            >
+              Keep {honorificOffer.current}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {honorificOffer && honorificApplied && (
+        <p className="mt-2 text-xs text-muted">
+          Now addressed as {honorificOffer.honorific}.
+        </p>
+      )}
+
       {reciterId === NEW_RECITER && (
-        <input
-          value={newReciter}
-          onChange={(e) => setNewReciter(e.target.value)}
-          placeholder="Reciter name"
-          autoFocus
-          className="mt-2 w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm placeholder:text-muted focus:border-accent focus:outline-none"
-        />
+        <>
+          <input
+            value={newReciter}
+            onChange={(e) => setNewReciter(e.target.value)}
+            placeholder="Reciter name"
+            autoFocus
+            className="mt-2 w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm placeholder:text-muted focus:border-accent focus:outline-none"
+          />
+          {/* What this name is about to be filed under, since the title isn't
+              part of the box above and is otherwise invisible until the
+              profile exists. */}
+          {newReciterHonorific && newReciter.trim() && (
+            <p className="mt-1.5 text-xs text-muted">
+              Will be added as {addressOf(newReciter, newReciterHonorific)}.
+            </p>
+          )}
+        </>
       )}
     </Field>
   );
