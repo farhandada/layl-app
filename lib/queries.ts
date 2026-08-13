@@ -226,15 +226,29 @@ export async function countTracksNeedingReview(): Promise<number> {
   return prisma.track.count({ where: needsReviewWhere() });
 }
 
-export type TopReciter = ReciterSummary & { playCount: number };
+/** The current calendar month, as the YYYY-MM prefix ReciterListenDay rows are keyed by. */
+function currentMonthPrefix(): string {
+  return localDateKey().slice(0, 7);
+}
 
-/** Reciters ranked by how often you've played them. */
-export async function getTopReciters(limit = 6): Promise<TopReciter[]> {
-  const grouped = await prisma.track.groupBy({
+/** Minutes you've listened to this reciter so far this month. */
+export async function getReciterMinutesThisMonth(reciterId: string): Promise<number> {
+  const { _sum } = await prisma.reciterListenDay.aggregate({
+    where: { reciterId, date: { startsWith: currentMonthPrefix() } },
+    _sum: { secondsListened: true },
+  });
+  return Math.round((_sum.secondsListened ?? 0) / 60);
+}
+
+export type MostListenedReciter = ReciterSummary & { minutesListened: number };
+
+/** Reciters ranked by how many minutes you've listened to them this month. */
+export async function getMostListenedReciters(limit = 4): Promise<MostListenedReciter[]> {
+  const grouped = await prisma.reciterListenDay.groupBy({
     by: ["reciterId"],
-    where: { playCount: { gt: 0 } },
-    _sum: { playCount: true },
-    orderBy: { _sum: { playCount: "desc" } },
+    where: { date: { startsWith: currentMonthPrefix() } },
+    _sum: { secondsListened: true },
+    orderBy: { _sum: { secondsListened: "desc" } },
     take: limit,
   });
 
@@ -256,7 +270,7 @@ export async function getTopReciters(limit = 6): Promise<TopReciter[]> {
         bio: reciter.bio,
         photoUrl: reciter.photoUrl,
         trackCount: reciter._count.tracks,
-        playCount: g._sum.playCount ?? 0,
+        minutesListened: Math.round((g._sum.secondsListened ?? 0) / 60),
       },
     ];
   });

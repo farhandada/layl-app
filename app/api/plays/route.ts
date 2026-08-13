@@ -62,7 +62,7 @@ export async function POST(req: Request) {
 
   const track = await prisma.track.findUnique({
     where: { id: trackId },
-    select: { id: true, durationSeconds: true },
+    select: { id: true, durationSeconds: true, reciterId: true },
   });
   if (!track) {
     return NextResponse.json({ error: "Track not found" }, { status: 404 });
@@ -95,18 +95,31 @@ export async function POST(req: Request) {
       ? Math.round(Math.min(elapsedSeconds, MAX_ELAPSED_SECONDS))
       : 0;
 
-    const day = await prisma.listenDay.upsert({
-      where: { date: localDate },
-      create: {
-        date: localDate,
-        playCount: event === "start" ? 1 : 0,
-        secondsListened: seconds,
-      },
-      update: {
-        ...(event === "start" ? { playCount: { increment: 1 } } : {}),
-        ...(seconds > 0 ? { secondsListened: { increment: seconds } } : {}),
-      },
-    });
+    const [day] = await Promise.all([
+      prisma.listenDay.upsert({
+        where: { date: localDate },
+        create: {
+          date: localDate,
+          playCount: event === "start" ? 1 : 0,
+          secondsListened: seconds,
+        },
+        update: {
+          ...(event === "start" ? { playCount: { increment: 1 } } : {}),
+          ...(seconds > 0 ? { secondsListened: { increment: seconds } } : {}),
+        },
+      }),
+      // Per-reciter breakdown of the same figure — drives the reciter
+      // profile's monthly total and the home page's most-listened tier list.
+      // Skipped when there's nothing to add so a bare "start" report (no
+      // elapsed time yet) doesn't create a zero row for every reciter played.
+      seconds > 0
+        ? prisma.reciterListenDay.upsert({
+            where: { date_reciterId: { date: localDate, reciterId: track.reciterId } },
+            create: { date: localDate, reciterId: track.reciterId, secondsListened: seconds },
+            update: { secondsListened: { increment: seconds } },
+          })
+        : null,
+    ]);
 
     const before = day.secondsListened - seconds;
     const crossed =

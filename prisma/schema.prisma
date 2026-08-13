@@ -38,7 +38,8 @@ model Reciter {
   photoUrl  String?
   createdAt DateTime @default(now())
 
-  tracks Track[]
+  tracks            Track[]
+  reciterListenDays ReciterListenDay[]
 
   @@index([name])
 }
@@ -172,6 +173,25 @@ model ListenDay {
   /// same throttled reports that drive resume position — approximate by
   /// design, in the same spirit as those.
   secondsListened Int @default(0)
+}
+
+// One row per (day, reciter) something of theirs was played. Parallel to
+// ListenDay's global total but broken out per reciter — drives the reciter
+// profile's "minutes this month" and the home page's most-listened tier list.
+// Same device-local date convention as ListenDay, for the same reason: a UTC
+// boundary would split an evening's listening across two rows.
+model ReciterListenDay {
+  date      String
+  reciterId String
+
+  /// Same wall-clock-seconds-while-playing accounting as ListenDay.secondsListened.
+  secondsListened Int @default(0)
+
+  reciter Reciter @relation(fields: [reciterId], references: [id], onDelete: Cascade)
+
+  @@id([date, reciterId])
+  // Drives the reciter profile's monthly total.
+  @@index([reciterId])
 }
 
 /// Singleton row (id is always 1) tracking total bytes written to the storage

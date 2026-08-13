@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { Headphones } from "lucide-react";
 import ReciterCoverageSection from "@/components/reciter-coverage";
 import ReciterHonorific from "@/components/reciter-honorific";
 import ReciterMenu from "@/components/reciter-menu";
@@ -6,7 +7,12 @@ import ReciterPhotoUpload from "@/components/reciter-photo-upload";
 import TrackList from "@/components/track-list";
 import PlayAllButton from "@/components/play-all-button";
 import { addressOf } from "@/lib/honorifics";
-import { getReciter, getReciterCoverage, getReciterTracks } from "@/lib/queries";
+import {
+  getReciter,
+  getReciterCoverage,
+  getReciterMinutesThisMonth,
+  getReciterTracks,
+} from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
 
@@ -25,10 +31,11 @@ export async function generateMetadata({ params }: Props) {
 export default async function ReciterPage({ params }: Props) {
   const { id } = await params;
 
-  const [reciter, tracks, coverage] = await Promise.all([
+  const [reciter, tracks, coverage, minutesThisMonth] = await Promise.all([
     getReciter(id),
     getReciterTracks(id),
     getReciterCoverage(id),
+    getReciterMinutesThisMonth(id),
   ]);
 
   if (!reciter) notFound();
@@ -65,8 +72,19 @@ export default async function ReciterPage({ params }: Props) {
           {reciter.bio && (
             <p className="mt-2 max-w-prose text-sm text-muted">{reciter.bio}</p>
           )}
-          <p className="mt-2 text-sm text-muted">
-            {tracks.length} {tracks.length === 1 ? "recitation" : "recitations"}
+          <p className="mt-2 flex flex-wrap items-center justify-center gap-x-1.5 gap-y-1 text-sm text-muted sm:justify-start">
+            <span>
+              {tracks.length} {tracks.length === 1 ? "recitation" : "recitations"}
+            </span>
+            {minutesThisMonth > 0 && (
+              <>
+                <span aria-hidden>·</span>
+                <span className="inline-flex items-center gap-1">
+                  <Headphones size={13} />
+                  {minutesThisMonth} min this month
+                </span>
+              </>
+            )}
           </p>
         </div>
       </header>
