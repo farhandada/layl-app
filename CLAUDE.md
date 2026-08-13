@@ -15,8 +15,13 @@ These have been stated repeatedly. Don't re-litigate them.
 - **A wrong label is worse than no label.** Low-confidence detection goes to the
   "Needs tagging" queue; it is never auto-applied. Same rule for reciter names,
   ayah ranges and honorifics — blank beats a confident guess.
-- **Nothing is inferred from video metadata** for reciter names or honorifics.
-  That is exactly what put junk in the database originally.
+- **No reciter *name* is inferred from video metadata.** That is exactly what put
+  junk in the database originally. Honorifics are the one exception, added
+  deliberately in Aug 2026: a title is taken when it sits directly in front of
+  the name the source gave, since a caption writing "Sheikh Fulan" is stating how
+  he's addressed rather than being guessed at. It is written only where a new
+  reciter is created — never over an existing profile, which the import form
+  offers as a tap instead. See `honorificInFrontOf` in `lib/honorifics.ts`.
 - **Only Qur'an recitation goes in the library.** Everything else is refused at
   the door, by both the upload and the import route. Not a filter over what gets
   *labelled* — a gate over what gets *stored*.

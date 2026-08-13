@@ -53,7 +53,15 @@ export function siteForHost(hostname: string): SourceSite | null {
   return HOST_TO_SITE.get(hostname.toLowerCase()) ?? null;
 }
 
-export class ExtractError extends Error {}
+export class ExtractError extends Error {
+  /**
+   * Set only for YouTube's bot check. It's the one failure that says nothing
+   * about the link — the same URL succeeds from a residential connection —
+   * so it's the one the import queue can actually do something about, and
+   * callers need to tell it apart from a genuinely unavailable video.
+   */
+  botCheck?: boolean;
+}
 
 /**
  * Optional credentials for sites that gate content behind a login.
@@ -75,6 +83,34 @@ function cookieArgs(): string[] {
 
 function hasCookies(): boolean {
   return cookieArgs().length > 0;
+}
+
+/**
+ * Which YouTube client yt-dlp identifies as, when the default is being refused.
+ *
+ * YouTube's bot check weighs the requesting client as well as the address, and
+ * the clients are not equally suspected: `tv`, `web_embedded` and `android_vr`
+ * need no PO token at all, while the default `web` family does. From a
+ * datacenter IP — Render's — that difference is sometimes the difference
+ * between a refusal and a download.
+ *
+ * An env var rather than a hardcoded choice because the right answer changes
+ * whenever YouTube adjusts something, and re-deploying a container to try the
+ * next client is a slow way to find out. Which one wins is not predictable
+ * from here; it's found by trying:
+ *
+ *   YTDLP_PLAYER_CLIENT=tv           # or android_vr, web_embedded, default…
+ *
+ * Unset means yt-dlp's own default, which is right for a residential
+ * connection and is why this is empty in local development.
+ */
+function playerClientArgs(): string[] {
+  const client = process.env.YTDLP_PLAYER_CLIENT?.trim();
+  if (!client) return [];
+
+  // Namespaced to the youtube extractor, so this is inert for TikTok and
+  // Instagram and can be set unconditionally.
+  return ["--extractor-args", `youtube:player_client=${client}`];
 }
 
 /** Normalises and whitelists the URL before it ever reaches a subprocess. */
@@ -129,7 +165,7 @@ export async function probe(rawUrl: string): Promise<ProbeResult> {
   try {
     ({ stdout } = await execFileAsync(
       YTDLP,
-      ["-J", "--no-playlist", "--no-warnings", ...cookieArgs(), url],
+      ["-J", "--no-playlist", "--no-warnings", ...cookieArgs(), ...playerClientArgs(), url],
       { timeout: PROBE_TIMEOUT_MS, maxBuffer: 32 * 1024 * 1024 },
     ));
   } catch (err) {
@@ -198,6 +234,7 @@ export async function extractAudioForDetection(rawUrl: string): Promise<Buffer> 
           "--no-warnings",
           "--no-progress",
           ...cookieArgs(),
+          ...playerClientArgs(),
           "-o",
           template,
           url,
@@ -274,6 +311,7 @@ export async function extractAudio(
           "--no-playlist",
           "--no-warnings",
           ...cookieArgs(),
+          ...playerClientArgs(),
           "-o",
           template,
           url,
@@ -465,7 +503,11 @@ function toFriendlyError(err: unknown, site: SourceSite | null = null): ExtractE
   // ahead of the generic "sign in" match below so it gets the accurate
   // explanation instead of "that video is private".
   if (/confirm.*(you're|you are) not a bot|not a bot/i.test(stderr)) {
-    return new ExtractError("YouTube blocked this as an automated request." + botCheckHint());
+    const blocked = new ExtractError(
+      "YouTube blocked this as an automated request." + botCheckHint(),
+    );
+    blocked.botCheck = true;
+    return blocked;
   }
   if (/login required|you need to log ?in|requires authentication|not logged in/i.test(stderr)) {
     return new ExtractError("That post requires a signed-in account." + authHint(site));

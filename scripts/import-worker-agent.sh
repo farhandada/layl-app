@@ -1,0 +1,68 @@
+#!/bin/bash
+#
+# What the launchd agent runs every few minutes. See README's "The import
+# queue" section for the install command.
+#
+# A wrapper rather than pointing launchd straight at pnpm, because launchd
+# starts jobs with a nearly empty PATH — no Homebrew — and this worker shells
+# out to yt-dlp, ffmpeg and whisper-cli. Run directly by launchd it would fail
+# on every wake-up with "yt-dlp is not installed", which is exactly the sort of
+# failure that looks like YouTube blocking you.
+
+set -uo pipefail
+
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$REPO" || exit 1
+
+# Homebrew first, then the usual system paths. pnpm/node arrive via Homebrew
+# too, so this single line is what makes the agent work at all.
+export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
+
+LOG_DIR="$HOME/Library/Logs/quran-app"
+mkdir -p "$LOG_DIR"
+LOG="$LOG_DIR/import-worker.log"
+# When we last complained, so a laptop that spends a week off the network
+# doesn't produce a week of identical notifications.
+ALERT_STAMP="$LOG_DIR/.last-alert"
+ALERT_COOLDOWN_SECONDS=$((6 * 60 * 60))
+
+stamp() { date '+%Y-%m-%d %H:%M:%S'; }
+
+# Nothing to do until the production credentials exist. Silent and successful
+# rather than noisy: an agent installed before .env.worker is filled in would
+# otherwise alert every few minutes about a situation only you can resolve.
+if [ ! -f "$REPO/.env.worker" ]; then
+  echo "$(stamp) [agent] no .env.worker — skipping" >> "$LOG"
+  exit 0
+fi
+
+echo "--- $(stamp) drain start" >> "$LOG"
+pnpm import:worker --drain >> "$LOG" 2>&1
+status=$?
+echo "--- $(stamp) exit $status" >> "$LOG"
+
+# A non-zero exit is the worker failing to *run* — no network, production
+# unreachable, a missing binary. An import that was refused on its merits is
+# not this: the worker records that against the job and exits 0, because a
+# nasheed being turned away is the gate working, not the agent breaking.
+if [ "$status" -ne 0 ]; then
+  now=$(date +%s)
+  last=0
+  [ -f "$ALERT_STAMP" ] && last=$(cat "$ALERT_STAMP" 2>/dev/null || echo 0)
+
+  if [ $((now - last)) -ge "$ALERT_COOLDOWN_SECONDS" ]; then
+    echo "$now" > "$ALERT_STAMP"
+    osascript -e 'display notification "The import worker could not run. See ~/Library/Logs/quran-app/import-worker.log" with title "Quran app"' 2>/dev/null
+  fi
+fi
+
+# Keep the log from growing without bound — this runs every few minutes
+# forever. Trim to the last 2000 lines, which is a few weeks of quiet runs.
+if [ "$(wc -l < "$LOG")" -gt 4000 ]; then
+  tail -n 2000 "$LOG" > "$LOG.tmp" && mv "$LOG.tmp" "$LOG"
+fi
+
+# Always successful as far as launchd is concerned. Its own retry behaviour on
+# a failing job is more aggressive than the schedule below, and would turn an
+# offline laptop into a hot loop.
+exit 0

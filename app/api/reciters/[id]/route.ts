@@ -19,9 +19,14 @@ const PatchBody = z.object({
 /**
  * Edits a reciter.
  *
- * The honorific is set by hand and never guessed: video metadata is exactly
- * what put titles into the name field in the first place, and getting this
- * wrong in the generous direction is worse than leaving the default.
+ * The only route that will *change* an honorific already stored. An import can
+ * set one on a reciter it creates (lib/reciter-resolve.ts), but overwriting is
+ * deliberately kept here, behind a decision someone made — including when the
+ * import form offers a title a source used, which lands as a PATCH from that
+ * form rather than as a side effect of the import.
+ *
+ * The honorific stays free text here for the same reason: a person typing knows
+ * what they mean, where a title arriving through a caption does not.
  */
 export async function PATCH(req: Request, ctx: Ctx) {
   const { id } = await ctx.params;

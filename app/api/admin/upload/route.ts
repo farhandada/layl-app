@@ -7,6 +7,7 @@ import { verifyRecitation, withAudioFile } from "@/lib/detect-audio";
 import type { EditMap } from "@/lib/edit-map";
 import { normalizeAyahRange } from "@/lib/parse-title";
 import { prisma } from "@/lib/prisma";
+import { resolveReciter } from "@/lib/reciter-resolve";
 import { measureAndLogLoudness } from "@/lib/audio-loudness";
 import { clientKey, rateLimit } from "@/lib/rate-limit";
 import { rejectionMessage } from "@/lib/recitation-check";
@@ -188,19 +189,13 @@ async function handleUpload(req: Request) {
 
   const reciterId = String(form.get("reciterId") ?? "").trim();
   const reciterName = String(form.get("reciterName") ?? "").trim();
-  const reciter = reciterId
-    ? await prisma.reciter.findUnique({
-        where: { id: reciterId },
-        select: { id: true },
-      })
-    : reciterName
-      ? await prisma.reciter.upsert({
-          where: { name: reciterName },
-          create: { name: reciterName },
-          update: {},
-          select: { id: true },
-        })
-      : null;
+  // No honorific argument: a file upload has no caption or channel to have read
+  // one from, so a typed name is the only source and resolveReciter reads that
+  // off the name itself.
+  const reciter = await resolveReciter(
+    reciterId || undefined,
+    reciterName || undefined,
+  );
 
   if (!reciter) {
     return NextResponse.json(

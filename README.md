@@ -88,9 +88,25 @@ alike. `name` is now canonical and clean.
 Everyone defaults to **Qari**. **Sheikh** is set by hand, and the bar is a formal
 position or recognised scholarly standing — Imam of Masjid al-Haram or
 an-Nabawi, a doctorate in a religious discipline — not renown as a reciter.
-Nothing infers it from video metadata: that is exactly what put the wrong titles
-in the name field to begin with, and wrongly promoting someone is worse than
-leaving the default.
+
+An import will take a title *the source itself used*, but only from directly in
+front of the name it took: a caption reading "Sheikh Fulan" is stating how he is
+addressed, whereas a title found loose elsewhere in the same caption as likely
+belongs to someone mentioned in passing. `honorificInFrontOf` in
+[lib/honorifics.ts](lib/honorifics.ts) is that adjacency rule, and it
+canonicalises the spelling on the way through — "Shaykh", "Shaik" and
+"Ash-Shaykh" all become Sheikh, so the column doesn't fill up with four
+spellings of one title.
+
+Two things keep that from repeating the mistake that put titles in the name
+field. It is only ever written when the import **creates** the reciter, which
+already costs a confirmation tap — an existing profile is never overwritten,
+because that title may have been chosen by hand and a caption is not grounds to
+overrule it. And when a source disagrees with a profile you already have, the
+import form says so and offers the swap as a tap rather than taking it. Academic
+titles ("Dr", "Prof") are still stripped out of names but never stored as
+honorifics: they attach to lecturers and guests more often than to whoever is
+reciting.
 
 Change one from the reciter's profile page — the honorific above the name is a
 button, offering Qari, Sheikh, or anything typed in. It shows **only** on the
@@ -637,8 +653,11 @@ The **Add** tab has two modes:
    isn't a login wall — it's a bot check against the server's IP, which a
    perfectly public video can still trip. yt-dlp reports it as "Sign in to
    confirm you're not a bot," and the app's error message says so rather than
-   implying the video is private. The fix is the same cookies mechanism above:
-   export `cookies.txt` from a browser signed into YouTube.
+   implying the video is private. Running locally, the fix is the same cookies
+   mechanism above: export `cookies.txt` from a browser signed into YouTube.
+
+   **Deployed, cookies aren't enough** — see [The import
+   queue](#the-import-queue) below.
 
    On Railway, a `YTDLP_COOKIES_FILE` path doesn't survive a redeploy — the
    container filesystem is wiped every time (same caveat as local storage,
@@ -651,6 +670,113 @@ The **Add** tab has two modes:
    ```
 2. **Upload a file** — pick an mp3/m4a you already have. Uploads are capped at
    an hour and 300MB; anything longer has to be split up or come in by link.
+
+#### The import queue
+
+Deployed, YouTube imports don't run on the server at all. They can't: YouTube
+challenges every yt-dlp call from a datacenter address — the probe as well as
+the download — and Render's is one. Cookies don't reliably settle it either,
+because the bot check weighs the *address* alongside the session, so a cookie
+jar exported at home can still be refused when it's replayed from Oregon.
+
+Before falling back to that, try a different **player client** — it's free, it's
+one environment variable, and it needs no rebuild:
+
+```bash
+YTDLP_PLAYER_CLIENT=android_vr   # then web_embedded, if that stops working
+```
+
+YouTube weighs which client is asking as well as where from, and they aren't
+equally suspected: `android_vr` and `web_embedded` need no PO token at all,
+while the default `web` family does. Set it in Render and restart — no
+redeploy, so working through the options is a minute each rather than a build.
+
+Both were measured to select the *identical* audio stream as the default
+(format 251, 133 kbps), so nothing is traded away for it. **Don't use `tv`** —
+it's the other PO-token-free client, and it can't see the audio-only formats
+this app asks for; it fails with "Requested format is not available" even from
+a residential connection.
+
+Leave it unset locally. Your own connection isn't the problem, and unset is
+yt-dlp's own default.
+
+If no client works, the remaining options all cost something: a residential
+proxy is a monthly bill, and a PO-token provider buys nothing for the clients
+above — they don't use PO tokens — while yt-dlp's own guidance is that tokens
+no longer clear the bot check in most cases anyway. Nothing here is allowed to
+cost money, so the fallback is the one free thing that always works: fetch from
+an address YouTube is happy with, which is one you already have at home.
+
+So a blocked link is queued rather than refused:
+
+1. Paste the link on your phone. The Add form tries to read it, YouTube
+   refuses, and the form offers to queue it instead of showing the failure.
+2. It asks for **the reciter and nothing else**. A reciter's name is never
+   inferred from video metadata, so it's the one label nothing downstream can
+   fill in later. The title, surah, ayah range and cover art all still get
+   answered — by the worker's own probe and by the usual audio detection.
+3. Run the worker at home. It claims the job, does the fetch from your own
+   connection, and writes to production storage and database directly:
+
+   ```bash
+   pnpm import:worker          # polls until Ctrl+C
+   pnpm import:worker --once   # drains a single job, then exits
+   ```
+
+It runs the identical pipeline the direct import route runs — same recitation
+gate, same detection, same splitting. Only the machine doing the downloading
+differs, which is the entire point. TikTok and Instagram don't fight back this
+way and still import directly on the server.
+
+##### Draining it automatically
+
+Running the worker by hand is fine when you're the only one queueing. Once
+anyone else shares the password it isn't: they have no idea whether "queued"
+means five minutes or Thursday, and a link that sits for days reads as one that
+vanished. A launchd agent drains the queue every 5 minutes whenever the Mac is
+awake, which makes the wait short enough to stop being a question:
+
+```bash
+mkdir -p ~/Library/LaunchAgents && sed "s|__REPO__|$PWD|g" scripts/com.quran-app.import-worker.plist > ~/Library/LaunchAgents/com.quran-app.import-worker.plist && launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.quran-app.import-worker.plist
+```
+
+To stop it:
+
+```bash
+launchctl bootout gui/$(id -u)/com.quran-app.import-worker
+```
+
+It logs every run to `~/Library/Logs/quran-app/import-worker.log`, and posts a
+macOS notification when the worker can't *run* at all — no network, production
+unreachable, a missing binary — at most once every six hours, so a laptop that
+spends a week off the network doesn't produce a week of alerts. A recording
+refused by the recitation gate is not that: the worker records it against the
+job and exits cleanly, because the gate turning down a nasheed is it working.
+
+The agent is deliberately quiet until `.env.worker` exists, so installing it
+before filling in credentials does nothing rather than alerting every 5
+minutes. It also sets its own `PATH` — launchd starts jobs without Homebrew on
+it, and every binary this depends on lives there.
+
+Copy `.env.worker.example` to `.env.worker` first: the worker writes to
+**production**, so it needs Render's external `DATABASE_URL` and the R2
+credentials, not the local-dev values in `.env`. Never commit it.
+
+Pending and failed jobs stay listed under the Add form with the reason they
+failed, so a link queued from your phone can't vanish silently.
+
+**When YouTube changes something.** The symptom is jobs failing at the worker
+rather than at the server, and the fix is almost always a newer yt-dlp
+(it's pinned in the `Dockerfile` — see the comment there — so a redeploy ships
+a known version rather than whatever the base image happens to have):
+
+```bash
+brew upgrade yt-dlp
+```
+
+Check <https://github.com/yt-dlp/yt-dlp/releases> for what changed. yt-dlp
+ships extractor fixes within days of a YouTube change, which is why chasing
+them beats building around them.
 
 #### Only Qur'an gets in
 
