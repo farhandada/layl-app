@@ -43,7 +43,15 @@ ENV WHISPER_MODEL=/opt/whisper/ggml-base.bin
 RUN whisper-cli --help > /dev/null 2>&1 || true
 
 # yt-dlp ships a self-contained binary; no pip/venv needed.
-RUN curl -fsSL https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp \
+#
+# Pinned rather than /latest/ because Docker keys this layer on the command
+# string: with a URL that never changes, a rebuild reuses the cached layer and
+# reinstalls whatever yt-dlp was current the first time it was built. Extraction
+# breaks against YouTube every few weeks, so silently shipping a months-old
+# binary is the difference between imports working and not. Bump this to
+# redeploy against a newer yt-dlp — the version change is what busts the cache.
+ARG YTDLP_VERSION=2026.07.04
+RUN curl -fsSL "https://github.com/yt-dlp/yt-dlp/releases/download/${YTDLP_VERSION}/yt-dlp" \
       -o /usr/local/bin/yt-dlp \
   && chmod a+rx /usr/local/bin/yt-dlp \
   && /usr/local/bin/yt-dlp --version
