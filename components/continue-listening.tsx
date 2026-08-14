@@ -25,7 +25,10 @@ export default function ContinueListening({
         const isCurrent = current?.id === track.id;
 
         return (
-          <li key={track.id} className="w-40 shrink-0 snap-start">
+          // Narrow enough that a third card peeks in at the right edge on a
+          // phone — at w-40 two filled the row exactly and the strip read as
+          // static, hiding the fact that it scrolls.
+          <li key={track.id} className="w-32 shrink-0 snap-start">
             <button
               onClick={() =>
                 isCurrent ? toggle() : playQueue([track], 0, position)
@@ -53,11 +56,11 @@ export default function ContinueListening({
                   />
                 )}
 
-                <span className="absolute right-2 bottom-2 flex h-9 w-9 items-center justify-center rounded-full bg-accent text-black shadow-lg transition group-hover:scale-105">
+                <span className="absolute right-2 bottom-2 flex h-8 w-8 items-center justify-center rounded-full bg-accent text-black shadow-lg transition group-hover:scale-105">
                   {isCurrent && isPlaying ? (
-                    <Pause size={16} fill="currentColor" />
+                    <Pause size={15} fill="currentColor" />
                   ) : (
-                    <Play size={16} fill="currentColor" className="ml-0.5" />
+                    <Play size={15} fill="currentColor" className="ml-0.5" />
                   )}
                 </span>
               </span>

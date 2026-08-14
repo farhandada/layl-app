@@ -59,14 +59,14 @@ export default function RecitersBrowser({
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Filter reciters…"
-            aria-label="Filter reciters"
+            placeholder="Search reciters…"
+            aria-label="Search reciters"
             className="h-12 w-full rounded-full border border-border bg-surface pr-10 pl-10 text-sm outline-none focus:border-accent"
           />
           {query && (
             <button
               onClick={() => setQuery("")}
-              aria-label="Clear filter"
+              aria-label="Clear search"
               className="absolute top-1/2 right-2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full text-muted"
             >
               <X size={16} />
