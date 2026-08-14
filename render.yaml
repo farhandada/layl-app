@@ -15,14 +15,14 @@ services:
         sync: false
       - key: RECITER_DELETE_PASSWORD
         sync: false
-      # Which client yt-dlp identifies as to YouTube. `android_vr` and
-      # `web_embedded` need no PO token, where the default `web` family does,
-      # which from a datacenter address is sometimes the difference between a
-      # refusal and a download. Change it here or in the dashboard and restart
-      # — it's read per call, so trying the next one costs a restart, not a
-      # rebuild. Not `tv`: it can't see audio-only formats. See README.
+      # Which client yt-dlp identifies as to YouTube. `web_embedded` is the
+      # only one measured to complete an actual download: `android_vr`, `ios`,
+      # `mweb` and the default all pick a format and then 403 on the media URL,
+      # while `web`, `web_safari` and `tv` expose no audio-only format at all.
+      # Read per call, so changing it here or in the dashboard costs a restart
+      # rather than a rebuild. See README before trying another value.
       - key: YTDLP_PLAYER_CLIENT
-        value: android_vr
+        value: web_embedded
       - key: STORAGE_DRIVER
         value: r2
       - key: R2_ACCOUNT_ID

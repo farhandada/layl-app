@@ -91,7 +91,7 @@ export async function getReciter(id: string) {
 
 export async function getReciterTracks(reciterId: string): Promise<PlayerTrack[]> {
   const rows = await prisma.track.findMany({
-    where: { reciterId },
+    where: { reciterId, ...publishedWhere() },
     include: TRACK_INCLUDE,
     orderBy: [...TRACK_ORDER],
   });
@@ -100,6 +100,7 @@ export async function getReciterTracks(reciterId: string): Promise<PlayerTrack[]
 
 export async function getRecentTracks(limit = 12): Promise<PlayerTrack[]> {
   const rows = await prisma.track.findMany({
+    where: publishedWhere(),
     include: TRACK_INCLUDE,
     orderBy: { createdAt: "desc" },
     take: limit,
@@ -109,7 +110,7 @@ export async function getRecentTracks(limit = 12): Promise<PlayerTrack[]> {
 
 export async function getFavorites(): Promise<PlayerTrack[]> {
   const rows = await prisma.track.findMany({
-    where: { favorite: { isNot: null } },
+    where: { favorite: { isNot: null }, ...publishedWhere() },
     include: TRACK_INCLUDE,
     orderBy: [...TRACK_ORDER],
   });
@@ -129,6 +130,11 @@ export async function searchTracks(query: string): Promise<PlayerTrack[]> {
 
   const rows = await prisma.track.findMany({
     where: {
+      // Nested under AND rather than spread alongside the OR: a sibling key
+      // would be ANDed correctly here, but the moment anything is added to
+      // this OR the published check is one edit away from being lost inside
+      // it. Explicit AND keeps "must be published" un-negotiable.
+      AND: [publishedWhere()],
       OR: [
         { title: { contains: q, mode: "insensitive" } },
         { surahName: { contains: q, mode: "insensitive" } },
@@ -178,7 +184,7 @@ const NEARLY_FINISHED = 0.95;
  */
 export async function getContinueListening(limit = 6): Promise<PlayerTrack[]> {
   const rows = await prisma.track.findMany({
-    where: { resumePositionSeconds: { gte: MIN_RESUME_SECONDS } },
+    where: { resumePositionSeconds: { gte: MIN_RESUME_SECONDS }, ...publishedWhere() },
     include: TRACK_INCLUDE,
     orderBy: { lastPlayedAt: "desc" },
     take: limit * 4,
@@ -195,12 +201,31 @@ export async function getContinueListening(limit = 6): Promise<PlayerTrack[]> {
 }
 
 /**
- * Anything awaiting confirmation: no surah at all, or a low-confidence guess.
- * Built fresh each call — Prisma's filter types are mutable, so a shared
- * `as const` object won't type-check.
+ * Anything awaiting confirmation: never published, no surah at all, or a
+ * low-confidence guess. Built fresh each call — Prisma's filter types are
+ * mutable, so a shared `as const` object won't type-check.
  */
 function needsReviewWhere() {
-  return { OR: [{ surahNumber: null }, { needsReview: true }] };
+  return {
+    OR: [{ publishedAt: null }, { surahNumber: null }, { needsReview: true }],
+  };
+}
+
+/**
+ * The library, as opposed to everything stored.
+ *
+ * A queued import is created as a draft and stays out of every browse surface
+ * until someone confirms its labels, so this belongs on **every** query that
+ * lists tracks for reading — home, search, favourites, a reciter's page,
+ * continue-listening, coverage. The one deliberate exception is
+ * needsReviewWhere above, which exists to find exactly what this hides.
+ *
+ * Missing it somewhere is the failure this whole change is meant to prevent:
+ * a wrong label reaching a browse surface. `pnpm test:drafts` walks the
+ * exported queries with a draft in the database and fails if any returns it.
+ */
+function publishedWhere() {
+  return { publishedAt: { not: null } };
 }
 
 /**
@@ -308,7 +333,10 @@ export async function getReciterCoverage(
   reciterId: string,
 ): Promise<ReciterCoverage> {
   const rows = await prisma.track.findMany({
-    where: { reciterId },
+    // Coverage counts what's in the library. A draft's surah is exactly the
+    // unconfirmed guess this change exists to distrust, so counting it would
+    // credit the reciter with a surah that may turn out to be a different one.
+    where: { reciterId, ...publishedWhere() },
     select: {
       id: true,
       title: true,

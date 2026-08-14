@@ -34,7 +34,7 @@ export async function PATCH(req: Request, ctx: Ctx) {
 
   const existing = await prisma.track.findUnique({
     where: { id },
-    select: { id: true },
+    select: { id: true, publishedAt: true },
   });
   if (!existing) {
     return NextResponse.json({ error: "Track not found" }, { status: 404 });
@@ -66,6 +66,16 @@ export async function PATCH(req: Request, ctx: Ctx) {
     data.detectionMethod = "manual";
     data.detectionConfidence = null;
     data.needsReview = false;
+
+    // The same save publishes a draft. A queued import is held out of the
+    // library until someone has looked at what detection guessed, and this
+    // dialog is where they look — so confirming the surah and putting the
+    // track in the library are one action rather than two.
+    //
+    // Only when it isn't published yet: an edit to a track that has been in
+    // the library for months shouldn't move it to the top of "recently
+    // added". This marks the first confirmation, not the latest edit.
+    if (existing.publishedAt === null) data.publishedAt = new Date();
   }
 
   if (body.ayahStart !== undefined || body.ayahEnd !== undefined) {

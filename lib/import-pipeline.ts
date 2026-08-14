@@ -132,6 +132,18 @@ export type ImportPipelineResult = {
   } | null;
 };
 
+export type RunImportOptions = {
+  /**
+   * Create the track as a draft rather than publishing it.
+   *
+   * Set by the worker, and only by the worker: a queued import runs with
+   * nobody watching, and detection is wrong often enough that publishing its
+   * guess unattended is how wrong labels reach everyone. An interactive
+   * import had a human filling in the form, so it publishes as before.
+   */
+  holdForReview?: boolean;
+};
+
 /**
  * The whole import pipeline: download, verify it's recitation, resolve the
  * reciter, optionally cut/split, store, detect, create the Track. Shared
@@ -143,7 +155,11 @@ export type ImportPipelineResult = {
 export async function runImportPipeline(
   rawUrl: string,
   body: QueuedImportBody,
+  options: RunImportOptions = {},
 ): Promise<ImportPipelineResult> {
+  // Draft or live. A draft is stored and playable but stays out of every
+  // browse query until someone confirms its labels — see Track.publishedAt.
+  const publishedAt = options.holdForReview ? null : new Date();
   const sourceUrl = validateSourceUrl(rawUrl);
 
   // findFirst, not findUnique: a source that was split has one row per surah,
@@ -257,6 +273,7 @@ export async function runImportPipeline(
               ...pieceData(piece),
               detectionMethod: "audio",
               detectionConfidence: piece.confidence,
+              publishedAt,
               audioUrl: piece.audioUrl,
               coverUrl,
               durationSeconds: piece.durationSeconds,
@@ -341,6 +358,7 @@ export async function runImportPipeline(
       detectionMethod: detection.method,
       detectionConfidence: detection.confidence,
       needsReview: detection.needsReview,
+      publishedAt,
       audioUrl,
       originalAudioUrl,
       trimOffsetSeconds: trim?.applied ? trim.offsetSeconds : null,

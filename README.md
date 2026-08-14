@@ -683,19 +683,25 @@ Before falling back to that, try a different **player client** — it's free, it
 one environment variable, and it needs no rebuild:
 
 ```bash
-YTDLP_PLAYER_CLIENT=android_vr   # then web_embedded, if that stops working
+YTDLP_PLAYER_CLIENT=web_embedded
 ```
 
-YouTube weighs which client is asking as well as where from, and they aren't
-equally suspected: `android_vr` and `web_embedded` need no PO token at all,
-while the default `web` family does. Set it in Render and restart — no
-redeploy, so working through the options is a minute each rather than a build.
+YouTube weighs which client is asking as well as where from. Set it in Render
+and restart — it's read per call, so trying a value costs a restart rather than
+a build.
 
-Both were measured to select the *identical* audio stream as the default
-(format 251, 133 kbps), so nothing is traded away for it. **Don't use `tv`** —
-it's the other PO-token-free client, and it can't see the audio-only formats
-this app asks for; it fails with "Requested format is not available" even from
-a residential connection.
+**Use `web_embedded`.** Measured against a real download in Aug 2026, it is the
+only client that completes one:
+
+| client | result |
+| --- | --- |
+| `web_embedded` | downloads |
+| `android_vr`, `ios`, `mweb`, default | picks format 251, then **403** on the media URL |
+| `web`, `web_safari`, `tv` | "Requested format is not available" — no audio-only format |
+
+The 403 group is the trap, because it *looks* fine until the bytes are asked
+for: format selection succeeds, `--simulate` passes, and only a real download
+fails. If you re-test this, download something — a simulation cannot see it.
 
 Leave it unset locally. Your own connection isn't the problem, and unset is
 yt-dlp's own default.

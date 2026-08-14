@@ -104,6 +104,17 @@ model Track {
   /// produced nothing at all. Surfaced for manual confirmation rather than
   /// treated as final — a wrong ayah label is worse than an absent one.
   needsReview         Boolean          @default(false)
+  /// Null means the track is a draft: fetched and stored, but not yet in the
+  /// library. Only a queued import starts this way, because nobody was present
+  /// to sanity-check what detection came up with — and detection is wrong often
+  /// enough that publishing its guess unattended puts wrong labels in front of
+  /// everyone. Three imports in a row named the wrong surah, one of them at
+  /// 0.9 confidence, which is why this isn't gated on the score. An interactive
+  /// import or upload publishes immediately: someone filled the form in.
+  ///
+  /// Saving the edit dialog is what publishes it — the same action that already
+  /// clears needsReview, so confirming a draft is one step, not two.
+  publishedAt         DateTime?
 
   // Listening history, used for the home page recommendations.
   playCount             Int       @default(0)
@@ -128,6 +139,8 @@ model Track {
   @@index([lastPlayedAt])
   // Drives the "needs tagging" queue.
   @@index([needsReview])
+  // Drives the drafts list: everything awaiting a first human look.
+  @@index([publishedAt])
 }
 
 model Playlist {

@@ -14,9 +14,18 @@ set -uo pipefail
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO" || exit 1
 
-# Homebrew first, then the usual system paths. pnpm/node arrive via Homebrew
-# too, so this single line is what makes the agent work at all.
-export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
+# Every binary this needs, by absolute location, because launchd starts jobs
+# with a nearly empty PATH. They are not all in one place:
+#   /opt/homebrew/bin      yt-dlp, ffmpeg, ffprobe, whisper-cli
+#   /usr/local/bin         node
+#   ~/Library/pnpm         pnpm  (its own installer, not Homebrew)
+#
+# Do not "simplify" this to Homebrew alone — pnpm isn't there, and the failure
+# it produces (`pnpm: command not found`, exit 127) only shows up under launchd.
+# Running this script from a terminal cannot catch it: an interactive shell
+# already has these on PATH, so the test passes for the wrong reason. Verify
+# with `env -i /bin/bash scripts/import-worker-agent.sh` instead.
+export PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/Library/pnpm:/usr/bin:/bin:/usr/sbin:/sbin"
 
 LOG_DIR="$HOME/Library/Logs/quran-app"
 mkdir -p "$LOG_DIR"
