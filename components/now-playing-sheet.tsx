@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ChevronDown,
   ListMusic,
@@ -15,6 +15,7 @@ import {
 import { usePlayer } from "@/components/player-provider";
 import ReciterAvatar from "@/components/reciter-avatar";
 import { formatTime, trackDisplayTitle } from "@/lib/types";
+import { scrollBehavior } from "@/lib/motion";
 
 const SLEEP_OPTIONS = [5, 10, 15, 30, 45, 60] as const;
 
@@ -46,6 +47,22 @@ export default function NowPlayingSheet({
   } = usePlayer();
 
   const [panel, setPanel] = useState<"none" | "sleep">("none");
+  const panelRef = useRef<HTMLDivElement>(null);
+
+  // The controls that open a panel sit near the bottom of the sheet, so on a
+  // phone the panel itself lands below the fold — it has to be brought up, or
+  // opening it looks like nothing happened.
+  //
+  // Keyed on `panel` rather than done in a ref callback: this sheet re-renders
+  // every second while a track plays, and an inline callback ref re-fires on
+  // each of those, yanking the view back while you're trying to scroll it.
+  useEffect(() => {
+    if (panel === "none") return;
+    panelRef.current?.scrollIntoView({
+      behavior: scrollBehavior(),
+      block: "nearest",
+    });
+  }, [panel]);
 
   // Lock background scroll while the sheet covers the screen.
   useEffect(() => {
@@ -194,7 +211,7 @@ export default function NowPlayingSheet({
         </div>
 
         {panel === "sleep" && (
-          <Panel title="Stop playing after">
+          <Panel title="Stop playing after" ref={panelRef}>
             {SLEEP_OPTIONS.map((minutes) => (
               <PanelOption
                 key={minutes}
@@ -319,12 +336,23 @@ function ControlButton({
 function Panel({
   title,
   children,
+  ref,
 }: {
   title: string;
   children: React.ReactNode;
+  ref?: React.Ref<HTMLDivElement>;
 }) {
   return (
-    <div className="mx-auto mt-3 w-full max-w-sm overflow-hidden rounded-xl border border-border bg-surface">
+    // shrink-0 is load-bearing: this is a flex item in the sheet's column, and
+    // `overflow-hidden` gives it an automatic minimum size of zero, so once the
+    // sheet's content overflowed it shrank to 2px — its own borders — and
+    // clipped every option. The panel was open the whole time and invisible.
+    <div
+      ref={ref}
+      // scroll-mb-4 is for the scroll-into-view above: without it the panel
+      // comes to rest flush against the bottom edge, which reads as cut off.
+      className="mx-auto mt-3 w-full max-w-sm shrink-0 scroll-mb-4 overflow-hidden rounded-xl border border-border bg-surface"
+    >
       <p className="px-4 pt-3 pb-1 text-[11px] font-medium tracking-wide text-muted uppercase">
         {title}
       </p>
@@ -372,8 +400,10 @@ function SleepLabel({
     return () => clearInterval(id);
   }, [endsAt]);
 
-  if (afterTrack) return <span>Track</span>;
-  if (endsAt === null) return <span>Sleep</span>;
+  // Named for what it does, not what it is: "Sleep" under a moon reads as a
+  // mode you're switching on, and "Track" doesn't say which end of one.
+  if (afterTrack) return <span>End of track</span>;
+  if (endsAt === null) return <span>Sleep timer</span>;
 
   const remaining = Math.max(0, Math.round((endsAt - Date.now()) / 1000));
   return <span>{formatTime(remaining)}</span>;

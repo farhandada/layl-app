@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Home, Library, Search, Upload } from "lucide-react";
+import { scrollBehavior } from "@/lib/motion";
 
 const LINKS = [
   { href: "/", label: "Home", icon: Home },
@@ -17,8 +18,29 @@ function useIsActive() {
     href === "/" ? pathname === "/" : pathname.startsWith(href);
 }
 
+/**
+ * Tapping the tab you're already on takes you to the top, the way Spotify's
+ * tab bar does: from a sub-page it goes back to the tab's root, and from the
+ * root itself it scrolls up rather than doing nothing.
+ *
+ * The scroll has to be handled here because the router won't: navigating to
+ * the route you're already on is a no-op, so home stayed exactly where it was
+ * halfway down the page.
+ */
+function useTabTap() {
+  const pathname = usePathname();
+
+  return (href: string) => (e: React.MouseEvent) => {
+    if (pathname !== href) return; // let the link navigate to the tab root
+
+    e.preventDefault();
+    window.scrollTo({ top: 0, behavior: scrollBehavior() });
+  };
+}
+
 export function BottomNav() {
   const isActive = useIsActive();
+  const onTabTap = useTabTap();
 
   return (
     <nav className="flex border-t border-border bg-surface/95 backdrop-blur-lg md:hidden">
@@ -28,6 +50,7 @@ export function BottomNav() {
           <Link
             key={href}
             href={href}
+            onClick={onTabTap(href)}
             aria-current={active ? "page" : undefined}
             className={`flex flex-1 flex-col items-center gap-1 py-2.5 text-[10px] transition ${
               active ? "text-accent" : "text-muted"
@@ -44,6 +67,7 @@ export function BottomNav() {
 
 export function Sidebar() {
   const isActive = useIsActive();
+  const onTabTap = useTabTap();
 
   return (
     <aside className="sticky top-0 hidden h-dvh w-56 shrink-0 flex-col gap-1 border-r border-border bg-surface px-3 py-6 md:flex">
@@ -58,6 +82,7 @@ export function Sidebar() {
           <Link
             key={href}
             href={href}
+            onClick={onTabTap(href)}
             aria-current={active ? "page" : undefined}
             className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition ${
               active
