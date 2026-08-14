@@ -292,7 +292,10 @@ export default function ReciterPhotoCropper({
 
         <div className="flex flex-col items-center gap-4">
           <div
-            className="relative touch-none overflow-hidden rounded-full border border-border bg-surface-2"
+            // Ringed rather than bordered: a border would sit inside the 288px box and
+            // leave a 286px content area, so the visible circle would disagree with the
+            // VIEWPORT_SIZE the crop math and the baked output are both derived from.
+            className="relative touch-none overflow-hidden rounded-full bg-surface-2 ring-1 ring-border"
             style={{ width: VIEWPORT_SIZE, height: VIEWPORT_SIZE }}
             onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}
@@ -306,7 +309,11 @@ export default function ReciterPhotoCropper({
               alt=""
               draggable={false}
               onLoad={onImageLoad}
-              className="pointer-events-none absolute left-0 top-0 origin-top-left select-none"
+              // max-w-none: the preflight's `img { max-width: 100% }` would otherwise
+              // clamp the laid-out width below naturalWidth while the explicit height
+              // stands, squashing the image and invalidating every offset/scale below,
+              // which all assume the element is laid out at exactly its natural size.
+              className="pointer-events-none absolute left-0 top-0 max-w-none origin-top-left select-none"
               style={
                 metrics
                   ? {
