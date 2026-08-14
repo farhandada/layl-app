@@ -56,12 +56,25 @@ const VERIFY_MODEL = (() => {
  * two-hour surah. Long recordings almost always name their surah in the title
  * anyway, and this path only runs when the title told us nothing.
  */
-const MAX_TRANSCRIBE_SECONDS = 300;
+export const MAX_TRANSCRIBE_SECONDS = 300;
 
 const CONVERT_TIMEOUT_MS = 2 * 60_000;
 const TRANSCRIBE_TIMEOUT_MS = 10 * 60_000;
 
-export type AudioDetection = DetectionResult & { transcript: string };
+/**
+ * Ayah fields are nullable here where DetectionResult's are not: the matcher
+ * always locates a run in the text it was given, but on a recording longer
+ * than MAX_TRANSCRIBE_SECONDS that text is only the opening, so the range is
+ * withheld rather than reported for the whole. Null means "the whole surah",
+ * the same as on Track.
+ */
+export type AudioDetection = Omit<DetectionResult, "ayahStart" | "ayahEnd"> & {
+  ayahStart: number | null;
+  ayahEnd: number | null;
+  transcript: string;
+  /** The recording outran the transcript, so only the surah is trustworthy. */
+  truncated: boolean;
+};
 
 /** Whether the local Whisper setup is usable, so callers can skip cleanly. */
 export async function whisperAvailable(
@@ -378,6 +391,7 @@ export async function withAudioFile<T>(
  */
 export async function detectFromAudio(
   audioPath: string,
+  durationSeconds?: number,
 ): Promise<AudioDetection | null> {
   if (!(await whisperAvailable())) return null;
 
@@ -394,5 +408,31 @@ export async function detectFromAudio(
   const match = detectAyahRange(transcript);
   if (!match) return null;
 
-  return { ...match, transcript };
+  // The transcript stops at MAX_TRANSCRIBE_SECONDS, so on anything longer the
+  // matched run describes *the opening*, not the recording. Reporting it as
+  // the ayah range is how a 14-minute Ash-Shu'ara came back as "ayahs 1–2":
+  // whisper heard the first five minutes, matched the first two ayat, and the
+  // remaining nine minutes — most of the surah — went unseen and unrecorded.
+  //
+  // The surah survives, because naming it only needs the opening. The range
+  // does not: both null already means "the whole surah" (see Track.ayahStart),
+  // which is both the honest answer here and the likely one, since a recording
+  // this much longer than its detected range is usually the surah entire.
+  //
+  // Not a scoring fix — the matcher was right about what it was given. Widening
+  // the transcript instead would mean transcribing hours of audio to label it,
+  // which is what the cap exists to prevent.
+  if (durationSeconds !== undefined && durationSeconds > MAX_TRANSCRIBE_SECONDS) {
+    return {
+      ...match,
+      ayahStart: null,
+      ayahEnd: null,
+      transcript,
+      // Partial evidence, so it goes to review rather than being applied
+      // silently — the surah is a guess made from a fraction of the audio.
+      truncated: true,
+    };
+  }
+
+  return { ...match, transcript, truncated: false };
 }

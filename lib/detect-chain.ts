@@ -8,7 +8,7 @@
  * A wrong ayah label on a Quran archive is worse than an absent one, and a
  * silently mislabelled recitation is unlikely to be noticed later.
  */
-import { detectFromAudio } from "@/lib/detect-audio";
+import { MAX_TRANSCRIBE_SECONDS, detectFromAudio } from "@/lib/detect-audio";
 import { MAX_OCR_DURATION_SECONDS, detectFromCaptions } from "@/lib/detect-ocr";
 import { surahName } from "@/lib/surahs";
 
@@ -58,6 +58,12 @@ function applied(
   method: DetectionMethod,
   confidence: number | null,
   note: string | null,
+  /**
+   * Send it to review regardless of score. Used when the evidence was partial
+   * rather than weak — a high confidence over the opening five minutes says
+   * nothing about the hour that followed, so the score can't speak for it.
+   */
+  forceReview = false,
 ): ChainOutcome {
   const belowThreshold =
     confidence !== null && confidence < AUTO_APPLY_CONFIDENCE;
@@ -69,7 +75,7 @@ function applied(
     ayahEnd,
     method,
     confidence,
-    needsReview: belowThreshold,
+    needsReview: belowThreshold || forceReview,
     note,
   };
 }
@@ -89,10 +95,16 @@ export async function runDetectionChain(input: ChainInput): Promise<ChainOutcome
 
   // 2. The audio itself — the only signal present on every import.
   if (input.audioPath) {
-    const audio = await detectFromAudio(input.audioPath);
+    const audio = await detectFromAudio(input.audioPath, input.durationSeconds);
     if (audio) {
-      const note =
-        audio.confidence >= AUTO_APPLY_CONFIDENCE
+      // A truncated read always goes to review, whatever it scored: the surah
+      // was named from the opening minutes alone, and the rest of the
+      // recording could be anything. Confidence measures how well the
+      // transcript matched, not how much of the recording the transcript was.
+      const note = audio.truncated
+        ? `Surah identified from the first ${Math.round(MAX_TRANSCRIBE_SECONDS / 60)} minutes ` +
+          `(confidence ${audio.confidence}); ayah range left open, since the rest wasn't heard.`
+        : audio.confidence >= AUTO_APPLY_CONFIDENCE
           ? `Detected from the recitation audio (confidence ${audio.confidence}).`
           : `Best guess from the audio (confidence ${audio.confidence}) — flagged for review.`;
       return applied(
@@ -102,6 +114,7 @@ export async function runDetectionChain(input: ChainInput): Promise<ChainOutcome
         "audio",
         audio.confidence,
         note,
+        audio.truncated,
       );
     }
   }
