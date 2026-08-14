@@ -26,15 +26,19 @@ export default async function LibraryPage() {
         <section className="mb-10">
           <h2 className="mb-1 flex items-center gap-2 text-lg font-semibold">
             <AlertCircle size={18} className="text-amber-400" />
-            Needs tagging
+            Waiting for you
           </h2>
           {/* Built as one string so JSX line-trimming can't eat the spaces. */}
           <p className="mb-3 text-xs text-muted">
             {untagged.length === 1
-              ? "1 recitation is waiting on you: either no surah was identified, or detection wasn't confident enough to apply its guess."
-              : `${untagged.length} recitations are waiting on you: either no surah was identified, or detection wasn't confident enough to apply its guess.`}{" "}
-            Open <span className="text-text">⋮ → Edit details</span> and save to
-            confirm or correct.
+              ? "1 recitation is waiting on you."
+              : `${untagged.length} recitations are waiting on you.`}{" "}
+            Anything imported from the queue is held here until you confirm it —
+            it stays out of the library, search and your reciters&rsquo; pages
+            until then, because the surah below is only a guess and has been
+            wrong before. Open{" "}
+            <span className="text-text">⋮ → Edit details</span>, correct
+            whatever&rsquo;s off, and save to publish it.
           </p>
           <TrackList tracks={untagged} showReciter />
         </section>

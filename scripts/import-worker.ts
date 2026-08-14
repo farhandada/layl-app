@@ -134,7 +134,13 @@ async function runJob(job: Job): Promise<void> {
   }
 
   try {
-    const result = await runImportPipeline(job.sourceUrl, body.data);
+    // Held as a draft, never published. Nobody was watching this run, and
+    // detection named the wrong surah on three imports in a row — including
+    // one at 0.9 confidence — so its guess is a starting point for review
+    // rather than a label to put in front of everyone.
+    const result = await runImportPipeline(job.sourceUrl, body.data, {
+      holdForReview: true,
+    });
     await prisma.importJob.update({
       where: { id: job.id },
       data: { status: "done", trackId: result.track.id, error: null },
