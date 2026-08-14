@@ -48,6 +48,12 @@ next-env.d.ts
 # locally uploaded audio + covers (STORAGE_DRIVER=local)
 /storage
 
+# scratch: one-off scripts and fixture piles kept while working on something.
+# Underscore-prefixed so they sort away from the real ones — a proof worth
+# keeping gets parameterised and renamed without the prefix instead.
+/scripts/_*.ts
+/public/**/__*/
+
 # agent-facing Prisma reference docs dropped in by `prisma init` — not app code,
 # and regenerable. Keeps .claude/launch.json tracked.
 /.agents
