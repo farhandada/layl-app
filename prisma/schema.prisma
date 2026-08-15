@@ -263,6 +263,23 @@ model ImportJob {
   /// two definitions of one shape drifting apart.
   options Json?
 
+  /// What the link is, read from the YouTube Data API when the job is queued.
+  ///
+  /// Here because the deployed app cannot read it any other way: yt-dlp's probe
+  /// is challenged from a datacenter IP along with everything else, so without
+  /// this a queued link is a bare URL on the phone until the worker gets to it,
+  /// minutes later. An API key is not judged by the calling address.
+  ///
+  /// Display only, and provisional. The worker's own probe remains the source
+  /// of truth for the track that gets created, and none of this may become a
+  /// label — a reciter's *name* is still never inferred from video metadata
+  /// (see the Reciter model). Null whenever no key is set, the link isn't
+  /// YouTube, or the API had nothing to say; the import proceeds regardless.
+  previewTitle           String?
+  previewChannel         String?
+  previewThumbnailUrl    String?
+  previewDurationSeconds Int?
+
   /// Held while a worker is on the job, so an abandoned claim can be reclaimed.
   claimedAt DateTime?
   /// Why it failed, shown on the phone. Null unless status is `failed`.

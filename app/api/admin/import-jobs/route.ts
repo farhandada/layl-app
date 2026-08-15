@@ -1,9 +1,11 @@
 import { NextResponse } from "next/server";
-import { ExtractError, validateSourceUrl } from "@/lib/extract";
+import { ExtractError, MAX_DURATION_SECONDS, validateSourceUrl } from "@/lib/extract";
 import { QueuedImportBody } from "@/lib/import-pipeline";
 import { prisma } from "@/lib/prisma";
 import { reciterIsResolvable } from "@/lib/reciter-resolve";
 import { clientKey, rateLimit } from "@/lib/rate-limit";
+import { formatDuration } from "@/lib/upload-limits";
+import { youtubePreview } from "@/lib/youtube-api";
 
 /**
  * Queuing is a database write, not a download — cheap enough that uploads'
@@ -77,11 +79,39 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "That link is already queued." }, { status: 409 });
   }
 
+  // The one thing worth reaching out for before queueing: it makes the job
+  // legible on the phone immediately, and it is the only check here that can
+  // catch an over-long video without a download. Never fatal — see
+  // youtubePreview for why a missing preview isn't a reason to refuse.
+  const preview = await youtubePreview(sourceUrl);
+
+  if (preview?.durationSeconds && preview.durationSeconds > MAX_DURATION_SECONDS) {
+    return NextResponse.json(
+      {
+        error: `That video is ${formatDuration(preview.durationSeconds)} — longer than the ${formatDuration(
+          MAX_DURATION_SECONDS,
+        )} import limit.`,
+      },
+      { status: 400 },
+    );
+  }
+
+  // Spread rather than assigned, so a retry that couldn't reach the API keeps
+  // the preview the first attempt managed to store instead of blanking it.
+  const previewFields = preview
+    ? {
+        previewTitle: preview.title,
+        previewChannel: preview.channel,
+        previewThumbnailUrl: preview.thumbnailUrl,
+        previewDurationSeconds: preview.durationSeconds,
+      }
+    : {};
+
   // A retry (existingJob.status === "failed") resets the same row rather than
   // adding a second one — sourceUrl is unique for exactly this reason.
   const job = await prisma.importJob.upsert({
     where: { sourceUrl },
-    create: { sourceUrl, reciterId, reciterName, options },
+    create: { sourceUrl, reciterId, reciterName, options, ...previewFields },
     update: {
       reciterId,
       reciterName,
@@ -90,6 +120,7 @@ export async function POST(req: Request) {
       claimedAt: null,
       error: null,
       trackId: null,
+      ...previewFields,
     },
   });
 

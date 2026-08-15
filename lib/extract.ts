@@ -21,8 +21,13 @@ const FFMPEG = process.env.FFMPEG_PATH || "ffmpeg";
 const PROBE_TIMEOUT_MS = 45_000;
 const DOWNLOAD_TIMEOUT_MS = 10 * 60_000;
 
-/** Guards against importing something absurd by accident. */
-const MAX_DURATION_SECONDS = 4 * 60 * 60;
+/**
+ * Guards against importing something absurd by accident. Exported because the
+ * queue route enforces the same ceiling from the API's duration, so a
+ * six-hour livestream is refused on the phone rather than after the worker
+ * has spent a download finding out.
+ */
+export const MAX_DURATION_SECONDS = 4 * 60 * 60;
 
 export type SourceSite = "youtube" | "tiktok" | "instagram";
 

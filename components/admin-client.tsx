@@ -8,7 +8,7 @@ import { FATIHAH_SURAH_NUMBER, SURAH_NAMES } from "@/lib/surahs";
 import { extractReciter } from "@/lib/extract-reciter";
 import { addressOf } from "@/lib/honorifics";
 import { parseTitle } from "@/lib/parse-title";
-import { MAX_UPLOAD_SECONDS, tooLongMessage } from "@/lib/upload-limits";
+import { formatDuration, MAX_UPLOAD_SECONDS, tooLongMessage } from "@/lib/upload-limits";
 import { AyahField, Field, SurahField } from "@/components/metadata-fields";
 import { formatTime, type ReciterSummary } from "@/lib/types";
 
@@ -1178,6 +1178,12 @@ type ImportJob = {
   status: "queued" | "claimed" | "done" | "failed";
   error: string | null;
   trackId: string | null;
+  /// Filled at queue time from the YouTube Data API — see the ImportJob model.
+  /// Absent for non-YouTube links, or when no key is configured.
+  previewTitle: string | null;
+  previewChannel: string | null;
+  previewThumbnailUrl: string | null;
+  previewDurationSeconds: number | null;
 };
 
 const QUEUE_POLL_MS = 15_000;
@@ -1248,8 +1254,32 @@ function ImportQueue({ version }: { version: number }) {
       <ul className="mt-3 space-y-2.5">
         {shown.map((job) => (
           <li key={job.id} className="flex items-start gap-3">
+            {job.previewThumbnailUrl && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={job.previewThumbnailUrl}
+                alt=""
+                // 16:9 cropped to fill, so a row's height doesn't depend on
+                // which thumbnail size the API happened to have.
+                className="mt-0.5 h-9 w-16 shrink-0 rounded object-cover"
+              />
+            )}
             <div className="min-w-0 flex-1 text-sm">
-              <p className="truncate text-muted">{job.sourceUrl}</p>
+              {/* The URL is the fallback, not the heading: it's what this
+                  showed before the API could be asked, and it's still all
+                  there is for a TikTok or Instagram link. */}
+              <p className={job.previewTitle ? "truncate" : "truncate text-muted"}>
+                {job.previewTitle ?? job.sourceUrl}
+              </p>
+              {(job.previewChannel || job.previewDurationSeconds) && (
+                <p className="mt-0.5 truncate text-xs text-muted">
+                  {[job.previewChannel, job.previewDurationSeconds
+                    ? formatDuration(job.previewDurationSeconds)
+                    : null]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
+              )}
               <p
                 className={
                   job.status === "failed" ? "mt-0.5 text-xs text-red-400" : "mt-0.5 text-xs text-muted"
