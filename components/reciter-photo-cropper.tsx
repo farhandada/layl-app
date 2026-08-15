@@ -16,6 +16,9 @@ const MOMENTUM_FRICTION = 0.92;
 /** px/frame below which the glide is imperceptible and can stop. */
 const MOMENTUM_MIN_VELOCITY = 0.5;
 
+/** Cap the backing store at 3x — beyond that the memory cost buys nothing visible. */
+const MAX_PIXEL_RATIO = 3;
+
 type Metrics = { naturalWidth: number; naturalHeight: number };
 type Offset = { x: number; y: number };
 
@@ -23,6 +26,19 @@ type Offset = { x: number; y: number };
 function clampOffset(offset: number, contentSize: number, viewportSize: number) {
   const min = viewportSize - contentSize;
   return Math.min(0, Math.max(min, offset));
+}
+
+/**
+ * The smallest scale that still covers the circle — the floor for every zoom.
+ *
+ * `clampOffset` can only hold the invariant "no empty space" while the content
+ * is at least as large as the viewport; below that its bounds invert and it
+ * pins the image to the left, which is what an under-covering scale looks like
+ * on screen. Deriving the floor in one place and clamping to it means no code
+ * path can produce that state.
+ */
+function coverScaleFor(metrics: Metrics) {
+  return VIEWPORT_SIZE / Math.min(metrics.naturalWidth, metrics.naturalHeight);
 }
 
 /** Re-anchors on the given viewport point, so zooming doesn't jump the image toward a corner. */
@@ -42,6 +58,26 @@ function anchoredZoom(
   };
 }
 
+/** Paints the pan/zoom state into the circle. Shared by the preview and the baked crop. */
+function paint(
+  ctx: CanvasRenderingContext2D,
+  bitmap: ImageBitmap,
+  offset: Offset,
+  scale: number,
+  size: number,
+) {
+  const pixelsPerCssPx = size / VIEWPORT_SIZE;
+  ctx.clearRect(0, 0, size, size);
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(
+    bitmap,
+    offset.x * pixelsPerCssPx,
+    offset.y * pixelsPerCssPx,
+    bitmap.width * scale * pixelsPerCssPx,
+    bitmap.height * scale * pixelsPerCssPx,
+  );
+}
+
 /**
  * Drag-to-pan, slider-to-zoom crop, baked into a square JPEG before upload.
  *
@@ -51,6 +87,18 @@ function anchoredZoom(
  * while staying just as usable one-handed. Double-tap-to-zoom and momentum on
  * release are both single-pointer, so neither reopens that risk; double-tap
  * reuses the tap-timing pattern already proven in track-trim-sheet.tsx.
+ *
+ * The photo is decoded to an `ImageBitmap` and painted onto a canvas rather
+ * than shown in an `<img>` laid out at its natural size. An `<img>` leaves the
+ * fit to the browser, and the crop math has to assume the picture exactly fills
+ * a naturalWidth x naturalHeight box — an assumption phone photos break, since
+ * they carry an EXIF rotation that browsers disagree about applying to the
+ * reported natural size, to the laid-out box, and to `drawImage`. When those
+ * disagree the picture is letterboxed inside the box the maths believes in, and
+ * the circle shows a crescent of empty space that no amount of panning closes.
+ * Decoding once, with the orientation resolved (`from-image`), gives one set of
+ * dimensions that the preview, the pan bounds and the baked JPEG all share, so
+ * what is in the circle is what gets saved.
  */
 export default function ReciterPhotoCropper({
   file,
@@ -61,12 +109,13 @@ export default function ReciterPhotoCropper({
   onCancel: () => void;
   onConfirm: (blob: Blob) => void;
 }) {
-  const [metrics, setMetrics] = useState<Metrics | null>(null);
+  const [bitmap, setBitmap] = useState<ImageBitmap | null>(null);
   const [scale, setScale] = useState(1);
   const [offset, setOffset] = useState<Offset>({ x: 0, y: 0 });
   const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
 
-  const imgRef = useRef<HTMLImageElement | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const dragRef = useRef<{
     pointerId: number;
     startX: number;
@@ -92,13 +141,41 @@ export default function ReciterPhotoCropper({
   useEffect(() => stopMomentum, []);
 
   useEffect(() => {
-    // Assigned imperatively rather than through state/props: the object URL
-    // is an external resource whose lifetime must match this exact effect
-    // invocation, so Strict Mode's dev-only mount->cleanup->mount replay
-    // can't revoke a URL a *different* invocation's cleanup owns.
-    const url = URL.createObjectURL(file);
-    if (imgRef.current) imgRef.current.src = url;
-    return () => URL.revokeObjectURL(url);
+    // `cancelled` rather than an abort: the decoded bitmap holds GPU-backed
+    // memory that has to be closed by the same effect invocation that opened
+    // it, so Strict Mode's dev-only mount->cleanup->mount replay can't leave a
+    // *different* invocation's bitmap alive or close one still on screen.
+    let cancelled = false;
+    let opened: ImageBitmap | null = null;
+
+    createImageBitmap(file, { imageOrientation: "from-image" }).then(
+      (next) => {
+        if (cancelled) {
+          next.close();
+          return;
+        }
+        opened = next;
+
+        const initialScale = coverScaleFor({
+          naturalWidth: next.width,
+          naturalHeight: next.height,
+        });
+        setBitmap(next);
+        setScale(initialScale);
+        setOffset({
+          x: (VIEWPORT_SIZE - next.width * initialScale) / 2,
+          y: (VIEWPORT_SIZE - next.height * initialScale) / 2,
+        });
+      },
+      () => {
+        if (!cancelled) setFailed(true);
+      },
+    );
+
+    return () => {
+      cancelled = true;
+      opened?.close();
+    };
   }, [file]);
 
   useEffect(() => {
@@ -116,24 +193,23 @@ export default function ReciterPhotoCropper({
     };
   }, [onCancel]);
 
-  const baseScale = metrics
-    ? VIEWPORT_SIZE / Math.min(metrics.naturalWidth, metrics.naturalHeight)
-    : 1;
+  const metrics: Metrics | null = bitmap
+    ? { naturalWidth: bitmap.width, naturalHeight: bitmap.height }
+    : null;
+  const baseScale = metrics ? coverScaleFor(metrics) : 1;
 
-  function onImageLoad() {
-    const img = imgRef.current;
-    if (!img) return;
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || !bitmap) return;
 
-    const next = { naturalWidth: img.naturalWidth, naturalHeight: img.naturalHeight };
-    const initialScale = VIEWPORT_SIZE / Math.min(next.naturalWidth, next.naturalHeight);
+    const size = Math.round(VIEWPORT_SIZE * Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO));
+    // Assigning width/height resets the context, so only touch them on a change.
+    if (canvas.width !== size) canvas.width = size;
+    if (canvas.height !== size) canvas.height = size;
 
-    setMetrics(next);
-    setScale(initialScale);
-    setOffset({
-      x: (VIEWPORT_SIZE - next.naturalWidth * initialScale) / 2,
-      y: (VIEWPORT_SIZE - next.naturalHeight * initialScale) / 2,
-    });
-  }
+    const ctx = canvas.getContext("2d");
+    if (ctx) paint(ctx, bitmap, offset, scale, size);
+  }, [bitmap, offset, scale]);
 
   function onPointerDown(e: React.PointerEvent<HTMLDivElement>) {
     if (!metrics) return;
@@ -215,7 +291,10 @@ export default function ReciterPhotoCropper({
   function onZoomChange(e: React.ChangeEvent<HTMLInputElement>) {
     if (!metrics) return;
     stopMomentum();
-    const nextScale = Number(e.target.value);
+    // Floored rather than trusted: the slider's own `min` is the same number,
+    // but a value read back off a DOM element is the one input here that isn't
+    // ours, and under-covering is the one state the circle must never reach.
+    const nextScale = Math.max(baseScale, Number(e.target.value));
     setOffset(anchoredZoom(nextScale, VIEWPORT_SIZE / 2, VIEWPORT_SIZE / 2, scale, offset, metrics));
     setScale(nextScale);
   }
@@ -240,8 +319,7 @@ export default function ReciterPhotoCropper({
   }
 
   function onSave() {
-    const img = imgRef.current;
-    if (!metrics || !img || busy) return;
+    if (!bitmap || busy) return;
     setBusy(true);
 
     const canvas = document.createElement("canvas");
@@ -253,8 +331,9 @@ export default function ReciterPhotoCropper({
       return;
     }
 
-    const sSize = VIEWPORT_SIZE / scale;
-    ctx.drawImage(img, -offset.x / scale, -offset.y / scale, sSize, sSize, 0, 0, OUTPUT_SIZE, OUTPUT_SIZE);
+    // The same paint as the preview, only at output resolution — so the saved
+    // square is the circle's bounding box exactly as it was on screen.
+    paint(ctx, bitmap, offset, scale, OUTPUT_SIZE);
 
     canvas.toBlob(
       (blob) => {
@@ -303,27 +382,18 @@ export default function ReciterPhotoCropper({
             onPointerCancel={onPointerUp}
             onClick={onContainerClick}
           >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              ref={imgRef}
-              alt=""
-              draggable={false}
-              onLoad={onImageLoad}
-              // max-w-none: the preflight's `img { max-width: 100% }` would otherwise
-              // clamp the laid-out width below naturalWidth while the explicit height
-              // stands, squashing the image and invalidating every offset/scale below,
-              // which all assume the element is laid out at exactly its natural size.
-              className="pointer-events-none absolute left-0 top-0 max-w-none origin-top-left select-none"
-              style={
-                metrics
-                  ? {
-                      width: metrics.naturalWidth,
-                      height: metrics.naturalHeight,
-                      transform: `translate(${offset.x}px, ${offset.y}px) scale(${scale})`,
-                    }
-                  : { opacity: 0 }
-              }
+            <canvas
+              ref={canvasRef}
+              // The backing store is devicePixelRatio-sized; these are CSS px, so
+              // the element and the crop viewport stay the same 288px box.
+              style={{ width: VIEWPORT_SIZE, height: VIEWPORT_SIZE }}
+              className="pointer-events-none block select-none"
             />
+            {failed && (
+              <p className="absolute inset-0 flex items-center justify-center px-8 text-center text-xs text-muted">
+                That image couldn&apos;t be opened. Try a JPEG or PNG.
+              </p>
+            )}
           </div>
 
           <p className="text-xs text-muted">Drag to reposition · double-tap to zoom</p>
