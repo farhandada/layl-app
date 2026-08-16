@@ -9,6 +9,7 @@ import {
   Play,
   Repeat,
   Repeat1,
+  Shuffle,
   SkipBack,
   SkipForward,
 } from "lucide-react";
@@ -34,6 +35,7 @@ export default function NowPlayingSheet({
     currentTime,
     duration,
     repeat,
+    shuffle,
     sleepEndsAt,
     sleepAfterTrack,
     toggle,
@@ -42,6 +44,7 @@ export default function NowPlayingSheet({
     seek,
     playAt,
     cycleRepeat,
+    toggleShuffle,
     setSleepTimer,
     setSleepAfterTrack,
   } = usePlayer();
@@ -181,8 +184,17 @@ export default function NowPlayingSheet({
           </button>
         </div>
 
-        {/* ---- repeat / sleep ---- */}
-        <div className="mx-auto mt-6 flex w-full max-w-sm items-center justify-center gap-16">
+        {/* ---- shuffle / repeat / sleep ---- */}
+        <div className="mx-auto mt-6 flex w-full max-w-sm items-center justify-around gap-2">
+          <ControlButton
+            active={shuffle}
+            onClick={toggleShuffle}
+            label={shuffle ? "Shuffle on" : "Shuffle off"}
+          >
+            <Shuffle size={20} />
+            <span>Shuffle</span>
+          </ControlButton>
+
           <ControlButton
             active={repeat !== "off"}
             onClick={cycleRepeat}

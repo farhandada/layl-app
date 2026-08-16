@@ -6,6 +6,7 @@ import ReciterMenu from "@/components/reciter-menu";
 import ReciterPhotoUpload from "@/components/reciter-photo-upload";
 import TrackList from "@/components/track-list";
 import PlayAllButton from "@/components/play-all-button";
+import ShuffleButton from "@/components/shuffle-button";
 import { addressOf } from "@/lib/honorifics";
 import {
   getReciter,
@@ -89,8 +90,9 @@ export default async function ReciterPage({ params }: Props) {
         </div>
       </header>
 
-      <div className="mb-5">
+      <div className="mb-5 flex flex-wrap items-center gap-3">
         <PlayAllButton tracks={tracks} />
+        <ShuffleButton tracks={tracks} />
       </div>
 
       <TrackList

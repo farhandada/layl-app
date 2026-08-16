@@ -1,6 +1,7 @@
 import { Heart } from "lucide-react";
 import TrackList from "@/components/track-list";
 import PlayAllButton from "@/components/play-all-button";
+import ShuffleButton from "@/components/shuffle-button";
 import { getFavorites } from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
@@ -38,8 +39,9 @@ export default async function FavoritesPage() {
         </div>
       </header>
 
-      <div className="mb-5">
+      <div className="mb-5 flex flex-wrap items-center gap-3">
         <PlayAllButton tracks={favorites} />
+        <ShuffleButton tracks={favorites} />
       </div>
 
       <TrackList

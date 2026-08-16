@@ -12,6 +12,7 @@ import {
 import { playbackVolumeFor } from "@/lib/loudness";
 import { localDateKey } from "@/lib/local-date";
 import { emitStreakEarned, type StreakEarned } from "@/lib/streak-event";
+import { shuffled, shuffledFrom } from "@/lib/shuffle";
 import { trackDisplayTitle, type PlayerTrack } from "@/lib/types";
 
 export type RepeatMode = "off" | "all" | "one";
@@ -35,6 +36,7 @@ type PersistedState = {
   index: number;
   position: number;
   repeat: RepeatMode;
+  shuffle: boolean;
 };
 
 type PlayerContextValue = {
@@ -45,6 +47,7 @@ type PlayerContextValue = {
   currentTime: number;
   duration: number;
   repeat: RepeatMode;
+  shuffle: boolean;
   /** Epoch ms when playback should stop, or null. */
   sleepEndsAt: number | null;
   /** Stop when the current track finishes rather than at a fixed time. */
@@ -56,6 +59,8 @@ type PlayerContextValue = {
     startAtSeconds?: number,
   ) => void;
   playTrack: (track: PlayerTrack, queue?: PlayerTrack[]) => void;
+  /** Turns shuffle on and starts the list from a random track. */
+  shuffleQueue: (tracks: PlayerTrack[]) => void;
   playAt: (index: number) => void;
   toggle: () => void;
   next: () => void;
@@ -63,6 +68,7 @@ type PlayerContextValue = {
   seek: (seconds: number) => void;
   stop: () => void;
   cycleRepeat: () => void;
+  toggleShuffle: () => void;
   /** Minutes from now, or null to cancel. */
   setSleepTimer: (minutes: number | null) => void;
   setSleepAfterTrack: (enabled: boolean) => void;
@@ -90,6 +96,14 @@ export default function PlayerProvider({
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [repeat, setRepeat] = useState<RepeatMode>("off");
+  const [shuffle, setShuffle] = useState(false);
+  /**
+   * The order the queue was built in, kept only while shuffle is on so it can
+   * be put back. Null while shuffle is off — and also right after a reload,
+   * since only the shuffle *flag* is persisted, not a second copy of the queue.
+   * Switching shuffle off then just leaves the shuffled order standing.
+   */
+  const [unshuffled, setUnshuffled] = useState<PlayerTrack[] | null>(null);
   const [sleepEndsAt, setSleepEndsAt] = useState<number | null>(null);
   const [sleepAfterTrack, setSleepAfterTrack] = useState(false);
 
@@ -217,6 +231,7 @@ export default function PlayerProvider({
       if (saved.repeat === "all" || saved.repeat === "one" || saved.repeat === "off") {
         setRepeat(saved.repeat);
       }
+      if (typeof saved.shuffle === "boolean") setShuffle(saved.shuffle);
     } catch {
       // Corrupt or unavailable storage is not worth surfacing.
     }
@@ -237,12 +252,13 @@ export default function PlayerProvider({
         index: Math.min(index, MAX_PERSISTED_QUEUE - 1),
         position: audioRef.current?.currentTime ?? 0,
         repeat,
+        shuffle,
       };
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch {
       // Quota errors are survivable — resume is a convenience, not a guarantee.
     }
-  }, [queue, index, repeat]);
+  }, [queue, index, repeat, shuffle]);
 
   // Save on meaningful changes, on a timer while playing, and before unload.
   useEffect(() => {
@@ -291,20 +307,24 @@ export default function PlayerProvider({
       return;
     }
 
-    setIndex((i) => {
-      if (i + 1 < queue.length) {
-        autoPlayRef.current = true;
-        return i + 1;
-      }
-      if (repeat === "all" && queue.length > 0) {
-        autoPlayRef.current = true;
-        return 0;
-      }
-      autoPlayRef.current = false;
-      setIsPlaying(false);
-      return i;
-    });
-  }, [repeat, queue.length]);
+    if (index + 1 < queue.length) {
+      autoPlayRef.current = true;
+      setIndex(index + 1);
+      return;
+    }
+
+    if (repeat === "all" && queue.length > 0) {
+      autoPlayRef.current = true;
+      // A fresh permutation each lap, so repeat-all under shuffle doesn't
+      // settle into replaying one running order forever.
+      if (shuffle && queue.length > 1) setQueue(shuffled(queue));
+      setIndex(0);
+      return;
+    }
+
+    autoPlayRef.current = false;
+    setIsPlaying(false);
+  }, [repeat, queue, index, shuffle]);
 
   // ---- audio element events --------------------------------------------
   useEffect(() => {
@@ -430,11 +450,34 @@ export default function PlayerProvider({
       pendingSeekRef.current = startAtSeconds ?? null;
       // Let the same track be counted again when explicitly restarted.
       countedStartRef.current = null;
+      const at = Math.min(Math.max(startIndex, 0), tracks.length - 1);
+
+      // With shuffle on, tapping a track still plays *that* track — only what
+      // follows it is shuffled. Anything else would ignore the tap.
+      if (shuffle && tracks.length > 1) {
+        setUnshuffled(tracks);
+        setQueue(shuffledFrom(tracks, at));
+        setIndex(0);
+        return;
+      }
+
+      setUnshuffled(null);
       setQueue(tracks);
-      setIndex(Math.min(Math.max(startIndex, 0), tracks.length - 1));
+      setIndex(at);
     },
-    [],
+    [shuffle],
   );
+
+  const shuffleQueue = useCallback((tracks: PlayerTrack[]) => {
+    if (tracks.length === 0) return;
+    autoPlayRef.current = true;
+    pendingSeekRef.current = null;
+    countedStartRef.current = null;
+    setShuffle(true);
+    setUnshuffled(tracks);
+    setQueue(shuffledFrom(tracks, Math.floor(Math.random() * tracks.length)));
+    setIndex(0);
+  }, []);
 
   const toggle = useCallback(() => {
     const audio = audioRef.current;
@@ -475,18 +518,17 @@ export default function PlayerProvider({
   );
 
   const next = useCallback(() => {
-    setIndex((i) => {
-      if (i + 1 < queue.length) {
-        autoPlayRef.current = true;
-        return i + 1;
-      }
-      if (repeat === "all" && queue.length > 0) {
-        autoPlayRef.current = true;
-        return 0;
-      }
-      return i;
-    });
-  }, [queue.length, repeat]);
+    if (index + 1 < queue.length) {
+      autoPlayRef.current = true;
+      setIndex(index + 1);
+      return;
+    }
+    if (repeat === "all" && queue.length > 0) {
+      autoPlayRef.current = true;
+      if (shuffle && queue.length > 1) setQueue(shuffled(queue));
+      setIndex(0);
+    }
+  }, [queue, index, repeat, shuffle]);
 
   const prev = useCallback(() => {
     const audio = audioRef.current;
@@ -518,6 +560,8 @@ export default function PlayerProvider({
     pendingSeekRef.current = null;
     setQueue([]);
     setIndex(0);
+    // Shuffle itself survives — it's a preference, not part of this queue.
+    setUnshuffled(null);
     setIsPlaying(false);
     setSleepEndsAt(null);
     setSleepAfterTrack(false);
@@ -532,6 +576,39 @@ export default function PlayerProvider({
     setRepeat((r) => (r === "off" ? "all" : r === "all" ? "one" : "off"));
   }, []);
 
+  /**
+   * Reorders the queue in place around whatever is playing, so the track you
+   * are listening to survives the toggle either way and only what comes after
+   * it changes.
+   */
+  const toggleShuffle = useCallback(() => {
+    const playing = queue[index] ?? null;
+
+    if (shuffle) {
+      setShuffle(false);
+      if (unshuffled) {
+        setQueue(unshuffled);
+        setIndex(
+          playing
+            ? Math.max(
+                unshuffled.findIndex((t) => t.id === playing.id),
+                0,
+              )
+            : 0,
+        );
+        setUnshuffled(null);
+      }
+      return;
+    }
+
+    setShuffle(true);
+    if (playing && queue.length > 1) {
+      setUnshuffled(queue);
+      setQueue(shuffledFrom(queue, index));
+      setIndex(0);
+    }
+  }, [queue, index, shuffle, unshuffled]);
+
   const setSleepTimer = useCallback((minutes: number | null) => {
     setSleepAfterTrack(false);
     setSleepEndsAt(minutes === null ? null : Date.now() + minutes * 60_000);
@@ -543,6 +620,8 @@ export default function PlayerProvider({
   }, []);
 
   const removeFromQueue = useCallback((trackId: string) => {
+    // Kept in step so switching shuffle off can't resurrect a deleted track.
+    setUnshuffled((u) => (u ? u.filter((t) => t.id !== trackId) : u));
     setQueue((q) => {
       const at = q.findIndex((t) => t.id === trackId);
       if (at === -1) return q;
@@ -662,10 +741,12 @@ export default function PlayerProvider({
       currentTime,
       duration,
       repeat,
+      shuffle,
       sleepEndsAt,
       sleepAfterTrack,
       playQueue,
       playTrack,
+      shuffleQueue,
       playAt,
       toggle,
       next,
@@ -673,6 +754,7 @@ export default function PlayerProvider({
       seek,
       stop,
       cycleRepeat,
+      toggleShuffle,
       setSleepTimer,
       setSleepAfterTrack: setSleepAfterTrackMode,
       removeFromQueue,
@@ -685,10 +767,12 @@ export default function PlayerProvider({
       currentTime,
       duration,
       repeat,
+      shuffle,
       sleepEndsAt,
       sleepAfterTrack,
       playQueue,
       playTrack,
+      shuffleQueue,
       playAt,
       toggle,
       next,
@@ -696,6 +780,7 @@ export default function PlayerProvider({
       seek,
       stop,
       cycleRepeat,
+      toggleShuffle,
       setSleepTimer,
       setSleepAfterTrackMode,
       removeFromQueue,

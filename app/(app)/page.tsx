@@ -5,6 +5,8 @@ import MostListenedReciters from "@/components/most-listened-reciters";
 import TrackList from "@/components/track-list";
 import ContinueListening from "@/components/continue-listening";
 import ListeningStats from "@/components/listening-stats";
+import ShuffleLibraryButton from "@/components/shuffle-library-button";
+import SuggestionBox from "@/components/suggestion-sheet";
 import {
   getContinueListening,
   getMostListenedReciters,
@@ -39,6 +41,12 @@ export default async function HomePage() {
           library
         </p>
         <ListeningStats />
+        {/* A control rather than a section, so it sits in the header instead of
+            competing with the ordering the sections below are arranged by. It
+            is the one thing on this page that needs no choice made first. */}
+        <div className="mt-4">
+          <ShuffleLibraryButton />
+        </div>
       </header>
 
       {continueListening.length > 0 && (
@@ -118,6 +126,13 @@ export default async function HomePage() {
           <ReciterList reciters={featured} variant="card" />
         </section>
       )}
+
+      {/* Last thing on the page and styled like a footnote, because it's the
+          one control here that isn't about listening. Below the fold by
+          design: you reach it when you've come looking for it. */}
+      <footer className="mt-2 border-t border-border pt-4">
+        <SuggestionBox />
+      </footer>
     </div>
   );
 }
