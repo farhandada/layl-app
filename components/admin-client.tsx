@@ -68,6 +68,29 @@ type ProbeResult = {
   suggestedTitle: string | null;
 };
 
+/**
+ * A link this server was refused, and everything it could still find out about
+ * it without downloading anything.
+ *
+ * The download is what YouTube blocks by address; the metadata is readable
+ * either way, so the queue form is the same form as the import one rather than
+ * a bare URL and a reciter picker. Every field here may be null — the queue
+ * accepts a link it knows nothing about, and the worker fills in what it can
+ * from its own probe.
+ */
+type QueueOffer = {
+  url: string;
+  preview: {
+    title: string;
+    channel: string | null;
+    thumbnailUrl: string | null;
+    durationSeconds: number | null;
+  } | null;
+  detected: Detected | null;
+  suggestedTitle: string | null;
+  existing: { id: string; title: string } | null;
+};
+
 const NEW_RECITER = "__new__";
 
 export default function AdminClient({
@@ -163,6 +186,13 @@ type DetectResponse = {
    *  so the form says so and disables the button rather than letting someone
    *  fill in a surah for something that will be turned away. */
   notRecitation?: boolean;
+  /** Whisper couldn't be run at all, so nothing was read off the audio either
+   *  way. The server has always sent this; the form used to drop it on the
+   *  floor and show the same two blank boxes as a successful whole-surah
+   *  reading. */
+  unavailable?: boolean;
+  /** Set on a non-200 — the reason the audio couldn't be fetched. */
+  error?: string;
 };
 
 /**
@@ -171,7 +201,9 @@ type DetectResponse = {
  * Runs only when the range is still unknown, and never blocks the form: a
  * 27-minute recording takes over a minute to transcribe, so the alternative to
  * letting this arrive late is not having it at all. Submitting before it lands
- * simply imports without a range, which is what happens today.
+ * costs nothing but the preview — the import runs the same detection server
+ * side and fills the range in itself (see runDetectionChain), so this races
+ * the user for the chance to *show* the range, not for the range to exist.
  *
  * Nothing is written over the top of the user. A range typed by hand wins, a
  * superseded request is dropped rather than applied to whatever link is on
@@ -253,7 +285,32 @@ function useAyahDetection(form: {
         );
         const detected = (await res.json()) as DetectResponse;
         if (mine !== token.current) return;
-        if (!res.ok) return;
+
+        // Every way this can fail used to fail silently, which is the whole
+        // reason "it never fills in the ayah numbers" was so hard to place:
+        // blank fields look identical whether the server never managed to
+        // fetch the audio, whisper isn't installed, or the recitation simply
+        // covers a whole surah. Only the last of those is working as intended.
+        //
+        // It matters most where it can't be reproduced: the server downloads
+        // the media itself, so a host whose address Instagram or YouTube will
+        // serve metadata to but not media gets a probe that fills the title
+        // and a detection that dies — permanently, and until now mutely.
+        if (!res.ok) {
+          setNote(
+            detected.error
+              ? `Couldn't listen to the recitation: ${detected.error}`
+              : "Couldn't listen to the recitation, so the ayah range is blank.",
+          );
+          return;
+        }
+
+        if (detected.unavailable) {
+          setNote(
+            "Couldn't read the recitation on the server, so the ayah range is blank — fill it in by hand.",
+          );
+          return;
+        }
 
         // Nothing else on the response means anything once this is set — the
         // server sends no sections, no surah and no range with it.
@@ -308,7 +365,14 @@ function useAyahDetection(form: {
               : `Read ayah ${detected.ayahStart}–${detected.ayahEnd} off the recitation.`,
         );
       } catch {
-        // A convenience, not a requirement — on failure the fields stay blank.
+        // Reaching here means the request never came back at all — the phone
+        // dropped the connection, or the tab was backgrounded long enough for
+        // iOS to kill it, which a slow host makes likely rather than rare.
+        // Still only a convenience, so the form stays usable; it just says so
+        // now instead of leaving two empty boxes to explain themselves.
+        if (mine === token.current) {
+          setNote("Lost the connection before the ayah range came back.");
+        }
       } finally {
         if (mine === token.current) setRunning(false);
       }
@@ -439,6 +503,65 @@ function fatihahRangesToExclude(
   return fatihahRanges;
 }
 
+/**
+ * Picker over the surahs the *title* named, with the range each was given.
+ *
+ * The sibling of SectionPicker, for the one case that picker can't serve: a
+ * queued link, where the audio is on the other side of the block and the
+ * title's own list is the only evidence there is. Kept separate rather than
+ * feeding candidates through SectionPicker, which wants offsets and a
+ * confidence that a parsed title has no honest values for.
+ *
+ * Both endpoints of the range come with the tap. A title that says
+ * "Al-Ma'idah (20–26)" has already answered the ayah question for that surah,
+ * and making it a second, manual step is how a range that was known ends up
+ * blank.
+ */
+function CandidatePicker({
+  candidates,
+  surahNumber,
+  onChoose,
+}: {
+  candidates: SurahCandidate[];
+  surahNumber: string;
+  onChoose: (candidate: SurahCandidate) => void;
+}) {
+  if (candidates.length === 0) return null;
+
+  return (
+    <div className="rounded-xl bg-surface-2/50 p-3">
+      <p className="text-xs text-muted">
+        Pick the one this entry is for — its ayah range comes with it.
+      </p>
+      <div className="mt-2.5 flex flex-wrap gap-2">
+        {candidates.map((candidate) => {
+          const selected = surahNumber === String(candidate.number);
+          return (
+            <button
+              key={candidate.number}
+              type="button"
+              onClick={() => onChoose(candidate)}
+              className={`min-h-12 rounded-lg px-3 py-1.5 text-left text-sm transition ${
+                selected ? "bg-accent text-black" : "bg-surface hover:bg-surface/70"
+              }`}
+            >
+              {candidate.number}. {candidate.name}
+              {candidate.ayahStart !== null && (
+                <span className="block text-xs opacity-70">
+                  Ayah {candidate.ayahStart}
+                  {candidate.ayahEnd !== null && candidate.ayahEnd !== candidate.ayahStart
+                    ? `–${candidate.ayahEnd}`
+                    : ""}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 /** Checkbox offering to cut every detected Fatihah occurrence out of the recording. */
 function ExcludeFatihah({
   ranges,
@@ -531,10 +654,10 @@ function LinkImport({ reciters }: { reciters: ReciterSummary[] }) {
   // stays as one per rakah. Only shown, and only sent, when splitting.
   const [combineContinuations, setCombineContinuations] = useState(true);
   const [importing, setImporting] = useState(false);
-  // The link a bot check kept us from reading, held so it can be queued for
-  // the worker instead. Never set for any other failure: everything else is a
-  // dead end that a different connection wouldn't fix either.
-  const [queueOffer, setQueueOffer] = useState<string | null>(null);
+  // The link a bot check kept us from downloading, held so it can be labelled
+  // and queued for the worker instead. Never set for any other failure:
+  // everything else is a dead end that a different connection wouldn't fix.
+  const [queueOffer, setQueueOffer] = useState<QueueOffer | null>(null);
   const [queueing, setQueueing] = useState(false);
   // Bumped to make the queue list refetch once something lands in it.
   const [queueVersion, setQueueVersion] = useState(0);
@@ -552,6 +675,11 @@ function LinkImport({ reciters }: { reciters: ReciterSummary[] }) {
     setAyahEnd,
   });
 
+  // What the server read out of the link — from a full probe, or from the
+  // metadata it could still reach for one it wasn't allowed to download. The
+  // same shape either way, so everything derived from it below reads the same.
+  const detected = probed?.detected ?? queueOffer?.detected ?? null;
+
   const excludableFatihahRanges = fatihahRangesToExclude(
     detection.fatihahRanges,
     surahNumber,
@@ -559,8 +687,8 @@ function LinkImport({ reciters }: { reciters: ReciterSummary[] }) {
   // The title's own parse can name several surahs even when the audio hasn't
   // been asked yet; the audio can find more than the title ever could. Either
   // is reason enough to offer splitting.
-  const offerSplit =
-    (probed?.detected?.candidates?.length ?? 0) > 1 || detection.multipleSurahs;
+  const namedSurahs = detected?.candidates?.length ?? 0;
+  const offerSplit = namedSurahs > 1 || detection.multipleSurahs;
   const anyCombinedRakahs = detection.sections.some((s) => s.rakahs > 1);
 
   /**
@@ -571,7 +699,6 @@ function LinkImport({ reciters }: { reciters: ReciterSummary[] }) {
    * title belongs to the detected *person*, so selecting somebody else takes
    * the offer away rather than transplanting it onto them.
    */
-  const detected = probed?.detected ?? null;
   const honorificOffer =
     detected?.reciterHonorific &&
     detected.reciterId &&
@@ -587,10 +714,38 @@ function LinkImport({ reciters }: { reciters: ReciterSummary[] }) {
 
   // Keep an untouched title in step with the surah selection. Only the surah
   // name — the ayah range lives in its own field and isn't duplicated here.
+  // Runs for a queued link too: its fields are filled in and corrected here in
+  // exactly the same way, the worker just does the downloading afterwards.
   useEffect(() => {
-    if (titleTouched || !probed) return;
+    if (titleTouched || (!probed && !queueOffer)) return;
     setTitle(surahNumber ? SURAH_NAMES[Number(surahNumber) - 1] : "");
-  }, [surahNumber, titleTouched, probed]);
+  }, [surahNumber, titleTouched, probed, queueOffer]);
+
+  /**
+   * Puts what the server read into the form. Shared by both outcomes of a
+   * fetch, so a link that has to be queued is prefilled by the same rules as
+   * one that could be downloaded here — including the rule that a name only
+   * fills the picker when it matched somebody already in the library, and is
+   * otherwise offered as a prompt.
+   */
+  function applyDetected(d: Detected | null, suggestedTitle: string | null) {
+    // The title is the surah name, or blank — never the video's own title.
+    setTitle(suggestedTitle ?? "");
+    setSurahNumber(d?.surahNumber ? String(d.surahNumber) : "");
+    setAyahStart(d?.ayahStart ? String(d.ayahStart) : "");
+    setAyahEnd(d?.ayahEnd ? String(d.ayahEnd) : "");
+
+    if (d?.reciterName && d.reciterNeedsConfirmation) {
+      setSuggestion({
+        name: d.reciterName,
+        existingId: d.reciterId,
+        honorific: d.reciterHonorific,
+        source: d.reciterSource,
+      });
+    } else if (d?.reciterId) {
+      setReciterId(d.reciterId);
+    }
+  }
 
   async function onProbe(e: React.FormEvent) {
     e.preventDefault();
@@ -634,7 +789,19 @@ function LinkImport({ reciters }: { reciters: ReciterSummary[] }) {
           // The server's message explains cookies, which is the fix when
           // *you* are the one running yt-dlp. Here there's a better answer a
           // tap away, so the panel below speaks instead of the banner.
-          setQueueOffer(url.trim());
+          //
+          // Prefilled from the metadata the server could still read, so the
+          // labels get chosen now, on the phone, with the video's own title in
+          // front of you — rather than being left to a worker that will be
+          // guessing from the audio at 3am with nobody watching.
+          setQueueOffer({
+            url: url.trim(),
+            preview: data.preview ?? null,
+            detected: data.detected ?? null,
+            suggestedTitle: data.suggestedTitle ?? null,
+            existing: data.existing ?? null,
+          });
+          applyDetected(data.detected ?? null, data.suggestedTitle ?? null);
         } else {
           setError(data.error ?? "Could not read that link.");
         }
@@ -642,36 +809,17 @@ function LinkImport({ reciters }: { reciters: ReciterSummary[] }) {
       }
 
       setProbed(data);
-      // The title is the surah name, or blank — never the video's own title.
-      setTitle(data.suggestedTitle ?? "");
-
       // Prefill whatever the server read out of the title — all still editable.
       const d: Detected | null = data.detected;
-      setSurahNumber(d?.surahNumber ? String(d.surahNumber) : "");
-      setAyahStart(d?.ayahStart ? String(d.ayahStart) : "");
-      setAyahEnd(d?.ayahEnd ? String(d.ayahEnd) : "");
+      applyDetected(d, data.suggestedTitle ?? null);
 
       // The title almost never states a range even when it names the surah, so
       // this is the common case rather than a fallback. Deliberately not
       // awaited: it transcribes the whole recording, and the form is usable
-      // throughout.
+      // throughout. No equivalent on the queued path — listening to the audio
+      // means downloading it, which is the one thing this server can't do.
       if (!d?.ayahStart && !d?.ayahEnd) {
         void detection.run({ url: data.sourceUrl });
-      }
-
-      // A guess fills the field only when it landed on a reciter already in the
-      // library, from the title or the channel. Everything else is offered as a
-      // prompt: creating a profile should cost a tap rather than happen as a
-      // side effect of pressing Fetch.
-      if (d?.reciterName && d.reciterNeedsConfirmation) {
-        setSuggestion({
-          name: d.reciterName,
-          existingId: d.reciterId,
-          honorific: d.reciterHonorific,
-          source: d.reciterSource,
-        });
-      } else if (d?.reciterId) {
-        setReciterId(d.reciterId);
       }
     } catch {
       setError("Network error — is the dev server still running?");
@@ -779,13 +927,21 @@ function LinkImport({ reciters }: { reciters: ReciterSummary[] }) {
   }
 
   /**
-   * Hands a link this server can't reach to the worker that can.
+   * Hands a link this server can't download to the worker that can, with its
+   * labels already on it.
    *
-   * Only the reciter is asked for, because it is the only label that can't be
-   * recovered later: a reciter's name is never inferred from video metadata,
-   * so nobody downstream will ever fill it in. The title, surah and cover all
-   * have a second chance — the worker probes from its own connection, and the
-   * audio detection runs there exactly as it would have run here.
+   * Every field is sent, not just the reciter. The queue used to ask for the
+   * reciter alone on the grounds that everything else got a second chance at
+   * the worker — true, but that second chance is a machine guessing from the
+   * audio with nobody watching, and it lands as a draft to be corrected by
+   * hand anyway. Answering here, with the video's title in front of you, is
+   * both better evidence and the only moment it costs nothing.
+   *
+   * Blank still means "you work it out" rather than "leave it blank" — an
+   * omitted title lets the worker's own probe name the track, and an omitted
+   * surah lets it listen to the recitation. That's why these are sent as
+   * undefined rather than null when empty: the worker distinguishes a field
+   * nobody filled in from one deliberately cleared.
    */
   async function onQueue(e: React.FormEvent) {
     e.preventDefault();
@@ -799,11 +955,18 @@ function LinkImport({ reciters }: { reciters: ReciterSummary[] }) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          url: queueOffer,
+          url: queueOffer.url,
+          title: title.trim() || undefined,
           reciterId: reciterId && reciterId !== NEW_RECITER ? reciterId : undefined,
           reciterName: reciterId === NEW_RECITER ? newReciter : undefined,
           reciterHonorific:
             reciterId === NEW_RECITER ? (newReciterHonorific ?? undefined) : undefined,
+          surahNumber: surahNumber ? Number(surahNumber) : undefined,
+          surahName: surahNumber ? SURAH_NAMES[Number(surahNumber) - 1] : undefined,
+          ayahStart: ayahStart ? Number(ayahStart) : undefined,
+          ayahEnd: ayahEnd ? Number(ayahEnd) : undefined,
+          splitOnImport,
+          combineContinuations,
         }),
       });
       const data = await res.json();
@@ -816,9 +979,17 @@ function LinkImport({ reciters }: { reciters: ReciterSummary[] }) {
       setSuccess("Queued. It'll be added next time the import worker runs.");
       setQueueOffer(null);
       setUrl("");
+      setTitle("");
+      setTitleTouched(false);
       setReciterId("");
       setNewReciter("");
       setNewReciterHonorific(null);
+      setSuggestion(null);
+      setSurahNumber("");
+      setAyahStart("");
+      setAyahEnd("");
+      setSplitOnImport(false);
+      setCombineContinuations(true);
       setQueueVersion((v) => v + 1);
     } catch {
       setError("Network error — could not queue that link.");
@@ -917,20 +1088,151 @@ function LinkImport({ reciters }: { reciters: ReciterSummary[] }) {
             <p className="font-medium">YouTube won&rsquo;t serve this to the server.</p>
             <p className="mt-1 text-muted">
               It blocks automated requests from this address — nothing to do
-              with the video. Queue it and the import worker will fetch it from
-              a home connection, filling in the title and surah itself.
+              with the video. The import worker will fetch it from a home
+              connection.{" "}
+              {queueOffer.preview
+                ? "Everything below rides along with it, so it comes back labelled the way you left it."
+                : "Nothing could be read about this link, so fill in what you know — anything left blank, the worker works out itself."}
             </p>
           </div>
+
+          {queueOffer.preview && (
+            <div className="flex gap-3">
+              {queueOffer.preview.thumbnailUrl && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={queueOffer.preview.thumbnailUrl}
+                  alt=""
+                  className="h-20 w-20 shrink-0 rounded-lg object-cover"
+                />
+              )}
+              <div className="min-w-0 flex-1 text-sm">
+                <p className="line-clamp-2">{queueOffer.preview.title}</p>
+                <p className="mt-0.5 text-muted">
+                  {queueOffer.preview.channel ?? "Unknown source"}
+                  {queueOffer.preview.durationSeconds
+                    ? ` · ${formatTime(queueOffer.preview.durationSeconds)}`
+                    : ""}
+                </p>
+                {queueOffer.existing && (
+                  <p className="mt-1 text-amber-400">
+                    Already in your library as “{queueOffer.existing.title}”.
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
+
+          <Field label="Title">
+            <input
+              value={title}
+              onChange={(e) => {
+                setTitleTouched(true);
+                setTitle(e.target.value);
+              }}
+              placeholder="Left blank, the worker names it from the surah"
+              className="w-full rounded-lg border border-border bg-surface-2 px-3 py-2 text-sm placeholder:text-muted focus:border-accent focus:outline-none"
+            />
+          </Field>
 
           <ReciterField
             reciters={reciters}
             reciterId={reciterId}
-            setReciterId={setReciterId}
+            setReciterId={(v) => {
+              setSuggestion(null);
+              setReciterId(v);
+            }}
             newReciter={newReciter}
-            setNewReciter={setNewReciter}
-            // Nothing was probed, so there's no channel name to fall back on.
-            newReciterDefault={null}
+            setNewReciter={(v) => {
+              setNewReciterHonorific(null);
+              setNewReciter(v);
+            }}
+            // The channel name, when one was readable. Offered the same way it
+            // is for a probed link — as a default to accept, never as a name
+            // taken from metadata on its own.
+            newReciterDefault={queueOffer.preview?.channel ?? null}
+            suggestion={suggestion}
+            onAcceptSuggestion={acceptSuggestion}
+            onDismissSuggestion={dismissSuggestion}
+            newReciterHonorific={newReciterHonorific}
+            honorificOffer={honorificChoice === "pending" ? honorificOffer : null}
+            honorificApplied={
+              honorificChoice === "applied" && honorificOffer !== null
+            }
+            onApplyHonorific={applyHonorific}
+            onDismissHonorific={() => setHonorificChoice("dismissed")}
           />
+
+          {/* Same rule as a probed link: several surahs named means none was
+              filled in, and splitting is the honest way to take it. The
+              cutting happens at the worker, where the audio is. */}
+          {namedSurahs > 1 && (
+            <div className="rounded-xl bg-amber-500/10 p-3">
+              <p className="text-sm text-amber-300">
+                The title names {namedSurahs} surahs
+                {queueOffer.detected?.candidates
+                  ?.map((c) => c.name)
+                  .join(", ")
+                  ? ` — ${queueOffer.detected.candidates.map((c) => c.name).join(", ")}`
+                  : ""}
+                .
+              </p>
+              <label className="mt-2 flex cursor-pointer items-start gap-2.5">
+                <input
+                  type="checkbox"
+                  checked={splitOnImport}
+                  onChange={(e) => setSplitOnImport(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-accent)]"
+                />
+                <span className="text-xs">
+                  Split it into separate tracks
+                  <span className="block text-muted">
+                    The worker listens for where each surah starts and cuts
+                    there, working out every field below per piece. Leave it off
+                    to get one track, and pick the surah yourself.
+                  </span>
+                </span>
+              </label>
+            </div>
+          )}
+
+          {/* Left blank when the title named several surahs — picking one for
+              a recording that spans two is how a wrong label gets in. The
+              picker is how you answer it in one tap instead. */}
+          {!splitOnImport && (
+            <>
+              {namedSurahs > 1 && (
+                <CandidatePicker
+                  candidates={queueOffer.detected?.candidates ?? []}
+                  surahNumber={surahNumber}
+                  onChoose={(candidate) => {
+                    setSurahNumber(String(candidate.number));
+                    setAyahStart(
+                      candidate.ayahStart === null ? "" : String(candidate.ayahStart),
+                    );
+                    setAyahEnd(
+                      candidate.ayahEnd === null ? "" : String(candidate.ayahEnd),
+                    );
+                  }}
+                />
+              )}
+
+              <SurahField value={surahNumber} onChange={setSurahNumber} />
+              <AyahField
+                start={ayahStart}
+                end={ayahEnd}
+                onStart={setAyahStart}
+                onEnd={setAyahEnd}
+              />
+              <p className="text-xs text-muted">
+                {!surahNumber
+                  ? "Left blank, the worker listens to the recitation and flags whatever it isn't sure of."
+                  : ayahStart || ayahEnd
+                    ? "Both go with the job as you left them — the worker won't second-guess either."
+                    : "The surah goes with the job as you left it; the worker still listens for the ayah range."}
+              </p>
+            </>
+          )}
 
           <button
             type="submit"

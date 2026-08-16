@@ -20,6 +20,20 @@
 const API_URL = "https://www.googleapis.com/youtube/v3/videos";
 
 /**
+ * The keyless fallback. Returns a title, a channel and a thumbnail for any
+ * public video, with no key, no quota and no account — so the Add form can
+ * still say what a blocked link is on a deployment where `YOUTUBE_API_KEY`
+ * was never set, which is otherwise the difference between a queued job you
+ * can label and a bare URL.
+ *
+ * Second, not first: it carries no duration and no description, so it can
+ * neither catch an over-long video before the download nor feed the caption
+ * to the passage parser. Same standing as the Data API otherwise — metadata,
+ * display and prefill only, never a reciter name taken on its own.
+ */
+const OEMBED_URL = "https://www.youtube.com/oembed";
+
+/**
  * Short, because this sits between the tap and the queue confirmation. A
  * pasted link that takes two seconds to acknowledge feels broken, and the
  * preview is a nicety — degrading to no preview beats making the user wait.
@@ -34,6 +48,15 @@ export type YouTubePreview = {
   channel: string | null;
   thumbnailUrl: string | null;
   durationSeconds: number | null;
+  /**
+   * The video's own description, when it was readable.
+   *
+   * Here because the passage parser reads it as well as the title — a
+   * recitation whose title is just the reciter's name often states the surah
+   * and ayah range in the description underneath. Null from the keyless
+   * fallback, which doesn't return one.
+   */
+  description: string | null;
 };
 
 /**
@@ -111,19 +134,57 @@ function bestThumbnail(thumbnails: unknown): string | null {
 }
 
 /**
+ * What oEmbed knows about a video, or null. Title, channel and thumbnail only.
+ *
+ * Not a replacement for the Data API — no duration means an over-long video
+ * isn't caught before the worker downloads it, and no description means a
+ * surah stated only in the caption goes unread. It is the difference between
+ * some prefill and none, which is why it runs when the key path comes back
+ * empty rather than instead of it.
+ */
+async function oembedPreview(id: string): Promise<YouTubePreview | null> {
+  try {
+    const url = new URL(OEMBED_URL);
+    url.searchParams.set("url", `https://www.youtube.com/watch?v=${id}`);
+    url.searchParams.set("format", "json");
+
+    const res = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS) });
+    // 401/403 for a private video, 404 for a deleted one. Nothing to show, and
+    // nothing to say about it — the import is not refused over this.
+    if (!res.ok) return null;
+
+    const body = (await res.json()) as Record<string, unknown>;
+    const title = body.title;
+    const channel = body.author_name;
+    const thumbnail = body.thumbnail_url;
+
+    return {
+      title: typeof title === "string" && title.trim() ? title : "Untitled",
+      channel: typeof channel === "string" && channel.trim() ? channel : null,
+      thumbnailUrl: typeof thumbnail === "string" && thumbnail ? thumbnail : null,
+      durationSeconds: null,
+      description: null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
  * What the API knows about a link, or null.
  *
- * Null for every failure — no key configured, not a YouTube URL, quota spent,
- * network down, video private or deleted. Callers treat a preview as a bonus
- * and must not branch on *why* it's missing: this runs on the path that queues
- * an import, and an import is not worth refusing over a missing thumbnail.
+ * Null for every failure — not a YouTube URL, quota spent, network down, video
+ * private or deleted, and no key with the keyless fallback unreachable too.
+ * Callers treat a preview as a bonus and must not branch on *why* it's
+ * missing: this runs on the path that queues an import, and an import is not
+ * worth refusing over a missing thumbnail.
  */
 export async function youtubePreview(rawUrl: string): Promise<YouTubePreview | null> {
-  const key = process.env.YOUTUBE_API_KEY?.trim();
-  if (!key) return null;
-
   const id = youtubeVideoId(rawUrl);
   if (!id) return null;
+
+  const key = process.env.YOUTUBE_API_KEY?.trim();
+  if (!key) return oembedPreview(id);
 
   try {
     const url = new URL(API_URL);
@@ -132,19 +193,23 @@ export async function youtubePreview(rawUrl: string): Promise<YouTubePreview | n
     url.searchParams.set("key", key);
 
     const res = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS) });
-    if (!res.ok) return null;
+    // A spent quota or a rejected key is a configuration problem, not a reason
+    // to show nothing — oEmbed still answers for the same video.
+    if (!res.ok) return oembedPreview(id);
 
     const body = (await res.json()) as {
       items?: { snippet?: Record<string, unknown>; contentDetails?: Record<string, unknown> }[];
     };
 
     // An empty `items` is a 200: the video is private, deleted, or the id was
-    // never real. Not an error, just nothing to show.
+    // never real. Not an error, just nothing to show — and nothing oEmbed
+    // could show either, so this one is final.
     const item = body.items?.[0];
     if (!item) return null;
 
     const title = item.snippet?.title;
     const channel = item.snippet?.channelTitle;
+    const description = item.snippet?.description;
     const duration = item.contentDetails?.duration;
 
     return {
@@ -152,8 +217,10 @@ export async function youtubePreview(rawUrl: string): Promise<YouTubePreview | n
       channel: typeof channel === "string" && channel.trim() ? channel : null,
       thumbnailUrl: bestThumbnail(item.snippet?.thumbnails),
       durationSeconds: typeof duration === "string" ? parseIsoDuration(duration) : null,
+      description:
+        typeof description === "string" && description.trim() ? description : null,
     };
   } catch {
-    return null;
+    return oembedPreview(id);
   }
 }

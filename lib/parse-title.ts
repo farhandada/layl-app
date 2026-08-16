@@ -162,6 +162,37 @@ export function findAyah(text: string): AyahHit | null {
   return null;
 }
 
+/**
+ * A range bracketed straight after the surah name — "Surah Al-Ma'idah (20–26)".
+ *
+ * Deliberately not part of findAyah, and only ever run on the slice that
+ * *begins* at a surah mention: the position is the whole of its justification.
+ * A bare "20–26" loose in a title is as likely to be a date, a part number or a
+ * bitrate, which is why findAyah insists on "ayah" or a colon. Immediately
+ * behind a surah name, bracketed, with no other number in between, it has no
+ * second reading — and that combination is how most recitation uploads write
+ * the range, so without this they arrive with the surah known and the range
+ * blank.
+ *
+ * Both endpoints are required. A lone "Surah Al-Kahf (2)" is the surah's own
+ * number or a part far more often than it is ayah 2, and blank beats a guess.
+ */
+const BRACKETED_RANGE_BESIDE_SURAH = new RegExp(
+  String.raw`^[^\d]{0,40}[(\[]\s*(\d{1,3})${DASH}(\d{1,3})\s*[)\]]`,
+);
+
+function bracketedRangeBesideSurah(slice: string): AyahHit | null {
+  const m = BRACKETED_RANGE_BESIDE_SURAH.exec(slice);
+  if (!m) return null;
+
+  return {
+    surahFromColon: null,
+    start: Number(m[1]),
+    end: Number(m[2]),
+    via: "range bracketed after the surah name",
+  };
+}
+
 export function parseTitle(
   title: string,
   /** Post caption / video description — where Instagram keeps the real text. */
@@ -199,7 +230,9 @@ export function parseTitle(
       // text so the punctuation a range depends on survives.
       const until = occurrences[i + 1]?.charIndex ?? text.length;
       const slice = text.slice(occurrence.charIndex, until);
-      const range = findAyah(slice);
+      // The explicit forms win; the bracketed one only answers when they found
+      // nothing, so "Ayah 1-45" is never reinterpreted by the looser rule.
+      const range = findAyah(slice) ?? bracketedRangeBesideSurah(slice);
       const { ayahStart, ayahEnd } = normalizeAyahRange(
         range?.start ?? null,
         range?.end ?? null,

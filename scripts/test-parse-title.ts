@@ -1,0 +1,106 @@
+/**
+ * Sweeps parseTitle over the title shapes the bracketed-range rule is meant to
+ * catch, and the near misses it must not. Exits non-zero on any disagreement.
+ */
+import { parseTitle } from "@/lib/parse-title";
+
+type Case = {
+  title: string;
+  /** "surah:start-end", "surah:-" for a named surah with no range, "2 candidates: ..." */
+  expect: string;
+  why: string;
+};
+
+const CASES: Case[] = [
+  // --- the shape this change is for
+  {
+    title: "Abdullah Abualnaja | Surah Al-Ma'idah (20–26) | Surah Al-Isra (9–14)",
+    expect: "candidates: Al-Ma'idah 20-26, Al-Isra 9-14",
+    why: "the link under test — two surahs, each with its own bracketed range",
+  },
+  {
+    title: "Surah Al-Mulk (1-30) | Beautiful Recitation",
+    expect: "Al-Mulk:1-30",
+    why: "single surah, bracketed range, hyphen",
+  },
+  {
+    title: "Surah Al-Kahf [1–10]",
+    expect: "Al-Kahf:1-10",
+    why: "square brackets, en dash",
+  },
+  {
+    title: "Surah Ya-Sin ( 12 - 27 ) tilawah",
+    expect: "Ya-Sin:12-27",
+    why: "spaces inside the brackets",
+  },
+
+  // --- must keep working exactly as before
+  {
+    title: "Surah Al-Baqarah Ayah 1-20",
+    expect: "Al-Baqarah:1-20",
+    why: "explicit ayah word still wins",
+  },
+  {
+    title: "Quran 2:255-256",
+    expect: "Al-Baqarah:255-256",
+    why: "colon form untouched",
+  },
+  {
+    title: "Surah Qaf, Ayah 1-45 + Surah Adh-Dhariyat, Ayah 1-30",
+    expect: "candidates: Qaf 1-45, Adh-Dhariyat 1-30",
+    why: "per-surah ranges from the explicit form",
+  },
+
+  // --- near misses: the range must stay blank
+  {
+    title: "Surah Al-Kahf (Part 1-2)",
+    expect: "Al-Kahf:-",
+    why: "a word before the digits means it isn't a range of ayat",
+  },
+  {
+    title: "Surah Al-Mulk (2024)",
+    expect: "Al-Mulk:-",
+    why: "a lone number is a year, not an ayah",
+  },
+  {
+    title: "Surah Ar-Rahman (55)",
+    expect: "Ar-Rahman:-",
+    why: "a lone number is the surah's own number",
+  },
+  {
+    title: "Surah An-Nas 1-6",
+    expect: "An-Nas:-",
+    why: "unbracketed bare range is still refused — deliberately conservative",
+  },
+  {
+    title: "Surah Yusuf | 128 kbps | (2019-2020)",
+    expect: "Yusuf:-",
+    why: "a digit intervenes before the brackets, so the anchor breaks",
+  },
+];
+
+function describe(title: string): string {
+  const p = parseTitle(title);
+  if (p.candidates.length > 1) {
+    return `candidates: ${p.candidates
+      .map((c) => `${c.name} ${c.ayahStart ?? "-"}-${c.ayahEnd ?? "-"}`)
+      .join(", ")}`;
+  }
+  if (p.candidates.length === 0) return "no surah";
+  return `${p.surahName}:${
+    p.ayahStart === null ? "-" : `${p.ayahStart}-${p.ayahEnd}`
+  }`;
+}
+
+let failed = 0;
+for (const c of CASES) {
+  const got = describe(c.title);
+  const ok = got === c.expect;
+  if (!ok) failed++;
+  console.log(
+    `${ok ? "ok  " : "FAIL"}  ${c.title}\n        got ${got}\n        want ${c.expect}  (${c.why})`,
+  );
+}
+
+console.log(`\n${CASES.length - failed}/${CASES.length} passed`);
+process.exit(failed === 0 ? 0 : 1);
