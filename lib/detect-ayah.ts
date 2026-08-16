@@ -21,8 +21,22 @@ const MIN_RUN = 3;
 const MIN_RUN_FRACTION = 0.5;
 /** Below this, report nothing rather than guess. */
 const MIN_CONFIDENCE = 0.5;
-/** Ayat this far apart still count as one passage (tolerates a missed ayah). */
-const MAX_GAP = 1;
+/**
+ * Unmatched ayat that may sit inside one passage before it counts as two.
+ *
+ * Raised from 1 to 2 in Aug 2026, measured on a Youssef Gebril reel of
+ * Al-Qalam 34–43. Ayat 34–39 and 42–43 both matched strongly (runs of 3 to 12
+ * words), while 40 and 41 fell below the bar together — 40 is four words long,
+ * so it needs three of them read perfectly to score at all, and whisper mangles
+ * exactly that kind of short ayah in mujawwad. At a tolerance of one the
+ * passage split in two and the longer half won, labelling a recitation that
+ * plainly continued to 43 as ending at 39.
+ *
+ * It stays a small number rather than becoming a span: the run logic exists so
+ * a stray match can't stretch a range across half a surah, and a gap that wide
+ * is still what it was — two passages, not one.
+ */
+const MAX_GAP = 2;
 
 export type AyahMatch = {
   surah: number;

@@ -6,7 +6,11 @@ import { z } from "zod";
 import { cutRanges } from "@/lib/audio-edit";
 import type { EditMap } from "@/lib/edit-map";
 import { runDetectionChain } from "@/lib/detect-chain";
-import { verifyRecitation, withAudioFile } from "@/lib/detect-audio";
+import {
+  recitationCheckFailureReason,
+  verifyRecitation,
+  withAudioFile,
+} from "@/lib/detect-audio";
 import { normalizeAyahRange } from "@/lib/parse-title";
 import { prisma } from "@/lib/prisma";
 import { reciterIsResolvable, resolveReciter } from "@/lib/reciter-resolve";
@@ -209,7 +213,7 @@ export async function runImportPipeline(
   if (recitation === null) {
     throw new ImportRejectedError(
       "Imports can't be checked right now, so nothing was added. " +
-        "Whisper isn't available on the server.",
+        (await recitationCheckFailureReason()),
       503,
     );
   }

@@ -83,6 +83,12 @@ export async function whisperAvailable(
   try {
     await fs.access(model);
   } catch {
+    // Logged with the resolved path because the usual cause is an environment
+    // difference rather than a missing download: MODEL_DIR hangs off
+    // os.homedir(), so a server started with a different HOME looks for the
+    // models somewhere they were never put, while ffmpeg and yt-dlp — found on
+    // PATH — keep working and hide the fact that anything is wrong.
+    console.error("whisper model not readable", model, "HOME=", os.homedir());
     return false;
   }
   try {
@@ -90,8 +96,28 @@ export async function whisperAvailable(
     await execFileAsync(WHISPER_BIN, ["--help"], { timeout: 15_000 });
     return true;
   } catch (err) {
-    return (err as { code?: string }).code !== "ENOENT";
+    if ((err as { code?: string }).code === "ENOENT") {
+      console.error("whisper binary not on PATH", WHISPER_BIN, process.env.PATH);
+      return false;
+    }
+    return true;
   }
+}
+
+/**
+ * Why the recitation check couldn't run, worded for the person who hit it.
+ *
+ * `transcribeSample` collapses every failure into null — a missing binary, a
+ * missing model, an ffmpeg error, a whisper crash — and the routes used to
+ * report all of them as "Whisper isn't available on the server." That is a
+ * claim the code never actually tested, and it sends you looking at the
+ * install when the install is fine. Re-asking here costs one `--help` and one
+ * `fs.access`, and is the difference between a true message and a guess.
+ */
+export async function recitationCheckFailureReason(): Promise<string> {
+  return (await whisperAvailable(VERIFY_MODEL))
+    ? "The check itself failed to run — see the server log."
+    : "Whisper isn't available on the server.";
 }
 
 /** Transcribes Arabic speech from any audio file whisper/ffmpeg can read. */

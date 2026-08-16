@@ -3,7 +3,11 @@ import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { cutRanges } from "@/lib/audio-edit";
 import { probeDuration } from "@/lib/audio-trim";
-import { verifyRecitation, withAudioFile } from "@/lib/detect-audio";
+import {
+  recitationCheckFailureReason,
+  verifyRecitation,
+  withAudioFile,
+} from "@/lib/detect-audio";
 import type { EditMap } from "@/lib/edit-map";
 import { normalizeAyahRange } from "@/lib/parse-title";
 import { prisma } from "@/lib/prisma";
@@ -99,7 +103,7 @@ async function inspect(
       return {
         error:
           "Uploads can't be checked right now, so nothing was added. " +
-          "Whisper isn't available on the server.",
+          (await recitationCheckFailureReason()),
         status: 503,
       };
     }
