@@ -39,6 +39,7 @@ Open http://localhost:3000 and sign in with your `ADMIN_PASSWORD`.
 | `pnpm reciters:images` | Attach photos from `public/reciters/` (and list missing filenames) |
 | `pnpm reciters:prune` | List reciters with no recitations (`--apply` to remove) |
 | `pnpm test:recitation <dir>` | Check the Qur'an-only gate against labelled `P_*`/`N_*` audio |
+| `pnpm suggestions:export` | Read the suggestion box (`--json`, `--csv`, `--status new`) |
 | `pnpm db:check` | Verify the database connection |
 | `pnpm db:studio` | Browse the database in Prisma Studio |
 | `pnpm exec tsx scripts/make-icons.ts` | Regenerate the app icons |
@@ -717,10 +718,22 @@ So a blocked link is queued rather than refused:
 
 1. Paste the link on your phone. The Add form tries to read it, YouTube
    refuses, and the form offers to queue it instead of showing the failure.
-2. It asks for **the reciter and nothing else**. A reciter's name is never
-   inferred from video metadata, so it's the one label nothing downstream can
-   fill in later. The title, surah, ayah range and cover art all still get
-   answered — by the worker's own probe and by the usual audio detection.
+2. **It's the same form, already filled in.** Only the *download* is blocked by
+   address — the metadata isn't, so the form fetches the title, channel,
+   thumbnail and description from the YouTube Data API (or, with no key set,
+   from the keyless oEmbed endpoint) and runs them through the same surah
+   parser and the same reciter rules a directly-probed link gets. You get a
+   thumbnail, a title, a surah, an ayah range and a reciter suggestion to
+   correct before queueing, rather than a bare URL.
+
+   Everything you set travels with the job, so what comes back is what you
+   left. Anything you leave blank is still the worker's to answer: no title
+   means it names the track from its own probe, no surah means it listens to
+   the recitation. Blank asks the question; it doesn't answer it "none".
+
+   The reciter is the one field that is *asked* for rather than offered, since
+   a reciter's name is never inferred from video metadata and nothing
+   downstream will fill it in later.
 3. Run the worker at home. It claims the job, does the fetch from your own
    connection, and writes to production storage and database directly:
 
@@ -908,6 +921,50 @@ friend who doesn't know there's a ceiling shouldn't be able to produce a bill.
 
 Neither covers a leak of the R2 credentials themselves — those bypass the app
 and can only be revoked from the Cloudflare dashboard.
+
+---
+
+## The suggestion box
+
+A quiet **Suggest a feature** row at the foot of the home page opens a sheet
+with a kind (feature / bug / content / other), the note itself, and an optional
+email. It's somewhere to put a thought that arrives mid-listen without leaving
+the screen that prompted it — which is why it's a sheet and not a page.
+
+It sits **behind the password gate** like everything else, so in practice it's
+an idea inbox for whoever holds the password rather than a public form. Opening
+it to the outside would mean adding `/suggest`-style paths to `PUBLIC_PATHS` in
+`proxy.ts`, at which point the rate limit stops being a precaution and becomes
+the only thing standing in front of an unauthenticated write — and the
+in-process limiter resets on every deploy.
+
+Notes are capped at 1000 characters and limited to five per ten minutes per
+client address, reusing `lib/rate-limit.ts` rather than adding a second
+throttle. The cap and the category list live in `lib/suggestions.ts` so the
+textarea and the route can't disagree about them.
+
+### Reading them
+
+Nothing in the app lists suggestions back — deliberately. A triage screen is
+worth building once there's a backlog to triage, and the library screens are
+for listening. Until then:
+
+```bash
+pnpm suggestions:export
+```
+
+Newest first, with each note's id. `--status new` narrows it to the untriaged,
+`--json` pipes somewhere, and `--csv` opens in a spreadsheet (properly quoted,
+so a note containing a comma or a line break survives the trip). Marking one
+handled is a one-liner, which a plain run prints at the end:
+
+```bash
+psql $DATABASE_URL -c "UPDATE \"Suggestion\" SET status='done' WHERE id='<id>'"
+```
+
+Status is an enum (`new`, `planned`, `done`, `declined`) rather than free text,
+precisely because it's edited by hand — a typo would otherwise create a silent
+fifth state that no query filters on.
 
 ---
 
