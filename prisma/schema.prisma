@@ -209,6 +209,51 @@ model ReciterListenDay {
   @@index([reciterId])
 }
 
+/// What kind of note a Suggestion is. Fixed set rather than free text so the
+/// export can group them without first having to normalise what past-you typed.
+enum SuggestionCategory {
+  feature
+  bug
+  /// A recitation worth tracking down and importing.
+  content
+  other
+}
+
+/// Where a Suggestion is in triage. An enum rather than a String because
+/// nothing in the app writes it — status is changed by hand in psql or Studio,
+/// and there a typo would otherwise create a silent fourth state that no query
+/// filters on and no export groups by.
+enum SuggestionStatus {
+  new
+  planned
+  done
+  declined
+}
+
+/// A note dropped into the app instead of a text file: an idea, a bug noticed
+/// mid-listen, a recitation to hunt down later.
+///
+/// Deliberately has no reader in the app. The library screens are for
+/// listening, and a triage inbox on a phone is a thing to build once there is
+/// something to triage — read these with `pnpm suggestions:export`.
+model Suggestion {
+  id        String             @id @default(cuid())
+  createdAt DateTime           @default(now())
+  category  SuggestionCategory
+  /// Capped at MAX_MESSAGE_LENGTH by app/api/suggestions/route.ts, which is
+  /// the only writer. Untyped length here on purpose: a varchar(n) would have
+  /// to be migrated in lockstep with that constant, and the two would drift.
+  message   String
+  /// Somewhere to reply, on the rare note meant for someone other than you.
+  /// Null when left blank — an empty string would make "did they leave one?"
+  /// two checks instead of one.
+  email     String?
+  status    SuggestionStatus   @default(new)
+
+  // The export reads newest-first and triage filters on status.
+  @@index([status, createdAt])
+}
+
 /// Singleton row (id is always 1) tracking total bytes written to the storage
 /// driver. lib/storage.ts increments/decrements this atomically alongside
 /// every R2 write/delete, so the upload quota check never has to trust R2's

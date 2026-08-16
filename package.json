@@ -24,6 +24,7 @@
     "reciters:images": "tsx scripts/link-reciter-images.ts",
     "reciters:prune": "tsx scripts/prune-reciters.ts",
     "reciters:honorifics": "tsx scripts/backfill-honorifics.ts",
+    "suggestions:export": "tsx scripts/export-suggestions.ts",
     "db:check": "tsx scripts/check-db.ts",
     "db:studio": "prisma studio",
     "postinstall": "prisma generate"
