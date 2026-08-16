@@ -34,6 +34,28 @@ const CASES: Case[] = [
     why: "spaces inside the brackets",
   },
 
+  // --- the same range written without brackets
+  {
+    title: "Surah An-Nas 1-6",
+    expect: "An-Nas:1-6",
+    why: "bare range straight after the name",
+  },
+  {
+    title: "Surah Al-Mulk — 1 to 30 | Night recitation",
+    expect: "Al-Mulk:1-30",
+    why: "em-dash separator and a worded range",
+  },
+  {
+    title: "Al-Baqarah 285-286",
+    expect: "Al-Baqarah:285-286",
+    why: "no 'Surah' prefix, no brackets",
+  },
+  {
+    title: "Surah Qaf 1-45 + Surah Adh-Dhariyat 1-30",
+    expect: "candidates: Qaf 1-45, Adh-Dhariyat 1-30",
+    why: "bare ranges split per surah, same as the explicit form",
+  },
+
   // --- must keep working exactly as before
   {
     title: "Surah Al-Baqarah Ayah 1-20",
@@ -68,14 +90,24 @@ const CASES: Case[] = [
     why: "a lone number is the surah's own number",
   },
   {
-    title: "Surah An-Nas 1-6",
-    expect: "An-Nas:-",
-    why: "unbracketed bare range is still refused — deliberately conservative",
-  },
-  {
     title: "Surah Yusuf | 128 kbps | (2019-2020)",
     expect: "Yusuf:-",
-    why: "a digit intervenes before the brackets, so the anchor breaks",
+    why: "a digit intervenes before the range, so the anchor breaks",
+  },
+  {
+    title: "Surah Al-Kahf Part 1-2",
+    expect: "Al-Kahf:-",
+    why: "a word between the name and the digits disqualifies the bare form too",
+  },
+  {
+    title: "Surah Ya-Sin full recitation 1-83",
+    expect: "Ya-Sin:-",
+    why: "same rule — 'full recitation' is not a separator",
+  },
+  {
+    title: "Surah Al-Fatihah 1080p HD",
+    expect: "Al-Fatihah:-",
+    why: "a lone number, however large, is not a range",
   },
 ];
 

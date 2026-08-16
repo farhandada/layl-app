@@ -176,6 +176,11 @@ working, just stricter than it should be.
   printing every score so the margin is visible. The negatives that matter are
   the near misses — an Arabic lecture quoting hadith, a nasheed — not another
   English video. Re-run it before changing `MIN_RECITATION_COVERAGE`.
+- **`pnpm test:parse-title` covers the title parser.** Positives and, more
+  importantly, the near misses: a title states a surah far more often than it
+  states a range, so the rules that read a bare "1-6" as ayat are the ones that
+  can invent a label. Every case carries why it's there. Re-run it before
+  loosening anything in `lib/parse-title.ts` — and add the case that tempted you.
 - **`pnpm test:edit-map` covers `lib/edit-map.ts`** — every v1 record shape plus
   the v2 segments model and its guards, exiting non-zero on failure. It is the
   cheapest way to know a change to the edit model didn't break back-compat with

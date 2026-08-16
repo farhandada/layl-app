@@ -230,6 +230,17 @@ export type SurahMatch = { number: number; name: string };
 export type SurahOccurrence = SurahMatch & {
   charIndex: number;
   /**
+   * Where the mention ends, one past its last character.
+   *
+   * Recorded so a caller can tell what sits *immediately* after the name from
+   * what merely sits somewhere after it. `charIndex` alone can't: the mention
+   * is one to three words long depending on which form matched, so "Al-Kahf
+   * 1-2" and "Al-Kahf Part 1-2" are indistinguishable from the start offset.
+   * parseTitle reads a bare ayah range only when nothing but punctuation
+   * separates it from the name, and this is what makes that checkable.
+   */
+  endIndex: number;
+  /**
    * Whether the word "Surah" (or Surat/Chapter) introduced it.
    *
    * The difference matters for deciding an upload spans several surahs. Plenty
@@ -297,6 +308,9 @@ export function matchSurahName(
  * first (or last) mislabels it. Matches are non-overlapping: once "Adh
  * Dhariyat" is consumed as a pair, "Dhariyat" isn't counted again.
  */
+/** A token that is nothing but digits, which no half of a surah name ever is. */
+const NUMERIC = /^\d+$/;
+
 export function findAllSurahsInText(
   text: string,
   options: MatchOptions = {},
@@ -306,10 +320,24 @@ export function findAllSurahsInText(
   const found: SurahOccurrence[] = [];
   const seen = new Set<number>();
 
-  const record = (hit: SurahMatch, wordIndex: number, anchored: boolean) => {
+  // `lastWordIndex` is the final word the match consumed — the same word the
+  // loop then skips past — so the recorded span covers the whole mention
+  // however many words it took.
+  const record = (
+    hit: SurahMatch,
+    wordIndex: number,
+    lastWordIndex: number,
+    anchored: boolean,
+  ) => {
     if (seen.has(hit.number)) return;
     seen.add(hit.number);
-    found.push({ ...hit, charIndex: tokens[wordIndex].index, anchored });
+    const last = tokens[lastWordIndex];
+    found.push({
+      ...hit,
+      charIndex: tokens[wordIndex].index,
+      endIndex: last.index + last.word.length,
+      anchored,
+    });
   };
 
   for (let i = 0; i < words.length; i++) {
@@ -326,17 +354,21 @@ export function findAllSurahsInText(
       if (numberAt > 0) {
         const hit = at(Number(words[numberAt]));
         if (hit) {
-          record(hit, i, true);
+          record(hit, i, numberAt, true);
           i = numberAt;
           continue;
         }
       }
 
       // A name instead: try the two-word form first ("Adh Dhariyat", "Al Mulk").
-      if (i + 2 < words.length) {
+      // Never across a number: folding strips digits, so "Qaf" + "1" collapses
+      // to "qaf" and matches, quietly swallowing the 1 of "Surah Qaf 1-45" into
+      // the name. It found the right surah either way, so this was invisible
+      // until the recorded span started being read.
+      if (i + 2 < words.length && !NUMERIC.test(words[i + 2])) {
         const pair = matchSurahName(words[i + 1] + words[i + 2], options);
         if (pair) {
-          record(pair, i, true);
+          record(pair, i, i + 2, true);
           i += 2;
           continue;
         }
@@ -344,7 +376,7 @@ export function findAllSurahsInText(
       if (i + 1 < words.length) {
         const single = matchSurahName(words[i + 1], options);
         if (single) {
-          record(single, i, true);
+          record(single, i, i + 1, true);
           i += 1;
           continue;
         }
@@ -352,11 +384,12 @@ export function findAllSurahsInText(
       continue;
     }
 
-    // Unannounced. Two-word names first ("Ya Sin", "Ali Imran").
-    if (i + 1 < words.length) {
+    // Unannounced. Two-word names first ("Ya Sin", "Ali Imran"), and not across
+    // a number, for the reason above.
+    if (i + 1 < words.length && !NUMERIC.test(words[i + 1])) {
       const pair = matchSurahName(words[i] + words[i + 1], options);
       if (pair) {
-        record(pair, i, false);
+        record(pair, i, i + 1, false);
         i++; // consume both
         continue;
       }
@@ -364,7 +397,7 @@ export function findAllSurahsInText(
 
     if (words[i].length >= 2) {
       const single = matchSurahName(words[i], options);
-      if (single) record(single, i, false);
+      if (single) record(single, i, i, false);
     }
   }
 

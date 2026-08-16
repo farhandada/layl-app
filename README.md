@@ -39,6 +39,7 @@ Open http://localhost:3000 and sign in with your `ADMIN_PASSWORD`.
 | `pnpm reciters:images` | Attach photos from `public/reciters/` (and list missing filenames) |
 | `pnpm reciters:prune` | List reciters with no recitations (`--apply` to remove) |
 | `pnpm test:recitation <dir>` | Check the Qur'an-only gate against labelled `P_*`/`N_*` audio |
+| `pnpm test:parse-title` | Check what surah and ayah range get read out of a video title |
 | `pnpm suggestions:export` | Read the suggestion box (`--json`, `--csv`, `--status new`) |
 | `pnpm db:check` | Verify the database connection |
 | `pnpm db:studio` | Browse the database in Prisma Studio |

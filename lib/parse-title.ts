@@ -163,33 +163,57 @@ export function findAyah(text: string): AyahHit | null {
 }
 
 /**
- * A range bracketed straight after the surah name — "Surah Al-Ma'idah (20–26)".
+ * A range written straight after the surah name, with no "ayah" to announce it
+ * — "Surah Al-Ma'idah (20–26)", "Surah An-Nas 1-6".
  *
  * Deliberately not part of findAyah, and only ever run on the slice that
  * *begins* at a surah mention: the position is the whole of its justification.
  * A bare "20–26" loose in a title is as likely to be a date, a part number or a
- * bitrate, which is why findAyah insists on "ayah" or a colon. Immediately
- * behind a surah name, bracketed, with no other number in between, it has no
- * second reading — and that combination is how most recitation uploads write
- * the range, so without this they arrive with the surah known and the range
- * blank.
+ * bitrate, which is why findAyah insists on "ayah" or a colon. Sitting directly
+ * behind a surah name, it usually has only one reading — and that is how most
+ * recitation uploads write the range, so without this they arrive with the
+ * surah known and the range blank.
  *
- * Both endpoints are required. A lone "Surah Al-Kahf (2)" is the surah's own
- * number or a part far more often than it is ayah 2, and blank beats a guess.
+ * Two patterns rather than one with the brackets made optional, because that
+ * shortcut reads "Surah Al-Kahf (Part 1-2)" as ayah 1–2: with the brackets
+ * optional, the leading `[^\d]` run happily swallows "(Part " on its way to the
+ * digits.
+ *
+ * - Bracketed, anywhere in the mention's neighbourhood, provided no other
+ *   number comes first: the brackets are doing the work of saying "this number
+ *   belongs to that name".
+ * - Bare, only when *nothing but punctuation* stands between the end of the
+ *   name and the first digit. Nothing else is strong enough — "Al-Kahf Part
+ *   1-2" and "Ya-Sin full recitation 1-83" are both about the whole surah, and
+ *   any rule loose enough to admit an intervening word admits those too.
+ *
+ * Both endpoints are always required. A lone "Surah Al-Kahf 2" is a part number
+ * or the surah's own number far more often than it is ayah 2, and blank beats
+ * a guess. What survives as a known false positive is a genuine "part 2-3"
+ * written with no word at all: rare, and accepted deliberately as the price of
+ * reading the far more common bare range.
  */
-const BRACKETED_RANGE_BESIDE_SURAH = new RegExp(
+const BRACKETED_RANGE = new RegExp(
   String.raw`^[^\d]{0,40}[(\[]\s*(\d{1,3})${DASH}(\d{1,3})\s*[)\]]`,
 );
+const BARE_RANGE = new RegExp(
+  String.raw`^[\s,|:.\-–—]*(\d{1,3})${DASH}(\d{1,3})`,
+);
 
-function bracketedRangeBesideSurah(slice: string): AyahHit | null {
-  const m = BRACKETED_RANGE_BESIDE_SURAH.exec(slice);
+/**
+ * @param slice   the text from the start of the surah mention onwards
+ * @param nameEnd how far into `slice` the mention itself runs
+ */
+function rangeAfterSurah(slice: string, nameEnd: number): AyahHit | null {
+  const m =
+    BRACKETED_RANGE.exec(slice) ?? BARE_RANGE.exec(slice.slice(nameEnd));
   if (!m) return null;
 
   return {
     surahFromColon: null,
     start: Number(m[1]),
     end: Number(m[2]),
-    via: "range bracketed after the surah name",
+    via: "range stated after the surah name",
   };
 }
 
@@ -230,9 +254,11 @@ export function parseTitle(
       // text so the punctuation a range depends on survives.
       const until = occurrences[i + 1]?.charIndex ?? text.length;
       const slice = text.slice(occurrence.charIndex, until);
-      // The explicit forms win; the bracketed one only answers when they found
-      // nothing, so "Ayah 1-45" is never reinterpreted by the looser rule.
-      const range = findAyah(slice) ?? bracketedRangeBesideSurah(slice);
+      // The explicit forms win; the looser one only answers when they found
+      // nothing, so "Ayah 1-45" is never reinterpreted by the weaker rule.
+      const range =
+        findAyah(slice) ??
+        rangeAfterSurah(slice, occurrence.endIndex - occurrence.charIndex);
       const { ayahStart, ayahEnd } = normalizeAyahRange(
         range?.start ?? null,
         range?.end ?? null,
