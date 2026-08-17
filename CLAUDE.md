@@ -147,6 +147,19 @@ working, just stricter than it should be.
   score 1.000 and a MrBeast video came back as Surah Yusuf. Distinct pairs
   because whisper loops on non-speech; fuzzy pairs because it mangles mujawwad.
   Read the threshold comment before touching the number.
+- **"Couldn't check" carries its own reason, and is retried once.** The gate is
+  the only check in the app that *refuses work* when it can't run, so a child
+  process dying once is retried (`SAMPLE_ATTEMPTS` in `lib/detect-audio.ts`)
+  rather than costing an import the download and transcode it already paid for.
+  Not retried where a second go cannot help: a binary missing from PATH, or a
+  command we killed for exceeding its own timeout — sitting out a second
+  ten-minute timeout on a phone is worse than being told no. The refusal names
+  the command, how it died and its last line of stderr (`isUnchecked`,
+  `CheckUnavailable`), because **the reason has to travel with the refusal**: a
+  TikTok import was turned away with "see the server log" in Aug 2026 and the
+  cause is *still* unknown — that log was a dev-server console nobody was
+  attached to, the failure never recurred, and the one copy of the answer was
+  gone. Never send anyone to a log they can't reach from a phone.
 - **A refused upload must cost nothing but the refusal.** Both routes check the
   audio *before* resolving the reciter, because resolving upserts one by name —
   checking afterwards left an orphan reciter behind every rejection, invisible

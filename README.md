@@ -820,6 +820,13 @@ recitation starts getting turned away, that's the base model failing to
 transcribe melisma: put a `small` model on the box and point
 `WHISPER_VERIFY_MODEL` at it.
 
+A check that *dies* rather than answering is tried once more before the
+recording is turned away — an import has already paid for a download and a
+transcode by that point, and ffmpeg or whisper being killed once shouldn't cost
+all of it. If it fails again the refusal names the command, how it died and the
+last thing it printed, right there on the screen. It used to say "see the server
+log", which is not a place you can go from a phone.
+
 Run `pnpm test:recitation <dir>` over a folder of `P_*`/`N_*` audio to see where
 the threshold sits before changing it.
 

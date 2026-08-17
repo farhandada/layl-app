@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { probeDuration } from "@/lib/audio-trim";
 import {
+  isUnchecked,
   transcribeWithTimestamps,
   verifyRecitation,
   whisperAvailable,
@@ -308,8 +309,11 @@ export async function POST(req: Request) {
       // video came back as Surah Yusuf. Running this before them also means a
       // podcast costs one three-minute sample instead of a full transcription.
       const recitation = await verifyRecitation(audioPath, durationSeconds);
-      if (recitation === null) {
-        return { response: { ...EMPTY, unavailable: true }, note: "couldn't check" };
+      if (isUnchecked(recitation)) {
+        return {
+          response: { ...EMPTY, unavailable: true },
+          note: `couldn't check — ${recitation.message}`,
+        };
       }
       if (!recitation.ok) {
         return {
