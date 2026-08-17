@@ -720,6 +720,122 @@ function KeepOnlySurah({
   );
 }
 
+/**
+ * Choosing the audio, sized for a thumb.
+ *
+ * The default file input renders as a small "Choose File" button with the
+ * filename beside it — under the 48px this app holds itself to, and on iOS it
+ * says nothing about where a voice memo actually lives. This is the whole box:
+ * tap anywhere on it, or drop a file on it from a desktop.
+ *
+ * Recording *in* the app was considered and deliberately not built. The
+ * recording worth having most is Taraweeh, and during it the phone is face
+ * down and the screen is locked — which is exactly when iOS suspends a
+ * backgrounded Safari tab, the same platform behaviour that stops this app
+ * routing playback through Web Audio. A recorder that drops an hour into qiyam
+ * would lose a night that cannot be recorded again. Voice Memos survives a
+ * locked screen and a phone call; the job here is only to take its file.
+ */
+/**
+ * POSTs a form and reports how much of it has gone up.
+ *
+ * XMLHttpRequest rather than fetch, for the one thing fetch still cannot do:
+ * upload progress. It matters here more than anywhere else in the app — a
+ * Taraweeh recording off a phone is tens of megabytes, and on a phone
+ * connection that is minutes during which a plain fetch shows a button that
+ * looks frozen and invites a second tap.
+ */
+function postWithProgress(
+  url: string,
+  body: FormData,
+  onProgress: (fraction: number) => void,
+): Promise<{ ok: boolean; status: number; data: Record<string, unknown> }> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", url);
+
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) onProgress(e.loaded / e.total);
+    };
+    // The bytes are up; what's left is the server transcoding and checking,
+    // which has no progress to report and is where the time actually goes.
+    xhr.upload.onload = () => onProgress(1);
+
+    xhr.onload = () => {
+      let data: Record<string, unknown> = {};
+      try {
+        data = JSON.parse(xhr.responseText) as Record<string, unknown>;
+      } catch {
+        // A non-JSON body means the request never reached the route — a proxy
+        // rejecting the size, most likely. Handled by the caller as an error.
+      }
+      resolve({ ok: xhr.status >= 200 && xhr.status < 300, status: xhr.status, data });
+    };
+    xhr.onerror = () => reject(new Error("network"));
+    xhr.send(body);
+  });
+}
+
+function AudioFilePicker({
+  file,
+  seconds,
+  accept,
+  onPick,
+}: {
+  file: File | null;
+  /** Read from the file once picked, so the length is shown before uploading. */
+  seconds: number | null;
+  accept: string;
+  onPick: (file: File | null) => void;
+}) {
+  const [over, setOver] = useState(false);
+
+  return (
+    <label
+      onDragOver={(e) => {
+        e.preventDefault();
+        setOver(true);
+      }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setOver(false);
+        onPick(e.dataTransfer.files?.[0] ?? null);
+      }}
+      className={`flex min-h-24 w-full cursor-pointer items-center gap-3 rounded-xl border border-dashed px-4 py-4 transition ${
+        over ? "border-accent bg-accent/10" : "border-border bg-surface"
+      }`}
+    >
+      <input
+        type="file"
+        accept={accept}
+        onChange={(e) => onPick(e.target.files?.[0] ?? null)}
+        className="sr-only"
+      />
+      <Upload className="h-5 w-5 shrink-0 text-muted" aria-hidden />
+      {file ? (
+        <span className="min-w-0 text-sm">
+          <span className="block truncate font-medium">{file.name}</span>
+          <span className="block text-xs text-muted">
+            {seconds === null ? "reading length…" : formatDuration(seconds)} ·{" "}
+            {(file.size / 1024 / 1024).toFixed(1)} MB · tap to choose a different
+            one
+          </span>
+        </span>
+      ) : (
+        <span className="text-sm">
+          Choose an audio file
+          <span className="block text-xs text-muted">
+            A voice memo, a recording someone sent you, anything already on this
+            phone. In Voice Memos, share the recording and pick Save to Files
+            first — then it shows up here under Browse.
+          </span>
+        </span>
+      )}
+    </label>
+  );
+}
+
 function ExcludeFatihah({
   ranges,
   checked,
@@ -1870,6 +1986,10 @@ function FileUpload({ reciters }: { reciters: ReciterSummary[] }) {
   const [combineContinuations, setCombineContinuations] = useState(true);
   /** Set when the picked file is longer than an upload may be. */
   const [tooLong, setTooLong] = useState<string | null>(null);
+  /** Length of the picked file, shown on the picker before anything is sent. */
+  const [pickedSeconds, setPickedSeconds] = useState<number | null>(null);
+  /** 0â€“1 while the file is going up. Null when nothing is in flight. */
+  const [sent, setSent] = useState<number | null>(null);
 
   const detection = useAyahDetection({
     surahNumber,
@@ -1912,6 +2032,7 @@ function FileUpload({ reciters }: { reciters: ReciterSummary[] }) {
     setError(null);
     setSuccess(null);
     setAddedTrack(null);
+    setSent(0);
 
     const form = new FormData();
     form.set("file", file);
@@ -1939,11 +2060,11 @@ function FileUpload({ reciters }: { reciters: ReciterSummary[] }) {
     }
 
     try {
-      const res = await fetch("/api/admin/upload", { method: "POST", body: form });
-      const data = await res.json();
+      const res = await postWithProgress("/api/admin/upload", form, setSent);
+      const data = res.data;
 
       if (!res.ok) {
-        setError(data.error ?? "Upload failed.");
+        setError((data.error as string) ?? "Upload failed.");
         return;
       }
 
@@ -1985,15 +2106,15 @@ function FileUpload({ reciters }: { reciters: ReciterSummary[] }) {
     }
   }
 
-  return (
-    <form onSubmit={onSubmit} className="space-y-4">
-      <Field label="Audio file">
-        <input
-          type="file"
-          accept="audio/*,.mp3,.m4a,.aac,.ogg,.opus,.wav"
-          onChange={(e) => {
-            const picked = e.target.files?.[0] ?? null;
-            setFile(picked);
+  /**
+   * Everything that happens the moment a file is chosen — by tapping, or by
+   * dropping one on the box. Lifted out of the input's onChange so both routes
+   * run identical code; a drop that skipped the duration check or the detection
+   * kickoff would be a second, quietly different way to add a recording.
+   */
+  function handlePicked(picked: File | null) {
+
+                        setFile(picked);
             detection.cancel();
             setAyahTouched(false);
             setExcludeFatihah(false);
@@ -2001,6 +2122,7 @@ function FileUpload({ reciters }: { reciters: ReciterSummary[] }) {
             setCombineContinuations(true);
             setTooLong(null);
             setError(null);
+            setPickedSeconds(null);
             if (!picked) return;
 
             // Whether anything already says which ayat these are. Tracked here
@@ -2041,6 +2163,7 @@ function FileUpload({ reciters }: { reciters: ReciterSummary[] }) {
             // refused on submit regardless of what the recitation check says,
             // and transcribing it first would only make the refusal slower.
             void readDuration(picked).then((seconds) => {
+              setPickedSeconds(seconds);
               if (seconds !== null && seconds > MAX_UPLOAD_SECONDS) {
                 setTooLong(tooLongMessage(seconds));
                 return;
@@ -2060,8 +2183,16 @@ function FileUpload({ reciters }: { reciters: ReciterSummary[] }) {
               body.set("file", picked);
               void detection.run(body);
             });
-          }}
-          className="w-full rounded-lg border border-border bg-surface px-3 py-2.5 text-sm file:mr-3 file:rounded-md file:border-0 file:bg-surface-2 file:px-3 file:py-1.5 file:text-sm file:text-text"
+            }
+
+  return (
+    <form onSubmit={onSubmit} className="space-y-4">
+      <Field label="Audio file">
+        <AudioFilePicker
+          file={file}
+          seconds={pickedSeconds}
+          accept="audio/*,.mp3,.m4a,.aac,.ogg,.opus,.wav"
+          onPick={handlePicked}
         />
       </Field>
 
@@ -2211,7 +2342,15 @@ function FileUpload({ reciters }: { reciters: ReciterSummary[] }) {
         className="flex w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 py-3 text-sm font-semibold text-black transition hover:brightness-110 disabled:opacity-40"
       >
         {busy && <Loader2 size={16} className="animate-spin" />}
-        {busy ? "Uploading…" : "Add to library"}
+        {/* Three states, not two: sending bytes, then the wait while the
+            server transcodes and checks the recitation, which on a long
+            recording is the longer half and has nothing to count. Saying so
+            beats a spinner that looks stuck at 100%. */}
+        {!busy
+          ? "Add to library"
+          : sent !== null && sent < 1
+            ? `Uploading ${Math.round(sent * 100)}%`
+            : "Checking the recitation…"}
       </button>
     </form>
   );
