@@ -15,6 +15,11 @@ const PUBLIC_PATHS = [
   "/manifest.webmanifest",
   "/sw.js",
   "/favicon.ico",
+  // Carved out deliberately: a way for someone other than the admin to leave
+  // a note without the rest of the library — a password-gated single-user
+  // app — ever opening up. See app/suggest/page.tsx.
+  "/suggest",
+  "/api/suggestions",
 ];
 
 function isPublic(pathname: string): boolean {

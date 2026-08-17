@@ -14,7 +14,7 @@
 import { readdirSync } from "node:fs";
 import path from "node:path";
 import { probeDuration } from "@/lib/audio-trim";
-import { verifyRecitation } from "@/lib/detect-audio";
+import { isUnchecked, verifyRecitation } from "@/lib/detect-audio";
 import { MIN_RECITATION_COVERAGE } from "@/lib/recitation-check";
 
 const AUDIO = /\.(mp3|m4a|aac|ogg|opus|wav|webm)$/i;
@@ -48,8 +48,10 @@ async function main() {
     const duration = await probeDuration(full);
     const result = await verifyRecitation(full, duration);
 
-    if (result === null) {
-      console.error(`${file}: could not be checked (whisper missing?)`);
+    // Not a misclassification — the gate never got to have an opinion — so it
+    // stops the run rather than counting as a failure, and says why.
+    if (isUnchecked(result)) {
+      console.error(`${file}: could not be checked — ${result.message}`);
       process.exit(2);
     }
 

@@ -57,11 +57,24 @@ Auth is one `ADMIN_PASSWORD` (in `.env`) plus an HMAC cookie, checked in
 `~/.cache/whisper-models/`). `psql` is at `/opt/homebrew/opt/postgresql@16/bin`
 and is **not on PATH** — use the full path.
 
-`ggml-small.bin` sits alongside the base model and is picked up automatically by
-the recitation gate — only by the gate; detection still runs on base. It is
-there because base mangles mujawwad past recognition and would turn away real
-Abdul Basit recordings. Without it the gate falls back to base and keeps
-working, just stricter than it should be.
+**Two whisper models, doing opposite jobs.** Detection runs a Whisper fine-tuned
+on Qur'anic recitation (`tarteel-ai/whisper-base-ar-quran`, Apache 2.0), built
+by `sh scripts/build-quran-model.sh` and pointed at by `WHISPER_MODEL`. The
+recitation gate runs a **general** `small`, via `WHISPER_VERIFY_MODEL`.
+
+Never put the fine-tune on the gate. It is better at recitation precisely
+because it is biased toward emitting Qur'anic Arabic, and the gate's whole
+question is how Qur'anic a transcript looks — so that bias inflates every
+negative. Measured: corpus coverage on real recitation went 0.784 → 0.950,
+0.685 → 0.862 and 0.589 → 0.907, but an Arabic news bulletin went 0.195 → 0.290
+and a lecture quoting hadith 0.400 → 0.484, against a 0.6 bar with the worst
+known real negative (a nasheed) already at 0.500. `small` for the gate rather
+than `base` because base scored an Abdul Basit mujawwad recording 0.324 and
+would have refused it as not being Qur'an.
+
+With `WHISPER_VERIFY_MODEL` unset the gate falls back to `WHISPER_MODEL`, which
+is now the dangerous direction rather than a harmless one — it logs loudly, and
+both `.env` and the Dockerfile set it explicitly. Keep it that way.
 
 ## Architecture notes
 
@@ -75,10 +88,34 @@ working, just stricter than it should be.
   is `lib/edit-map.ts` (importable from the client); `lib/audio-edit.ts` spawns
   ffmpeg and is server-only.
 - **A piece leaves an edit through `excludeWhere`, and only there.** The delete
-  button and the Fatihah suggestion both go through it, so "excluded" has one
+  button and the cleanup sheet both go through it, so "excluded" has one
   definition and one shape in `editMap`. Excluding is not destructive — the
   boundary stays with `keep: false`, which is what lets a save re-derive from
   the original.
+- **"What isn't the surah" is planned in `lib/track-cleanup.ts`, and only
+  offered.** A Taraweeh recording is a rakah at a time — Fatihah, part of the
+  surah, rukuh and sujood, Fatihah again — so filed under one surah, everything
+  else in it is padding. `planCleanup` turns detection plus the silence scan
+  into a list of candidate pieces; the sheet shows it; `applyCleanup` excludes
+  what was ticked, in one dispatch so a single undo takes the lot back. **The
+  defaults are the design**: demonstrably-not-the-surah (every Fatihah, long
+  silence) arrives ticked, only-probably-not (unidentified audio, a different
+  surah) arrives unticked. Leaving a Fatihah in is an annoyance; deleting real
+  recitation that merely transcribed badly is not. The suggestion this replaced
+  offered the *first* Fatihah only, which left five in on the six-rakah
+  recording it was tested against. Whether it's already been applied is
+  **derived** from the segments, never latched — a flag left undo restoring the
+  audio but not the offer.
+- **Al-Fatihah is found by reading the transcript, not by segmenting it.**
+  `findFatihahRecitations` scans line by line for runs that read as Al-Fatihah;
+  `findSections` is not used for this and must not be. A Fatihah lasts under a
+  minute, which is one or two of the segmenter's coarse windows, so the
+  smoothing pass that correctly discards one-window blips discards real
+  Fatihahs with them — measured, it surfaced 3 of 6, and mislabelled one of
+  those as a 155-second section whose tail was 93 seconds of Al-Baqarah.
+  `MIN_FATIHAH_RUN_SECONDS` is what stops a coincidence scoring: "ar-rahman
+  ar-raheem" is Al-Fatihah 3 *and* Al-Baqarah 163, so a single line anywhere
+  can score 1.000, but a recitation can't be over in twenty seconds.
 - **The trim editor's timeline is collapsed, the data is not.** `toEditedTime`
   and `toOriginalTime` map between the two. Everything stored, played or cut
   stays in original offsets; only the drawing is in edited ones. `WaveLayout`'s
@@ -123,6 +160,32 @@ working, just stricter than it should be.
   score 1.000 and a MrBeast video came back as Surah Yusuf. Distinct pairs
   because whisper loops on non-speech; fuzzy pairs because it mangles mujawwad.
   Read the threshold comment before touching the number.
+- **"Couldn't check" carries its own reason, and is retried once.** The gate is
+  the only check in the app that *refuses work* when it can't run, so a child
+  process dying once is retried (`SAMPLE_ATTEMPTS` in `lib/detect-audio.ts`)
+  rather than costing an import the download and transcode it already paid for.
+  Not retried where a second go cannot help: a binary missing from PATH, or a
+  command we killed for exceeding its own timeout — sitting out a second
+  ten-minute timeout on a phone is worse than being told no. The refusal names
+  the command, how it died and its last line of stderr (`isUnchecked`,
+  `CheckUnavailable`), because **the reason has to travel with the refusal**: a
+  TikTok import was turned away with "see the server log" in Aug 2026 and the
+  cause is *still* unknown — that log was a dev-server console nobody was
+  attached to, the failure never recurred, and the one copy of the answer was
+  gone. Never send anyone to a log they can't reach from a phone.
+- **A section named as a *different* surah is not evidence of one.** The Qur'an
+  tells the same narratives in several surahs in nearly the same words, so the
+  matcher will confidently name the wrong one. Measured on a 24-minute
+  Al-Baqarah Taraweeh recording: two stretches came back as "Sad 74" (123s) and
+  "Al-Hijr 50" (72s) — a single ayah each, over a span far too long to be one,
+  which is precisely the shape of rukuh and sujood dhikr. Transcribed, both were
+  Al-Baqarah 2:31-35 and 2:37-39, the Adam and Iblis passage; 2:34 and 38:74
+  share "إلا إبليس ... استكبر وكان من الكافرين" almost exactly. A tempting rule
+  ("one ayah stretched too long is dhikr, cut it") would have deleted 195
+  seconds of the recitation being kept. So `planSurahOnly` never cuts a stretch
+  labelled as another surah, and the form says it's being kept rather than
+  telling anyone to split out a surah that was never there. Anything reasoning
+  about "which surah is this piece" inherits this trap.
 - **A refused upload must cost nothing but the refusal.** Both routes check the
   audio *before* resolving the reciter, because resolving upserts one by name —
   checking afterwards left an orphan reciter behind every rejection, invisible
@@ -176,6 +239,12 @@ working, just stricter than it should be.
   printing every score so the margin is visible. The negatives that matter are
   the near misses — an Arabic lecture quoting hadith, a nasheed — not another
   English video. Re-run it before changing `MIN_RECITATION_COVERAGE`.
+- **`pnpm test:track-cleanup` covers the cleanup planner.** Mostly the
+  *defaults* — what arrives ticked is what a tap will delete, so that's the
+  thing a change can quietly break. The bound on a Fatihah's length is swept
+  rather than asserted. It does not cover `findFatihahRecitations`, which needs
+  audio: verify that against a real Taraweeh recording *and* a straight
+  single-surah one, where the answer must be zero.
 - **`pnpm test:parse-title` covers the title parser.** Positives and, more
   importantly, the near misses: a title states a surah far more often than it
   states a range, so the rules that read a bare "1-6" as ayat are the ones that

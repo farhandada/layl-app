@@ -815,10 +815,40 @@ the front, so an hour of podcast behind thirty seconds of Bismillah doesn't pass
 
 It needs whisper. Where whisper isn't installed the recording can't be checked,
 and an unverifiable upload is refused rather than waved through — so the
-`Dockerfile` builds `whisper-cli` and ships the base model. If genuine mujawwad
-recitation starts getting turned away, that's the base model failing to
-transcribe melisma: put a `small` model on the box and point
-`WHISPER_VERIFY_MODEL` at it.
+`Dockerfile` builds `whisper-cli` and ships the models.
+
+**Two models, and they are not interchangeable.** Detection — working out which
+surah and which ayat — runs a Whisper fine-tuned on Qur'anic recitation
+(`tarteel-ai/whisper-base-ar-quran`, Apache 2.0), built by
+`sh scripts/build-quran-model.sh`. The gate runs a *general* `small`. That split
+is deliberate and load-bearing:
+
+|                                | general `base` | Qur'an fine-tune |
+| ------------------------------ | -------------- | ---------------- |
+| Al-Hashr, 1:48 TikTok, mujawwad | 0.784          | **0.950**        |
+| Al-Baqarah, 24-minute prayer    | 0.685          | **0.862**        |
+| Ash-Shu'ara, 13 minutes         | 0.589          | **0.907**        |
+| *Arabic news bulletin*          | *0.195*        | *0.290*          |
+| *lecture quoting hadith*        | *0.400*        | *0.484*          |
+
+The fine-tune is better at reading recitation **because** it is biased toward
+producing Qur'anic Arabic — and the last two rows are that same bias showing up
+where it isn't wanted. The gate asks how much of a transcript the Qur'an
+explains, which only means something while a podcast transcribes into something
+that doesn't look like Qur'an. Put the fine-tune on the gate and every negative
+drifts toward the 0.6 bar; the worst real one on record, an Arabic nasheed, is
+already at 0.500.
+
+Note the third row too: at 0.589, general `base` scored a real recitation *below*
+the gate's own threshold. Whichever model you use, `pnpm test:recitation` over a
+folder of `P_*`/`N_*` clips is how you find that out before your library does.
+
+A check that *dies* rather than answering is tried once more before the
+recording is turned away — an import has already paid for a download and a
+transcode by that point, and ffmpeg or whisper being killed once shouldn't cost
+all of it. If it fails again the refusal names the command, how it died and the
+last thing it printed, right there on the screen. It used to say "see the server
+log", which is not a place you can go from a phone.
 
 Run `pnpm test:recitation <dir>` over a folder of `P_*`/`N_*` audio to see where
 the threshold sits before changing it.

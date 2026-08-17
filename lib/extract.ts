@@ -14,8 +14,9 @@ import { analyseLeadingSilence, probeDuration, trimToFile } from "@/lib/audio-tr
 const execFileAsync = promisify(execFile);
 
 const YTDLP = process.env.YTDLP_PATH || "yt-dlp";
-// Same override as lib/audio-trim.ts and friends.
+// Same overrides as lib/audio-trim.ts and friends.
 const FFMPEG = process.env.FFMPEG_PATH || "ffmpeg";
+const FFPROBE = process.env.FFPROBE_PATH || "ffprobe";
 
 /** Metadata probes are quick; downloads are not. */
 const PROBE_TIMEOUT_MS = 45_000;
@@ -210,6 +211,106 @@ export async function probe(rawUrl: string): Promise<ProbeResult> {
 }
 
 /**
+ * What we ask yt-dlp for, and what we ask for when that came back silent.
+ *
+ * `bestaudio/best` is the right first choice — an audio-only stream when the
+ * host offers one, whatever's best otherwise. The fallback half is what bites:
+ * when a host's response happens not to include the audio-only format (an
+ * Instagram reel served without its DASH manifest, say), `best` can land on a
+ * video-only stream, and neither yt-dlp nor we noticed until ffmpeg was asked
+ * to make audio out of it and said "Output file #0 does not contain any
+ * stream". The retry can only pick something that actually carries audio:
+ * `vcodec=none` is an audio-only stream, `acodec!=none` a muxed one that
+ * declares audio.
+ *
+ * Not used as the first choice, because both filters exclude a format whose
+ * codecs the extractor reports as unknown — which is exactly what Instagram's
+ * progressive formats look like, and they do carry audio.
+ */
+const AUDIO_FORMAT = "bestaudio/best";
+const AUDIO_FORMAT_RETRY = "bestaudio*[vcodec=none]/best[acodec!=none]";
+
+/** Whether ffprobe can find an audio stream in what was downloaded. */
+async function hasAudioStream(filePath: string): Promise<boolean> {
+  try {
+    const { stdout } = await execFileAsync(
+      FFPROBE,
+      [
+        "-v",
+        "error",
+        "-select_streams",
+        "a",
+        "-show_entries",
+        "stream=codec_type",
+        "-of",
+        "csv=p=0",
+        filePath,
+      ],
+      { timeout: PROBE_TIMEOUT_MS, maxBuffer: 4 * 1024 * 1024 },
+    );
+    return stdout.trim().length > 0;
+  } catch {
+    // An unprobeable file is not one to hand to ffmpeg either.
+    return false;
+  }
+}
+
+/**
+ * Downloads the audio into `dir`, retrying once if what arrived has no sound.
+ *
+ * Both callers below need the same thing and used to fail differently on the
+ * same cause: detection reported "couldn't read the recitation on the server"
+ * while the import surfaced a raw ffmpeg message, from one silent download.
+ * Returns the path of the file that has audio in it.
+ */
+async function downloadAudioTo(url: string, dir: string): Promise<string> {
+  const attempt = async (format: string): Promise<string | null> => {
+    // A fresh directory per attempt, so readdir can't pick up the previous
+    // try's file — the extension depends on the format yt-dlp chose.
+    const into = await fs.mkdtemp(path.join(dir, "try-"));
+    try {
+      await execFileAsync(
+        YTDLP,
+        [
+          "-f",
+          format,
+          "--no-playlist",
+          "--no-warnings",
+          "--no-progress",
+          ...cookieArgs(),
+          ...playerClientArgs(),
+          "-o",
+          path.join(into, "audio.%(ext)s"),
+          url,
+        ],
+        { timeout: DOWNLOAD_TIMEOUT_MS, maxBuffer: 32 * 1024 * 1024 },
+      );
+    } catch (err) {
+      throw toFriendlyError(err, siteForUrl(url));
+    }
+
+    const produced = (await fs.readdir(into))[0];
+    if (!produced) return null;
+
+    const filePath = path.join(into, produced);
+    return (await hasAudioStream(filePath)) ? filePath : null;
+  };
+
+  const first = await attempt(AUDIO_FORMAT);
+  if (first) return first;
+
+  // Only reached when the first download had no audio track at all, which is
+  // rare and usually transient — worth one more request rather than a failure.
+  const second = await attempt(AUDIO_FORMAT_RETRY).catch(() => null);
+  if (second) return second;
+
+  throw new ExtractError(
+    "That link served video with no audio track. Instagram does this " +
+      "intermittently — try fetching it again, or upload the audio file.",
+  );
+}
+
+/**
  * Downloads a recording's audio stream as-is, for identifying the passage.
  *
  * Deliberately *not* `--download-sections`, even though detection only ever
@@ -226,34 +327,9 @@ export async function probe(rawUrl: string): Promise<ProbeResult> {
 export async function extractAudioForDetection(rawUrl: string): Promise<Buffer> {
   const url = validateSourceUrl(rawUrl);
   const workDir = await fs.mkdtemp(path.join(os.tmpdir(), "quran-detect-dl-"));
-  const template = path.join(workDir, "audio.%(ext)s");
 
   try {
-    try {
-      await execFileAsync(
-        YTDLP,
-        [
-          "-f",
-          "bestaudio/best",
-          "--no-playlist",
-          "--no-warnings",
-          "--no-progress",
-          ...cookieArgs(),
-          ...playerClientArgs(),
-          "-o",
-          template,
-          url,
-        ],
-        { timeout: DOWNLOAD_TIMEOUT_MS, maxBuffer: 32 * 1024 * 1024 },
-      );
-    } catch (err) {
-      throw toFriendlyError(err, siteForUrl(url));
-    }
-
-    const produced = (await fs.readdir(workDir))[0];
-    if (!produced) throw new ExtractError("Could not read the audio.");
-
-    return await fs.readFile(path.join(workDir, produced));
+    return await fs.readFile(await downloadAudioTo(url, workDir));
   } finally {
     await fs.rm(workDir, { recursive: true, force: true }).catch(() => {});
   }
@@ -304,37 +380,13 @@ export async function extractAudio(
   const workDir = await fs.mkdtemp(path.join(os.tmpdir(), "quran-import-"));
   const downloadDir = path.join(workDir, "download");
   await fs.mkdir(downloadDir);
-  const template = path.join(downloadDir, "audio.%(ext)s");
 
   try {
-    try {
-      await execFileAsync(
-        YTDLP,
-        [
-          "-f",
-          "bestaudio/best",
-          "--no-playlist",
-          "--no-warnings",
-          ...cookieArgs(),
-          ...playerClientArgs(),
-          "-o",
-          template,
-          url,
-        ],
-        { timeout: DOWNLOAD_TIMEOUT_MS, maxBuffer: 32 * 1024 * 1024 },
-      );
-    } catch (err) {
-      throw toFriendlyError(err, siteForUrl(url));
-    }
-
-    // Its own directory, so this is the only file readdir can find — same
-    // trick extractAudioForDetection uses, and for the same reason: the
-    // filename's extension depends on whatever format yt-dlp picked.
-    const producedRaw = (await fs.readdir(downloadDir))[0];
-    if (!producedRaw) {
-      throw new ExtractError("Could not read the downloaded audio.");
-    }
-    const rawPath = path.join(downloadDir, producedRaw);
+    // Checked for an audio stream before ffmpeg is handed it: a silent
+    // download used to reach the transcode below and come back as ffmpeg's
+    // "Output file #0 does not contain any stream", which describes our
+    // command rather than what went wrong with the link.
+    const rawPath = await downloadAudioTo(url, downloadDir);
 
     const filePath = path.join(workDir, "audio.mp3");
     try {

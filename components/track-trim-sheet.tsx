@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import {
+  Check,
   ChevronFirst,
   ChevronLast,
   Loader2,
@@ -15,6 +16,7 @@ import {
   Trash2,
   Undo2,
 } from "lucide-react";
+import BottomSheet from "@/components/bottom-sheet";
 import { usePlayer } from "@/components/player-provider";
 import Waveform, { type WaveLayout, type WaveformHandle } from "@/components/waveform";
 import {
@@ -31,6 +33,13 @@ import {
   type KeepRange,
   type Segment,
 } from "@/lib/edit-map";
+import {
+  applyCleanup,
+  cleanupSeconds,
+  piecesRemoved,
+  planCleanup,
+  type CleanupPiece,
+} from "@/lib/track-cleanup";
 import { formatTime, type PlayerTrack } from "@/lib/types";
 
 /** Cycled by the speed button — fast for hunting, slow for placing a cut. */
@@ -135,7 +144,28 @@ export default function TrackTrimSheet({
    */
   const tapRef = useRef({ at: 0, index: -1 });
 
-  const [leadIn, setLeadIn] = useState<{ endsAt: number; name: string } | null>(null);
+  /**
+   * What the audio says isn't the surah, and which of it is ticked.
+   *
+   * Held apart from `segments` on purpose: nothing here touches the edit until
+   * "Remove" is pressed, so opening the list and closing it again is free.
+   * Chosen pieces are tracked by index into `plan`, which never changes once
+   * detection has answered.
+   */
+  const [plan, setPlan] = useState<CleanupPiece[] | null>(null);
+  const [chosen, setChosen] = useState<Set<number>>(new Set());
+  const [showCleanup, setShowCleanup] = useState(false);
+  /**
+   * Whether detection is still running, or gave up.
+   *
+   * Not cosmetic. Recognising the words means transcribing the whole
+   * recording, which is half a minute on a long one — and while that was
+   * silent, "no chip yet" and "no chip ever" looked identical, on the phone
+   * and in testing. See the cache in the sections route for what that hid.
+   */
+  const [detecting, setDetecting] = useState(true);
+  const [detectFailed, setDetectFailed] = useState(false);
+
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -176,24 +206,57 @@ export default function TrackTrimSheet({
 
   // ------------------------------------------------------------- detection
 
+  /**
+   * Asks the audio what in this recording isn't the surah.
+   *
+   * Two sources, because they answer different halves and neither can do the
+   * other's job: the sections endpoint recognises the *words* (which is the
+   * only way to tell Al-Fatihah from the surah — both are recitation, so no
+   * amount of silence detection separates them), and the silence scan finds
+   * the rukuh and sujood, where nothing is said at all.
+   *
+   * `minSeconds=2` deliberately asks for more gaps than are worth listing: the
+   * planner only offers the long ones as rows of their own, but uses a short
+   * pause sitting on a cut's boundary to grow that cut over it, so removing a
+   * Fatihah doesn't leave the silence that followed it behind.
+   *
+   * Neither failing is worth an error — the editor works by hand regardless,
+   * and this is a suggestion.
+   */
   useEffect(() => {
-    if (!track.surahNumber) return;
     let cancelled = false;
 
-    fetch(`/api/tracks/${track.id}/sections`)
-      .then((r) => r.json())
-      .then((d) => {
+    Promise.all([
+      fetch(`/api/tracks/${track.id}/sections`).then((r) => r.json()),
+      fetch(`/api/tracks/${track.id}/silences?minSeconds=2`)
+        .then((r) => r.json())
+        .catch(() => ({ gaps: [] })),
+    ])
+      .then(([detected, quiet]) => {
         if (cancelled) return;
-        const sections: { surahNumber: number; surahName: string; startSeconds: number }[] =
-          d.sections ?? [];
-        if (sections.length < 2) return;
 
-        const target = sections.find((s) => s.surahNumber === track.surahNumber);
-        if (!target || target.startSeconds <= 1) return;
+        const pieces = planCleanup({
+          sections: detected.sections ?? [],
+          fatihahRanges: detected.fatihahRanges ?? [],
+          gaps: quiet.gaps ?? [],
+          // The endpoint measures the original, which is the timeline every
+          // offset in this sheet is in. Falling back to the waveform's reading
+          // would be a different number the moment the track has been edited.
+          durationSeconds: detected.durationSeconds || quiet.durationSeconds || 0,
+          surahNumber: detected.surahNumber ?? track.surahNumber,
+        });
 
-        setLeadIn({ endsAt: target.startSeconds, name: sections[0].surahName });
+        setPlan(pieces);
+        setChosen(
+          new Set(pieces.flatMap((p, i) => (p.removeByDefault ? [i] : []))),
+        );
+        setDetecting(false);
       })
-      .catch(() => {});
+      .catch(() => {
+        if (cancelled) return;
+        setDetecting(false);
+        setDetectFailed(true);
+      });
 
     return () => {
       cancelled = true;
@@ -213,6 +276,13 @@ export default function TrackTrimSheet({
   );
   const kept = duration > 0 ? editedDuration(map, duration) : 0;
   const dirty = segments.some((s) => !s.keep);
+  const chosenPieces = useMemo(
+    () => (plan ?? []).filter((_, i) => chosen.has(i)),
+    [plan, chosen],
+  );
+  // Read off the segments rather than latched when the button was pressed, so
+  // undo brings the offer back with the audio.
+  const cleanedUp = piecesRemoved(segments, chosenPieces);
 
   function splitHere() {
     const at = waveRef.current?.now() ?? position;
@@ -236,19 +306,20 @@ export default function TrackTrimSheet({
   }
 
   /**
-   * Discards everything before `at`, splitting first if needed.
+   * Takes out everything ticked in the cleanup list, in one go.
    *
-   * Runs through `excludeWhere` like the delete button, so the suggestion and a
-   * hand-made deletion leave exactly the same thing in `editMap` — and one undo
-   * takes the whole suggestion back, since it's a single change.
+   * Runs through the same `splitAt`/`excludeWhere` as the delete button, so a
+   * cleanup and a hand-made deletion leave exactly the same thing in `editMap`
+   * — and because it's a single dispatch, one undo takes the whole thing back
+   * rather than needing one press per piece.
    */
-  function discardBefore(at: number) {
-    dispatch({
-      type: "change",
-      change: (current) => excludeWhere(splitAt(current, at), (s) => s.end <= at + 1e-6),
-    });
+  function removeChosen(pieces: CleanupPiece[]) {
+    if (pieces.length === 0) return;
+
+    dispatch({ type: "change", change: (current) => applyCleanup(current, pieces) });
     setSelectedStart(null);
-    seek(at);
+    setShowCleanup(false);
+    seek(pieces[0].start);
   }
 
   function undo() {
@@ -487,19 +558,38 @@ export default function TrackTrimSheet({
             }
           />
 
+          {/* Says so while it's thinking, rather than leaving a gap that reads
+              the same as having found nothing. */}
+          {detecting && (
+            <p className="mt-3 flex items-center justify-center gap-1.5 text-xs text-muted">
+              <Loader2 size={12} className="animate-spin" />
+              Listening for what isn&apos;t the surah…
+            </p>
+          )}
+
+          {detectFailed && (
+            <p className="mt-3 text-center text-xs text-muted">
+              Couldn&apos;t check what isn&apos;t the surah. Editing by hand
+              still works.
+            </p>
+          )}
+
           {/* Suggestion only appears when there's something to act on. */}
-          {leadIn && (
+          {plan && plan.length > 0 && !cleanedUp && (
             <div className="mt-3 flex justify-center">
               <button
                 type="button"
-                onClick={() => {
-                  discardBefore(leadIn.endsAt);
-                  setLeadIn(null);
-                }}
+                onClick={() => setShowCleanup(true)}
                 className="flex min-h-10 items-center gap-1.5 rounded-full bg-accent/15 px-3 text-xs text-accent transition hover:bg-accent/25"
               >
                 <Sparkles size={12} />
-                Cut {leadIn.name} before {formatTime(leadIn.endsAt)}
+                {chosenPieces.length > 0
+                  ? `Keep only the recitation — takes out ${
+                      chosenPieces.length
+                    } ${chosenPieces.length === 1 ? "piece" : "pieces"}, ${formatTime(
+                      cleanupSeconds(chosenPieces),
+                    )}`
+                  : `${plan.length} ${plan.length === 1 ? "piece" : "pieces"} to review`}
               </button>
             </div>
           )}
@@ -616,7 +706,152 @@ export default function TrackTrimSheet({
           )}
         </div>
       </div>
+
+      {showCleanup && plan && (
+        <CleanupSheet
+          pieces={plan}
+          chosen={chosen}
+          onToggle={(index) =>
+            setChosen((current) => {
+              const next = new Set(current);
+              if (!next.delete(index)) next.add(index);
+              return next;
+            })
+          }
+          onPreview={(at) => {
+            seek(at);
+            setShowCleanup(false);
+          }}
+          onRemove={() => removeChosen(chosenPieces)}
+          onClose={() => setShowCleanup(false)}
+        />
+      )}
     </div>
+  );
+}
+
+/** What each kind of piece is, in the words someone reviewing it would use. */
+const PIECE_HINTS: Record<CleanupPiece["kind"], string> = {
+  fatihah: "Recited to open a rakah",
+  "long-fatihah": "Too long to be only Al-Fatihah — listen before removing",
+  "other-surah": "A different surah — splitting may suit this better",
+  unidentified: "Matched nothing in the Qur'an — takbir, dua or talking",
+  gap: "Nothing being recited",
+};
+
+/**
+ * The review list: everything the audio says isn't the surah, with a tick.
+ *
+ * A list rather than a single "clean it up" button because the two kinds of
+ * mistake here are not equal. Leaving a Fatihah in is an annoyance; deleting a
+ * stretch of real recitation that merely transcribed badly is unrecoverable
+ * without starting from the original again. So the pieces that are
+ * demonstrably not the surah arrive ticked, the ones that are only probably
+ * not arrive unticked, and both are one tap from the other.
+ */
+function CleanupSheet({
+  pieces,
+  chosen,
+  onToggle,
+  onPreview,
+  onRemove,
+  onClose,
+}: {
+  pieces: CleanupPiece[];
+  chosen: Set<number>;
+  onToggle: (index: number) => void;
+  onPreview: (seconds: number) => void;
+  onRemove: () => void;
+  onClose: () => void;
+}) {
+  const picked = pieces.filter((_, i) => chosen.has(i));
+
+  return (
+    <BottomSheet title="What isn't the surah" onClose={onClose}>
+      <p className="px-5 pb-3 text-xs text-muted">
+        Read off the recitation itself. Ticked pieces come out; what&apos;s left
+        joins up, so a surah picked back up in the next rakah plays straight
+        through. Nothing is saved until you press Done.
+      </p>
+
+      <ul>
+        {pieces.map((piece, i) => {
+          const ticked = chosen.has(i);
+          return (
+            <li key={`${piece.start}-${piece.end}`} className="flex items-center">
+              <button
+                type="button"
+                role="checkbox"
+                aria-checked={ticked}
+                onClick={() => onToggle(i)}
+                className="flex min-h-14 flex-1 items-center gap-3 px-5 text-left transition hover:bg-surface-2/60"
+              >
+                <span
+                  aria-hidden
+                  className={`flex h-5 w-5 shrink-0 items-center justify-center rounded border transition ${
+                    ticked
+                      ? "border-accent bg-accent text-black"
+                      : "border-border bg-transparent"
+                  }`}
+                >
+                  {ticked && <Check size={13} strokeWidth={3} />}
+                </span>
+
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm text-text">
+                    {piece.label}
+                  </span>
+                  <span className="block truncate text-xs text-muted">
+                    {PIECE_HINTS[piece.kind]}
+                  </span>
+                </span>
+
+                <span className="shrink-0 text-right font-mono text-xs tabular-nums text-muted">
+                  <span className="block">{formatTime(piece.start)}</span>
+                  <span className="block opacity-70">
+                    {formatTime(piece.end - piece.start)} long
+                  </span>
+                </span>
+              </button>
+
+              {/* Listening to it is the only way to be sure, and it's the
+                  question the list is asking. Closes the sheet onto the
+                  waveform at that moment rather than playing underneath it. */}
+              <button
+                type="button"
+                onClick={() => onPreview(piece.start)}
+                aria-label={`Go to ${piece.label} at ${formatTime(piece.start)}`}
+                className="mr-3 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-muted transition hover:bg-surface-2 hover:text-text"
+              >
+                <Play size={15} />
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+
+      <div className="flex gap-2 px-5 pt-3 pb-2">
+        <button
+          type="button"
+          onClick={onRemove}
+          disabled={picked.length === 0}
+          className="min-h-12 flex-1 rounded-xl bg-accent px-4 text-sm font-semibold text-black transition hover:brightness-110 disabled:opacity-40"
+        >
+          {picked.length === 0
+            ? "Nothing ticked"
+            : `Take out ${picked.length} ${picked.length === 1 ? "piece" : "pieces"} · ${formatTime(
+                cleanupSeconds(picked),
+              )}`}
+        </button>
+        <button
+          type="button"
+          onClick={onClose}
+          className="min-h-12 rounded-xl px-4 text-sm text-muted transition hover:text-text"
+        >
+          Cancel
+        </button>
+      </div>
+    </BottomSheet>
   );
 }
 

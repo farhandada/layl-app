@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 import { probeDuration } from "@/lib/audio-trim";
 import {
+  isUnchecked,
   transcribeWithTimestamps,
+  type TranscriptSegment,
   verifyRecitation,
   whisperAvailable,
   withAudioFile,
@@ -9,16 +11,17 @@ import {
 import {
   MIN_SECTION_CONFIDENCE,
   SECTION_FLOOR_SECONDS,
-  extendPastAameen,
+  findFatihahRecitations,
   findSections,
   groupContinuations,
+  reattributeInterludes,
   type SurahGroup,
   type SurahSection,
 } from "@/lib/detect-boundaries";
 import { AUTO_APPLY_CONFIDENCE } from "@/lib/detect-chain";
 import { ExtractError, extractAudioForDetection } from "@/lib/extract";
+import { planSurahOnly } from "@/lib/surah-only";
 import { loadBySurah } from "@/lib/quran-corpus";
-import { FATIHAH_SURAH_NUMBER } from "@/lib/surahs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -114,7 +117,81 @@ export type DetectResponse = {
   notRecitation?: boolean;
   /** Whisper is missing, so nothing could be read off the audio either way. */
   unavailable?: boolean;
+  /**
+   * What reducing this recording to just the surah would take out.
+   *
+   * Present only when there is something to take out — a straight recitation
+   * with no prayer around it leaves it absent rather than sending empty ranges,
+   * so the form can tell "nothing to do" from "not asked".
+   *
+   * The ranges travel to the import as `excludeRanges`, which is why they're
+   * planned here: the offsets describe the untouched download, and re-deriving
+   * them on the server at import time would mean transcribing the whole
+   * recording a second time. Carries its surah so a recording covering two
+   * doesn't have one surah's plan applied to the other.
+   */
+  surahOnly?: SurahOnlyOffer;
 };
+
+export type SurahOnlyOffer = {
+  surahNumber: number;
+  surahName: string;
+  excludeRanges: { startSeconds: number; endSeconds: number }[];
+  /** Seconds the cut removes, for the form to say so before it happens. */
+  removedSeconds: number;
+  /** Ayat a later rakah recited again, trimmed so the surah reads once. */
+  repeated: { ayahStart: number; ayahEnd: number }[];
+  /** Other surahs found and left alone — a reason to split, not to delete. */
+  otherSurahs: string[];
+};
+
+/**
+ * The surah-only plan for whichever surah holds the most of the recording.
+ *
+ * One plan rather than one per group: the tick reduces the recording to the
+ * surah it's being filed under, and on a recording that genuinely covers two
+ * the honest answer is to split it instead — which the form offers separately.
+ */
+function planForDominantSurah(
+  segments: TranscriptSegment[],
+  sections: SurahSection[],
+  fatihahRanges: { startSeconds: number; endSeconds: number }[],
+  groups: SurahGroup[],
+  durationSeconds: number,
+): SurahOnlyOffer | undefined {
+  const secondsOf = (group: SurahGroup) =>
+    group.sections.reduce(
+      (total, s) => total + ((s.endSeconds ?? durationSeconds) - s.startSeconds),
+      0,
+    );
+
+  const dominant = groups.reduce<SurahGroup | null>(
+    (best, group) => (best === null || secondsOf(group) > secondsOf(best) ? group : best),
+    null,
+  );
+  if (!dominant) return undefined;
+
+  const plan = planSurahOnly({
+    segments,
+    sections,
+    fatihahRanges,
+    surahNumber: dominant.surahNumber,
+    durationSeconds,
+  });
+  if (plan.excludeRanges.length === 0) return undefined;
+
+  return {
+    surahNumber: dominant.surahNumber,
+    surahName: dominant.surahName,
+    excludeRanges: plan.excludeRanges,
+    removedSeconds: plan.excludeRanges.reduce(
+      (total, r) => total + (r.endSeconds - r.startSeconds),
+      0,
+    ),
+    repeated: plan.repeated,
+    otherSurahs: plan.otherSurahs,
+  };
+}
 
 /** One piece the audio was confident about — what a split turns into a track. */
 export type SurahPick = {
@@ -309,8 +386,11 @@ export async function POST(req: Request) {
       // video came back as Surah Yusuf. Running this before them also means a
       // podcast costs one three-minute sample instead of a full transcription.
       const recitation = await verifyRecitation(audioPath, durationSeconds);
-      if (recitation === null) {
-        return { response: { ...EMPTY, unavailable: true }, note: "couldn't check" };
+      if (isUnchecked(recitation)) {
+        return {
+          response: { ...EMPTY, unavailable: true },
+          note: `couldn't check — ${recitation.message}`,
+        };
       }
       if (!recitation.ok) {
         return {
@@ -348,18 +428,14 @@ export async function POST(req: Request) {
         };
       }
 
-      // Offered separately from the picker below: every trusted Fatihah
-      // recitation is something to cut, regardless of how many times it
-      // recurs or which piece ends up chosen.
-      const fatihahRanges = trusted
-        .filter((s) => s.surahNumber === FATIHAH_SURAH_NUMBER && s.endSeconds !== null)
-        .map((s) => ({
-          startSeconds: s.startSeconds,
-          // Out to the aameen as well: it belongs to the opening being
-          // dropped, not to the surah that follows, but no matcher claims it
-          // so the seam lands in front of it.
-          endSeconds: extendPastAameen(s.endSeconds as number, segments),
-        }));
+      // Offered separately from the picker below: every Fatihah recitation is
+      // something to cut, regardless of how many times it recurs or which
+      // piece ends up chosen. Read off the transcript rather than off
+      // `trusted` — a Fatihah is short enough to fall through section
+      // segmentation, which surfaced three of six on one real recording, and
+      // long enough that a mislabelled section runs into the surah behind it.
+      // See findFatihahRecitations.
+      const fatihahRanges = findFatihahRecitations(segments);
 
       // Not dropped by a split (see splitRecording), so surfaced here rather
       // than let it come as a surprise once one runs.
@@ -368,8 +444,29 @@ export async function POST(req: Request) {
       // Drops Fatihah (unless it's all there is) and stitches a surah back
       // together across a rakah boundary only when the pickup genuinely
       // continues where the last one left off.
-      const groups = groupContinuations(trusted);
+      const recordingSeconds = segments[segments.length - 1].endSeconds;
+
+      // Sections named as other surahs but sitting inside this reading are
+      // re-read as it first, or the fragments never group: a continuous
+      // Al-Baqarah 1-53 came back as "1-14, 17-24, Sad, Al-Hijr, 41-53" and was
+      // labelled 41-53. See reattributeInterludes for the measurements.
+      const placed = reattributeInterludes(segments, trusted, recordingSeconds);
+      const groups = groupContinuations(placed);
       const picks = groups.map(toPick);
+
+      // What the "keep only the surah" tick would take out, planned here where
+      // the transcript is: the form knows nothing about where inside a rakah's
+      // portion the recitation picks up from the last one, and finding out
+      // means the timestamps. Computed for the surah holding the most audio —
+      // on a recording covering two, the tick is only offered once the form's
+      // chosen surah matches this one.
+      const surahOnly = planForDominantSurah(
+        segments,
+        placed,
+        fatihahRanges,
+        groups,
+        recordingSeconds,
+      );
 
       if (groups.length > 1) {
         return {
@@ -379,6 +476,7 @@ export async function POST(req: Request) {
             sections: picks,
             fatihahRanges,
             unsureCount,
+            surahOnly,
           },
           note: `${groups.length} pieces (${picks
             .map((p) => p.surahName)
@@ -400,14 +498,16 @@ export async function POST(req: Request) {
         ayahEnd = null;
       }
 
-      const recordingSeconds = segments[segments.length - 1].endSeconds;
-      const response = toResponse(
-        { ...only, ayahStart, ayahEnd },
-        recordingSeconds,
-        picks,
-        fatihahRanges,
-        unsureCount,
-      );
+      const response = {
+        ...toResponse(
+          { ...only, ayahStart, ayahEnd },
+          recordingSeconds,
+          picks,
+          fatihahRanges,
+          unsureCount,
+        ),
+        surahOnly,
+      };
       return {
         response,
         note:

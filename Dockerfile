@@ -10,22 +10,51 @@
 # routes refuse what they can't check (see lib/recitation-check.ts). No whisper
 # would mean no uploads.
 #
-# The `base` model, not `small`: 148MB against 487MB, and the gate's threshold
-# was chosen to hold under either (see MIN_RECITATION_COVERAGE). The cost of the
-# smaller one is that heavily melismatic mujawwad recitation gets turned away —
-# set WHISPER_VERIFY_MODEL to a `small` model if that starts happening.
+# Two models ship, because detection and the gate are different jobs and the
+# same model cannot do both well. See VERIFY_MODEL in lib/detect-audio.ts for
+# the measurements; the short version is that a Whisper fine-tuned on Qur'anic
+# recitation reads mujawwad far better (corpus coverage 0.589 -> 0.907 on the
+# worst of three recordings) *because* it is biased toward emitting Qur'anic
+# Arabic — which is precisely what the gate must not be, since the gate's whole
+# question is how Qur'anic a transcript looks. On non-Qur'an it inflates too: an
+# Arabic lecture went 0.400 -> 0.484 against a 0.6 bar.
+#
+# So: the fine-tune for detection, a general `small` for the gate. `small` and
+# not `base` for the gate because base scored an Abdul Basit mujawwad recording
+# 0.324 and would have refused it as not being Qur'an; small scores it 0.707.
+# That is 487MB in the image rather than 148MB, and it is the difference
+# between refusing real recitation and not.
 FROM debian:bookworm-slim AS whisper
 RUN apt-get update \
   && apt-get install -y --no-install-recommends \
-       build-essential cmake git ca-certificates curl \
+       build-essential cmake git ca-certificates curl python3 python3-pip python3-venv \
   && rm -rf /var/lib/apt/lists/*
 RUN git clone --depth 1 https://github.com/ggml-org/whisper.cpp /src \
   && cmake -S /src -B /build -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
   && cmake --build /build --config Release -j "$(nproc)" --target whisper-cli
 RUN curl -fsSL --retry 3 \
-      -o /ggml-base.bin \
-      https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin \
-  && test -s /ggml-base.bin
+      -o /ggml-small.bin \
+      https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.bin \
+  && test -s /ggml-small.bin
+
+# The fine-tune is only published in HuggingFace format, so it is converted here
+# rather than downloaded ready-made. Torch and transformers are needed to read
+# the weights and are the reason this happens in the builder — none of it ships,
+# only the ~148MB .bin that comes out. Apache 2.0, same licence as whisper.cpp.
+ARG QURAN_MODEL=tarteel-ai/whisper-base-ar-quran
+RUN python3 -m venv /convert \
+  && /convert/bin/pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu \
+  && /convert/bin/pip install --no-cache-dir transformers huggingface_hub numpy
+RUN mkdir -p /whisper-assets/whisper/assets \
+  && curl -fsSL --retry 3 -o /whisper-assets/whisper/assets/mel_filters.npz \
+       https://raw.githubusercontent.com/openai/whisper/main/whisper/assets/mel_filters.npz \
+  && curl -fsSL --retry 3 -o /convert-h5-to-ggml.py \
+       https://raw.githubusercontent.com/ggml-org/whisper.cpp/master/models/convert-h5-to-ggml.py \
+  && /convert/bin/python -c "from huggingface_hub import snapshot_download; print(snapshot_download('${QURAN_MODEL}'))" > /model-path \
+  && mkdir -p /out \
+  && /convert/bin/python /convert-h5-to-ggml.py "$(cat /model-path)" /whisper-assets /out \
+  && mv /out/ggml-model.bin /ggml-quran.bin \
+  && test -s /ggml-quran.bin
 
 FROM node:24-bookworm-slim
 
@@ -33,13 +62,20 @@ RUN apt-get update \
   && apt-get install -y --no-install-recommends ffmpeg ca-certificates curl python3 libgomp1 \
   && rm -rf /var/lib/apt/lists/*
 
-# One binary and one model out of the builder above. WHISPER_BIN and
+# One binary and two models out of the builder above. WHISPER_BIN and
 # WHISPER_MODEL are what lib/detect-audio.ts looks for; without both set it
 # falls back to a ~/.cache path that only exists on a development machine.
+#
+# WHISPER_VERIFY_MODEL is set explicitly and must stay that way. Left unset, the
+# gate falls back to WHISPER_MODEL — which here is the Qur'an fine-tune, the one
+# model that must never hold the door. It logs loudly if that ever happens, but
+# the point is that it shouldn't.
 COPY --from=whisper /build/bin/whisper-cli /usr/local/bin/whisper-cli
-COPY --from=whisper /ggml-base.bin /opt/whisper/ggml-base.bin
+COPY --from=whisper /ggml-quran.bin /opt/whisper/ggml-quran.bin
+COPY --from=whisper /ggml-small.bin /opt/whisper/ggml-small.bin
 ENV WHISPER_BIN=/usr/local/bin/whisper-cli
-ENV WHISPER_MODEL=/opt/whisper/ggml-base.bin
+ENV WHISPER_MODEL=/opt/whisper/ggml-quran.bin
+ENV WHISPER_VERIFY_MODEL=/opt/whisper/ggml-small.bin
 RUN whisper-cli --help > /dev/null 2>&1 || true
 
 # yt-dlp ships a self-contained binary; no pip/venv needed.

@@ -6,11 +6,7 @@ import { z } from "zod";
 import { cutRanges } from "@/lib/audio-edit";
 import type { EditMap } from "@/lib/edit-map";
 import { runDetectionChain } from "@/lib/detect-chain";
-import {
-  recitationCheckFailureReason,
-  verifyRecitation,
-  withAudioFile,
-} from "@/lib/detect-audio";
+import { isUnchecked, verifyRecitation, withAudioFile } from "@/lib/detect-audio";
 import { normalizeAyahRange } from "@/lib/parse-title";
 import { prisma } from "@/lib/prisma";
 import { reciterIsResolvable, resolveReciter } from "@/lib/reciter-resolve";
@@ -210,10 +206,12 @@ export async function runImportPipeline(
   const recitation = await withAudioFile(mp3, (audioPath) =>
     verifyRecitation(audioPath, durationSeconds),
   );
-  if (recitation === null) {
+  // "Couldn't check" carries its own reason, which is the whole message the
+  // person gets — a refusal that says to go and read a server log is no use
+  // from a phone, and the log is gone by the time anyone asks.
+  if (isUnchecked(recitation)) {
     throw new ImportRejectedError(
-      "Imports can't be checked right now, so nothing was added. " +
-        (await recitationCheckFailureReason()),
+      `Imports can't be checked right now, so nothing was added. ${recitation.message}`,
       503,
     );
   }

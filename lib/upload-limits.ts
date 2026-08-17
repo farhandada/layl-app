@@ -13,15 +13,26 @@
  * Longest recording that may be uploaded.
  *
  * A ceiling, not a measurement: it exists to keep a stray file — a podcast, a
- * whole channel archive — from becoming an hour-plus of storage and transcode
- * before anyone notices. The longest genuine recording in the library is 58
- * minutes, so an hour clears real Taraweeh recordings with a little room.
+ * whole channel archive — from becoming hours of storage and transcode before
+ * anyone notices.
  *
- * Link imports are deliberately not capped by this. They arrive already
- * identified and are the route a multi-hour recitation legitimately comes in
- * through.
+ * Raised from one hour in Aug 2026. The old bound was reasoned from the longest
+ * recording already in the library (58 minutes) rather than from the thing
+ * people actually record on a phone: Taraweeh with twenty rakah and witr runs
+ * past two hours, and qiyam in the last ten nights longer still. An hour
+ * refused exactly that, and the refusal told you to "add it with a link
+ * instead" — advice that means nothing for audio you recorded yourself, which
+ * has no link. Three hours clears a full night with room.
+ *
+ * What actually bounds the cost is MAX_UPLOAD_BYTES below and the recitation
+ * gate, which samples three minutes regardless of length. Transcription is the
+ * other cost and it is linear and backgrounded: measured at ~1.2s per minute of
+ * audio on an M4, so a two-and-a-half hour recording is about three minutes of
+ * analysis while the form stays usable.
+ *
+ * Link imports are deliberately not capped by this at all.
  */
-export const MAX_UPLOAD_SECONDS = 60 * 60;
+export const MAX_UPLOAD_SECONDS = 3 * 60 * 60;
 
 /** Largest file the upload route will accept, in bytes. */
 export const MAX_UPLOAD_BYTES = 300 * 1024 * 1024;
@@ -44,9 +55,15 @@ export function formatDuration(seconds: number): string {
   return minutes === 0 ? `${hours}h` : `${hours}h ${minutes}m`;
 }
 
-/** The message shown when a recording runs past the limit. */
+/**
+ * The message shown when a recording runs past the limit.
+ *
+ * No longer suggests adding it with a link: at three hours the file in hand is
+ * almost certainly one somebody recorded themselves, and there is no link to
+ * offer. Splitting it is the advice that can actually be followed.
+ */
 export function tooLongMessage(seconds: number): string {
   return `This recording is ${formatDuration(seconds)}. Uploads can't be longer than ${formatDuration(
     MAX_UPLOAD_SECONDS,
-  )} — split it up, or add it with a link instead.`;
+  )} — split it into parts and add them one at a time.`;
 }

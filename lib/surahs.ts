@@ -128,6 +128,26 @@ export function surahName(number: number | null | undefined): string | null {
  */
 export const FATIHAH_SURAH_NUMBER = 1;
 
+/**
+ * Longest a recitation of Al-Fatihah credibly runs.
+ *
+ * A bound on the *boundary*, not on the surah: a section the matcher labelled
+ * Al-Fatihah but which lasts longer than this is not a long Fatihah, it's a
+ * Fatihah with something else on the end of it, and cutting the whole span
+ * would take real recitation with it. Measured across the four rakahs of the
+ * 27-minute Taraweeh recording this was built against: 51s, 54s, 62s and 70s
+ * — against one mislabelled section of 155s that ran 93 seconds into
+ * Al-Baqarah 2:25-27 and would have deleted it. 100 clears the longest real
+ * one by 43% and the bad one misses it by half.
+ *
+ * Lives here rather than beside the matcher because both sides need it and
+ * only one of them can import the corpus: `tightenFatihahEnd` in
+ * lib/detect-boundaries.ts uses it to re-derive an implausible end from the
+ * transcript, and lib/track-cleanup.ts — which runs in the browser — uses it
+ * to refuse to tick a piece that is *still* too long afterwards.
+ */
+export const MAX_FATIHAH_SECONDS = 100;
+
 // Title parsing lives in lib/surah-match.ts and lib/parse-title.ts. The old
 // substring-based guessSurah was replaced: it matched "sad" inside unrelated
 // words and couldn't handle transliteration variants like Yaseen or Noor.

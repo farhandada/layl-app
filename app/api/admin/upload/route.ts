@@ -3,11 +3,7 @@ import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { cutRanges } from "@/lib/audio-edit";
 import { probeDuration } from "@/lib/audio-trim";
-import {
-  recitationCheckFailureReason,
-  verifyRecitation,
-  withAudioFile,
-} from "@/lib/detect-audio";
+import { isUnchecked, verifyRecitation, withAudioFile } from "@/lib/detect-audio";
 import type { EditMap } from "@/lib/edit-map";
 import { normalizeAyahRange } from "@/lib/parse-title";
 import { prisma } from "@/lib/prisma";
@@ -95,15 +91,14 @@ async function inspect(
 
     const verdict = await verifyRecitation(audioPath, durationSeconds);
 
-    // Null is "couldn't check", not "not recitation", and the two must not be
+    // "Couldn't check" is not "not recitation", and the two must not be
     // reported as the same thing. Refused either way: a library that only holds
     // Qur'an can't be kept that way by a check that quietly stops running. The
-    // deployment note in the Dockerfile is what keeps this from firing.
-    if (verdict === null) {
+    // deployment note in the Dockerfile is what keeps this from firing. The
+    // reason comes with the verdict rather than being re-guessed afterwards.
+    if (isUnchecked(verdict)) {
       return {
-        error:
-          "Uploads can't be checked right now, so nothing was added. " +
-          (await recitationCheckFailureReason()),
+        error: `Uploads can't be checked right now, so nothing was added. ${verdict.message}`,
         status: 503,
       };
     }

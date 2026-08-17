@@ -24,28 +24,52 @@ const WHISPER_MODEL =
   process.env.WHISPER_MODEL || path.join(MODEL_DIR, "ggml-base.bin");
 
 /**
- * The model the recitation gate transcribes with, which is allowed to be a
- * better one than detection uses.
+ * The model the recitation gate transcribes with, which is deliberately **not**
+ * the model detection uses.
  *
  * Identifying a passage and deciding whether something is recitation at all are
- * not equally hard for the base model. Base transcribes murattal well enough to
- * locate it, but mangles mujawwad past recognition: an Abdul Basit recording
- * scored 0.324 against a 0.6 bar and would have been turned away as not being
- * Qur'an. On `small` the same recording scores 0.707. That costs ~6 seconds
- * more per upload — 7.6s to 13.6s on an M4, flat regardless of length, since
- * the gate only ever hears three minutes.
+ * different jobs, and the better a model is at the first the worse it is at the
+ * second. Detection runs a Whisper fine-tuned on Qur'anic recitation
+ * (tarteel-ai/whisper-base-ar-quran), which is far better at reading mujawwad —
+ * measured over three recordings, the fraction of the transcript the corpus
+ * explains went 0.784 → 0.950, 0.685 → 0.862 and 0.589 → 0.907.
  *
- * Falls back to whatever detection uses when `small` isn't on disk, so nothing
- * has to be downloaded for this to work; the consequence of the fallback is
- * that heavily melismatic recitation gets rejected. Fetch it with:
+ * That model is trained to emit Qur'anic Arabic, which is exactly what the gate
+ * must not have. The gate works by asking how much of a transcript the Qur'an
+ * explains, and it only means anything while a *podcast* transcribes into text
+ * that doesn't look Qur'anic. Measured on the same fine-tune: an Arabic news
+ * bulletin scored 0.195 under `small` and 0.290 under it, and a lecture quoting
+ * hadith went 0.400 → 0.484 against a 0.6 bar. Nothing was let through, but the
+ * worst real negative on record — an Arabic nasheed — already sits at 0.500,
+ * and that much inflation puts it on the threshold. A gate on a Qur'an-tuned
+ * model is a gate that gradually stops being one.
+ *
+ * `small` stays here because it is general *and* good enough on melisma: base
+ * scored an Abdul Basit recording at 0.324 and would have refused it as not
+ * being Qur'an; small scores the same recording 0.707. Fetch it with:
  *
  *   curl -fsSL -o ~/.cache/whisper-models/ggml-small.bin \
  *     https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.bin
  */
 const VERIFY_MODEL = (() => {
   if (process.env.WHISPER_VERIFY_MODEL) return process.env.WHISPER_VERIFY_MODEL;
+
   const small = path.join(MODEL_DIR, "ggml-small.bin");
-  return existsSync(small) ? small : WHISPER_MODEL;
+  if (existsSync(small)) return small;
+
+  // Falling back to the detection model used to be harmless — both were
+  // general Whisper, and the cost was only that melisma got rejected. It is
+  // not harmless now: if detection is the Qur'an fine-tune, this hands the gate
+  // the one model that must never hold it. Still falls back, because a gate
+  // that cannot run refuses every upload, but it says so — silently becoming
+  // permissive is the failure nobody would notice.
+  console.error(
+    "WHISPER_VERIFY_MODEL is not set and no general ggml-small.bin was found, " +
+      `so the recitation gate is falling back to the detection model (${WHISPER_MODEL}). ` +
+      "If that is a Qur'an fine-tune, the gate is now scoring non-Qur'an audio " +
+      "as more Qur'anic than it is. See the comment above VERIFY_MODEL.",
+  );
+  return WHISPER_MODEL;
 })();
 
 /**
@@ -76,48 +100,144 @@ export type AudioDetection = Omit<DetectionResult, "ayahStart" | "ayahEnd"> & {
   truncated: boolean;
 };
 
-/** Whether the local Whisper setup is usable, so callers can skip cleanly. */
-export async function whisperAvailable(
-  model: string = WHISPER_MODEL,
-): Promise<boolean> {
+/**
+ * Why the local Whisper setup can't be used, or null when it can.
+ *
+ * The two answers are one word apart and a world apart to fix — a model the
+ * server can't see is an environment problem, a binary it can't find is an
+ * install one — so they're kept distinct all the way out to the refusal rather
+ * than flattened into "Whisper isn't available".
+ */
+async function whisperUnusableReason(model: string): Promise<string | null> {
   try {
     await fs.access(model);
   } catch {
-    // Logged with the resolved path because the usual cause is an environment
+    // Named with the resolved path because the usual cause is an environment
     // difference rather than a missing download: MODEL_DIR hangs off
     // os.homedir(), so a server started with a different HOME looks for the
     // models somewhere they were never put, while ffmpeg and yt-dlp — found on
     // PATH — keep working and hide the fact that anything is wrong.
     console.error("whisper model not readable", model, "HOME=", os.homedir());
-    return false;
+    return `The whisper model isn't readable at ${model}.`;
   }
   try {
     // --help exits non-zero on some builds; reaching the binary is the point.
     await execFileAsync(WHISPER_BIN, ["--help"], { timeout: 15_000 });
-    return true;
+    return null;
   } catch (err) {
     if ((err as { code?: string }).code === "ENOENT") {
       console.error("whisper binary not on PATH", WHISPER_BIN, process.env.PATH);
-      return false;
+      return `${WHISPER_BIN} isn't on the server's PATH.`;
     }
-    return true;
+    return null;
   }
 }
 
+/** Whether the local Whisper setup is usable, so callers can skip cleanly. */
+export async function whisperAvailable(
+  model: string = WHISPER_MODEL,
+): Promise<boolean> {
+  return (await whisperUnusableReason(model)) === null;
+}
+
 /**
- * Why the recitation check couldn't run, worded for the person who hit it.
+ * The gate couldn't answer, and why — as a sentence that stands on its own.
  *
- * `transcribeSample` collapses every failure into null — a missing binary, a
- * missing model, an ffmpeg error, a whisper crash — and the routes used to
- * report all of them as "Whisper isn't available on the server." That is a
- * claim the code never actually tested, and it sends you looking at the
- * install when the install is fine. Re-asking here costs one `--help` and one
- * `fs.access`, and is the difference between a true message and a guess.
+ * "Couldn't check" used to be a bare null, and the routes turned it into "see
+ * the server log". That is not a place you can go: this app is used from a
+ * phone, the cause only ever reached `console.error`, and a dev server's
+ * console is gone by the time anyone reads the refusal. A TikTok import was
+ * refused this way in Aug 2026 and the reason is still unknown — it could not
+ * be reproduced afterwards, because the one copy of it had been printed to a
+ * terminal nobody was watching. So the reason travels with the refusal now.
  */
-export async function recitationCheckFailureReason(): Promise<string> {
-  return (await whisperAvailable(VERIFY_MODEL))
-    ? "The check itself failed to run — see the server log."
-    : "Whisper isn't available on the server.";
+export type CheckUnavailable = {
+  ok: false;
+  reason: "unchecked";
+  /** Already user-facing: names the command that failed and what it said. */
+  message: string;
+};
+
+export type RecitationCheck = RecitationVerdict | CheckUnavailable;
+
+/** Narrows a check to the "couldn't ask" case rather than a "no" answer. */
+export function isUnchecked(check: RecitationCheck): check is CheckUnavailable {
+  return !check.ok && check.reason === "unchecked";
+}
+
+function unchecked(message: string): CheckUnavailable {
+  return { ok: false, reason: "unchecked", message };
+}
+
+/**
+ * A command the gate depends on failed, described for the refusal message.
+ *
+ * `retryable` is false only where trying again cannot help: a binary that isn't
+ * on PATH won't appear on a second attempt, and a command *we* killed for
+ * running over its timeout would just be killed again ten minutes later — on a
+ * phone, that second wait costs more than the refusal does. Everything else —
+ * a non-zero exit, a signal from outside — is the kind of thing that happens
+ * once, which is exactly what SAMPLE_ATTEMPTS exists for.
+ */
+class ToolFailure extends Error {
+  constructor(
+    message: string,
+    readonly retryable: boolean,
+  ) {
+    super(message);
+  }
+}
+
+/** The last thing a failed command said, which is usually the only useful part. */
+function lastStderrLine(stderr: unknown): string | null {
+  if (typeof stderr !== "string") return null;
+  const lines = stderr.trim().split("\n").filter(Boolean);
+  return lines.length > 0 ? lines[lines.length - 1].trim() : null;
+}
+
+/**
+ * Runs one of the gate's child processes, turning a failure into a ToolFailure
+ * that already knows how it should be worded.
+ *
+ * `tool` is the plain name rather than the resolved path: the path is an
+ * implementation detail of this file, and "ffmpeg" is what someone reading the
+ * message needs to hear.
+ */
+async function runTool(
+  tool: string,
+  file: string,
+  args: string[],
+  options: { timeout: number; maxBuffer: number },
+): Promise<string> {
+  try {
+    const { stdout } = await execFileAsync(file, args, options);
+    return stdout;
+  } catch (err) {
+    const e = err as {
+      code?: number | string;
+      signal?: string | null;
+      killed?: boolean;
+      stderr?: string;
+    };
+    const detail = lastStderrLine(e.stderr);
+
+    if (e.code === "ENOENT") {
+      throw new ToolFailure(`${tool} isn't on the server's PATH.`, false);
+    }
+    // execFile sets `killed` when it was the one to stop the process, which
+    // here only happens on our own timeout.
+    if (e.killed) {
+      throw new ToolFailure(`${tool} took too long and was stopped.`, false);
+    }
+
+    const what = e.signal
+      ? `${tool} was killed by ${e.signal}`
+      : `${tool} exited with code ${e.code ?? "unknown"}`;
+    // Ends in exactly one full stop whether or not stderr punctuated itself —
+    // the caller appends another sentence after this one.
+    const sentence = (detail ? `${what}: ${detail}` : what).replace(/[.\s]+$/, "");
+    throw new ToolFailure(`${sentence}.`, true);
+  }
 }
 
 /** Transcribes Arabic speech from any audio file whisper/ffmpeg can read. */
@@ -301,6 +421,24 @@ function sampleOffsets(durationSeconds: number): number[] {
 }
 
 /**
+ * How many times the sample is attempted before the recording is turned away.
+ *
+ * The gate is the one check in the app that *refuses work* when it can't run,
+ * and by the time it runs an import has already spent a download and a
+ * transcode — so a child process dying once shouldn't cost all of that. Two
+ * attempts, not more: if whisper or ffmpeg fails twice in a row the problem is
+ * the machine rather than a hiccup, and every further attempt is another few
+ * seconds of someone holding a phone waiting to be told no.
+ *
+ * The pause is there because the failures worth retrying are contended ones —
+ * whisper allocating half a gigabyte and a Metal device on a laptop that is
+ * also running the dev server, the browser and ffmpeg. Retrying instantly
+ * retries into the same moment.
+ */
+const SAMPLE_ATTEMPTS = 2;
+const SAMPLE_RETRY_DELAY_MS = 1_500;
+
+/**
  * Transcribes a few stretches from across the recording, pooled into one text.
  *
  * Deliberately not transcribeArabic with a longer cap: that function reads the
@@ -308,15 +446,47 @@ function sampleOffsets(durationSeconds: number): number[] {
  * five minutes buys nothing. This one is asked whether the recording is
  * recitation throughout, which the opening cannot answer.
  *
- * Returns null when whisper is missing or fails, so a caller can tell "not
- * recitation" apart from "couldn't check".
+ * Reports why it couldn't run rather than just that it couldn't, so a caller
+ * can tell "not recitation" from "couldn't check" *and* say which — see
+ * CheckUnavailable.
  */
 export async function transcribeSample(
   audioPath: string,
   durationSeconds: number,
-): Promise<string | null> {
-  if (!(await whisperAvailable(VERIFY_MODEL))) return null;
+): Promise<{ ok: true; transcript: string } | CheckUnavailable> {
+  const unusable = await whisperUnusableReason(VERIFY_MODEL);
+  if (unusable) return unchecked(unusable);
 
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return { ok: true, transcript: await runSample(audioPath, durationSeconds) };
+    } catch (err) {
+      // Still logged in full — the message carries a sentence, the log keeps
+      // the stack for whoever is at a terminal.
+      console.error(
+        `sample transcription failed (attempt ${attempt} of ${SAMPLE_ATTEMPTS})`,
+        err,
+      );
+
+      const failure =
+        err instanceof ToolFailure
+          ? err
+          : new ToolFailure(`The check couldn't be run: ${String(err)}`, false);
+
+      if (!failure.retryable) return unchecked(failure.message);
+      if (attempt >= SAMPLE_ATTEMPTS) {
+        return unchecked(`${failure.message} Tried ${SAMPLE_ATTEMPTS} times.`);
+      }
+      await new Promise((resolve) => setTimeout(resolve, SAMPLE_RETRY_DELAY_MS));
+    }
+  }
+}
+
+/** One attempt at the sample: cut the windows out, transcribe them. */
+async function runSample(
+  audioPath: string,
+  durationSeconds: number,
+): Promise<string> {
   const offsets = sampleOffsets(durationSeconds);
   const workDir = await fs.mkdtemp(path.join(os.tmpdir(), "quran-sample-"));
   const wavPath = path.join(workDir, "sample.wav");
@@ -341,13 +511,15 @@ export async function transcribeSample(
             "[out]",
           ];
 
-    await execFileAsync(
+    await runTool(
+      "ffmpeg",
       FFMPEG,
       ["-y", "-loglevel", "error", ...args, "-ar", "16000", "-ac", "1", "-c:a", "pcm_s16le", wavPath],
       { timeout: CONVERT_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 },
     );
 
-    const { stdout } = await execFileAsync(
+    const stdout = await runTool(
+      "whisper",
       WHISPER_BIN,
       [
         "-m",
@@ -363,9 +535,6 @@ export async function transcribeSample(
     );
 
     return stdout.trim();
-  } catch (err) {
-    console.error("sample transcription failed", err);
-    return null;
   } finally {
     await fs.rm(workDir, { recursive: true, force: true }).catch(() => {});
   }
@@ -374,17 +543,18 @@ export async function transcribeSample(
 /**
  * Whether a recording is Qur'an recitation, decided from the audio.
  *
- * Null means the question couldn't be asked — whisper missing, or ffmpeg
- * unable to read the file — which is not the same answer as "no", and callers
- * are expected to treat it differently.
+ * A `reason: "unchecked"` result means the question couldn't be asked — whisper
+ * missing, or a command that died — which is not the same answer as "no", and
+ * callers are expected to treat it differently. Use `isUnchecked` to tell them
+ * apart; its `message` is what the person who hit it should be shown.
  */
 export async function verifyRecitation(
   audioPath: string,
   durationSeconds: number,
-): Promise<RecitationVerdict | null> {
-  const transcript = await transcribeSample(audioPath, durationSeconds);
-  if (transcript === null) return null;
-  return verdict(transcript);
+): Promise<RecitationCheck> {
+  const sample = await transcribeSample(audioPath, durationSeconds);
+  if (!sample.ok) return sample;
+  return verdict(sample.transcript);
 }
 
 /**
