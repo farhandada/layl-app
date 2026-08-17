@@ -49,8 +49,35 @@ RUN apt-get update \
   && apt-get install -y --no-install-recommends \
        build-essential cmake git ca-certificates curl python3 python3-pip python3-venv \
   && rm -rf /var/lib/apt/lists/*
-RUN git clone --depth 1 https://github.com/ggml-org/whisper.cpp /src \
+# GGML_NATIVE=OFF is load-bearing, and its absence is what broke the first
+# working deploy of this image: ggml defaults it ON, described in its own cmake
+# as "optimize the build for the current system", which compiles with
+# -march=native and bakes in whatever the *builder* CPU offered. Render builds
+# and runs on different hardware, so the binary met an instruction its host
+# doesn't implement and died instantly — every import refused with
+#
+#   whisper was killed by SIGILL. Tried 2 times.
+#
+# Not out of memory, which is what a crash on a 512MB instance looks like from a
+# distance. SIGILL is the CPU refusing the instruction, and it fails the same
+# way every time on that host while working perfectly on the machine that built
+# it.
+#
+# OFF is not "no optimisation": ggml reads it as "portable rather than native"
+# and turns SSE4.2, AVX and AVX2 on explicitly while leaving AVX-512 and the
+# newer extensions off. AVX2 has been universal on server x86 for a decade and
+# is most of ggml's speed, which matters on an instance this small — what gets
+# dropped is precisely the exotic end that a build host may have and a runtime
+# host may not.
+#
+# Pinned for the same reason yt-dlp is pinned below: an unpinned clone of master
+# means every rebuild compiles a different ggml with whatever defaults it has
+# that week, so a build that worked once is no evidence the next one will.
+ARG WHISPER_CPP_VERSION=v1.9.2
+RUN git clone --depth 1 --branch "${WHISPER_CPP_VERSION}" \
+      https://github.com/ggml-org/whisper.cpp /src \
   && cmake -S /src -B /build -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
+       -DGGML_NATIVE=OFF \
   && cmake --build /build --config Release -j "$(nproc)" --target whisper-cli
 RUN curl -fsSL --retry 3 \
       -o /ggml-small.bin \
