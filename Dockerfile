@@ -62,9 +62,27 @@ RUN curl -fsSL --retry 3 \
 # the weights and are the reason this happens in the builder — none of it ships,
 # only the ~148MB .bin that comes out. Apache 2.0, same licence as whisper.cpp.
 ARG QURAN_MODEL=tarteel-ai/whisper-base-ar-quran
+# Three deliberate steps rather than one, because the obvious one-liner fails.
+#
+# `--index-url` *replaces* PyPI rather than adding to it, so nothing but the
+# PyTorch CPU index is reachable while it runs. Debian's pip (23.0) then rejects
+# the CPU wheel's typing-extensions on a metadata name check — the Name field
+# reads `typing_extensions`, which older pip won't match against
+# `typing-extensions` — falls back to building it from source, and needs
+# flit_core from a PyPI it can no longer see. The build dies there.
+#
+# So: upgrade pip first, which normalises those names and takes the wheel; then
+# install the pure-Python dependencies from PyPI while PyPI is still in scope;
+# and only then reach into the CPU index, which by that point has to serve
+# nothing but torch itself. The CPU index is still worth using — the PyPI wheel
+# bundles CUDA and is an order of magnitude larger, on a builder that has to
+# download it every time.
 RUN python3 -m venv /convert \
+  && /convert/bin/pip install --no-cache-dir --upgrade pip \
+  && /convert/bin/pip install --no-cache-dir \
+       typing_extensions filelock sympy networkx jinja2 fsspec setuptools numpy \
   && /convert/bin/pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu \
-  && /convert/bin/pip install --no-cache-dir transformers huggingface_hub numpy
+  && /convert/bin/pip install --no-cache-dir transformers huggingface_hub
 RUN mkdir -p /whisper-assets/whisper/assets \
   && curl -fsSL --retry 3 -o /whisper-assets/whisper/assets/mel_filters.npz \
        https://raw.githubusercontent.com/openai/whisper/main/whisper/assets/mel_filters.npz \
