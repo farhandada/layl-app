@@ -194,6 +194,19 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   labelled as another surah, and the form says it's being kept rather than
   telling anyone to split out a surah that was never there. Anything reasoning
   about "which surah is this piece" inherits this trap.
+- **Where the work runs is decided by whisper, not by the route.** The deployed
+  instance cannot run it — 512MB of RAM against a measured 383MB peak for the
+  smallest useful model and 500MB for the gate's, beside Next itself, which
+  Render kills the moment it's allocated. So both routes ask `whisperAvailable()`
+  first: with whisper they run the pipeline inline, without it they queue and
+  `scripts/import-worker.ts` runs the identical pipeline from a machine that
+  can. A link queues as a URL; an upload is staged to `staging/<uuid>` in
+  storage and queued as `uploadKey`, and the worker deletes that object whichever
+  way the job goes — a staged file outliving its job is storage the quota check
+  counts and no track points at. Queued work is drafted, never published:
+  nobody watched it run. `lib/upload-pipeline.ts` exists for exactly this reason,
+  as `lib/import-pipeline.ts` does for links — a route can't be called by a
+  worker.
 - **A refused upload must cost nothing but the refusal.** Both routes check the
   audio *before* resolving the reciter, because resolving upserts one by name —
   checking afterwards left an orphan reciter behind every rejection, invisible

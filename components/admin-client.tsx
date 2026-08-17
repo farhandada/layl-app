@@ -2091,6 +2091,28 @@ function FileUpload({ reciters }: { reciters: ReciterSummary[] }) {
         return;
       }
 
+      // Taken, not done: the server has no whisper, so it can't run the
+      // recitation gate. The file is in storage and the worker will check it,
+      // cut it and file it. Says so rather than claiming a track exists.
+      if (data.queued) {
+        setSuccess(
+          `Queued “${title}” — this server can't listen to audio, so the worker ` +
+            `will add it the next time it runs.`,
+        );
+        setFile(null);
+        setPickedSeconds(null);
+        setTitle("");
+        setSurahNumber("");
+        setAyahStart("");
+        setAyahEnd("");
+        setAyahTouched(false);
+        setExcludeFatihah(false);
+        setKeepOnlySurah(false);
+        setSplitOnUpload(false);
+        detection.cancel();
+        return;
+      }
+
       const split = data.split as
         | { applied: true; sections: { surahName: string; rakahs: number }[] }
         | { applied: false; reason: string | null }

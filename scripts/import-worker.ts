@@ -35,6 +35,8 @@ import {
   StorageQuotaExceededError,
 } from "@/lib/import-pipeline";
 import { parseTitle } from "@/lib/parse-title";
+import { runUploadPipeline, type UploadBody } from "@/lib/upload-pipeline";
+import { deleteObject, getObject } from "@/lib/storage";
 import { probe } from "@/lib/extract";
 import { prisma } from "@/lib/prisma";
 
@@ -84,6 +86,11 @@ function isExpected(err: unknown): err is ImportRejectedError | ExtractError | S
 }
 
 async function runJob(job: Job): Promise<void> {
+  // An uploaded file and a link are the same job to the queue and different
+  // work to do: one is already bytes in storage, the other has to be fetched
+  // from a site that may not want us. They diverge here and nowhere else.
+  if (job.uploadKey) return runUploadJob(job);
+
   console.log(`\n[import] ${job.sourceUrl}`);
 
   const options = (job.options as Record<string, unknown> | null) ?? {};
@@ -98,7 +105,7 @@ async function runJob(job: Job): Promise<void> {
   const prefill: Record<string, unknown> = {};
   if (options.title === undefined || options.thumbnailUrl === undefined) {
     try {
-      const probed = await probe(job.sourceUrl);
+      const probed = await probe(job.sourceUrl!);
       if (options.thumbnailUrl === undefined) prefill.thumbnailUrl = probed.thumbnailUrl;
       if (options.title === undefined) {
         // The surah name and nothing else, matching the probe route: a video's
@@ -117,7 +124,7 @@ async function runJob(job: Job): Promise<void> {
   // against the same schema is what "the worker hands it straight back"
   // means — no separate parsing logic to drift from the direct import route.
   const body = QueuedImportBody.safeParse({
-    url: job.sourceUrl,
+    url: job.sourceUrl ?? "",
     reciterId: job.reciterId ?? undefined,
     reciterName: job.reciterName ?? undefined,
     ...options,
@@ -138,7 +145,7 @@ async function runJob(job: Job): Promise<void> {
     // detection named the wrong surah on three imports in a row — including
     // one at 0.9 confidence — so its guess is a starting point for review
     // rather than a label to put in front of everyone.
-    const result = await runImportPipeline(job.sourceUrl, body.data, {
+    const result = await runImportPipeline(job.sourceUrl!, body.data, {
       holdForReview: true,
     });
     await prisma.importJob.update({
@@ -154,6 +161,79 @@ async function runJob(job: Job): Promise<void> {
     });
     console.error(`[import] failed — ${message}`);
     if (!isExpected(err)) console.error(err);
+  }
+}
+
+
+/**
+ * Runs an upload the deployed app took but couldn't check.
+ *
+ * Render stages the bytes in storage and queues the job because it cannot run
+ * whisper — 512MB of RAM against a measured 383MB for the smallest useful
+ * model, beside Next itself. Here the file is pulled back down and put through
+ * the identical pipeline the upload route runs when whisper *is* available.
+ *
+ * The staged copy is deleted whichever way the job goes. It exists only to
+ * carry bytes from the phone to this machine, and a staging object that
+ * outlives its job is storage nobody is accounting for — the quota check would
+ * eventually refuse real uploads because of files no track points at.
+ */
+async function runUploadJob(job: Job): Promise<void> {
+  console.log(`\n[upload] ${job.uploadName ?? job.uploadKey}`);
+
+  const options = (job.options as Record<string, unknown> | null) ?? {};
+  const key = job.uploadKey!;
+
+  const fail = async (message: string) => {
+    await prisma.importJob.update({
+      where: { id: job.id },
+      data: { status: "failed", error: message },
+    });
+    console.error(`[upload] failed — ${message}`);
+  };
+
+  let buffer: Buffer;
+  try {
+    const object = await getObject(key);
+    if (!object) {
+      // Nothing to run and nothing to clean up: the bytes are already gone.
+      await fail("The staged file is no longer in storage.");
+      return;
+    }
+    // ObjectBody hands back a stream; the pipeline wants the bytes.
+    buffer = Buffer.from(await new Response(object.stream).arrayBuffer());
+  } catch (err) {
+    await fail(`Couldn't read the staged file: ${(err as Error).message}`);
+    return;
+  }
+
+  try {
+    const result = await runUploadPipeline(
+      buffer,
+      { ...(options as unknown as UploadBody) },
+      // Drafted, not published — nobody watched this run. Same rule as a
+      // queued link.
+      { holdForReview: true },
+    );
+
+    if ("error" in result) {
+      await fail(result.error);
+      return;
+    }
+
+    await prisma.importJob.update({
+      where: { id: job.id },
+      data: { status: "done", trackId: result.track.id, error: null },
+    });
+    console.log(`[upload] done — "${result.track.title}" (${result.track.id})`);
+  } catch (err) {
+    const message = isExpected(err) ? err.message : "Upload failed";
+    await fail(message);
+    if (!isExpected(err)) console.error(err);
+  } finally {
+    await deleteObject(key).catch((err) => {
+      console.error(`[upload] could not delete staged file ${key}`, err);
+    });
   }
 }
 

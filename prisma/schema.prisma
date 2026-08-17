@@ -289,8 +289,26 @@ model ImportJob {
   id        String          @id @default(cuid())
   /// Unique so the same link can't sit in the queue twice. Retrying a failure
   /// resets this row rather than adding a second one.
-  sourceUrl String          @unique
+  ///
+  /// Null for an uploaded file, which has no link — see `uploadKey`. Postgres
+  /// allows any number of nulls under a unique index, so uploads simply don't
+  /// take part in link dedupe, which is right: two uploads of the same audio
+  /// are two files, and only the person uploading can say whether that was a
+  /// mistake.
+  sourceUrl String?         @unique
   status    ImportJobStatus @default(queued)
+
+  /// Storage key of an uploaded file waiting for a worker, and the name it
+  /// arrived under.
+  ///
+  /// The deployed instance can't run whisper — 512MB of RAM against a measured
+  /// 383MB for the smallest useful model, beside Next — so it can't ask the
+  /// recitation gate anything, and an upload it can't check would have to be
+  /// refused. Instead the bytes are staged under this key and the machine at
+  /// home does the checking. Deleted once the job is done, whichever way it
+  /// went: a staged file outliving its job is storage nobody is accounting for.
+  uploadKey  String?
+  uploadName String?
 
   /// Chosen on the phone before queueing. Reciter is the one label that can't
   /// wait for the worker: a reciter's *name* is never inferred from video
