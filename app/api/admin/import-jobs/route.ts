@@ -1,11 +1,8 @@
 import { NextResponse } from "next/server";
-import { ExtractError, MAX_DURATION_SECONDS, validateSourceUrl } from "@/lib/extract";
 import { QueuedImportBody } from "@/lib/import-pipeline";
+import { queueImport } from "@/lib/import-queue";
 import { prisma } from "@/lib/prisma";
-import { reciterIsResolvable } from "@/lib/reciter-resolve";
 import { clientKey, rateLimit } from "@/lib/rate-limit";
-import { formatDuration } from "@/lib/upload-limits";
-import { youtubePreview } from "@/lib/youtube-api";
 
 /**
  * Queuing is a database write, not a download — cheap enough that uploads'
@@ -41,90 +38,12 @@ export async function POST(req: Request) {
     );
   }
 
-  const { url, reciterId, reciterName, ...options } = parsed.data;
-
-  let sourceUrl: string;
-  try {
-    sourceUrl = validateSourceUrl(url);
-  } catch (err) {
-    return NextResponse.json(
-      { error: err instanceof ExtractError ? err.message : "Invalid link" },
-      { status: 400 },
-    );
+  const result = await queueImport(parsed.data);
+  if (!result.ok) {
+    return NextResponse.json({ error: result.error }, { status: result.status });
   }
 
-  const existingTrack = await prisma.track.findFirst({
-    where: { sourceUrl },
-    select: { id: true },
-  });
-  if (existingTrack) {
-    return NextResponse.json(
-      { error: "That link is already in your library." },
-      { status: 409 },
-    );
-  }
-
-  if (!(await reciterIsResolvable(reciterId, reciterName))) {
-    return NextResponse.json(
-      { error: "Pick an existing reciter or enter a new name." },
-      { status: 400 },
-    );
-  }
-
-  const existingJob = await prisma.importJob.findUnique({
-    where: { sourceUrl },
-    select: { status: true },
-  });
-  if (existingJob && (existingJob.status === "queued" || existingJob.status === "claimed")) {
-    return NextResponse.json({ error: "That link is already queued." }, { status: 409 });
-  }
-
-  // The one thing worth reaching out for before queueing: it makes the job
-  // legible on the phone immediately, and it is the only check here that can
-  // catch an over-long video without a download. Never fatal — see
-  // youtubePreview for why a missing preview isn't a reason to refuse.
-  const preview = await youtubePreview(sourceUrl);
-
-  if (preview?.durationSeconds && preview.durationSeconds > MAX_DURATION_SECONDS) {
-    return NextResponse.json(
-      {
-        error: `That video is ${formatDuration(preview.durationSeconds)} — longer than the ${formatDuration(
-          MAX_DURATION_SECONDS,
-        )} import limit.`,
-      },
-      { status: 400 },
-    );
-  }
-
-  // Spread rather than assigned, so a retry that couldn't reach the API keeps
-  // the preview the first attempt managed to store instead of blanking it.
-  const previewFields = preview
-    ? {
-        previewTitle: preview.title,
-        previewChannel: preview.channel,
-        previewThumbnailUrl: preview.thumbnailUrl,
-        previewDurationSeconds: preview.durationSeconds,
-      }
-    : {};
-
-  // A retry (existingJob.status === "failed") resets the same row rather than
-  // adding a second one — sourceUrl is unique for exactly this reason.
-  const job = await prisma.importJob.upsert({
-    where: { sourceUrl },
-    create: { sourceUrl, reciterId, reciterName, options, ...previewFields },
-    update: {
-      reciterId,
-      reciterName,
-      options,
-      status: "queued",
-      claimedAt: null,
-      error: null,
-      trackId: null,
-      ...previewFields,
-    },
-  });
-
-  return NextResponse.json({ ok: true, job });
+  return NextResponse.json({ ok: true, job: result.job });
 }
 
 /** Recent queue state, for the Add form to show what's pending or failed. */

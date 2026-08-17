@@ -1185,6 +1185,29 @@ function LinkImport({ reciters }: { reciters: ReciterSummary[] }) {
         return;
       }
 
+      // The server took the job rather than doing it: it has no whisper, so it
+      // can't run the recitation gate, and an unverifiable import is queued for
+      // the worker instead of being refused. Says "queued" rather than "added",
+      // because what exists is a job and not a track — and clears the form the
+      // same way, since the link is now spoken for either way.
+      if (data.queued) {
+        setSuccess(
+          `Queued “${title}” — this server can't listen to audio, so the worker ` +
+            `will add it the next time it runs.`,
+        );
+        setQueueVersion((v) => v + 1);
+        setProbed(null);
+        setUrl("");
+        setTitle("");
+        setSurahNumber("");
+        setAyahStart("");
+        setAyahEnd("");
+        setTitleTouched(false);
+        setSplitOnImport(false);
+        setCombineContinuations(true);
+        return;
+      }
+
       const trim = data.trim as
         | { applied: boolean; offsetSeconds: number; reason: string | null }
         | null;
