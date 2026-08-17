@@ -40,6 +40,19 @@ services:
       # sync: false because it's a credential — set the value in the dashboard.
       - key: YOUTUBE_API_KEY
         sync: false
+      # Gmail SMTP, used only to email a new suggestion to the admin the
+      # moment it's saved — best-effort, see lib/notify-suggestion.ts. Left
+      # unset, submissions still save; nothing is emailed.
+      # GMAIL_USER is the sending account, GMAIL_APP_PASSWORD is an app
+      # password generated at myaccount.google.com/apppasswords (needs
+      # 2-Step Verification on). sync: false because it's a credential —
+      # set both in the dashboard.
+      - key: GMAIL_USER
+        sync: false
+      - key: GMAIL_APP_PASSWORD
+        sync: false
+      - key: SUGGESTION_NOTIFY_EMAIL
+        sync: false
       - key: STORAGE_DRIVER
         value: r2
       - key: R2_ACCOUNT_ID
