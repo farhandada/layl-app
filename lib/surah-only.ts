@@ -119,11 +119,26 @@ export function ayahStartsAt(
 export function planSurahOnly({
   segments,
   sections,
+  fatihahRanges,
   surahNumber,
   durationSeconds,
 }: {
   segments: TranscriptSegment[];
   sections: SurahSection[];
+  /**
+   * Every Al-Fatihah occurrence, read off the transcript rather than off
+   * `sections` — and load-bearing, not a convenience.
+   *
+   * A section boundary only exists where the matcher lost the thread, so the
+   * better the transcription the fewer of them there are. Switching detection
+   * to the Qur'an fine-tune merged a 24-minute prayer from five sections into
+   * one clean Al-Baqarah 1-53, at which point there were no Fatihah *sections*
+   * left to notice and no seams to cut on — the plan came back empty for the
+   * exact recording it was built against. findFatihahRecitations still found
+   * all three, because it reads the transcript line by line and doesn't depend
+   * on segmentation at all (see CLAUDE.md).
+   */
+  fatihahRanges: { startSeconds: number; endSeconds: number }[];
   surahNumber: number;
   durationSeconds: number;
 }): SurahOnlyPlan {
@@ -154,15 +169,21 @@ export function planSurahOnly({
     return { excludeRanges: [], keep: [], repeated: [], otherSurahs };
   }
 
-  // One portion and no Al-Fatihah is not a prayer — it's a recitation with
-  // some padding around it, and the silence trim already handles that without
-  // cutting on a transcript timestamp. Measured on a 1:48 TikTok of Al-Hashr:
-  // the last line lands at 1:29 and whisper hallucinates one more at 1:46, so
-  // without this the plan offered to cut 16 seconds off the end of an ordinary
-  // clip — and, worse, relabelled the tick as "keep only the surah" on a
-  // recording that has no rakahs in it to strip.
+  // One portion and no Al-Fatihah anywhere is not a prayer — it's a recitation
+  // with some padding around it, and the silence trim already handles that
+  // without cutting on a transcript timestamp. Measured on a 1:48 TikTok of
+  // Al-Hashr: the last line lands at 1:29 and whisper hallucinates one more at
+  // 1:46, so without this the plan offered to cut 16 seconds off the end of an
+  // ordinary clip — and, worse, relabelled the tick as "keep only the surah" on
+  // a recording that has no rakahs in it to strip.
+  //
+  // Fatihah *occurrences* rather than Fatihah sections: a rakah is what makes
+  // this a prayer, and a rakah opens with Al-Fatihah whether or not the matcher
+  // happened to leave a seam there.
   const looksLikePrayer =
-    mine.length > 1 || sections.some((s) => s.surahNumber === FATIHAH);
+    mine.length > 1 ||
+    fatihahRanges.length > 0 ||
+    sections.some((s) => s.surahNumber === FATIHAH);
   if (!looksLikePrayer) {
     return { excludeRanges: [], keep: merge(mine), repeated: [], otherSurahs };
   }
@@ -209,14 +230,45 @@ export function planSurahOnly({
       endSeconds: s.endSeconds ?? durationSeconds,
     }));
 
-  const kept = merge([...keep, ...protectedSpans]);
+  // Taken out of the keep spans rather than added to the cuts, because a
+  // Fatihah now usually sits *inside* one long portion rather than between two:
+  // inverting the keeps is what makes "only the surah" mean it.
+  const kept = subtract(merge([...keep, ...protectedSpans]), fatihahRanges);
 
   return {
     excludeRanges: complement(kept, durationSeconds),
-    keep: merge(keep),
+    keep: kept,
     repeated,
     otherSurahs,
   };
+}
+
+/** `spans` with every stretch in `cuts` removed, splitting a span in two where
+ *  a cut lands inside it. */
+function subtract(
+  spans: { startSeconds: number; endSeconds: number }[],
+  cuts: { startSeconds: number; endSeconds: number }[],
+): { startSeconds: number; endSeconds: number }[] {
+  let out = spans;
+
+  for (const cut of merge(cuts)) {
+    const next: { startSeconds: number; endSeconds: number }[] = [];
+    for (const span of out) {
+      if (cut.endSeconds <= span.startSeconds || cut.startSeconds >= span.endSeconds) {
+        next.push(span);
+        continue;
+      }
+      if (cut.startSeconds > span.startSeconds) {
+        next.push({ startSeconds: span.startSeconds, endSeconds: cut.startSeconds });
+      }
+      if (cut.endSeconds < span.endSeconds) {
+        next.push({ startSeconds: cut.endSeconds, endSeconds: span.endSeconds });
+      }
+    }
+    out = next;
+  }
+
+  return out.filter((s) => s.endSeconds > s.startSeconds);
 }
 
 /** Joins overlapping or touching spans so the complement has no slivers. */

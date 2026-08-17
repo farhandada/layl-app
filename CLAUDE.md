@@ -57,11 +57,24 @@ Auth is one `ADMIN_PASSWORD` (in `.env`) plus an HMAC cookie, checked in
 `~/.cache/whisper-models/`). `psql` is at `/opt/homebrew/opt/postgresql@16/bin`
 and is **not on PATH** — use the full path.
 
-`ggml-small.bin` sits alongside the base model and is picked up automatically by
-the recitation gate — only by the gate; detection still runs on base. It is
-there because base mangles mujawwad past recognition and would turn away real
-Abdul Basit recordings. Without it the gate falls back to base and keeps
-working, just stricter than it should be.
+**Two whisper models, doing opposite jobs.** Detection runs a Whisper fine-tuned
+on Qur'anic recitation (`tarteel-ai/whisper-base-ar-quran`, Apache 2.0), built
+by `sh scripts/build-quran-model.sh` and pointed at by `WHISPER_MODEL`. The
+recitation gate runs a **general** `small`, via `WHISPER_VERIFY_MODEL`.
+
+Never put the fine-tune on the gate. It is better at recitation precisely
+because it is biased toward emitting Qur'anic Arabic, and the gate's whole
+question is how Qur'anic a transcript looks — so that bias inflates every
+negative. Measured: corpus coverage on real recitation went 0.784 → 0.950,
+0.685 → 0.862 and 0.589 → 0.907, but an Arabic news bulletin went 0.195 → 0.290
+and a lecture quoting hadith 0.400 → 0.484, against a 0.6 bar with the worst
+known real negative (a nasheed) already at 0.500. `small` for the gate rather
+than `base` because base scored an Abdul Basit mujawwad recording 0.324 and
+would have refused it as not being Qur'an.
+
+With `WHISPER_VERIFY_MODEL` unset the gate falls back to `WHISPER_MODEL`, which
+is now the dangerous direction rather than a harmless one — it logs loudly, and
+both `.env` and the Dockerfile set it explicitly. Keep it that way.
 
 ## Architecture notes
 

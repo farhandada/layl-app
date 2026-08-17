@@ -67,9 +67,19 @@ function section(
 const show = (r: { startSeconds: number; endSeconds: number }[]) =>
   r.length === 0 ? "(nothing)" : r.map((x) => `${x.startSeconds.toFixed(1)}-${x.endSeconds.toFixed(1)}`).join(" ");
 
+/** The Fatihah spans a transcript-reading pass would find, for cases whose
+ *  Fatihah does show up as its own section. */
+function fatihahFrom(sections: SurahSection[]) {
+  return sections
+    .filter((s) => s.surahNumber === FATIHAH)
+    .map((s) => ({ startSeconds: s.startSeconds, endSeconds: s.endSeconds ?? 0 }));
+}
+
 type Case = {
   name: string;
   why: string;
+  /** Set where the Fatihah is not also a section — see planSurahOnly. */
+  fatihahRanges?: { startSeconds: number; endSeconds: number }[];
   segments: TranscriptSegment[];
   sections: SurahSection[];
   durationSeconds: number;
@@ -200,6 +210,29 @@ const clipWithTail: Case = {
   expectExclude: "(nothing)",
 };
 
+// ---- Case 8: one merged portion, Fatihahs only in the transcript ---------
+// What a good transcription actually produces: the matcher never loses the
+// thread, so the whole prayer is one Al-Baqarah section and there are no
+// Fatihah sections at all. The three Fatihahs are still found by reading the
+// transcript, and they are the only thing that says this is a prayer.
+const mergedPortion: Case = {
+  name: "one section, Fatihahs found in the transcript",
+  why: "the regression the Qur'an fine-tune caused: better transcription erases the seams, so a plan keyed on Fatihah *sections* cut nothing at all",
+  segments: [
+    ...ayatSegments(FATIHAH, 1, 7, 0, 30),
+    ...ayatSegments(SURAH, 1, 8, 30, 120),
+    ...ayatSegments(FATIHAH, 1, 7, 120, 150),
+    ...ayatSegments(SURAH, 9, 16, 150, 240),
+  ],
+  sections: [section(SURAH, 0, 240, 1, 16)],
+  fatihahRanges: [
+    { startSeconds: 0, endSeconds: 30 },
+    { startSeconds: 120, endSeconds: 150 },
+  ],
+  durationSeconds: 240,
+  expectExclude: "0.0-30.0 120.0-150.0",
+};
+
 const cases = [
   twoRakahs,
   overlapping,
@@ -208,6 +241,7 @@ const cases = [
   noSurahFound,
   unplaceableJoin,
   clipWithTail,
+  mergedPortion,
 ];
 
 function main() {
@@ -217,6 +251,10 @@ function main() {
     const plan = planSurahOnly({
       segments: c.segments,
       sections: c.sections,
+      // What findFatihahRecitations would return for this recording: it reads
+      // the transcript rather than the sections, so the cases state it rather
+      // than deriving it from the section list.
+      fatihahRanges: c.fatihahRanges ?? fatihahFrom(c.sections),
       surahNumber: SURAH,
       durationSeconds: c.durationSeconds,
     });

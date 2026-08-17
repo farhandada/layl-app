@@ -24,28 +24,52 @@ const WHISPER_MODEL =
   process.env.WHISPER_MODEL || path.join(MODEL_DIR, "ggml-base.bin");
 
 /**
- * The model the recitation gate transcribes with, which is allowed to be a
- * better one than detection uses.
+ * The model the recitation gate transcribes with, which is deliberately **not**
+ * the model detection uses.
  *
  * Identifying a passage and deciding whether something is recitation at all are
- * not equally hard for the base model. Base transcribes murattal well enough to
- * locate it, but mangles mujawwad past recognition: an Abdul Basit recording
- * scored 0.324 against a 0.6 bar and would have been turned away as not being
- * Qur'an. On `small` the same recording scores 0.707. That costs ~6 seconds
- * more per upload — 7.6s to 13.6s on an M4, flat regardless of length, since
- * the gate only ever hears three minutes.
+ * different jobs, and the better a model is at the first the worse it is at the
+ * second. Detection runs a Whisper fine-tuned on Qur'anic recitation
+ * (tarteel-ai/whisper-base-ar-quran), which is far better at reading mujawwad —
+ * measured over three recordings, the fraction of the transcript the corpus
+ * explains went 0.784 → 0.950, 0.685 → 0.862 and 0.589 → 0.907.
  *
- * Falls back to whatever detection uses when `small` isn't on disk, so nothing
- * has to be downloaded for this to work; the consequence of the fallback is
- * that heavily melismatic recitation gets rejected. Fetch it with:
+ * That model is trained to emit Qur'anic Arabic, which is exactly what the gate
+ * must not have. The gate works by asking how much of a transcript the Qur'an
+ * explains, and it only means anything while a *podcast* transcribes into text
+ * that doesn't look Qur'anic. Measured on the same fine-tune: an Arabic news
+ * bulletin scored 0.195 under `small` and 0.290 under it, and a lecture quoting
+ * hadith went 0.400 → 0.484 against a 0.6 bar. Nothing was let through, but the
+ * worst real negative on record — an Arabic nasheed — already sits at 0.500,
+ * and that much inflation puts it on the threshold. A gate on a Qur'an-tuned
+ * model is a gate that gradually stops being one.
+ *
+ * `small` stays here because it is general *and* good enough on melisma: base
+ * scored an Abdul Basit recording at 0.324 and would have refused it as not
+ * being Qur'an; small scores the same recording 0.707. Fetch it with:
  *
  *   curl -fsSL -o ~/.cache/whisper-models/ggml-small.bin \
  *     https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.bin
  */
 const VERIFY_MODEL = (() => {
   if (process.env.WHISPER_VERIFY_MODEL) return process.env.WHISPER_VERIFY_MODEL;
+
   const small = path.join(MODEL_DIR, "ggml-small.bin");
-  return existsSync(small) ? small : WHISPER_MODEL;
+  if (existsSync(small)) return small;
+
+  // Falling back to the detection model used to be harmless — both were
+  // general Whisper, and the cost was only that melisma got rejected. It is
+  // not harmless now: if detection is the Qur'an fine-tune, this hands the gate
+  // the one model that must never hold it. Still falls back, because a gate
+  // that cannot run refuses every upload, but it says so — silently becoming
+  // permissive is the failure nobody would notice.
+  console.error(
+    "WHISPER_VERIFY_MODEL is not set and no general ggml-small.bin was found, " +
+      `so the recitation gate is falling back to the detection model (${WHISPER_MODEL}). ` +
+      "If that is a Qur'an fine-tune, the gate is now scoring non-Qur'an audio " +
+      "as more Qur'anic than it is. See the comment above VERIFY_MODEL.",
+  );
+  return WHISPER_MODEL;
 })();
 
 /**

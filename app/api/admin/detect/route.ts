@@ -155,6 +155,7 @@ export type SurahOnlyOffer = {
 function planForDominantSurah(
   segments: TranscriptSegment[],
   sections: SurahSection[],
+  fatihahRanges: { startSeconds: number; endSeconds: number }[],
   groups: SurahGroup[],
   durationSeconds: number,
 ): SurahOnlyOffer | undefined {
@@ -173,6 +174,7 @@ function planForDominantSurah(
   const plan = planSurahOnly({
     segments,
     sections,
+    fatihahRanges,
     surahNumber: dominant.surahNumber,
     durationSeconds,
   });
@@ -461,6 +463,7 @@ export async function POST(req: Request) {
       const surahOnly = planForDominantSurah(
         segments,
         placed,
+        fatihahRanges,
         groups,
         recordingSeconds,
       );
