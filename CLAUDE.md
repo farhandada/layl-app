@@ -76,6 +76,14 @@ With `WHISPER_VERIFY_MODEL` unset the gate falls back to `WHISPER_MODEL`, which
 is now the dangerous direction rather than a harmless one — it logs loudly, and
 both `.env` and the Dockerfile set it explicitly. Keep it that way.
 
+**Production ships the gate model quantized**, and that is the one place dev and
+deploy deliberately differ. Render's free instance is 512MB of RAM and whisper
+holds the model plus its buffers, so the 488MB f16 `small` would OOM there while
+passing every test on a laptop; the image carries `small-q5_1` at 190MB instead.
+Measured over the same clips, that costs ~0.06 on the positive side only —
+lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
+`pnpm test:recitation` against the quantized file before touching either.
+
 ## Architecture notes
 
 - **`lib/storage.ts`** is the only thing that touches files. Local disk in dev,

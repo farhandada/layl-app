@@ -1,5 +1,6 @@
-# Railway builds this instead of using nixpacks, because the import feature
-# needs real yt-dlp and ffmpeg binaries in the image.
+# Render builds this rather than autodetecting a runtime, because the import
+# feature needs real yt-dlp and ffmpeg binaries in the image. See render.yaml,
+# which points at this file.
 
 # whisper.cpp, built here and copied in below rather than installed into the
 # final image, so the compiler and its ~800MB of build dependencies don't ship.
@@ -22,8 +23,27 @@
 # So: the fine-tune for detection, a general `small` for the gate. `small` and
 # not `base` for the gate because base scored an Abdul Basit mujawwad recording
 # 0.324 and would have refused it as not being Qur'an; small scores it 0.707.
-# That is 487MB in the image rather than 148MB, and it is the difference
-# between refusing real recitation and not.
+#
+# **Quantized** small, though, and that is about the box rather than the audio.
+# The Render free instance this runs on has 512MB of RAM, and whisper holds the
+# whole model plus its compute buffers: a 488MB f16 `small` does not fit beside
+# Node, so the gate would OOM in production while passing every test on a
+# laptop. q5_1 is the same general model at 190MB — 42MB more than the `base`
+# this image used to ship, so the footprint barely moves. q8_0 was the other
+# candidate and is 264MB, which puts it back in the same trouble.
+#
+# Measured with pnpm test:recitation over the same five clips, f16 -> q5_1:
+# every clip still classified correctly, negatives unmoved at 0.400, and the
+# lowest accepted recitation 0.770 -> 0.709 against a 0.6 bar. So quantizing
+# costs ~0.06 of headroom on the positive side only. The case to watch is the
+# worst genuine recitation on record — an Abdul Basit mujawwad that scores 0.707
+# under f16 small, and would sit near 0.65 here. Still accepted, with less room
+# than before. If real recitation ever starts being refused in production, this
+# is the first thing to suspect, and the fix is a bigger instance and the f16
+# file rather than a lower threshold.
+#
+# Development keeps the f16 file: the quantization is the one place the two
+# environments deliberately differ.
 FROM debian:bookworm-slim AS whisper
 RUN apt-get update \
   && apt-get install -y --no-install-recommends \
@@ -34,7 +54,7 @@ RUN git clone --depth 1 https://github.com/ggml-org/whisper.cpp /src \
   && cmake --build /build --config Release -j "$(nproc)" --target whisper-cli
 RUN curl -fsSL --retry 3 \
       -o /ggml-small.bin \
-      https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.bin \
+      https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small-q5_1.bin \
   && test -s /ggml-small.bin
 
 # The fine-tune is only published in HuggingFace format, so it is converted here
