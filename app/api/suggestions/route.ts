@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
+import { notifySuggestion } from "@/lib/notify-suggestion";
 import { clientKey, rateLimit } from "@/lib/rate-limit";
 import {
   MAX_MESSAGE_LENGTH,
@@ -24,12 +25,13 @@ export const runtime = "nodejs";
 /**
  * Five notes per ten minutes, per caller.
  *
- * Loose on purpose. Behind the password gate the only person who can reach
- * this is whoever holds it, so this isn't defending against a crowd — it's
- * bounding what a stuck retry loop or a leaned-on submit button can write, the
- * same reason lib/rate-limit.ts exists for the upload routes. Jotting five
- * separate thoughts inside ten minutes and being told to wait would be the
- * limit misfiring, so it sits above the pace anyone actually types at.
+ * This route is public (see proxy.ts and app/suggest/page.tsx) precisely so
+ * someone other than the admin can reach it, so — unlike the upload routes
+ * this same helper guards — it *is* defending against a crowd, not just a
+ * stuck retry loop. Still loose rather than tight: jotting five separate
+ * thoughts inside ten minutes and being told to wait would be the limit
+ * misfiring, so it sits above the pace anyone actually types at, and the
+ * write itself is one small row, not an R2 operation with a bill behind it.
  */
 const RATE_LIMIT = 5;
 const RATE_WINDOW_SECONDS = 600;
@@ -81,6 +83,15 @@ export async function POST(req: Request) {
   const suggestion = await prisma.suggestion.create({
     data: { category, message, email: email ?? null },
     select: { id: true },
+  });
+
+  // Best-effort: the note is already saved, so a bad Gmail config or a
+  // dropped connection here must not turn into a failed submission.
+  await notifySuggestion({
+    id: suggestion.id,
+    category,
+    message,
+    email: email ?? null,
   });
 
   return NextResponse.json({ ok: true, id: suggestion.id });

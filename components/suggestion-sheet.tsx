@@ -30,7 +30,18 @@ type Status = "idle" | "sending" | "sent";
 const INPUT_CLASS =
   "w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm placeholder:text-muted focus:border-accent focus:outline-none";
 
-function SuggestionForm({ onClose }: { onClose: () => void }) {
+/**
+ * `standalone` is true on the public /suggest page, where there's no sheet to
+ * close and no admin to hand `pnpm suggestions:export` to — a visitor sending
+ * a note doesn't have that command and shouldn't see it.
+ */
+export function SuggestionForm({
+  onClose,
+  standalone = false,
+}: {
+  onClose?: () => void;
+  standalone?: boolean;
+}) {
   const [category, setCategory] = useState<SuggestionCategory>("feature");
   const [message, setMessage] = useState("");
   const [email, setEmail] = useState("");
@@ -79,8 +90,14 @@ function SuggestionForm({ onClose }: { onClose: () => void }) {
         </span>
         <p className="text-[15px] font-medium">Noted.</p>
         <p className="mt-1 text-sm text-muted">
-          It&apos;s saved. Nothing in the app lists these — pull them out with{" "}
-          <code className="text-xs">pnpm suggestions:export</code>.
+          {standalone
+            ? "Thanks — it's been sent."
+            : (
+              <>
+                It&apos;s saved. Nothing in the app lists these — pull them out
+                with <code className="text-xs">pnpm suggestions:export</code>.
+              </>
+            )}
         </p>
 
         <div className="mt-5 flex flex-col gap-2">
@@ -97,13 +114,15 @@ function SuggestionForm({ onClose }: { onClose: () => void }) {
           >
             Add another
           </button>
-          <button
-            type="button"
-            onClick={onClose}
-            className="flex min-h-12 w-full items-center justify-center rounded-xl px-4 text-sm text-muted transition hover:text-text"
-          >
-            Done
-          </button>
+          {!standalone && (
+            <button
+              type="button"
+              onClick={onClose}
+              className="flex min-h-12 w-full items-center justify-center rounded-xl px-4 text-sm text-muted transition hover:text-text"
+            >
+              Done
+            </button>
+          )}
         </div>
       </div>
     );
