@@ -85,9 +85,13 @@ export async function POST(req: Request) {
     select: { id: true },
   });
 
-  // Best-effort: the note is already saved, so a bad Gmail config or a
-  // dropped connection here must not turn into a failed submission.
-  await notifySuggestion({
+  // Deliberately not awaited. The note is already saved, so the submitter has
+  // nothing left to learn from the email attempt — and awaiting it meant a
+  // host that blocks the outbound port held them at "Sending…" for the whole
+  // timeout. This is a long-lived container, not a serverless invocation, so
+  // the send still completes after the response goes out. notifySuggestion
+  // swallows its own errors, so there is no rejection to handle here.
+  void notifySuggestion({
     id: suggestion.id,
     category,
     message,
