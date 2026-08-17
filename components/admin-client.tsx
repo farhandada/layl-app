@@ -213,6 +213,9 @@ type DetectResponse = {
  */
 function useAyahDetection(form: {
   surahNumber: string;
+  /** What's in the boxes now — parsed off the title, unless typed over. */
+  ayahStart: string;
+  ayahEnd: string;
   ayahTouched: boolean;
   setSurahNumber: (v: string) => void;
   setAyahStart: (v: string) => void;
@@ -238,12 +241,16 @@ function useAyahDetection(form: {
   // when the request went out rather than what it is when the answer lands.
   const surahRef = useRef(form.surahNumber);
   const touchedRef = useRef(form.ayahTouched);
+  const rangeRef = useRef({ start: form.ayahStart, end: form.ayahEnd });
   useEffect(() => {
     surahRef.current = form.surahNumber;
   }, [form.surahNumber]);
   useEffect(() => {
     touchedRef.current = form.ayahTouched;
   }, [form.ayahTouched]);
+  useEffect(() => {
+    rangeRef.current = { start: form.ayahStart, end: form.ayahEnd };
+  }, [form.ayahStart, form.ayahEnd]);
 
   // Bumped by every new request, so an older one can tell it's been overtaken.
   const token = useRef(0);
@@ -338,6 +345,38 @@ function useAyahDetection(form: {
             found.length > 0
               ? "This covers more than one surah — pick the one you're adding."
               : "This sounds like more than one surah, but the sections weren't clear enough to choose from.",
+          );
+          return;
+        }
+
+        // A caption that names one ayah is saying where the recitation starts,
+        // not where it stops. "Surah Al-Hashr (59:21)" on a 1:48 TikTok parses
+        // to ayah 21–21 and the reading runs to 24 — the poster wrote the
+        // opening reference, which is the normal way to caption a clip.
+        //
+        // So when the audio agrees about the surah and reads a span beginning
+        // where the title said, its end is taken. Deliberately outside the
+        // auto-apply bar below: that bar exists to stop an unsure *surah* being
+        // written into a label, and here both sources already name the same
+        // surah, so the only question left is where the recitation ends — which
+        // is read off the recitation. Same reasoning as AYAH_PRESENT_FRACTION
+        // being looser than detect-ayah's bar.
+        //
+        // Never contracts and never moves the start: this can only ever say
+        // "it carried on past there", which is the one thing the audio is a
+        // better witness to than the caption.
+        if (
+          !touchedRef.current &&
+          detected.surahNumber !== null &&
+          String(detected.surahNumber) === surahRef.current &&
+          detected.ayahStart !== null &&
+          detected.ayahEnd !== null &&
+          String(detected.ayahStart) === rangeRef.current.start &&
+          detected.ayahEnd > Number(rangeRef.current.end || 0)
+        ) {
+          setAyahEnd(String(detected.ayahEnd));
+          setNote(
+            `The title said ayah ${detected.ayahStart}, but the recitation carries on to ${detected.ayahEnd} — range extended.`,
           );
           return;
         }
@@ -669,6 +708,8 @@ function LinkImport({ reciters }: { reciters: ReciterSummary[] }) {
 
   const detection = useAyahDetection({
     surahNumber,
+    ayahStart,
+    ayahEnd,
     ayahTouched,
     setSurahNumber,
     setAyahStart,
@@ -818,7 +859,15 @@ function LinkImport({ reciters }: { reciters: ReciterSummary[] }) {
       // awaited: it transcribes the whole recording, and the form is usable
       // throughout. No equivalent on the queued path — listening to the audio
       // means downloading it, which is the one thing this server can't do.
-      if (!d?.ayahStart && !d?.ayahEnd) {
+      //
+      // A title naming a *single* ayah is listened to as well, because that is
+      // usually an opening reference rather than the extent of the recitation:
+      // "Surah Al-Hashr (59:21)" captioned 1:48 of Al-Hashr 21–24, and skipping
+      // the audio here is what left it labelled 21–21 with nothing to correct
+      // it — the recording was never listened to at all. A title stating a span
+      // ("1-6") is taken as meant, and still skips.
+      const titleNamedOneAyah = d?.ayahStart != null && d.ayahStart === d.ayahEnd;
+      if ((!d?.ayahStart && !d?.ayahEnd) || titleNamedOneAyah) {
         void detection.run({ url: data.sourceUrl });
       }
     } catch {
@@ -1665,6 +1714,8 @@ function FileUpload({ reciters }: { reciters: ReciterSummary[] }) {
 
   const detection = useAyahDetection({
     surahNumber,
+    ayahStart,
+    ayahEnd,
     ayahTouched,
     setSurahNumber,
     setAyahStart,
