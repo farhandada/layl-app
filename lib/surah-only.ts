@@ -1,0 +1,258 @@
+/**
+ * Reducing a recorded prayer to just the surah, joined where it was left off.
+ *
+ * A Taraweeh recording is a rakah at a time: takbir, Al-Fatihah, aameen, part of
+ * the surah, takbir, rukuh, sujood, takbir, Al-Fatihah again, the next part of
+ * the surah. Filed under one surah, only those parts are the recording — so what
+ * comes out of here is the complement: every stretch between one rakah's portion
+ * of the surah and the next one's, plus whatever sits before the first and after
+ * the last.
+ *
+ * Two rules make it safe to run on a tick rather than through a review sheet:
+ *
+ *  - **Only what sits between portions is cut.** Audio inside a portion stays,
+ *    whatever the transcript made of it. That's the standing rule of this
+ *    codebase — leaving a takbir in is an annoyance, deleting recitation that
+ *    merely transcribed badly is not — and it's why this works off the *keep*
+ *    spans and inverts them, rather than listing things to delete.
+ *  - **Another surah is never cut.** A second surah in the recording is a reason
+ *    to split it into two tracks (see splitRecording), not to throw one away.
+ *    `otherSurahs` reports them so the form can say so instead of silently
+ *    keeping audio the label doesn't cover.
+ *
+ * A rakah that restarts an ayah the previous one already reached has the repeat
+ * trimmed off its front, so the surah reads once and continues from where it
+ * stopped. Where in the audio that repeat ends is read from the transcript's own
+ * timestamps — see `ayahStartsAt`.
+ *
+ * Server-side: it needs the corpus to place an ayah inside a section.
+ */
+import { arabicWords } from "@/lib/arabic";
+import { longestRunIn } from "@/lib/detect-boundaries";
+import type { SurahSection } from "@/lib/detect-boundaries";
+import type { TranscriptSegment } from "@/lib/detect-audio";
+import { loadBySurah } from "@/lib/quran-corpus";
+
+/** Al-Fatihah, which is never one of the portions being kept. */
+const FATIHAH = 1;
+
+/** Matched words a transcript line needs before it's taken to be an ayah. */
+const MIN_LINE_RUN = 3;
+
+/**
+ * Slack left at a join, in seconds.
+ *
+ * A section boundary is a transcript timestamp, so it sits a beat inside the
+ * silence around it rather than on the word. Cutting exactly on it clips the
+ * first syllable of the ayah after; the same reason ABSORB_TOLERANCE_SECONDS
+ * exists in track-cleanup.ts.
+ */
+const JOIN_SLACK_SECONDS = 0.3;
+
+export type SurahOnlyPlan = {
+  /** Stretches to take out, as offsets in the untouched recording. */
+  excludeRanges: { startSeconds: number; endSeconds: number }[];
+  /** The portions being kept, in the order recited — one per rakah. */
+  keep: { startSeconds: number; endSeconds: number }[];
+  /** Ayat trimmed because a later rakah recited them again. Empty when none. */
+  repeated: { ayahStart: number; ayahEnd: number }[];
+  /** Other surahs found and deliberately left in place, by name. */
+  otherSurahs: string[];
+};
+
+/**
+ * When, inside `span`, the recitation reaches `ayah`.
+ *
+ * Used to find where a rakah stops repeating what the last one already recited.
+ * Each transcript line is placed against the surah by its longest matched run,
+ * and the first line to land on `ayah` or past it is where the new material
+ * starts. Returns null when no line does, which is the honest answer for a
+ * transcript too poor to place — the caller keeps the whole portion rather than
+ * guessing a cut inside recitation.
+ */
+export function ayahStartsAt(
+  segments: TranscriptSegment[],
+  span: { startSeconds: number; endSeconds: number },
+  surahNumber: number,
+  ayah: number,
+): number | null {
+  const ayat = loadBySurah().get(surahNumber);
+  if (!ayat) return null;
+
+  for (const segment of segments) {
+    if (segment.startSeconds < span.startSeconds - 1e-6) continue;
+    if (segment.endSeconds > span.endSeconds + 1e-6) break;
+
+    const words = arabicWords(segment.text);
+    if (words.length === 0) continue;
+
+    let bestAyah = 0;
+    let bestRun = 0;
+    for (const candidate of ayat) {
+      const run = longestRunIn(candidate.words, words);
+      if (run > bestRun) {
+        bestRun = run;
+        bestAyah = candidate.ayah;
+      }
+    }
+
+    if (bestRun >= MIN_LINE_RUN && bestAyah >= ayah) {
+      return segment.startSeconds;
+    }
+  }
+
+  return null;
+}
+
+/** What to take out of a recorded prayer to leave only `surahNumber`. */
+export function planSurahOnly({
+  segments,
+  sections,
+  surahNumber,
+  durationSeconds,
+}: {
+  segments: TranscriptSegment[];
+  sections: SurahSection[];
+  surahNumber: number;
+  durationSeconds: number;
+}): SurahOnlyPlan {
+  const mine = sections
+    .filter((s) => s.surahNumber === surahNumber)
+    .map((s) => ({
+      startSeconds: s.startSeconds,
+      endSeconds: s.endSeconds ?? durationSeconds,
+      ayahStart: s.ayahStart,
+      ayahEnd: s.ayahEnd,
+    }))
+    .filter((s) => s.endSeconds > s.startSeconds)
+    .sort((a, b) => a.startSeconds - b.startSeconds);
+
+  // Al-Fatihah is not "another surah left alone" — it is the main thing being
+  // taken out, so listing it as surviving the cut would be exactly backwards.
+  const otherSurahs = [
+    ...new Set(
+      sections
+        .filter((s) => s.surahNumber !== surahNumber && s.surahNumber !== FATIHAH)
+        .map((s) => s.surahName),
+    ),
+  ];
+
+  // Nothing of the surah was found, so there is nothing to keep and no basis
+  // for cutting anything. Refusing beats emptying a recording.
+  if (mine.length === 0) {
+    return { excludeRanges: [], keep: [], repeated: [], otherSurahs };
+  }
+
+  // One portion and no Al-Fatihah is not a prayer — it's a recitation with
+  // some padding around it, and the silence trim already handles that without
+  // cutting on a transcript timestamp. Measured on a 1:48 TikTok of Al-Hashr:
+  // the last line lands at 1:29 and whisper hallucinates one more at 1:46, so
+  // without this the plan offered to cut 16 seconds off the end of an ordinary
+  // clip — and, worse, relabelled the tick as "keep only the surah" on a
+  // recording that has no rakahs in it to strip.
+  const looksLikePrayer =
+    mine.length > 1 || sections.some((s) => s.surahNumber === FATIHAH);
+  if (!looksLikePrayer) {
+    return { excludeRanges: [], keep: merge(mine), repeated: [], otherSurahs };
+  }
+
+  const keep: { startSeconds: number; endSeconds: number }[] = [];
+  const repeated: { ayahStart: number; ayahEnd: number }[] = [];
+  let reached: number | null = null;
+
+  for (const portion of mine) {
+    let start = portion.startSeconds;
+
+    // This rakah begins on an ayah the last one already reached, so the
+    // recitation is being repeated before it carries on. Trim the repeat, keep
+    // the continuation — but only if the transcript can actually say where the
+    // join is, since the alternative to a known offset is a cut placed inside
+    // recitation.
+    if (
+      reached !== null &&
+      portion.ayahStart !== null &&
+      portion.ayahStart <= reached &&
+      portion.ayahEnd !== null &&
+      portion.ayahEnd > reached
+    ) {
+      const resumeAt = ayahStartsAt(segments, portion, surahNumber, reached + 1);
+      if (resumeAt !== null && resumeAt > start) {
+        start = Math.max(start, resumeAt - JOIN_SLACK_SECONDS);
+        repeated.push({ ayahStart: portion.ayahStart, ayahEnd: reached });
+      }
+    }
+
+    if (portion.endSeconds > start) {
+      keep.push({ startSeconds: start, endSeconds: portion.endSeconds });
+    }
+    if (portion.ayahEnd !== null) {
+      reached = reached === null ? portion.ayahEnd : Math.max(reached, portion.ayahEnd);
+    }
+  }
+
+  // Another surah stays exactly as it was — see the note at the top of the file.
+  const protectedSpans = sections
+    .filter((s) => s.surahNumber !== surahNumber && s.surahNumber !== FATIHAH)
+    .map((s) => ({
+      startSeconds: s.startSeconds,
+      endSeconds: s.endSeconds ?? durationSeconds,
+    }));
+
+  const kept = merge([...keep, ...protectedSpans]);
+
+  return {
+    excludeRanges: complement(kept, durationSeconds),
+    keep: merge(keep),
+    repeated,
+    otherSurahs,
+  };
+}
+
+/** Joins overlapping or touching spans so the complement has no slivers. */
+function merge(
+  spans: { startSeconds: number; endSeconds: number }[],
+): { startSeconds: number; endSeconds: number }[] {
+  const sorted = [...spans]
+    .filter((s) => s.endSeconds > s.startSeconds)
+    .sort((a, b) => a.startSeconds - b.startSeconds);
+  const out: { startSeconds: number; endSeconds: number }[] = [];
+
+  for (const span of sorted) {
+    const last = out[out.length - 1];
+    if (last && span.startSeconds <= last.endSeconds + 1e-6) {
+      last.endSeconds = Math.max(last.endSeconds, span.endSeconds);
+      continue;
+    }
+    out.push({ ...span });
+  }
+
+  return out;
+}
+
+/**
+ * Everything outside the kept spans, which is what actually gets cut.
+ *
+ * Slivers are dropped: a sub-second hole between two portions is boundary drift
+ * between two transcript timestamps, and cutting on it would cost a syllable
+ * without removing anything.
+ */
+function complement(
+  kept: { startSeconds: number; endSeconds: number }[],
+  durationSeconds: number,
+): { startSeconds: number; endSeconds: number }[] {
+  const out: { startSeconds: number; endSeconds: number }[] = [];
+  let cursor = 0;
+
+  for (const span of kept) {
+    if (span.startSeconds - cursor > JOIN_SLACK_SECONDS) {
+      out.push({ startSeconds: cursor, endSeconds: span.startSeconds });
+    }
+    cursor = Math.max(cursor, span.endSeconds);
+  }
+
+  if (durationSeconds - cursor > JOIN_SLACK_SECONDS) {
+    out.push({ startSeconds: cursor, endSeconds: durationSeconds });
+  }
+
+  return out;
+}

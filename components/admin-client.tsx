@@ -191,6 +191,17 @@ type DetectResponse = {
    *  floor and show the same two blank boxes as a successful whole-surah
    *  reading. */
   unavailable?: boolean;
+  /** What reducing the recording to just the surah would take out. Absent when
+   *  there is nothing to take out, which is how "nothing to do" is told apart
+   *  from "the audio was never asked". See SurahOnlyOffer on the route. */
+  surahOnly?: {
+    surahNumber: number;
+    surahName: string;
+    excludeRanges: { startSeconds: number; endSeconds: number }[];
+    removedSeconds: number;
+    repeated: { ayahStart: number; ayahEnd: number }[];
+    otherSurahs: string[];
+  };
   /** Set on a non-200 — the reason the audio couldn't be fetched. */
   error?: string;
 };
@@ -234,6 +245,7 @@ function useAyahDetection(form: {
   >([]);
   const [multipleSurahs, setMultipleSurahs] = useState(false);
   const [unsureCount, setUnsureCount] = useState(0);
+  const [surahOnly, setSurahOnly] = useState<DetectResponse["surahOnly"]>(undefined);
   // Not merged into `note`: this one stops the form rather than annotating it.
   const [notRecitation, setNotRecitation] = useState(false);
 
@@ -265,6 +277,7 @@ function useAyahDetection(form: {
     setFatihahRanges([]);
     setMultipleSurahs(false);
     setUnsureCount(0);
+    setSurahOnly(undefined);
     setNotRecitation(false);
   }, []);
 
@@ -277,6 +290,7 @@ function useAyahDetection(form: {
       setFatihahRanges([]);
       setMultipleSurahs(false);
       setUnsureCount(0);
+      setSurahOnly(undefined);
       setNotRecitation(false);
 
       try {
@@ -337,6 +351,7 @@ function useAyahDetection(form: {
         setFatihahRanges(detected.fatihahRanges ?? []);
         setMultipleSurahs(detected.multipleSurahs);
         setUnsureCount(detected.unsureCount ?? 0);
+        setSurahOnly(detected.surahOnly);
 
         if (detected.multipleSurahs) {
           // Only promise a picker when there is one. Sections are what it
@@ -449,6 +464,7 @@ function useAyahDetection(form: {
     fatihahRanges,
     multipleSurahs,
     unsureCount,
+    surahOnly,
     notRecitation,
     run,
     cancel,
@@ -725,6 +741,22 @@ function LinkImport({ reciters }: { reciters: ReciterSummary[] }) {
     detection.fatihahRanges,
     surahNumber,
   );
+  // Only for the surah actually being filed: on a recording covering two, one
+  // surah's plan applied to the other would cut the recitation and keep the
+  // padding. Splitting turns it off for the same reason the Fatihah exclude is
+  // turned off — splitRecording drops the padding itself, per piece.
+  const surahOnlyRanges =
+    !splitOnImport &&
+    detection.surahOnly &&
+    surahNumber &&
+    Number(surahNumber) === detection.surahOnly.surahNumber
+      ? detection.surahOnly.excludeRanges
+      : [];
+  const repeated = detection.surahOnly?.repeated ?? [];
+  const repeatedNote =
+    surahOnlyRanges.length > 0 && repeated.length > 0
+      ? `, and joins ayah ${repeated[0].ayahEnd + 1} onto where the last rakah stopped instead of repeating ayah ${repeated[0].ayahStart}–${repeated[0].ayahEnd}`
+      : "";
   // The title's own parse can name several surahs even when the audio hasn't
   // been asked yet; the audio can find more than the title ever could. Either
   // is reason enough to offer splitting.
@@ -910,10 +942,15 @@ function LinkImport({ reciters }: { reciters: ReciterSummary[] }) {
           // Sent as the ranges themselves so the server doesn't have to
           // transcribe the recording a second time to find what the form
           // already knows.
+          // "Keep only the surah" supersedes the Fatihah-only exclude rather
+          // than stacking with it: its ranges already contain every Fatihah,
+          // along with the takbir and rukuh around them.
           excludeRanges:
-            excludeFatihah && excludableFatihahRanges.length > 0
-              ? excludableFatihahRanges
-              : null,
+            trimSilence && surahOnlyRanges.length > 0
+              ? surahOnlyRanges
+              : excludeFatihah && excludableFatihahRanges.length > 0
+                ? excludableFatihahRanges
+                : null,
         }),
       });
       const data = await res.json();
@@ -1473,15 +1510,50 @@ function LinkImport({ reciters }: { reciters: ReciterSummary[] }) {
                 onChange={(e) => setTrimSilence(e.target.checked)}
                 className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-accent)]"
               />
-              <span className="text-sm">
-                Skip the silent lead-in
-                <span className="block text-xs text-muted">
-                  Starts playback at the recitation. Silence only — a spoken
-                  intro isn&apos;t silence, so it stays.
+              {/* One control, two truths: on a recorded prayer there is a whole
+                  rakah's worth of not-the-surah to take out, and on a straight
+                  recitation there is only the silence in front. Rather than
+                  offer a second box that does nothing most of the time, this
+                  says what it will actually do to the recording in hand — and
+                  the ranges come from the audio, so it can only claim the
+                  prayer version once the recitation has been listened to. */}
+              {surahOnlyRanges.length > 0 ? (
+                <span className="text-sm">
+                  Keep only the surah
+                  <span className="block text-xs text-muted">
+                    Takes out {surahOnlyRanges.length} stretch
+                    {surahOnlyRanges.length === 1 ? "" : "es"} that
+                    aren&apos;t {detection.surahOnly?.surahName} —{" "}
+                    {formatTime(Math.round(detection.surahOnly?.removedSeconds ?? 0))} of
+                    takbir, Al-Fatihah and rukuh between the rakahs
+                    {repeatedNote}. Undoable in the editor afterwards.
+                  </span>
                 </span>
-              </span>
+              ) : (
+                <span className="text-sm">
+                  Skip the silent lead-in
+                  <span className="block text-xs text-muted">
+                    Starts playback at the recitation. Silence only — a spoken
+                    intro isn&apos;t silence, so it stays.
+                  </span>
+                </span>
+              )}
             </label>
           )}
+
+          {/* Said out loud rather than left to be discovered in the library: the
+              tick above deliberately doesn't touch another surah's recitation,
+              so the recording will still hold some. */}
+          {surahOnlyRanges.length > 0 &&
+            (detection.surahOnly?.otherSurahs.length ?? 0) > 0 && (
+              <p className="px-1 text-xs text-muted">
+                {detection.surahOnly?.otherSurahs.join(" and ")}{" "}
+                {detection.surahOnly?.otherSurahs.length === 1 ? "is" : "are"} in
+                here too and won&apos;t be cut — split the recording if you want
+                {detection.surahOnly?.otherSurahs.length === 1 ? " it" : " them"}{" "}
+                as their own tracks.
+              </p>
+            )}
 
           {/* A link is as capable of pointing at a podcast as a file picker is,
               and the import route refuses one the same way. */}

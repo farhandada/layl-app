@@ -191,6 +191,24 @@ function longestRun(
   ayahWords: string[],
   words: string[],
 ): { run: number; start: number; end: number } {
+  return { ...runOf(ayahWords, words) };
+}
+
+/**
+ * The same measure as a bare length, for callers placing a single transcript
+ * line against a surah rather than measuring a whole section — see
+ * lib/surah-only.ts. Kept here so there is one implementation of "how much of
+ * this ayah is in this text", which is the thing several bugs came from having
+ * two of.
+ */
+export function longestRunIn(ayahWords: string[], words: string[]): number {
+  return runOf(ayahWords, words).run;
+}
+
+function runOf(
+  ayahWords: string[],
+  words: string[],
+): { run: number; start: number; end: number } {
   let best = 0;
   let start = 0;
 
