@@ -13,6 +13,7 @@
     "test:detect-truncation": "tsx scripts/test-detect-truncation.ts",
     "test:edit-map": "tsx scripts/test-edit-map.ts",
     "test:parse-title": "tsx scripts/test-parse-title.ts",
+    "test:track-cleanup": "tsx scripts/test-track-cleanup.ts",
     "test:reciter": "tsx scripts/test-extract-reciter.ts",
     "test:recitation": "tsx scripts/test-recitation-check.ts",
     "loudness:measure": "tsx scripts/measure-loudness.ts",

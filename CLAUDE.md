@@ -75,10 +75,34 @@ working, just stricter than it should be.
   is `lib/edit-map.ts` (importable from the client); `lib/audio-edit.ts` spawns
   ffmpeg and is server-only.
 - **A piece leaves an edit through `excludeWhere`, and only there.** The delete
-  button and the Fatihah suggestion both go through it, so "excluded" has one
+  button and the cleanup sheet both go through it, so "excluded" has one
   definition and one shape in `editMap`. Excluding is not destructive — the
   boundary stays with `keep: false`, which is what lets a save re-derive from
   the original.
+- **"What isn't the surah" is planned in `lib/track-cleanup.ts`, and only
+  offered.** A Taraweeh recording is a rakah at a time — Fatihah, part of the
+  surah, rukuh and sujood, Fatihah again — so filed under one surah, everything
+  else in it is padding. `planCleanup` turns detection plus the silence scan
+  into a list of candidate pieces; the sheet shows it; `applyCleanup` excludes
+  what was ticked, in one dispatch so a single undo takes the lot back. **The
+  defaults are the design**: demonstrably-not-the-surah (every Fatihah, long
+  silence) arrives ticked, only-probably-not (unidentified audio, a different
+  surah) arrives unticked. Leaving a Fatihah in is an annoyance; deleting real
+  recitation that merely transcribed badly is not. The suggestion this replaced
+  offered the *first* Fatihah only, which left five in on the six-rakah
+  recording it was tested against. Whether it's already been applied is
+  **derived** from the segments, never latched — a flag left undo restoring the
+  audio but not the offer.
+- **Al-Fatihah is found by reading the transcript, not by segmenting it.**
+  `findFatihahRecitations` scans line by line for runs that read as Al-Fatihah;
+  `findSections` is not used for this and must not be. A Fatihah lasts under a
+  minute, which is one or two of the segmenter's coarse windows, so the
+  smoothing pass that correctly discards one-window blips discards real
+  Fatihahs with them — measured, it surfaced 3 of 6, and mislabelled one of
+  those as a 155-second section whose tail was 93 seconds of Al-Baqarah.
+  `MIN_FATIHAH_RUN_SECONDS` is what stops a coincidence scoring: "ar-rahman
+  ar-raheem" is Al-Fatihah 3 *and* Al-Baqarah 163, so a single line anywhere
+  can score 1.000, but a recitation can't be over in twenty seconds.
 - **The trim editor's timeline is collapsed, the data is not.** `toEditedTime`
   and `toOriginalTime` map between the two. Everything stored, played or cut
   stays in original offsets; only the drawing is in edited ones. `WaveLayout`'s
@@ -176,6 +200,12 @@ working, just stricter than it should be.
   printing every score so the margin is visible. The negatives that matter are
   the near misses — an Arabic lecture quoting hadith, a nasheed — not another
   English video. Re-run it before changing `MIN_RECITATION_COVERAGE`.
+- **`pnpm test:track-cleanup` covers the cleanup planner.** Mostly the
+  *defaults* — what arrives ticked is what a tap will delete, so that's the
+  thing a change can quietly break. The bound on a Fatihah's length is swept
+  rather than asserted. It does not cover `findFatihahRecitations`, which needs
+  audio: verify that against a real Taraweeh recording *and* a straight
+  single-surah one, where the answer must be zero.
 - **`pnpm test:parse-title` covers the title parser.** Positives and, more
   importantly, the near misses: a title states a surah far more often than it
   states a range, so the rules that read a bare "1-6" as ayat are the ones that
