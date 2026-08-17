@@ -14,6 +14,7 @@ import {
   findFatihahRecitations,
   findSections,
   groupContinuations,
+  reattributeInterludes,
   type SurahGroup,
   type SurahSection,
 } from "@/lib/detect-boundaries";
@@ -441,7 +442,14 @@ export async function POST(req: Request) {
       // Drops Fatihah (unless it's all there is) and stitches a surah back
       // together across a rakah boundary only when the pickup genuinely
       // continues where the last one left off.
-      const groups = groupContinuations(trusted);
+      const recordingSeconds = segments[segments.length - 1].endSeconds;
+
+      // Sections named as other surahs but sitting inside this reading are
+      // re-read as it first, or the fragments never group: a continuous
+      // Al-Baqarah 1-53 came back as "1-14, 17-24, Sad, Al-Hijr, 41-53" and was
+      // labelled 41-53. See reattributeInterludes for the measurements.
+      const placed = reattributeInterludes(segments, trusted, recordingSeconds);
+      const groups = groupContinuations(placed);
       const picks = groups.map(toPick);
 
       // What the "keep only the surah" tick would take out, planned here where
@@ -450,10 +458,9 @@ export async function POST(req: Request) {
       // means the timestamps. Computed for the surah holding the most audio —
       // on a recording covering two, the tick is only offered once the form's
       // chosen surah matches this one.
-      const recordingSeconds = segments[segments.length - 1].endSeconds;
       const surahOnly = planForDominantSurah(
         segments,
-        trusted,
+        placed,
         groups,
         recordingSeconds,
       );

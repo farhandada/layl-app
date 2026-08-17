@@ -695,6 +695,152 @@ export function findFatihahRecitations(
     }));
 }
 
+/**
+ * How much better the filed surah must explain a stretch before its label is
+ * overruled, and how well it must explain it at all.
+ *
+ * The Qur'an tells the same narratives in several surahs in nearly the same
+ * words, so a passage of one is routinely named as another: on a 24-minute
+ * Al-Baqarah Taraweeh recording, 2:31-35 came back as "Sad 74" and 2:37-39 as
+ * "Al-Hijr 50", both being the Adam and Iblis story. Measured, by how much of
+ * each stretch's own words the two surahs explain:
+ *
+ *                                   cov(label)   cov(Al-Baqarah)   ratio
+ *   "Sad 74", really 2:31-35           0.145          0.699         4.8
+ *   "Al-Hijr 50", really 2:37-39       0.135          0.486         3.6
+ *   real Sad 71-85, verbatim           1.000          0.404         0.40
+ *   real Al-Hijr 26-44, verbatim       1.000          0.449         0.45
+ *   real Ar-Rahman 1-20, verbatim      1.000          0.221         0.22
+ *
+ * Al-Baqarah is the longest surah and explains 0.40-0.45 of a genuinely
+ * different one purely by size and shared story, which is the bias this has to
+ * clear — and it does, by a factor of eight between the two groups. 1.5 sits in
+ * the middle of an empty band running from 0.45 to 3.6.
+ *
+ * The coverage floor is the second half of the guard: a ratio on its own would
+ * happily promote takbir or sujood dhikr, where *neither* surah explains much
+ * and the ratio is noise. 0.45 admits the weaker real case at 0.486 and sits
+ * well under the 0.68-0.72 that genuine recitation of the filed surah scores.
+ */
+const REATTRIBUTE_RATIO = 1.5;
+const REATTRIBUTE_MIN_COVERAGE = 0.45;
+
+/**
+ * Re-reads sections named as other surahs that sit *inside* a reading of one.
+ *
+ * A recording of one surah comes back as that surah in fragments with strangers
+ * in between — "Al-Baqarah 1-14, 17-24, then Sad, then Al-Hijr, then Al-Baqarah
+ * 41-53" — and every one of those strangers was Al-Baqarah. Left alone, the
+ * fragments never group, so a continuous reading of 1-53 is labelled 41-53 and
+ * the rest is filed as somebody else's surah.
+ *
+ * Only stretches enclosed by the filed surah on both sides are considered, which
+ * is the structural argument rather than a statistical one: a rakah's portion
+ * follows Al-Fatihah, so a genuine second surah appears at the start of a rakah
+ * and not marooned in the middle of another surah's reading. Al-Fatihah itself
+ * is never touched — it opens every rakah, and re-reading it as the surah would
+ * put the one thing the cleanup exists to remove back into the recitation.
+ *
+ * Labels only. Nothing here decides what audio is kept: `planSurahOnly` never
+ * cuts on an "other surah" label either way, precisely because of what this
+ * measured.
+ */
+export function reattributeInterludes(
+  segments: TranscriptSegment[],
+  sections: SurahSection[],
+  durationSeconds: number,
+): SurahSection[] {
+  const filed = dominantSurah(sections, durationSeconds);
+  if (filed === null) return sections;
+
+  const wordsOf = (section: SurahSection): string[] =>
+    arabicWords(
+      segments
+        .filter(
+          (g) =>
+            g.startSeconds >= section.startSeconds - 1e-6 &&
+            g.endSeconds <= (section.endSeconds ?? durationSeconds) + 1e-6,
+        )
+        .map((g) => g.text)
+        .join(" "),
+    );
+
+  const out = [...sections];
+  const isFiled = (s: SurahSection) => s.surahNumber === filed;
+  const isFatihah = (s: SurahSection) => s.surahNumber === FATIHAH_SURAH_NUMBER;
+
+  for (let i = 0; i < out.length; i++) {
+    const section = out[i];
+    if (isFiled(section) || isFatihah(section)) continue;
+
+    // Enclosed by the filed surah — Al-Fatihah and other candidates in the same
+    // run don't break the enclosure, since a rakah boundary is exactly where one
+    // of these sits.
+    const before = out.slice(0, i).filter((s) => !isFatihah(s));
+    const after = out.slice(i + 1).filter((s) => !isFatihah(s));
+    if (!before.some(isFiled) || !after.some(isFiled)) continue;
+
+    const words = wordsOf(section);
+    if (words.length === 0) continue;
+
+    const covFiled = surahCoverage(words, filed);
+    const covLabel = surahCoverage(words, section.surahNumber);
+    if (covFiled < REATTRIBUTE_MIN_COVERAGE) continue;
+    if (covFiled < covLabel * REATTRIBUTE_RATIO) continue;
+
+    const span = ayahSpan(words, filed);
+    out[i] = {
+      ...section,
+      surahNumber: filed,
+      surahName: surahName(filed) ?? section.surahName,
+      ayahStart: span.ayahStart,
+      ayahEnd: span.ayahEnd,
+      // The stretch is only as trusted as the reading that overruled its label.
+      confidence: Math.min(section.confidence, covFiled),
+    };
+  }
+
+  return out;
+}
+
+/** The surah holding the most of the recording, ignoring Al-Fatihah. */
+function dominantSurah(
+  sections: SurahSection[],
+  durationSeconds: number,
+): number | null {
+  const seconds = new Map<number, number>();
+
+  for (const s of sections) {
+    if (s.surahNumber === FATIHAH_SURAH_NUMBER) continue;
+    const span = (s.endSeconds ?? durationSeconds) - s.startSeconds;
+    seconds.set(s.surahNumber, (seconds.get(s.surahNumber) ?? 0) + span);
+  }
+
+  let best: number | null = null;
+  for (const [surah, total] of seconds) {
+    if (best === null || total > (seconds.get(best) ?? 0)) best = surah;
+  }
+  return best;
+}
+
+/**
+ * Ayat that may be missing between one rakah's portion and the next before the
+ * two stop counting as one continuous reading.
+ *
+ * Demanding the *exact* next ayah is what left a continuous Al-Baqarah 1-53
+ * reported as five separate pieces, and the form offering a picker over one
+ * surah. The reading is continuous; the transcript is not. Measured on that
+ * recording, the gaps between consecutive portions were 2 ayat (15-16), 6
+ * (25-30), 1 (36) and 3 (38-40) — whisper losing stretches of mujawwad, not the
+ * imam skipping them.
+ *
+ * 8 clears the worst of those with room, and stays far short of the distance
+ * that would join two genuinely separate excerpts of one surah into a range
+ * spanning both. It only ever widens a range within a surah already identified,
+ * never names one.
+ */
+const MAX_CONTINUATION_GAP = 8;
+
 /** One or more sections that should become a single track. */
 export type SurahGroup = {
   surahNumber: number;
@@ -754,11 +900,16 @@ export function groupContinuations(
       pending !== undefined &&
       pending.ayahEnd !== null &&
       section.ayahStart !== null &&
-      section.ayahStart === pending.ayahEnd + 1;
+      // Forward of where this surah left off, give or take the ayat the
+      // transcript lost, and never backwards past the start of the group.
+      section.ayahStart > (pending.ayahStart ?? 0) &&
+      section.ayahStart <= pending.ayahEnd + MAX_CONTINUATION_GAP + 1;
 
     if (continues && pending) {
       pending.sections.push(section);
-      pending.ayahEnd = section.ayahEnd;
+      // A rakah that begins by repeating what the last one ended on doesn't
+      // shorten the group — the reading still reaches wherever it reaches.
+      pending.ayahEnd = Math.max(pending.ayahEnd ?? 0, section.ayahEnd ?? 0);
       pending.confidence = Math.min(pending.confidence, section.confidence);
       continue;
     }

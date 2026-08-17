@@ -15,6 +15,7 @@
     "test:parse-title": "tsx scripts/test-parse-title.ts",
     "test:ayah-span": "tsx scripts/test-ayah-span.ts",
     "test:surah-only": "tsx scripts/test-surah-only.ts",
+    "test:reattribute": "tsx scripts/test-reattribute.ts",
     "test:track-cleanup": "tsx scripts/test-track-cleanup.ts",
     "test:reciter": "tsx scripts/test-extract-reciter.ts",
     "test:recitation": "tsx scripts/test-recitation-check.ts",
