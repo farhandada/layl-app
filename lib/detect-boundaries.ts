@@ -22,7 +22,11 @@ import { arabicWords, wordsMatch } from "@/lib/arabic";
 import type { TranscriptSegment } from "@/lib/detect-audio";
 import { detectAyahRange } from "@/lib/detect-ayah";
 import { loadBySurah } from "@/lib/quran-corpus";
-import { FATIHAH_SURAH_NUMBER, surahName } from "@/lib/surahs";
+import {
+  FATIHAH_SURAH_NUMBER,
+  MAX_FATIHAH_SECONDS,
+  surahName,
+} from "@/lib/surahs";
 
 /**
  * Transcript lines per coarse window (~60s at whisper's usual line length).
@@ -454,6 +458,101 @@ export function extendPastAameen(
   }
 
   return end;
+}
+
+/**
+ * How much of a transcript line has to be Al-Fatihah to count towards a run.
+ *
+ * Measured line by line across a real Taraweeh recording. Whisper mangles the
+ * middle of a melodic Fatihah badly enough that interior lines score 0.000,
+ * so this can't be a rule about every line — hence the run, and the gap
+ * tolerance below. What it is set against is the closing line ("sirat
+ * alladhina an'amta alayhim…"), which scored 0.500, 0.556, 0.600 and 0.778
+ * across four rakahs, while every line after a Fatihah ended scored exactly
+ * 0.000 against it. 0.5 sits on the weakest true positive with the negatives
+ * nowhere near.
+ *
+ * Raising it fragments the runs rather than removing false ones: at 0.6 the
+ * six real recitations came back as spans of 15-60s instead of 40-62s, and
+ * the short ones fall under MIN_FATIHAH_RUN_SECONDS and vanish.
+ */
+const FATIHAH_LINE_COVERAGE = 0.5;
+
+/**
+ * Shortest and longest a run of Fatihah-looking lines may span to be believed.
+ *
+ * The floor is what keeps this from firing on a coincidence: "ar-rahman
+ * ar-raheem" is Al-Fatihah 3 and also Al-Baqarah 163, so a single line
+ * anywhere in the Qur'an can score 1.000 against Al-Fatihah. A whole
+ * recitation of it cannot be over in twenty seconds, and a stray line is never
+ * anywhere near that long. Measured across the six rakahs of the recording
+ * this was built against, the real ones run 40, 52, 54, 54, 60 and 62 seconds.
+ */
+const MIN_FATIHAH_RUN_SECONDS = 20;
+
+/** How long a break inside a run is still the same recitation of it. */
+const FATIHAH_RUN_GAP_SECONDS = 20;
+
+/**
+ * Every recitation of Al-Fatihah in a transcript, found line by line.
+ *
+ * Deliberately not derived from `findSections`. Segmentation is built to
+ * answer "which surah is this stretch", and it is good at that on stretches
+ * that last minutes — but a Fatihah is under a minute, which is one or two of
+ * its coarse windows, so the smoothing pass that (correctly) discards
+ * one-window blips discards real Fatihahs with them. Measured on a six-rakah
+ * Taraweeh recording: `findSections` surfaced three of the six, and the three
+ * it missed are simply invisible to anything reading its output — which is
+ * why "cut the Fatihah" kept leaving Fatihahs in.
+ *
+ * Reading the lines directly has no such floor. A Fatihah is short but it is
+ * also unmistakable: `MIN_FATIHAH_RUN_SECONDS` explains why a coincidental
+ * match can't reach the bar.
+ *
+ * Each end is pushed out over the aameen, since that belongs to the opening
+ * being dropped and no matcher claims it.
+ */
+export function findFatihahRecitations(
+  segments: TranscriptSegment[],
+): { startSeconds: number; endSeconds: number }[] {
+  const runs: { startSeconds: number; endSeconds: number; lines: number }[] = [];
+
+  for (const segment of segments) {
+    const coverage = surahCoverage(arabicWords(segment.text), FATIHAH_SURAH_NUMBER);
+    if (coverage < FATIHAH_LINE_COVERAGE) continue;
+
+    const last = runs[runs.length - 1];
+    // Whisper mangles the middle of a melodic Fatihah badly enough that two
+    // interior lines can score zero, so a run is allowed to skip over them
+    // rather than being broken in half by them.
+    if (last && segment.startSeconds - last.endSeconds <= FATIHAH_RUN_GAP_SECONDS) {
+      last.endSeconds = segment.endSeconds;
+      last.lines++;
+      continue;
+    }
+
+    runs.push({
+      startSeconds: segment.startSeconds,
+      endSeconds: segment.endSeconds,
+      lines: 1,
+    });
+  }
+
+  return runs
+    .filter((r) => {
+      const span = r.endSeconds - r.startSeconds;
+      // Two lines minimum as well as the length: one long line that happens to
+      // quote Al-Fatihah is a quotation, not a recitation of it.
+      return (
+        r.lines >= 2 &&
+        span >= MIN_FATIHAH_RUN_SECONDS &&
+        span <= MAX_FATIHAH_SECONDS
+      );
+    })
+    .map((r) => ({
+      startSeconds: r.startSeconds,
+      endSeconds: extendPastAameen(r.endSeconds, segments),
+    }));
 }
 
 /** One or more sections that should become a single track. */

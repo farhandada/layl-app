@@ -9,7 +9,7 @@ import {
 import {
   MIN_SECTION_CONFIDENCE,
   SECTION_FLOOR_SECONDS,
-  extendPastAameen,
+  findFatihahRecitations,
   findSections,
   groupContinuations,
   type SurahGroup,
@@ -18,7 +18,6 @@ import {
 import { AUTO_APPLY_CONFIDENCE } from "@/lib/detect-chain";
 import { ExtractError, extractAudioForDetection } from "@/lib/extract";
 import { loadBySurah } from "@/lib/quran-corpus";
-import { FATIHAH_SURAH_NUMBER } from "@/lib/surahs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -348,18 +347,14 @@ export async function POST(req: Request) {
         };
       }
 
-      // Offered separately from the picker below: every trusted Fatihah
-      // recitation is something to cut, regardless of how many times it
-      // recurs or which piece ends up chosen.
-      const fatihahRanges = trusted
-        .filter((s) => s.surahNumber === FATIHAH_SURAH_NUMBER && s.endSeconds !== null)
-        .map((s) => ({
-          startSeconds: s.startSeconds,
-          // Out to the aameen as well: it belongs to the opening being
-          // dropped, not to the surah that follows, but no matcher claims it
-          // so the seam lands in front of it.
-          endSeconds: extendPastAameen(s.endSeconds as number, segments),
-        }));
+      // Offered separately from the picker below: every Fatihah recitation is
+      // something to cut, regardless of how many times it recurs or which
+      // piece ends up chosen. Read off the transcript rather than off
+      // `trusted` — a Fatihah is short enough to fall through section
+      // segmentation, which surfaced three of six on one real recording, and
+      // long enough that a mislabelled section runs into the surah behind it.
+      // See findFatihahRecitations.
+      const fatihahRanges = findFatihahRecitations(segments);
 
       // Not dropped by a split (see splitRecording), so surfaced here rather
       // than let it come as a surprise once one runs.
