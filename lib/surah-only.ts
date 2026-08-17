@@ -15,10 +15,21 @@
  *    codebase — leaving a takbir in is an annoyance, deleting recitation that
  *    merely transcribed badly is not — and it's why this works off the *keep*
  *    spans and inverts them, rather than listing things to delete.
- *  - **Another surah is never cut.** A second surah in the recording is a reason
- *    to split it into two tracks (see splitRecording), not to throw one away.
- *    `otherSurahs` reports them so the form can say so instead of silently
- *    keeping audio the label doesn't cover.
+ *  - **Another surah is never cut**, however thin its label looks. A second surah
+ *    is a reason to split the recording (see splitRecording), never to throw one
+ *    away — and, measured, a section named as another surah is more often *this*
+ *    surah than not. On a 24-minute Al-Baqarah Taraweeh recording two stretches
+ *    came back as "Sad 74" (123s) and "Al-Hijr 50" (72s), each a single ayah
+ *    over a span far too long to be one, which is exactly the shape of rukuh and
+ *    sujood dhikr. Transcribed, both are Al-Baqarah: 2:31-35 and 2:37-39, the
+ *    Adam and Iblis passage. That narrative is told in Al-Baqarah, Al-A'raf,
+ *    Al-Hijr and Sad in nearly the same words — 2:34 and 38:74 share "إلا إبليس
+ *    ... استكبر وكان من الكافرين" almost exactly — so the matcher names one of
+ *    the others and a rule keyed on "one ayah, stretched too long" would have
+ *    deleted 195 seconds of the recitation being kept. The repetition is a
+ *    property of the Qur'an, so this will recur wherever a shared narrative is
+ *    recited; treat a lone "other surah" label as a reason to keep audio, never
+ *    as evidence there is another surah in the recording.
  *
  * A rakah that restarts an ayah the previous one already reached has the repeat
  * trimmed off its front, so the surah reads once and continues from where it

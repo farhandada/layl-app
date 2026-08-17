@@ -1541,17 +1541,21 @@ function LinkImport({ reciters }: { reciters: ReciterSummary[] }) {
             </label>
           )}
 
-          {/* Said out loud rather than left to be discovered in the library: the
-              tick above deliberately doesn't touch another surah's recitation,
-              so the recording will still hold some. */}
+          {/* Said out loud rather than left to be discovered in the library.
+              Deliberately not phrased as "another surah is in here, go and
+              split it": on the recording this was measured against, both
+              stretches named as other surahs were the filed surah all along —
+              the Adam narrative in Al-Baqarah reads almost word for word like
+              Sad and Al-Hijr. The label is a reason to keep the audio, not
+              evidence about what the audio is. See lib/surah-only.ts. */}
           {surahOnlyRanges.length > 0 &&
             (detection.surahOnly?.otherSurahs.length ?? 0) > 0 && (
               <p className="px-1 text-xs text-muted">
-                {detection.surahOnly?.otherSurahs.join(" and ")}{" "}
-                {detection.surahOnly?.otherSurahs.length === 1 ? "is" : "are"} in
-                here too and won&apos;t be cut — split the recording if you want
-                {detection.surahOnly?.otherSurahs.length === 1 ? " it" : " them"}{" "}
-                as their own tracks.
+                Some of this was read as{" "}
+                {detection.surahOnly?.otherSurahs.join(" and ")} rather than{" "}
+                {detection.surahOnly?.surahName}, so it&apos;s being kept either
+                way — passages that repeat across surahs are easy to mistake, and
+                nothing that might be recitation gets cut.
               </p>
             )}
 

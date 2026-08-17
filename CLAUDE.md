@@ -160,6 +160,19 @@ working, just stricter than it should be.
   cause is *still* unknown — that log was a dev-server console nobody was
   attached to, the failure never recurred, and the one copy of the answer was
   gone. Never send anyone to a log they can't reach from a phone.
+- **A section named as a *different* surah is not evidence of one.** The Qur'an
+  tells the same narratives in several surahs in nearly the same words, so the
+  matcher will confidently name the wrong one. Measured on a 24-minute
+  Al-Baqarah Taraweeh recording: two stretches came back as "Sad 74" (123s) and
+  "Al-Hijr 50" (72s) — a single ayah each, over a span far too long to be one,
+  which is precisely the shape of rukuh and sujood dhikr. Transcribed, both were
+  Al-Baqarah 2:31-35 and 2:37-39, the Adam and Iblis passage; 2:34 and 38:74
+  share "إلا إبليس ... استكبر وكان من الكافرين" almost exactly. A tempting rule
+  ("one ayah stretched too long is dhikr, cut it") would have deleted 195
+  seconds of the recitation being kept. So `planSurahOnly` never cuts a stretch
+  labelled as another surah, and the form says it's being kept rather than
+  telling anyone to split out a surah that was never there. Anything reasoning
+  about "which surah is this piece" inherits this trap.
 - **A refused upload must cost nothing but the refusal.** Both routes check the
   audio *before* resolving the reciter, because resolving upserts one by name —
   checking afterwards left an orphan reciter behind every rejection, invisible
