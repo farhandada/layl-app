@@ -141,6 +141,125 @@ export function surahCoverage(words: string[], surah: number): number {
 const AYAH_PRESENT_FRACTION = 0.35;
 
 /**
+ * Matched words that count as recited whatever fraction of the ayah they are.
+ *
+ * A fraction on its own asks the wrong question of a long ayah: Al-Hashr 23 is
+ * 19 words, a 1:48 recording of 21–24 transcribed 8 of them in an unbroken run,
+ * and 8/19 = 0.421 — under the bar, so the ayah was reported as not recited at
+ * all. Nine words in a row of a 19-word ayah is not a coincidence; it's a bad
+ * transcript of a real recitation, and mujawwad is *always* a bad transcript
+ * (see WHISPER_VERIFY_MODEL). The longer the ayah, the more evidence a fraction
+ * throws away, which is backwards.
+ *
+ * Swept by `pnpm test:ayah-span` over the recordings the fraction was tuned on
+ * plus this one. 4 is where Al-Hashr 24 (a 4-word run) is picked up and where
+ * every previously-correct end stays correct; the Adh-Dhariyat and Al-Isra
+ * blow-outs that a looser *fraction* caused only reappear at 2. What makes an
+ * absolute bar safe at all is that the transcript is now consumed in order —
+ * see ayahSpan — so a common phrase can no longer be evidence for every ayah
+ * that contains it.
+ */
+const MIN_PRESENT_RUN = 4;
+
+/**
+ * Ayat that may be skipped inside one chain before it counts as two passages.
+ *
+ * Whisper destroys ayat in stretches, not one at a time — three consecutive
+ * short ayat of mangled mujawwad is ordinary — so a chain has to be able to step
+ * over them. It stays a small number because the gap is also what stops a
+ * coincidence far away in the surah from joining the chain and dragging the end
+ * with it: Adh-Dhariyat 1–30 becomes 1–46 the moment this is unbounded.
+ */
+const MAX_PRESENT_GAP = 4;
+
+/** Where an ayah was found in the transcript, and how much of it was. */
+type Present = {
+  ayah: number;
+  ayahWords: number;
+  run: number;
+  start: number;
+  end: number;
+};
+
+/**
+ * The longest run of `ayahWords` anywhere in `words`, and where it sat.
+ *
+ * Earliest-longest: ties keep the leftmost match, which matters because the
+ * position is what the chaining below reasons about.
+ */
+function longestRun(
+  ayahWords: string[],
+  words: string[],
+): { run: number; start: number; end: number } {
+  let best = 0;
+  let start = 0;
+
+  for (let t = 0; t < words.length; t++) {
+    if (words.length - t <= best) break;
+    for (let i = 0; i < ayahWords.length; i++) {
+      if (ayahWords.length - i <= best) break;
+      if (!wordsMatch(ayahWords[i], words[t])) continue;
+      let run = 1;
+      while (
+        i + run < ayahWords.length &&
+        t + run < words.length &&
+        wordsMatch(ayahWords[i + run], words[t + run])
+      ) {
+        run++;
+      }
+      if (run > best) {
+        best = run;
+        start = t;
+      }
+    }
+  }
+
+  return { run: best, start, end: start + best };
+}
+
+/**
+ * The best-supported chain of ayat: increasing in ayah number *and* in position
+ * in the transcript, with no two ayat claiming the same words.
+ *
+ * This is the part that makes a loose presence bar safe. Scoring each ayah
+ * against the whole transcript on its own lets one phrase be evidence for every
+ * ayah containing it — Al-Hashr 22 and 23 open on the same seven words, so a
+ * recording of 22 alone "contains" 23, and reciting 1–22 of Al-Isra reported
+ * 1–45. Recitation is sequential, so the reading is the heaviest chain that
+ * actually advances through both the surah and the recording; a coincidence
+ * elsewhere can't lengthen it, because it would have to fall in the right place
+ * as well as the right order.
+ *
+ * Weighted by matched words rather than by ayah count, so one long unmistakable
+ * quotation outranks several short accidental ones.
+ */
+function heaviestChain(present: Present[]): Present[] {
+  if (present.length === 0) return [];
+
+  const weight = present.map((p) => p.run);
+  const from = present.map(() => -1);
+
+  for (let i = 0; i < present.length; i++) {
+    for (let j = 0; j < i; j++) {
+      if (present[i].ayah - present[j].ayah > MAX_PRESENT_GAP + 1) continue;
+      // The words that evidence ayah i must come after the ones spent on j.
+      if (present[i].start < present[j].end) continue;
+      if (weight[j] + present[i].run > weight[i]) {
+        weight[i] = weight[j] + present[i].run;
+        from[i] = j;
+      }
+    }
+  }
+
+  let last = 0;
+  for (let i = 1; i < present.length; i++) if (weight[i] > weight[last]) last = i;
+
+  const chain: Present[] = [];
+  for (let i = last; i !== -1; i = from[i]) chain.push(present[i]);
+  return chain.reverse();
+}
+
+/**
  * Recitation starting this close to the top is taken as starting at ayah 1.
  *
  * The opening of a section is exactly where transcription is worst — the reciter
@@ -162,47 +281,50 @@ const START_SNAP_AYAH = 3;
  *
  * Both null means "the whole surah", which is what a blank range means
  * everywhere else in the app.
+ *
+ * The transcript is read **once, in order**, and a run of words is evidence for
+ * at most one ayah. Scoring every ayah against the whole text independently is
+ * what made a looser bar dangerous: Al-Hashr 22 and 23 open on the same seven
+ * words, so a recording of 22 alone "contains" 23 as well, and across a whole
+ * surah that kind of reuse is what turned 30 ayat of Adh-Dhariyat into 46.
+ * Recitation is sequential, so consuming the transcript sequentially is both
+ * more faithful and what lets MIN_PRESENT_RUN exist.
  */
-function ayahSpan(
+export function ayahSpan(
   words: string[],
   surah: number,
+  // Exported and parameterised for `pnpm test:ayah-span`, which sweeps this
+  // rather than asserting it — the same treatment the Fatihah length bound gets
+  // in test:track-cleanup. Callers in the app pass nothing.
+  minPresentRun: number = MIN_PRESENT_RUN,
 ): { ayahStart: number | null; ayahEnd: number | null } {
   const ayat = loadBySurah().get(surah);
   if (!ayat || words.length === 0) return { ayahStart: null, ayahEnd: null };
 
-  let lowest: number | null = null;
-  let highest: number | null = null;
+  const present: Present[] = [];
 
   for (const ayah of ayat) {
     if (ayah.words.length === 0) continue;
 
-    let best = 0;
-    for (let t = 0; t < words.length; t++) {
-      for (let i = 0; i < ayah.words.length; i++) {
-        if (!wordsMatch(ayah.words[i], words[t])) continue;
-        let run = 1;
-        while (
-          i + run < ayah.words.length &&
-          t + run < words.length &&
-          wordsMatch(ayah.words[i + run], words[t + run])
-        ) {
-          run++;
-        }
-        if (run > best) best = run;
-      }
-    }
+    const { run, start, end } = longestRun(ayah.words, words);
 
     // Two words minimum so the two-word ayat that open Adh-Dhariyat can register
-    // at all, plus the fraction bar so a long ayah needs more than a fragment.
-    if (best < 2 || best / ayah.words.length < AYAH_PRESENT_FRACTION) continue;
+    // at all. Past that, either a decent fraction of the ayah survived or enough
+    // consecutive words did that the fraction is only measuring how badly the
+    // recitation was transcribed.
+    if (run < 2) continue;
+    if (run < minPresentRun && run / ayah.words.length < AYAH_PRESENT_FRACTION) {
+      continue;
+    }
 
-    if (lowest === null || ayah.ayah < lowest) lowest = ayah.ayah;
-    if (highest === null || ayah.ayah > highest) highest = ayah.ayah;
+    present.push({ ayah: ayah.ayah, ayahWords: ayah.words.length, run, start, end });
   }
 
-  if (lowest === null || highest === null) {
-    return { ayahStart: null, ayahEnd: null };
-  }
+  const chain = heaviestChain(present);
+  if (chain.length === 0) return { ayahStart: null, ayahEnd: null };
+
+  let lowest = chain[0].ayah;
+  const highest = chain[chain.length - 1].ayah;
 
   if (lowest <= START_SNAP_AYAH) lowest = 1;
 
