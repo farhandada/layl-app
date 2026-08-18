@@ -52,9 +52,15 @@ export const AUTO_APPLY_CONFIDENCE = 0.8;
  * wrong answer here, which is just as well since confidence rated the
  * Al-Kafirun error 1.000. Re-measured over the five recordings still on disk,
  * confidence alone held three of five at 0.80 and none at 0.65, while
- * plausibility held three — naming what was wrong each time (a 166s "Sad 74",
- * a 72s "Al-Hijr 50" — the shared-narrative trap). Held for a stated reason
- * beats held for a low number.
+ * plausibility held two — naming what was wrong each time (Sad 74-74 and
+ * Al-Hijr 50-50 on one recording, Al-A'raf 111-112 on another — the
+ * shared-narrative trap). A third recording's Al-Baqarah range looked
+ * implausible for the same reason `findSections`' merge step used to report
+ * it wrong: measuring a merged section's range from only its first slice of
+ * transcript reported 1-9 for a passage that ran to 24. Fixed at the source
+ * rather than here — see step 4 of `findSections` in
+ * `lib/detect-boundaries.ts` — so this bar didn't have to launder it. Held for
+ * a stated reason beats held for a low number.
  *
  * Thin evidence, and worth saying so: eight recordings, all positives, no
  * full-transcript negative to place the other side of the band. Revisit when

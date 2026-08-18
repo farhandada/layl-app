@@ -478,18 +478,17 @@ export function findSections(
 
     // The section's own text is what names it — the coarse pass only decided
     // where it begins. A section whose text matches nothing is dropped below.
+    // ayahStart/ayahEnd are left blank here and filled in once merging (step 4)
+    // has settled each section's final extent — see the comment there.
     const number = detected?.surahNumber ?? 0;
-    const span = number
-      ? ayahSpan(arabicWords(text), number)
-      : { ayahStart: null, ayahEnd: null };
 
     return {
       surahNumber: number,
       surahName: (number ? surahName(number) : "") ?? "",
       startSeconds: segments[startIndex].startSeconds,
       endSeconds: unique[i + 1] ? segments[endIndex].startSeconds : null,
-      ayahStart: span.ayahStart,
-      ayahEnd: span.ayahEnd,
+      ayahStart: null,
+      ayahEnd: null,
       confidence: detected?.confidence ?? 0,
     };
   });
@@ -523,6 +522,26 @@ export function findSections(
   // The first section always starts at the beginning: anything dropped above
   // was folded into it, and its audio still has to be part of some track.
   if (merged.length > 0) merged[0].startSeconds = 0;
+
+  // ayahStart/ayahEnd are measured here, once each section's extent is final,
+  // rather than in step 3. Measuring per raw slice and keeping only the first
+  // slice's span on merge silently truncated the range: a coarse-pass cut
+  // through the middle of one continuous Al-Baqarah recitation split it into
+  // two same-surah slices that step 4 correctly stitches back into one
+  // section, but the merged section kept only the first slice's 1-14 while the
+  // full text — 505 words, ayat 1 through 31 — was sitting right there unread.
+  // ayahSpan already reasons about a whole passage read in order; it should
+  // see the section's whole text, not a fragment of it.
+  for (const section of merged) {
+    const end = section.endSeconds ?? Infinity;
+    const text = segments
+      .filter((s) => s.startSeconds >= section.startSeconds && s.startSeconds < end)
+      .map((s) => s.text)
+      .join(" ");
+    const span = ayahSpan(arabicWords(text), section.surahNumber);
+    section.ayahStart = span.ayahStart;
+    section.ayahEnd = span.ayahEnd;
+  }
 
   return merged;
 }
