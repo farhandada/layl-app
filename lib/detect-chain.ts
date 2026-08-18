@@ -14,7 +14,12 @@
  * than an edge case. So a known surah stops the surah being *detected* — it is
  * already known — but the stages below still run for the range alone.
  */
-import { MAX_TRANSCRIBE_SECONDS, detectFromAudio } from "@/lib/detect-audio";
+import {
+  MAX_TRANSCRIBE_SECONDS,
+  detectFromAudio,
+  detectFromTranscript,
+  type TranscriptSegment,
+} from "@/lib/detect-audio";
 import { MAX_OCR_DURATION_SECONDS, detectFromCaptions } from "@/lib/detect-ocr";
 import { surahName } from "@/lib/surahs";
 
@@ -55,6 +60,16 @@ export type ChainInput = {
   durationSeconds?: number;
   /** Set false to skip the extra video download entirely. */
   allowOcr?: boolean;
+  /**
+   * A whole-file transcript of `audioPath`, when the caller already has one.
+   *
+   * Preferred over transcribing again, and not merely as an economy: the
+   * transcript this function would produce on its own stops at
+   * MAX_TRANSCRIBE_SECONDS, which is why the ayah range is withheld on
+   * anything longer. A transcript that covers the recording can answer the
+   * range as well as the surah. See detectFromTranscript.
+   */
+  transcript?: TranscriptSegment[] | null;
 };
 
 function applied(
@@ -159,8 +174,13 @@ export async function runDetectionChain(input: ChainInput): Promise<ChainOutcome
   }
 
   // 2. The audio itself — the only signal present on every import.
-  if (input.audioPath) {
-    const audio = await detectFromAudio(input.audioPath, input.durationSeconds);
+  if (input.audioPath || input.transcript) {
+    // A transcript the caller already has covers the whole recording, so it
+    // answers the range too; transcribing here would stop at the cap and have
+    // to withhold it.
+    const audio = input.transcript
+      ? detectFromTranscript(input.transcript)
+      : await detectFromAudio(input.audioPath!, input.durationSeconds);
     if (audio) {
       if (providedSurah) {
         // A truncated read has a null range already, so it falls through here

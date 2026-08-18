@@ -14,6 +14,13 @@ import { measureAndLogLoudness } from "@/lib/audio-loudness";
 import { rejectionMessage } from "@/lib/recitation-check";
 import { putObject, StorageQuotaExceededError } from "@/lib/storage";
 import { splitRecording, type SplitAttempt, type SplitPiece } from "@/lib/split-recording";
+import { transcribeWithTimestamps } from "@/lib/detect-audio";
+import {
+  SECTION_FLOOR_SECONDS,
+  findSections,
+  reattributeInterludes,
+} from "@/lib/detect-boundaries";
+import { needsReview } from "@/lib/needs-review";
 import { formatTime } from "@/lib/types";
 import type { Track } from "@/app/generated/prisma/client";
 import {
@@ -259,9 +266,28 @@ export async function runImportPipeline(
   // the pieces are the only audio anyone needs, and storing the full recording
   // alongside them would leave a dead copy of every split import — around
   // 200 MB for a four-hour one.
+  // Transcribed once, here, and handed to everything that needs it.
+  //
+  // Three things downstream read the recitation — the splitter, the ayah range
+  // and the review decision — and until now the first two each transcribed the
+  // recording separately, to different standards. Doing it once is not only
+  // cheaper: the range is read from a transcript covering the whole recording
+  // rather than its first five minutes, which is the difference between a range
+  // and no range on anything longer (see detectFromTranscript).
+  //
+  // From `raw` rather than `mp3` for the reason splitRecording gives: one lossy
+  // generation from the source instead of two, which measurably costs accuracy
+  // on this hard an ASR task. Null when whisper isn't on this machine — the
+  // deployed instance can't run it — in which case every consumer below falls
+  // back to what it did before.
+  const transcript = await withTempAudio(raw, (audioPath) =>
+    transcribeWithTimestamps(audioPath),
+  );
+
   const split = body.splitOnImport
     ? await splitRecording(raw, mp3, durationSeconds, {
         combine: body.combineContinuations,
+        transcript,
       })
     : null;
 
@@ -341,8 +367,27 @@ export async function runImportPipeline(
       sourceUrl,
       durationSeconds,
       allowOcr: body.allowOcr,
+      transcript,
     }),
   );
+
+  // What the audio says about itself, checked for the errors confidence can't
+  // see. Only the structural half is applied here: the chain has already had
+  // its own say on confidence, and `needsReview` below ORs the two rather than
+  // letting this overrule a human who filled the form in.
+  const review = transcript
+    ? needsReview({
+        sections: reattributeInterludes(
+          transcript,
+          findSections(transcript, { minSectionSeconds: SECTION_FLOOR_SECONDS }),
+          durationSeconds,
+        ),
+        durationSeconds,
+      })
+    : { needsReview: false, reasons: [] };
+  if (review.needsReview) {
+    console.log(`needs review: ${sourceUrl}\n  ${review.reasons.join("\n  ")}`);
+  }
 
   const track = await prisma.track.create({
     data: {
@@ -359,7 +404,7 @@ export async function runImportPipeline(
       ayahEnd: ayahEnd ?? detection.ayahEnd,
       detectionMethod: detection.method,
       detectionConfidence: detection.confidence,
-      needsReview: detection.needsReview,
+      needsReview: detection.needsReview || review.needsReview,
       publishedAt,
       audioUrl,
       originalAudioUrl,

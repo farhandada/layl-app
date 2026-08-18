@@ -27,6 +27,8 @@
 import { loadBySurah } from "@/lib/quran-corpus";
 import type { SurahSection } from "@/lib/detect-boundaries";
 import { MIN_SECTION_CONFIDENCE } from "@/lib/detect-boundaries";
+import type { TranscriptSegment } from "@/lib/detect-audio";
+import { findRecitationRuns } from "@/lib/talk-trim";
 import { FATIHAH_SURAH_NUMBER, MAX_FATIHAH_SECONDS } from "@/lib/surahs";
 
 /**
@@ -133,18 +135,59 @@ export function reviewSection(
  * One bad section holds the track: the sections tile the recording, so a
  * stretch that isn't what it says it is means some of this audio is filed
  * wrongly regardless of how well the rest scored.
+ *
+ * **Al-Fatihah sections are not consulted**, and that exclusion is what keeps
+ * this from flagging nearly everything. `findSections` routinely runs a
+ * Fatihah section past where the Fatihah ended — measured at 125s, 140s, 155s
+ * and 370s against a 100s bound, on four of the eight recordings tested — but
+ * Al-Fatihah is never what a track is filed *as*. It opens a rakah; the surah
+ * that follows is the subject. So an over-long Fatihah is a statement about
+ * where a seam landed, not about whether the track's label is right, and
+ * holding publication on it asks a human to confirm a label the finding says
+ * nothing about. `groupContinuations` and `dominantSurah` already drop
+ * Al-Fatihah for the same reason.
+ *
+ * It still matters for cleanup, where the seam *is* the answer — call
+ * `reviewSection` directly for that. This function answers the narrower
+ * question of whether the label can be published unattended.
  */
 export function needsReview({
   sections,
   durationSeconds,
+  segments,
 }: {
   sections: SurahSection[];
   durationSeconds: number;
+  /**
+   * The transcript, when the caller has it, so the last section can be
+   * measured against where the recitation stopped rather than where the file
+   * did.
+   *
+   * Without this the pace check reads the tail of a prayer — rukuh, sujood,
+   * the salam — as part of the final section and calls a correct label
+   * implausible: "371s is too long for As-Saffat 172-182" on a recording whose
+   * recitation ended four minutes before the file did. The same open-ended-end
+   * problem `planSurahOnly` has, and the same fix.
+   */
+  segments?: TranscriptSegment[] | null;
 }): ReviewVerdict {
   if (sections.length === 0) {
     return { needsReview: true, reasons: ["nothing in the recording was identified"] };
   }
 
-  const reasons = sections.flatMap((s) => reviewSection(s, durationSeconds));
+  const subject = sections.filter((s) => s.surahNumber !== FATIHAH_SURAH_NUMBER);
+  // Unless Al-Fatihah is the whole recording, in which case it is the subject.
+  const considered = subject.length > 0 ? subject : sections;
+
+  const reasons = considered.flatMap((section) => {
+    if (section.endSeconds !== null || !segments) {
+      return reviewSection(section, durationSeconds);
+    }
+    // Open-ended, so its end is the file's, not the recitation's.
+    const runs = findRecitationRuns(segments, section.surahNumber);
+    const endsAt = runs.length > 0 ? runs[runs.length - 1].endSeconds : durationSeconds;
+    return reviewSection(section, Math.max(section.startSeconds, endsAt));
+  });
+
   return { needsReview: reasons.length > 0, reasons };
 }

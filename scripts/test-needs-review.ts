@@ -122,7 +122,7 @@ for (const c of cases) {
 const mixed = needsReview({
   sections: [
     section(26, "Ash-Shu'ara", 0, 400, 0.9, 1, 48),
-    section(1, "Al-Fatihah", 400, 770, 1.0),
+    section(109, "Al-Kafirun", 400, 770, 1.0),
   ],
   durationSeconds: 770,
 });
@@ -131,6 +131,23 @@ if (!mixed.needsReview) {
   failures++;
 } else {
   console.log(`ok    one bad section holds the track (${mixed.reasons.length} reason[s])`);
+}
+
+// An over-long Fatihah says where a seam landed, not that the track is
+// mislabelled — and findSections produces them constantly. Holding on it asks
+// for a human to confirm a label the finding says nothing about.
+const fatihahOverrun = needsReview({
+  sections: [
+    section(1, "Al-Fatihah", 0, 370, 1.0),
+    section(39, "Az-Zumar", 370, 900, 0.9, 29, 52),
+  ],
+  durationSeconds: 900,
+});
+if (fatihahOverrun.needsReview) {
+  console.log(`FAIL  an over-long Fatihah alone should not hold the track (${fatihahOverrun.reasons.join("; ")})`);
+  failures++;
+} else {
+  console.log("ok    an over-long Fatihah alone does not hold the track");
 }
 
 const empty = needsReview({ sections: [], durationSeconds: 100 });

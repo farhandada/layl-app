@@ -31,7 +31,7 @@ import {
   type SurahGroup,
   type SurahSection,
 } from "@/lib/detect-boundaries";
-import { transcribeWithTimestamps } from "@/lib/detect-audio";
+import { transcribeWithTimestamps, type TranscriptSegment } from "@/lib/detect-audio";
 import type { EditMap, Segment } from "@/lib/edit-map";
 import { putObject } from "@/lib/storage";
 
@@ -107,7 +107,22 @@ export async function splitRecording(
   transcribeAudio: Buffer,
   sliceAudio: Buffer,
   durationSeconds: number,
-  { combine = true }: { combine?: boolean } = {},
+  {
+    combine = true,
+    transcript: given,
+  }: {
+    combine?: boolean;
+    /**
+     * A transcript of the same audio, when the caller already has one.
+     *
+     * The import pipeline needs the whole-file transcript for its own reasons —
+     * the ayah range and the review decision both read it — so handing it over
+     * here is what stops the recording being transcribed twice. It must be of
+     * `transcribeAudio` and on the same timeline, since every cut below is an
+     * offset into it.
+     */
+    transcript?: TranscriptSegment[] | null;
+  } = {},
 ): Promise<SplitAttempt> {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "quran-autosplit-"));
   // No extension: this may be whatever container the source used, and ffmpeg
@@ -121,7 +136,7 @@ export async function splitRecording(
       fs.writeFile(audioPath, sliceAudio),
     ]);
 
-    const transcript = await transcribeWithTimestamps(transcribePath);
+    const transcript = given ?? (await transcribeWithTimestamps(transcribePath));
     if (!transcript) return NO_SPLIT("couldn't transcribe the recording");
 
     // Small floor, not the function's default: a Fatihah recited between
