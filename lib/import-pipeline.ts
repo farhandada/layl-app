@@ -6,7 +6,13 @@ import { z } from "zod";
 import { cutRanges } from "@/lib/audio-edit";
 import type { EditMap } from "@/lib/edit-map";
 import { runDetectionChain } from "@/lib/detect-chain";
-import { isUnchecked, verifyRecitation, withAudioFile } from "@/lib/detect-audio";
+import {
+  isUnchecked,
+  verifyRecitation,
+  whisperAvailable,
+  withAudioFile,
+} from "@/lib/detect-audio";
+import { planTalkTrim, type TalkTrim } from "@/lib/talk-trim";
 import { normalizeAyahRange } from "@/lib/parse-title";
 import { prisma } from "@/lib/prisma";
 import { reciterIsResolvable, resolveReciter } from "@/lib/reciter-resolve";
@@ -200,8 +206,37 @@ export async function runImportPipeline(
     !body.splitOnImport && body.excludeRanges && body.excludeRanges.length > 0
       ? body.excludeRanges
       : null;
+
+  // The transcript-based trim replaces the silence one where it can run, so
+  // the decision has to be made *here* rather than after the transcript
+  // exists: `extractAudio` trims during the download, and letting it cut first
+  // would either stack two trims or leave planTalkTrim measuring offsets
+  // against audio that had already been shifted underneath it.
+  //
+  // Why replace rather than run both: silence detection can only find a gap,
+  // and the padding this is aimed at is *speech* — a greeting or a request to
+  // subscribe, with no silence in front of it to find, sometimes over
+  // background music. Measured in lib/talk-trim.ts on a recording with 47s of
+  // talk in front and 27s behind, which the silence scan cannot see at all.
+  //
+  // Falls back to the silence trim when whisper isn't on this machine (the
+  // deployed instance can't run it) — checked rather than assumed, because a
+  // failed transcript here would otherwise mean no trim at all where there
+  // used to be one.
+  const talkTrimPossible =
+    body.trimSilence &&
+    !body.splitOnImport &&
+    !excluding &&
+    (await whisperAvailable());
+
   const extracted = await extractAudio(sourceUrl, {
-    trimSilence: body.splitOnImport ? false : excluding ? false : body.trimSilence,
+    trimSilence: body.splitOnImport
+      ? false
+      : excluding
+        ? false
+        : talkTrimPossible
+          ? false
+          : body.trimSilence,
   });
   let { mp3, durationSeconds } = extracted;
   const { raw, original, trim } = extracted;
@@ -333,6 +368,57 @@ export async function runImportPipeline(
     };
   }
 
+  // The talk trim, in place of the silence one that was skipped above. Applied
+  // here because it needs the transcript, and before the audio is stored so
+  // what gets uploaded is what gets played.
+  //
+  // Head and tail only, and `planTalkTrim` declines on a multi-surah recording
+  // rather than guessing — see the guards there, which are the safety argument.
+  // Recorded through `cutRanges` like the Fatihah exclusion, so it lands in the
+  // edit map as an ordinary edit the editor can widen or undo.
+  //
+  // The sections are derived once, here, and reused by `needsReview` below:
+  // both ask the same question of the same transcript, and the trim must see
+  // them before it changes `durationSeconds` underneath them.
+  //
+  // `sectionsDuration` is pinned alongside them because the trim below changes
+  // `durationSeconds`, while section offsets stay on the timeline they were
+  // measured against — the untouched download. Handing the post-cut duration to
+  // a section measured before the cut is how a final open-ended section gets
+  // read as ending early.
+  const sections = transcript
+    ? reattributeInterludes(
+        transcript,
+        findSections(transcript, { minSectionSeconds: SECTION_FLOOR_SECONDS }),
+        durationSeconds,
+      )
+    : null;
+  const sectionsDuration = durationSeconds;
+
+  let talkTrim: TalkTrim | null = null;
+  if (talkTrimPossible && transcript && sections) {
+    talkTrim = planTalkTrim({ segments: transcript, sections, durationSeconds });
+    if (talkTrim.excludeRanges.length > 0) {
+      // `durationSeconds` is rounded (see extractAudio), so a tail cut planned
+      // against it stops short of the real end and leaves a fraction of a
+      // second of talk behind — measured at 0.38s on the test fixture, which is
+      // audible at the very end of a track. Run any range that reaches the
+      // rounded end past it instead; `cutRanges` clamps to the file's own
+      // probed duration, so overshooting is exact where rounding is not.
+      const ranges = talkTrim.excludeRanges.map((r) =>
+        r.endSeconds >= durationSeconds ? { ...r, endSeconds: durationSeconds + 1 } : r,
+      );
+      const cut = await cutRanges(mp3, ranges);
+      if (cut) {
+        excludedOriginal = mp3;
+        mp3 = cut.mp3;
+        durationSeconds = cut.durationSeconds;
+        excludeMap = cut.editMap;
+      }
+    }
+    logTalkTrim(sourceUrl, talkTrim);
+  }
+
   // Measured against what will actually be played: after any trim, so
   // leading silence can't drag the average down and over-boost the track.
   // The label is only for the log line; an untitled queued import is named by
@@ -375,16 +461,14 @@ export async function runImportPipeline(
   // see. Only the structural half is applied here: the chain has already had
   // its own say on confidence, and `needsReview` below ORs the two rather than
   // letting this overrule a human who filled the form in.
-  const review = transcript
-    ? needsReview({
-        sections: reattributeInterludes(
-          transcript,
-          findSections(transcript, { minSectionSeconds: SECTION_FLOOR_SECONDS }),
-          durationSeconds,
-        ),
-        durationSeconds,
-      })
-    : { needsReview: false, reasons: [] };
+  const review =
+    transcript && sections
+      ? needsReview({
+          sections,
+          durationSeconds: sectionsDuration,
+          segments: transcript,
+        })
+      : { needsReview: false, reasons: [] };
   if (review.needsReview) {
     console.log(`needs review: ${sourceUrl}\n  ${review.reasons.join("\n  ")}`);
   }
@@ -497,6 +581,29 @@ function logSplit(url: string, attempt: SplitAttempt): void {
     : [`    declined — ${attempt.reason}`];
 
   console.log(`\n[split] ${url}\n${lines.join("\n")}\n`);
+}
+
+/**
+ * What the talk trim decided, so a wrong cut can be recognised in the log
+ * rather than only in the audio.
+ */
+function logTalkTrim(url: string, plan: TalkTrim): void {
+  if (process.env.NODE_ENV === "production") return;
+
+  const kept = plan.recitation;
+  const lines =
+    plan.declinedReason || !kept
+      ? [`    declined — ${plan.declinedReason ?? "no recitation located"}`]
+      : [
+          ...plan.excludeRanges.map(
+            (r) =>
+              `    cut  ${formatTime(r.startSeconds)}-${formatTime(r.endSeconds)}` +
+              ` (${Math.round(r.endSeconds - r.startSeconds)}s)`,
+          ),
+          `    kept ${formatTime(kept.startSeconds)}-${formatTime(kept.endSeconds)}`,
+        ];
+
+  console.log(`\n[talk-trim] ${url}\n${lines.join("\n")}\n`);
 }
 
 /**
