@@ -14,6 +14,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { detectAyahRange, type DetectionResult } from "@/lib/detect-ayah";
 import { verdict, type RecitationVerdict } from "@/lib/recitation-check";
+import { analyseLeadingSilence } from "@/lib/audio-trim";
 
 const execFileAsync = promisify(execFile);
 
@@ -289,6 +290,43 @@ export async function transcribeArabic(audioPath: string): Promise<string> {
   }
 }
 
+/**
+ * Leading silence past which the transcriber seeks rather than decoding it.
+ *
+ * **Whisper hallucinates on silence and does not recover.** Measured on a
+ * 43-minute Tahajjud recording with 127 seconds of black at the front: 108 of
+ * its 109 returned segments were the single word "مرحباً", one per 30-second
+ * window, for the *entire* file — including the 41 minutes of clear recitation
+ * after the lead-in. `findSections` then reported 0 sections,
+ * `findFatihahRecitations` 0, and `splitRecording` bailed with "the recitation
+ * didn't match the corpus". Seeking past the silence and transcribing the same
+ * file returned 81 real segments opening on Al-Fatihah. Nothing about the
+ * recitation was hard; the decoder was simply still stuck in the loop the
+ * silence started it in.
+ *
+ * `analyseLeadingSilence` already measures this and reports `audioStartsAt`
+ * even when it declines to trim — on that recording it declined, because 127s
+ * is over its 120s cap by seven seconds. That cap is a bound on how much audio
+ * may be *destroyed*, which is the right question for trimming and the wrong
+ * one here: seeking costs nothing and discards nothing, since the offset is
+ * added straight back onto every timestamp below. So this reads `audioStartsAt`
+ * and ignores the verdict.
+ *
+ * The floor is low because skipping is close to free and the exact amount of
+ * silence needed to derail the decoder isn't known — only that 127s does it.
+ */
+const SKIP_LEADING_SILENCE_OVER_SECONDS = 2;
+
+/**
+ * Kept in front of the first sound when seeking past a lead-in.
+ *
+ * silencedetect reports where the noise floor is crossed, which is fractionally
+ * after the breath before the first word. Starting exactly there risks clipping
+ * the opening syllable of the Bismillah, and the opening is where transcription
+ * is already weakest — see START_SNAP_AYAH in detect-boundaries.ts.
+ */
+const LEAD_IN_PRE_ROLL_SECONDS = 1;
+
 /** A line of transcript with the time it was said. */
 export type TranscriptSegment = {
   startSeconds: number;
@@ -324,6 +362,20 @@ export async function transcribeWithTimestamps(
   const wavPath = path.join(workDir, "audio.wav");
   const outBase = path.join(workDir, "out");
 
+  // Everything downstream reasons in offsets into the original recording, so
+  // whatever is skipped here is added back on before the segments are returned.
+  const lead = await analyseLeadingSilence(audioPath);
+  const skipSeconds =
+    lead.audioStartsAt !== null &&
+    lead.audioStartsAt > SKIP_LEADING_SILENCE_OVER_SECONDS
+      ? Math.max(0, lead.audioStartsAt - LEAD_IN_PRE_ROLL_SECONDS)
+      : 0;
+  if (skipSeconds > 0) {
+    console.log(
+      `transcription: seeking past ${skipSeconds.toFixed(1)}s of leading silence`,
+    );
+  }
+
   try {
     await execFileAsync(
       FFMPEG,
@@ -331,6 +383,8 @@ export async function transcribeWithTimestamps(
         "-y",
         "-loglevel",
         "error",
+        // Before -i so ffmpeg seeks instead of decoding the silence.
+        ...(skipSeconds > 0 ? ["-ss", String(skipSeconds)] : []),
         "-i",
         audioPath,
         // No -t here: the whole file matters, unlike passage detection.
@@ -374,8 +428,8 @@ export async function transcribeWithTimestamps(
       const to = entry.offsets?.to;
       if (!text || typeof from !== "number" || typeof to !== "number") continue;
       segments.push({
-        startSeconds: from / 1000,
-        endSeconds: to / 1000,
+        startSeconds: from / 1000 + skipSeconds,
+        endSeconds: to / 1000 + skipSeconds,
         text,
       });
     }
