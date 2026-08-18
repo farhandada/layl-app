@@ -13,6 +13,8 @@ import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { detectAyahRange, type DetectionResult } from "@/lib/detect-ayah";
+import { arabicWords } from "@/lib/arabic";
+import { ayahSpan } from "@/lib/detect-boundaries";
 import { verdict, type RecitationVerdict } from "@/lib/recitation-check";
 import { analyseLeadingSilence } from "@/lib/audio-trim";
 
@@ -639,6 +641,61 @@ export async function withAudioFile<T>(
  * Transcribes and locates the passage. Returns null when Whisper is missing,
  * fails, or the transcript matches nothing — never throws into the import.
  */
+/**
+ * The same reading, from a transcript somebody else already paid for.
+ *
+ * `splitRecording` and the detect route both transcribe the **whole** recording
+ * to find where the surahs change. Running `detectFromAudio` beside them
+ * transcribes the same audio a second time, to a worse standard — it stops at
+ * MAX_TRANSCRIBE_SECONDS — and then, precisely because it stopped, throws the
+ * ayah range away. Two whisper runs to learn less than one of them already
+ * knew.
+ *
+ * **The range is read with `ayahSpan`, not `detectAyahRange`, and that is the
+ * whole reason this isn't a two-line change.** `detectAyahRange` reports the
+ * longest *unbroken* run, which is the right answer for identifying an unknown
+ * passage from a short sample and the wrong one for a complete recording, where
+ * a few garbled ayat in the middle end the run early. Measured over five local
+ * recordings, all of them longer than the cap and so all reported today as
+ * "surah known, range unknown":
+ *
+ *                        detectAyahRange   ayahSpan
+ *   Ash-Shu'ara 12.9min      24-47           1-102
+ *   Al-Baqarah  23.8min        1-4           1-53
+ *   Al-Baqarah  27.2min       8-15           1-53
+ *   Ash-Shu'ara 12.7min      87-101         15-50
+ *
+ * The left column is worse than the null it would replace: a confident, narrow,
+ * wrong range written over a recording that is mostly something else. The right
+ * column matches what `findSections` independently reports for the same files.
+ * Same trap as everywhere else in this codebase — a score over *matched* text
+ * cannot see the text it failed to match.
+ *
+ * `truncated` is false because nothing was truncated: the transcript covers the
+ * recording, which is the entire point.
+ */
+export function detectFromTranscript(
+  segments: TranscriptSegment[],
+): AudioDetection | null {
+  const transcript = segments.map((s) => s.text).join(" ");
+  if (!transcript.trim()) return null;
+
+  // Naming the surah is what detectAyahRange is good at, and it only needs a
+  // run to be sure — so the surah still comes from there.
+  const match = detectAyahRange(transcript);
+  if (!match) return null;
+
+  const span = ayahSpan(arabicWords(transcript), match.surahNumber);
+
+  return {
+    ...match,
+    ayahStart: span.ayahStart,
+    ayahEnd: span.ayahEnd,
+    transcript,
+    truncated: false,
+  };
+}
+
 export async function detectFromAudio(
   audioPath: string,
   durationSeconds?: number,
