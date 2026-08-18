@@ -32,6 +32,36 @@ import { surahName } from "@/lib/surahs";
  */
 export const AUTO_APPLY_CONFIDENCE = 0.8;
 
+/**
+ * The same decision, for a detection read off a whole-file transcript.
+ *
+ * 0.80 was measured over transcripts capped at MAX_TRANSCRIBE_SECONDS, and it
+ * does not carry across: confidence scores how completely each matched ayah was
+ * quoted, so a longer transcript folds in more of the stretches whisper mangled
+ * and lands systematically lower for the *same* correct answer. Measured over
+ * eight local recordings, every one of them correct: 0.622, 0.672, 0.710,
+ * 0.710, 0.710, 0.813, 0.949, 0.950. At 0.80 five of the eight would be held.
+ *
+ * 0.65 clears all but the lowest of those, and that one (0.622) is held anyway
+ * by the plausibility check, so the bar costs nothing there — but it is a
+ * near-miss rather than clearance, and the next recording like it will turn on
+ * this number.
+ *
+ * It is a floor, not a discriminator, and it deliberately does less work than
+ * the bar above it: the plausibility checks in `needsReview` are what catch a
+ * wrong answer here, which is just as well since confidence rated the
+ * Al-Kafirun error 1.000. Re-measured over the five recordings still on disk,
+ * confidence alone held three of five at 0.80 and none at 0.65, while
+ * plausibility held three — naming what was wrong each time (a 166s "Sad 74",
+ * a 72s "Al-Hijr 50" — the shared-narrative trap). Held for a stated reason
+ * beats held for a low number.
+ *
+ * Thin evidence, and worth saying so: eight recordings, all positives, no
+ * full-transcript negative to place the other side of the band. Revisit when
+ * one turns up.
+ */
+export const FULL_TRANSCRIPT_CONFIDENCE = 0.65;
+
 export type DetectionMethod = "title" | "audio" | "ocr" | "manual";
 
 export type ChainOutcome = {
@@ -85,9 +115,10 @@ function applied(
    * nothing about the hour that followed, so the score can't speak for it.
    */
   forceReview = false,
+  /** Which bar this score should be read against. See FULL_TRANSCRIPT_CONFIDENCE. */
+  bar = AUTO_APPLY_CONFIDENCE,
 ): ChainOutcome {
-  const belowThreshold =
-    confidence !== null && confidence < AUTO_APPLY_CONFIDENCE;
+  const belowThreshold = confidence !== null && confidence < bar;
 
   return {
     surahNumber,
@@ -138,12 +169,13 @@ export async function runDetectionChain(input: ChainInput): Promise<ChainOutcome
       confidence: number;
     },
     from: string,
+    bar = AUTO_APPLY_CONFIDENCE,
   ): ChainOutcome | null {
     if (providedSurah === null) return null;
     if (detection.surahNumber !== providedSurah) return null;
     if (detection.ayahStart === null) return null;
 
-    const belowThreshold = detection.confidence < AUTO_APPLY_CONFIDENCE;
+    const belowThreshold = detection.confidence < bar;
 
     return {
       surahNumber: providedSurah,
@@ -181,11 +213,16 @@ export async function runDetectionChain(input: ChainInput): Promise<ChainOutcome
     const audio = input.transcript
       ? detectFromTranscript(input.transcript)
       : await detectFromAudio(input.audioPath!, input.durationSeconds);
+    // Which bar the score is read against depends on where it came from, since
+    // the two transcripts score differently for the same right answer.
+    const bar = input.transcript
+      ? FULL_TRANSCRIPT_CONFIDENCE
+      : AUTO_APPLY_CONFIDENCE;
     if (audio) {
       if (providedSurah) {
         // A truncated read has a null range already, so it falls through here
         // exactly as it should: nothing was learned about the ayat.
-        const range = rangeFor(audio, "the recitation audio");
+        const range = rangeFor(audio, "the recitation audio", bar);
         if (range) return range;
       } else {
         // A truncated read always goes to review, whatever it scored: the
@@ -195,7 +232,7 @@ export async function runDetectionChain(input: ChainInput): Promise<ChainOutcome
         const note = audio.truncated
           ? `Surah identified from the first ${Math.round(MAX_TRANSCRIBE_SECONDS / 60)} minutes ` +
             `(confidence ${audio.confidence}); ayah range left open, since the rest wasn't heard.`
-          : audio.confidence >= AUTO_APPLY_CONFIDENCE
+          : audio.confidence >= bar
             ? `Detected from the recitation audio (confidence ${audio.confidence}).`
             : `Best guess from the audio (confidence ${audio.confidence}) — flagged for review.`;
         return applied(
@@ -206,6 +243,7 @@ export async function runDetectionChain(input: ChainInput): Promise<ChainOutcome
           audio.confidence,
           note,
           audio.truncated,
+          bar,
         );
       }
     }

@@ -18,7 +18,7 @@ import {
   type SurahGroup,
   type SurahSection,
 } from "@/lib/detect-boundaries";
-import { AUTO_APPLY_CONFIDENCE } from "@/lib/detect-chain";
+import { FULL_TRANSCRIPT_CONFIDENCE } from "@/lib/detect-chain";
 import { ExtractError, extractAudioForDetection } from "@/lib/extract";
 import { planSurahOnly } from "@/lib/surah-only";
 import { loadBySurah } from "@/lib/quran-corpus";
@@ -233,7 +233,9 @@ function logDetect(source: string, result: DetectResponse, note?: string): void 
           ? "(whole surah)"
           : `${result.ayahStart}-${result.ayahEnd}`) +
         ` · confidence ${result.confidence} — ${
-          result.confident ? "autofilled" : "below 0.8, left blank"
+          result.confident
+            ? "autofilled"
+            : `below ${FULL_TRANSCRIPT_CONFIDENCE}, left blank`
         }`
       : "no match";
   console.log(`\n[detect] ${source}\n    ${what}\n`);
@@ -324,7 +326,9 @@ function toResponse(
     ayahStart: plausible ? merged.ayahStart : null,
     ayahEnd: plausible ? merged.ayahEnd : null,
     confidence: merged.confidence,
-    confident: merged.confidence >= AUTO_APPLY_CONFIDENCE,
+    // findSections reads the whole recording, so this score is a
+    // full-transcript one and belongs against that bar, not the capped one.
+    confident: merged.confidence >= FULL_TRANSCRIPT_CONFIDENCE,
     multipleSurahs: false,
     rangeDropped: hadRange && !plausible,
     sections: picks,
