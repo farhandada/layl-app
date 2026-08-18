@@ -40,6 +40,7 @@
  */
 import { arabicWords } from "@/lib/arabic";
 import { longestRunIn } from "@/lib/detect-boundaries";
+import { findRecitationRuns } from "@/lib/talk-trim";
 import type { SurahSection } from "@/lib/detect-boundaries";
 import type { TranscriptSegment } from "@/lib/detect-audio";
 import { loadBySurah } from "@/lib/quran-corpus";
@@ -142,11 +143,36 @@ export function planSurahOnly({
   surahNumber: number;
   durationSeconds: number;
 }): SurahOnlyPlan {
+  // Where the recitation actually stops, as opposed to where the file does.
+  //
+  // The final section carries a null end, meaning "runs to the end of the
+  // recording" — which is true of the *section* and false of the recitation. A
+  // prayer does not end on its last ayah: it ends on rukuh, sujood, the
+  // tashahhud and the salam, and all of that sat inside the kept span. Measured
+  // on a 13-minute Isha recording of As-Saffat: the surah closes at 8:32 and
+  // the file at 13:01, so "keep only the surah" kept 249 seconds of takbir and
+  // the closing salam — a third of what it was asked to remove.
+  //
+  // Read off the transcript rather than the sections, for the same reason
+  // fatihahRanges is: a section boundary only exists where the matcher lost the
+  // thread, and here there is no seam at all to find. Null when no run clears
+  // the bar, in which case the old behaviour stands rather than a guessed end.
+  const runs = findRecitationRuns(segments, surahNumber);
+  const recitationEndsAt =
+    runs.length > 0 ? runs[runs.length - 1].endSeconds : null;
+
   const mine = sections
     .filter((s) => s.surahNumber === surahNumber)
     .map((s) => ({
       startSeconds: s.startSeconds,
-      endSeconds: s.endSeconds ?? durationSeconds,
+      // Only the open-ended final section is clamped. A section with a real end
+      // was bounded by a seam the matcher found, which is better evidence than
+      // a run boundary.
+      endSeconds:
+        s.endSeconds ??
+        (recitationEndsAt !== null
+          ? Math.max(s.startSeconds, recitationEndsAt + JOIN_SLACK_SECONDS)
+          : durationSeconds),
       ayahStart: s.ayahStart,
       ayahEnd: s.ayahEnd,
     }))
