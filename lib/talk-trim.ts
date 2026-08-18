@@ -58,6 +58,14 @@ import { FATIHAH_SURAH_NUMBER } from "@/lib/surahs";
  * lines under the bar at 0.25 are isolated interior dropouts — whisper losing a
  * stretch of mujawwad — which is what the gap tolerance below exists to step
  * over, so they never break a run in half.
+ *
+ * That sweep used synthesized speech, which is cleaner than any real intro.
+ * Re-checked since against a 13-minute Isha prayer recorded in a masjid — PA
+ * system, room reverb, a transcript mangled enough that the iqamah came back as
+ * "حيار الفماء" — where the bar held unchanged: it cut 54s of iqamah off the
+ * front and 249s of takbir, sujood dhikr and the closing salam off the back,
+ * 303s of 781, and took **no recitation with it**. As-Saffat 182 closes at 8:32
+ * scoring 1.000 and the tail cut begins at 8:54.
  */
 const RECITATION_LINE_COVERAGE = 0.25;
 
@@ -106,6 +114,10 @@ const MIN_RUN_SECONDS = 15;
  * takes nothing off the control, which is the direction this codebase
  * consistently chooses: leaving padding in is an annoyance, deleting recitation
  * is not.
+ *
+ * On the real masjid recording it behaves the same way: 22 seconds of takbir
+ * survive between the last ayah and the tail cut. That is the hold-back doing
+ * exactly its job, and it is the shape to preserve if this is ever retuned.
  */
 const EDGE_DROPOUT_SECONDS = RUN_GAP_SECONDS;
 
