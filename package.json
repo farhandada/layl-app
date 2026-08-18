@@ -15,6 +15,8 @@
     "test:parse-title": "tsx scripts/test-parse-title.ts",
     "test:ayah-span": "tsx scripts/test-ayah-span.ts",
     "test:surah-only": "tsx scripts/test-surah-only.ts",
+    "test:talk-trim": "tsx --conditions=react-server scripts/test-talk-trim.ts",
+    "test:talk-sweep": "tsx --conditions=react-server scripts/test-talk-sweep.ts",
     "test:reattribute": "tsx scripts/test-reattribute.ts",
     "test:track-cleanup": "tsx scripts/test-track-cleanup.ts",
     "test:reciter": "tsx scripts/test-extract-reciter.ts",
