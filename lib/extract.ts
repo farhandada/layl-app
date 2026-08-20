@@ -119,6 +119,59 @@ function playerClientArgs(): string[] {
   return ["--extractor-args", `youtube:player_client=${client}`];
 }
 
+/**
+ * The proxy to route yt-dlp through, for the sites that need one.
+ *
+ * The bot check above is answered by *where the request comes from*, and the
+ * client spoof is only a partial answer to it. A datacenter address is
+ * pre-classified as one before the first request is ever made — measured
+ * across the industry as the cause of roughly four in five refusals — and no
+ * player client or PO token changes the address. A residential proxy does,
+ * and it is the only thing here that does.
+ *
+ * Scoped to YouTube by default because residential bandwidth is billed by the
+ * gigabyte and the other two download fine from a datacenter. Widen it when a
+ * site starts refusing — Instagram rate-limits by IP (see `toFriendlyError`)
+ * and is the likely next one:
+ *
+ *   YTDLP_PROXY=http://user:pass@host:port
+ *   YTDLP_PROXY_SITES=youtube,instagram      # or "all"
+ *
+ * Unset means no proxy, which is right for a residential connection and is
+ * why it's empty in local development — the same reason as the client above.
+ */
+function proxyArgs(url: string): string[] {
+  const proxy = process.env.YTDLP_PROXY?.trim();
+  if (!proxy) return [];
+
+  const site = siteForUrl(url);
+  if (!site) return [];
+
+  const configured = process.env.YTDLP_PROXY_SITES?.trim().toLowerCase();
+  if (configured !== "all") {
+    const wanted = new Set(
+      (configured || "youtube").split(",").map((s) => s.trim()),
+    );
+    if (!wanted.has(site)) return [];
+  }
+
+  return ["--proxy", proxy];
+}
+
+/**
+ * Strips credentials out of text on its way to a user.
+ *
+ * `toFriendlyError` ends by surfacing yt-dlp's last stderr line verbatim, on
+ * purpose — a refusal has to carry its own reason, since the reader is on a
+ * phone and cannot go and read a log. But yt-dlp echoes the proxy URL when a
+ * connection through it fails, and that URL carries the proxy password, so
+ * the same rule that makes errors useful would put a credential on someone's
+ * screen. Redact rather than drop the line: the rest of it is the diagnosis.
+ */
+function redactCredentials(text: string): string {
+  return text.replace(/([a-z][a-z0-9+.-]*:\/\/)[^\s/@]+@/gi, "$1<redacted>@");
+}
+
 /** Normalises and whitelists the URL before it ever reaches a subprocess. */
 export function validateSourceUrl(raw: string): string {
   let url: URL;
@@ -171,7 +224,15 @@ export async function probe(rawUrl: string): Promise<ProbeResult> {
   try {
     ({ stdout } = await execFileAsync(
       YTDLP,
-      ["-J", "--no-playlist", "--no-warnings", ...cookieArgs(), ...playerClientArgs(), url],
+      [
+        "-J",
+        "--no-playlist",
+        "--no-warnings",
+        ...cookieArgs(),
+        ...playerClientArgs(),
+        ...proxyArgs(url),
+        url,
+      ],
       { timeout: PROBE_TIMEOUT_MS, maxBuffer: 32 * 1024 * 1024 },
     ));
   } catch (err) {
@@ -279,6 +340,7 @@ async function downloadAudioTo(url: string, dir: string): Promise<string> {
           "--no-progress",
           ...cookieArgs(),
           ...playerClientArgs(),
+          ...proxyArgs(url),
           "-o",
           path.join(into, "audio.%(ext)s"),
           url,
@@ -545,7 +607,10 @@ function toFriendlyError(err: unknown, site: SourceSite | null = null): ExtractE
     return new ExtractError("The download timed out. Try a shorter clip.");
   }
 
-  const stderr = String(e.stderr ?? "");
+  // Redacted at the point it enters this function rather than at the point it
+  // leaves, so every branch below — including the verbatim last line — is
+  // covered by construction and a new branch can't reintroduce the leak.
+  const stderr = redactCredentials(String(e.stderr ?? ""));
 
   // Instagram rate-limits by IP and reports it as a generic availability error.
   if (/rate.?limit|too many requests|429/i.test(stderr)) {

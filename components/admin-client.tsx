@@ -1212,7 +1212,7 @@ function LinkImport({ reciters }: { reciters: ReciterSummary[] }) {
         | { applied: boolean; offsetSeconds: number; reason: string | null }
         | null;
       const trimNote = trim?.applied
-        ? ` Trimmed ${trim.offsetSeconds.toFixed(1)}s of silence from the start.`
+        ? ` Trimmed ${trim.offsetSeconds.toFixed(1)}s of talk and silence from the start.`
         : "";
 
       const split = data.split as
@@ -1769,8 +1769,8 @@ function LinkImport({ reciters }: { reciters: ReciterSummary[] }) {
               <span className="text-sm">
                 Skip the silent lead-in
                 <span className="block text-xs text-muted">
-                  Starts playback at the recitation. Silence only — a spoken
-                  intro isn&apos;t silence, so it stays.
+                  Starts playback at the recitation. Trims a spoken intro too,
+                  not just dead air.
                 </span>
               </span>
             </label>
@@ -2005,6 +2005,7 @@ function FileUpload({ reciters }: { reciters: ReciterSummary[] }) {
   // See the note on the link form's copy of this: opt-in, because it takes
   // minutes out of a recording rather than trimming dead air.
   const [keepOnlySurah, setKeepOnlySurah] = useState(false);
+  const [trimSilence, setTrimSilence] = useState(true);
   const [splitOnUpload, setSplitOnUpload] = useState(false);
   const [combineContinuations, setCombineContinuations] = useState(true);
   /** Set when the picked file is longer than an upload may be. */
@@ -2072,6 +2073,7 @@ function FileUpload({ reciters }: { reciters: ReciterSummary[] }) {
       form.set("splitOnUpload", "true");
       form.set("combineContinuations", String(combineContinuations));
     }
+    form.set("trimSilence", String(trimSilence));
     // JSON in a form field: multipart carries strings, and the server would
     // rather parse one value than reassemble loose numbers.
     // Keeping only the surah supersedes the Fatihah-only cut: its ranges
@@ -2118,6 +2120,13 @@ function FileUpload({ reciters }: { reciters: ReciterSummary[] }) {
         | { applied: false; reason: string | null }
         | null;
 
+      const trim = data.trim as
+        | { applied: boolean; offsetSeconds: number; reason: string | null }
+        | null;
+      const trimNote = trim?.applied
+        ? ` Trimmed ${trim.offsetSeconds.toFixed(1)}s of talk and silence from the start.`
+        : "";
+
       if (split?.applied) {
         const names = split.sections
           .map((s) => (s.rakahs > 1 ? `${s.surahName} (${s.rakahs} rakahs)` : s.surahName))
@@ -2128,7 +2137,7 @@ function FileUpload({ reciters }: { reciters: ReciterSummary[] }) {
           `Added “${title}” as one track — couldn't split it (${split.reason}).`,
         );
       } else {
-        setSuccess(`Added “${title}” to your library.`);
+        setSuccess(`Added “${title}” to your library.${trimNote}`);
       }
       const tracks = data.tracks as { id: string; reciterId: string }[];
       setAddedTrack({
@@ -2359,6 +2368,27 @@ function FileUpload({ reciters }: { reciters: ReciterSummary[] }) {
             onChange={setExcludeFatihah}
           />
         )}
+
+      {/* Same rule as the link form's copy of this: cutting the Fatihah or
+          keeping only the surah already starts playback at the recitation, so
+          a separate trim toggle would be describing the same edit twice. */}
+      {!splitOnUpload && !excludeFatihah && surahOnlyRanges.length === 0 && (
+        <label className="flex cursor-pointer items-start gap-2.5 rounded-lg bg-surface-2/50 p-3">
+          <input
+            type="checkbox"
+            checked={trimSilence}
+            onChange={(e) => setTrimSilence(e.target.checked)}
+            className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-accent)]"
+          />
+          <span className="text-sm">
+            Skip the silent lead-in
+            <span className="block text-xs text-muted">
+              Starts playback at the recitation. Trims a spoken intro too, not
+              just dead air.
+            </span>
+          </span>
+        </label>
+      )}
 
       {/* Both of these are refusals rather than notes, so they read as errors
           and the button below goes with them. */}

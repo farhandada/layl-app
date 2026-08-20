@@ -23,6 +23,7 @@
     "test:track-cleanup": "tsx scripts/test-track-cleanup.ts",
     "test:reciter": "tsx scripts/test-extract-reciter.ts",
     "test:recitation": "tsx scripts/test-recitation-check.ts",
+    "test:proxy": "tsx scripts/test-proxy.ts",
     "loudness:measure": "tsx scripts/measure-loudness.ts",
     "measurements:export": "tsx scripts/sync-measurements.ts",
     "measurements:apply": "tsx scripts/sync-measurements.ts",

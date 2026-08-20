@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { z } from "zod";
 import { cutRanges } from "@/lib/audio-edit";
-import type { EditMap } from "@/lib/edit-map";
+import { keepRanges, type EditMap } from "@/lib/edit-map";
 import { runDetectionChain } from "@/lib/detect-chain";
 import {
   isUnchecked,
@@ -239,7 +239,12 @@ export async function runImportPipeline(
           : body.trimSilence,
   });
   let { mp3, durationSeconds } = extracted;
-  const { raw, original, trim } = extracted;
+  const { raw, original } = extracted;
+  // Mutable: this starts as the plain silence trim's own account of itself,
+  // then gets overwritten below if the talk trim runs instead — whichever one
+  // actually touched the audio is the one worth reporting, and the two are
+  // mutually exclusive by construction (see talkTrimPossible above).
+  let trim = extracted.trim;
 
   // Checked on the untouched download, before a cover is fetched or a byte is
   // stored. Same gate as the upload route and for the same reason: a link is
@@ -414,6 +419,15 @@ export async function runImportPipeline(
         mp3 = cut.mp3;
         durationSeconds = cut.durationSeconds;
         excludeMap = cut.editMap;
+        // Same "how much came off the front" the manual editor reports
+        // (app/api/tracks/[id]/edit/route.ts) — read off the render rather
+        // than off talkTrim.excludeRanges directly, since a tail-only cut
+        // must still report 0 here rather than the tail's own start time.
+        trim = {
+          applied: true,
+          offsetSeconds: keepRanges(cut.editMap, cut.durationSeconds)[0]?.start ?? 0,
+          reason: null,
+        };
       }
     }
     logTalkTrim(sourceUrl, talkTrim);

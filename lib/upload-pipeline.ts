@@ -19,14 +19,26 @@
 import { randomUUID } from "node:crypto";
 import { cutRanges } from "@/lib/audio-edit";
 import { measureAndLogLoudness } from "@/lib/audio-loudness";
-import { probeDuration } from "@/lib/audio-trim";
-import { isUnchecked, verifyRecitation, withAudioFile } from "@/lib/detect-audio";
-import type { EditMap } from "@/lib/edit-map";
+import { analyseLeadingSilence, probeDuration } from "@/lib/audio-trim";
+import {
+  isUnchecked,
+  transcribeWithTimestamps,
+  verifyRecitation,
+  whisperAvailable,
+  withAudioFile,
+} from "@/lib/detect-audio";
+import {
+  SECTION_FLOOR_SECONDS,
+  findSections,
+  reattributeInterludes,
+} from "@/lib/detect-boundaries";
+import { keepRanges, type EditMap } from "@/lib/edit-map";
 import { prisma } from "@/lib/prisma";
 import { rejectionMessage } from "@/lib/recitation-check";
 import { resolveReciter } from "@/lib/reciter-resolve";
 import { splitRecording, type SplitPiece } from "@/lib/split-recording";
 import { putObject } from "@/lib/storage";
+import { planTalkTrim, type TalkTrim } from "@/lib/talk-trim";
 import { formatTime } from "@/lib/types";
 import { MAX_UPLOAD_SECONDS, tooLongMessage } from "@/lib/upload-limits";
 import type { Track } from "@/app/generated/prisma/client";
@@ -53,6 +65,12 @@ export type UploadBody = {
   excludeRanges?: { startSeconds: number; endSeconds: number }[] | null;
   splitOnUpload?: boolean;
   combineContinuations?: boolean;
+  /**
+   * Trim the talk (or, without whisper, the silence) off the front and back.
+   * Same default and same meaning as the import form's checkbox — see
+   * runUploadPipeline for why a phone recording needs this as much as a link.
+   */
+  trimSilence?: boolean;
   /** Lower-case, with the dot. Decides the stored content type and extension. */
   ext: string;
 };
@@ -64,6 +82,7 @@ export type UploadPipelineResult = {
   ok: true;
   track: Track;
   tracks: Track[];
+  trim: { applied: boolean; offsetSeconds: number; reason: string | null } | null;
   split:
     | { applied: true; sections: { surahName: string; rakahs: number }[] }
     | { applied: false; reason: string | null }
@@ -178,6 +197,7 @@ export async function runUploadPipeline(
   // in on first play. A cut replaces it with the edited length below.
   let durationSeconds = Math.round(inspected.durationSeconds);
   let originalAudioUrl: string | null = null;
+  let trim: { applied: boolean; offsetSeconds: number; reason: string | null } | null = null;
 
   const excluding =
     body.excludeRanges && body.excludeRanges.length > 0 ? body.excludeRanges : null;
@@ -193,6 +213,86 @@ export async function runUploadPipeline(
         buffer,
         AUDIO_TYPES[ext] ?? "application/octet-stream",
       );
+    }
+  } else if (!body.splitOnUpload && body.trimSilence !== false) {
+    // Skipped when splitting: splitRecording drops every Fatihah occurrence
+    // and any silence itself, per piece, once it has cut the recording up —
+    // trimming the whole file first would only shift the offsets it then has
+    // to cut against.
+    //
+    // A phone recording is exactly the case the talk trim was built for: it
+    // opens with a takbir and fumbling with the phone, not a YouTube channel's
+    // subscribe pitch, but it's speech either way and the plain silence scan
+    // below can't see it. Same trade as the import form: replace rather than
+    // stack, since a talk-trimmed offset and a silence-trimmed offset would
+    // both be measuring the same untouched recording.
+    //
+    // Falls back to the plain silence trim when whisper isn't on this
+    // machine — checked, not assumed, the same as the import pipeline. In
+    // practice this route only calls in when whisper is available (the route
+    // queues the upload otherwise), so the fallback exists for the worker and
+    // for callers that don't make that check themselves.
+    const talkTrimPossible = await whisperAvailable();
+
+    let cutSeconds: { startSeconds: number; endSeconds: number }[] = [];
+    let declinedReason: string | null = null;
+
+    if (talkTrimPossible) {
+      const transcript = await withAudioFile(buffer, transcribeWithTimestamps);
+      const sections = transcript
+        ? reattributeInterludes(
+            transcript,
+            findSections(transcript, { minSectionSeconds: SECTION_FLOOR_SECONDS }),
+            durationSeconds,
+          )
+        : null;
+      if (transcript && sections) {
+        const talkTrim = planTalkTrim({ segments: transcript, sections, durationSeconds });
+        cutSeconds = talkTrim.excludeRanges;
+        declinedReason = talkTrim.declinedReason;
+        logTalkTrim(body.title, talkTrim);
+      } else {
+        declinedReason = "couldn't transcribe the recording";
+      }
+    } else {
+      const analysis = await withAudioFile(buffer, analyseLeadingSilence);
+      if (analysis.offsetSeconds > 0) {
+        cutSeconds = [{ startSeconds: 0, endSeconds: analysis.offsetSeconds }];
+      } else {
+        declinedReason = analysis.skippedReason ?? null;
+      }
+    }
+
+    if (cutSeconds.length > 0) {
+      // durationSeconds is rounded, so a cut reaching the end would otherwise
+      // stop short and leave a fraction of a second of talk audible — see the
+      // identical comment in lib/import-pipeline.ts.
+      const ranges = cutSeconds.map((r) =>
+        r.endSeconds >= durationSeconds ? { ...r, endSeconds: durationSeconds + 1 } : r,
+      );
+      const cut = await cutRanges(buffer, ranges);
+      if (cut) {
+        audio = cut.mp3;
+        editMap = cut.editMap;
+        durationSeconds = cut.durationSeconds;
+        originalAudioUrl = await putObject(
+          `audio/${randomUUID()}-original${ext}`,
+          buffer,
+          AUDIO_TYPES[ext] ?? "application/octet-stream",
+        );
+        // Same "how much came off the front" the manual editor reports
+        // (app/api/tracks/[id]/edit/route.ts) and the import pipeline's copy
+        // of this now matches — read off the render rather than off
+        // cutSeconds directly, since a tail-only cut must still report 0 here
+        // rather than the tail's own start time.
+        trim = {
+          applied: true,
+          offsetSeconds: keepRanges(cut.editMap, cut.durationSeconds)[0]?.start ?? 0,
+          reason: null,
+        };
+      }
+    } else {
+      trim = { applied: false, offsetSeconds: 0, reason: declinedReason };
     }
   }
 
@@ -229,6 +329,9 @@ export async function runUploadPipeline(
       ok: true,
       track: tracks[0],
       tracks,
+      // Splitting skipped the trim above (see the branch that guards it), so
+      // there's nothing to report — each piece is already cut to its surah.
+      trim: null,
       split: {
         applied: true,
         sections: split.pieces.map((p) => ({
@@ -263,6 +366,7 @@ export async function runUploadPipeline(
       audioUrl,
       originalAudioUrl,
       editMap: editMap ?? undefined,
+      trimOffsetSeconds: trim?.applied ? trim.offsetSeconds : null,
       durationSeconds,
       loudnessLufs: loudness?.lufs ?? null,
       truePeakDb: loudness?.truePeakDb ?? null,
@@ -273,8 +377,33 @@ export async function runUploadPipeline(
     ok: true,
     track,
     tracks: [track],
+    trim,
     // Present but not applied when a split was asked for and declined, so the
     // form can say why rather than silently uploading one track.
     split: split ? { applied: false, reason: split.reason } : null,
   };
+}
+
+/**
+ * What the talk trim decided, so a wrong cut can be recognised in the log
+ * rather than only in the audio. Mirrors lib/import-pipeline.ts, keyed by
+ * title rather than a source URL since an upload has no link to log.
+ */
+function logTalkTrim(title: string, plan: TalkTrim): void {
+  if (process.env.NODE_ENV === "production") return;
+
+  const kept = plan.recitation;
+  const lines =
+    plan.declinedReason || !kept
+      ? [`    declined — ${plan.declinedReason ?? "no recitation located"}`]
+      : [
+          ...plan.excludeRanges.map(
+            (r) =>
+              `    cut  ${formatTime(r.startSeconds)}-${formatTime(r.endSeconds)}` +
+              ` (${Math.round(r.endSeconds - r.startSeconds)}s)`,
+          ),
+          `    kept ${formatTime(kept.startSeconds)}-${formatTime(kept.endSeconds)}`,
+        ];
+
+  console.log(`\n[talk-trim] ${title}\n${lines.join("\n")}\n`);
 }

@@ -128,6 +128,8 @@ async function handleUpload(req: Request) {
   const splitOnUpload = String(form.get("splitOnUpload") ?? "") === "true";
   const combineRaw = String(form.get("combineContinuations") ?? "");
   const combineContinuations = combineRaw ? combineRaw === "true" : true;
+  const trimSilenceRaw = String(form.get("trimSilence") ?? "");
+  const trimSilence = trimSilenceRaw ? trimSilenceRaw === "true" : true;
 
   const parsedBody = {
     title,
@@ -140,6 +142,7 @@ async function handleUpload(req: Request) {
     excludeRanges: excluding,
     splitOnUpload,
     combineContinuations,
+    trimSilence,
     ext,
   };
 

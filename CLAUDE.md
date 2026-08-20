@@ -8,10 +8,17 @@ features do and why; this file covers how to work on them.
 
 These have been stated repeatedly. Don't re-litigate them.
 
-- **Nothing may cost money.** No paid APIs, no hosted inference, no per-minute
-  services. Everything runs locally: yt-dlp, ffmpeg, whisper.cpp, and a vendored
-  Quran corpus. If a feature seems to need a paid service, find another way or
-  say it can't be done.
+- **Paid infrastructure is allowed; paid *inference* is not.** Revised Aug 2026,
+  replacing a blanket "nothing may cost money" — the app is headed for other
+  users, and free hosting could not carry it: 512MB of RAM cannot run whisper,
+  and no free tier answers YouTube's bot check. Renting a machine and a
+  residential proxy is in budget, on the order of $10/month.
+  What has *not* changed is where the work happens: yt-dlp, ffmpeg, whisper.cpp
+  and the vendored Quran corpus still all run locally, on hardware we rent.
+  A hosted transcription API would be a real regression — the Qur'an-fine-tuned
+  model is why detection is any good (see the two-models note below) — so
+  per-minute inference services remain out. If a feature seems to need one,
+  find another way or say it can't be done.
 - **A wrong label is worse than no label.** Low-confidence detection goes to the
   "Needs tagging" queue; it is never auto-applied. Same rule for reciter names,
   ayah ranges and honorifics — blank beats a confident guess.
@@ -254,6 +261,13 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
 - **React `onBlur` listens for `focusout`**, not `blur`, which doesn't bubble.
 - Run `npx tsc --noEmit`, `npx eslint <files>` and `pnpm build` before saying
   something is done.
+- **`pnpm test:proxy` answers whether a proxy gets YouTube past the bot check** —
+  and it is the one test here that **proves nothing when run locally**. The
+  refusal is a judgement about the calling address, so a residential dev machine
+  passes both halves of the comparison and tells you only that the wiring works.
+  Run it from the deployed instance, which is the address actually being refused.
+  It probes rather than downloads, so a run costs a few hundred KB of paid
+  bandwidth rather than a whole recitation.
 - **`pnpm test:recitation <dir>` covers the Qur'an-only gate.** Point it at a
   directory of audio named `P_*` (recitation) and `N_*` (not); it runs the real
   `verifyRecitation` over each and exits non-zero on a misclassification,
