@@ -1,0 +1,223 @@
+# Deploying to a free Google Compute Engine instance
+
+Everything here runs on free tiers. The only thing already being paid for is the
+residential proxy, which is what gets YouTube past its bot check.
+
+| piece | service | free allowance | headroom |
+| --- | --- | --- | --- |
+| App + worker | GCE `e2-micro` | 1 VM, 30GB disk, no end date | 1GB RAM, tight |
+| Audio storage + delivery | Cloudflare R2 | 10GB, **free egress** | quota capped at 8GB |
+| Database | Neon | 0.5GB, no card required | using ~10MB |
+| TLS certificate | Let's Encrypt via Caddy | free | — |
+| Hostname | DuckDNS | free | — |
+| App on the phone | SideStore + free Apple ID | 3 apps, 7-day cert | — |
+
+**Why R2 serves the audio directly.** GCE's Always Free tier includes only
+**1GB of egress per month**. A 30-minute recitation is roughly 28MB, so
+proxying audio through the app would run out after about 36 plays. R2 charges
+nothing for egress ever, so `R2_PUBLIC_BASE_URL` is what keeps this free — set
+it, and audio never touches the VM.
+
+---
+
+## 1. Neon database (do this first — nothing else works without it)
+
+1. Sign up at **neon.com**. No credit card.
+2. Create a project. Region: pick the US one nearest whichever GCE region you
+   choose in step 2 — every query crosses this link.
+3. Copy the **pooled** connection string. It looks like
+   `postgresql://user:pass@ep-xxx-pooler.region.aws.neon.tech/neondb?sslmode=require`.
+4. Keep it for step 5.
+
+Neon scales to zero after 5 minutes idle, so the first query after a quiet spell
+takes an extra moment. That is normal and costs nothing.
+
+## 2. The VM
+
+In the Google Cloud console, **Compute Engine → Create instance**:
+
+- **Region**: `us-central1`, `us-east1`, or `us-west1`. **No other region is
+  free.** Picking one outside this list is the single most expensive mistake
+  available here.
+- **Machine type**: `e2-micro` (under "E2", shared-core). Not `e2-small`.
+- **Boot disk**: Debian 12, **30GB**, type **Standard persistent disk**.
+  Balanced and SSD are *not* in the free tier.
+- **Firewall**: tick both **Allow HTTP traffic** and **Allow HTTPS traffic**.
+- Under **Networking → Network interfaces**, set the external IP to
+  **Reserve a static external IP**. Without this the address changes on every
+  restart and your hostname stops resolving. A static IP is free while it is
+  attached to a running instance, and billed only if you leave it unattached.
+
+Then set a spend alarm before anything else: **Billing → Budgets & alerts →
+Create budget**, amount **$1**, alert at 100%. This is your smoke detector.
+
+## 3. Hostname
+
+Caddy needs a real hostname — Let's Encrypt will not issue a certificate for a
+bare IP address, and iOS will not trust a self-signed one.
+
+1. Go to **duckdns.org**, sign in with Google/GitHub.
+2. Create a subdomain, e.g. `your-name-recitations`.
+3. Set its IP to the static external IP from step 2.
+4. Your app will live at `https://your-name-recitations.duckdns.org`.
+
+## 4. Cloudflare R2
+
+1. In the Cloudflare dashboard: **R2 → Create bucket**.
+2. **R2 → Manage API tokens → Create token**, permission **Object Read & Write**,
+   scoped to that bucket. Save the access key ID and secret — the secret is shown
+   once.
+3. Make the bucket public: **bucket → Settings → Public access**.
+   - **Free option**: enable the `r2.dev` subdomain. You get
+     `https://pub-<hash>.r2.dev`. Cloudflare rate-limits `r2.dev` and says it
+     isn't for production — for one listener it is fine, but if playback ever
+     stutters this is the first thing to suspect.
+   - **~$10/year option**: connect a custom domain. Not rate-limited.
+4. Whichever you choose, that URL is `R2_PUBLIC_BASE_URL`.
+
+## 5. Set up the box
+
+SSH in from the console's **SSH** button, then:
+
+```bash
+sudo apt-get update && sudo apt-get install -y docker.io docker-compose-plugin git
+sudo usermod -aG docker $USER && exec sg docker newgrp
+```
+
+**Add swap.** 1GB of RAM against whisper's measured 494MB peak leaves very
+little, and without swap the kernel kills the app rather than paging:
+
+```bash
+sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile
+echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+```
+
+Clone the repo:
+
+```bash
+git clone https://github.com/farhandada/quran-app.git && cd quran-app
+```
+
+Create `.env.production` in the repo root. Copy the annotated `.env.example`
+for the full reasoning behind each; these are the values that matter here:
+
+```bash
+DATABASE_URL="<the pooled Neon string from step 1>"
+ADMIN_PASSWORD="<your password>"
+SESSION_SECRET="<run: node -e \"console.log(require('crypto').randomBytes(32).toString('hex'))\">"
+RECITER_DELETE_PASSWORD="<another password>"
+
+STORAGE_DRIVER="r2"
+R2_ACCOUNT_ID="<from the R2 dashboard>"
+R2_ACCESS_KEY_ID="<step 4>"
+R2_SECRET_ACCESS_KEY="<step 4>"
+R2_BUCKET_NAME="<your bucket>"
+R2_PUBLIC_BASE_URL="<step 4 — this is what keeps egress free>"
+STORAGE_QUOTA_BYTES="8589934592"
+
+# Queue the work instead of running it inline. On a 0.25 vCPU baseline the
+# pipeline takes minutes, and an inline run holds the phone's connection open
+# for all of it.
+PIPELINE_MODE="queue"
+
+# The proxy you already pay for.
+YTDLP_PROXY="http://user:pass@host:port"
+YTDLP_PROXY_SITES="youtube"
+YTDLP_PLAYER_CLIENT="web_embedded"
+YOUTUBE_API_KEY="<optional, free — see .env.example>"
+
+APP_DOMAIN="your-name-recitations.duckdns.org"
+```
+
+Then build and start. The first build compiles whisper.cpp and converts the
+Qur'an model, which on a burst vCPU takes a while — **expect 30–60 minutes**,
+and don't assume it has hung:
+
+```bash
+docker compose -f deploy/docker-compose.yml --env-file .env.production up -d --build
+```
+
+## 6. Move your data across
+
+The database is about 10MB, so this is quick. From your Mac:
+
+```bash
+/opt/homebrew/opt/postgresql@16/bin/pg_dump "$(grep '^DATABASE_URL' .env | sed 's/^DATABASE_URL=//; s/^"//; s/"$//' | sed 's/?.*$//')" --no-owner --no-acl -Fc -f library.dump
+```
+
+```bash
+/opt/homebrew/opt/postgresql@16/bin/pg_restore --no-owner --no-acl -d "<your Neon connection string>" library.dump
+```
+
+If you'd rather start clean instead, **export the measurements first** — 944 of
+your tracks carry a measured loudness, and re-deriving those means decoding
+every recording again, which is the slowest thing this VM does:
+
+```bash
+pnpm measurements:export --out measurements.json
+```
+
+Then after re-seeding on the new database, `pnpm measurements:apply --in measurements.json`.
+
+Your 3 uploaded tracks and 10 reciter photos are the only genuinely manual part
+of a fresh start — everything else re-seeds from mp3quran for free.
+
+## 7. Check it worked
+
+```bash
+curl -sS -o /dev/null -w '%{http_code}\n' https://your-name-recitations.duckdns.org/login
+```
+
+Then, signed in on your phone, open `/api/admin/proxy-check`. It probes YouTube
+with and without the proxy and returns one of five verdicts. **`PROXY FIXES IT`
+is the one you want.** If it says `NOT CONFIGURED`, `YTDLP_PROXY` didn't reach
+the container — check `.env.production` and restart.
+
+Watch memory during the first upload, since this is the tightest part of the
+whole setup:
+
+```bash
+docker stats --no-stream
+```
+
+```bash
+free -h
+```
+
+Some swap use is expected and fine. The app being restarted by the kernel is
+not — if that happens, the honest answer is that 1GB wasn't enough, and the fix
+is a bigger instance rather than a smaller model.
+
+## 8. Backups
+
+Neon's free plan keeps a 6-hour history window and one manual snapshot, which is
+thin for an archive. Run this from your Mac on a schedule, so the backup never
+sits on the same disk as the thing it protects:
+
+```bash
+/opt/homebrew/opt/postgresql@16/bin/pg_dump "<Neon connection string>" --no-owner --no-acl -Fc -f ~/backups/quran-$(date +%F).dump
+```
+
+A backup you have never restored is not a backup. Restore one into a scratch
+database once, and confirm the track count matches.
+
+## 9. The app on your phone
+
+Two options, and only the second costs money.
+
+**Free — SideStore.** A free Apple ID signs apps with a 7-day certificate.
+SideStore renews it on-device over a local VPN, so after first-time setup no
+computer is involved. Limits: 3 sideloaded apps at once, and no push
+notifications. If a renewal fails while you're away from network, the app won't
+open until it succeeds.
+
+**$99/year — Apple Developer Program.** Certificates last a year, App Store
+distribution, push notifications, no weekly renewal.
+
+Either way the app itself is the existing React UI wrapped with Capacitor —
+that work isn't done yet. Until it is, the PWA already works: open the site in
+Safari, **Share → Add to Home Screen**. It runs full-screen with no browser
+chrome, the manifest and service worker are already in place, and lock-screen
+controls work. What it cannot do is offline downloads — iOS won't let a service
+worker cache the ranged responses audio seeking depends on. That is the one
+real reason to build the native wrapper.

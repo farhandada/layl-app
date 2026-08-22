@@ -1,0 +1,24 @@
+# Replace APP_DOMAIN with the hostname pointing at this VM.
+#
+# It has to be a name, not an IP: Let's Encrypt does not issue certificates for
+# bare addresses, and iOS will not install a PWA or trust an app talking to a
+# self-signed cert. A free DuckDNS subdomain is enough — see deploy/README.md.
+{$APP_DOMAIN} {
+	encode zstd gzip
+
+	# Uploads are whole recitations. Caddy's default request body cap is far
+	# below that, and the failure looks like a silent 413 from the phone.
+	request_body {
+		max_size 512MB
+	}
+
+	reverse_proxy app:3000 {
+		# The pipeline can run for minutes on a burst vCPU. This only matters
+		# for a request that still runs inline; with PIPELINE_MODE=queue the
+		# upload returns a 202 almost immediately and this is just headroom.
+		transport http {
+			read_timeout 20m
+			write_timeout 20m
+		}
+	}
+}

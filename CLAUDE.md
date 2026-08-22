@@ -8,13 +8,21 @@ features do and why; this file covers how to work on them.
 
 These have been stated repeatedly. Don't re-litigate them.
 
-- **Paid infrastructure is allowed; paid *inference* is not.** Revised Aug 2026,
-  replacing a blanket "nothing may cost money" — the app is headed for other
-  users, and free hosting could not carry it: 512MB of RAM cannot run whisper,
-  and no free tier answers YouTube's bot check. Renting a machine and a
-  residential proxy is in budget, on the order of $10/month.
+- **Recurring cost is back to $0.** Revised again Aug 2026, superseding the
+  "paid infrastructure is allowed, ~$10/month" revision of earlier that month.
+  That one was justified by the app being headed for other users; it isn't any
+  more — single user, one phone. The residential proxy is already bought and is
+  the one exception, since YouTube's bot check judges the calling address and
+  nothing free changes it.
+  Free tiers do carry it, but only in a specific shape, and each piece is load
+  bearing: GCE `e2-micro` for compute (1GB RAM, no spin-down, no expiry), Neon
+  for Postgres (Render's free database **expires 30 days after creation**, which
+  is what ruled it out), and R2 for audio — R2 because its egress is free and
+  GCE's Always Free allowance is **1GB/month**, against ~28MB per recitation.
+  That last one is why `R2_PUBLIC_BASE_URL` must be set: audio has to reach the
+  phone without passing through the VM. See `deploy/README.md`.
   What has *not* changed is where the work happens: yt-dlp, ffmpeg, whisper.cpp
-  and the vendored Quran corpus still all run locally, on hardware we rent.
+  and the vendored Quran corpus all still run on hardware we control.
   A hosted transcription API would be a real regression — the Qur'an-fine-tuned
   model is why detection is any good (see the two-models note below) — so
   per-minute inference services remain out. If a feature seems to need one,
@@ -201,13 +209,25 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   labelled as another surah, and the form says it's being kept rather than
   telling anyone to split out a surah that was never there. Anything reasoning
   about "which surah is this piece" inherits this trap.
-- **Where the work runs is decided by whisper, not by the route.** The deployed
-  instance cannot run it — 512MB of RAM against a measured 383MB peak for the
-  smallest useful model and 500MB for the gate's, beside Next itself, which
-  Render kills the moment it's allocated. So both routes ask `whisperAvailable()`
-  first: with whisper they run the pipeline inline, without it they queue and
-  `scripts/import-worker.ts` runs the identical pipeline from a machine that
-  can. A link queues as a URL; an upload is staged to `staging/<uuid>` in
+- **Where the work runs is stated, not inferred** — `shouldQueueWork()` in
+  `lib/detect-audio.ts`, which both routes call. It used to be inferred from
+  `whisperAvailable()` alone, and that was wrong in the direction that hurts:
+  the deployed image *ships* whisper, so the check answered true on a 512MB
+  Render instance and every upload ran inline on a box that could not hold it.
+  The queue existed and never once fired in production.
+  Measured peak RSS, on the models the image actually carries: **494MB** for the
+  gate (`small-q5_1`) and **440MB** for detection over a 300s window — beside
+  Next's own ~250MB. `-bs 1` brings the gate to 378MB and is *faster*, but it is
+  a gate whose whole job is refusing non-Qur'an, and greedy decoding cannot be
+  called safe without the `P_*`/`N_*` corpus `pnpm test:recitation` wants. Don't
+  ship it on the strength of the memory saving alone.
+  `PIPELINE_MODE=queue` forces the queue regardless of whisper, which is what a
+  small shared vCPU needs: the pipeline runs for minutes there, and inline means
+  a phone holding an HTTP connection open for all of it — mobile data drops it
+  long before the work finishes, so it completes and the phone never hears. Left
+  unset the original behaviour stands, which is what development wants.
+  Either way `scripts/import-worker.ts` runs the identical pipeline, whether
+  that's the same VM on a `--drain` cycle or another machine entirely. A link queues as a URL; an upload is staged to `staging/<uuid>` in
   storage and queued as `uploadKey`, and the worker deletes that object whichever
   way the job goes — a staged file outliving its job is storage the quota check
   counts and no track points at. Queued work is drafted, never published:
@@ -285,6 +305,15 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   states a range, so the rules that read a bare "1-6" as ayat are the ones that
   can invent a label. Every case carries why it's there. Re-run it before
   loosening anything in `lib/parse-title.ts` — and add the case that tempted you.
+- **`pnpm test:storage-key` covers the storage-URL round trip.** `publicUrl()`
+  and `storageKeyFor()` are inverses and nothing else checks that they agree.
+  The failure is silent rather than loud: a key that doesn't round-trip makes a
+  delete quietly not delete, leaving an object the quota counts and no row
+  references. Both URL shapes have to keep working at once — the database holds
+  `/api/files/` URLs from before R2 served audio directly, and direct R2 URLs
+  after. The lookalike-host cases are there because the match is on `${base}/`
+  and not on `base`; a bare prefix test would hand `cdn.example.test.evil.com`
+  back as one of our keys.
 - **`pnpm test:edit-map` covers `lib/edit-map.ts`** — every v1 record shape plus
   the v2 segments model and its guards, exiting non-zero on failure. It is the
   cheapest way to know a change to the edit model didn't break back-compat with

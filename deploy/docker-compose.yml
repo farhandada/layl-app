@@ -1,0 +1,71 @@
+# Runs the app and its import worker on one small VM.
+#
+# Sized for a Google Compute Engine e2-micro, which is the Always Free tier:
+# 1 vCPU burst / 0.25 baseline, 1GB RAM, 30GB disk. That RAM figure is the
+# constraint everything here is shaped by — whisper's gate model was measured at
+# 494MB peak RSS, so what is resident *alongside* it has to stay small.
+#
+# Postgres is deliberately NOT here. It would cost ~150MB resident on a box that
+# doesn't have it to spare, and putting the database on the same disk as its own
+# backups isn't a backup. Neon's free tier holds it instead, off the box.
+services:
+  app:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    image: quran-app:latest
+    restart: unless-stopped
+    env_file: ../.env.production
+    expose:
+      - "3000"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:3000/login"]
+      interval: 30s
+      timeout: 10s
+      start_period: 90s
+      retries: 3
+
+  # Drains the queue, then exits — rather than polling in a resident process.
+  #
+  # `pnpm import:worker` without a flag stays up and holds ~200MB forever, which
+  # on a 1GB box is a fifth of the machine spent waiting for work that arrives a
+  # few times a week. Draining from a fresh process each cycle means the worker
+  # costs nothing between jobs, and the only moment app + worker + whisper are
+  # all resident is while a job actually runs.
+  #
+  # --drain rather than --once because a single-job cycle would clear a queue of
+  # five over five minutes; see the script's header.
+  worker:
+    image: quran-app:latest
+    restart: unless-stopped
+    depends_on:
+      - app
+    env_file: ../.env.production
+    environment:
+      # The env is already injected above; stop dotenv looking for the
+      # .env.worker that only exists on a separate-machine setup.
+      WORKER_ENV_FILE: /dev/null
+    command:
+      - sh
+      - -c
+      - "while true; do pnpm exec tsx scripts/import-worker.ts --drain || true; sleep 60; done"
+
+  # Terminates TLS. Caddy gets and renews a Let's Encrypt certificate on its
+  # own, which is the whole reason it's here rather than nginx — nothing to
+  # remember to renew, on a box with no one watching it.
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - app
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  caddy_data:
+  caddy_config:
