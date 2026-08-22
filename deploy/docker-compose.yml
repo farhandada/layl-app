@@ -36,6 +36,14 @@ services:
   # --drain rather than --once because a single-job cycle would clear a queue of
   # five over five minutes; see the script's header.
   worker:
+    # Its own build section, not just a shared image tag — otherwise Compose
+    # tries to pull "quran-app:latest" from a registry (there is none) in
+    # parallel with app's build, and fails before that build ever tags it
+    # locally. Same Dockerfile, same context: Docker's build cache makes this
+    # cost nothing once app has already built.
+    build:
+      context: ..
+      dockerfile: Dockerfile
     image: quran-app:latest
     restart: unless-stopped
     depends_on:
