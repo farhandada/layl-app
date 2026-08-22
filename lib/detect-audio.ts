@@ -144,6 +144,34 @@ export async function whisperAvailable(
 }
 
 /**
+ * Whether a route should hand work to the queue rather than run it inline.
+ *
+ * Whisper's presence was the only input to this, on the reasoning that a server
+ * which cannot transcribe must queue or refuse. That is still true, but it is
+ * no longer the only reason to queue, and inferring placement from a file being
+ * on disk turned out to be wrong in the direction that hurts: the deployed
+ * image *ships* whisper, so `whisperAvailable()` answered true on a 512MB
+ * instance and every upload ran inline on a box measured at 494MB for the gate
+ * alone. The queue existed and never once fired in production.
+ *
+ * The other reason is time. On a small shared vCPU the pipeline runs for
+ * minutes, and running it inline means a phone holds an HTTP connection open
+ * for all of it — which mobile data will drop long before the work finishes.
+ * Queueing returns a 202 immediately and lets the worker take as long as it
+ * needs, on the same machine or another one.
+ *
+ * So placement is stated rather than inferred. PIPELINE_MODE=queue always
+ * queues; unset keeps the original behaviour, which is what development wants —
+ * a laptop transcribes in seconds and an inline result is far easier to debug.
+ * There is deliberately no mode forcing inline: without whisper that would turn
+ * every upload into a refusal, and no caller wants that.
+ */
+export async function shouldQueueWork(): Promise<boolean> {
+  if (process.env.PIPELINE_MODE?.trim().toLowerCase() === "queue") return true;
+  return !(await whisperAvailable());
+}
+
+/**
  * The gate couldn't answer, and why — as a sentence that stands on its own.
  *
  * "Couldn't check" used to be a bare null, and the routes turned it into "see

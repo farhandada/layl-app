@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
-import { whisperAvailable } from "@/lib/detect-audio";
+import { shouldQueueWork } from "@/lib/detect-audio";
 import { AUDIO_TYPES, runUploadPipeline } from "@/lib/upload-pipeline";
 import { normalizeAyahRange } from "@/lib/parse-title";
 import { prisma } from "@/lib/prisma";
@@ -156,7 +156,7 @@ async function handleUpload(req: Request) {
   // The file goes to storage *before* the job row exists, so a job never points
   // at bytes that aren't there. The reverse order leaves the worker claiming
   // jobs it can't run.
-  if (!(await whisperAvailable())) {
+  if (await shouldQueueWork()) {
     const uploadKey = `staging/${randomUUID()}${ext}`;
     await putObject(uploadKey, buffer, AUDIO_TYPES[ext] ?? "application/octet-stream");
 

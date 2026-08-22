@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { whisperAvailable } from "@/lib/detect-audio";
+import { shouldQueueWork } from "@/lib/detect-audio";
 import { queueImport } from "@/lib/import-queue";
 import { clientKey, rateLimit } from "@/lib/rate-limit";
 import {
@@ -39,17 +39,15 @@ export async function POST(req: Request) {
     );
   }
 
-  // Whisper decides where this runs. Without it the recitation gate can't be
-  // asked, and an import that can't be checked is refused rather than waved
-  // through — so on a server that has no whisper, every import would be a
-  // refusal. The deployed instance is exactly that server: 512MB of RAM
-  // against a measured 383MB for the smallest model worth using, beside Next
-  // itself, which Render kills the moment it's allocated.
+  // Whether this runs here or on the queue. Without whisper the recitation
+  // gate can't be asked, and an import that can't be checked is refused rather
+  // than waved through — so on a server with no whisper, every import would be
+  // a refusal, and queueing keeps the phone useful instead.
   //
-  // Queueing instead of refusing keeps the phone useful. The worker on a
-  // machine that *can* transcribe drains it, running the identical pipeline —
-  // the same reason the queue exists for links Render's IP can't download.
-  if (!(await whisperAvailable())) {
+  // Queueing is also right where whisper *is* present but slow: the pipeline
+  // takes minutes on a small shared vCPU, and an inline run holds the phone's
+  // connection open for all of it. See shouldQueueWork.
+  if (await shouldQueueWork()) {
     const queued = await queueImport(parsed.data);
     if (!queued.ok) {
       return NextResponse.json({ error: queued.error }, { status: queued.status });
