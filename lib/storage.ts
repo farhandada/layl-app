@@ -85,15 +85,38 @@ const FILES_PREFIX = "/api/files/";
 
 /**
  * The inverse of publicUrl: recovers the storage key from a stored URL so the
- * object can be deleted.
+ * object can be read back or deleted.
  *
- * Null for anything we don't own — a public R2 base URL, or the upstream audio
- * links the seeder writes. Callers use that to mean "there is nothing here to
- * delete", which is exactly right for a file that was never ours.
+ * **Both** shapes publicUrl can produce are ours: the /api/files proxy, and —
+ * when R2_PUBLIC_BASE_URL is set — a direct link into our own bucket. The
+ * second used to return null here, on the reading that an absolute URL is
+ * somebody else's. That was harmless only while nothing set the variable.
+ *
+ * It stops being harmless the moment audio is served straight from R2, which
+ * is the whole point of setting it: egress on a free GCE instance is 1GB/month
+ * against ~28MB per recitation, so the audio cannot come through the app. With
+ * that flipped and this returning null, every caller needing the key to *read*
+ * a file (peaks, silences, sections, edit, split) fails, and every caller
+ * needing it to *delete* one leaks the object silently — storage the quota
+ * counts and no track points at, invisible to reciter pruning because no row
+ * ever referenced it.
+ *
+ * Both shapes are matched rather than one, because the database holds both:
+ * tracks stored before the switch carry /api/files URLs and keep working.
+ *
+ * Still null for anything genuinely not ours — the upstream mp3quran links the
+ * seeder writes — which is what callers read as "nothing here to delete".
  */
 export function storageKeyFor(url: string | null | undefined): string | null {
   if (!url) return null;
-  return url.startsWith(FILES_PREFIX) ? url.slice(FILES_PREFIX.length) : null;
+  if (url.startsWith(FILES_PREFIX)) return url.slice(FILES_PREFIX.length);
+
+  // Read at call time, and trailing-slash-normalised, to match publicUrl
+  // exactly — the two must agree or a key round-trips to something else.
+  const base = process.env.R2_PUBLIC_BASE_URL?.trim().replace(/\/+$/, "");
+  if (base && url.startsWith(`${base}/`)) return url.slice(base.length + 1);
+
+  return null;
 }
 
 /**

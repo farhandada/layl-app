@@ -12,6 +12,7 @@
     "test:drafts": "tsx --conditions=react-server scripts/test-drafts.ts",
     "test:detect-truncation": "tsx scripts/test-detect-truncation.ts",
     "test:edit-map": "tsx scripts/test-edit-map.ts",
+    "test:storage-key": "tsx scripts/test-storage-key.ts",
     "test:parse-title": "tsx scripts/test-parse-title.ts",
     "test:ayah-span": "tsx scripts/test-ayah-span.ts",
     "test:surah-only": "tsx scripts/test-surah-only.ts",
