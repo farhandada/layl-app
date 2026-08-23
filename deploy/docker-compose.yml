@@ -66,6 +66,10 @@ services:
     restart: unless-stopped
     depends_on:
       - app
+    # The Caddyfile reads {$APP_DOMAIN} — without this, that resolves to
+    # empty and Caddy refuses to start on an invalid site address, crash-
+    # looping on every restart rather than serving anything.
+    env_file: ../.env.production
     ports:
       - "80:80"
       - "443:443"
