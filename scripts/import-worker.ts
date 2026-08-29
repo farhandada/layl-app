@@ -141,12 +141,25 @@ async function runJob(job: Job): Promise<void> {
   }
 
   try {
-    // Held as a draft, never published. Nobody was watching this run, and
-    // detection named the wrong surah on three imports in a row — including
-    // one at 0.9 confidence — so its guess is a starting point for review
-    // rather than a label to put in front of everyone.
+    // Held as a draft unless the form already named the surah.
+    //
+    // The rule this softens is about *surahs*: detection named the wrong one
+    // on three imports in a row, one at 0.9 confidence, so an unattended guess
+    // was never allowed to become a label in front of everyone. That reasoning
+    // holds exactly as far as it goes — where nobody chose the surah, this
+    // still drafts.
+    //
+    // But a surah picked on the phone was picked by a person, and the pipeline
+    // already prefers it over detection's (see `body.surahNumber ??` in
+    // runImportPipeline). What's left for detection to fill is the ayah range
+    // *within* a surah a human already committed to, which is the smaller
+    // claim, and one `needsReview` is built to hold back on its own when the
+    // score is under the bar. Drafting on top of that hides a track whose one
+    // uncertain field is already flagged — so the recitation sits invisible
+    // for minutes over a range that was optional to begin with.
+    const surahChosenOnTheForm = body.data.surahNumber != null;
     const result = await runImportPipeline(job.sourceUrl!, body.data, {
-      holdForReview: true,
+      holdForReview: !surahChosenOnTheForm,
     });
     await prisma.importJob.update({
       where: { id: job.id },
@@ -208,12 +221,14 @@ async function runUploadJob(job: Job): Promise<void> {
   }
 
   try {
+    // Same rule as a queued link above: a surah chosen on the form was chosen
+    // by a person, so only the ayah range is left to detection, and
+    // needsReview already holds that back on its own when the score is low.
+    const surahChosenOnTheForm = options.surahNumber != null;
     const result = await runUploadPipeline(
       buffer,
       { ...(options as unknown as UploadBody) },
-      // Drafted, not published — nobody watched this run. Same rule as a
-      // queued link.
-      { holdForReview: true },
+      { holdForReview: !surahChosenOnTheForm },
     );
 
     if ("error" in result) {
