@@ -72,6 +72,9 @@ jobs:
           # dotenv would otherwise look for the .env.worker that only exists on
           # a separate-machine setup; everything it needs is already here.
           WORKER_ENV_FILE: /dev/null
+        # The image is Debian-slim, whose default `sh` is dash — no pipefail,
+        # which fails the step before it runs anything.
+        shell: bash
         run: |
           set -euo pipefail
           # The image's CMD does this decode, and we aren't running the CMD.
