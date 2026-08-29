@@ -88,6 +88,17 @@ RUN curl -fsSL --retry 3 \
 # rather than downloaded ready-made. Torch and transformers are needed to read
 # the weights and are the reason this happens in the builder — none of it ships,
 # only the ~148MB .bin that comes out. Apache 2.0, same licence as whisper.cpp.
+# The converter is taken from the *same tag* as the binary above, not from
+# master. Pulling it from master is what broke detection in every image built
+# until now: master's converter emits a ggml the pinned v1.9.2 runtime cannot
+# read, so whisper-cli answered "failed to initialize whisper context" for this
+# model and only this model. The gate kept working — its model is downloaded
+# ready-made rather than converted — so imports were accepted while the ayah
+# range silently came back blank, which reads exactly like "detection found
+# nothing" rather than like a broken file.
+#
+# The same reasoning the clone above is pinned for: a converter and a runtime
+# are one pairing, and versioning half of it is versioning none of it.
 ARG QURAN_MODEL=tarteel-ai/whisper-base-ar-quran
 # Three deliberate steps rather than one, because the obvious one-liner fails.
 #
@@ -114,7 +125,7 @@ RUN mkdir -p /whisper-assets/whisper/assets \
   && curl -fsSL --retry 3 -o /whisper-assets/whisper/assets/mel_filters.npz \
        https://raw.githubusercontent.com/openai/whisper/main/whisper/assets/mel_filters.npz \
   && curl -fsSL --retry 3 -o /convert-h5-to-ggml.py \
-       https://raw.githubusercontent.com/ggml-org/whisper.cpp/master/models/convert-h5-to-ggml.py \
+       "https://raw.githubusercontent.com/ggml-org/whisper.cpp/${WHISPER_CPP_VERSION}/models/convert-h5-to-ggml.py" \
   && /convert/bin/python -c "from huggingface_hub import snapshot_download; print(snapshot_download('${QURAN_MODEL}'))" > /model-path \
   && mkdir -p /out \
   && /convert/bin/python /convert-h5-to-ggml.py "$(cat /model-path)" /whisper-assets /out \
