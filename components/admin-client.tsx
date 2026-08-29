@@ -1019,6 +1019,25 @@ function LinkImport({ reciters }: { reciters: ReciterSummary[] }) {
     Number(surahNumber) === detection.surahOnly.surahNumber
       ? detection.surahOnly.excludeRanges
       : [];
+  /**
+   * Why the submit button is greyed out, or null when it isn't.
+   *
+   * A disabled button with no explanation is a dead end: the reciter field sits
+   * far enough up the form to be off-screen on a phone by the time you reach
+   * the button, so "nothing happens when I tap it" is all there is to go on.
+   * Named one at a time, in the order the fields appear, so following it is a
+   * sequence rather than a checklist.
+   *
+   * The two conditions with their own visible explanation — an import already
+   * running, and audio the gate refused — are deliberately not repeated here.
+   */
+  const blockedReason = !title.trim()
+    ? "Add a title first."
+    : !reciterId
+      ? "Pick a reciter first — the list is above."
+      : reciterId === NEW_RECITER && !newReciter.trim()
+        ? "Type the new reciter's name first."
+        : null;
   // The title's own parse can name several surahs even when the audio hasn't
   // been asked yet; the audio can find more than the title ever could. Either
   // is reason enough to offer splitting.
@@ -1237,8 +1256,12 @@ function LinkImport({ reciters }: { reciters: ReciterSummary[] }) {
       // same way, since the link is now spoken for either way.
       if (data.queued) {
         setSuccess(
-          `Queued “${title}” — this server can't listen to audio, so the worker ` +
-            `will add it the next time it runs.`,
+          // Not "can't listen": this server ships whisper and could, but on a
+          // small shared vCPU that means holding a phone's connection open for
+          // the minutes it takes — which mobile data drops long before the work
+          // finishes. Queueing is the choice that makes it arrive at all.
+          `Queued “${title}” — the recitation is added shortly, once the ` +
+            `worker has been through it.`,
         );
         setQueueVersion((v) => v + 1);
         setProbed(null);
@@ -1887,6 +1910,10 @@ function LinkImport({ reciters }: { reciters: ReciterSummary[] }) {
               This can take a minute or two for long recitations.
             </p>
           )}
+
+          {!importing && !detection.notRecitation && blockedReason && (
+            <p className="text-center text-xs text-muted">{blockedReason}</p>
+          )}
         </form>
       )}
 
@@ -2128,6 +2155,23 @@ function FileUpload({ reciters }: { reciters: ReciterSummary[] }) {
       ? [detection.suggestion]
       : [];
   const anyCombinedRakahs = detection.sections.some((s) => s.rakahs > 1);
+  /**
+   * Why the submit button is greyed out, or null when it isn't. See the link
+   * form's copy — same reasoning, and the file picker adds one more step that
+   * can be missing.
+   *
+   * `tooLong` and a refused recitation both already say their piece on screen,
+   * so they're left out rather than said twice.
+   */
+  const blockedReason = !file
+    ? "Choose a file first."
+    : !title.trim()
+      ? "Add a title first."
+      : !reciterId
+        ? "Pick a reciter first — the list is above."
+        : reciterId === NEW_RECITER && !newReciter.trim()
+          ? "Type the new reciter's name first."
+          : null;
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -2180,8 +2224,12 @@ function FileUpload({ reciters }: { reciters: ReciterSummary[] }) {
       // cut it and file it. Says so rather than claiming a track exists.
       if (data.queued) {
         setSuccess(
-          `Queued “${title}” — this server can't listen to audio, so the worker ` +
-            `will add it the next time it runs.`,
+          // Not "can't listen": this server ships whisper and could, but on a
+          // small shared vCPU that means holding a phone's connection open for
+          // the minutes it takes — which mobile data drops long before the work
+          // finishes. Queueing is the choice that makes it arrive at all.
+          `Queued “${title}” — the recitation is added shortly, once the ` +
+            `worker has been through it.`,
         );
         setFile(null);
         setPickedSeconds(null);
@@ -2537,6 +2585,10 @@ function FileUpload({ reciters }: { reciters: ReciterSummary[] }) {
             ? `Uploading ${Math.round(sent * 100)}%`
             : "Checking the recitation…"}
       </button>
+
+      {!busy && !tooLong && !detection.notRecitation && blockedReason && (
+        <p className="text-center text-xs text-muted">{blockedReason}</p>
+      )}
     </form>
   );
 }
