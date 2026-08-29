@@ -1,0 +1,88 @@
+# Drains the import queue on GitHub's hardware.
+#
+# The app's VM is a GCE e2-micro, measured transcribing 30 seconds of audio in
+# 337 — eleven times slower than real time. A single 60-second gate sample
+# therefore takes about eleven minutes against a ten-minute timeout, so the
+# recitation gate cannot finish, and because nothing enters the library
+# unchecked, every import on that box failed. Not a tuning problem: the box
+# cannot do this work.
+#
+# It doesn't have to. scripts/import-worker.ts was written to run anywhere —
+# "the same VM on a --drain cycle or another machine entirely" — and these
+# runners built the whole image, whisper compile included, in eight minutes.
+# So the VM serves the app (0.36s, which it is genuinely good at) and this
+# does the listening.
+#
+# Runs the published image directly rather than checking out and installing:
+# whisper, ffmpeg, yt-dlp and both models are already in it, and the worker
+# must run the same code the app was built from.
+name: Import worker
+
+on:
+  schedule:
+    # Every 15 minutes. GitHub queues scheduled runs on a best-effort basis and
+    # delays them under load, so treat this as "within the hour" rather than a
+    # promise — an import is drafted work nobody is watching, which is what
+    # makes that acceptable here.
+    - cron: "*/15 * * * *"
+  # So a queued import can be picked up now instead of at the next tick.
+  workflow_dispatch:
+
+# One drain at a time. Two workers would race for the same jobs — the queue
+# claims rows to survive that, but there is no reason to make it prove it.
+concurrency:
+  group: import-worker
+  cancel-in-progress: false
+
+jobs:
+  drain:
+    runs-on: ubuntu-latest
+    # A long recitation is minutes of transcription even on fast hardware, and
+    # --drain clears everything queued rather than one job.
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: read
+
+    container:
+      image: ghcr.io/farhandada/quran-app:latest
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+
+    steps:
+      - name: Drain the queue
+        working-directory: /app
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+
+          STORAGE_DRIVER: r2
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET_NAME: ${{ secrets.R2_BUCKET_NAME }}
+          R2_PUBLIC_BASE_URL: ${{ secrets.R2_PUBLIC_BASE_URL }}
+          STORAGE_QUOTA_BYTES: "8589934592"
+
+          YTDLP_PROXY: ${{ secrets.YTDLP_PROXY }}
+          YTDLP_PROXY_SITES: youtube,instagram
+          YTDLP_PLAYER_CLIENT: web_embedded
+          YTDLP_COOKIES_B64: ${{ secrets.YTDLP_COOKIES_B64 }}
+
+          # dotenv would otherwise look for the .env.worker that only exists on
+          # a separate-machine setup; everything it needs is already here.
+          WORKER_ENV_FILE: /dev/null
+        run: |
+          set -euo pipefail
+          # The image's CMD does this decode, and we aren't running the CMD.
+          # Instagram gates most reels behind a login regardless of address, so
+          # without it those imports fail on a rate limit rather than a refusal.
+          if [ -n "${YTDLP_COOKIES_B64:-}" ]; then
+            echo "$YTDLP_COOKIES_B64" | base64 -d > /tmp/yt-cookies.txt
+            export YTDLP_COOKIES_FILE=/tmp/yt-cookies.txt
+            echo "cookies: loaded"
+          else
+            echo "cookies: none set"
+          fi
+
+          pnpm exec tsx scripts/import-worker.ts --drain
