@@ -191,6 +191,7 @@ type DetectResponse = {
    *  floor and show the same two blank boxes as a successful whole-surah
    *  reading. */
   unavailable?: boolean;
+  deferred?: boolean;
   /** What reducing the recording to just the surah would take out. Absent when
    *  there is nothing to take out, which is how "nothing to do" is told apart
    *  from "the audio was never asked". See SurahOnlyOffer on the route. */
@@ -327,6 +328,18 @@ function useAyahDetection(form: {
             detected.error
               ? `Couldn't listen to the recitation: ${detected.error}`
               : "Couldn't listen to the recitation, so the ayah range is blank.",
+          );
+          return;
+        }
+
+        // Checked before `unavailable`, and worded as a plan rather than a
+        // failure: nothing went wrong, the work simply happens after the
+        // import rather than while someone waits on the form. Saying
+        // "fill it in by hand" here contradicted the option directly below it,
+        // which promises to work the range out in the background.
+        if (detected.deferred) {
+          setNote(
+            "The ayah range is worked out after this is added, not now — leave it blank unless you already know it.",
           );
           return;
         }

@@ -118,6 +118,17 @@ export type DetectResponse = {
   /** Whisper is missing, so nothing could be read off the audio either way. */
   unavailable?: boolean;
   /**
+   * Nothing was read *here* because this deployment queues its work, not
+   * because anything failed — the import will still detect the range once the
+   * worker reaches it.
+   *
+   * Distinct from `unavailable` because the two ask different things of the
+   * person reading them: one leaves the range their job, the other says it's
+   * being taken care of. Flattening them told someone to fill in by hand a
+   * field the form was about to fill in for them.
+   */
+  deferred?: boolean;
+  /**
    * What reducing this recording to just the surah would take out.
    *
    * Present only when there is something to take out — a straight recitation
@@ -348,7 +359,7 @@ export async function POST(req: Request) {
   // needed anyway; holding the connection open costs the exact frustration
   // the queue was built to prevent.
   if (await shouldQueueWork()) {
-    return NextResponse.json({ ...EMPTY, unavailable: true });
+    return NextResponse.json({ ...EMPTY, deferred: true });
   }
 
   const contentType = req.headers.get("content-type") ?? "";
