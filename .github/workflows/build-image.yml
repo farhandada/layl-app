@@ -1,0 +1,56 @@
+# Builds the app image on GitHub's hardware instead of the VM's.
+#
+# The deploy target is a GCE e2-micro — 0.25 of a vCPU at baseline — where this
+# same build was measured taking over three hours, most of it compiling
+# whisper.cpp and converting the Qur'an model. Neither depends on anything the
+# VM has, so there is no reason it has to be the machine that does it. Built
+# here, the VM's part of a deploy is a pull.
+#
+# Image lands in GitHub's own registry, which is free for this repo and needs
+# no account anywhere else.
+name: Build image
+
+on:
+  push:
+    branches: [main]
+  # So a failed run can be retried without an empty commit.
+  workflow_dispatch:
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE: ${{ github.repository }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # Layer caching between runs, so an ordinary source change doesn't
+      # recompile whisper.cpp — that step is ~30 minutes even here, and it
+      # changes only when the pinned version in the Dockerfile does.
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          push: true
+          # `latest` is what deploy/docker-compose.yml pulls; the sha tag is so
+          # a bad deploy can be rolled back to a specific commit rather than to
+          # "whatever latest was before", which nothing records.
+          tags: |
+            ${{ env.REGISTRY }}/${{ env.IMAGE }}:latest
+            ${{ env.REGISTRY }}/${{ env.IMAGE }}:${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

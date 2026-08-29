@@ -10,10 +10,18 @@
 # backups isn't a backup. Neon's free tier holds it instead, off the box.
 services:
   app:
+    # Defaults to the image GitHub Actions builds and pushes on every commit to
+    # main (.github/workflows/build-image.yml). The VM then only has to pull it:
+    # this same build takes over three hours on an e2-micro's quarter-vCPU, and
+    # nothing in it needs the VM to be the machine doing it.
+    #
+    # The build section stays as a fallback — `up -d --build` still works, and
+    # is what to reach for if CI is down or you're testing an uncommitted
+    # change on the box itself.
+    image: ${APP_IMAGE:-ghcr.io/farhandada/quran-app:latest}
     build:
       context: ..
       dockerfile: Dockerfile
-    image: quran-app:latest
     restart: unless-stopped
     env_file: ../.env.production
     expose:
@@ -36,15 +44,15 @@ services:
   # --drain rather than --once because a single-job cycle would clear a queue of
   # five over five minutes; see the script's header.
   worker:
-    # Its own build section, not just a shared image tag — otherwise Compose
-    # tries to pull "quran-app:latest" from a registry (there is none) in
-    # parallel with app's build, and fails before that build ever tags it
-    # locally. Same Dockerfile, same context: Docker's build cache makes this
-    # cost nothing once app has already built.
+    # Same image as app, and now genuinely pullable — which is what the shared
+    # tag originally implied and didn't have. Before the registry existed,
+    # naming a tag app hadn't built yet made Compose try to pull it in parallel
+    # with app's build and fail; the build section below is what fixed that,
+    # and it stays for the same local-fallback reason app's does.
+    image: ${APP_IMAGE:-ghcr.io/farhandada/quran-app:latest}
     build:
       context: ..
       dockerfile: Dockerfile
-    image: quran-app:latest
     restart: unless-stopped
     depends_on:
       - app
