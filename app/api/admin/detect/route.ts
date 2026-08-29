@@ -2,10 +2,10 @@ import { NextResponse } from "next/server";
 import { probeDuration } from "@/lib/audio-trim";
 import {
   isUnchecked,
+  shouldQueueWork,
   transcribeWithTimestamps,
   type TranscriptSegment,
   verifyRecitation,
-  whisperAvailable,
   withAudioFile,
 } from "@/lib/detect-audio";
 import {
@@ -338,9 +338,16 @@ function toResponse(
 }
 
 export async function POST(req: Request) {
-  // Whisper missing isn't something the user can act on — the form just stays
-  // blank, exactly as it does today.
-  if (!(await whisperAvailable())) {
+  // This route is a live preview — it exists to autofill the ayah-range
+  // fields while someone is still looking at the form, so there is no queued
+  // equivalent to fall back to the way import/upload do. Where the pipeline
+  // is meant to queue (a slow shared vCPU), running whisper here anyway would
+  // hold that request open for the same minutes PIPELINE_MODE=queue exists to
+  // avoid — just for a phone waiting on a form field instead of a submit.
+  // Leaving the fields blank costs nothing except a tap most people never
+  // needed anyway; holding the connection open costs the exact frustration
+  // the queue was built to prevent.
+  if (await shouldQueueWork()) {
     return NextResponse.json({ ...EMPTY, unavailable: true });
   }
 
