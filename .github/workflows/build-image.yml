@@ -15,6 +15,11 @@ on:
     branches: [main]
   # So a failed run can be retried without an empty commit.
   workflow_dispatch:
+    inputs:
+      no_cache:
+        description: "Build without the layer cache"
+        type: boolean
+        default: false
 
 env:
   REGISTRY: ghcr.io
@@ -52,5 +57,13 @@ jobs:
           tags: |
             ${{ env.REGISTRY }}/${{ env.IMAGE }}:latest
             ${{ env.REGISTRY }}/${{ env.IMAGE }}:${{ github.sha }}
+          # Cache is worth an order of magnitude here — whisper.cpp alone is
+          # ~30 minutes — but it can serve a stale `COPY --from` even after the
+          # builder stage that produces the file has correctly re-run. That is
+          # exactly how a fixed ggml-quran.bin got rebuilt and then not copied:
+          # step 15 ran, step 16 said CACHED, and the old broken model shipped.
+          # So there is a way to turn it off, for when a build is being used to
+          # prove a fix rather than to ship an ordinary change.
+          no-cache: ${{ inputs.no_cache == true }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
