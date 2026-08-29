@@ -69,6 +69,25 @@ export const ImportBody = z.object({
   /** Set false to skip the OCR fallback's extra video download. */
   allowOcr: z.boolean().default(true),
   /**
+   * Whether to transcribe the recording at all.
+   *
+   * This is the expensive step — the whole file through whisper — and it is
+   * the only one whose cost scales with how long the recitation is. Four
+   * things read that transcript: the ayah range, the talk trim, the split,
+   * and the plausibility half of needs-review.
+   *
+   * Off is safe rather than degraded, and only because the null-transcript
+   * path already existed for a server without whisper: the talk trim falls
+   * back to the plain silence trim, needs-review keeps the chain's own
+   * confidence and drops the structural check, and the range stays whatever
+   * the form supplied. Nothing here starts guessing in its absence.
+   *
+   * Defaults on, because a recording whose range nobody typed in has nothing
+   * else to answer it. Turned off it is worth real minutes on a small vCPU,
+   * which is the whole reason it's a choice and not a constant.
+   */
+  analyzeAudio: z.boolean().default(true),
+  /**
    * Cut a recording that covers several surahs into a track each.
    *
    * Opt-in because it transcribes the whole recording rather than the first
@@ -320,9 +339,12 @@ export async function runImportPipeline(
   // on this hard an ASR task. Null when whisper isn't on this machine — the
   // deployed instance can't run it — in which case every consumer below falls
   // back to what it did before.
-  const transcript = await withTempAudio(raw, (audioPath) =>
-    transcribeWithTimestamps(audioPath),
-  );
+  // Skipped outright when the form turned analysis off — see `analyzeAudio`.
+  // Null lands on the same path a whisper-less server already takes, so every
+  // consumer below falls back rather than guessing.
+  const transcript = body.analyzeAudio
+    ? await withTempAudio(raw, (audioPath) => transcribeWithTimestamps(audioPath))
+    : null;
 
   const split = body.splitOnImport
     ? await splitRecording(raw, mp3, durationSeconds, {
@@ -457,16 +479,19 @@ export async function runImportPipeline(
   // lossy generation from the source instead of two. Passage identity
   // doesn't need to line up with any offset into the stored `mp3`, so using
   // the untouched download here is safe even when `mp3` was trimmed or cut.
+  // `audioPath` is withheld along with the transcript when analysis is off:
+  // the chain treats it as a signal it may transcribe from, so passing it
+  // would buy back the whole cost `analyzeAudio: false` just declined.
   const detection = await withTempAudio(raw, (audioPath) =>
     runDetectionChain({
       providedSurahNumber: body.surahNumber ?? null,
       providedAyahStart: ayahStart,
       providedAyahEnd: ayahEnd,
       providedMethod: body.surahSource,
-      audioPath,
+      audioPath: body.analyzeAudio ? audioPath : null,
       sourceUrl,
       durationSeconds,
-      allowOcr: body.allowOcr,
+      allowOcr: body.analyzeAudio && body.allowOcr,
       transcript,
     }),
   );

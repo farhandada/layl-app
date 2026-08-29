@@ -130,6 +130,10 @@ async function handleUpload(req: Request) {
   const combineContinuations = combineRaw ? combineRaw === "true" : true;
   const trimSilenceRaw = String(form.get("trimSilence") ?? "");
   const trimSilence = trimSilenceRaw ? trimSilenceRaw === "true" : true;
+  // Defaults true when absent, matching the schema: an older client that
+  // doesn't send the field gets the behaviour it had before there was one.
+  const analyzeAudioRaw = String(form.get("analyzeAudio") ?? "");
+  const analyzeAudio = analyzeAudioRaw ? analyzeAudioRaw === "true" : true;
 
   const parsedBody = {
     title,
@@ -143,6 +147,7 @@ async function handleUpload(req: Request) {
     splitOnUpload,
     combineContinuations,
     trimSilence,
+    analyzeAudio,
     ext,
   };
 

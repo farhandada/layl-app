@@ -71,6 +71,12 @@ export type UploadBody = {
    * runUploadPipeline for why a phone recording needs this as much as a link.
    */
   trimSilence?: boolean;
+  /**
+   * Whether to transcribe the recording. Same meaning and same default as the
+   * import form's `analyzeAudio` — see ImportBody, which carries the reasoning.
+   * Off, this takes the identical path a whisper-less server already took.
+   */
+  analyzeAudio?: boolean;
   /** Lower-case, with the dot. Decides the stored content type and extension. */
   ext: string;
 };
@@ -232,7 +238,11 @@ export async function runUploadPipeline(
     // practice this route only calls in when whisper is available (the route
     // queues the upload otherwise), so the fallback exists for the worker and
     // for callers that don't make that check themselves.
-    const talkTrimPossible = await whisperAvailable();
+    // `analyzeAudio: false` lands here the same way a missing whisper does —
+    // the plain silence scan below, which reads the waveform rather than the
+    // words and costs a fraction of the time.
+    const talkTrimPossible =
+      body.analyzeAudio !== false && (await whisperAvailable());
 
     let cutSeconds: { startSeconds: number; endSeconds: number }[] = [];
     let declinedReason: string | null = null;

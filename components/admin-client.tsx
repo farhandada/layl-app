@@ -872,6 +872,32 @@ function ExcludeFatihah({
   );
 }
 
+/**
+ * Roughly how long transcribing a recording will take, as display text.
+ *
+ * Deliberately vague, and phrased that way in the UI. Whisper's throughput is
+ * a property of the machine running it, and this app's two run at wildly
+ * different speeds — a laptop transcribes far faster than real time, while the
+ * free shared vCPU the deploy runs on has been measured doing ordinary work
+ * 20-50x slower than the same task locally. A single honest number can't cover
+ * both, so this errs toward the slow one: a figure someone waits *less* than is
+ * a pleasant surprise, one they wait longer than is a broken promise.
+ *
+ * Tune SECONDS_PER_SECOND once there's a real measurement from the deployed
+ * box rather than an inference from build times.
+ */
+const SECONDS_PER_SECOND = 1;
+
+function analysisEstimate(durationSeconds: number): string {
+  if (!durationSeconds) return "a few minutes";
+  const minutes = Math.ceil((durationSeconds * SECONDS_PER_SECOND) / 60);
+  if (minutes <= 1) return "about a minute";
+  if (minutes < 10) return `about ${minutes} minutes`;
+  // Past ten minutes the estimate is doing more harm than good as a precise
+  // figure — round it hard rather than implying it's known to the minute.
+  return `${Math.round(minutes / 5) * 5}+ minutes`;
+}
+
 /** The "listening…" line under the ayah fields. */
 function DetectionHint({
   running,
@@ -921,6 +947,11 @@ function LinkImport({ reciters }: { reciters: ReciterSummary[] }) {
   const [ayahStart, setAyahStart] = useState("");
   const [ayahEnd, setAyahEnd] = useState("");
   const [trimSilence, setTrimSilence] = useState(true);
+  // Whether the server transcribes the recording at all. On by default because
+  // a range nobody typed in has nothing else to answer it; off is the one
+  // control that meaningfully changes how long an import takes, since it's the
+  // only step whose cost scales with the length of the recitation.
+  const [analyzeAudio, setAnalyzeAudio] = useState(true);
   // Separate from trimSilence deliberately. Skipping dead air is a sensible
   // default; taking minutes of takbir and Al-Fatihah out of a recorded prayer
   // is a decision, so it starts off and is ticked on purpose — the same shape
@@ -1162,6 +1193,7 @@ function LinkImport({ reciters }: { reciters: ReciterSummary[] }) {
           ayahEnd: ayahEnd ? Number(ayahEnd) : null,
           thumbnailUrl: probed.thumbnailUrl,
           trimSilence,
+          analyzeAudio,
           splitOnImport,
           combineContinuations,
           // Sent as the ranges themselves so the server doesn't have to
@@ -1758,6 +1790,36 @@ function LinkImport({ reciters }: { reciters: ReciterSummary[] }) {
               ranges={surahOnlyRanges}
             />
           )}
+          {/* The one control that changes how long an import takes, so it says
+              so. Everything else on this form is instant; this is the step
+              whose cost scales with the length of the recitation. */}
+          <label className="flex cursor-pointer items-start gap-2.5 rounded-lg bg-surface-2/50 p-3">
+            <input
+              type="checkbox"
+              checked={analyzeAudio}
+              onChange={(e) => setAnalyzeAudio(e.target.checked)}
+              className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-accent)]"
+            />
+            <span className="text-sm">
+              Listen to the recording
+              <span className="block text-xs text-muted">
+                {analyzeAudio ? (
+                  <>
+                    Works out the ayah range and finds a spoken intro. Runs in
+                    the background and takes{" "}
+                    {analysisEstimate(probed.durationSeconds)} — the recitation
+                    is added straight away either way.
+                  </>
+                ) : (
+                  <>
+                    Off, so the import is quick. Fill the ayah range in yourself
+                    above; leaving it blank files this as the whole surah.
+                  </>
+                )}
+              </span>
+            </span>
+          </label>
+
           {!splitOnImport && !excludeFatihah && surahOnlyRanges.length === 0 && (
             <label className="flex cursor-pointer items-start gap-2.5 rounded-lg bg-surface-2/50 p-3">
               <input
@@ -1769,8 +1831,12 @@ function LinkImport({ reciters }: { reciters: ReciterSummary[] }) {
               <span className="text-sm">
                 Skip the silent lead-in
                 <span className="block text-xs text-muted">
-                  Starts playback at the recitation. Trims a spoken intro too,
-                  not just dead air.
+                  {/* Without a transcript this falls back to the plain silence
+                      scan, which reads the waveform and can't hear talking —
+                      so promising a spoken intro would be a lie. */}
+                  {analyzeAudio
+                    ? "Starts playback at the recitation. Trims a spoken intro too, not just dead air."
+                    : "Starts playback at the recitation. Dead air only — hearing a spoken intro needs the option above."}
                 </span>
               </span>
             </label>
@@ -2006,6 +2072,8 @@ function FileUpload({ reciters }: { reciters: ReciterSummary[] }) {
   // minutes out of a recording rather than trimming dead air.
   const [keepOnlySurah, setKeepOnlySurah] = useState(false);
   const [trimSilence, setTrimSilence] = useState(true);
+  // See the link form's copy: the one control here that costs real time.
+  const [analyzeAudio, setAnalyzeAudio] = useState(true);
   const [splitOnUpload, setSplitOnUpload] = useState(false);
   const [combineContinuations, setCombineContinuations] = useState(true);
   /** Set when the picked file is longer than an upload may be. */
@@ -2074,6 +2142,7 @@ function FileUpload({ reciters }: { reciters: ReciterSummary[] }) {
       form.set("combineContinuations", String(combineContinuations));
     }
     form.set("trimSilence", String(trimSilence));
+    form.set("analyzeAudio", String(analyzeAudio));
     // JSON in a form field: multipart carries strings, and the server would
     // rather parse one value than reassemble loose numbers.
     // Keeping only the surah supersedes the Fatihah-only cut: its ranges
@@ -2372,6 +2441,33 @@ function FileUpload({ reciters }: { reciters: ReciterSummary[] }) {
       {/* Same rule as the link form's copy of this: cutting the Fatihah or
           keeping only the surah already starts playback at the recitation, so
           a separate trim toggle would be describing the same edit twice. */}
+      {/* See the link form's copy: the one control that costs real time. */}
+      <label className="flex cursor-pointer items-start gap-2.5 rounded-lg bg-surface-2/50 p-3">
+        <input
+          type="checkbox"
+          checked={analyzeAudio}
+          onChange={(e) => setAnalyzeAudio(e.target.checked)}
+          className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-accent)]"
+        />
+        <span className="text-sm">
+          Listen to the recording
+          <span className="block text-xs text-muted">
+            {analyzeAudio ? (
+              <>
+                Works out the ayah range and finds a spoken intro. Runs in the
+                background and takes {analysisEstimate(pickedSeconds ?? 0)} — the
+                recitation is added straight away either way.
+              </>
+            ) : (
+              <>
+                Off, so the upload is quick. Fill the ayah range in yourself
+                above; leaving it blank files this as the whole surah.
+              </>
+            )}
+          </span>
+        </span>
+      </label>
+
       {!splitOnUpload && !excludeFatihah && surahOnlyRanges.length === 0 && (
         <label className="flex cursor-pointer items-start gap-2.5 rounded-lg bg-surface-2/50 p-3">
           <input
@@ -2383,8 +2479,9 @@ function FileUpload({ reciters }: { reciters: ReciterSummary[] }) {
           <span className="text-sm">
             Skip the silent lead-in
             <span className="block text-xs text-muted">
-              Starts playback at the recitation. Trims a spoken intro too, not
-              just dead air.
+              {analyzeAudio
+                ? "Starts playback at the recitation. Trims a spoken intro too, not just dead air."
+                : "Starts playback at the recitation. Dead air only — hearing a spoken intro needs the option above."}
             </span>
           </span>
         </label>
