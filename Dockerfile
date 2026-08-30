@@ -132,6 +132,25 @@ RUN mkdir -p /whisper-assets/whisper/assets \
   && mv /out/ggml-model.bin /ggml-quran.bin \
   && test -s /ggml-quran.bin
 
+# Prove the converted model actually loads, in the stage that still has the
+# binary to prove it with.
+#
+# `test -s` above only says the file is non-empty, and that was enough to ship
+# a model whisper answered "failed to initialize whisper context" for. The
+# gate's model is downloaded ready-made rather than converted, so it kept
+# working — which meant imports succeeded while the ayah range came back blank,
+# indistinguishable from detection legitimately finding nothing. The failure
+# was invisible from outside for as long as it existed.
+#
+# A conversion is a build-time transformation between two formats and belongs
+# to whatever produced it, so it is checked where it is produced. Failing here
+# is loud and costs a build; failing at runtime was silent and cost the feature.
+RUN ffmpeg -v error -f lavfi -i "sine=frequency=200:duration=1" \
+      -ar 16000 -ac 1 /verify.wav -y \
+  && /build/bin/whisper-cli -m /ggml-quran.bin -f /verify.wav \
+       -l ar --no-timestamps -np > /verify.log 2>&1 \
+  || (echo "=== converted model does not load ==="; cat /verify.log; exit 1)
+
 FROM node:24-bookworm-slim
 
 RUN apt-get update \
