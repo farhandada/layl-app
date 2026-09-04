@@ -109,7 +109,22 @@ async function main() {
     process.stdout.write(`  ${label} … `);
 
     const started = Date.now();
-    const result = await alignTrack(track.id);
+
+    // One track's failure must not end the run. This walks the whole library
+    // over days, and a single unhandled error — a database connection dropping
+    // as Neon idles, a recitation whose audio has gone — used to take the
+    // remaining hundreds down with it: measured, a run stopped at 154 of 1,142
+    // because one update landed on a closed connection. Everything already
+    // written stays written, so the cost of carrying on is nothing.
+    let result: Awaited<ReturnType<typeof alignTrack>>;
+    try {
+      result = await alignTrack(track.id);
+    } catch (err) {
+      failed++;
+      const why = String(err).split("\n")[0].slice(0, 120);
+      console.log(`errored — ${why} [${((Date.now() - started) / 1000).toFixed(0)}s]`);
+      continue;
+    }
     const took = (Date.now() - started) / 1000;
 
     if (result.ok) {

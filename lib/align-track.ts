@@ -27,6 +27,33 @@ import { transcribeWithTimestamps, whisperAvailable } from "@/lib/detect-audio";
 import { prisma } from "@/lib/prisma";
 import { downloadToFile, storageKeyFor } from "@/lib/storage";
 
+/**
+ * Retries a database call through a blip.
+ *
+ * Neon scales to zero when idle and this backfill leaves it alone for minutes
+ * at a time while whisper works, so a call landing exactly as the connection
+ * goes is a normal event rather than an exceptional one — measured, one
+ * `DatabaseNotReachable` on a track update ended a run that had 971 recitations
+ * still to do. Three attempts with a widening pause, because the failure is a
+ * connection that needs re-establishing rather than a query that is wrong; a
+ * query that is wrong fails the same way three times and is reported.
+ */
+async function withRetry<T>(what: string, fn: () => Promise<T>): Promise<T> {
+  let last: unknown;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      return await fn();
+    } catch (err) {
+      last = err;
+      if (attempt < 3) {
+        console.warn(`  ${what} failed (attempt ${attempt}), retrying…`);
+        await new Promise((r) => setTimeout(r, attempt * 2000));
+      }
+    }
+  }
+  throw last;
+}
+
 export type AlignOutcome =
   | { ok: true; firstAyah: number; lastAyah: number; matched: number; coverage: number }
   | { ok: false; reason: string };
@@ -87,15 +114,17 @@ async function localCopy(
  * carries the measurements behind the bar.
  */
 export async function alignTrack(trackId: string): Promise<AlignOutcome> {
-  const track = await prisma.track.findUnique({
-    where: { id: trackId },
-    select: {
-      surahNumber: true,
-      audioUrl: true,
-      originalAudioUrl: true,
-      title: true,
-    },
-  });
+  const track = await withRetry("reading the track", () =>
+    prisma.track.findUnique({
+      where: { id: trackId },
+      select: {
+        surahNumber: true,
+        audioUrl: true,
+        originalAudioUrl: true,
+        title: true,
+      },
+    }),
+  );
   if (!track) return { ok: false, reason: "no such track" };
   if (!track.surahNumber) {
     // Alignment is only safe *because* the surah is given: it turns "which
@@ -129,7 +158,8 @@ export async function alignTrack(trackId: string): Promise<AlignOutcome> {
       };
     }
 
-    await prisma.track.update({
+    await withRetry("storing the timings", () =>
+      prisma.track.update({
       where: { id: trackId },
       data: {
         ayahTimings: {
@@ -141,7 +171,8 @@ export async function alignTrack(trackId: string): Promise<AlignOutcome> {
           timings: aligned.timings,
         },
       },
-    });
+      }),
+    );
 
     return {
       ok: true,
