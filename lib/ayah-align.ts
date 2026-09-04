@@ -152,6 +152,36 @@ const JUMP_MARGIN = 0.25;
 const MAX_INTERPOLATED_GAP_SECONDS = 90;
 
 /**
+ * Seconds per skipped ayah, above which a gap is not recitation.
+ *
+ * The absolute cap above is not enough on its own, because it can't tell four
+ * ayat whisper lost in forty seconds of continuous recitation from one ayah
+ * either side of a minute of rukuh. Pace can: ten seconds an ayah is somebody
+ * reciting, sixty is somebody doing something else. Both bounds have to pass.
+ */
+const MAX_SECONDS_PER_SKIPPED_AYAH = 20;
+
+/**
+ * How long an ayah's highlight may outlive the last word heard of it.
+ *
+ * Two jobs at once. Between consecutive ayat it bridges the second or two
+ * between whisper's last matched word and the next ayah starting, so the
+ * highlight doesn't blink off between every ayah. At the end of a rakah it is
+ * the *limit* on that generosity, and that is the important half.
+ *
+ * This used to be unbounded: an ayah's end was simply set to wherever the next
+ * matched ayah started, however far away that was. On the six-rakah Taraweeh
+ * recording that meant ayah 10 was highlighted for 90 seconds, ayah 27 for
+ * 96.5 and ayah 16 for 80.7 — because what follows each of those is a whole
+ * Al-Fatihah, which belongs to no ayah of Al-Baqarah and so left no mark
+ * between them. The view sat there asserting that ayah 10 was still being
+ * recited while the reciter was several ayat into another surah. Highlighting
+ * nothing is the honest answer during dhikr, and the one this file is supposed
+ * to give.
+ */
+const MAX_HOLD_SECONDS = 5;
+
+/**
  * Below this the alignment isn't worth showing at all.
  *
  * Well under what a working alignment actually scores, because the number it
@@ -172,7 +202,23 @@ export const MIN_ALIGNMENT_COVERAGE = 0.5;
 type CorpusWord = {
   word: string;
   ayah: number;
+  /**
+   * Part of the Basmala the corpus carries in front of ayah 1.
+   *
+   * The Tanzil Uthmani edition stores 2:1 as "بسم الله الرحمن الرحيم الٓمٓ" —
+   * the Basmala is prepended to the first ayah of every surah but At-Tawbah,
+   * rather than being a line of its own. That is correct text and wrong
+   * anchoring material: it is four words, which clears MIN_ANCHOR_RUN on its
+   * own, and it is also the opening of every Al-Fatihah. A Taraweeh recording
+   * recites Al-Fatihah before each rakah, so without this flag the Fatihah in
+   * front of the surah can anchor onto ayah 1 by quoting the Basmala and
+   * nothing else, and ayah 1 gets the Fatihah's start time.
+   */
+  opening: boolean;
 };
+
+/** Words of the Basmala, as they normalise. */
+const BASMALA_WORDS = 4;
 
 /**
  * The surah's words end to end, each remembering which ayah it came from.
@@ -191,9 +237,19 @@ function corpusWords(surahNumber: number): CorpusWord[] {
   const ayat = loadBySurah().get(surahNumber);
   if (!ayat) return [];
 
+  // At-Tawbah is the one surah with no Basmala, so its ayah 1 opens on its own
+  // words and none of them are to be discounted.
+  const hasBasmala = surahNumber !== 1 && surahNumber !== 9;
+
   const out: CorpusWord[] = [];
   for (const ayah of ayat) {
-    for (const word of ayah.words) out.push({ word, ayah: ayah.ayah });
+    ayah.words.forEach((word, i) => {
+      out.push({
+        word,
+        ayah: ayah.ayah,
+        opening: hasBasmala && ayah.ayah === 1 && i < BASMALA_WORDS,
+      });
+    });
   }
   return out;
 }
@@ -274,8 +330,16 @@ function walk(line: string[], corpus: CorpusWord[], start: number): LineMatch {
   while (i < line.length && j < limit) {
     if (wordsMatch(line[i], corpus[j].word)) {
       matched++;
-      run++;
-      if (run > bestRun) bestRun = run;
+      // The Basmala counts toward the score — it really was recited — but not
+      // toward the run that decides whether the line is anchored anywhere. A
+      // line that quotes only the Basmala has said nothing about which surah
+      // it is in.
+      if (corpus[j].opening) {
+        run = 0;
+      } else {
+        run++;
+        if (run > bestRun) bestRun = run;
+      }
       i++;
       j++;
       lastMatch = j;
@@ -427,24 +491,37 @@ function fillGaps(
     const nextStart =
       nextIndex < ayat.length ? first.get(ayat[nextIndex])! : null;
 
-    const gap = nextStart === null ? 0 : nextStart - heardUntil;
+    const gap = nextStart === null ? Infinity : nextStart - heardUntil;
     const skipped = nextIndex - i - 1;
-    const fillable =
-      nextStart !== null && skipped > 0 && gap <= MAX_INTERPOLATED_GAP_SECONDS;
+
+    // Whether the stretch between this ayah and the next one heard is more
+    // recitation — either ayat whisper lost, or simply the join between two
+    // ayat — rather than a break the surah has no part in.
+    const continuous =
+      gap <= MAX_INTERPOLATED_GAP_SECONDS &&
+      gap / (skipped + 1) <= MAX_SECONDS_PER_SKIPPED_AYAH;
 
     out.push({
       ayah,
       startSeconds: start,
-      // Runs to whatever comes next when that is close enough to be the same
-      // breath, so the highlight doesn't drop out between ayat.
+      // Three cases, and they have to be kept apart. Straight into the next
+      // ayah, when nothing was missed and it follows closely: the end is its
+      // start, so the highlight doesn't blink between them. Into the first
+      // *interpolated* ayah when some were missed — its start is `heardUntil`,
+      // so running to `nextStart` here would overlap every ayah being filled
+      // in between. Otherwise a break the surah has no part in, where the
+      // highlight holds briefly and then goes out; that cap is what stops an
+      // ayah staying lit through a whole Fatihah — see MAX_HOLD_SECONDS.
       endSeconds:
-        nextStart !== null && (skipped === 0 || fillable)
-          ? Math.max(heardUntil, nextStart)
-          : heardUntil,
+        continuous && nextStart !== null
+          ? skipped === 0
+            ? Math.max(heardUntil, nextStart)
+            : heardUntil
+          : heardUntil + Math.min(gap, MAX_HOLD_SECONDS),
       confidence: 1,
     });
 
-    if (!fillable) continue;
+    if (!continuous || skipped === 0 || nextStart === null) continue;
 
     // Share the gap out evenly between the ayat nobody heard. Confidence falls
     // off with how many are being guessed at once: two ayat lost inside a line
