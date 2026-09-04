@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import {
+  BookOpenText,
   ChevronDown,
   ListMusic,
   Moon,
@@ -13,6 +14,7 @@ import {
   SkipBack,
   SkipForward,
 } from "lucide-react";
+import FollowAlong, { useAyahTimeline } from "@/components/follow-along";
 import { usePlayer } from "@/components/player-provider";
 import ReciterAvatar from "@/components/reciter-avatar";
 import { formatTime, trackDisplayTitle } from "@/lib/types";
@@ -50,7 +52,21 @@ export default function NowPlayingSheet({
   } = usePlayer();
 
   const [panel, setPanel] = useState<"none" | "sleep">("none");
+  // The *track* the follow-along view was opened for, not a boolean. Playback
+  // moves on to the next recitation on its own, and that one may have no
+  // timeline at all; keyed this way the view closes itself when the track
+  // changes, with no effect mirroring the track into state — which is what
+  // `react-hooks/set-state-in-effect` is pointing at, and it's set in the
+  // click handler where a flag like this belongs.
+  const [followAlongFor, setFollowAlongFor] = useState<string | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+
+  // Asked for whenever the sheet is open, because the answer is what decides
+  // whether the button below exists — most of the library has never been
+  // aligned, and offering follow-along on a track with no timeline would be a
+  // button that goes nowhere.
+  const timeline = useAyahTimeline(open && current ? current.id : null);
+  const showFollowAlong = !!current && followAlongFor === current.id && !!timeline;
 
   // The controls that open a panel sit near the bottom of the sheet, so on a
   // phone the panel itself lands below the fold — it has to be brought up, or
@@ -80,11 +96,15 @@ export default function NowPlayingSheet({
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
+      // The follow-along view sits above this sheet and has its own Escape
+      // handler, so this one stands down while it's open rather than closing
+      // the sheet out from under it.
+      if (showFollowAlong) return;
       if (e.key === "Escape") (panel === "none" ? onClose : () => setPanel("none"))();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [open, onClose, panel]);
+  }, [open, onClose, panel, showFollowAlong]);
 
   if (!open || !current) return null;
 
@@ -260,6 +280,22 @@ export default function NowPlayingSheet({
           </Panel>
         )}
 
+        {timeline && (
+          <button
+            onClick={() => setFollowAlongFor(current.id)}
+            className="mx-auto mt-4 flex w-full max-w-sm shrink-0 items-center gap-3 rounded-xl border border-border bg-surface px-4 py-3 text-left transition hover:bg-surface-2"
+          >
+            <BookOpenText size={18} className="shrink-0 text-accent" />
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-medium">Follow along</span>
+              <span className="block truncate text-xs text-muted">
+                {timeline.surahName ?? "Ayat"} {timeline.ayat[0].ayah}–
+                {timeline.ayat[timeline.ayat.length - 1].ayah}
+              </span>
+            </span>
+          </button>
+        )}
+
         {/* ---- queue ---- */}
         <div className="mx-auto mt-8 w-full max-w-sm">
           <h3 className="mb-2 flex items-center gap-2 text-sm font-medium tracking-wide text-muted uppercase">
@@ -315,6 +351,16 @@ export default function NowPlayingSheet({
           </ul>
         </div>
       </div>
+
+      {timeline && (
+        <FollowAlong
+          open={showFollowAlong}
+          timeline={timeline}
+          currentTime={currentTime}
+          onSeek={seek}
+          onClose={() => setFollowAlongFor(null)}
+        />
+      )}
     </div>
   );
 }

@@ -170,6 +170,40 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   target, quiet phone captures stay quiet. Same direction as Spotify. It also means
   the element needs no `crossOrigin` — nothing reads its samples, and requiring CORS
   would only break hosts that don't send the header.
+- **Follow-along is forced alignment, not detection, and the difference is
+  load bearing.** `lib/ayah-align.ts` walks a timestamped transcript against
+  the vendored corpus for a **known** surah, with a monotonic cursor. Detection
+  asks "which passage is this?" and can answer with the wrong surah — the
+  "Sad 74" trap above; alignment only ever asks "how far into this surah are
+  we", which makes that whole class of error unrepresentable. Two things guard
+  the cursor and both were bought with a failure: `FORWARD_WINDOW_WORDS` (a
+  900-word window let Al-Baqarah's own repeated phrasing pull the cursor to
+  ayah 144 where the audio said 26) and `MIN_ANCHOR_RUN`, which is the same
+  contiguous-run lesson `detect-ayah.ts` already carries — scoring scattered
+  word matches let an opening Al-Fatihah shove the cursor past ayat 2-10. The
+  Basmala is discounted when anchoring for the same reason: the corpus stores
+  it on ayah 1 of every surah but At-Tawbah, so it is four words that match the
+  front of every Fatihah.
+- **A highlight that lingers is this feature's wrong label.** `MAX_HOLD_SECONDS`
+  bounds how long an ayah stays lit past the last word heard of it. Without it
+  an ayah's end ran to wherever the next matched ayah began, so on the
+  six-rakah Taraweeh recording ayah 10 was highlighted for 90 seconds — across
+  a whole Al-Fatihah — asserting it was still being recited. Highlighting
+  **nothing** through dhikr is the correct answer, and `activeAyahIndex`
+  returning -1 is a real answer rather than a failure.
+- **Ayah timings are stored in original offsets** (`Track.ayahTimings`), the
+  same frame as `editMap` and for the same reason — a save re-renders from the
+  original. `app/api/tracks/[id]/ayat` is the only place that converts, joining
+  the Arabic on from the corpus and mapping through `toEditedTime` so the phone
+  receives neither the 1.3MB corpus nor the edit model. Ayat inside a cut
+  collapse to zero length there and are dropped: they are never heard.
+- **Alignment never runs in a request.** It transcribes the whole recording.
+  `lib/align-track.ts` is the seam, called from `scripts/import-worker.ts`
+  after a job is already marked done — best effort, and it swallows its own
+  errors so a failed alignment can't rewrite a completed import as a failed one
+  and buy the download again. Everything else is `pnpm ayat:align`, at home.
+  It refuses below `MIN_ALIGNMENT_COVERAGE` rather than storing a timeline that
+  has lost the recitation.
 - **Deleting a track prunes its reciter** if that was their last one
   (`lib/reciter-cleanup.ts`). Hard delete — these profiles are auto-created.
 - **Nothing but recitation is accepted, and the check is server-side.**
@@ -314,6 +348,22 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   after. The lookalike-host cases are there because the match is on `${base}/`
   and not on `base`; a bare prefix test would hand `cdn.example.test.evil.com`
   back as one of our keys.
+- **`pnpm test:ayah-align <audio> <surah>` covers the follow-along alignment,
+  and does not take its own confidence for an answer.** It cuts ten seconds out
+  of the real audio at each time the aligner reports and asks the corpus,
+  independently, which ayah that slice reads as — each probe paired with a
+  control from a deliberately wrong offset, without which a long surah recited
+  in order scores well by construction. Probes whose best quotation is a
+  refrain (Ash-Shu'ara's "إن في ذلك لآية" is verbatim at eight ayat) are
+  reported unscorable rather than counted either way. Measured: Ash-Shu'ara
+  104/104 ayat and Al-Baqarah 53/53, both coverage 1.000, 6/6 and 7/8 probes on
+  target against 0 controls.
+- **`pnpm test:ayah-timeline` covers what the view actually does** — the hold
+  bound at a rakah break, that consecutive ayat still join without blinking,
+  and the tap-to-seek boundary. That last one is a real regression:
+  `HTMLMediaElement.currentTime` does not read back what you assign it (setting
+  319.9704938271605 read back as 319.970493, *below* the ayah's own start), so
+  tapping an ayah lit the one before it until `BOUNDARY_EPSILON` existed.
 - **`pnpm test:edit-map` covers `lib/edit-map.ts`** — every v1 record shape plus
   the v2 segments model and its guards, exiting non-zero on failure. It is the
   cheapest way to know a change to the edit model didn't break back-compat with

@@ -40,6 +40,9 @@ Open http://localhost:3000 and sign in with your `ADMIN_PASSWORD`.
 | `pnpm reciters:prune` | List reciters with no recitations (`--apply` to remove) |
 | `pnpm test:recitation <dir>` | Check the Qur'an-only gate against labelled `P_*`/`N_*` audio |
 | `pnpm test:parse-title` | Check what surah and ayah range get read out of a video title |
+| `pnpm ayat:align <id>` | Work out when each ayah is recited, for the follow-along view |
+| `pnpm ayat:align --played` | Same, for everything you've actually listened to (`--all`, `--force`) |
+| `pnpm test:ayah-align <audio> <surah>` | Check those timings against the real audio |
 | `pnpm suggestions:export` | Read the suggestion box (`--json`, `--csv`, `--status new`) |
 | `pnpm db:check` | Verify the database connection |
 | `pnpm db:studio` | Browse the database in Prisma Studio |
@@ -198,6 +201,58 @@ Tap the bottom bar to open the full now-playing view, which holds:
   `timeupdate` as well as on an interval, because background tabs throttle
   timers but audio keeps firing events while it plays.
 - **Queue** — see what's next and tap any track to jump to it.
+
+### Following along with the recitation
+
+Open the now-playing view and, if the recitation has been aligned, there's a
+**Follow along** row under the controls. Tapping it opens the Arabic, an ayah
+to a line, with the one being recited lit up and the page scrolling itself to
+keep it in the middle. Tap any ayah to jump to it. Scroll it yourself to read
+ahead and it stops following for six seconds, then picks the recitation back
+up on its own.
+
+Spotify licenses its synced lyrics from people who tapped along to the song by
+hand. Nothing like that exists for a particular reciter's particular recording,
+so the timings are worked out here — which turns out to be *easier* than lyrics
+in general, because the words are already known. The Qur'an is vendored at
+`data/quran-uthmani.txt`, so the question is never "what is he saying", only
+"how far in is he", and that is a much better behaved problem.
+
+What happens is that whisper transcribes the whole recording with timestamps
+and `lib/ayah-align.ts` walks that transcript against the surah the track is
+filed under, forwards, one cursor. Whatever the recording contains that *isn't*
+that surah leaves no mark — a Taraweeh recording is a rakah at a time, so
+between the stretches of the surah there's an Al-Fatihah and the dhikr of rukuh
+and sujood, and none of it belongs to any ayah. Those stretches get no timing
+and nothing is highlighted through them, which is the honest answer: a
+highlight sitting on the wrong ayah is the same mistake as a wrong label.
+
+It costs nothing but time on your own machine — no API, no per-minute
+transcription service. New imports get their timings from the worker as part of
+the job that already downloads and checks them. Everything already in the
+library has to be asked for:
+
+```bash
+pnpm ayat:align --played
+```
+
+Reckon on the recording's own length again in whisper, give or take, and on
+every mp3quran stream having to be fetched before it can be transcribed — so
+this is an evening's job for the whole library, not a moment's. A track that
+hasn't been aligned simply doesn't show the button.
+
+The timings are checked against the audio rather than trusted:
+`pnpm test:ayah-align` cuts ten seconds out of the recording at each time the
+aligner reports and asks the corpus, separately, which ayah that sounds like.
+On the two recordings held locally it lands on the right ayah 6 out of 6 and 7
+out of 8, against 0 out of 11 for the same probes taken from deliberately wrong
+offsets.
+
+One side effect worth knowing: because alignment reports the range it actually
+found, it will disagree with a wrong label. The Ash-Shu'ara recording in the
+library is filed as ayat 1–217 and in fact stops at 104. The follow-along view
+shows what's really there; it doesn't rewrite the label, because that's a
+decision for you and the "needs tagging" queue.
 
 ### Detecting surah, ayah and reciter from the title
 

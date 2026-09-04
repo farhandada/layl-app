@@ -1,0 +1,206 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { ChevronDown } from "lucide-react";
+import { activeAyahIndex } from "@/lib/ayah-timeline";
+import { scrollBehavior } from "@/lib/motion";
+
+export type TimedAyah = {
+  ayah: number;
+  text: string;
+  startSeconds: number;
+  endSeconds: number;
+  confidence: number;
+};
+
+export type AyahTimelineData = {
+  surahNumber: number;
+  surahName: string | null;
+  coverage: number;
+  ayat: TimedAyah[];
+};
+
+/**
+ * Fetches the follow-along timeline for a track, or null if it has none.
+ *
+ * Null is the ordinary answer: alignment needs whisper over the whole
+ * recording, so it only exists for tracks that have been imported since the
+ * feature landed or run through `pnpm ayat:align`. The caller shows no button
+ * at all in that case rather than offering something that then fails.
+ *
+ * Fetched when the sheet opens rather than when the view does, so tapping
+ * through is instant — and because the answer is what decides whether the
+ * button appears. The payload is a few KB, tens for Al-Baqarah, against a
+ * recitation that is tens of megabytes.
+ */
+export function useAyahTimeline(trackId: string | null): AyahTimelineData | null {
+  // Keyed by the track it was loaded for rather than reset when the track
+  // changes: clearing it would mean a setState in the effect body, which
+  // `react-hooks/set-state-in-effect` forbids here, and deriving is what the
+  // rule is pointing at anyway. A stale entry simply doesn't match.
+  const [loaded, setLoaded] = useState<{
+    trackId: string;
+    data: AyahTimelineData | null;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!trackId) return;
+
+    let cancelled = false;
+    fetch(`/api/tracks/${trackId}/ayat`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled) setLoaded({ trackId, data: data?.ayat ? data : null });
+      })
+      .catch(() => {
+        if (!cancelled) setLoaded({ trackId, data: null });
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [trackId]);
+
+  return loaded && loaded.trackId === trackId ? loaded.data : null;
+}
+
+/**
+ * How long the view stops following the recitation after you scroll it.
+ *
+ * Reading ahead is the whole reason to scroll a follow-along view, and a pane
+ * that yanks itself back the moment you let go can't be read ahead in. Long
+ * enough to look at the next few ayat, short enough that it resumes on its own
+ * rather than needing a control to put it back.
+ */
+const RESUME_AFTER_MS = 6000;
+
+/**
+ * `timeline` is required rather than nullable: the caller only opens this once
+ * it has one, so a "still loading" state here would be unreachable, and a
+ * track that has never been aligned closes the view rather than showing an
+ * empty one.
+ */
+export default function FollowAlong({
+  open,
+  timeline,
+  currentTime,
+  onSeek,
+  onClose,
+}: {
+  open: boolean;
+  timeline: AyahTimelineData;
+  currentTime: number;
+  onSeek: (seconds: number) => void;
+  onClose: () => void;
+}) {
+  const listRef = useRef<HTMLDivElement>(null);
+  const [following, setFollowing] = useState(true);
+
+  const active = activeAyahIndex(timeline.ayat, currentTime);
+  const activeAyah = active >= 0 ? timeline.ayat[active].ayah : null;
+
+  // Hands the view back to the recitation a few seconds after you stop
+  // scrolling. Touch and wheel rather than the scroll event itself, because a
+  // scroll event can't say whether it came from a finger or from the
+  // scrollIntoView below — listening to that would make the view stop
+  // following the moment it followed.
+  useEffect(() => {
+    const list = listRef.current;
+    if (!list || !open) return;
+
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const pause = () => {
+      setFollowing(false);
+      clearTimeout(timer);
+      timer = setTimeout(() => setFollowing(true), RESUME_AFTER_MS);
+    };
+
+    list.addEventListener("touchstart", pause, { passive: true });
+    list.addEventListener("wheel", pause, { passive: true });
+    return () => {
+      clearTimeout(timer);
+      list.removeEventListener("touchstart", pause);
+      list.removeEventListener("wheel", pause);
+    };
+  }, [open]);
+
+  // Keyed on the ayah number, not the index, so this fires once when the
+  // recitation moves on rather than on every timeupdate — the sheet re-renders
+  // four times a second while playing.
+  useEffect(() => {
+    if (!open || !following || activeAyah === null) return;
+    listRef.current
+      ?.querySelector(`[data-ayah="${activeAyah}"]`)
+      ?.scrollIntoView({ behavior: scrollBehavior(), block: "center" });
+  }, [open, following, activeAyah]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
+
+  if (!open) return null;
+
+  return (
+    <div className="fixed inset-0 z-60 flex flex-col bg-bg pt-safe pb-safe">
+      <header className="flex items-center justify-between px-4 py-3">
+        <button
+          onClick={onClose}
+          aria-label="Close follow along"
+          className="rounded-full p-2 text-muted transition hover:text-text"
+        >
+          <ChevronDown size={22} />
+        </button>
+        <p className="text-xs font-medium tracking-wide text-muted uppercase">
+          {timeline.surahName ?? "Follow along"}
+        </p>
+        <div className="w-9" aria-hidden />
+      </header>
+
+      <div
+        ref={listRef}
+        className="min-h-0 flex-1 overflow-y-auto px-6"
+        // Half a screen of padding top and bottom so the first and last ayah
+        // can still be scrolled to the middle, where every other ayah is read.
+        // Without it the highlight sits at the top of the screen for the
+        // opening and the bottom for the ending, and the eye has to go looking
+        // for it exactly where the recitation is hardest to follow.
+        style={{ paddingTop: "40vh", paddingBottom: "50vh" }}
+      >
+        <ul className="mx-auto w-full max-w-lg">
+          {timeline.ayat.map((ayah) => {
+            const isActive = ayah.ayah === activeAyah;
+            return (
+              <li key={ayah.ayah} data-ayah={ayah.ayah}>
+                <button
+                  onClick={() => onSeek(ayah.startSeconds)}
+                  // Right-aligned rather than centred: Arabic is read from the
+                  // right, so a centred column makes every line start in a
+                  // different place.
+                  className={`w-full py-3 text-right transition-colors duration-300 ${
+                    isActive ? "text-accent" : "text-muted/50"
+                  }`}
+                  dir="rtl"
+                  lang="ar"
+                >
+                  <span className="text-2xl leading-[2.4]">{ayah.text}</span>
+                  <span
+                    className={`ms-2 align-middle text-xs ${
+                      isActive ? "text-accent/70" : "text-muted/40"
+                    }`}
+                  >
+                    {ayah.ayah}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    </div>
+  );
+}
