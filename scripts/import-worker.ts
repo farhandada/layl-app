@@ -36,6 +36,7 @@ import {
 } from "@/lib/import-pipeline";
 import { parseTitle } from "@/lib/parse-title";
 import { runUploadPipeline, type UploadBody } from "@/lib/upload-pipeline";
+import { alignTrack } from "@/lib/align-track";
 import { deleteObject, getObject } from "@/lib/storage";
 import { probe } from "@/lib/extract";
 import { prisma } from "@/lib/prisma";
@@ -83,6 +84,39 @@ function isExpected(err: unknown): err is ImportRejectedError | ExtractError | S
     err instanceof ExtractError ||
     err instanceof StorageQuotaExceededError
   );
+}
+
+
+/**
+ * Aligns the ayat of a freshly imported track, best effort.
+ *
+ * Called after the job is already marked done, and swallows everything it can
+ * go wrong with. The import has succeeded by this point — the audio is stored
+ * and the track is in the library — and a follow-along timeline is an extra,
+ * not part of what was asked for. It sits inside the job's try block, so if it
+ * threw, a completed import would be rewritten as a failed one and retried:
+ * the download and the transcode are the expensive parts and they are already
+ * paid for. Hence the catch, which is load-bearing rather than defensive.
+ *
+ * Runs here rather than inside the pipelines because the pipelines are also
+ * called from request handlers, where this would hold an HTTP connection open
+ * for minutes of whisper. Anything it skips is recoverable with
+ * `pnpm ayat:align <trackId>`.
+ */
+async function alignImported(trackId: string, title: string) {
+  try {
+    const result = await alignTrack(trackId);
+    if (result.ok) {
+      console.log(
+        `[align] "${title}" — ayat ${result.firstAyah}-${result.lastAyah}, ` +
+          `coverage ${result.coverage.toFixed(3)}`,
+      );
+    } else {
+      console.log(`[align] "${title}" — no timeline: ${result.reason}`);
+    }
+  } catch (err) {
+    console.error(`[align] "${title}" — errored`, err);
+  }
 }
 
 async function runJob(job: Job): Promise<void> {
@@ -166,6 +200,7 @@ async function runJob(job: Job): Promise<void> {
       data: { status: "done", trackId: result.track.id, error: null },
     });
     console.log(`[import] done — "${result.track.title}" (${result.track.id})`);
+    await alignImported(result.track.id, result.track.title);
   } catch (err) {
     const message = isExpected(err) ? err.message : "Import failed";
     await prisma.importJob.update({
@@ -241,6 +276,7 @@ async function runUploadJob(job: Job): Promise<void> {
       data: { status: "done", trackId: result.track.id, error: null },
     });
     console.log(`[upload] done — "${result.track.title}" (${result.track.id})`);
+    await alignImported(result.track.id, result.track.title);
   } catch (err) {
     const message = isExpected(err) ? err.message : "Upload failed";
     await fail(message);

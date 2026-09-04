@@ -71,6 +71,21 @@ model Track {
   /// and a cut made weeks ago can still be widened. Null means untouched.
   editMap            Json?
   coverUrl           String?
+  /// Per-ayah times for the follow-along view, as offsets in the **original**
+  /// recording — the same frame editMap uses, and for the same reason: a save
+  /// re-renders audioUrl from the original, so anything stored against the
+  /// render would be silently wrong the moment a cut moved. The player maps
+  /// them through `toEditedTime` at playback.
+  ///
+  ///   { version: 1, surahNumber: number, firstAyah: number, lastAyah: number,
+  ///     coverage: number,
+  ///     timings: [{ ayah, startSeconds, endSeconds, confidence }] }
+  ///
+  /// Null means nobody has aligned this track yet, which is most of them —
+  /// alignment needs whisper over the whole recording, so it happens on an
+  /// import or a `pnpm ayat:align` run at home, never in a request. The view
+  /// is simply not offered when it's null. Written by lib/ayah-align.ts.
+  ayahTimings        Json?
   durationSeconds    Int      @default(0)
   /// Integrated loudness in LUFS, measured once. The player levels against it
   /// so a phone capture and a studio download sit at the same volume, without

@@ -1,0 +1,171 @@
+/**
+ * Covers the follow-along timeline: how long a highlight lasts, and which ayah
+ * is lit at a given moment.
+ *
+ * These are the rules a change breaks silently. Alignment quality has its own
+ * test and shows up as an obviously wrong ayah; these two show up as a
+ * highlight that lingers a few seconds too long, or lights the ayah before the
+ * one you tapped — wrong in a way you notice on the fourth read-through and
+ * can't reproduce on demand. Both cases here are regressions that actually
+ * happened, and both were found on a real recording rather than in this file.
+ *
+ * Synthetic transcript segments throughout: what's under test is the timeline
+ * that comes out of a match, not the matching.
+ */
+import { alignAyat } from "../lib/ayah-align";
+import { activeAyahIndex } from "../lib/ayah-timeline";
+import { loadBySurah } from "../lib/quran-corpus";
+import type { TranscriptSegment } from "../lib/detect-audio";
+
+let failures = 0;
+
+function check(label: string, got: unknown, want: unknown) {
+  const ok = JSON.stringify(got) === JSON.stringify(want);
+  if (!ok) failures++;
+  console.log(`${ok ? "PASS" : "FAIL"}  ${label}`);
+  if (!ok) {
+    console.log(`        got  ${JSON.stringify(got)}`);
+    console.log(`        want ${JSON.stringify(want)}`);
+  }
+}
+
+/** A transcript line reciting a run of ayat of `surah`, verbatim. */
+function line(
+  surah: number,
+  from: number,
+  to: number,
+  startSeconds: number,
+  endSeconds: number,
+): TranscriptSegment {
+  const ayat = loadBySurah().get(surah)!;
+  const text = ayat
+    .filter((a) => a.ayah >= from && a.ayah <= to)
+    .map((a) => a.text)
+    .join(" ");
+  return { startSeconds, endSeconds, text };
+}
+
+// ---------------------------------------------------------------------------
+// 1. The Fatihah hold. Two stretches of Al-Baqarah with a minute between them
+//    that belongs to no ayah of it — a rakah boundary. The last ayah before
+//    the break must NOT stay highlighted across it.
+//
+//    This is the regression: an ayah's end used to be set to wherever the next
+//    matched ayah began, so on the six-rakah Taraweeh recording ayah 10 was
+//    highlighted for 90 seconds, ayah 27 for 96.5 and ayah 16 for 80.7 — each
+//    of them across a whole Al-Fatihah.
+// ---------------------------------------------------------------------------
+{
+  const aligned = alignAyat(
+    [
+      line(2, 2, 5, 0, 40),
+      // 60 seconds of something that isn't Al-Baqarah, leaving no trace.
+      line(2, 6, 9, 100, 140),
+    ],
+    2,
+  )!;
+
+  // The last ayah of the first stretch must end shortly after that stretch
+  // does (40s), not carry on to where the next one starts (100s). Asserted on
+  // the end rather than the span, because the span also contains the ayah's
+  // own recitation, which is not what the bound is about.
+  const five = aligned.timings.find((t) => t.ayah === 5)!;
+  check(
+    "rakah break: the ayah before it ends with it, not at the next stretch",
+    Math.round(five.endSeconds) <= 45,
+    true,
+  );
+  check(
+    "rakah break: nothing is highlighted in the middle of it",
+    activeAyahIndex(aligned.timings, 70),
+    -1,
+  );
+  check(
+    "rakah break: the recitation is picked back up after it",
+    aligned.timings[activeAyahIndex(aligned.timings, 120)].ayah >= 6,
+    true,
+  );
+}
+
+// ---------------------------------------------------------------------------
+// 2. Consecutive ayat still join up. The bound above must not reintroduce a
+//    highlight that blinks off between every ayah — whisper's last matched
+//    word of an ayah lands a beat before the next ayah's first.
+// ---------------------------------------------------------------------------
+{
+  const aligned = alignAyat(
+    [line(2, 2, 5, 0, 40), line(2, 6, 9, 41, 80)],
+    2,
+  )!;
+
+  const gaps = [];
+  for (let i = 1; i < aligned.timings.length; i++) {
+    const g = aligned.timings[i].startSeconds - aligned.timings[i - 1].endSeconds;
+    if (g > 0.001) gaps.push([aligned.timings[i - 1].ayah, +g.toFixed(2)]);
+  }
+  check("continuous recitation: no gaps between consecutive ayat", gaps, []);
+}
+
+// ---------------------------------------------------------------------------
+// 3. Ayat nobody heard get straight-lined across, and the ayah before them
+//    must not also claim that stretch. It used to run all the way to the next
+//    *matched* ayah, overlapping every ayah being filled in between — masked
+//    in the view, because the lookup takes the last entry that has started,
+//    and wrong in the stored data for anything else that reads it.
+// ---------------------------------------------------------------------------
+{
+  // A line covering 2-5, then one covering 12-15: everything between was
+  // recited but not transcribed, at a plausible pace.
+  const aligned = alignAyat(
+    [line(2, 2, 5, 0, 40), line(2, 12, 15, 60, 100)],
+    2,
+  )!;
+
+  const overlaps = [];
+  const sorted = [...aligned.timings].sort((a, b) => a.startSeconds - b.startSeconds);
+  for (let i = 1; i < sorted.length; i++) {
+    if (sorted[i].startSeconds < sorted[i - 1].endSeconds - 0.001) {
+      overlaps.push([sorted[i - 1].ayah, sorted[i].ayah]);
+    }
+  }
+  check("interpolated ayat: no entry overlaps the next", overlaps, []);
+  check(
+    "interpolated ayat: the gap was actually filled",
+    aligned.timings.some((t) => t.confidence < 1),
+    true,
+  );
+}
+
+// ---------------------------------------------------------------------------
+// 4. The tap-to-seek boundary. `HTMLMediaElement.currentTime` does not read
+//    back what you assign it — measured, setting 319.9704938271605 read back
+//    as 319.970493, below the ayah's own start — so tapping an ayah lit the
+//    one before it. The lookup has to tolerate landing a hair early.
+// ---------------------------------------------------------------------------
+{
+  const timings = [
+    { ayah: 41, startSeconds: 309.56, endSeconds: 319.9704938271605, confidence: 1 },
+    { ayah: 42, startSeconds: 319.9704938271605, endSeconds: 325.13, confidence: 1 },
+  ];
+
+  check(
+    "seeking to an ayah's start lights that ayah, not the one before",
+    timings[activeAyahIndex(timings, 319.970493)].ayah,
+    42,
+  );
+  check(
+    "and an mp3 frame's worth early still does",
+    timings[activeAyahIndex(timings, 319.9704938271605 - 0.026)].ayah,
+    42,
+  );
+  check(
+    "but a second early is still the previous ayah",
+    timings[activeAyahIndex(timings, 318.97)].ayah,
+    41,
+  );
+  check("before the first ayah, nothing", activeAyahIndex(timings, 10), -1);
+  check("after the last, nothing", activeAyahIndex(timings, 400), -1);
+}
+
+console.log(failures === 0 ? "\nall good" : `\n${failures} failure(s)`);
+process.exit(failures === 0 ? 0 : 1);

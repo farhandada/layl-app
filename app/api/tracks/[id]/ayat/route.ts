@@ -1,0 +1,92 @@
+import { NextResponse } from "next/server";
+import { isNoOp, keepRanges, parseEditMap, toEditedTime } from "@/lib/edit-map";
+import { parseAyahTimeline } from "@/lib/ayah-timeline";
+import { prisma } from "@/lib/prisma";
+import { loadBySurah } from "@/lib/quran-corpus";
+
+export const runtime = "nodejs";
+
+type Ctx = { params: Promise<{ id: string }> };
+
+/**
+ * The follow-along timeline for a track: which ayah is recited when, and its
+ * text.
+ *
+ * The join happens here rather than on the phone because the corpus is 1.3 MB
+ * and a recitation needs a few dozen ayat of it. Sending the file to the client
+ * would cost more than the audio does.
+ *
+ * Times come back already in **edited** time. Everything stored is in original
+ * offsets — that's what lets an edit be re-derived rather than compounded — but
+ * what the player has is `currentTime` on a render of those edits, and the
+ * conversion needs the edit map, which the client would otherwise have to be
+ * sent and taught to apply. One `toEditedTime` here is the whole of it.
+ */
+export async function GET(_req: Request, ctx: Ctx) {
+  const { id } = await ctx.params;
+
+  const track = await prisma.track.findUnique({
+    where: { id },
+    select: {
+      ayahTimings: true,
+      editMap: true,
+      durationSeconds: true,
+      surahName: true,
+    },
+  });
+  if (!track) {
+    return NextResponse.json({ error: "Track not found" }, { status: 404 });
+  }
+
+  const timeline = parseAyahTimeline(track.ayahTimings);
+  if (!timeline) {
+    // 404 rather than an error shape: "nobody has aligned this one" is the
+    // ordinary state of most of the library, not a fault. The view asks, is
+    // told no, and doesn't offer itself.
+    return NextResponse.json(
+      { error: "This recitation hasn't been aligned yet." },
+      { status: 404 },
+    );
+  }
+
+  const byAyah = new Map(
+    (loadBySurah().get(timeline.surahNumber) ?? []).map((a) => [a.ayah, a.text]),
+  );
+
+  const map = parseEditMap(track.editMap);
+  const edited = isNoOp(map)
+    ? null
+    : keepRanges(map, map.sourceDurationSeconds ?? track.durationSeconds);
+
+  const ayat = timeline.timings
+    .map((t) => {
+      const text = byAyah.get(t.ayah);
+      if (!text) return null;
+
+      const start = edited ? toEditedTime(edited, t.startSeconds) : t.startSeconds;
+      const end = edited ? toEditedTime(edited, t.endSeconds) : t.endSeconds;
+
+      return { ayah: t.ayah, text, startSeconds: start, endSeconds: end, confidence: t.confidence };
+    })
+    .filter((a) => a !== null)
+    // An ayah inside a stretch the edit discards collapses to a zero-length
+    // span here, because toEditedTime reports where playback resumes for
+    // anything in a cut. It is never heard, so it is not in the timeline —
+    // leaving it in would put a line in the view that the highlight can never
+    // reach, and scroll past it.
+    .filter((a) => a.endSeconds - a.startSeconds > 0.05);
+
+  if (ayat.length === 0) {
+    return NextResponse.json(
+      { error: "The aligned ayat were all edited out of this track." },
+      { status: 404 },
+    );
+  }
+
+  return NextResponse.json({
+    surahNumber: timeline.surahNumber,
+    surahName: track.surahName,
+    coverage: timeline.coverage,
+    ayat,
+  });
+}
