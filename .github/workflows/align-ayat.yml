@@ -57,7 +57,17 @@ jobs:
     # a list of them. Being cut short is safe rather than wasteful: the script
     # writes each track's timings as it finishes and skips anything already
     # aligned, so running it again carries on from where it stopped.
-    timeout-minutes: 180
+    #
+    # 350 rather than 180 because 180 was not in fact generous. The first real
+    # backfill announced "27 track(s), 992m50s of audio — expect upwards of
+    # 248m12s of whisper" and was then cancelled at exactly 180 minutes, 16
+    # tracks in, partway through a 51-minute Al-Ma'idah. The job was scheduled
+    # to be cut short from the moment it started: its own estimate exceeded the
+    # limit it runs under. Resuming is safe, but a cancellation still burns the
+    # full 180 minutes and throws away the track in flight, so the cap has to
+    # clear the estimate rather than sit under it. 350 is just below GitHub's
+    # 360-minute ceiling for a job.
+    timeout-minutes: 350
     permissions:
       contents: read
       packages: read
