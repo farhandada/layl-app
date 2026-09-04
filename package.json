@@ -15,6 +15,7 @@
     "test:storage-key": "tsx scripts/test-storage-key.ts",
     "test:parse-title": "tsx scripts/test-parse-title.ts",
     "test:ayah-span": "tsx scripts/test-ayah-span.ts",
+    "test:ayah-align": "tsx --conditions=react-server scripts/test-ayah-align.ts",
     "test:surah-only": "tsx scripts/test-surah-only.ts",
     "test:detect-transcript": "tsx --conditions=react-server scripts/test-detect-transcript.ts",
     "test:needs-review": "tsx scripts/test-needs-review.ts",

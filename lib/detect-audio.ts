@@ -357,6 +357,19 @@ const SKIP_LEADING_SILENCE_OVER_SECONDS = 2;
  */
 const LEAD_IN_PRE_ROLL_SECONDS = 1;
 
+/**
+ * Characters a line may reach before it is split, when fine timestamps are
+ * asked for.
+ *
+ * Lands lines at roughly ten seconds of recitation, against the thirty a
+ * default whisper segment runs to. Always paired with `-sow`: `-ml` on its own
+ * splits mid-word — measured, it cut "يَكُونُوا" into "يَكُونُ" and "وا" — and a
+ * word broken across a line boundary is a word the corpus can no longer match,
+ * at every boundary, which is exactly the cost the finer lines were bought to
+ * avoid.
+ */
+const FINE_LINE_CHARS = 80;
+
 /** A line of transcript with the time it was said. */
 export type TranscriptSegment = {
   startSeconds: number;
@@ -385,6 +398,7 @@ type WhisperJson = {
  */
 export async function transcribeWithTimestamps(
   audioPath: string,
+  options: { fine?: boolean } = {},
 ): Promise<TranscriptSegment[] | null> {
   if (!(await whisperAvailable())) return null;
 
@@ -439,6 +453,12 @@ export async function transcribeWithTimestamps(
         "-l",
         "ar",
         // Timestamps are the entire point here, so no --no-timestamps.
+        // `fine` caps a line at FINE_LINE_CHARS instead of whisper's default,
+        // which is the whole 30-second decode window. Section finding wants
+        // the coarse lines — its window is measured in them — but follow-along
+        // is timing single ayat and a 30-second line means four ayat sharing
+        // one timestamp and three interpolated positions between them.
+        ...(options.fine ? ["-ml", String(FINE_LINE_CHARS), "-sow"] : []),
         "-oj",
         "-of",
         outBase,

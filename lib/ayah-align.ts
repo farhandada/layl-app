@@ -1,0 +1,482 @@
+/**
+ * Puts a time on every ayah of a recitation, so the app can follow along.
+ *
+ * This is *forced alignment*, not detection, and the difference is the whole
+ * reason it can be trusted. Detection asks "which passage is this?" of open
+ * text and can answer with the wrong surah — CLAUDE.md records a Baqarah
+ * stretch confidently returned as "Sad 74", because the Qur'an tells the same
+ * narratives in several surahs in nearly the same words. Alignment never asks
+ * that question. The surah is given, the ayat are in a fixed order, and
+ * recitation moves forwards through them, so the only question left is *how far
+ * in* the reciter has got. A monotonic cursor makes the entire class of
+ * cross-surah confusion unrepresentable.
+ *
+ * What it cannot do is invent times for audio that isn't the surah. A Taraweeh
+ * recording is a rakah at a time — Fatihah, part of the surah, rukuh and sujood
+ * dhikr, Fatihah again — and none of the padding is in the surah's own words.
+ * Those stretches match nothing and are left unmatched, which is correct: a
+ * highlight sitting on the wrong ayah is this feature's version of a wrong
+ * label, and blank beats a confident guess here as everywhere else.
+ *
+ * Ask `transcribeWithTimestamps` for `{ fine: true }`. Its default lines run to
+ * whisper's full thirty-second decode window, which is four ayat sharing one
+ * timestamp; the fine ones land around ten seconds.
+ *
+ * Prove any change with `pnpm test:ayah-align`, which does not take the
+ * aligner's own confidence for an answer — it cuts ten seconds out of the real
+ * audio at each time the aligner reports and asks the corpus, independently,
+ * which ayah that slice reads as.
+ *
+ * Node-side in practice — it needs the corpus, which is read from disk — but
+ * pure otherwise: no child processes, no network.
+ */
+import { arabicWords, wordsMatch } from "@/lib/arabic";
+import { loadBySurah } from "@/lib/quran-corpus";
+import type { TranscriptSegment } from "@/lib/detect-audio";
+
+/** When an ayah is recited, in offsets into the **original** recording. */
+export type AyahTiming = {
+  ayah: number;
+  startSeconds: number;
+  endSeconds: number;
+  /**
+   * 0–1. 1 means transcript words were actually matched inside this ayah;
+   * below that the span was interpolated between two matched neighbours, and
+   * the value says how far it was carried. The UI may want to highlight an
+   * interpolated ayah differently, or not at all.
+   */
+  confidence: number;
+};
+
+export type Alignment = {
+  surahNumber: number;
+  timings: AyahTiming[];
+  /** First and last ayah the recording was actually found to recite. */
+  firstAyah: number;
+  lastAyah: number;
+  /**
+   * Fraction of the ayat **between firstAyah and lastAyah** that got a time
+   * from a real match, rather than being interpolated.
+   *
+   * Measured over the span found, not over the range the track claims, and the
+   * distinction is not academic. The Ash-Shu'ara recording in the library is
+   * filed as 1-217 and stops after ayah 104 — its closing words are 26:104,
+   * verified by transcribing the last ten seconds on its own. Scored against
+   * the claim it looks like a half-failed alignment at 0.479; scored against
+   * what it actually recites it is 104 ayat out of 104. Coverage has to answer
+   * "is this timeline trustworthy", and folding a wrong label into it makes it
+   * answer something else.
+   */
+  coverage: number;
+};
+
+/**
+ * Transcript words a line must have before it is allowed to move the cursor.
+ *
+ * Whisper emits one- and two-word lines constantly on melisma and on the
+ * breath between ayat. They carry no positional information — "الله" appears
+ * in a quarter of the corpus — so letting one advance the cursor is how a
+ * cursor ends up somewhere it was never taken.
+ */
+const MIN_LINE_WORDS = 3;
+
+/**
+ * Fraction of a line's words that must land inside the candidate stretch.
+ *
+ * Deliberately below half. Whisper's transcript of mujawwad is lossy in a
+ * specific way — it drops the held syllables and mangles short function words,
+ * while getting the distinctive content words right — so a line that is
+ * unmistakably ayah 47 routinely matches only five of its eleven words. The
+ * protection against a coincidental match at this bar is not the bar itself
+ * but the search window below: five matching words in the *right place*, a few
+ * ayat ahead of where the reciter already was, is not a coincidence.
+ */
+const MIN_LINE_SCORE = 0.4;
+
+/**
+ * How far ahead of the cursor a line may be found, in corpus words.
+ *
+ * Was 900, which is about forty ayat of Al-Baqarah, and that was far too
+ * generous. Al-Baqarah reuses its own phrasing relentlessly — "ولهم عذاب
+ * أليم", "وما كانوا مهتدين", "وأنتم تعلمون" — so over a window that wide a
+ * line reliably finds *somewhere* it reads slightly better than where the
+ * reciter actually is. Measured on the 27-minute Taraweeh recording, the
+ * cursor left the road early and the aligner reported ayat 76, 100, 132 and
+ * 144 at times when probing the audio said 14, 18, 22 and 26.
+ *
+ * The reciter does not skip forty ayat. What happens between rakahs is dhikr
+ * and another Fatihah — neither of which is in this surah, so neither moves
+ * the cursor at all — and then the recitation resumes at the *next* ayah. Ten
+ * lines' worth of slack is more than that ever needs, and it leaves nowhere
+ * for a coincidence to hide.
+ */
+const FORWARD_WINDOW_WORDS = 250;
+
+/**
+ * How far *behind* the cursor a line may be found.
+ *
+ * Small but not zero. Recitation does go backwards: a reciter repeats an ayah,
+ * and Taraweeh restarts the passage after an interruption. A strictly forward
+ * cursor turns one repeat into a permanent skip, because every line of the
+ * repeated ayah then fails to match and the cursor sits until the recitation
+ * catches back up to it.
+ */
+const BACK_WINDOW_WORDS = 120;
+
+/** Transcript words used as anchors when seeding candidate positions. */
+const ANCHOR_WORDS = 6;
+
+/**
+ * How much better a position further from the cursor must read before it is
+ * preferred to a nearer one that already clears the bar.
+ *
+ * The default answer to "where is the reciter" is "a little past where they
+ * were", and that prior is strong: recitation is sequential and continuous.
+ * So candidates are considered nearest-first and an earlier one is only
+ * displaced by a later one that is *clearly* better, not marginally. Without
+ * this the aligner picks the arithmetic maximum, which on a surah that quotes
+ * itself is a coin toss between the right place and a phrase that recurs.
+ */
+const JUMP_MARGIN = 0.25;
+
+/**
+ * Longest gap that may be filled by interpolating between two matched ayat.
+ *
+ * A short unmatched run inside continuous recitation is whisper losing a few
+ * lines, and straight-lining across it is accurate to a second or two — far
+ * better than a highlight that blinks out mid-surah. A long one is something
+ * else entirely, almost always dhikr or a pause, and interpolating across it
+ * would march the highlight through ayat nobody is reciting. So the long ones
+ * are left without a time and the view simply holds.
+ */
+const MAX_INTERPOLATED_GAP_SECONDS = 90;
+
+/**
+ * Below this the alignment isn't worth showing at all.
+ *
+ * Well under what a working alignment actually scores, because the number it
+ * has to separate is not "good" from "excellent" but "followed the recitation"
+ * from "lost it". Measured with `pnpm test:ayah-align` on the two recordings
+ * in the library that are held locally:
+ *
+ *                                          matched   coverage   probes on target
+ *   Ash-Shu'ara 1-104, single surah        104/104      1.000    6/6 (5 exact)
+ *   Al-Baqarah 1-53, six-rakah Taraweeh      53/53      1.000    7/8 (7 exact)
+ *
+ * A broken alignment does not land near this bar, it lands nowhere near it:
+ * the same Taraweeh recording scored 0.067 while the cursor was running away
+ * forward, before JUMP_MARGIN and MIN_ANCHOR_RUN existed.
+ */
+export const MIN_ALIGNMENT_COVERAGE = 0.5;
+
+type CorpusWord = {
+  word: string;
+  ayah: number;
+};
+
+/**
+ * The surah's words end to end, each remembering which ayah it came from.
+ *
+ * The **whole** surah, deliberately, even when the track claims a narrower
+ * range. Clamping to the claim sounds like free safety and isn't: the claim
+ * comes from title parsing or detection, both of which are wrong often enough
+ * that the library has a "needs tagging" queue, and a range that stops short
+ * truncates a perfectly good alignment at the point the label was wrong. The
+ * protection against wandering is the monotonic cursor and its window, which
+ * do not need the range to work. What the range is good for is the opposite
+ * direction — comparing it against `firstAyah`/`lastAyah` afterwards to notice
+ * the label disagrees with the audio.
+ */
+function corpusWords(surahNumber: number): CorpusWord[] {
+  const ayat = loadBySurah().get(surahNumber);
+  if (!ayat) return [];
+
+  const out: CorpusWord[] = [];
+  for (const ayah of ayat) {
+    for (const word of ayah.words) out.push({ word, ayah: ayah.ayah });
+  }
+  return out;
+}
+
+/** A transcript word with the moment it was said. */
+type TimedWord = {
+  word: string;
+  seconds: number;
+};
+
+/**
+ * Spreads each line's words evenly across its own span.
+ *
+ * Whisper times lines, not words, and asking it for word timings does not help
+ * here: on a held vowel the token stamps drift apart from what is actually
+ * being sung. Even spreading is wrong by a fraction of a line, and a line is
+ * a few seconds — which is well inside the tolerance of a highlight that moves
+ * an ayah at a time.
+ */
+function timedWords(segment: TranscriptSegment): TimedWord[] {
+  const words = arabicWords(segment.text);
+  if (words.length === 0) return [];
+
+  const span = Math.max(0, segment.endSeconds - segment.startSeconds);
+  return words.map((word, i) => ({
+    word,
+    seconds: segment.startSeconds + (span * i) / words.length,
+  }));
+}
+
+/**
+ * Longest contiguous run of matched words a line must contain before it is
+ * believed at all, whatever its overall score.
+ *
+ * The same three words detect-ayah.ts settled on, for the same reason and
+ * after the same mistake. A score that only counts *how many* of a line's
+ * words appear in the stretch is a bag-of-words score, and Qur'anic Arabic is
+ * built from a small enough vocabulary that any two passages share a third of
+ * their words by chance. Measured: with no run requirement, the opening
+ * Al-Fatihah of the Taraweeh recording scored over the bar against the first
+ * ten ayat of Al-Baqarah — "الحمد", "لله", "رب", "يوم", "الدين" all occur
+ * there, scattered — and shoved the cursor past ayat 2-10 before the reciter
+ * had said a word of them. Those ayat then fell behind the cursor and were
+ * lost from the timeline entirely.
+ *
+ * A run of three consecutive words is a quotation. Two is a collocation.
+ */
+const MIN_ANCHOR_RUN = 3;
+
+type LineMatch = {
+  /** Index into the corpus stream where the line was found. */
+  from: number;
+  /** One past the last corpus word it reached. */
+  to: number;
+  score: number;
+  /** Longest contiguous stretch of the line matched in place. */
+  run: number;
+};
+
+/**
+ * Walks a line's words against the corpus from `start`, tolerating both kinds
+ * of loss at once: words whisper dropped (skip forward in the corpus) and
+ * words it invented or doubled (skip forward in the line).
+ */
+function walk(line: string[], corpus: CorpusWord[], start: number): LineMatch {
+  let i = 0;
+  let j = start;
+  let matched = 0;
+  let lastMatch = start;
+  let run = 0;
+  let bestRun = 0;
+
+  // Bounded so a line can't drag the cursor across half a surah looking for
+  // its tail: whisper repeats itself on non-speech, and an unbounded walk
+  // would let one looping line consume everything ahead of it.
+  const limit = Math.min(corpus.length, start + line.length * 2 + 8);
+
+  while (i < line.length && j < limit) {
+    if (wordsMatch(line[i], corpus[j].word)) {
+      matched++;
+      run++;
+      if (run > bestRun) bestRun = run;
+      i++;
+      j++;
+      lastMatch = j;
+      continue;
+    }
+    run = 0;
+    // A word whisper dropped: the corpus is one ahead of the line.
+    if (j + 1 < limit && wordsMatch(line[i], corpus[j + 1].word)) {
+      j++;
+      continue;
+    }
+    // A word whisper added: the line is one ahead of the corpus.
+    if (i + 1 < line.length && wordsMatch(line[i + 1], corpus[j].word)) {
+      i++;
+      continue;
+    }
+    i++;
+    j++;
+  }
+
+  return { from: start, to: lastMatch, score: matched / line.length, run: bestRun };
+}
+
+/**
+ * Where in the window this line best fits, or null if nowhere well enough.
+ *
+ * Candidate positions are seeded from the line's own opening words rather than
+ * swept: a line can only start where one of its first few words actually
+ * appears, and that turns a scan of the whole window into a handful of walks.
+ */
+function bestPosition(
+  line: string[],
+  corpus: CorpusWord[],
+  cursor: number,
+): LineMatch | null {
+  const from = Math.max(0, cursor - BACK_WINDOW_WORDS);
+  const to = Math.min(corpus.length, cursor + FORWARD_WINDOW_WORDS);
+
+  const seeds = new Set<number>();
+  for (let k = 0; k < Math.min(ANCHOR_WORDS, line.length); k++) {
+    for (let p = from; p < to; p++) {
+      if (wordsMatch(line[k], corpus[p].word)) seeds.add(Math.max(0, p - k));
+    }
+  }
+
+  // Nearest first, so the margin below is applied in the right direction. The
+  // seeds arrive in anchor order rather than position order, so this sort is
+  // load-bearing and not tidiness.
+  const ordered = [...seeds].sort((a, b) => a - b);
+
+  let best: LineMatch | null = null;
+  for (const seed of ordered) {
+    const candidate = walk(line, corpus, seed);
+    if (candidate.score < MIN_LINE_SCORE) continue;
+    if (candidate.run < MIN_ANCHOR_RUN) continue;
+    if (!best || candidate.score > best.score + JUMP_MARGIN) best = candidate;
+  }
+
+  return best;
+}
+
+/** Times every ayah of `surahNumber` that this recording actually recites. */
+export function alignAyat(
+  segments: TranscriptSegment[],
+  surahNumber: number,
+): Alignment | null {
+  const corpus = corpusWords(surahNumber);
+  if (corpus.length === 0) return null;
+
+  // Earliest and latest moment a word of each ayah was heard.
+  const first = new Map<number, number>();
+  const last = new Map<number, number>();
+
+  let cursor = 0;
+
+  for (const segment of segments) {
+    const timed = timedWords(segment);
+    if (timed.length < MIN_LINE_WORDS) continue;
+
+    const line = timed.map((t) => t.word);
+    const match = bestPosition(line, corpus, cursor);
+    if (!match) continue;
+
+    // The line's own span is what times the ayat it touched. Spreading the
+    // *matched corpus range* over the line rather than the other way round
+    // keeps a dropped word from stretching an ayah over a neighbour it never
+    // reached.
+    const startTime = timed[0].seconds;
+    const endTime = timed[timed.length - 1].seconds;
+    const width = Math.max(1, match.to - match.from);
+
+    for (let j = match.from; j < match.to; j++) {
+      const ayah = corpus[j].ayah;
+      const at = startTime + ((endTime - startTime) * (j - match.from)) / width;
+      if (!first.has(ayah) || at < first.get(ayah)!) first.set(ayah, at);
+      if (!last.has(ayah) || at > last.get(ayah)!) last.set(ayah, at);
+    }
+
+    cursor = match.to;
+  }
+
+  const heard = [...first.keys()].sort((a, b) => a - b);
+  if (heard.length === 0) return null;
+
+  const firstAyah = heard[0];
+  const lastAyah = heard[heard.length - 1];
+
+  // Only the span actually recited is timed. Filling out to the end of the
+  // surah would put times on ayat this recording never reaches.
+  const ayat = [...new Set(corpus.map((c) => c.ayah))]
+    .filter((a) => a >= firstAyah && a <= lastAyah)
+    .sort((a, b) => a - b);
+
+  return {
+    surahNumber,
+    timings: fillGaps(ayat, first, last),
+    firstAyah,
+    lastAyah,
+    coverage: heard.length / ayat.length,
+  };
+}
+
+/**
+ * Turns the matched ayat into a continuous, monotonic timeline.
+ *
+ * Two jobs. Ayat that matched get their span closed up to the next one's start,
+ * so the highlight moves the instant the reciter does rather than blinking off
+ * between ayat. Ayat that matched nothing are straight-lined across, but only
+ * over a short gap — see MAX_INTERPOLATED_GAP_SECONDS.
+ */
+function fillGaps(
+  ayat: number[],
+  first: Map<number, number>,
+  last: Map<number, number>,
+): AyahTiming[] {
+  const out: AyahTiming[] = [];
+
+  for (let i = 0; i < ayat.length; i++) {
+    const ayah = ayat[i];
+    if (!first.has(ayah)) continue;
+
+    // The next ayah that was actually heard, and how many were skipped to
+    // reach it.
+    let nextIndex = i + 1;
+    while (nextIndex < ayat.length && !first.has(ayat[nextIndex])) nextIndex++;
+
+    const start = first.get(ayah)!;
+    const heardUntil = last.get(ayah)!;
+    const nextStart =
+      nextIndex < ayat.length ? first.get(ayat[nextIndex])! : null;
+
+    const gap = nextStart === null ? 0 : nextStart - heardUntil;
+    const skipped = nextIndex - i - 1;
+    const fillable =
+      nextStart !== null && skipped > 0 && gap <= MAX_INTERPOLATED_GAP_SECONDS;
+
+    out.push({
+      ayah,
+      startSeconds: start,
+      // Runs to whatever comes next when that is close enough to be the same
+      // breath, so the highlight doesn't drop out between ayat.
+      endSeconds:
+        nextStart !== null && (skipped === 0 || fillable)
+          ? Math.max(heardUntil, nextStart)
+          : heardUntil,
+      confidence: 1,
+    });
+
+    if (!fillable) continue;
+
+    // Share the gap out evenly between the ayat nobody heard. Confidence falls
+    // off with how many are being guessed at once: two ayat lost inside a line
+    // is near-certain, eight is a stretch the view may prefer not to follow.
+    const step = gap / (skipped + 1);
+    for (let k = 1; k <= skipped; k++) {
+      out.push({
+        ayah: ayat[i + k],
+        startSeconds: heardUntil + step * (k - 1),
+        endSeconds: heardUntil + step * k,
+        confidence: Math.max(0.1, 1 - skipped / 10),
+      });
+    }
+  }
+
+  out.sort((a, b) => a.ayah - b.ayah);
+
+  // The cursor is allowed to step back a little — a reciter repeats an ayah,
+  // and a Taraweeh restarts a passage — so an ayah heard twice keeps its
+  // earliest time, and by ayah number the resulting starts can dip. A view
+  // that scrolls with the recitation cannot follow a timeline that goes
+  // backwards: it would jump up the page mid-surah. Clamped here rather than
+  // prevented above, because the stepping back is wanted and only the display
+  // order needs to be monotonic.
+  for (let i = 1; i < out.length; i++) {
+    if (out[i].startSeconds < out[i - 1].startSeconds) {
+      out[i].startSeconds = out[i - 1].startSeconds;
+    }
+    if (out[i].endSeconds < out[i].startSeconds) {
+      out[i].endSeconds = out[i].startSeconds;
+    }
+  }
+
+  return out;
+}
