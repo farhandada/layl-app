@@ -47,7 +47,7 @@
 FROM debian:bookworm-slim AS whisper
 RUN apt-get update \
   && apt-get install -y --no-install-recommends \
-       build-essential cmake git ca-certificates curl python3 python3-pip python3-venv \
+       build-essential cmake git ca-certificates curl python3 \
   && rm -rf /var/lib/apt/lists/*
 # GGML_NATIVE=OFF is load-bearing, and its absence is what broke the first
 # working deploy of this image: ggml defaults it ON, described in its own cmake
@@ -84,53 +84,35 @@ RUN curl -fsSL --retry 3 \
       https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small-q5_1.bin \
   && test -s /ggml-small.bin
 
-# The fine-tune is only published in HuggingFace format, so it is converted here
-# rather than downloaded ready-made. Torch and transformers are needed to read
-# the weights and are the reason this happens in the builder — none of it ships,
-# only the ~148MB .bin that comes out. Apache 2.0, same licence as whisper.cpp.
-# The converter is taken from the *same tag* as the binary above, not from
-# master. Pulling it from master is what broke detection in every image built
-# until now: master's converter emits a ggml the pinned v1.9.2 runtime cannot
-# read, so whisper-cli answered "failed to initialize whisper context" for this
-# model and only this model. The gate kept working — its model is downloaded
-# ready-made rather than converted — so imports were accepted while the ayah
-# range silently came back blank, which reads exactly like "detection found
-# nothing" rather than like a broken file.
+# The Qur'an fine-tune is fetched ready-made, not converted here.
 #
-# The same reasoning the clone above is pinned for: a converter and a runtime
-# are one pairing, and versioning half of it is versioning none of it.
-ARG QURAN_MODEL=tarteel-ai/whisper-base-ar-quran
-# Three deliberate steps rather than one, because the obvious one-liner fails.
+# It used to be converted at build time from the HuggingFace release, and that
+# is what broke detection for the entire life of this image: the conversion
+# produced a file whisper answered "failed to initialize whisper context" for.
+# Proven by hash — the file this build shipped and the file that works are the
+# same 147,951,465 bytes and different content:
 #
-# `--index-url` *replaces* PyPI rather than adding to it, so nothing but the
-# PyTorch CPU index is reachable while it runs. Debian's pip (23.0) then rejects
-# the CPU wheel's typing-extensions on a metadata name check — the Name field
-# reads `typing_extensions`, which older pip won't match against
-# `typing-extensions` — falls back to building it from source, and needs
-# flit_core from a PyPI it can no longer see. The build dies there.
+#   3a789dfe...  converted in Docker   -> failed to initialize
+#   cffd4776...  converted on a laptop -> loads, same whisper-cli v1.9.2
 #
-# So: upgrade pip first, which normalises those names and takes the wheel; then
-# install the pure-Python dependencies from PyPI while PyPI is still in scope;
-# and only then reach into the CPU index, which by that point has to serve
-# nothing but torch itself. The CPU index is still worth using — the PyPI wheel
-# bundles CUDA and is an order of magnitude larger, on a builder that has to
-# download it every time.
-RUN python3 -m venv /convert \
-  && /convert/bin/pip install --no-cache-dir --upgrade pip \
-  && /convert/bin/pip install --no-cache-dir \
-       typing_extensions filelock sympy networkx jinja2 fsspec setuptools numpy \
-  && /convert/bin/pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu \
-  && /convert/bin/pip install --no-cache-dir transformers huggingface_hub
-RUN mkdir -p /whisper-assets/whisper/assets \
-  && curl -fsSL --retry 3 -o /whisper-assets/whisper/assets/mel_filters.npz \
-       https://raw.githubusercontent.com/openai/whisper/main/whisper/assets/mel_filters.npz \
-  && curl -fsSL --retry 3 -o /convert-h5-to-ggml.py \
-       "https://raw.githubusercontent.com/ggml-org/whisper.cpp/${WHISPER_CPP_VERSION}/models/convert-h5-to-ggml.py" \
-  && /convert/bin/python -c "from huggingface_hub import snapshot_download; print(snapshot_download('${QURAN_MODEL}'))" > /model-path \
-  && mkdir -p /out \
-  && /convert/bin/python /convert-h5-to-ggml.py "$(cat /model-path)" /whisper-assets /out \
-  && mv /out/ggml-model.bin /ggml-quran.bin \
-  && test -s /ggml-quran.bin
+# So the runtime was never the problem and neither was the pinning; the
+# conversion itself was. Chasing which of torch, transformers, huggingface_hub
+# or the converter script drifted would be guesswork against a build that takes
+# tens of minutes to test, for a step whose only correct output is a file we
+# already have.
+#
+# Downloading it removes the whole class of failure, and takes ~150MB of torch
+# and its install dance out of the build with it. The URL is the same R2 bucket
+# the app already stores audio in — the model is Apache 2.0 and public either
+# way, so nothing here is a secret.
+#
+# If this ever needs regenerating: `sh scripts/build-quran-model.sh` produces it
+# on a laptop, and the result is uploaded to this key. Verify the hash below
+# matches before trusting a new one.
+ARG QURAN_MODEL_URL=https://pub-6c87940e13404e2c8fd0ed034c6eb2f2.r2.dev/models/ggml-quran-base.bin
+ARG QURAN_MODEL_MD5=cffd47761d6278b8e1b2df734e7a8563
+RUN curl -fsSL --retry 3 -o /ggml-quran.bin "${QURAN_MODEL_URL}" \
+  && echo "${QURAN_MODEL_MD5}  /ggml-quran.bin" | md5sum -c -
 
 # Prove the converted model actually loads, in the stage that still has the
 # binary to prove it with.
@@ -161,10 +143,17 @@ RUN python3 -c 'import math, struct, wave; \
       w.close()' \
   && test -s /verify.wav
 
-# Exit code is the whole signal: whisper-cli returns 3 from a null context, which
-# is exactly the "failed to initialize whisper context" this exists to catch.
+# Exit code is the signal — whisper-cli returns 3 from a null context, which is
+# exactly the "failed to initialize whisper context" this exists to catch — but
+# the log is what makes a red build actionable, so no `-np` here. That flag
+# routes whisper's log callback to a no-op, and the loader's diagnostics go
+# through that callback: the first honest run of this check reported only
+# "failed to initialize whisper context" and swallowed the line naming which
+# tensor it choked on. Same rule the refusals in lib/detect-audio.ts follow —
+# the reason has to travel with the failure, because the build log is the only
+# place anyone will ever see it.
 RUN /build/bin/whisper-cli -m /ggml-quran.bin -f /verify.wav \
-      -l ar --no-timestamps -np > /verify.log 2>&1 \
+      -l ar --no-timestamps > /verify.log 2>&1 \
   || (echo "=== converted model does not load ==="; cat /verify.log; exit 1)
 
 FROM node:24-bookworm-slim
