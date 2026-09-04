@@ -16,7 +16,7 @@ import { detectAyahRange, type DetectionResult } from "@/lib/detect-ayah";
 import { arabicWords } from "@/lib/arabic";
 import { ayahSpan } from "@/lib/detect-boundaries";
 import { verdict, type RecitationVerdict } from "@/lib/recitation-check";
-import { analyseLeadingSilence } from "@/lib/audio-trim";
+import { analyseLeadingSilence, probeDuration } from "@/lib/audio-trim";
 
 const execFileAsync = promisify(execFile);
 
@@ -87,6 +87,32 @@ export const MAX_TRANSCRIBE_SECONDS = 300;
 
 const CONVERT_TIMEOUT_MS = 2 * 60_000;
 const TRANSCRIBE_TIMEOUT_MS = 10 * 60_000;
+
+/**
+ * The timeout for transcribing a *whole* recording, which has to scale with it.
+ *
+ * A flat ten minutes is right for everything else here — detection stops at
+ * MAX_TRANSCRIBE_SECONDS and the gate samples three minutes, so both are
+ * bounded no matter how long the recording is. Transcribing end to end is not
+ * bounded, and the flat limit silently made long recitations impossible:
+ * aligning the 27-minute Taraweeh recording was killed at 679 seconds, and the
+ * library holds a 2.7-hour Al-Baqarah that would need the better part of an
+ * hour.
+ *
+ * Twice realtime, with the flat limit as a floor for short files. Measured
+ * whisper runs between 0.14x and 0.44x realtime here depending on what else
+ * the machine is doing, so 2x is several times the worst observed pace — which
+ * is what a timeout is for. It is meant to catch a process that has hung, not
+ * to have an opinion about how long a recitation is.
+ */
+function wholeFileTimeoutMs(durationSeconds: number): number {
+  if (!Number.isFinite(durationSeconds) || durationSeconds <= 0) {
+    return TRANSCRIBE_TIMEOUT_MS;
+  }
+  // Rounded because execFile rejects a fractional timeout outright with
+  // ERR_OUT_OF_RANGE, and a probed duration is very rarely a whole number.
+  return Math.max(TRANSCRIBE_TIMEOUT_MS, Math.round(durationSeconds * 2000));
+}
 
 /**
  * Ayah fields are nullable here where DetectionResult's are not: the matcher
@@ -406,6 +432,8 @@ export async function transcribeWithTimestamps(
   const wavPath = path.join(workDir, "audio.wav");
   const outBase = path.join(workDir, "out");
 
+  const timeoutMs = wholeFileTimeoutMs(await probeDuration(audioPath));
+
   // Everything downstream reasons in offsets into the original recording, so
   // whatever is skipped here is added back on before the segments are returned.
   const lead = await analyseLeadingSilence(audioPath);
@@ -440,7 +468,11 @@ export async function transcribeWithTimestamps(
         "pcm_s16le",
         wavPath,
       ],
-      { timeout: CONVERT_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 },
+      // Scaled too, not CONVERT_TIMEOUT_MS: the other callers hand ffmpeg a
+      // few minutes of audio at most, while this one decodes the whole file,
+      // and the 2.7-hour Al-Baqarah in the library takes longer than the flat
+      // two minutes allows.
+      { timeout: timeoutMs, maxBuffer: 16 * 1024 * 1024 },
     );
 
     await execFileAsync(
@@ -464,7 +496,7 @@ export async function transcribeWithTimestamps(
         outBase,
         "-np",
       ],
-      { timeout: TRANSCRIBE_TIMEOUT_MS, maxBuffer: 64 * 1024 * 1024 },
+      { timeout: timeoutMs, maxBuffer: 64 * 1024 * 1024 },
     );
 
     const raw = await fs.readFile(`${outBase}.json`, "utf8");
