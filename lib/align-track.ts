@@ -14,7 +14,11 @@
  *
  * Node runtime only.
  */
-import "server-only";
+// Not marked "server-only", matching audio-edit/audio-trim/audio-split and
+// audio-loudness: the node imports already keep it off the client, and the
+// backfill script runs outside Next entirely. Marking it meant every caller
+// needed `--conditions=react-server` to import it at all, which the workflow
+// promptly didn't.
 import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";

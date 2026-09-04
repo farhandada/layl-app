@@ -78,7 +78,8 @@ jobs:
           # the library already holds. Nothing is downloaded from YouTube, and
           # nothing is judged by the calling address.
         shell: bash
+        # Through the package script rather than naming the binary, so how
+        # this runs is defined once and a workflow can't drift from it.
         run: |
           set -euo pipefail
-          pnpm exec tsx scripts/align-ayat.ts \
-            "${{ inputs.scope }}" ${{ inputs.force && '--force' || '' }}
+          pnpm ayat:align -- "${{ inputs.scope }}" ${{ inputs.force && '--force' || '' }}
