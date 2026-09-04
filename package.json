@@ -40,6 +40,7 @@
     "suggestions:export": "tsx scripts/export-suggestions.ts",
     "db:check": "tsx scripts/check-db.ts",
     "db:studio": "prisma studio",
+    "storage:reconcile": "tsx scripts/reconcile-storage-usage.ts",
     "postinstall": "prisma generate"
   },
   "dependencies": {

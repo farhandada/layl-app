@@ -184,6 +184,64 @@ export async function storageUsedBytes(): Promise<bigint> {
 }
 
 /**
+ * Adds up what the bucket actually holds, by listing it.
+ *
+ * `storageUsedBytes` reads a running total that `reserveBytes`/`releaseBytes`
+ * maintain, which is what makes the quota check cheap enough to sit in front of
+ * every write. A running total is only true while every write goes through it,
+ * and it drifts in the dangerous direction: objects that arrived another way,
+ * or a counter that was never seeded, leave it reading *low*, so the guard
+ * meant to stop a Cloudflare bill quietly stops guarding. Measured Sep 2026 it
+ * read 0 against a bucket holding the entire library.
+ *
+ * This is the slow, authoritative answer. Listing returns metadata only — no
+ * object bodies — so it costs class-B operations rather than egress, but it is
+ * a round trip per 1000 keys and has no business on the request path.
+ * `pnpm storage:reconcile` is what calls it.
+ */
+export async function measureStoredBytes(): Promise<bigint> {
+  if (driver !== "r2") return BigInt(0);
+
+  const { ListObjectsV2Command } = await import("@aws-sdk/client-s3");
+  const client = await r2();
+  const Bucket = requireEnv("R2_BUCKET_NAME");
+
+  let total = BigInt(0);
+  let ContinuationToken: string | undefined;
+
+  do {
+    const page = await client.send(
+      new ListObjectsV2Command({ Bucket, ContinuationToken }),
+    );
+    for (const object of page.Contents ?? []) {
+      total += BigInt(object.Size ?? 0);
+    }
+    // NextContinuationToken is only meaningful while IsTruncated; reading it
+    // unconditionally would loop on a bucket that ends exactly on a page.
+    ContinuationToken = page.IsTruncated ? page.NextContinuationToken : undefined;
+  } while (ContinuationToken);
+
+  return total;
+}
+
+/**
+ * Overwrites the running total with a measured one.
+ *
+ * Deliberately a plain assignment rather than a delta: the point of a
+ * reconcile is that the existing value is not trusted, so adding to it would
+ * carry the error forward. An upload landing between the measurement and this
+ * write is lost from the count, which is why this is a manual command on a
+ * single-admin app and not something scheduled.
+ */
+export async function setStorageUsedBytes(bytes: bigint): Promise<void> {
+  const { prisma } = await import("@/lib/prisma");
+  await prisma.$executeRaw`
+    INSERT INTO "StorageUsage" ("id", "bytesUsed") VALUES (1, ${bytes})
+    ON CONFLICT ("id") DO UPDATE SET "bytesUsed" = ${bytes}
+  `;
+}
+
+/**
  * Claims `amount` bytes against the quota, or returns false if that would
  * cross it.
  *
