@@ -1,5 +1,6 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Headphones } from "lucide-react";
+import { Headphones, Plus } from "lucide-react";
 import ReciterCoverageSection from "@/components/reciter-coverage";
 import ReciterHonorific from "@/components/reciter-honorific";
 import ReciterMenu from "@/components/reciter-menu";
@@ -93,6 +94,22 @@ export default async function ReciterPage({ params }: Props) {
       <div className="mb-5 flex flex-wrap items-center gap-3">
         <PlayAllButton tracks={tracks} />
         <ShuffleButton tracks={tracks} />
+
+        {/* Adding is nearly always adding *for somebody*, and the Add tab starts
+            with an empty picker that has to be scrolled to their name — worse on
+            a phone, where the list is a native wheel. Carrying the id in the URL
+            means the form opens on the reciter whose page you tapped from.
+
+            Outlined rather than filled: this is a library action sitting beside
+            two playback ones, and the page's one solid button should stay the
+            one that starts the audio. */}
+        <Link
+          href={`/admin?reciter=${reciter.id}`}
+          className="flex min-h-12 items-center gap-2 rounded-full border border-border px-5 py-2.5 text-sm font-semibold text-text transition hover:scale-105 hover:border-accent hover:text-accent"
+        >
+          <Plus size={16} />
+          Add recitation
+        </Link>
       </div>
 
       <TrackList

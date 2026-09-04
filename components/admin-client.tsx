@@ -95,8 +95,19 @@ const NEW_RECITER = "__new__";
 
 export default function AdminClient({
   reciters,
+  initialReciterId = "",
 }: {
   reciters: ReciterSummary[];
+  /**
+   * The reciter this form was opened for, from the button on their page.
+   * Empty for the plain /admin form.
+   *
+   * It is a stated pick rather than a guess, so it outranks anything read off
+   * a title, a channel or a filename — those get offered instead of applied
+   * (see applyDetected). Everything else about the form is unchanged: the
+   * picker still lists everyone, and changing it is one tap.
+   */
+  initialReciterId?: string;
 }) {
   const [mode, setMode] = useState<Mode>("link");
 
@@ -114,9 +125,9 @@ export default function AdminClient({
       </div>
 
       {mode === "link" ? (
-        <LinkImport reciters={reciters} />
+        <LinkImport reciters={reciters} initialReciterId={initialReciterId} />
       ) : (
-        <FileUpload reciters={reciters} />
+        <FileUpload reciters={reciters} initialReciterId={initialReciterId} />
       )}
     </>
   );
@@ -931,7 +942,13 @@ function DetectionHint({
 
 // --------------------------------------------------------------- link import
 
-function LinkImport({ reciters }: { reciters: ReciterSummary[] }) {
+function LinkImport({
+  reciters,
+  initialReciterId,
+}: {
+  reciters: ReciterSummary[];
+  initialReciterId: string;
+}) {
   const router = useRouter();
   const [url, setUrl] = useState("");
   const [probing, setProbing] = useState(false);
@@ -941,7 +958,7 @@ function LinkImport({ reciters }: { reciters: ReciterSummary[] }) {
   const [addedTrack, setAddedTrack] = useState<AddedTrack | null>(null);
 
   const [title, setTitle] = useState("");
-  const [reciterId, setReciterId] = useState("");
+  const [reciterId, setReciterId] = useState(initialReciterId);
   const [newReciter, setNewReciter] = useState("");
   // The title to create a *new* reciter with, once the detected name has been
   // accepted. Null when the name was typed by hand — the server reads a title
@@ -1104,7 +1121,26 @@ function LinkImport({ reciters }: { reciters: ReciterSummary[] }) {
         source: d.reciterSource,
       });
     } else if (d?.reciterId) {
-      setReciterId(d.reciterId);
+      // A name that resolved to somebody already in the library normally fills
+      // the picker outright. It must not do that over a reciter this form was
+      // opened for: that pick was stated, this one was read off a caption, and
+      // silently swapping it is exactly how a recording ends up filed under the
+      // wrong person. Offered instead, through the same prompt every
+      // unconfirmed name goes through.
+      if (initialReciterId && d.reciterId !== initialReciterId) {
+        if (d.reciterName) {
+          setSuggestion({
+            name: d.reciterName,
+            existingId: d.reciterId,
+            honorific: d.reciterHonorific,
+            source: d.reciterSource,
+          });
+        }
+        // With no name to show there is nothing to offer, so the stated pick
+        // stands — blank would be a worse answer than the one we were given.
+      } else {
+        setReciterId(d.reciterId);
+      }
     }
   }
 
@@ -1120,10 +1156,13 @@ function LinkImport({ reciters }: { reciters: ReciterSummary[] }) {
     setQueueOffer(null);
     // A fresh link gets a freshly generated title.
     setTitleTouched(false);
-    // The reciter starts blank too, like every other field. Carrying the last
-    // import's pick into the next link is how a track gets the wrong name on
-    // it, and it would sit underneath any suggestion this fetch turns up.
-    setReciterId("");
+    // The reciter goes back to whatever the form opened with, like every other
+    // field. Carrying the *last import's* pick into the next link is how a
+    // track gets the wrong name on it, and it would sit underneath any
+    // suggestion this fetch turns up — but a reciter seeded from their own page
+    // isn't a leftover, it's the reason this form is open, so resetting to
+    // blank there would throw away a pick nobody withdrew.
+    setReciterId(initialReciterId);
     setNewReciter("");
     setNewReciterHonorific(null);
     setSuggestion(null);
@@ -1383,7 +1422,7 @@ function LinkImport({ reciters }: { reciters: ReciterSummary[] }) {
       setUrl("");
       setTitle("");
       setTitleTouched(false);
-      setReciterId("");
+      setReciterId(initialReciterId);
       setNewReciter("");
       setNewReciterHonorific(null);
       setSuggestion(null);
@@ -1419,10 +1458,12 @@ function LinkImport({ reciters }: { reciters: ReciterSummary[] }) {
   }
 
   function dismissSuggestion() {
-    // Back to the plain empty picker. A rejected guess leaves nothing behind in
-    // the name box, or it would be imported the moment the form is submitted.
+    // Back to the picker as it opened. A rejected guess leaves nothing behind
+    // in the name box, or it would be imported the moment the form is
+    // submitted; when the form was opened for a reciter, rejecting a name read
+    // off the source is a vote for that reciter rather than for nobody.
     setSuggestion(null);
-    setReciterId("");
+    setReciterId(initialReciterId);
     setNewReciter("");
     setNewReciterHonorific(null);
   }
@@ -2093,10 +2134,16 @@ function readDuration(file: File): Promise<number | null> {
   });
 }
 
-function FileUpload({ reciters }: { reciters: ReciterSummary[] }) {
+function FileUpload({
+  reciters,
+  initialReciterId,
+}: {
+  reciters: ReciterSummary[];
+  initialReciterId: string;
+}) {
   const router = useRouter();
   const [title, setTitle] = useState("");
-  const [reciterId, setReciterId] = useState("");
+  const [reciterId, setReciterId] = useState(initialReciterId);
   const [newReciter, setNewReciter] = useState("");
   const [surahNumber, setSurahNumber] = useState("");
   const [ayahStart, setAyahStart] = useState("");
@@ -2335,11 +2382,17 @@ function FileUpload({ reciters }: { reciters: ReciterSummary[] }) {
 
               // A filename is a weak source for a person's name, so it only
               // counts when it resolves to a reciter already in the library.
+              // Weaker still than a caption, so it never overrides a reciter
+              // the form was opened for. There is no prompt on this tab to
+              // offer it through, and a filename is not grounds to overrule a
+              // pick that was made on purpose.
               const guess = extractReciter({
                 title: base,
                 knownReciters: reciters,
               });
-              if (guess?.existingId) setReciterId(guess.existingId);
+              if (guess?.existingId && !initialReciterId) {
+                setReciterId(guess.existingId);
+              }
             }
 
             // Length is settled before anything is sent anywhere. Detection
