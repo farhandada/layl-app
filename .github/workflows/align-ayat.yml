@@ -1,0 +1,84 @@
+# Fills in the follow-along timings for recitations already in the library.
+#
+# Same reason the import worker lives here rather than on the VM: alignment
+# transcribes a recording end to end, and the app's box is a GCE e2-micro
+# measured transcribing 30 seconds of audio in 337. It cannot do this work.
+# These runners can, and they already have whisper, ffmpeg and both models
+# baked into the published image.
+#
+# Nothing imported from here on needs this — scripts/import-worker.ts aligns a
+# track as part of the job that fetched it. This is only for what was already
+# in the library when the feature landed.
+#
+# **Manual only, and `--played` by default, on purpose.** This repo is private,
+# so Actions minutes are metered: 2,000 a month free, of which the image builds
+# and the quarter-hourly import worker use a few hundred. Aligning the tracks
+# actually listened to fits inside what's left. Aligning *all* 260 hours in the
+# library does not — at the measured pace that is several thousand minutes, and
+# the standing constraint on this project is that it costs nothing. Run `--all`
+# on a machine at home instead, where the only cost is a warm fan.
+name: Align ayat
+
+on:
+  workflow_dispatch:
+    inputs:
+      scope:
+        description: "Which tracks to align"
+        type: choice
+        default: "--played"
+        options:
+          - "--played"
+          - "--all"
+      force:
+        description: "Re-align tracks that already have timings"
+        type: boolean
+        default: false
+
+# One at a time. Two runs would transcribe the same tracks against each other
+# for no gain; unlike the import queue there are no claimed rows to arbitrate.
+concurrency:
+  group: align-ayat
+  cancel-in-progress: false
+
+jobs:
+  align:
+    runs-on: ubuntu-latest
+    # Generous, because a long recitation is minutes of whisper and this walks
+    # a list of them. Being cut short is safe rather than wasteful: the script
+    # writes each track's timings as it finishes and skips anything already
+    # aligned, so running it again carries on from where it stopped.
+    timeout-minutes: 180
+    permissions:
+      contents: read
+      packages: read
+
+    container:
+      image: ghcr.io/farhandada/quran-app:latest
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+
+    steps:
+      - name: Align
+        working-directory: /app
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+
+          # Audio is read, never written, so no quota var and no public base
+          # URL — this needs to fetch the object, not to hand anyone a link to
+          # it. Recitations streamed from mp3quran are fetched over plain
+          # https and don't touch R2 at all.
+          STORAGE_DRIVER: r2
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET_NAME: ${{ secrets.R2_BUCKET_NAME }}
+
+          # No yt-dlp here, so no proxy and no cookies: alignment reads audio
+          # the library already holds. Nothing is downloaded from YouTube, and
+          # nothing is judged by the calling address.
+        shell: bash
+        run: |
+          set -euo pipefail
+          pnpm exec tsx scripts/align-ayat.ts \
+            "${{ inputs.scope }}" ${{ inputs.force && '--force' || '' }}
