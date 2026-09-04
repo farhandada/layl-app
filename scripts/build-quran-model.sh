@@ -10,9 +10,12 @@
 # depends on — the app still shells out to `whisper-cli` exactly as before, and
 # no Python reaches the import path.
 #
-# The Dockerfile performs these same steps for production. Keep the two in step:
-# a detection model that differs between the laptop and the deployment means
-# labels that differ too, for no visible reason.
+# The Dockerfile no longer performs these steps: it downloads the finished file
+# and checks its md5, because converting at build time is what shipped a broken
+# model. This script is therefore the only thing that can produce a new one, and
+# the md5 pinned in the Dockerfile is what has to change with it. Keep the two
+# in step: a detection model that differs between the laptop and the deployment
+# means labels that differ too, for no visible reason.
 #
 # Measured, against three recordings and scored through the app's own detection
 # (fraction of the transcript the corpus explains):
@@ -48,9 +51,41 @@ curl -fsSL --retry 3 -o "$WORK/convert-h5-to-ggml.py" \
 
 SRC="$("$WORK/venv/bin/python" -c "from huggingface_hub import snapshot_download; print(snapshot_download('$MODEL_ID'))")"
 
+# Correct max_length before converting, or the file this writes will not load.
+#
+# The converter takes n_text_ctx — the decoder context — from config.json's
+# `max_length`, which this model sets to 1024. The decoder positional embedding
+# it then writes is `max_target_positions`, which is 448. Header and tensor
+# disagree, whisper.cpp refuses the model at load with
+#
+#   whisper_model_load: n_text_ctx    = 1024
+#   whisper_init_with_params_no_state: failed to load model
+#
+# and the caller sees only "failed to initialize whisper context". That is the
+# whole of the bug that made detection silently useless in every deployed image
+# — not torch, not transformers, not the whisper.cpp version, all of which were
+# suspected first. Nothing drifted: the converter has read `max_length` since
+# whisper.cpp #2840 (Mar 2025), and this model has carried 1024 since 2022.
+#
+# Proven rather than argued: with this line the output is byte-identical to the
+# model the deployed image pins (md5 cffd47761d6278b8e1b2df734e7a8563) and
+# loads under whisper-cli; without it the output is the same 147,951,465 bytes,
+# a different file, and aborts on load.
+#
+# Patched on a copy because the HuggingFace cache is shared and symlinked, and
+# rewriting a file in it would corrupt the snapshot for everything else.
+cp -RL "$SRC" "$WORK/model"
+"$WORK/venv/bin/python" - "$WORK/model/config.json" <<'PATCH'
+import json, sys
+path = sys.argv[1]
+config = json.load(open(path))
+config["max_length"] = config["max_target_positions"]
+json.dump(config, open(path, "w"), indent=2)
+PATCH
+
 # The converter opens its output file without creating the directory first.
 mkdir -p "$WORK/out"
-"$WORK/venv/bin/python" "$WORK/convert-h5-to-ggml.py" "$SRC" "$WORK/assets" "$WORK/out"
+"$WORK/venv/bin/python" "$WORK/convert-h5-to-ggml.py" "$WORK/model" "$WORK/assets" "$WORK/out"
 
 mkdir -p "$(dirname "$OUT")"
 mv "$WORK/out/ggml-model.bin" "$OUT"
