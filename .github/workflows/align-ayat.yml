@@ -10,13 +10,23 @@
 # track as part of the job that fetched it. This is only for what was already
 # in the library when the feature landed.
 #
-# **Manual only, and `--played` by default, on purpose.** This repo is private,
-# so Actions minutes are metered: 2,000 a month free, of which the image builds
-# and the quarter-hourly import worker use a few hundred. Aligning the tracks
-# actually listened to fits inside what's left. Aligning *all* 260 hours in the
-# library does not — at the measured pace that is several thousand minutes, and
-# the standing constraint on this project is that it costs nothing. Run `--all`
-# on a machine at home instead, where the only cost is a warm fan.
+# **Manual only, and for short recitations.** This repo is private, so Actions
+# minutes are metered: 2,000 a month free, of which the image builds and the
+# quarter-hourly import worker use a few hundred.
+#
+# The first real run is the warning. 27 played tracks, 992 minutes of audio,
+# sized at 248 minutes of whisper on the strength of a laptop measurement —
+# and cancelled at the 180 minute ceiling having finished 17 of them. These
+# runners transcribe at 1.35x to 1.61x realtime, measured over seven
+# recordings; an M4 does the same work at 0.14x to 0.44x. Four to five times
+# slower, so a backfill sized for a laptop does not fit here and the part that
+# does not fit is the *long* surahs, which is most of the audio.
+#
+# So this is for topping up a handful of short ones — after an import that
+# failed to align, say. Anything measured in hours belongs on a machine at
+# home, where the only cost is a warm fan. `--all` is 260 hours and would run
+# past the free tier into a bill, against the standing rule that this project
+# costs nothing.
 name: Align ayat
 
 on:

@@ -6,13 +6,15 @@
  *   pnpm ayat:align --all         the whole library
  *   pnpm ayat:align --all --force re-align even where a timeline exists
  *
- * Run it at home. It transcribes each recording end to end, which measured
- * between 0.14x and 0.44x realtime on an M4 — the spread is what else the
- * machine is doing at the time — so the 260 hours in the library is somewhere
- * upwards of 40 hours of whisper, and every track streamed from mp3quran has
- * to be fetched first. `--played` exists because the whole library is almost
- * never the job you want: the tracks worth aligning are the ones being
- * listened to.
+ * Run it at home, and mind what "at home" is worth. Transcribing a recording
+ * end to end measured between 0.14x and 0.44x realtime on an M4, so the 260
+ * hours in the library is upwards of 40 hours of whisper there — but the same
+ * work on a GitHub runner measured 1.35x to 1.61x, four to five times slower,
+ * which is the difference between a backfill being free and it being a bill.
+ * Every track streamed from mp3quran has to be fetched first, too.
+ *
+ * `--played` exists because the whole library is almost never the job you
+ * want: the tracks worth aligning are the ones being listened to.
  *
  * Safe to stop and restart. Each track is written as it finishes, and a track
  * that already has a timeline is skipped unless --force.
@@ -64,13 +66,17 @@ async function main() {
   }
 
   const total = tracks.reduce((sum, t) => sum + t.durationSeconds, 0);
-  // Deliberately the pessimistic end of the measured range, and still an
-  // underestimate on an edited track: alignment runs on the *original*, which
-  // is longer than the durationSeconds stored here by however much was cut.
-  // A backfill that finishes sooner than advertised is the harmless direction.
+  // Two figures because the hardware decides which one you get, and quoting
+  // only the laptop's was how a run got sized at 248 minutes, given a 180
+  // minute budget, and cancelled two thirds of the way through. The high end
+  // is what a GitHub runner actually did over seven recordings; the low end is
+  // an M4. Both are underestimates on an edited track, since alignment runs on
+  // the *original*, which is longer than the durationSeconds stored here by
+  // however much was cut.
   console.log(
     `${tracks.length} track(s), ${hhmmss(total)} of audio — ` +
-      `expect upwards of ${hhmmss(total * 0.25)} of whisper\n`,
+      `expect ${hhmmss(total * 0.25)} of whisper on a fast laptop, ` +
+      `nearer ${hhmmss(total * 1.6)} on a CI runner\n`,
   );
 
   let done = 0;
