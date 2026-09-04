@@ -145,10 +145,26 @@ RUN mkdir -p /whisper-assets/whisper/assets \
 # A conversion is a build-time transformation between two formats and belongs
 # to whatever produced it, so it is checked where it is produced. Failing here
 # is loud and costs a build; failing at runtime was silent and cost the feature.
-RUN ffmpeg -v error -f lavfi -i "sine=frequency=200:duration=1" \
-      -ar 16000 -ac 1 /verify.wav -y \
-  && /build/bin/whisper-cli -m /ggml-quran.bin -f /verify.wav \
-       -l ar --no-timestamps -np > /verify.log 2>&1 \
+#
+# The fixture is written by python3, not ffmpeg, and is its own step. There is
+# no ffmpeg in this stage — it is installed into the final image below, not
+# here — so the first version of this check died on `ffmpeg: not found` in 48ms
+# and reported it, through the `||` branch, as the model failing to load. Two
+# separate failures cannot share one message: a check that fails for reasons
+# unrelated to what it checks is worse than no check, because it costs a build
+# and names the wrong culprit. Whisper wants 16kHz mono PCM, which the stdlib
+# writes without help, so the fixture now depends on nothing this stage lacks.
+RUN python3 -c 'import math, struct, wave; \
+      w = wave.open("/verify.wav", "wb"); \
+      w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000); \
+      w.writeframes(b"".join(struct.pack("<h", int(16000 * math.sin(2 * math.pi * 200 * n / 16000))) for n in range(16000))); \
+      w.close()' \
+  && test -s /verify.wav
+
+# Exit code is the whole signal: whisper-cli returns 3 from a null context, which
+# is exactly the "failed to initialize whisper context" this exists to catch.
+RUN /build/bin/whisper-cli -m /ggml-quran.bin -f /verify.wav \
+      -l ar --no-timestamps -np > /verify.log 2>&1 \
   || (echo "=== converted model does not load ==="; cat /verify.log; exit 1)
 
 FROM node:24-bookworm-slim
