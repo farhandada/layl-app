@@ -442,6 +442,26 @@ export default function PlayerProvider({
     return () => clearInterval(id);
   }, [sleepEndsAt]);
 
+  /**
+   * Starts the element for a track that is already loaded.
+   *
+   * The actions below work by pointing `index` at a track and letting the load
+   * effect above play it. Asking for the track that is *already* current
+   * changes neither `current` nor `index`, so that effect never re-runs and
+   * the tap does nothing at all — which is what "Play all" did on the list you
+   * were paused on. Playing from here also keeps the call inside the tap
+   * handler, which is what iOS wants of a first play.
+   */
+  const resumeCurrent = useCallback((seekTo: number | null) => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    if (seekTo !== null && seekTo > 0 && seekTo < audio.duration) {
+      audio.currentTime = seekTo;
+      setCurrentTime(seekTo);
+    }
+    audio.play().catch(() => setIsPlaying(false));
+  }, []);
+
   // ---- actions -----------------------------------------------------------
   const playQueue = useCallback(
     (tracks: PlayerTrack[], startIndex = 0, startAtSeconds?: number) => {
@@ -451,6 +471,13 @@ export default function PlayerProvider({
       // Let the same track be counted again when explicitly restarted.
       countedStartRef.current = null;
       const at = Math.min(Math.max(startIndex, 0), tracks.length - 1);
+
+      // Nothing below reaches the element when the track asked for is the one
+      // already loaded, so start it here. See resumeCurrent.
+      if (current?.id === tracks[at].id) {
+        pendingSeekRef.current = null;
+        resumeCurrent(startAtSeconds ?? null);
+      }
 
       // With shuffle on, tapping a track still plays *that* track — only what
       // follows it is shuffled. Anything else would ignore the tap.
@@ -465,19 +492,26 @@ export default function PlayerProvider({
       setQueue(tracks);
       setIndex(at);
     },
-    [shuffle],
+    [shuffle, current?.id, resumeCurrent],
   );
 
-  const shuffleQueue = useCallback((tracks: PlayerTrack[]) => {
-    if (tracks.length === 0) return;
-    autoPlayRef.current = true;
-    pendingSeekRef.current = null;
-    countedStartRef.current = null;
-    setShuffle(true);
-    setUnshuffled(tracks);
-    setQueue(shuffledFrom(tracks, Math.floor(Math.random() * tracks.length)));
-    setIndex(0);
-  }, []);
+  const shuffleQueue = useCallback(
+    (tracks: PlayerTrack[]) => {
+      if (tracks.length === 0) return;
+      autoPlayRef.current = true;
+      pendingSeekRef.current = null;
+      countedStartRef.current = null;
+      // shuffledFrom pins this one to the front, so it is what will be playing
+      // — and if it's the track already loaded, the same nothing happens.
+      const at = Math.floor(Math.random() * tracks.length);
+      if (current?.id === tracks[at].id) resumeCurrent(null);
+      setShuffle(true);
+      setUnshuffled(tracks);
+      setQueue(shuffledFrom(tracks, at));
+      setIndex(0);
+    },
+    [current?.id, resumeCurrent],
+  );
 
   const toggle = useCallback(() => {
     const audio = audioRef.current;
