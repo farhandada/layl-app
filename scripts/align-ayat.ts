@@ -1,10 +1,11 @@
 /**
  * Backfills the follow-along timeline over tracks that don't have one.
  *
- *   pnpm ayat:align <trackId>     one track
- *   pnpm ayat:align --played      everything you've actually listened to
- *   pnpm ayat:align --all         the whole library
- *   pnpm ayat:align --all --force re-align even where a timeline exists
+ *   pnpm ayat:align <trackId>        one track
+ *   pnpm ayat:align --played         everything you've actually listened to
+ *   pnpm ayat:align --all            the whole library
+ *   pnpm ayat:align --all --under 10 ...but only recitations under 10 minutes
+ *   pnpm ayat:align --all --force    re-align even where a timeline exists
  *
  * Run it at home, and mind what "at home" is worth. Transcribing a recording
  * end to end measured between 0.14x and 0.44x realtime on an M4, so the 260
@@ -15,6 +16,14 @@
  *
  * `--played` exists because the whole library is almost never the job you
  * want: the tracks worth aligning are the ones being listened to.
+ *
+ * `--under` exists because the whole library is also badly distributed. The
+ * cost is concentrated in a few long recitations while the *count* is
+ * concentrated in short ones — measured over the 1,125 unaligned tracks in the
+ * library, those under ten minutes are 677 of them, 60%, for 40 of the 258
+ * hours. So `--all --under 10` buys most of the library back in about a tenth
+ * of the time, and the whole-surah recitations that dominate the remainder can
+ * wait for a night when nothing else needs the machine.
  *
  * Safe to stop and restart. Each track is written as it finishes, and a track
  * that already has a timeline is skipped unless --force.
@@ -34,7 +43,18 @@ async function main() {
   const args = process.argv.slice(2);
   const force = args.includes("--force");
   const flags = new Set(args.filter((a) => a.startsWith("--")));
-  const ids = args.filter((a) => !a.startsWith("--"));
+
+  // `--under 10` takes the next argument, so it mustn't be read as a track id.
+  const underAt = args.indexOf("--under");
+  const underMinutes = underAt >= 0 ? Number(args[underAt + 1]) : null;
+  if (underAt >= 0 && (!underMinutes || underMinutes <= 0)) {
+    console.error("--under wants a number of minutes, e.g. --under 10");
+    process.exit(2);
+  }
+
+  const ids = args.filter(
+    (a, i) => !a.startsWith("--") && !(underAt >= 0 && i === underAt + 1),
+  );
 
   const where = {
     surahNumber: { not: null },
@@ -42,12 +62,13 @@ async function main() {
     // value null", which is a value we never write, rather than SQL NULL.
     ...(force ? {} : { ayahTimings: { equals: Prisma.DbNull } }),
     ...(flags.has("--played") ? { playCount: { gt: 0 } } : {}),
+    ...(underMinutes ? { durationSeconds: { lte: underMinutes * 60 } } : {}),
     ...(ids.length > 0 ? { id: { in: ids } } : {}),
   };
 
   if (ids.length === 0 && !flags.has("--all") && !flags.has("--played")) {
     console.error(
-      "usage: pnpm ayat:align <trackId> | --played | --all  [--force]",
+      "usage: pnpm ayat:align <trackId> | --played | --all  [--under <minutes>] [--force]",
     );
     process.exit(2);
   }
@@ -74,7 +95,8 @@ async function main() {
   // the *original*, which is longer than the durationSeconds stored here by
   // however much was cut.
   console.log(
-    `${tracks.length} track(s), ${hhmmss(total)} of audio — ` +
+    `${tracks.length} track(s)${underMinutes ? ` under ${underMinutes}m` : ""}, ` +
+      `${hhmmss(total)} of audio — ` +
       `expect ${hhmmss(total * 0.25)} of whisper on a fast laptop, ` +
       `nearer ${hhmmss(total * 1.6)} on a CI runner\n`,
   );
