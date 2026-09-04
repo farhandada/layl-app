@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { isNoOp, keepRanges, parseEditMap, toEditedTime } from "@/lib/edit-map";
 import { parseAyahTimeline } from "@/lib/ayah-timeline";
 import { prisma } from "@/lib/prisma";
-import { loadBySurah } from "@/lib/quran-corpus";
+import { ayahOwnText, loadBySurah } from "@/lib/quran-corpus";
 
 export const runtime = "nodejs";
 
@@ -49,8 +49,15 @@ export async function GET(_req: Request, ctx: Ctx) {
     );
   }
 
+  // The ayah's own words. The corpus runs the Basmala into ayah 1 of every
+  // surah but Al-Fatihah and At-Tawbah, which is how the text is printed, not
+  // a claim that it belongs to the ayah — and reading along, it shows up as a
+  // first line that is half a formula and half the actual opening.
   const byAyah = new Map(
-    (loadBySurah().get(timeline.surahNumber) ?? []).map((a) => [a.ayah, a.text]),
+    (loadBySurah().get(timeline.surahNumber) ?? []).map((a) => [
+      a.ayah,
+      ayahOwnText(timeline.surahNumber, a.ayah, a.text),
+    ]),
   );
 
   const map = parseEditMap(track.editMap);

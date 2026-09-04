@@ -31,7 +31,11 @@
  * pure otherwise: no child processes, no network.
  */
 import { arabicWords, wordsMatch } from "@/lib/arabic";
-import { loadBySurah } from "@/lib/quran-corpus";
+import {
+  BASMALA_WORDS,
+  hasPrependedBasmala,
+  loadBySurah,
+} from "@/lib/quran-corpus";
 import type { TranscriptSegment } from "@/lib/detect-audio";
 
 /** When an ayah is recited, in offsets into the **original** recording. */
@@ -202,23 +206,7 @@ export const MIN_ALIGNMENT_COVERAGE = 0.5;
 type CorpusWord = {
   word: string;
   ayah: number;
-  /**
-   * Part of the Basmala the corpus carries in front of ayah 1.
-   *
-   * The Tanzil Uthmani edition stores 2:1 as "بسم الله الرحمن الرحيم الٓمٓ" —
-   * the Basmala is prepended to the first ayah of every surah but At-Tawbah,
-   * rather than being a line of its own. That is correct text and wrong
-   * anchoring material: it is four words, which clears MIN_ANCHOR_RUN on its
-   * own, and it is also the opening of every Al-Fatihah. A Taraweeh recording
-   * recites Al-Fatihah before each rakah, so without this flag the Fatihah in
-   * front of the surah can anchor onto ayah 1 by quoting the Basmala and
-   * nothing else, and ayah 1 gets the Fatihah's start time.
-   */
-  opening: boolean;
 };
-
-/** Words of the Basmala, as they normalise. */
-const BASMALA_WORDS = 4;
 
 /**
  * The surah's words end to end, each remembering which ayah it came from.
@@ -232,24 +220,25 @@ const BASMALA_WORDS = 4;
  * do not need the range to work. What the range is good for is the opposite
  * direction — comparing it against `firstAyah`/`lastAyah` afterwards to notice
  * the label disagrees with the audio.
+ *
+ * The Basmala the edition prepends to ayah 1 is left out entirely. It is not
+ * part of the ayah outside Al-Fatihah, and including it did two things wrong
+ * at once: ayah 1's timing began at the Basmala rather than at its own first
+ * word, so tapping it played the formula; and those four words are also the
+ * opening of every Al-Fatihah, so a Fatihah recited in front of the surah
+ * could anchor onto ayah 1 by quoting nothing else.
  */
 function corpusWords(surahNumber: number): CorpusWord[] {
   const ayat = loadBySurah().get(surahNumber);
   if (!ayat) return [];
 
-  // At-Tawbah is the one surah with no Basmala, so its ayah 1 opens on its own
-  // words and none of them are to be discounted.
-  const hasBasmala = surahNumber !== 1 && surahNumber !== 9;
+  const dropBasmala = hasPrependedBasmala(surahNumber);
 
   const out: CorpusWord[] = [];
   for (const ayah of ayat) {
-    ayah.words.forEach((word, i) => {
-      out.push({
-        word,
-        ayah: ayah.ayah,
-        opening: hasBasmala && ayah.ayah === 1 && i < BASMALA_WORDS,
-      });
-    });
+    const words =
+      dropBasmala && ayah.ayah === 1 ? ayah.words.slice(BASMALA_WORDS) : ayah.words;
+    for (const word of words) out.push({ word, ayah: ayah.ayah });
   }
   return out;
 }
@@ -261,15 +250,31 @@ type TimedWord = {
 };
 
 /**
- * Spreads each line's words evenly across its own span.
+ * The line's words with the moment each was said.
  *
- * Whisper times lines, not words, and asking it for word timings does not help
- * here: on a held vowel the token stamps drift apart from what is actually
- * being sung. Even spreading is wrong by a fraction of a line, and a line is
- * a few seconds — which is well inside the tolerance of a highlight that moves
- * an ayah at a time.
+ * Uses whisper's own per-token onsets when they're there — `{ fine: true }`
+ * asks for them — and falls back to spreading the line's words evenly across
+ * its span when they aren't.
+ *
+ * The fallback is what this used to do always, and it is the reason tapping an
+ * ayah landed a second or two off what you tapped. Spreading evenly assumes a
+ * constant speaking rate; mujawwad holds one syllable for as long as it takes
+ * to say the next five, so the assumption is wrong in exactly the register
+ * this app is for. Real onsets cost nothing extra — whisper has already
+ * decoded them.
  */
 function timedWords(segment: TranscriptSegment): TimedWord[] {
+  if (segment.words && segment.words.length > 0) {
+    const out: TimedWord[] = [];
+    for (const w of segment.words) {
+      // A token may normalise to more than one word, or to none at all.
+      for (const word of arabicWords(w.text)) {
+        out.push({ word, seconds: w.startSeconds });
+      }
+    }
+    if (out.length > 0) return out;
+  }
+
   const words = arabicWords(segment.text);
   if (words.length === 0) return [];
 
@@ -307,6 +312,14 @@ type LineMatch = {
   score: number;
   /** Longest contiguous stretch of the line matched in place. */
   run: number;
+  /**
+   * Which transcript word landed on which corpus word.
+   *
+   * The whole point of carrying this out of the walk: an ayah's start is then
+   * the moment a word of *it* was actually heard, rather than a position
+   * interpolated along the line, which is what put taps a second or two out.
+   */
+  pairs: { corpus: number; line: number }[];
 };
 
 /**
@@ -321,6 +334,7 @@ function walk(line: string[], corpus: CorpusWord[], start: number): LineMatch {
   let lastMatch = start;
   let run = 0;
   let bestRun = 0;
+  const pairs: { corpus: number; line: number }[] = [];
 
   // Bounded so a line can't drag the cursor across half a surah looking for
   // its tail: whisper repeats itself on non-speech, and an unbounded walk
@@ -330,16 +344,9 @@ function walk(line: string[], corpus: CorpusWord[], start: number): LineMatch {
   while (i < line.length && j < limit) {
     if (wordsMatch(line[i], corpus[j].word)) {
       matched++;
-      // The Basmala counts toward the score — it really was recited — but not
-      // toward the run that decides whether the line is anchored anywhere. A
-      // line that quotes only the Basmala has said nothing about which surah
-      // it is in.
-      if (corpus[j].opening) {
-        run = 0;
-      } else {
-        run++;
-        if (run > bestRun) bestRun = run;
-      }
+      run++;
+      if (run > bestRun) bestRun = run;
+      pairs.push({ corpus: j, line: i });
       i++;
       j++;
       lastMatch = j;
@@ -360,7 +367,13 @@ function walk(line: string[], corpus: CorpusWord[], start: number): LineMatch {
     j++;
   }
 
-  return { from: start, to: lastMatch, score: matched / line.length, run: bestRun };
+  return {
+    from: start,
+    to: lastMatch,
+    score: matched / line.length,
+    run: bestRun,
+    pairs,
+  };
 }
 
 /**
@@ -423,17 +436,13 @@ export function alignAyat(
     const match = bestPosition(line, corpus, cursor);
     if (!match) continue;
 
-    // The line's own span is what times the ayat it touched. Spreading the
-    // *matched corpus range* over the line rather than the other way round
-    // keeps a dropped word from stretching an ayah over a neighbour it never
-    // reached.
-    const startTime = timed[0].seconds;
-    const endTime = timed[timed.length - 1].seconds;
-    const width = Math.max(1, match.to - match.from);
-
-    for (let j = match.from; j < match.to; j++) {
-      const ayah = corpus[j].ayah;
-      const at = startTime + ((endTime - startTime) * (j - match.from)) / width;
+    // Each ayah is timed by the words of it that were actually heard, at the
+    // moments they were heard. Corpus words the walk stepped over get no time
+    // of their own; if that leaves a whole ayah untimed, fillGaps decides
+    // whether the gap is short enough to straight-line across.
+    for (const pair of match.pairs) {
+      const ayah = corpus[pair.corpus].ayah;
+      const at = timed[pair.line].seconds;
       if (!first.has(ayah) || at < first.get(ayah)!) first.set(ayah, at);
       if (!last.has(ayah) || at > last.get(ayah)!) last.set(ayah, at);
     }

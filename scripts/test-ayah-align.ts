@@ -40,6 +40,16 @@ const WHISPER_MODEL =
 
 /** Seconds of audio each probe listens to. */
 const PROBE_SECONDS = 10;
+
+/**
+ * Seconds listened to when measuring *onset* rather than identity.
+ *
+ * Short on purpose. The question here is not "which ayah is this" but "does
+ * this ayah start where we said it starts", and a ten-second window spans two
+ * or three ayat of an ordinary recitation, which hides a two-second error
+ * completely.
+ */
+const ONSET_SECONDS = 6;
 /** How many ayat to probe, spread evenly over those that matched. */
 const PROBES = 8;
 /**
@@ -52,7 +62,34 @@ const PROBES = 8;
  */
 const TOLERANCE_AYAT = 2;
 
-async function cutAndTranscribe(audio: string, at: number): Promise<string> {
+/**
+ * How many words into a slice the ayah's own opening appears.
+ *
+ * 0 means the recitation of that ayah begins exactly where the timeline says.
+ * A positive number means the slice opens on something else — the tail of the
+ * ayah before — so the stored time is early by that many words. Null means the
+ * ayah's opening isn't in the slice at all, which is the late case: by the time
+ * we started listening it had already been said.
+ *
+ * Words rather than seconds because a word is what the transcript actually
+ * resolves, and in recitation it is roughly a second.
+ */
+function onsetOffset(sliceText: string, ayahWords: string[]): number | null {
+  const heard = arabicWords(sliceText);
+  if (heard.length === 0 || ayahWords.length === 0) return null;
+
+  const need = Math.min(2, ayahWords.length);
+  for (let t = 0; t + need <= heard.length; t++) {
+    let ok = true;
+    for (let k = 0; k < need; k++) {
+      if (!wordsMatch(heard[t + k], ayahWords[k])) { ok = false; break; }
+    }
+    if (ok) return t;
+  }
+  return null;
+}
+
+async function cutAndTranscribe(audio: string, at: number, seconds = PROBE_SECONDS): Promise<string> {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "align-probe-"));
   const wav = path.join(dir, "probe.wav");
   try {
@@ -60,7 +97,7 @@ async function cutAndTranscribe(audio: string, at: number): Promise<string> {
       FFMPEG,
       // -ss before -i so ffmpeg seeks rather than decoding up to the offset.
       ["-y", "-loglevel", "error", "-ss", String(at), "-i", audio,
-       "-t", String(PROBE_SECONDS),
+       "-t", String(seconds),
        "-ar", "16000", "-ac", "1", "-c:a", "pcm_s16le", wav],
       { timeout: 120_000, maxBuffer: 16 * 1024 * 1024 },
     );
@@ -208,14 +245,17 @@ async function main() {
   const step = Math.max(1, Math.floor(matched.length / PROBES));
   const probes = matched.filter((_, i) => i % step === 0).slice(0, PROBES);
 
-  console.log("   ayah      at    reads as   err   control");
-  console.log("  ─────  ──────  ──────────  ────  ────────");
+  const corpus = loadBySurah().get(surah)!;
+
+  console.log("   ayah      at    reads as   err   control   onset");
+  console.log("  ─────  ──────  ──────────  ────  ────────  ──────");
 
   let hits = 0;
   let scored = 0;
   let ambiguous = 0;
   let controlHits = 0;
   let controlScored = 0;
+  const onsets: (number | null)[] = [];
 
   const nearest = (candidates: number[], to: number) =>
     candidates.length === 0
@@ -256,6 +296,17 @@ async function main() {
       if (controlErr <= TOLERANCE_AYAT) controlHits++;
     }
 
+    // Does the ayah actually begin here? Measured on its own short slice.
+    const own = corpus.find((a) => a.ayah === timing.ayah);
+    const ownWords = own
+      ? (timing.ayah === 1 ? own.words.slice(4) : own.words)
+      : [];
+    const offset = onsetOffset(
+      await cutAndTranscribe(audio, timing.startSeconds, ONSET_SECONDS),
+      ownWords,
+    );
+    onsets.push(offset);
+
     const reads = heard.length === 0
       ? "—"
       : isAmbiguous
@@ -268,6 +319,7 @@ async function main() {
       `  ${reads.padStart(10)}` +
       `  ${(err === null ? "—" : String(err)).padStart(4)}` +
       `  ${(control.length === 1 ? String(control[0]) : "—").padStart(8)}` +
+      `  ${(offset === null ? "late" : `+${offset}w`).padStart(6)}` +
       `  ${isAmbiguous ? "  <- refrain, can't be scored" : ok ? "" : "  <- miss"}`,
     );
   }
@@ -275,6 +327,16 @@ async function main() {
   console.log(`\n  probes on target: ${hits}/${scored}` +
     (ambiguous > 0 ? `  (${ambiguous} unscorable refrain${ambiguous > 1 ? "s" : ""})` : ""));
   console.log(`  controls on target: ${controlHits}/${controlScored}  (want ~0)`);
+
+  // What a tap actually lands on. 0 means the ayah begins exactly there.
+  const onTime = onsets.filter((o) => o === 0).length;
+  const early = onsets.filter((o): o is number => o !== null && o > 0);
+  const late = onsets.filter((o) => o === null).length;
+  console.log(
+    `  onset: ${onTime}/${onsets.length} exact, ` +
+      `${early.length} early by ${early.length ? (early.reduce((a, b) => a + b, 0) / early.length).toFixed(1) : 0}w avg, ` +
+      `${late} late`,
+  );
 
   // Two thirds rather than all: a probe can miss because the *slice* was
   // unreadable — ten seconds of a held vowel transcribes to nothing the corpus

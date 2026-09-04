@@ -79,6 +79,39 @@ export function loadIndex(): Map<string, number[]> {
   return indexCache;
 }
 
+/**
+ * Words of the Basmala, which this edition prepends to ayah 1.
+ *
+ * Tanzil stores 2:1 as "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ الٓمٓ" — the
+ * Basmala runs into the first ayah of every surah rather than standing on its
+ * own. That is a typesetting convention, not a claim that it is part of the
+ * ayah: outside Al-Fatihah, where it *is* ayah 1, it isn't numbered.
+ */
+export const BASMALA_WORDS = 4;
+
+/**
+ * Whether this surah's ayah 1 carries the prepended Basmala.
+ *
+ * Al-Fatihah counts it as its own first ayah, so nothing is prepended there.
+ * At-Tawbah is the one surah that opens without a Basmala at all.
+ */
+export function hasPrependedBasmala(surah: number): boolean {
+  return surah !== 1 && surah !== 9;
+}
+
+/**
+ * An ayah's own text, without the Basmala the edition prepends to ayah 1.
+ *
+ * Used wherever an ayah is shown or timed as itself — reading along, the
+ * ayah's start time — and deliberately *not* applied to the stored corpus,
+ * which detection and the recitation gate score against with thresholds
+ * measured on the text as it stands.
+ */
+export function ayahOwnText(surah: number, ayah: number, text: string): string {
+  if (ayah !== 1 || !hasPrependedBasmala(surah)) return text;
+  return text.split(/\s+/).slice(BASMALA_WORDS).join(" ").trim() || text;
+}
+
 export function loadCorpus(): Ayah[] {
   if (cache) return cache;
 

@@ -396,19 +396,69 @@ const LEAD_IN_PRE_ROLL_SECONDS = 1;
  */
 const FINE_LINE_CHARS = 80;
 
+/** A word, with the moment whisper says it began. */
+export type TranscriptWord = {
+  text: string;
+  startSeconds: number;
+};
+
 /** A line of transcript with the time it was said. */
 export type TranscriptSegment = {
   startSeconds: number;
   endSeconds: number;
   text: string;
+  /**
+   * Per-word onsets, when fine timestamps were asked for.
+   *
+   * Present only under `{ fine: true }`, which adds `-ojf` so whisper reports
+   * each token's own offset. Everything that just reads a line's text ignores
+   * this; alignment uses it because the alternative — spreading a line's words
+   * evenly across its span — assumes a constant speaking rate, and mujawwad is
+   * the opposite of that. Absent means fall back to the even spread.
+   */
+  words?: TranscriptWord[];
+};
+
+type WhisperToken = {
+  text?: string;
+  offsets?: { from?: number; to?: number };
 };
 
 type WhisperJson = {
   transcription?: {
     offsets?: { from?: number; to?: number };
     text?: string;
+    tokens?: WhisperToken[];
   }[];
 };
+
+/**
+ * Groups whisper's tokens into words, keeping each word's first onset.
+ *
+ * Tokens are sub-word pieces and a new word is the one that arrives with a
+ * leading space, which is how whisper's vocabulary marks a boundary. Special
+ * tokens are bracketed ("[_BEG_]") and carry no time worth having.
+ */
+function wordsFromTokens(tokens: WhisperToken[], skipSeconds: number): TranscriptWord[] {
+  const words: TranscriptWord[] = [];
+
+  for (const token of tokens) {
+    const raw = token.text ?? "";
+    if (!raw.trim() || raw.startsWith("[")) continue;
+
+    const from = token.offsets?.from;
+    if (typeof from !== "number") continue;
+    const startSeconds = from / 1000 + skipSeconds;
+
+    if (raw.startsWith(" ") || words.length === 0) {
+      words.push({ text: raw.trim(), startSeconds });
+    } else {
+      words[words.length - 1].text += raw;
+    }
+  }
+
+  return words.filter((w) => w.text.length > 0);
+}
 
 /**
  * Transcribes the **whole** recording, keeping each line's timestamp.
@@ -490,7 +540,8 @@ export async function transcribeWithTimestamps(
         // the coarse lines — its window is measured in them — but follow-along
         // is timing single ayat and a 30-second line means four ayat sharing
         // one timestamp and three interpolated positions between them.
-        ...(options.fine ? ["-ml", String(FINE_LINE_CHARS), "-sow"] : []),
+        // -ojf as well, for the per-token offsets wordsFromTokens reads.
+        ...(options.fine ? ["-ml", String(FINE_LINE_CHARS), "-sow", "-ojf"] : []),
         "-oj",
         "-of",
         outBase,
@@ -509,10 +560,16 @@ export async function transcribeWithTimestamps(
       const from = entry.offsets?.from;
       const to = entry.offsets?.to;
       if (!text || typeof from !== "number" || typeof to !== "number") continue;
+
+      const words = entry.tokens
+        ? wordsFromTokens(entry.tokens, skipSeconds)
+        : undefined;
+
       segments.push({
         startSeconds: from / 1000 + skipSeconds,
         endSeconds: to / 1000 + skipSeconds,
         text,
+        ...(words && words.length > 0 ? { words } : {}),
       });
     }
 
