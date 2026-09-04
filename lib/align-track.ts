@@ -59,7 +59,17 @@ async function localCopy(
       await cleanup();
       return null;
     }
-    await fs.writeFile(filePath, Buffer.from(await response.arrayBuffer()));
+    // Streamed, not buffered, to match downloadToFile. A whole-surah Al-Baqarah
+    // from mp3quran is 2.7 hours and well over 100MB, and arrayBuffer() holds
+    // all of it in memory at once — which a backfill walking the entire library
+    // would do 1,100 times over.
+    const { createWriteStream } = await import("node:fs");
+    const { Readable } = await import("node:stream");
+    const { pipeline } = await import("node:stream/promises");
+    await pipeline(
+      Readable.fromWeb(response.body as Parameters<typeof Readable.fromWeb>[0]),
+      createWriteStream(filePath),
+    );
     return { filePath, cleanup };
   }
 
