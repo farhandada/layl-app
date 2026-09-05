@@ -13,7 +13,8 @@ import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { detectAyahRange, type DetectionResult } from "@/lib/detect-ayah";
-import { arabicWords } from "@/lib/arabic";
+import { arabicWords, wordsMatch } from "@/lib/arabic";
+import { BASMALA_WORDS, loadBySurah } from "@/lib/quran-corpus";
 import { ayahSpan } from "@/lib/detect-boundaries";
 import { verdict, type RecitationVerdict } from "@/lib/recitation-check";
 import { analyseLeadingSilence, probeDuration } from "@/lib/audio-trim";
@@ -433,6 +434,187 @@ type WhisperJson = {
 };
 
 /**
+ * How much of the front of a recording is read when looking for the formula
+ * the recitation opens with.
+ *
+ * Short, and that is load bearing rather than an economy. Whisper spreads what
+ * it hears across the window it is given, so the longer the window the more
+ * likely the formula is run together with the ayat after it into one line that
+ * can no longer be told apart. Measured over six recordings from six reciters,
+ * asking for the first 12 or 15 seconds returned the Basmala as its own line
+ * every time; at 20 and 30 seconds a Maher Al Meaqli Ash-Shams came back as a
+ * single 18.6-second line running from the formula into ayah 5. Twelve is the
+ * shorter of the two that worked, which leaves the most room before the length
+ * that didn't, and still holds the longest Basmala measured here — 6.9s, Abu
+ * Bakr Al Shatri's Ad-Duha — with seconds to spare.
+ */
+const OPENING_FORMULA_SEARCH_SECONDS = 12;
+
+/**
+ * Longest lead-in that may be skipped as an opening formula.
+ *
+ * A bound on the damage if the check is ever wrong, since skipping past real
+ * recitation loses those ayat from the timeline entirely. Nothing measured
+ * comes close — the longest was 6.9s — so a figure beyond this is evidence the
+ * line was not the formula after all, whatever it read as, and doing nothing is
+ * the better answer.
+ */
+const MAX_OPENING_FORMULA_SECONDS = 10;
+
+/**
+ * Whether a line is the Basmala and nothing else.
+ *
+ * "And nothing else" is the whole safety property. Whisper sometimes returns
+ * the formula and the first several ayat as one long line — measured, a Maher
+ * Al Meaqli Ash-Shams came back as a single 18.6-second line running from the
+ * Basmala into ayah 5 — and taking *that* line's end as the lead-in would skip
+ * past real recitation and lose those ayat from the timeline. So a line is only
+ * believed when it is the formula alone, give or take a word.
+ *
+ * Three of the four words rather than all four because the general model is
+ * being asked to read mujawwad, which it does imperfectly: "الرحيم" came back
+ * as "الرحيب" on one of the five. A word of slack in the length for the same
+ * reason — whisper prefixes a stray token now and then, and one line arrived as
+ * "5] بسم الله الرحمن الرحيم".
+ */
+function readsAsBasmala(text: string): boolean {
+  const heard = arabicWords(text);
+  if (heard.length < 3 || heard.length > BASMALA_WORDS + 1) return false;
+
+  const basmala = loadBySurah().get(1)?.[0]?.words.slice(0, BASMALA_WORDS) ?? [];
+  if (basmala.length < BASMALA_WORDS) return false;
+
+  let matched = 0;
+  let at = 0;
+  for (const word of basmala) {
+    for (let i = at; i < heard.length; i++) {
+      if (wordsMatch(heard[i], word)) {
+        matched++;
+        at = i + 1;
+        break;
+      }
+    }
+  }
+  return matched >= BASMALA_WORDS - 1;
+}
+
+/**
+ * Seconds of opening formula in front of the recitation, which nothing times.
+ *
+ * Every surah recording but At-Tawbah's opens with the Basmala, and the corpus
+ * deliberately does not carry it — it is printed onto ayah 1 but is not part of
+ * it. The detection model agrees, and skips it: of six recordings from six
+ * reciters, five open with a Basmala and the fine-tune transcribed it in one of
+ * those five. That leaves three to seven seconds at the front of the file that
+ * no transcript accounts
+ * for, and whisper does not simply ignore it — it decodes in thirty-second
+ * windows and spreads the words it *did* hear across the whole window, so every
+ * timestamp in the first window comes back early by roughly the length of the
+ * formula. Measured on Hani Arrifai's Al-Mutaffifin, ayah 1 was timed at 0.00s
+ * when it is recited at 4.8s, ayah 2 at 3.31s against 8.3s, and ayah 3 at
+ * 10.88s against 14.5s; the error decays to nothing by the end of the window
+ * and the rest of the recording is accurate. Reading along, that is a highlight
+ * running several seconds ahead of the reciter for the opening of every surah
+ * in the library.
+ *
+ * The cure is the one the leading-silence skip above already uses: seek past
+ * the audio nothing will account for, and add the offset back onto every
+ * timestamp. What is needed for that is where the formula ends.
+ *
+ * Asked of the **general** model rather than the Qur'an fine-tune, and that is
+ * the point rather than an implementation detail. The fine-tune is better at
+ * recitation precisely because it is biased toward emitting Qur'anic text, and
+ * the Basmala is the one utterance it reliably declines to emit; the general
+ * `small` the recitation gate already carries returned it as its own line on
+ * all five, and on the one recording whose true boundary was measured
+ * independently it landed 0.3s under it — under being the safe direction, since
+ * what is left over is a fraction of the formula rather than the start of an
+ * ayah. The two models doing opposite jobs is the same division CLAUDE.md
+ * records for the gate.
+ *
+ * Returns 0 whenever it isn't sure — no Basmala heard, whisper unavailable, a
+ * line that runs on past the formula. Zero is the old behaviour, so the failure
+ * mode of this check is the bug it was written to fix, never a worse one.
+ */
+export async function openingFormulaSeconds(audioPath: string): Promise<number> {
+  if (await whisperUnusableReason(VERIFY_MODEL)) return 0;
+
+  const workDir = await fs.mkdtemp(path.join(os.tmpdir(), "quran-lead-in-"));
+  const wavPath = path.join(workDir, "head.wav");
+  const outBase = path.join(workDir, "head");
+
+  try {
+    await execFileAsync(
+      FFMPEG,
+      [
+        "-y",
+        "-loglevel",
+        "error",
+        "-i",
+        audioPath,
+        "-t",
+        String(OPENING_FORMULA_SEARCH_SECONDS),
+        "-ar",
+        "16000",
+        "-ac",
+        "1",
+        "-c:a",
+        "pcm_s16le",
+        wavPath,
+      ],
+      { timeout: CONVERT_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 },
+    );
+
+    await execFileAsync(
+      WHISPER_BIN,
+      [
+        "-m",
+        VERIFY_MODEL,
+        "-f",
+        wavPath,
+        "-l",
+        "ar",
+        // The same short lines the alignment transcript asks for. Whisper's
+        // default line is the whole decode window, which would run the formula
+        // and the ayat after it together and fail readsAsBasmala every time.
+        "-ml",
+        String(FINE_LINE_CHARS),
+        "-sow",
+        "-oj",
+        "-of",
+        outBase,
+        "-np",
+      ],
+      { timeout: TRANSCRIBE_TIMEOUT_MS, maxBuffer: 32 * 1024 * 1024 },
+    );
+
+    const parsed = JSON.parse(await fs.readFile(`${outBase}.json`, "utf8")) as WhisperJson;
+
+    // Walk the lines from the front while they are still formula, so a
+    // recording that says the isti'adhah before the Basmala would be handled
+    // by whichever of them this learns to recognise. Only the Basmala is
+    // recognised today — nothing in the library has been measured opening any
+    // other way, and a formula this doesn't know simply leaves the lead-in at
+    // whatever the ones before it reached.
+    let endsAt = 0;
+    for (const entry of parsed.transcription ?? []) {
+      const to = entry.offsets?.to;
+      if (typeof to !== "number" || !readsAsBasmala(entry.text ?? "")) break;
+      endsAt = to / 1000;
+    }
+
+    return endsAt > 0 && endsAt <= MAX_OPENING_FORMULA_SECONDS ? endsAt : 0;
+  } catch (err) {
+    // Best effort by design: the caller carries on without a lead-in, which is
+    // how this ran before the check existed.
+    console.error("opening-formula check failed", err);
+    return 0;
+  } finally {
+    await fs.rm(workDir, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
+/**
  * Groups whisper's tokens into words, keeping each word's first onset.
  *
  * Tokens are sub-word pieces and a new word is the one that arrives with a
@@ -461,42 +643,39 @@ function wordsFromTokens(tokens: WhisperToken[], skipSeconds: number): Transcrip
 }
 
 /**
- * Transcribes the **whole** recording, keeping each line's timestamp.
+ * Whisper's decode window, and the reason the lead-in matters at all.
  *
- * Deliberately separate from transcribeArabic rather than an option on it. That
- * function exists to identify a passage and stops at MAX_TRANSCRIBE_SECONDS,
- * which is what keeps an ordinary import quick; this one has to see the end of
- * the file to find where one surah gives way to the next, so it can't share the
- * cap. It's only ever called when a split was actually asked for.
- *
- * Measured on an M4: ~12s for a 14-minute recording with the base model, so a
- * feature-length import is a couple of minutes. Local, so still free.
+ * Timestamps are only ever assigned within one of these, so audio the model
+ * doesn't transcribe distorts the window it falls in and nothing beyond it.
+ * That is what makes the opening formula fixable in isolation.
  */
-export async function transcribeWithTimestamps(
-  audioPath: string,
-  options: { fine?: boolean } = {},
-): Promise<TranscriptSegment[] | null> {
-  if (!(await whisperAvailable())) return null;
+const WHISPER_WINDOW_SECONDS = 30;
 
+/**
+ * How much audio the corrected opening is re-read from.
+ *
+ * Only the first decode window's worth is used, but whisper is given more than
+ * that: a file that ends mid-window makes it decode a short final window, and
+ * the seam is better placed well inside what it heard than at the edge of it.
+ */
+const OPENING_REDO_SECONDS = 45;
+
+/** One transcription pass: convert, transcribe, read the offsets back. */
+async function timestampedPass(
+  audioPath: string,
+  options: {
+    fine: boolean;
+    /** Seconds seeked past, added back onto every timestamp returned. */
+    skipSeconds: number;
+    /** How much to read from there; the whole of the rest when absent. */
+    seconds?: number;
+    timeoutMs: number;
+  },
+): Promise<TranscriptSegment[] | null> {
+  const { fine, skipSeconds, seconds, timeoutMs } = options;
   const workDir = await fs.mkdtemp(path.join(os.tmpdir(), "quran-asr-ts-"));
   const wavPath = path.join(workDir, "audio.wav");
   const outBase = path.join(workDir, "out");
-
-  const timeoutMs = wholeFileTimeoutMs(await probeDuration(audioPath));
-
-  // Everything downstream reasons in offsets into the original recording, so
-  // whatever is skipped here is added back on before the segments are returned.
-  const lead = await analyseLeadingSilence(audioPath);
-  const skipSeconds =
-    lead.audioStartsAt !== null &&
-    lead.audioStartsAt > SKIP_LEADING_SILENCE_OVER_SECONDS
-      ? Math.max(0, lead.audioStartsAt - LEAD_IN_PRE_ROLL_SECONDS)
-      : 0;
-  if (skipSeconds > 0) {
-    console.log(
-      `transcription: seeking past ${skipSeconds.toFixed(1)}s of leading silence`,
-    );
-  }
 
   try {
     await execFileAsync(
@@ -509,7 +688,9 @@ export async function transcribeWithTimestamps(
         ...(skipSeconds > 0 ? ["-ss", String(skipSeconds)] : []),
         "-i",
         audioPath,
-        // No -t here: the whole file matters, unlike passage detection.
+        // Only the opening pass caps this. The whole file matters otherwise,
+        // unlike passage detection.
+        ...(seconds ? ["-t", String(seconds)] : []),
         "-ar",
         "16000",
         "-ac",
@@ -541,7 +722,7 @@ export async function transcribeWithTimestamps(
         // is timing single ayat and a 30-second line means four ayat sharing
         // one timestamp and three interpolated positions between them.
         // -ojf as well, for the per-token offsets wordsFromTokens reads.
-        ...(options.fine ? ["-ml", String(FINE_LINE_CHARS), "-sow", "-ojf"] : []),
+        ...(fine ? ["-ml", String(FINE_LINE_CHARS), "-sow", "-ojf"] : []),
         "-oj",
         "-of",
         outBase,
@@ -580,6 +761,88 @@ export async function transcribeWithTimestamps(
   } finally {
     await fs.rm(workDir, { recursive: true, force: true }).catch(() => {});
   }
+}
+
+/**
+ * Transcribes the **whole** recording, keeping each line's timestamp.
+ *
+ * Deliberately separate from transcribeArabic rather than an option on it. That
+ * function exists to identify a passage and stops at MAX_TRANSCRIBE_SECONDS,
+ * which is what keeps an ordinary import quick; this one has to see the end of
+ * the file to find where one surah gives way to the next, so it can't share the
+ * cap. It's only ever called when a split was actually asked for.
+ *
+ * Measured on an M4: ~12s for a 14-minute recording with the base model, so a
+ * feature-length import is a couple of minutes. Local, so still free.
+ *
+ * `skipOpeningFormula` re-reads the opening past the Basmala and splices it in
+ * over the first decode window — see openingFormulaSeconds for what that is
+ * worth and why. Deliberately a splice rather than transcribing the whole file
+ * from the formula's end: seeking moves every window boundary, and a boundary
+ * landing somewhere else changes which words whisper drops throughout the
+ * recording. Measured on Al-Mutaffifin, transcribing the whole file from 4.5s
+ * fixed ayat 1-6 and cost ayat 17-19 and 29 two to four seconds each, because
+ * a stretch the model had transcribed under the old phase went missing under
+ * the new one. Redoing only the window the formula actually ruins buys the
+ * opening and leaves every other ayah's time exactly as it was.
+ */
+export async function transcribeWithTimestamps(
+  audioPath: string,
+  options: { fine?: boolean; skipOpeningFormula?: boolean } = {},
+): Promise<TranscriptSegment[] | null> {
+  if (!(await whisperAvailable())) return null;
+
+  const fine = options.fine ?? false;
+  const timeoutMs = wholeFileTimeoutMs(await probeDuration(audioPath));
+
+  // Everything downstream reasons in offsets into the original recording, so
+  // whatever is skipped here is added back on before the segments are returned.
+  const lead = await analyseLeadingSilence(audioPath);
+  const silenceSkip =
+    lead.audioStartsAt !== null &&
+    lead.audioStartsAt > SKIP_LEADING_SILENCE_OVER_SECONDS
+      ? Math.max(0, lead.audioStartsAt - LEAD_IN_PRE_ROLL_SECONDS)
+      : 0;
+  if (silenceSkip > 0) {
+    console.log(
+      `transcription: seeking past ${silenceSkip.toFixed(1)}s of leading silence`,
+    );
+  }
+
+  const whole = await timestampedPass(audioPath, {
+    fine,
+    skipSeconds: silenceSkip,
+    timeoutMs,
+  });
+  if (!whole || !options.skipOpeningFormula) return whole;
+
+  const leadIn = await openingFormulaSeconds(audioPath);
+  // Nothing to redo: no formula heard, or the silence skip already cleared it.
+  if (leadIn <= silenceSkip) return whole;
+
+  const opening = await timestampedPass(audioPath, {
+    fine,
+    skipSeconds: leadIn,
+    seconds: OPENING_REDO_SECONDS,
+    timeoutMs,
+  });
+  // Best effort, like the check itself: without it the old opening stands.
+  if (!opening) return whole;
+
+  console.log(
+    `transcription: opening re-read from ${leadIn.toFixed(1)}s, past the formula`,
+  );
+
+  // The seam is the first window's own boundary, which is where the whole-file
+  // pass stops being distorted. Lines are kept whole on both sides of it, so a
+  // line straddling the seam is timed twice rather than cut in half — the
+  // aligner takes an ayah's earliest and latest word either way, and half a
+  // line is a line the corpus can no longer place.
+  const seam = silenceSkip + WHISPER_WINDOW_SECONDS;
+  return [
+    ...opening.filter((s) => s.startSeconds < seam),
+    ...whole.filter((s) => s.startSeconds >= seam),
+  ];
 }
 
 /**

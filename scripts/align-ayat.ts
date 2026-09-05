@@ -5,7 +5,7 @@
  *   pnpm ayat:align --played         everything you've actually listened to
  *   pnpm ayat:align --all            the whole library
  *   pnpm ayat:align --all --under 10 ...but only recitations under 10 minutes
- *   pnpm ayat:align --all --force    re-align even where a timeline exists
+ *   pnpm ayat:align --all --force    re-align even what is already current
  *
  * Run it at home, and mind what "at home" is worth. Transcribing a recording
  * end to end measured between 0.14x and 0.44x realtime on an M4, so the 260
@@ -25,12 +25,21 @@
  * of the time, and the whole-surah recitations that dominate the remainder can
  * wait for a night when nothing else needs the machine.
  *
- * Safe to stop and restart. Each track is written as it finishes, and a track
- * that already has a timeline is skipped unless --force.
+ * Safe to stop and restart, and that is now true of a re-align too. A track is
+ * skipped when its timeline was written by the **current** aligner —
+ * AYAH_TIMELINE_VERSION — rather than merely existing, so a run interrupted
+ * after a version bump resumes by being started again. It used to be skipped
+ * on existence alone, which meant the only way to redo stale timings was
+ * `--force`, and `--force` has no memory: a run that died two thirds of the way
+ * through the Sep 2026 backfill had to redo the lot, because 612 of 613 rows
+ * came out byte-identical and nothing in them said which code had written them.
+ * `--force` still means "redo it whatever it says", for when the aligner
+ * changed in a way that doesn't move the version.
  */
 import "dotenv/config";
 import { Prisma } from "../app/generated/prisma/client";
 import { alignTrack } from "../lib/align-track";
+import { AYAH_TIMELINE_VERSION } from "../lib/ayah-timeline";
 import { prisma } from "../lib/prisma";
 
 function hhmmss(seconds: number): string {
@@ -56,11 +65,22 @@ async function main() {
     (a, i) => !a.startsWith("--") && !(underAt >= 0 && i === underAt + 1),
   );
 
+  // Never aligned, or aligned by something older than the current aligner.
+  // Two clauses rather than one because they are different questions in SQL:
+  // Prisma.DbNull, not null, is how a Json column says SQL NULL — a bare null
+  // would mean "the JSON value null", which is a value we never write — and a
+  // path comparison against a NULL column is NULL rather than true, so the
+  // never-aligned rows have to be asked for separately.
+  const stale = {
+    OR: [
+      { ayahTimings: { equals: Prisma.DbNull } },
+      { NOT: { ayahTimings: { path: ["version"], equals: AYAH_TIMELINE_VERSION } } },
+    ],
+  };
+
   const where = {
     surahNumber: { not: null },
-    // Prisma.DbNull, not null: on a Json column a bare null means "the JSON
-    // value null", which is a value we never write, rather than SQL NULL.
-    ...(force ? {} : { ayahTimings: { equals: Prisma.DbNull } }),
+    ...(force ? {} : stale),
     ...(flags.has("--played") ? { playCount: { gt: 0 } } : {}),
     ...(underMinutes ? { durationSeconds: { lte: underMinutes * 60 } } : {}),
     ...(ids.length > 0 ? { id: { in: ids } } : {}),

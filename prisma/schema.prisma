@@ -77,9 +77,14 @@ model Track {
   /// render would be silently wrong the moment a cut moved. The player maps
   /// them through `toEditedTime` at playback.
   ///
-  ///   { version: 1, surahNumber: number, firstAyah: number, lastAyah: number,
+  ///   { version: 2, surahNumber: number, firstAyah: number, lastAyah: number,
   ///     coverage: number,
   ///     timings: [{ ayah, startSeconds, endSeconds, confidence }] }
+  ///
+  /// `version` is AYAH_TIMELINE_VERSION in lib/ayah-timeline.ts, bumped when a
+  /// change alters what a timing *means*. Older versions are still read and
+  /// still followed; `pnpm ayat:align` treats them as work still to do, which
+  /// is what lets a re-align be stopped and resumed.
   ///
   /// Null means nobody has aligned this track yet, which is most of them —
   /// alignment needs whisper over the whole recording, so it happens on an

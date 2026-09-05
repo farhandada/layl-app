@@ -23,6 +23,7 @@ import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { alignAyat, MIN_ALIGNMENT_COVERAGE } from "@/lib/ayah-align";
+import { AYAH_TIMELINE_VERSION } from "@/lib/ayah-timeline";
 import { transcribeWithTimestamps, whisperAvailable } from "@/lib/detect-audio";
 import { prisma } from "@/lib/prisma";
 import { downloadToFile, storageKeyFor } from "@/lib/storage";
@@ -138,7 +139,14 @@ export async function alignTrack(trackId: string): Promise<AlignOutcome> {
   if ("reason" in copy) return { ok: false, reason: copy.reason };
 
   try {
-    const segments = await transcribeWithTimestamps(copy.filePath, { fine: true });
+    // skipOpeningFormula because a surah recording opens with a Basmala the
+    // corpus doesn't carry and the detection model doesn't transcribe, and
+    // audio nothing accounts for pulls the whole first window of timestamps
+    // early — see openingFormulaSeconds.
+    const segments = await transcribeWithTimestamps(copy.filePath, {
+      fine: true,
+      skipOpeningFormula: true,
+    });
     if (!segments) return { ok: false, reason: "transcription failed" };
 
     const aligned = alignAyat(segments, track.surahNumber);
@@ -156,7 +164,7 @@ export async function alignTrack(trackId: string): Promise<AlignOutcome> {
       where: { id: trackId },
       data: {
         ayahTimings: {
-          version: 1,
+          version: AYAH_TIMELINE_VERSION,
           surahNumber: aligned.surahNumber,
           firstAyah: aligned.firstAyah,
           lastAyah: aligned.lastAyah,

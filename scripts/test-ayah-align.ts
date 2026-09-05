@@ -169,8 +169,11 @@ function ayahOf(text: string, surah: number): number[] {
  */
 async function transcript(audio: string): Promise<TranscriptSegment[] | null> {
   const stat = await fs.stat(audio);
+  // The options are in the key because they change the transcript: the lead-in
+  // skip moves every timestamp in the first window, which is the whole point of
+  // it, and a cache that ignored them would test the old behaviour forever.
   const key = createHash("sha1")
-    .update(`${path.resolve(audio)}:${stat.size}:${stat.mtimeMs}`)
+    .update(`${path.resolve(audio)}:${stat.size}:${stat.mtimeMs}:formula`)
     .digest("hex")
     .slice(0, 16);
   const cache = path.join(os.tmpdir(), `quran-align-transcript-${key}.json`);
@@ -183,7 +186,11 @@ async function transcript(audio: string): Promise<TranscriptSegment[] | null> {
 
   console.log("transcribing the whole recording (cached for later runs)…");
   const started = Date.now();
-  const segments = await transcribeWithTimestamps(audio, { fine: true });
+  // Exactly what lib/align-track.ts asks for, so this measures what ships.
+  const segments = await transcribeWithTimestamps(audio, {
+    fine: true,
+    skipOpeningFormula: true,
+  });
   if (!segments) return null;
   console.log(`  ${segments.length} lines in ${((Date.now() - started) / 1000).toFixed(0)}s\n`);
 

@@ -11,6 +11,28 @@
  * Times here are offsets in the **original** recording, matching editMap.
  */
 
+/**
+ * What the current aligner writes, and the only thing `pnpm ayat:align` treats
+ * as done.
+ *
+ * Bumped when a change alters what a stored timing *means*, which is the one
+ * thing a backfill has no other way to see: measured during the Sep 2026 run,
+ * 612 of 613 tracks re-aligned under `--force` came out byte-identical, so the
+ * bytes cannot say whether a row predates a fix. Version 2 is the opening
+ * formula skip — the Basmala in front of a surah used to drag every timing in
+ * the first thirty seconds several seconds early. A version-1 row is still
+ * read and still followed; it is simply stale, and re-aligning is what makes
+ * it current.
+ *
+ * Bump it only while no backfill is in flight. A run already going loaded
+ * lib/align-track.ts at startup and would go on writing the number it read
+ * then, which a later run would take for stale work and redo.
+ */
+export const AYAH_TIMELINE_VERSION = 2;
+
+/** Versions the reader understands. Older ones are stale, not unreadable. */
+const READABLE_VERSIONS = [1, 2];
+
 export type AyahTiming = {
   ayah: number;
   startSeconds: number;
@@ -20,7 +42,7 @@ export type AyahTiming = {
 };
 
 export type AyahTimeline = {
-  version: 1;
+  version: number;
   surahNumber: number;
   firstAyah: number;
   lastAyah: number;
@@ -42,7 +64,8 @@ export function parseAyahTimeline(value: unknown): AyahTimeline | null {
   if (!value || typeof value !== "object") return null;
 
   const raw = value as Record<string, unknown>;
-  if (raw.version !== 1) return null;
+  const version = typeof raw.version === "number" ? raw.version : null;
+  if (version === null || !READABLE_VERSIONS.includes(version)) return null;
 
   const surahNumber = finite(raw.surahNumber);
   if (!surahNumber || surahNumber < 1 || surahNumber > 114) return null;
@@ -61,7 +84,7 @@ export function parseAyahTimeline(value: unknown): AyahTimeline | null {
   if (timings.length === 0) return null;
 
   return {
-    version: 1,
+    version,
     surahNumber,
     firstAyah: finite(raw.firstAyah) ?? timings[0].ayah,
     lastAyah: finite(raw.lastAyah) ?? timings[timings.length - 1].ayah,

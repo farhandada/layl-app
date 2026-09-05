@@ -197,6 +197,50 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   the Arabic on from the corpus and mapping through `toEditedTime` so the phone
   receives neither the 1.3MB corpus nor the edit model. Ayat inside a cut
   collapse to zero length there and are dropped: they are never heard.
+- **The Basmala is skipped before the opening is timed.** Every surah recording
+  but At-Tawbah's opens with one, the corpus deliberately doesn't carry it, and
+  the detection fine-tune declines to transcribe it — of six recordings from six
+  reciters, five open with one and the fine-tune transcribed it in a single one
+  of those five. That leaves three to
+  seven seconds at the front that no transcript accounts for, and whisper only
+  ever assigns times *within* its thirty-second decode window, so it spreads
+  the words it did hear across the whole of it and every time in the first
+  window comes back early by roughly the formula's length. Measured on Hani
+  Arrifai's Al-Mutaffifin: ayah 1 timed at 0.00s against 4.8s, ayah 2 at 3.31s
+  against 8.3s, ayah 3 at 10.88s against 14.5s, decaying to nothing by the end
+  of the window. Reading along, that is the highlight running several seconds
+  ahead of the reciter through the opening of every recitation in the library —
+  which is exactly where anyone reading along starts.
+  `openingFormulaSeconds` finds where the formula ends by asking the **general**
+  `small` the gate already carries, not the fine-tune: the fine-tune is better
+  at recitation precisely because it is biased toward emitting Qur'anic text,
+  and the Basmala is the one utterance it reliably won't emit. It is read from
+  12 seconds of audio rather than 30 for the same reason the window matters —
+  given more, whisper runs the formula together with the ayat after it into one
+  line, and telling those apart is the whole check. Measured: 12s and 15s
+  returned the Basmala as its own line on all six, 20s and 30s ran a Maher Al
+  Meaqli Ash-Shams into an 18.6-second line reaching ayah 5. A line that isn't
+  the formula *alone* is refused, and refusing means doing nothing, so the
+  failure mode of this check is the bug it was written to fix.
+- **Only the first window is re-read, and that is not an economy.** Seeking past
+  the formula moves every window boundary after it, which changes which words
+  whisper drops throughout the recording. Measured on the same recitation,
+  transcribing the whole file from 4.5s fixed ayat 1-6 and cost ayat 17-19 and
+  29 two to four seconds each — a stretch the model had transcribed under the
+  old phase went missing under the new one. So `transcribeWithTimestamps`
+  splices a second, short pass over the first window only: ayat 1-6 corrected,
+  every other ayah byte-identical to what it was. Whisper is deterministic given
+  the same input and flags, which is what makes "byte-identical" a check you can
+  actually run.
+- **The timeline carries a version, and the backfill skips what is current.**
+  `AYAH_TIMELINE_VERSION` in `lib/ayah-timeline.ts` is bumped when a change
+  alters what a stored timing *means*; older versions are still read and still
+  followed, they are simply stale. This exists because the bytes cannot answer
+  it — 612 of 613 tracks re-aligned under `--force` came out identical — so
+  `pnpm ayat:align` used to have no way to resume a re-align, and a run that
+  died had to redo everything. Bump it only when no backfill is in flight: a
+  run already going loaded `lib/align-track.ts` at startup and would keep
+  writing the old number.
 - **Alignment never runs in a request.** It transcribes the whole recording.
   `lib/align-track.ts` is the seam, called from `scripts/import-worker.ts`
   after a job is already marked done — best effort, and it swallows its own
@@ -372,7 +416,10 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   refrain (Ash-Shu'ara's "إن في ذلك لآية" is verbatim at eight ayat) are
   reported unscorable rather than counted either way. Measured: Ash-Shu'ara
   104/104 ayat and Al-Baqarah 53/53, both coverage 1.000, 6/6 and 7/8 probes on
-  target against 0 controls.
+  target against 0 controls. It asks for the same options `lib/align-track.ts`
+  does, lead-in skip included, so it measures what ships — and its `onset`
+  column is what caught the Basmala: on Al-Mutaffifin ayah 1 went from a miss
+  read as "late" to landing exactly on the ayah, 7/8 probes to 8/8.
 - **`pnpm test:ayah-timeline` covers what the view actually does** — the hold
   bound at a rakah break, that consecutive ayat still join without blinking,
   and the tap-to-seek boundary. That last one is a real regression:
