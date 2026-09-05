@@ -41,7 +41,8 @@
     "db:check": "tsx scripts/check-db.ts",
     "db:studio": "prisma studio",
     "storage:reconcile": "tsx scripts/reconcile-storage-usage.ts",
-    "postinstall": "prisma generate"
+    "postinstall": "prisma generate",
+    "test:align-fetch": "tsx --conditions=react-server scripts/test-align-fetch.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1095.0",

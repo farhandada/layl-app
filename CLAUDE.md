@@ -213,10 +213,12 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   resume: restarting plainly redoes everything, and dropping `--force` skips
   precisely the stale rows. Comparing against a snapshot taken mid-run is the
   workaround and it is conservative rather than exact — it redoes anything
-  whose bytes didn't move. The fix is to stamp `ayahTimings` with the model
-  that produced it, so `--force` can mean "anything not aligned by the current
-  model"; do it when no backfill is in flight, since a running one has already
-  loaded `lib/align-track.ts` and cannot write a stamp it doesn't know about.
+  whose bytes didn't move. The stamp this wants already half exists: the stored
+  object carries `version: 1`, which was never bumped when b4b585b changed what
+  a timing means. Bumping it there, and having `--force` mean "anything not
+  aligned by the current version", is the whole fix — but do it when no
+  backfill is in flight, since a running one loaded `lib/align-track.ts` at
+  startup and would keep writing the old number.
 - **Deleting a track prunes its reciter** if that was their last one
   (`lib/reciter-cleanup.ts`). Hard delete — these profiles are auto-created.
 - **Nothing but recitation is accepted, and the check is server-side.**
@@ -382,6 +384,13 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   surviving into the next invocation of a script — the second run either fails
   on "relation already exists" or silently compares against a stale copy.
   Join flat files in the shell instead, or connect to the unpooled endpoint.
+- **`pnpm test:align-fetch` covers the bounds on fetching a recitation.** It
+  stands up a server that misbehaves the way a real host does — going quiet
+  mid-body, closing short of its own `content-length`, trickling forever — and
+  checks each is refused *with a reason that says which*. The truncation case
+  is the one to keep: a short file is not a broken file to anything
+  downstream, so it decodes fine, aligns against the opening, and gets refused
+  on coverage as a bad recitation rather than a broken transfer.
 - **`pnpm test:edit-map` covers `lib/edit-map.ts`** — every v1 record shape plus
   the v2 segments model and its guards, exiting non-zero on failure. It is the
   cheapest way to know a change to the edit model didn't break back-compat with

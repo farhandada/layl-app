@@ -26,6 +26,7 @@ import { alignAyat, MIN_ALIGNMENT_COVERAGE } from "@/lib/ayah-align";
 import { transcribeWithTimestamps, whisperAvailable } from "@/lib/detect-audio";
 import { prisma } from "@/lib/prisma";
 import { downloadToFile, storageKeyFor } from "@/lib/storage";
+import { fetchToFile } from "@/lib/fetch-audio";
 
 /**
  * Retries a database call through a blip.
@@ -66,9 +67,11 @@ export type AlignOutcome =
  * URL — most of the library), and a local path handed straight in by the
  * backfill script.
  */
-async function localCopy(
-  url: string,
-): Promise<{ filePath: string; cleanup: () => Promise<void> } | null> {
+type LocalCopy =
+  | { filePath: string; cleanup: () => Promise<void> }
+  | { reason: string };
+
+async function localCopy(url: string): Promise<LocalCopy> {
   const key = storageKeyFor(url);
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "quran-align-"));
   const filePath = path.join(dir, "audio.mp3");
@@ -77,31 +80,18 @@ async function localCopy(
   if (key) {
     if (await downloadToFile(key, filePath)) return { filePath, cleanup };
     await cleanup();
-    return null;
+    return { reason: `couldn't read ${key} from storage` };
   }
 
   if (/^https?:\/\//.test(url)) {
-    const response = await fetch(url);
-    if (!response.ok || !response.body) {
-      await cleanup();
-      return null;
-    }
-    // Streamed, not buffered, to match downloadToFile. A whole-surah Al-Baqarah
-    // from mp3quran is 2.7 hours and well over 100MB, and arrayBuffer() holds
-    // all of it in memory at once — which a backfill walking the entire library
-    // would do 1,100 times over.
-    const { createWriteStream } = await import("node:fs");
-    const { Readable } = await import("node:stream");
-    const { pipeline } = await import("node:stream/promises");
-    await pipeline(
-      Readable.fromWeb(response.body as Parameters<typeof Readable.fromWeb>[0]),
-      createWriteStream(filePath),
-    );
-    return { filePath, cleanup };
+    const fetched = await fetchToFile(url, filePath);
+    if (fetched.ok) return { filePath, cleanup };
+    await cleanup();
+    return { reason: fetched.reason };
   }
 
   await cleanup();
-  return null;
+  return { reason: `not a fetchable audio source (${url})` };
 }
 
 /**
@@ -142,7 +132,10 @@ export async function alignTrack(trackId: string): Promise<AlignOutcome> {
   // that the next edit invalidates.
   const source = track.originalAudioUrl ?? track.audioUrl;
   const copy = await localCopy(source);
-  if (!copy) return { ok: false, reason: `couldn't fetch the audio (${source})` };
+  // The reason travels with the refusal: "couldn't fetch the audio" sent
+  // whoever read it to a log, and during the Sep 2026 backfill that log said
+  // "transcription failed" about a download that had quietly stopped halfway.
+  if ("reason" in copy) return { ok: false, reason: copy.reason };
 
   try {
     const segments = await transcribeWithTimestamps(copy.filePath, { fine: true });
