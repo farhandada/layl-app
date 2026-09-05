@@ -125,8 +125,8 @@ export default function FollowAlong({
   }, [open]);
 
   // Keyed on the ayah number, not the index, so this fires once when the
-  // recitation moves on rather than on every timeupdate — the sheet re-renders
-  // four times a second while playing.
+  // recitation moves on rather than on every `currentTime` tick — the sheet
+  // re-renders several times a second while playing.
   useEffect(() => {
     if (!open || !following || activeAyah === null) return;
     listRef.current

@@ -23,9 +23,10 @@ const STORAGE_KEY = "recitations:player";
 const MAX_PERSISTED_QUEUE = 300;
 const SAVE_INTERVAL_MS = 5000;
 /**
- * How often listening position is reported to the server. `timeupdate` fires
- * about four times a second, so this must be throttled hard — the position
- * only needs to be good enough to resume from.
+ * How often listening position is reported to the server. `currentTime` now
+ * updates several times a second (see `FOREGROUND_POLL_MS` below), so this
+ * must be throttled hard — the position only needs to be good enough to
+ * resume from.
  */
 const REPORT_INTERVAL_MS = 15_000;
 /** Mirrors MAX_ELAPSED_SECONDS in app/api/plays/route.ts. */
@@ -416,6 +417,40 @@ export default function PlayerProvider({
       audio.removeEventListener("ended", onEnded);
     };
   }, [advance, sleepAfterTrack, sleepEndsAt, report]);
+
+  /**
+   * How often `currentTime` is refreshed while playing and the tab is in the
+   * foreground. Chosen far below what the eye needs for a highlight that moves
+   * every second or two, but far above what `timeupdate` actually delivers on
+   * iOS: once `setPositionState` below is in use, WebKit throttles it to
+   * roughly once a second, in step with the lock-screen scrubber. That's fine
+   * for the scrub bar but reads as lag on a short surah like Al-Qari'ah, whose
+   * ayat are themselves only a second or two — and the wrong ayah lighting up
+   * on tap in `FollowAlong` traced back to the same stale `currentTime`, not to
+   * the tap handler.
+   */
+  const FOREGROUND_POLL_MS = 150;
+
+  // Smooths `currentTime` while the tab can actually run rAF. `timeupdate`
+  // above stays wired up too — it's what keeps position (and the sleep timer
+  // check) moving when the tab is backgrounded and rAF is paused.
+  useEffect(() => {
+    if (!isPlaying) return;
+    const audio = audioRef.current;
+    if (!audio) return;
+
+    let raf: number;
+    let last = 0;
+    const tick = (now: number) => {
+      if (now - last >= FOREGROUND_POLL_MS) {
+        last = now;
+        setCurrentTime(audio.currentTime);
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [isPlaying]);
 
   // Periodic position reporting while playing, plus one final report on unload.
   useEffect(() => {
