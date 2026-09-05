@@ -204,6 +204,19 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   and buy the download again. Everything else is `pnpm ayat:align`, at home.
   It refuses below `MIN_ALIGNMENT_COVERAGE` rather than storing a timeline that
   has lost the recitation.
+- **Re-aligning a track is deterministic, and nothing records which model wrote
+  a timeline.** Measured during the Sep 2026 backfill: of 613 tracks re-run
+  under `--force`, 612 came out byte-identical to what was already stored. That
+  is reassuring about the aligner and awkward for a backfill, because it means
+  the stored value cannot answer "was this written before the b4b585b timing
+  fix or after". A long `--all --force` run that dies therefore has no clean
+  resume: restarting plainly redoes everything, and dropping `--force` skips
+  precisely the stale rows. Comparing against a snapshot taken mid-run is the
+  workaround and it is conservative rather than exact — it redoes anything
+  whose bytes didn't move. The fix is to stamp `ayahTimings` with the model
+  that produced it, so `--force` can mean "anything not aligned by the current
+  model"; do it when no backfill is in flight, since a running one has already
+  loaded `lib/align-track.ts` and cannot write a stamp it doesn't know about.
 - **Deleting a track prunes its reciter** if that was their last one
   (`lib/reciter-cleanup.ts`). Hard delete — these profiles are auto-created.
 - **Nothing but recitation is accepted, and the check is server-side.**
@@ -364,6 +377,11 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   `HTMLMediaElement.currentTime` does not read back what you assign it (setting
   319.9704938271605 read back as 319.970493, *below* the ayah's own start), so
   tapping an ayah lit the one before it until `BOUNDARY_EPSILON` existed.
+- **`psql` against Neon's pooled endpoint must not use temp tables.** The
+  pooler hands the same session back, so a `CREATE TEMP TABLE` was measured
+  surviving into the next invocation of a script — the second run either fails
+  on "relation already exists" or silently compares against a stale copy.
+  Join flat files in the shell instead, or connect to the unpooled endpoint.
 - **`pnpm test:edit-map` covers `lib/edit-map.ts`** — every v1 record shape plus
   the v2 segments model and its guards, exiting non-zero on failure. It is the
   cheapest way to know a change to the edit model didn't break back-compat with
