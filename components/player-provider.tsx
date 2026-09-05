@@ -729,16 +729,25 @@ export default function PlayerProvider({
       return;
     }
 
+    // The same fallback the now-playing sheet draws, and it has to be the same
+    // one: a track carries its own cover only when it was imported or uploaded.
+    // Everything seeded from mp3quran has none — 1,140 of 1,142 rows — so
+    // reading coverUrl alone handed iOS an empty artwork list for all but two
+    // tracks in the library, and it drew its generic placeholder. The in-page
+    // sheet fell back to the reciter's photo and looked correct, which is what
+    // made this read as an iOS artwork quirk rather than a missing value.
+    const cover = current.coverUrl ?? current.reciterPhotoUrl;
+
     // iOS only renders artwork from absolute URLs, and is strict about the
     // declared `type` matching what the server actually sends — a mismatch
     // (e.g. claiming jpeg for a png or webp cover) makes the OS-level lock
     // screen / Control Centre artwork silently fall back to a generic icon,
     // even though the in-page player renders the same URL fine.
-    const artwork = current.coverUrl
+    const artwork = cover
       ? [512, 256, 128].map((size) => ({
-          src: new URL(current.coverUrl!, window.location.origin).href,
+          src: new URL(cover, window.location.origin).href,
           sizes: `${size}x${size}`,
-          type: coverMimeType(current.coverUrl!),
+          type: coverMimeType(cover),
         }))
       : [];
 
