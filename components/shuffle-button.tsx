@@ -13,6 +13,12 @@ import type { PlayerTrack } from "@/lib/types";
  * Secondary styling against PlayAllButton's filled accent — two solid buttons
  * side by side read as a choice between equals, and playing in order is still
  * the ordinary thing to do with a surah list.
+ *
+ * Once shuffling this list, the button switches to the same filled-accent
+ * treatment NowPlayingSheet's shuffle toggle uses, so "shuffle is on" reads
+ * the same way everywhere in the app rather than only inside the sheet — and
+ * a second tap turns it back off, the convention every other player uses for
+ * its shuffle control.
  */
 export default function ShuffleButton({
   tracks,
@@ -21,18 +27,26 @@ export default function ShuffleButton({
   tracks: PlayerTrack[];
   label?: string;
 }) {
-  const { shuffleQueue } = usePlayer();
+  const { shuffleQueue, toggleShuffle, shuffle, current } = usePlayer();
 
   // One track can't be shuffled into anything but itself.
   if (tracks.length < 2) return null;
 
+  const active =
+    shuffle && current !== null && tracks.some((t) => t.id === current.id);
+
   return (
     <button
-      onClick={() => shuffleQueue(tracks)}
-      className="flex min-h-12 items-center gap-2 rounded-full border border-border px-5 py-2.5 text-sm font-semibold text-text transition hover:scale-105 hover:border-accent hover:text-accent"
+      onClick={() => (active ? toggleShuffle() : shuffleQueue(tracks))}
+      aria-pressed={active}
+      className={`flex min-h-12 items-center gap-2 rounded-full border px-4 py-2.5 text-sm font-semibold transition hover:scale-105 sm:px-5 ${
+        active
+          ? "border-accent bg-accent/15 text-accent"
+          : "border-border text-text hover:border-accent hover:text-accent"
+      }`}
     >
       <Shuffle size={16} />
-      {label}
+      {active ? "Shuffling" : label}
     </button>
   );
 }
