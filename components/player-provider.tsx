@@ -78,6 +78,20 @@ type PlayerContextValue = {
 
 const PlayerContext = createContext<PlayerContextValue | null>(null);
 
+const COVER_MIME_TYPES: Record<string, string> = {
+  png: "image/png",
+  webp: "image/webp",
+  gif: "image/gif",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+};
+
+/** Matches lib/storage.ts's guessContentType, for the subset of extensions a cover can have. */
+function coverMimeType(url: string): string {
+  const ext = url.split(/[?#]/)[0].split(".").pop()?.toLowerCase() ?? "";
+  return COVER_MIME_TYPES[ext] ?? "image/jpeg";
+}
+
 export function usePlayer(): PlayerContextValue {
   const ctx = useContext(PlayerContext);
   if (!ctx) throw new Error("usePlayer must be used inside <PlayerProvider>");
@@ -680,12 +694,16 @@ export default function PlayerProvider({
       return;
     }
 
-    // iOS only renders artwork from absolute URLs.
+    // iOS only renders artwork from absolute URLs, and is strict about the
+    // declared `type` matching what the server actually sends — a mismatch
+    // (e.g. claiming jpeg for a png or webp cover) makes the OS-level lock
+    // screen / Control Centre artwork silently fall back to a generic icon,
+    // even though the in-page player renders the same URL fine.
     const artwork = current.coverUrl
       ? [512, 256, 128].map((size) => ({
           src: new URL(current.coverUrl!, window.location.origin).href,
           sizes: `${size}x${size}`,
-          type: "image/jpeg",
+          type: coverMimeType(current.coverUrl!),
         }))
       : [];
 
