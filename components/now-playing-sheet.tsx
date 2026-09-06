@@ -17,6 +17,7 @@ import {
 import FollowAlong, { useAyahTimeline } from "@/components/follow-along";
 import { usePlayer } from "@/components/player-provider";
 import ReciterAvatar from "@/components/reciter-avatar";
+import TrackMenu from "@/components/track-menu";
 import { formatTime, trackDisplayTitle } from "@/lib/types";
 import { scrollBehavior } from "@/lib/motion";
 
@@ -123,7 +124,7 @@ export default function NowPlayingSheet({
         <p className="text-xs font-medium tracking-wide text-muted uppercase">
           Now playing
         </p>
-        <div className="w-9" aria-hidden />
+        <TrackMenu track={current} />
       </header>
 
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-6 pb-6">
