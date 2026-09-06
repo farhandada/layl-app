@@ -22,7 +22,7 @@ export default function PlayAllButton({
   return (
     <button
       onClick={() => (playingThisList ? toggle() : playQueue(tracks, 0))}
-      className="flex min-h-12 items-center gap-2 rounded-full bg-accent px-5 py-2.5 text-sm font-semibold text-black transition hover:scale-105"
+      className="flex min-h-12 items-center gap-2 rounded-full bg-accent px-4 py-2.5 text-sm font-semibold text-black transition hover:scale-105 sm:px-5"
     >
       {playingThisList ? (
         <>

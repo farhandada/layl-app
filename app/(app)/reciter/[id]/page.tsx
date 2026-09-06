@@ -91,7 +91,7 @@ export default async function ReciterPage({ params }: Props) {
         </div>
       </header>
 
-      <div className="mb-5 flex flex-wrap items-center gap-3">
+      <div className="mb-5 flex flex-wrap items-center gap-2 sm:gap-3">
         <PlayAllButton tracks={tracks} />
         <ShuffleButton tracks={tracks} />
 
@@ -102,13 +102,17 @@ export default async function ReciterPage({ params }: Props) {
 
             Outlined rather than filled: this is a library action sitting beside
             two playback ones, and the page's one solid button should stay the
-            one that starts the audio. */}
+            one that starts the audio.
+
+            "Add" on its own below sm: full text plus Pause/Shuffle's own
+            widths doesn't fit a phone's row, so all three wrap onto two lines
+            — the abbreviation is what keeps them on one. */}
         <Link
           href={`/admin?reciter=${reciter.id}`}
-          className="flex min-h-12 items-center gap-2 rounded-full border border-border px-5 py-2.5 text-sm font-semibold text-text transition hover:scale-105 hover:border-accent hover:text-accent"
+          className="flex min-h-12 items-center gap-2 rounded-full border border-border px-4 py-2.5 text-sm font-semibold text-text transition hover:scale-105 hover:border-accent hover:text-accent sm:px-5"
         >
           <Plus size={16} />
-          Add recitation
+          Add<span className="hidden sm:inline">&nbsp;recitation</span>
         </Link>
       </div>
 
