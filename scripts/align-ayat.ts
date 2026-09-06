@@ -6,6 +6,7 @@
  *   pnpm ayat:align --all            the whole library
  *   pnpm ayat:align --all --under 10 ...but only recitations under 10 minutes
  *   pnpm ayat:align --all --force    re-align even what is already current
+ *   pnpm ayat:align --all --dry-run  say what would be done, write nothing
  *
  * Run it at home, and mind what "at home" is worth. Transcribing a recording
  * end to end measured between 0.14x and 0.44x realtime on an M4, so the 260
@@ -35,6 +36,13 @@
  * came out byte-identical and nothing in them said which code had written them.
  * `--force` still means "redo it whatever it says", for when the aligner
  * changed in a way that doesn't move the version.
+ *
+ * `--dry-run` answers "how far through are we" without starting hours of
+ * whisper to find out. The header alone used to be the only way to ask, and
+ * asking it started the run — so checking on a backfill meant either launching
+ * a second one against it or reading a log from the first, and after a version
+ * bump the interesting number is not how many tracks are left but how many are
+ * left *stale*, which nothing reported at all.
  */
 import "dotenv/config";
 import { Prisma } from "../app/generated/prisma/client";
@@ -51,6 +59,7 @@ function hhmmss(seconds: number): string {
 async function main() {
   const args = process.argv.slice(2);
   const force = args.includes("--force");
+  const dryRun = args.includes("--dry-run");
   const flags = new Set(args.filter((a) => a.startsWith("--")));
 
   // `--under 10` takes the next argument, so it mustn't be read as a track id.
@@ -88,7 +97,8 @@ async function main() {
 
   if (ids.length === 0 && !flags.has("--all") && !flags.has("--played")) {
     console.error(
-      "usage: pnpm ayat:align <trackId> | --played | --all  [--under <minutes>] [--force]",
+      "usage: pnpm ayat:align <trackId> | --played | --all" +
+        "  [--under <minutes>] [--force] [--dry-run]",
     );
     process.exit(2);
   }
@@ -120,6 +130,24 @@ async function main() {
       `expect ${hhmmss(total * 0.25)} of whisper on a fast laptop, ` +
       `nearer ${hhmmss(total * 1.6)} on a CI runner\n`,
   );
+
+  // Split by *why* each track is in scope. After a version bump the number
+  // that matters is how many carry timings that no longer mean what the
+  // aligner writes, which is invisible in a plain total: a backfill halfway
+  // through looks identical to one that hasn't started.
+  const neverAligned = await prisma.track.count({
+    where: { ...where, ayahTimings: { equals: Prisma.DbNull } },
+  });
+  console.log(`  never aligned            ${String(neverAligned).padStart(5)}`);
+  console.log(
+    `  older than version ${AYAH_TIMELINE_VERSION}     ` +
+      `${String(tracks.length - neverAligned).padStart(5)}\n`,
+  );
+
+  if (dryRun) {
+    console.log("--dry-run: nothing written");
+    return;
+  }
 
   let done = 0;
   let failed = 0;
