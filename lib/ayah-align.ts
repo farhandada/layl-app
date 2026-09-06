@@ -203,6 +203,78 @@ const MAX_HOLD_SECONDS = 5;
  */
 export const MIN_ALIGNMENT_COVERAGE = 0.5;
 
+/**
+ * How far an ayah's start may be moved to land on a real pause.
+ *
+ * The estimate comes from whisper's per-token times, which are a by-product of
+ * decoding rather than a measurement of the audio, and on held mujawwad notes
+ * they drift — measured on Ash-Shu'ara, most sampled ayat landed on the word
+ * but several were two words early, which at that pace is seconds. A reciter
+ * pauses between ayat, and that pause is in the waveform whether or not the
+ * decoder noticed it, so where there is one near the estimate it is the better
+ * answer.
+ *
+ * A second and a half: wide enough to cover the observed drift, narrow enough
+ * that the nearest pause is still the *right* pause. Where no pause is found —
+ * ayat run together constantly in continuous recitation — the estimate stands
+ * rather than being forced onto something that isn't there.
+ */
+const SNAP_WINDOW_SECONDS = 1.5;
+
+/**
+ * Moves each ayah's start onto the moment speech actually resumes.
+ *
+ * `silences` are ffmpeg's, and it is their **end** that matters: that is the
+ * instant the audio rises back over the noise floor, which is the reciter
+ * starting the next ayah. The same measurement the splitter already uses to
+ * avoid cutting mid-word.
+ *
+ * Only ever snaps to a pause that is already close to the estimate, and never
+ * across another ayah — so a missing pause leaves the estimate alone and a
+ * wrong one can't drag an ayah somewhere it never was.
+ */
+export function snapToPauses(
+  timings: AyahTiming[],
+  silences: { start: number; end: number | null }[],
+): AyahTiming[] {
+  const resumes = silences
+    .map((s) => s.end)
+    .filter((e): e is number => e !== null)
+    .sort((a, b) => a - b);
+  if (resumes.length === 0) return timings;
+
+  const snapped = timings.map((t) => {
+    let best: number | null = null;
+    for (const at of resumes) {
+      if (at < t.startSeconds - SNAP_WINDOW_SECONDS) continue;
+      if (at > t.startSeconds + SNAP_WINDOW_SECONDS) break;
+      if (best === null || Math.abs(at - t.startSeconds) < Math.abs(best - t.startSeconds)) {
+        best = at;
+      }
+    }
+    return { ...t, startSeconds: best ?? t.startSeconds };
+  });
+
+  // Starts moved independently, so the spans have to be closed up again. An
+  // ayah that ran to the next one's start still should; one that stopped short
+  // — a rakah break — still should.
+  for (let i = 0; i < snapped.length; i++) {
+    const wasContiguous =
+      i + 1 < timings.length &&
+      timings[i].endSeconds >= timings[i + 1].startSeconds - 0.001;
+
+    if (wasContiguous) snapped[i].endSeconds = snapped[i + 1].startSeconds;
+    if (snapped[i].endSeconds < snapped[i].startSeconds) {
+      snapped[i].endSeconds = snapped[i].startSeconds;
+    }
+    if (i > 0 && snapped[i].startSeconds < snapped[i - 1].startSeconds) {
+      snapped[i].startSeconds = snapped[i - 1].startSeconds;
+    }
+  }
+
+  return snapped;
+}
+
 type CorpusWord = {
   word: string;
   ayah: number;
@@ -422,9 +494,18 @@ export function alignAyat(
   const corpus = corpusWords(surahNumber);
   if (corpus.length === 0) return null;
 
-  // Earliest and latest moment a word of each ayah was heard.
+  // When each ayah began and when it was last heard.
   const first = new Map<number, number>();
   const last = new Map<number, number>();
+  // Every (word-of-the-ayah, time) pair, so the start can be estimated from
+  // the ayah's own first word rather than from whichever of its words
+  // happened to be heard earliest.
+  const seen = new Map<number, { offset: number; at: number }[]>();
+  // Where each ayah's words start in the corpus stream.
+  const ayahStartIndex = new Map<number, number>();
+  corpus.forEach((w, i) => {
+    if (!ayahStartIndex.has(w.ayah)) ayahStartIndex.set(w.ayah, i);
+  });
 
   let cursor = 0;
 
@@ -443,11 +524,43 @@ export function alignAyat(
     for (const pair of match.pairs) {
       const ayah = corpus[pair.corpus].ayah;
       const at = timed[pair.line].seconds;
-      if (!first.has(ayah) || at < first.get(ayah)!) first.set(ayah, at);
+      const offset = pair.corpus - ayahStartIndex.get(ayah)!;
+
+      const list = seen.get(ayah);
+      if (list) list.push({ offset, at });
+      else seen.set(ayah, [{ offset, at }]);
+
       if (!last.has(ayah) || at > last.get(ayah)!) last.set(ayah, at);
     }
 
     cursor = match.to;
+  }
+
+  // An ayah starts when its *first word* was said, which is not the same as
+  // the earliest moment any of its words was said. Taking the minimum over
+  // times was letting one stray early match — a common word matched against
+  // this ayah while the reciter was still in the previous one — drag the whole
+  // ayah backwards. Measured on the Ash-Shu'ara recording, that put four of
+  // eight sampled ayat between 2.3 and 6.0 seconds early, so tapping one
+  // played the end of its predecessor.
+  //
+  // So: anchor on the earliest word of the ayah that was actually matched, and
+  // walk back over however many of its words were missed at the local speaking
+  // rate. When only one word matched there is no rate to measure and the
+  // anchor is used as it stands.
+  for (const [ayah, pairs] of seen) {
+    pairs.sort((a, b) => a.offset - b.offset);
+    const anchor = pairs[0];
+
+    const spread = pairs[pairs.length - 1];
+    const rate =
+      spread.offset > anchor.offset
+        ? (spread.at - anchor.at) / (spread.offset - anchor.offset)
+        : 0;
+
+    // Only ever pulls the start earlier, never later, and never by more than
+    // the ayah's own measured pace would account for.
+    first.set(ayah, Math.max(0, anchor.at - rate * anchor.offset));
   }
 
   const heard = [...first.keys()].sort((a, b) => a - b);

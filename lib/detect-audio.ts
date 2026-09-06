@@ -395,7 +395,8 @@ const LEAD_IN_PRE_ROLL_SECONDS = 1;
  * at every boundary, which is exactly the cost the finer lines were bought to
  * avoid.
  */
-const FINE_LINE_CHARS = 80;
+const FINE_LINE_CHARS = 40;
+
 
 /** A word, with the moment whisper says it began. */
 export type TranscriptWord = {

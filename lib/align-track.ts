@@ -22,7 +22,8 @@
 import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { alignAyat, MIN_ALIGNMENT_COVERAGE } from "@/lib/ayah-align";
+import { alignAyat, snapToPauses, MIN_ALIGNMENT_COVERAGE } from "@/lib/ayah-align";
+import { findSilences } from "@/lib/audio-trim";
 import { AYAH_TIMELINE_VERSION } from "@/lib/ayah-timeline";
 import { transcribeWithTimestamps, whisperAvailable } from "@/lib/detect-audio";
 import { prisma } from "@/lib/prisma";
@@ -152,6 +153,14 @@ export async function alignTrack(trackId: string): Promise<AlignOutcome> {
     const aligned = alignAyat(segments, track.surahNumber);
     if (!aligned) return { ok: false, reason: "nothing matched the surah" };
 
+    // A pause between ayat is in the waveform whether or not the decoder
+    // noticed it, and it is a measurement rather than a by-product of
+    // decoding — so where one sits near an estimated start, it is the better
+    // answer. Short minimum: the gap between two ayat is a breath, not the
+    // 0.8s the trimmer looks for.
+    const silences = await findSilences(copy.filePath, { minSilenceSeconds: 0.25 });
+    const timings = silences ? snapToPauses(aligned.timings, silences) : aligned.timings;
+
     if (aligned.coverage < MIN_ALIGNMENT_COVERAGE) {
       return {
         ok: false,
@@ -169,7 +178,7 @@ export async function alignTrack(trackId: string): Promise<AlignOutcome> {
           firstAyah: aligned.firstAyah,
           lastAyah: aligned.lastAyah,
           coverage: aligned.coverage,
-          timings: aligned.timings,
+          timings,
         },
       },
       }),

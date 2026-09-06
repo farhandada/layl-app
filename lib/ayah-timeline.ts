@@ -18,20 +18,24 @@
  * Bumped when a change alters what a stored timing *means*, which is the one
  * thing a backfill has no other way to see: measured during the Sep 2026 run,
  * 612 of 613 tracks re-aligned under `--force` came out byte-identical, so the
- * bytes cannot say whether a row predates a fix. Version 2 is the opening
+ * bytes cannot say whether a row predates a fix. Version 2 was the opening
  * formula skip — the Basmala in front of a surah used to drag every timing in
- * the first thirty seconds several seconds early. A version-1 row is still
- * read and still followed; it is simply stale, and re-aligning is what makes
- * it current.
+ * the first thirty seconds several seconds early. Version 3 anchors an ayah on
+ * its own first word instead of on whichever of its words was heard earliest,
+ * which moves the starts that were left sitting mid-ayah: measured, one ayah
+ * per recording on the two held locally, Al-Mutaffifin 33 from four seconds
+ * late to exactly its opening words and Ash-Shu'ara 31 from its fourth word to
+ * its second. An older row is still read and still followed; it is simply
+ * stale, and re-aligning is what makes it current.
  *
  * Bump it only while no backfill is in flight. A run already going loaded
  * lib/align-track.ts at startup and would go on writing the number it read
  * then, which a later run would take for stale work and redo.
  */
-export const AYAH_TIMELINE_VERSION = 2;
+export const AYAH_TIMELINE_VERSION = 3;
 
 /** Versions the reader understands. Older ones are stale, not unreadable. */
-const READABLE_VERSIONS = [1, 2];
+const READABLE_VERSIONS = [1, 2, 3];
 
 export type AyahTiming = {
   ayah: number;
