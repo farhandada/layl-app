@@ -7,8 +7,10 @@
 # baked into the published image.
 #
 # Nothing imported from here on needs this — scripts/import-worker.ts aligns a
-# track as part of the job that fetched it. This is only for what was already
-# in the library when the feature landed.
+# track as part of the job that fetched it. This is for what was already in the
+# library when the feature landed, and for tracks whose timings predate a bump
+# of AYAH_TIMELINE_VERSION: a bump says what is stored no longer means what the
+# aligner now writes, and those rows come back into scope without `--force`.
 #
 # **Manual only, and for short recitations.** This repo is private, so Actions
 # minutes are metered: 2,000 a month free, of which the image builds and the
@@ -40,7 +42,7 @@ on:
           - "--played"
           - "--all"
       force:
-        description: "Re-align tracks that already have timings"
+        description: "Re-align even tracks whose timings are already current"
         type: boolean
         default: false
 
@@ -55,8 +57,10 @@ jobs:
     runs-on: ubuntu-latest
     # Generous, because a long recitation is minutes of whisper and this walks
     # a list of them. Being cut short is safe rather than wasteful: the script
-    # writes each track's timings as it finishes and skips anything already
-    # aligned, so running it again carries on from where it stopped.
+    # writes each track's timings as it finishes and skips anything aligned by
+    # the *current* AYAH_TIMELINE_VERSION, so running it again carries on from
+    # where it stopped — a re-align after a version bump included, which is the
+    # one case that used to need `--force` and so could never be resumed.
     #
     # 350 rather than 180 because 180 was not in fact generous. The first real
     # backfill announced "27 track(s), 992m50s of audio — expect upwards of
