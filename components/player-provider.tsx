@@ -295,7 +295,18 @@ export default function PlayerProvider({
   // ---- load the current track ------------------------------------------
   useEffect(() => {
     const audio = audioRef.current;
-    if (!audio || !current) return;
+    if (!audio) return;
+
+    // The queue emptying under us is not the same as nothing having been played
+    // yet. Deleting the last track from the now-playing menu takes both the
+    // sheet and the bar off screen — each unmounts on `!current` — while the
+    // element carries on with what it had already buffered, so the recitation
+    // kept going with nothing left on screen to stop it. Pausing is enough:
+    // `isPlaying` follows from the element's own pause event below.
+    if (!current) {
+      audio.pause();
+      return;
+    }
 
     const nextSrc = new URL(current.audioUrl, window.location.origin).href;
     if (audio.src !== nextSrc) {
