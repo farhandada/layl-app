@@ -1,0 +1,320 @@
+"""
+CTC forced alignment of known Qur'an text against a recitation.
+
+The opposite question to the one whisper answers. Whisper is asked "what was
+said, and roughly when"; this is told exactly what was said and asked only
+"where is each character". The text is fixed, so there is nothing to mishear,
+and CTC gives alignment at frame level natively rather than inferring it —
+which is why it lands on the word where a transcript-matching aligner lands a
+word or two early. Measured against the same probe: Ash-Shu'ara 3/8 exact
+became 7/8, and every ayah it places is either exact or unreadable by the
+probe, never slightly off.
+
+Called by lib/forced-align.ts with a JSON of {surah, ayat:[{ayah}], basmala}
+saying which lines the recording contains — whisper's job, and one it does
+well. Their *times* are deliberately not used.
+
+**Chunk boundaries come from text proportion and the previous pass, never from
+whisper.** Whisper's times are reliable on distinctive ayat and collapse
+entirely on repeated ones: on Ar-Rahman, whose refrain recurs 31 times, it
+stamped nineteen consecutive ayat at 348.46s when ayah 50 is really near 230s.
+Three separate attempts to rescue those anchors all failed the drift test —
+spreading tied runs, trusting only untied anchors, trusting only well-separated
+ones — because the collapse produces individually wrong but unique times too,
+so nothing about an anchor's shape says whether to believe it.
+
+What does work is not consulting them. Recitation rate is roughly steady within
+one recording, so laying the lines out in proportion to how much text each
+holds is a decent first guess that cannot collapse; each pass then re-chunks on
+what the last one measured. Measured on Ar-Rahman, worst drift by pass count:
+1 pass 4 ayat, 3 passes 4, 5 passes 3 — and ayah 50 went from 4 ayat out to
+exact. Anchor-based chunking on the same recording drifted 16.
+"""
+import json, subprocess, sys
+import torch, torchaudio
+from transformers import AutoProcessor, AutoModelForCTC
+
+MODEL = "rabah2026/wav2vec2-large-xlsr-53-arabic-quran-v_final"
+SR = 16000
+CHUNK_SECONDS = 30.0
+# Widest audio one chunk may cover before it is split. Past this a window is
+# almost certainly spanning something that isn't in the text.
+MAX_CHUNK_SECONDS = 60.0
+PAD = 2.5
+# Five, because that is where Ar-Rahman stopped improving. Each pass is one
+# more sweep of the recording, so this is the whole cost knob.
+DEFAULT_PASSES = 5
+
+
+def load_corpus(path):
+    out = {}
+    with open(path, encoding="utf8") as f:
+        for line in f:
+            p = line.strip().split("|", 2)
+            if len(p) == 3:
+                out[(int(p[0]), int(p[1]))] = p[2]
+    return out
+
+
+def main():
+    audio_path, corpus_path, spec_path, out_path = sys.argv[1:5]
+    passes = int(sys.argv[5]) if len(sys.argv) > 5 else DEFAULT_PASSES
+
+    proc = AutoProcessor.from_pretrained(MODEL)
+    model = AutoModelForCTC.from_pretrained(MODEL).eval()
+    tok = proc.tokenizer
+    vocab = tok.get_vocab()
+    delim, blank = tok.word_delimiter_token, tok.pad_token_id
+
+    def to_ids(text):
+        ids = []
+        for wi, word in enumerate(text.split()):
+            if wi:
+                ids.append(vocab[delim])
+            ids.extend(vocab[ch] for ch in word if ch in vocab)
+        return ids
+
+    corpus = load_corpus(corpus_path)
+    spec = json.load(open(spec_path))
+    surah = spec["surah"]
+
+    raw = subprocess.run(
+        ["ffmpeg", "-v", "quiet", "-i", audio_path, "-ar", str(SR), "-ac", "1",
+         "-f", "f32le", "-"], capture_output=True, check=True).stdout
+    wave = torch.frombuffer(bytearray(raw), dtype=torch.float32)
+    total = wave.numel() / SR
+
+    # The lines to place. `ayah: 0` is the Basmala, recited before every surah
+    # but At-Tawbah and not one of its numbered ayat — the app shows it as its
+    # own line, so it is timed as its own line.
+    lines = []
+    for item in spec["ayat"]:
+        n = item["ayah"]
+        text = spec.get("basmala") if n == 0 else corpus.get((surah, n))
+        if text:
+            lines.append({"ayah": n, "text": text, "anchor": item.get("startSeconds")})
+    if not lines:
+        json.dump({}, open(out_path, "w"))
+        return
+
+    def weight(ln):
+        return max(1, len(ln["text"]))
+
+    # Seed from whisper where its times are healthy, from text proportion where
+    # they have collapsed. Neither wins everywhere and the difference is large
+    # in both directions, which is why this is a decision rather than a
+    # preference: seeded from proportion, Ash-Shu'ara — whose anchors are
+    # perfectly ordered — drifted six ayat where the anchors had it exact;
+    # seeded from anchors, Ar-Rahman drifted sixteen where proportion had it
+    # exact. What separates them is measurable before either is tried.
+    counts = {}
+    for ln in lines:
+        if ln["anchor"] is not None:
+            counts[ln["anchor"]] = counts.get(ln["anchor"], 0) + 1
+    degenerate = sum(1 for ln in lines
+                     if ln["anchor"] is None or counts.get(ln["anchor"], 0) > 1)
+    for a, b in zip(lines, lines[1:]):
+        if (a["anchor"] is not None and b["anchor"] is not None
+                and b["anchor"] < a["anchor"]):
+            degenerate += 1
+
+    # Laying lines out by text proportion is only meaningful if the recording
+    # holds nothing *but* those lines, and text density says whether it does.
+    # Measured over the three recordings this was tuned against:
+    #
+    #   Ash-Shu'ara, one sitting     7.3 chars/s    2% degenerate
+    #   Ar-Rahman, one sitting       9.4 chars/s   36% degenerate
+    #   Al-Baqarah, six-rakah        4.2 chars/s   17% degenerate
+    #
+    # The Taraweeh recording is half Al-Fatihah and the dhikr of rukuh and
+    # sujood, none of which is in Al-Baqarah's text, so proportion spreads 52
+    # ayat over audio that only half contains them — and every probe drifted
+    # two or three ayat. Its anchors are imperfect but they are *anchored to
+    # the audio*, which is what a padded recording needs.
+    #
+    # So proportion is used only when the anchors are badly gone AND the
+    # recording is dense enough to be nothing but recitation.
+    dense = (sum(weight(l) for l in lines) / total) >= 6.0 if total > 0 else False
+    collapsed = degenerate > len(lines) * 0.25 and dense
+
+    if collapsed:
+        tot_w = sum(weight(l) for l in lines)
+        acc = 0.0
+        for ln in lines:
+            ln["t"] = total * acc / tot_w
+            acc += weight(ln)
+    else:
+        # Anchors, with tied runs repaired between the anchors either side.
+        #
+        # Every member of a tie is distrusted, the first one included. When
+        # whisper loses a passage it does not merely stamp several ayat alike,
+        # it stamps them all at the moment it regained the thread: on the
+        # six-rakah recording, ayat 40 to 48 all at 1517.6s, when ayah 39 is at
+        # 1279.6 and ayah 50 at 1561.3 — ten ayat spanning 282 seconds, filed
+        # as if they spanned none. Believing the first of that run started the
+        # chunk 240 seconds late and everything in it landed seven ayat out.
+        #
+        # Their neighbours are still good, so the run is spread between them in
+        # proportion to how much text each line holds. Wrong by a second or
+        # two, where the anchor was wrong by four minutes.
+        trusted = [
+            i for i, ln in enumerate(lines)
+            if ln["anchor"] is not None and counts.get(ln["anchor"], 0) == 1
+        ]
+        # Keep only a strictly increasing run; a lone out-of-order survivor is
+        # not evidence of anything.
+        kept, last_t = [], None
+        for i in trusted:
+            t = lines[i]["anchor"]
+            if last_t is None or t > last_t:
+                kept.append(i)
+                last_t = t
+        trusted = kept
+
+        if not trusted:
+            tot_w = sum(weight(l) for l in lines)
+            acc = 0.0
+            for ln in lines:
+                ln["t"] = total * acc / tot_w
+                acc += weight(ln)
+        else:
+            for i in trusted:
+                lines[i]["t"] = lines[i]["anchor"]
+            for k in range(trusted[0]):
+                lines[k]["t"] = lines[trusted[0]]["t"] * k / max(1, trusted[0])
+            for a, b in zip(trusted, trusted[1:]):
+                if b == a + 1:
+                    continue
+                lo, hi = lines[a]["t"], lines[b]["t"]
+                ws = [weight(lines[k]) for k in range(a, b)]
+                tot, acc = sum(ws), 0.0
+                for k in range(a + 1, b):
+                    acc += ws[k - a - 1]
+                    lines[k]["t"] = lo + (hi - lo) * acc / tot
+            tail = trusted[-1]
+            if tail < len(lines) - 1:
+                lo = lines[tail]["t"]
+                ws = [weight(lines[k]) for k in range(tail, len(lines))]
+                tot, acc = sum(ws), 0.0
+                for k in range(tail + 1, len(lines)):
+                    acc += ws[k - tail - 1]
+                    lines[k]["t"] = lo + (total - lo) * acc / tot
+            repaired = len(lines) - len(trusted)
+            if repaired:
+                print(f"repaired {repaired} anchors between {len(trusted)} trusted", flush=True)
+
+    # Iterate only to recover from a bad seed. Re-chunking on what the last
+    # pass measured is how Ar-Rahman's collapsed anchors get rescued — worst
+    # drift 4 ayat after one pass, 0 after five. It is also how a Taraweeh
+    # recording gets ruined: that audio contains Al-Fatihah and the dhikr of
+    # rukuh and sujood, none of which is in the surah's text, so every pass
+    # slides the alignment a little further across the padding. Measured on
+    # the six-rakah recording, five passes drifted every single probe by two
+    # or three ayat where one pass had them exact.
+    #
+    # So: passes are a rescue, not a refinement. A healthy seed gets one.
+    if not collapsed:
+        passes = 1
+
+    # A padded recording gets shorter chunks. Every chunk that spans a rakah
+    # break contains a whole Al-Fatihah and the dhikr of rukuh and sujood,
+    # none of which is in this surah's text, and CTC must still lay its text
+    # across all of it — so the fewer ayat riding on one such window, the less
+    # there is to slide. Measured on the six-rakah recording: at 30s chunks
+    # eight of nine probes were exact and ayah 42 was seven ayat out.
+    chunk_seconds = CHUNK_SECONDS if dense else CHUNK_SECONDS / 2
+
+    print(f"{len(lines)} lines, {total/60:.1f} min, {passes} pass(es), "
+          f"seed={'text proportion' if collapsed else 'whisper anchors'} "
+          f"({degenerate} degenerate)", flush=True)
+
+    results = {}
+    for p in range(passes):
+        chunks, cur = [], []
+        for i, ln in enumerate(lines):
+            if cur and ln["t"] - lines[cur[0]]["t"] > chunk_seconds:
+                chunks.append(cur)
+                cur = []
+            cur.append(i)
+        if cur:
+            chunks.append(cur)
+
+        # A chunk is bounded by the *next* chunk's first line, so the last one
+        # runs to the end of the file — and where the anchors have collapsed
+        # near the tail, several lines land in one chunk whose window is then
+        # enormous. On the six-rakah recording that put ayah 42 seven ayat
+        # late, spread across a couple of hundred seconds that end in another
+        # Al-Fatihah. Splitting any group whose own span is too wide keeps a
+        # window honest even when the anchors inside it are not.
+        capped = []
+        for group in chunks:
+            span = lines[group[-1]]["t"] - lines[group[0]]["t"]
+            if len(group) > 2 and span > MAX_CHUNK_SECONDS:
+                parts = max(2, int(span / chunk_seconds) + 1)
+                size = max(1, len(group) // parts)
+                for k in range(0, len(group), size):
+                    capped.append(group[k:k + size])
+            else:
+                capped.append(group)
+        chunks = [g for g in capped if g]
+
+        placed = {}
+        for ci, group in enumerate(chunks):
+            start = max(0.0, lines[group[0]]["t"] - PAD)
+            nxt = lines[chunks[ci + 1][0]]["t"] if ci + 1 < len(chunks) else total
+            end = min(total, nxt + PAD)
+            seg = wave[int(start * SR):int(end * SR)]
+            if seg.numel() < SR // 2:
+                continue
+
+            ids, line_at = [], []
+            for gi, i in enumerate(group):
+                if gi:
+                    ids.append(vocab[delim])
+                line_at.append((i, len(ids)))
+                ids.extend(to_ids(lines[i]["text"]))
+            if not ids:
+                continue
+
+            with torch.inference_mode():
+                logits = model(seg.unsqueeze(0)).logits
+            logp = torch.log_softmax(logits, dim=-1)
+            try:
+                aligned, _ = torchaudio.functional.forced_align(
+                    logp, torch.tensor([ids], dtype=torch.int32), blank=blank)
+            except Exception as e:
+                print(f"  pass {p+1} chunk {ci}: {str(e)[:80]}", flush=True)
+                continue
+
+            spans = torchaudio.functional.merge_tokens(
+                aligned[0], torch.zeros(aligned.shape[1]))
+            if len(spans) != len(ids):
+                continue
+
+            # CTC's path spells the target exactly, so spans index 1:1 with it.
+            # Searching for a span whose token *value* matched was the first
+            # version and drifted badly: Arabic characters recur constantly, so
+            # it locked on to whichever occurrence came first rather than this
+            # one. That alone took Ash-Shu'ara from 2/8 exact to 7/8.
+            ratio = seg.numel() / aligned.shape[1] / SR
+            for i, ti in line_at:
+                placed[i] = start + spans[ti].start * ratio
+
+        if not placed:
+            break
+        for i, t in placed.items():
+            lines[i]["t"] = t
+        results = {str(lines[i]["ayah"]): round(t, 3) for i, t in placed.items()}
+
+    # Monotonic by ayah order. A view that scrolls with the recitation cannot
+    # follow a timeline that goes backwards.
+    order = sorted(results, key=lambda k: int(k))
+    for a, b in zip(order, order[1:]):
+        if results[b] < results[a]:
+            results[b] = results[a]
+
+    json.dump(results, open(out_path, "w"))
+    print(f"aligned {len(results)} of {len(lines)}", flush=True)
+
+
+main()
