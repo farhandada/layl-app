@@ -112,6 +112,24 @@ export function ayahOwnText(surah: number, ayah: number, text: string): string {
   return text.split(/\s+/).slice(BASMALA_WORDS).join(" ").trim() || text;
 }
 
+/**
+ * The opening formula, as this edition writes it, or null where the surah has
+ * none of its own.
+ *
+ * The complement of `ayahOwnText`: that returns the ayah without the Basmala,
+ * this returns the Basmala without the ayah. Both exist because the formula is
+ * genuinely a separate utterance — outside Al-Fatihah, where it *is* ayah 1,
+ * it is recited before the surah and is not numbered. Reading along, it wants
+ * its own line rather than being hidden or glued to the first ayah.
+ */
+export function basmalaText(surah: number): string | null {
+  if (!hasPrependedBasmala(surah)) return null;
+  const first = loadBySurah().get(surah)?.find((a) => a.ayah === 1);
+  if (!first) return null;
+  const words = first.text.split(/\s+/);
+  return words.length > BASMALA_WORDS ? words.slice(0, BASMALA_WORDS).join(" ") : null;
+}
+
 export function loadCorpus(): Ayah[] {
   if (cache) return cache;
 

@@ -233,6 +233,45 @@ const SNAP_WINDOW_SECONDS = 1.5;
  * across another ayah — so a missing pause leaves the estimate alone and a
  * wrong one can't drag an ayah somewhere it never was.
  */
+/**
+ * Replaces the start of every line whose time forced alignment measured.
+ *
+ * Only the starts are taken. Ends are re-derived here rather than measured
+ * because what a follow-along view needs from an end is "when does this stop
+ * being the line you are on", which is the next line's start — bounded, so an
+ * ayah doesn't stay lit through a rakah's dhikr the way MAX_HOLD_SECONDS
+ * exists to prevent.
+ *
+ * Lines forced alignment didn't place keep the times they had. It is a
+ * refinement over a timeline that already works, so a gap in it costs
+ * precision on those lines and nothing else.
+ */
+export function withMeasuredStarts(
+  timings: AyahTiming[],
+  starts: Map<number, number>,
+): AyahTiming[] {
+  const out = timings
+    .map((t) => {
+      const measured = starts.get(t.ayah);
+      return measured === undefined
+        ? { ...t }
+        : { ...t, startSeconds: measured, confidence: 1 };
+    })
+    .sort((a, b) => a.startSeconds - b.startSeconds || a.ayah - b.ayah);
+
+  for (let i = 0; i < out.length; i++) {
+    const next = out[i + 1];
+    out[i].endSeconds = next
+      ? Math.min(next.startSeconds, out[i].startSeconds + MAX_HOLD_SECONDS * 6)
+      : Math.max(out[i].endSeconds, out[i].startSeconds + 1);
+    if (out[i].endSeconds < out[i].startSeconds) {
+      out[i].endSeconds = out[i].startSeconds;
+    }
+  }
+
+  return out;
+}
+
 export function snapToPauses(
   timings: AyahTiming[],
   silences: { start: number; end: number | null }[],

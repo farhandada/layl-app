@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { isNoOp, keepRanges, parseEditMap, toEditedTime } from "@/lib/edit-map";
 import { parseAyahTimeline } from "@/lib/ayah-timeline";
 import { prisma } from "@/lib/prisma";
-import { ayahOwnText, loadBySurah } from "@/lib/quran-corpus";
+import { ayahOwnText, basmalaText, loadBySurah } from "@/lib/quran-corpus";
 
 export const runtime = "nodejs";
 
@@ -53,6 +53,12 @@ export async function GET(_req: Request, ctx: Ctx) {
   // surah but Al-Fatihah and At-Tawbah, which is how the text is printed, not
   // a claim that it belongs to the ayah — and reading along, it shows up as a
   // first line that is half a formula and half the actual opening.
+  // Ayah 0 is the Basmala, which every surah but At-Tawbah opens with and
+  // which is not one of its numbered ayat. It is shown, on its own line and
+  // without a number — the reciter says it, so someone reading along wants it
+  // there.
+  const opening = basmalaText(timeline.surahNumber);
+
   const byAyah = new Map(
     (loadBySurah().get(timeline.surahNumber) ?? []).map((a) => [
       a.ayah,
@@ -67,7 +73,7 @@ export async function GET(_req: Request, ctx: Ctx) {
 
   const ayat = timeline.timings
     .map((t) => {
-      const text = byAyah.get(t.ayah);
+      const text = t.ayah === 0 ? opening : byAyah.get(t.ayah);
       if (!text) return null;
 
       const start = edited ? toEditedTime(edited, t.startSeconds) : t.startSeconds;

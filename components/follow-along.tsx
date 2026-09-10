@@ -188,13 +188,20 @@ export default function FollowAlong({
                   lang="ar"
                 >
                   <span className="text-2xl leading-[2.4]">{ayah.text}</span>
-                  <span
-                    className={`ms-2 align-middle text-xs ${
-                      isActive ? "text-accent/70" : "text-muted/40"
-                    }`}
-                  >
-                    {ayah.ayah}
-                  </span>
+                  {/* Ayah 0 is the Basmala, which every surah but At-Tawbah
+                      opens with and which is not one of its numbered ayat —
+                      Al-Fatihah counts it as ayah 1 and so never reaches
+                      here. It gets the line and the highlight like anything
+                      else, and no number, because it hasn't got one. */}
+                  {ayah.ayah > 0 && (
+                    <span
+                      className={`ms-2 align-middle text-xs ${
+                        isActive ? "text-accent/70" : "text-muted/40"
+                      }`}
+                    >
+                      {ayah.ayah}
+                    </span>
+                  )}
                 </button>
               </li>
             );

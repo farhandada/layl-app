@@ -22,10 +22,21 @@
 import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { alignAyat, snapToPauses, MIN_ALIGNMENT_COVERAGE } from "@/lib/ayah-align";
+import {
+  alignAyat,
+  snapToPauses,
+  withMeasuredStarts,
+  MIN_ALIGNMENT_COVERAGE,
+} from "@/lib/ayah-align";
+import { forcedAlign, forcedAlignAvailable } from "@/lib/forced-align";
+import { basmalaText } from "@/lib/quran-corpus";
 import { findSilences } from "@/lib/audio-trim";
 import { AYAH_TIMELINE_VERSION } from "@/lib/ayah-timeline";
-import { transcribeWithTimestamps, whisperAvailable } from "@/lib/detect-audio";
+import {
+  openingFormulaSeconds,
+  transcribeWithTimestamps,
+  whisperAvailable,
+} from "@/lib/detect-audio";
 import { prisma } from "@/lib/prisma";
 import { downloadToFile, storageKeyFor } from "@/lib/storage";
 import { fetchToFile } from "@/lib/fetch-audio";
@@ -114,6 +125,7 @@ export async function alignTrack(trackId: string): Promise<AlignOutcome> {
         audioUrl: true,
         originalAudioUrl: true,
         title: true,
+        durationSeconds: true,
       },
     }),
   );
@@ -159,7 +171,57 @@ export async function alignTrack(trackId: string): Promise<AlignOutcome> {
     // answer. Short minimum: the gap between two ayat is a breath, not the
     // 0.8s the trimmer looks for.
     const silences = await findSilences(copy.filePath, { minSilenceSeconds: 0.25 });
-    const timings = silences ? snapToPauses(aligned.timings, silences) : aligned.timings;
+    let timings = silences ? snapToPauses(aligned.timings, silences) : aligned.timings;
+
+    // Whisper has said which ayat these are; a CTC model now says exactly
+    // when. Only worth asking where the recording actually opens on the surah,
+    // since that is where the Basmala is — a track starting at ayah 50 has no
+    // formula in front of it to time.
+    if (forcedAlignAvailable()) {
+      // Only if the reciter actually said it. Forced alignment must consume
+      // every line it is given, so an absent Basmala doesn't go unplaced — it
+      // gets squeezed in ahead of ayah 1 and steals the opening. Measured on
+      // the Ash-Shu'ara recording, which opens straight on the muqatta'at:
+      // the formula was placed at 0.00s and ayah 1 at 1.22s, about a quarter
+      // of the time saying it takes.
+      //
+      // `openingFormulaSeconds` is the check that already exists for this and
+      // it answers 0 when there is none — it asks the *general* small model
+      // rather than the fine-tune, precisely because the fine-tune is biased
+      // toward emitting Qur'anic text and the Basmala is the one utterance it
+      // reliably won't emit.
+      const hasOpening =
+        aligned.firstAyah === 1 && (await openingFormulaSeconds(copy.filePath)) > 0;
+      const basmala = hasOpening ? basmalaText(aligned.surahNumber) : null;
+      const measured = await forcedAlign(
+        copy.filePath,
+        {
+          surahNumber: aligned.surahNumber,
+          basmala,
+          lines: [
+            ...(basmala ? [{ ayah: 0 }] : []),
+            ...timings.map((t) => ({ ayah: t.ayah, startSeconds: t.startSeconds })),
+          ],
+        },
+        track.durationSeconds,
+      );
+
+      if (measured) {
+        const withBasmala =
+          basmala && measured.has(0)
+            ? [
+                {
+                  ayah: 0,
+                  startSeconds: measured.get(0)!,
+                  endSeconds: measured.get(0)!,
+                  confidence: 1,
+                },
+                ...timings,
+              ]
+            : timings;
+        timings = withMeasuredStarts(withBasmala, measured);
+      }
+    }
 
     if (aligned.coverage < MIN_ALIGNMENT_COVERAGE) {
       return {

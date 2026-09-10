@@ -32,12 +32,20 @@
  * lib/align-track.ts at startup and would go on writing the number it read
  * then, which a later run would take for stale work and redo.
  */
-export const AYAH_TIMELINE_VERSION = 3;
+export const AYAH_TIMELINE_VERSION = 4;
 
 /** Versions the reader understands. Older ones are stale, not unreadable. */
-const READABLE_VERSIONS = [1, 2, 3];
+const READABLE_VERSIONS = [1, 2, 3, 4];
 
 export type AyahTiming = {
+  /**
+   * Ayah number, or **0 for the Basmala**.
+   *
+   * Every surah but At-Tawbah opens with the formula and it is not one of that
+   * surah's numbered ayat — Al-Fatihah is the exception, where it genuinely is
+   * ayah 1 and so needs no special line. Zero sorts it ahead of ayah 1 for
+   * free and costs the view nothing but an omitted number.
+   */
   ayah: number;
   startSeconds: number;
   endSeconds: number;
@@ -82,7 +90,8 @@ export function parseAyahTimeline(value: unknown): AyahTimeline | null {
       endSeconds: finite(t?.endSeconds) ?? -1,
       confidence: finite(t?.confidence) ?? 0,
     }))
-    .filter((t) => t.ayah >= 1 && t.startSeconds >= 0 && t.endSeconds >= t.startSeconds)
+    // >= 0, not >= 1: zero is the Basmala.
+    .filter((t) => t.ayah >= 0 && t.startSeconds >= 0 && t.endSeconds >= t.startSeconds)
     .sort((a, b) => a.ayah - b.ayah);
 
   if (timings.length === 0) return null;
