@@ -83,10 +83,44 @@ jobs:
         password: ${{ secrets.GITHUB_TOKEN }}
 
     steps:
+      # Forced alignment needs torch, which the app image deliberately does not
+      # carry: it is ~2GB, the app never uses it, and every VM pull would wear
+      # the cost. Installed here instead, where it is wanted and where the
+      # cache makes it nearly free after the first run. Without this step the
+      # aligner still runs — FORCED_ALIGN_PYTHON unset means whisper's timings
+      # stand — so a failure here costs precision, not the backfill.
+      - name: Cache the aligner's Python stack
+        uses: actions/cache@v4
+        with:
+          path: |
+            /opt/forced-align
+            ~/.cache/huggingface
+          key: forced-align-${{ hashFiles('scripts/forced_align.py') }}-v1
+
+      - name: Install the aligner's Python stack
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ ! -x /opt/forced-align/bin/python ]; then
+            # The runtime image ships python3 but no pip — yt-dlp is a
+            # self-contained binary, so nothing else needed one until now.
+            apt-get update -qq
+            apt-get install -y --no-install-recommends python3-venv python3-pip
+            python3 -m venv /opt/forced-align
+            /opt/forced-align/bin/pip install -q --upgrade pip
+            /opt/forced-align/bin/pip install -q torch torchaudio transformers
+          fi
+          /opt/forced-align/bin/python -c "import torch, torchaudio, transformers; print('torch', torch.__version__)"
+
       - name: Align
         working-directory: /app
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
+
+          # Present means ayah times are measured against the audio by a CTC
+          # model rather than inferred from whisper's decoder. Absent means the
+          # whisper timings stand, which is what the library had before.
+          FORCED_ALIGN_PYTHON: /opt/forced-align/bin/python
 
           # Audio is read, never written, so no quota var and no public base
           # URL — this needs to fetch the object, not to hand anyone a link to

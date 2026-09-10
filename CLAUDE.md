@@ -193,6 +193,50 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   a whole Al-Fatihah — asserting it was still being recited. Highlighting
   **nothing** through dhikr is the correct answer, and `activeAyahIndex`
   returning -1 is a real answer rather than a failure.
+- **When an ayah starts is measured, not inferred.** `lib/ayah-align.ts`
+  answers *which* ayat a recording holds, which it does well; whisper cannot
+  answer *when*, because its timestamps are a by-product of decoding rather
+  than a measurement and drift a word or two on held mujawwad notes — seconds,
+  at that pace. `lib/forced-align.ts` asks the other question: given the audio
+  and the exact text, a CTC model scores every 20ms frame against the known
+  characters and dynamic programming picks the one best path. Nothing can be
+  misheard because nothing is being heard. Measured with the same onset probe:
+  Ash-Shu'ara went from 3 of 8 ayah starts landing exactly on the word to 7 of
+  8, and "slightly early" disappeared rather than shrank.
+  The model is `rabah2026/wav2vec2-large-xlsr-53-arabic-quran-v_final`
+  (Apache 2.0), which emits Uthmani characters, so the corpus aligns as it
+  stands with no grapheme-to-phoneme step. **Not** whisper.cpp's `-dtw`, which
+  is the flag built for this and silently returns `t_dtw = -1` for every token
+  against the Qur'an fine-tune.
+  Optional at runtime: `FORCED_ALIGN_PYTHON` unset means the whisper timings
+  stand. The app image does not carry torch — it is ~2GB the app never uses —
+  so the align workflow installs it, cached, and the e2-micro never sees it.
+- **Chunking is where forced alignment lives or dies, and `pnpm
+  test:forced-align` is what keeps it honest.** That test cuts audio at each
+  reported time and identifies which ayah is *really* there, so a slip of two
+  ayat reads as two rather than as an unreadable clip. Three recordings, three
+  different failures, each of which bought a rule: whisper's times seed the
+  chunks, but every tied run is repaired between its trusted neighbours — the
+  first member of a tie included, since on the six-rakah recording whisper
+  stamped ayat 40-48 all at 1517.6s when ayah 39 is at 1279.6 and ayah 50 at
+  1561.3, and believing that started a chunk four minutes late. Where the
+  anchors are gone entirely *and* the recording is dense enough to be nothing
+  but recitation, text proportion seeds instead and passes iterate — Ar-Rahman,
+  whose refrain recurs 31 times, went 4, 4, 3, 0 ayat of worst drift by pass
+  count. Density is what separates that from a Taraweeh recording at 4.2
+  chars/s, half of which is Al-Fatihah and dhikr in no surah's text: there,
+  iterating slid every probe two or three ayat, so a healthy seed gets exactly
+  one pass.
+- **The Basmala is a line of its own, and only where it was said.** Every surah
+  but At-Tawbah opens with it, the reciter says it, and it is not one of that
+  surah's numbered ayat — so it is carried as `ayah: 0`, shown without a
+  number, and Al-Fatihah is untouched because there it genuinely is ayah 1.
+  Forced alignment must consume every line it is given, so an absent formula
+  does not go unplaced: it is squeezed in ahead of ayah 1 and steals the
+  opening, measured at 0.00s with ayah 1 at 1.22s on a recording that opens
+  straight on the muqatta'at. `openingFormulaSeconds` gates it and answers 0
+  where there is none. On Ad-Duha the two methods agree without being made to —
+  that check ends the formula at 2.58s, forced alignment starts ayah 1 at 2.30s.
 - **Ayah timings are stored in original offsets** (`Track.ayahTimings`), the
   same frame as `editMap` and for the same reason — a save re-renders from the
   original. `app/api/tracks/[id]/ayat` is the only place that converts, joining
