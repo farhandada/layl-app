@@ -6,7 +6,20 @@
  * be stored in the Cache API — caching them breaks seeking on iOS. So media and
  * API traffic always go straight to the network.
  */
-const CACHE = "recitations-v1";
+
+/**
+ * Named after the build, which components/register-sw.tsx puts in this script's
+ * own URL. Two things follow, and both are the point: a deploy registers a
+ * different script URL so the browser installs a new worker, and the cleanup in
+ * `activate` below then matches the previous build's cache and drops it.
+ *
+ * The name was a constant until Sep 2026, so that cleanup never matched
+ * anything: entries are added per hashed URL and nothing ever removed one, and
+ * the assets of every build the phone had ever installed accumulated in a
+ * single cache with no upper bound.
+ */
+const BUILD = new URL(self.location.href).searchParams.get("v") || "dev";
+const CACHE = `recitations-${BUILD}`;
 const PRECACHE = ["/icons/icon-192.png", "/icons/icon-512.png"];
 
 self.addEventListener("install", (event) => {

@@ -1,6 +1,22 @@
 import type { NextConfig } from "next";
 
+/**
+ * Identifies this build to the service worker, which names its cache after it
+ * (see public/sw.js) so a deploy starts with an empty one. The name used to be
+ * a constant, which meant the cleanup in the worker's activate handler never
+ * matched anything and every build's hashed assets stayed on the phone for
+ * good.
+ *
+ * The commit is preferred when CI passes one, so rebuilding the same source
+ * reuses the cache rather than discarding it, and the name on the phone says
+ * which deploy it belongs to. Only the client bundle reads this, where Next
+ * inlines it during `next build` — the timestamp fallback would otherwise
+ * differ between building and starting the server.
+ */
+const buildId = process.env.BUILD_ID?.slice(0, 12) || Date.now().toString(36);
+
 const nextConfig: NextConfig = {
+  env: { NEXT_PUBLIC_BUILD_ID: buildId },
   experimental: {
     /**
      * Request body cap for routes behind `proxy.ts`. Next defaults it to 10MB,

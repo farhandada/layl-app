@@ -213,7 +213,14 @@ COPY . .
 # supplied at runtime and a missing one still fails loudly instead of
 # silently pointing at nowhere.
 ARG DATABASE_URL="postgresql://placeholder:placeholder@127.0.0.1:1/placeholder"
-RUN pnpm build
+
+# Names the service worker's cache, so a deploy doesn't inherit the previous
+# build's assets forever — see next.config.ts. CI passes the commit; a build
+# without one falls back to a timestamp, which is all this needs to be. Kept on
+# the build command rather than in an ENV so it doesn't reach the container,
+# where a stale value would outlive the build that set it.
+ARG BUILD_ID=""
+RUN BUILD_ID="$BUILD_ID" pnpm build
 
 ENV NODE_ENV=production
 ENV PORT=3000

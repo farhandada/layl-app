@@ -51,6 +51,10 @@ jobs:
           context: .
           file: ./Dockerfile
           push: true
+          # Names the service worker's cache, so an installed phone drops the
+          # previous build's files instead of keeping them for good.
+          build-args: |
+            BUILD_ID=${{ github.sha }}
           # `latest` is what deploy/docker-compose.yml pulls; the sha tag is so
           # a bad deploy can be rolled back to a specific commit rather than to
           # "whatever latest was before", which nothing records.
