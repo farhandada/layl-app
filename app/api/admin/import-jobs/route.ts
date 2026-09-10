@@ -15,7 +15,7 @@ const QUEUE_WINDOW_SECONDS = 60 * 10;
  * Adds a link to the queue a worker on a residential connection will drain.
  * See ImportJob in prisma/schema.prisma for why this exists instead of
  * running the import here: YouTube challenges every yt-dlp call — probe,
- * detection and download alike — from Render's datacenter IP.
+ * detection and download alike — from the deployed instance's datacenter IP.
  *
  * Everything checkable without touching the source runs here, the same as
  * the direct import route, so a doomed request fails on the phone instantly

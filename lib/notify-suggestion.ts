@@ -30,8 +30,8 @@ export async function notifySuggestion(suggestion: {
     const transport = nodemailer.createTransport({
       service: "gmail",
       auth: { user, pass },
-      // Bounded on purpose. Render's free plan blocks outbound 25/465/587, so
-      // a connection there doesn't refuse — it hangs, and nodemailer's own
+      // Bounded on purpose. A host that blocks outbound SMTP doesn't refuse
+      // the connection — it hangs, and nodemailer's own
       // defaults let it hang for two minutes. Measured: a submission sat at
       // "Sending…" for 120s before returning the ok it had already earned.
       // Failing in seconds is what keeps a blocked port from being the

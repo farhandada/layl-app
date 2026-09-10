@@ -10,8 +10,8 @@ import { promisify } from "node:util";
  * from a laptop passes both halves and proves nothing — a residential IP is
  * already trusted. It has to run from the datacenter that is actually being
  * refused, which is this one. Same reasoning as `pnpm test:proxy`, as a route
- * because the deployed instance has no shell on Render's free tier and the
- * person who needs the answer is holding a phone.
+ * because reaching a shell on the VM means an SSH session and the person who
+ * needs the answer is holding a phone.
  *
  * Temporary. Delete once the answer is known — it exists to make a decision,
  * not to stay.
@@ -63,8 +63,9 @@ type Attempt = {
  * The same client the real extractor identifies as.
  *
  * Mirrored from lib/extract.ts rather than skipped, because leaving it out
- * makes this test *harsher* than the app: render.yaml pins `web_embedded` as
- * the only client measured to complete a download from this address, so a
+ * makes this test *harsher* than the app: the deployment pins
+ * `YTDLP_PLAYER_CLIENT=web_embedded`, the only client measured to complete a
+ * download from this address, so a
  * probe without it can be refused where the app would have succeeded — and
  * that reads as "we're blocked, buy a proxy" when we aren't. A diagnostic
  * that doesn't run what production runs is worse than none.
@@ -112,8 +113,9 @@ export async function GET(req: Request) {
     return NextResponse.json({
       verdict: "NOT CONFIGURED",
       meaning:
-        "YTDLP_PROXY isn't set on this deployment. Add it in Render's " +
-        "Environment tab, wait for the redeploy, then reload this page.",
+        "YTDLP_PROXY isn't set on this deployment. Add it to " +
+        ".env.production on the VM and restart the stack " +
+        "(deploy/deploy.sh), then reload this page.",
     });
   }
 

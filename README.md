@@ -720,14 +720,14 @@ The **Add** tab has two modes:
    **Deployed, cookies aren't enough** — see [The import
    queue](#the-import-queue) below.
 
-   On Railway, a `YTDLP_COOKIES_FILE` path doesn't survive a redeploy — the
-   container filesystem is wiped every time (same caveat as local storage,
+   Deployed, a `YTDLP_COOKIES_FILE` path doesn't survive a redeploy — the
+   container filesystem is replaced every time (same caveat as local storage,
    below). Base64 the file instead and set it as `YTDLP_COOKIES_B64`; the
    container decodes it back to a file on every boot, so it survives
    redeploys and only needs updating when the cookies themselves expire:
 
    ```bash
-   base64 -i cookies.txt | pbcopy   # macOS; paste the result into Railway
+   base64 -i cookies.txt | pbcopy   # macOS; paste it into .env.production
    ```
 2. **Upload a file** — pick an mp3/m4a you already have. Uploads are capped at
    an hour and 300MB; anything longer has to be split up or come in by link.
@@ -736,7 +736,7 @@ The **Add** tab has two modes:
 
 Deployed, YouTube imports don't run on the server at all. They can't: YouTube
 challenges every yt-dlp call from a datacenter address — the probe as well as
-the download — and Render's is one. Cookies don't reliably settle it either,
+the download — and the VM's is one. Cookies don't reliably settle it either,
 because the bot check weighs the *address* alongside the session, so a cookie
 jar exported at home can still be refused when it's replayed from Oregon.
 
@@ -747,9 +747,9 @@ one environment variable, and it needs no rebuild:
 YTDLP_PLAYER_CLIENT=web_embedded
 ```
 
-YouTube weighs which client is asking as well as where from. Set it in Render
-and restart — it's read per call, so trying a value costs a restart rather than
-a build.
+YouTube weighs which client is asking as well as where from. Set it in
+`.env.production` and restart the stack — it's read per call, so trying a value
+costs a restart rather than a rebuild.
 
 **Use `web_embedded`.** Measured against a real download in Aug 2026, it is the
 only client that completes one:
@@ -838,7 +838,7 @@ minutes. It also sets its own `PATH` — launchd starts jobs without Homebrew on
 it, and every binary this depends on lives there.
 
 Copy `.env.worker.example` to `.env.worker` first: the worker writes to
-**production**, so it needs Render's external `DATABASE_URL` and the R2
+**production**, so it needs the deployed `DATABASE_URL` and the R2
 credentials, not the local-dev values in `.env`. Never commit it.
 
 Pending and failed jobs stay listed under the Add form with the reason they
@@ -919,22 +919,26 @@ what you want.
 
 ---
 
-## Deploying to Railway
+## Deploying
 
-The app needs real `yt-dlp` and `ffmpeg` processes, so it ships a `Dockerfile`
-rather than relying on nixpacks. Railway will detect and use it automatically.
+**[`deploy/README.md`](deploy/README.md) is the deployment guide** — a free
+Google Compute Engine `e2-micro` running the app, its worker and Caddy under
+Docker Compose, with Postgres on Neon and audio on Cloudflare R2. It covers the
+VM, the hostname, the certificate and the variables, in the order they have to
+be done in.
 
-1. Push this repo to GitHub and create a Railway project from it.
-2. Add the **PostgreSQL** plugin. Railway injects `DATABASE_URL` for you.
-3. Set the remaining variables in Railway:
-   - `ADMIN_PASSWORD`, `SESSION_SECRET`
-   - `STORAGE_DRIVER=r2`
-   - `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_NAME`
-4. Deploy. Migrations run automatically on boot.
+The app needs real `yt-dlp`, `ffmpeg` and `whisper` binaries, so it ships a
+`Dockerfile` rather than a detected runtime. GitHub Actions builds the image and
+pushes it to the registry on every commit to `main`; the VM only pulls it,
+because that build takes over three hours on a quarter-vCPU. Migrations run on
+boot.
 
 > **Use R2 in production.** With `STORAGE_DRIVER=local`, uploads are written to
 > the container's filesystem and are lost on every redeploy. The database rows
-> would survive and point at files that no longer exist.
+> would survive and point at files that no longer exist. Set
+> `R2_PUBLIC_BASE_URL` too — GCE's free egress allowance is 1GB/month against
+> ~28MB per recitation, so audio has to reach the phone without passing through
+> the VM.
 
 ### Volume levelling
 

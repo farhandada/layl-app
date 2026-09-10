@@ -97,8 +97,8 @@ function hasCookies(): boolean {
  * YouTube's bot check weighs the requesting client as well as the address, and
  * the clients are not equally suspected: `tv`, `web_embedded` and `android_vr`
  * need no PO token at all, while the default `web` family does. From a
- * datacenter IP — Render's — that difference is sometimes the difference
- * between a refusal and a download.
+ * datacenter IP — the deployed VM's — that difference is sometimes the
+ * difference between a refusal and a download.
  *
  * An env var rather than a hardcoded choice because the right answer changes
  * whenever YouTube adjusts something, and re-deploying a container to try the

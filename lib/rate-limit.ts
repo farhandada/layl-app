@@ -8,7 +8,7 @@
  * pricing can be run up by someone holding the shared password.
  *
  * In-process and per-instance by design — it holds while the app runs on one
- * container, which is what Render's free plan gives. Running several instances
+ * container, which is what the single-VM deploy gives. Running several instances
  * would multiply the effective limit by the instance count; that is the point
  * at which this needs to move into Postgres or Redis.
  */
@@ -54,8 +54,8 @@ export function rateLimit(
  * Who to count against.
  *
  * There are no accounts — one shared password — so the client address is the
- * only identity available. Render terminates TLS upstream, so the socket
- * address is theirs and x-forwarded-for is what carries the caller's.
+ * only identity available. Caddy terminates TLS in front of the app, so the
+ * socket address is its own and x-forwarded-for is what carries the caller's.
  */
 export function clientKey(req: Request): string {
   const forwarded = req.headers.get("x-forwarded-for");

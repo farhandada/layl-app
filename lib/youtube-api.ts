@@ -2,7 +2,7 @@
  * Reads a YouTube link's metadata through the Data API instead of yt-dlp.
  *
  * The one thing the deployed app can do for itself. Every yt-dlp call — probe
- * included — is challenged from Render's datacenter IP, which is why imports
+ * included — is challenged from the VM's datacenter IP, which is why imports
  * are queued for a worker on a residential connection at all. An API key is
  * not judged by the address it's called from, so this runs anywhere, and a
  * link queued from the phone can show what it is straight away rather than

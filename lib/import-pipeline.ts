@@ -179,8 +179,9 @@ export type RunImportOptions = {
 /**
  * The whole import pipeline: download, verify it's recitation, resolve the
  * reciter, optionally cut/split, store, detect, create the Track. Shared
- * between app/api/admin/import/route.ts (Render — works for TikTok/Instagram,
- * which don't fight back the way YouTube does) and scripts/import-worker.ts
+ * between app/api/admin/import/route.ts (the deployed app — works for
+ * TikTok/Instagram, which don't fight back the way YouTube does) and
+ * scripts/import-worker.ts
  * (runs on a residential connection, for sources that do). Identical either
  * way; only the machine executing it differs, which is the whole point.
  */

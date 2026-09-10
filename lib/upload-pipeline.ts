@@ -3,10 +3,10 @@
  *
  * Lifted out of app/api/admin/upload/route.ts so that something other than a
  * route can run it — specifically scripts/import-worker.ts, which now drains
- * uploads as well as links. The deployed instance cannot run whisper at all
- * (512MB of RAM against a measured 383MB for the smallest useful model, beside
- * Next itself), so on Render an upload is staged to storage and queued, and the
- * machine at home does this part. Sibling of lib/import-pipeline.ts, and split
+ * uploads as well as links. The deployed instance cannot run whisper in any
+ * useful time (a quarter-vCPU at baseline, measured transcribing 30 seconds of
+ * audio in 337), so there an upload is staged to storage and queued, and a
+ * faster machine does this part. Sibling of lib/import-pipeline.ts, and split
  * along the same seam: the route parses and validates, this runs.
  *
  * The order is load-bearing. The audio is judged before the database is

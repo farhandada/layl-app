@@ -11,7 +11,7 @@
  * route uses, just run from a different address.
  *
  * Needs production credentials, not the local-dev ones in .env — copy
- * .env.worker.example to .env.worker and fill in Render's external
+ * .env.worker.example to .env.worker and fill in the deployed Neon
  * DATABASE_URL and the R2 credentials. Never commit .env.worker.
  *
  *   pnpm import:worker            # polls until Ctrl+C
@@ -216,10 +216,12 @@ async function runJob(job: Job): Promise<void> {
 /**
  * Runs an upload the deployed app took but couldn't check.
  *
- * Render stages the bytes in storage and queues the job because it cannot run
- * whisper — 512MB of RAM against a measured 383MB for the smallest useful
- * model, beside Next itself. Here the file is pulled back down and put through
- * the identical pipeline the upload route runs when whisper *is* available.
+ * The deployed app stages the bytes in storage and queues the job because it
+ * cannot run whisper in any useful time: the VM is a quarter-vCPU at baseline
+ * and was measured transcribing 30 seconds of audio in 337, which puts a single
+ * 60-second gate sample past its own ten-minute timeout. Here the file is
+ * pulled back down and put through the identical pipeline the upload route runs
+ * when whisper *is* usable.
  *
  * The staged copy is deleted whichever way the job goes. It exists only to
  * carry bytes from the phone to this machine, and a staging object that

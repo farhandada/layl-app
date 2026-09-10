@@ -1,6 +1,7 @@
-# Render builds this rather than autodetecting a runtime, because the import
-# feature needs real yt-dlp and ffmpeg binaries in the image. See render.yaml,
-# which points at this file.
+# The image is built by GitHub Actions and pulled onto the VM, rather than a
+# runtime being autodetected from the source, because the import feature needs
+# real yt-dlp and ffmpeg binaries. See .github/workflows/build-image.yml, which
+# builds it, and deploy/README.md for where it runs.
 
 # whisper.cpp, built here and copied in below rather than installed into the
 # final image, so the compiler and its ~800MB of build dependencies don't ship.
@@ -25,10 +26,10 @@
 # 0.324 and would have refused it as not being Qur'an; small scores it 0.707.
 #
 # **Quantized** small, though, and that is about the box rather than the audio.
-# The Render free instance this runs on has 512MB of RAM, and whisper holds the
-# whole model plus its compute buffers: a 488MB f16 `small` does not fit beside
-# Node, so the gate would OOM in production while passing every test on a
-# laptop. q5_1 is the same general model at 190MB — 42MB more than the `base`
+# The GCE e2-micro this runs on has 1GB of RAM shared with Next's own ~250MB and
+# the worker, and whisper holds the whole model plus its compute buffers on top
+# of that: a 488MB f16 `small` does not fit, so the gate would OOM in production
+# while passing every test on a laptop. q5_1 is the same general model at 190MB — 42MB more than the `base`
 # this image used to ship, so the footprint barely moves. q8_0 was the other
 # candidate and is 264MB, which puts it back in the same trouble.
 #
@@ -52,8 +53,8 @@ RUN apt-get update \
 # GGML_NATIVE=OFF is load-bearing, and its absence is what broke the first
 # working deploy of this image: ggml defaults it ON, described in its own cmake
 # as "optimize the build for the current system", which compiles with
-# -march=native and bakes in whatever the *builder* CPU offered. Render builds
-# and runs on different hardware, so the binary met an instruction its host
+# -march=native and bakes in whatever the *builder* CPU offered. The image is
+# built and run on different hardware, so the binary met an instruction its host
 # doesn't implement and died instantly — every import refused with
 #
 #   whisper was killed by SIGILL. Tried 2 times.

@@ -16,8 +16,9 @@ These have been stated repeatedly. Don't re-litigate them.
   nothing free changes it.
   Free tiers do carry it, but only in a specific shape, and each piece is load
   bearing: GCE `e2-micro` for compute (1GB RAM, no spin-down, no expiry), Neon
-  for Postgres (Render's free database **expires 30 days after creation**, which
-  is what ruled it out), and R2 for audio — R2 because its egress is free and
+  for Postgres (free, no card, and **no expiry date** — a free database that
+  dies a month after creation is the trap to check for when weighing an
+  alternative), and R2 for audio — R2 because its egress is free and
   GCE's Always Free allowance is **1GB/month**, against ~28MB per recitation.
   That last one is why `R2_PUBLIC_BASE_URL` must be set: audio has to reach the
   phone without passing through the VM. See `deploy/README.md`.
@@ -92,9 +93,10 @@ is now the dangerous direction rather than a harmless one — it logs loudly, an
 both `.env` and the Dockerfile set it explicitly. Keep it that way.
 
 **Production ships the gate model quantized**, and that is the one place dev and
-deploy deliberately differ. Render's free instance is 512MB of RAM and whisper
-holds the model plus its buffers, so the 488MB f16 `small` would OOM there while
-passing every test on a laptop; the image carries `small-q5_1` at 190MB instead.
+deploy deliberately differ. The `e2-micro` has 1GB of RAM shared with Next's own
+~250MB and the worker, and whisper holds the model plus its buffers on top, so
+the 488MB f16 `small` would OOM there while passing every test on a laptop; the
+image carries `small-q5_1` at 190MB instead.
 Measured over the same clips, that costs ~0.06 on the positive side only —
 lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
 `pnpm test:recitation` against the quantized file before touching either.
@@ -305,8 +307,8 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
 - **Where the work runs is stated, not inferred** — `shouldQueueWork()` in
   `lib/detect-audio.ts`, which both routes call. It used to be inferred from
   `whisperAvailable()` alone, and that was wrong in the direction that hurts:
-  the deployed image *ships* whisper, so the check answered true on a 512MB
-  Render instance and every upload ran inline on a box that could not hold it.
+  the deployed image *ships* whisper, so the check answered true on a
+  shared-core VM and every upload ran inline on a box that could not carry it.
   The queue existed and never once fired in production.
   Measured peak RSS, on the models the image actually carries: **494MB** for the
   gate (`small-q5_1`) and **440MB** for detection over a 300s window — beside
