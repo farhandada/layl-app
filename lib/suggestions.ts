@@ -11,6 +11,28 @@
  */
 
 /**
+ * The suggestion box is off, and this is the whole switch for it.
+ *
+ * Turned off Sep 2026 — the feature works, it just isn't wanted yet. Flip this
+ * to `true` and every part of it comes back at once: the row on the home page,
+ * the public /suggest page, the write route, and the public carve-out in
+ * proxy.ts that lets a non-admin reach those two. Nothing else has to be
+ * remembered, which is the point of it living here rather than in four files.
+ *
+ * Off means **404**, not a hidden-but-working endpoint. /api/suggestions is a
+ * public database write; leaving it answering while nothing links to it is a
+ * surface with no reader behind it, since nothing in the app displays these —
+ * `pnpm suggestions:export` does.
+ *
+ * Rows already submitted are untouched and still export. Turning this back on
+ * loses nothing.
+ *
+ * Annotated `boolean` rather than left to infer `false`, so the checks against
+ * it don't narrow to unreachable code while it's off.
+ */
+export const SUGGESTIONS_ENABLED: boolean = false;
+
+/**
  * Long enough for a paragraph of context, short enough that the column stays
  * something you'd read in a terminal. Mirrored into the textarea's maxLength
  * and enforced again server-side, where the actual rule lives.

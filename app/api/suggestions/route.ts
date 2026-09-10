@@ -6,6 +6,7 @@ import { clientKey, rateLimit } from "@/lib/rate-limit";
 import {
   MAX_MESSAGE_LENGTH,
   SUGGESTION_CATEGORY_VALUES,
+  SUGGESTIONS_ENABLED,
 } from "@/lib/suggestions";
 
 export const runtime = "nodejs";
@@ -58,6 +59,13 @@ const Body = z.object({
 });
 
 export async function POST(req: Request) {
+  // Ahead of the rate limiter, which counts against a caller: while the
+  // feature is off there is nothing here to spend, so a refused request
+  // shouldn't consume the budget of the one that comes after it's back on.
+  if (!SUGGESTIONS_ENABLED) {
+    return NextResponse.json({ error: "Not found" }, { status: 404 });
+  }
+
   const limit = rateLimit(
     `suggest:${clientKey(req)}`,
     RATE_LIMIT,

@@ -7,6 +7,7 @@ import ContinueListening from "@/components/continue-listening";
 import ListeningStats from "@/components/listening-stats";
 import ShuffleLibraryButton from "@/components/shuffle-library-button";
 import SuggestionBox from "@/components/suggestion-sheet";
+import { SUGGESTIONS_ENABLED } from "@/lib/suggestions";
 import {
   getContinueListening,
   getMostListenedReciters,
@@ -129,10 +130,15 @@ export default async function HomePage() {
 
       {/* Last thing on the page and styled like a footnote, because it's the
           one control here that isn't about listening. Below the fold by
-          design: you reach it when you've come looking for it. */}
-      <footer className="mt-2 border-t border-border pt-4">
-        <SuggestionBox />
-      </footer>
+          design: you reach it when you've come looking for it.
+
+          Off at the moment — see SUGGESTIONS_ENABLED. The border goes with it
+          rather than staying as a rule under nothing. */}
+      {SUGGESTIONS_ENABLED && (
+        <footer className="mt-2 border-t border-border pt-4">
+          <SuggestionBox />
+        </footer>
+      )}
     </div>
   );
 }

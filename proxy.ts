@@ -1,10 +1,13 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { SESSION_COOKIE, verifySessionToken } from "@/lib/auth";
+import { SUGGESTIONS_ENABLED } from "@/lib/suggestions";
 
 /**
  * Password-gates the whole app. This is Next 16's `proxy` convention — the
  * former `middleware.ts`. It runs on the Edge runtime, so it may only import
- * lib/auth (Web Crypto) — never Prisma or the storage adapter.
+ * lib/auth (Web Crypto) — never Prisma or the storage adapter. lib/suggestions
+ * is safe on the same terms: it is constants and nothing else, which is the
+ * reason that file exists apart from the route that writes them.
  */
 
 // Paths reachable without a session. The PWA files must stay public or iOS
@@ -18,8 +21,11 @@ const PUBLIC_PATHS = [
   // Carved out deliberately: a way for someone other than the admin to leave
   // a note without the rest of the library — a password-gated single-user
   // app — ever opening up. See app/suggest/page.tsx.
-  "/suggest",
-  "/api/suggestions",
+  //
+  // The carve-out closes with the feature. Both paths 404 while it's off
+  // anyway, so this changes who sees that rather than whether it happens —
+  // but a public exception to the gate shouldn't outlive its reason.
+  ...(SUGGESTIONS_ENABLED ? ["/suggest", "/api/suggestions"] : []),
 ];
 
 function isPublic(pathname: string): boolean {

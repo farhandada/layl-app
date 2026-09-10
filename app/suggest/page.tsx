@@ -1,5 +1,7 @@
+import { notFound } from "next/navigation";
 import { Lightbulb } from "lucide-react";
 import { SuggestionForm } from "@/components/suggestion-sheet";
+import { SUGGESTIONS_ENABLED } from "@/lib/suggestions";
 
 /**
  * The public counterpart to the "Suggest a feature" row on the home page.
@@ -9,12 +11,21 @@ import { SuggestionForm } from "@/components/suggestion-sheet";
  * proxy.ts. This route is carved out as public precisely so someone the
  * link is shared with can leave a note without ever needing the library
  * itself, which the "single admin" app is not meant to open up.
+ *
+ * While SUGGESTIONS_ENABLED is off the carve-out is closed, so an outstanding
+ * shared link reaches the password gate rather than this file — which is the
+ * cost of not leaving a public exception standing for a feature that is gone.
+ * The 404 below is therefore only ever seen by the admin. It stays anyway:
+ * it's what makes the flag the single switch, so turning the page back on
+ * can't be done without turning the route that feeds it back on too.
  */
 export const metadata = {
   title: "Suggest a feature — Layl",
 };
 
 export default function SuggestPage() {
+  if (!SUGGESTIONS_ENABLED) notFound();
+
   return (
     <div className="mx-auto flex min-h-dvh max-w-md flex-col justify-center px-5 py-10">
       <div className="mb-6 flex items-center gap-2">
