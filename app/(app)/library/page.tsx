@@ -9,7 +9,7 @@ import {
 } from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Library · Recitations" };
+export const metadata = { title: "Library · Layl" };
 
 export default async function LibraryPage() {
   const [favorites, playlists, untagged] = await Promise.all([

@@ -15,7 +15,7 @@ type Props = { params: Promise<{ id: string }> };
 export async function generateMetadata({ params }: Props) {
   const { id } = await params;
   const playlist = await getPlaylist(id);
-  return { title: playlist ? `${playlist.name} · Recitations` : "Recitations" };
+  return { title: playlist ? `${playlist.name} · Layl` : "Layl" };
 }
 
 export default async function PlaylistPage({ params }: Props) {

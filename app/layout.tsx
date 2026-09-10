@@ -7,12 +7,12 @@ const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: "Recitations",
+  title: "Layl",
   description: "Personal Quran recitation library",
   manifest: "/manifest.webmanifest",
   appleWebApp: {
     capable: true,
-    title: "Recitations",
+    title: "Layl",
     statusBarStyle: "black-translucent",
   },
   icons: {

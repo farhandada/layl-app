@@ -767,7 +767,7 @@ export default function PlayerProvider({
       // recordings of one surah apart just as the library can.
       title: trackDisplayTitle(current),
       artist: current.reciterName,
-      album: current.surahName ?? "Recitations",
+      album: current.surahName ?? "Layl",
       artwork,
     });
   }, [current]);

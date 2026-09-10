@@ -11,7 +11,7 @@ import { SuggestionForm } from "@/components/suggestion-sheet";
  * itself, which the "single admin" app is not meant to open up.
  */
 export const metadata = {
-  title: "Suggest a feature — Recitations",
+  title: "Suggest a feature — Layl",
 };
 
 export default function SuggestPage() {

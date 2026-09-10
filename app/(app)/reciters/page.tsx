@@ -2,7 +2,7 @@ import RecitersBrowser from "@/components/reciters-browser";
 import { getReciters } from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Reciters · Recitations" };
+export const metadata = { title: "Reciters · Layl" };
 
 export default async function RecitersPage() {
   const reciters = await getReciters();

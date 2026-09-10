@@ -25,8 +25,8 @@ export async function generateMetadata({ params }: Props) {
   const reciter = await getReciter(id);
   return {
     title: reciter
-      ? `${addressOf(reciter.name, reciter.honorific)} · Recitations`
-      : "Recitations",
+      ? `${addressOf(reciter.name, reciter.honorific)} · Layl`
+      : "Layl",
   };
 }
 

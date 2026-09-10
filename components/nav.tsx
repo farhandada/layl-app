@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Home, Library, Search, Upload } from "lucide-react";
 import { scrollBehavior } from "@/lib/motion";
+import Mark from "@/components/mark";
 
 const LINKS = [
   { href: "/", label: "Home", icon: Home },
@@ -72,8 +73,8 @@ export function Sidebar() {
   return (
     <aside className="sticky top-0 hidden h-dvh w-56 shrink-0 flex-col gap-1 border-r border-border bg-surface px-3 py-6 md:flex">
       <Link href="/" className="mb-6 flex items-center gap-2 px-3">
-        <span className="text-xl text-accent">☾</span>
-        <span className="font-semibold tracking-tight">Recitations</span>
+        <Mark className="h-5 w-5 text-accent" />
+        <span className="font-semibold tracking-tight">Layl</span>
       </Link>
 
       {LINKS.map(({ href, label, icon: Icon }) => {

@@ -1,6 +1,6 @@
 import SearchClient from "@/components/search-client";
 
-export const metadata = { title: "Search · Recitations" };
+export const metadata = { title: "Search · Layl" };
 
 export default function SearchPage() {
   return (

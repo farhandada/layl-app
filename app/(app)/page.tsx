@@ -35,7 +35,7 @@ export default async function HomePage() {
   return (
     <div className="mx-auto max-w-5xl px-4 pt-6 md:px-8 md:pt-10">
       <header className="mb-8">
-        <h1 className="text-3xl font-semibold tracking-tight">Recitations</h1>
+        <h1 className="text-3xl font-semibold tracking-tight">Layl</h1>
         <p className="mt-1 text-sm text-muted">
           {reciters.length} {reciters.length === 1 ? "reciter" : "reciters"} in your
           library

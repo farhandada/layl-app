@@ -5,7 +5,7 @@ import ShuffleButton from "@/components/shuffle-button";
 import { getFavorites } from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Favorites · Recitations" };
+export const metadata = { title: "Favorites · Layl" };
 
 /**
  * Favorites as a destination of its own, laid out like a playlist.

@@ -2,7 +2,7 @@ import AdminClient from "@/components/admin-client";
 import { getReciters } from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Add recitation · Recitations" };
+export const metadata = { title: "Add recitation · Layl" };
 
 type Props = { searchParams: Promise<{ reciter?: string }> };
 
