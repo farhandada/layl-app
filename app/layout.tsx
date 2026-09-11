@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import RegisterSW from "@/components/register-sw";
+import PressFeedback from "@/components/press-feedback";
 import "./globals.css";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
@@ -42,6 +43,9 @@ export default function RootLayout({
     >
       <body className="min-h-full bg-bg text-text">
         {children}
+        {/* Outside the app group deliberately: the sign-in button deserves the
+            same answer to a tap as everything behind it. */}
+        <PressFeedback />
         <RegisterSW />
       </body>
     </html>

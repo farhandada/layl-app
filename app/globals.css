@@ -55,10 +55,24 @@ label,
   touch-action: manipulation;
 }
 
+/*
+ * Two ways in, one look.
+ *
+ * `:active` is the browser's own answer and needs no script, but on iOS it
+ * is held back while WebKit works out whether the touch is a press or the
+ * start of a scroll — so on the platform this app is almost only used from,
+ * it is the slow one. `[data-pressing]` is set straight off `pointerdown` by
+ * components/press-feedback.tsx, which has no such wait.
+ *
+ * Both are kept: the attribute is the fast path once the page is interactive,
+ * and `:active` still covers the moments before that. They paint the same
+ * thing, so it doesn't matter which of them wins.
+ */
 @media (hover: none) {
   button:active,
   a:active,
-  [role="button"]:active {
+  [role="button"]:active,
+  [data-pressing] {
     opacity: 0.55;
     transition-duration: 0s;
   }
