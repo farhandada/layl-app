@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   BookOpenText,
   ChevronDown,
@@ -111,7 +112,17 @@ export default function NowPlayingSheet({
 
   const max = duration > 0 ? duration : current.durationSeconds || 0;
 
-  return (
+  // Rendered into <body> rather than where it sits in the tree. The player bar
+  // this sheet opens from lives inside the fixed bottom stack, and that wrapper
+  // carries a backdrop-blur — which makes it the containing block for every
+  // fixed descendant, not just the transformed ones. So `inset-0` below stopped
+  // meaning the viewport and started meaning the bar's own strip: tapping the
+  // bar opened the sheet as a two-line sliver down at the bottom edge, header
+  // and a slice of artwork, with the rest of it scrolled off the screen. The
+  // portal lifts it out of that containing block so it covers the display
+  // again. Everything the sheet opens in turn — the follow-along view, the
+  // track menu's dialogs — rides along and is fixed by the same move.
+  return createPortal(
     <div className="fixed inset-0 z-50 flex flex-col bg-bg pt-safe pb-safe">
       <header className="flex items-center justify-between px-4 py-3">
         <button
@@ -362,7 +373,8 @@ export default function NowPlayingSheet({
           onClose={() => setFollowAlongFor(null)}
         />
       )}
-    </div>
+    </div>,
+    document.body,
   );
 }
 
