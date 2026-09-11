@@ -2156,6 +2156,9 @@ function FileUpload({
   const [success, setSuccess] = useState<string | null>(null);
   const [addedTrack, setAddedTrack] = useState<AddedTrack | null>(null);
   const [ayahTouched, setAyahTouched] = useState(false);
+  // Once the title is edited by hand, stop rewriting it underneath the user.
+  // Same idea as the link form's copy of this flag.
+  const [titleTouched, setTitleTouched] = useState(false);
   const [excludeFatihah, setExcludeFatihah] = useState(false);
   // See the note on the link form's copy of this: opt-in, because it takes
   // minutes out of a recording rather than trimming dead air.
@@ -2204,6 +2207,15 @@ function FileUpload({
       ? [detection.suggestion]
       : [];
   const anyCombinedRakahs = detection.sections.some((s) => s.rakahs > 1);
+
+  // Keep an untouched title in step with the surah selection — same rule as
+  // the link form. Runs after the filename seed below too: picking a surah
+  // by hand should win over whatever a filename guessed.
+  useEffect(() => {
+    if (titleTouched) return;
+    setTitle(surahNumber ? SURAH_NAMES[Number(surahNumber) - 1] : "");
+  }, [surahNumber, titleTouched]);
+
   /**
    * Why the submit button is greyed out, or null when it isn't. See the link
    * form's copy — same reasoning, and the file picker adds one more step that
@@ -2283,6 +2295,7 @@ function FileUpload({
         setFile(null);
         setPickedSeconds(null);
         setTitle("");
+        setTitleTouched(false);
         setSurahNumber("");
         setAyahStart("");
         setAyahEnd("");
@@ -2325,6 +2338,7 @@ function FileUpload({
         multiple: tracks.length > 1,
       });
       setTitle("");
+      setTitleTouched(false);
       setSurahNumber("");
       setAyahStart("");
       setAyahEnd("");
@@ -2350,6 +2364,7 @@ function FileUpload({
                         setFile(picked);
             detection.cancel();
             setAyahTouched(false);
+            setTitleTouched(false);
             setExcludeFatihah(false);
             setSplitOnUpload(false);
             setCombineContinuations(true);
@@ -2438,7 +2453,10 @@ function FileUpload({
       <Field label="Title">
         <input
           value={title}
-          onChange={(e) => setTitle(e.target.value)}
+          onChange={(e) => {
+            setTitleTouched(true);
+            setTitle(e.target.value);
+          }}
           placeholder="Surah Al-Mulk"
           className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm placeholder:text-muted focus:border-accent focus:outline-none"
         />
