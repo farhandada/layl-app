@@ -33,7 +33,10 @@ export default function ReciterList({
 
   if (variant === "row") {
     return (
-      <ul className="-mx-4 flex snap-x snap-mandatory gap-4 overflow-x-auto px-4 pb-2 md:-mx-8 md:px-8">
+      // Scroll padding matching the inset, for the reason in
+      // continue-listening.tsx: without it the mandatory snap pulls the first
+      // avatar flush to the edge of the screen on load.
+      <ul className="-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-4 overflow-x-auto px-4 pb-2 md:-mx-8 md:scroll-px-8 md:px-8">
         {reciters.map((reciter) => (
           <li key={reciter.id} className="w-20 shrink-0 snap-start">
             <Link

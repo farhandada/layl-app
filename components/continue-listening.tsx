@@ -16,7 +16,14 @@ export default function ContinueListening({
 
   return (
     // Horizontal scroll keeps this to one row however many are queued up.
-    <ul className="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2 md:-mx-8 md:px-8">
+    //
+    // `scroll-px` has to match the padding. The strip bleeds to both screen
+    // edges and holds its inset as padding, but a snap position is measured
+    // against the scrollport, which starts outside that padding — so the
+    // mandatory snap on load pulled the first card flush to the edge of the
+    // screen and ate the inset, leaving it out of line with the heading above
+    // it. Scroll padding is what moves the snap line in to meet it.
+    <ul className="-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-2 md:-mx-8 md:scroll-px-8 md:px-8">
       {tracks.map((track) => {
         const position = track.resumePositionSeconds ?? 0;
         const total = track.durationSeconds || 0;
