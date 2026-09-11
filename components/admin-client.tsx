@@ -848,11 +848,13 @@ function AudioFilePicker({
         </span>
       ) : (
         <span className="text-sm">
-          Choose an audio file
+          Choose an audio or video file
           <span className="block text-xs text-muted">
-            A voice memo, a recording someone sent you, anything already on this
+            A voice memo, a recording someone sent you, a screen recording of
+            something that only plays elsewhere — anything already on this
             phone. In Voice Memos, share the recording and pick Save to Files
-            first — then it shows up here under Browse.
+            first — then it shows up here under Browse. From a video, only the
+            audio is kept.
           </span>
         </span>
       )}
@@ -2424,11 +2426,11 @@ function FileUpload({
 
   return (
     <form onSubmit={onSubmit} className="space-y-4">
-      <Field label="Audio file">
+      <Field label="Audio or video file">
         <AudioFilePicker
           file={file}
           seconds={pickedSeconds}
-          accept="audio/*,.mp3,.m4a,.aac,.ogg,.opus,.wav"
+          accept="audio/*,.mp3,.m4a,.aac,.ogg,.opus,.wav,video/*,.mov,.mp4,.m4v"
           onPick={handlePicked}
         />
       </Field>

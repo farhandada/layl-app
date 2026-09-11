@@ -7,13 +7,19 @@ import { normalizeAyahRange } from "@/lib/parse-title";
 import { prisma } from "@/lib/prisma";
 import { clientKey, rateLimit } from "@/lib/rate-limit";
 import { putObject, StorageQuotaExceededError } from "@/lib/storage";
-import { ALLOWED_UPLOAD_EXTENSIONS, MAX_UPLOAD_BYTES } from "@/lib/upload-limits";
+import {
+  ALLOWED_UPLOAD_EXTENSIONS,
+  ALLOWED_UPLOAD_VIDEO_EXTENSIONS,
+  MAX_UPLOAD_BYTES,
+} from "@/lib/upload-limits";
+import { AudioExtractionError, extractAudioTrack } from "@/lib/video-audio";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 600;
 
 const ALLOWED_EXT = new Set<string>(ALLOWED_UPLOAD_EXTENSIONS);
+const ALLOWED_VIDEO_EXT = new Set<string>(ALLOWED_UPLOAD_VIDEO_EXTENSIONS);
 
 /** Uploads are slow and large; this is well above any human pace. */
 const UPLOAD_LIMIT = 20;
@@ -57,10 +63,11 @@ async function handleUpload(req: Request) {
     );
   }
 
-  const ext = path.extname(file.name).toLowerCase();
-  if (!ALLOWED_EXT.has(ext)) {
+  const incomingExt = path.extname(file.name).toLowerCase();
+  const isVideo = ALLOWED_VIDEO_EXT.has(incomingExt);
+  if (!ALLOWED_EXT.has(incomingExt) && !isVideo) {
     return NextResponse.json(
-      { error: `Unsupported file type "${ext || "unknown"}".` },
+      { error: `Unsupported file type "${incomingExt || "unknown"}".` },
       { status: 400 },
     );
   }
@@ -70,7 +77,24 @@ async function handleUpload(req: Request) {
     return NextResponse.json({ error: "Title is required" }, { status: 400 });
   }
 
-  const buffer = Buffer.from(await file.arrayBuffer());
+  let buffer: Buffer = Buffer.from(await file.arrayBuffer());
+  // A screen recording is the only way to capture recitation that plays back
+  // in another app with no way to save the audio out of it. Extracted once,
+  // here, before staging or the pipeline sees it, so both the inline path and
+  // the queued worker only ever handle plain audio the same as any other
+  // upload.
+  let ext = incomingExt;
+  if (isVideo) {
+    try {
+      buffer = await extractAudioTrack(buffer);
+    } catch (err) {
+      if (err instanceof AudioExtractionError) {
+        return NextResponse.json({ error: err.message }, { status: 400 });
+      }
+      throw err;
+    }
+    ext = ".m4a";
+  }
 
   const surahNumberRaw = String(form.get("surahNumber") ?? "").trim();
   const surahNumber = surahNumberRaw ? Number(surahNumberRaw) : null;

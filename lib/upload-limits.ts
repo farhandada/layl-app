@@ -46,6 +46,18 @@ export const ALLOWED_UPLOAD_EXTENSIONS = [
   ".wav",
 ] as const;
 
+/**
+ * Video containers the upload route will also take, purely as a carrier for
+ * audio it doesn't otherwise have a way to reach.
+ *
+ * The one real source: some recitation only plays back inside another app
+ * with no way to save the audio out of it, so the only way to capture it is a
+ * phone screen recording — video nobody wants, audio nobody has another way
+ * to get. The route extracts the audio track and throws the rest away before
+ * anything is stored; see extractAudioTrack in lib/video-audio.ts.
+ */
+export const ALLOWED_UPLOAD_VIDEO_EXTENSIONS = [".mov", ".mp4", ".m4v"] as const;
+
 /** "1h 5m", for telling someone how far over the limit they are. */
 export function formatDuration(seconds: number): string {
   const total = Math.round(seconds);
