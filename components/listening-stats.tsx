@@ -39,7 +39,7 @@ export default function ListeningStats() {
   useEffect(() => onStreakEarned(load), [load]);
 
   return (
-    <p className="mt-1 flex items-center gap-1.5 text-sm text-muted">
+    <p className="flex items-center gap-1.5 text-sm text-muted">
       <Flame size={14} className={stats.streakDays > 0 ? "text-accent" : ""} />
       {stats.streakDays}-day streak
     </p>

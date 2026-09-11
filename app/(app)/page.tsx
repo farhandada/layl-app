@@ -34,24 +34,28 @@ export default async function HomePage() {
     .slice(0, 6);
 
   return (
-    <div className="mx-auto max-w-5xl px-4 pt-6 md:px-8 md:pt-10">
-      <header className="mb-8">
-        <h1 className="text-3xl font-semibold tracking-tight">Layl</h1>
-        <p className="mt-1 text-sm text-muted">
-          {reciters.length} {reciters.length === 1 ? "reciter" : "reciters"} in your
-          library
-        </p>
-        <ListeningStats />
-        {/* A control rather than a section, so it sits in the header instead of
-            competing with the ordering the sections below are arranged by. It
-            is the one thing on this page that needs no choice made first. */}
-        <div className="mt-4">
-          <ShuffleLibraryButton />
+    <div className="mx-auto max-w-5xl px-4 pt-4 md:px-8 md:pt-10">
+      {/*
+        No visible app name. On a phone this is opened from a home-screen icon
+        that already says Layl, so a 3xl wordmark spent the top of the screen
+        restating where you are — Spotify's home doesn't title itself either.
+        What's left is the library's own state and the one control that needs
+        no choice made first, on a single row.
+      */}
+      <header className="mb-7 flex items-center justify-between gap-3">
+        <h1 className="sr-only">Layl</h1>
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <p className="truncate text-sm text-muted">
+            {reciters.length} {reciters.length === 1 ? "reciter" : "reciters"} in
+            your library
+          </p>
+          <ListeningStats />
         </div>
+        <ShuffleLibraryButton />
       </header>
 
       {continueListening.length > 0 && (
-        <section className="mb-10">
+        <section className="mb-8 md:mb-10">
           <h2 className="mb-3 flex items-center gap-2 text-lg font-semibold">
             <Clock size={18} className="text-accent" />
             Pick up where you left off
@@ -82,7 +86,7 @@ export default async function HomePage() {
         reciters.
       */}
       {mostListened.length > 0 && (
-        <section className="mb-10">
+        <section className="mb-8 md:mb-10">
           <h2 className="mb-3 flex items-center gap-2 text-lg font-semibold">
             <Headphones size={18} className="text-accent" />
             Most listened this month
@@ -95,7 +99,7 @@ export default async function HomePage() {
           looked for immediately, and the Add form's "view recitation" link
           only covers the import you're still standing in front of. */}
       {recent.length > 0 && (
-        <section className="mb-10">
+        <section className="mb-8 md:mb-10">
           <h2 className="mb-3 flex items-center gap-2 text-sm font-medium tracking-wide text-muted uppercase">
             <History size={15} />
             Recently added
@@ -108,7 +112,7 @@ export default async function HomePage() {
           you already did. Capped at six, so home doesn't grow with the
           library; the full list is /reciters. */}
       {featured.length > 0 && (
-        <section className="mb-10">
+        <section className="mb-8 md:mb-10">
           <div className="mb-1 flex items-center justify-between gap-3">
             <h2 className="flex items-center gap-2 text-lg font-semibold">
               <Sparkles size={18} className="text-accent" />

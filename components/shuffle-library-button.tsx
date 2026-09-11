@@ -39,7 +39,7 @@ export default function ShuffleLibraryButton() {
     <button
       onClick={start}
       disabled={loading}
-      className="flex min-h-12 items-center gap-2 rounded-full bg-accent px-5 py-2.5 text-sm font-semibold text-black transition hover:scale-105 disabled:opacity-60"
+      className="flex min-h-12 shrink-0 items-center gap-2 rounded-full bg-accent px-5 py-2.5 text-sm font-semibold text-black transition hover:scale-105 disabled:opacity-60"
     >
       {loading ? (
         <Loader2 size={16} className="animate-spin" />
