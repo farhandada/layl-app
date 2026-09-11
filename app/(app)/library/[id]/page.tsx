@@ -28,7 +28,7 @@ export default async function PlaylistPage({ params }: Props) {
   const cover = playlist.tracks.find((t) => t.coverUrl)?.coverUrl ?? null;
 
   return (
-    <div className="mx-auto max-w-5xl px-4 pt-6 md:px-8 md:pt-10">
+    <div className="mx-auto max-w-5xl px-4 pt-4 md:px-8 md:pt-10">
       <header className="mb-6 flex flex-col items-center gap-5 text-center sm:flex-row sm:items-end sm:text-left">
         <div className="h-36 w-36 shrink-0 overflow-hidden rounded-xl bg-surface-2 shadow-2xl sm:h-44 sm:w-44">
           {cover ? (

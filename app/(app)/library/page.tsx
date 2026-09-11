@@ -19,7 +19,7 @@ export default async function LibraryPage() {
   ]);
 
   return (
-    <div className="mx-auto max-w-5xl px-4 pt-6 md:px-8 md:pt-10">
+    <div className="mx-auto max-w-5xl px-4 pt-4 md:px-8 md:pt-10">
       <h1 className="mb-8 text-2xl font-semibold tracking-tight">Library</h1>
 
       {untagged.length > 0 && (

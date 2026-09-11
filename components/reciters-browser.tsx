@@ -48,8 +48,15 @@ export default function RecitersBrowser({
 
   return (
     <>
-      {/* Sticky so the filter stays reachable however far down the list you are. */}
-      <div className="sticky top-0 z-10 -mx-4 bg-bg px-4 pt-2 pb-3 md:-mx-8 md:px-8">
+      {/*
+        Sticky so the filter stays reachable however far down the list you are.
+
+        It sticks to the true top of the screen, which on an iPhone is behind
+        the clock — so it carries the status-bar inset as padding and is pulled
+        back up by the same amount, leaving it exactly where it was on an
+        unscrolled page while its background covers the strip once it pins.
+      */}
+      <div className="sticky top-0 z-10 -mx-4 mt-[calc(-1*env(safe-area-inset-top))] bg-bg px-4 pt-[calc(0.5rem+env(safe-area-inset-top))] pb-3 md:-mx-8 md:px-8">
         <div className="relative">
           <Search
             size={16}

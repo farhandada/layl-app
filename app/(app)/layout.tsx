@@ -18,11 +18,36 @@ export default function AppLayout({
 
         <div className="flex min-h-dvh">
           <Sidebar />
-          {/* Bottom padding clears the fixed player + nav stack. */}
-          <main className="min-w-0 flex-1 pb-44 md:pb-32">{children}</main>
+          {/*
+            The status bar is drawn over the page, not above it — the web app
+            is `black-translucent` and the viewport is `viewport-fit: cover`,
+            which is what lets the background run to the very top of the
+            screen. The cost is that the first line of every page starts
+            underneath the clock unless the inset is paid back here. One place
+            rather than eight: every page in this group sits in this main.
+
+            Bottom padding clears the fixed player + nav stack, and has to
+            include the home-indicator strip the stack now extends into.
+          */}
+          <main className="min-w-0 flex-1 pt-safe pb-[calc(8.5rem+env(safe-area-inset-bottom))] md:pb-32">
+            {children}
+          </main>
         </div>
 
-        <div className="fixed inset-x-0 bottom-0 z-40 pb-safe">
+        {/*
+          The background belongs to this wrapper rather than to the two bars
+          inside it. `pb-safe` adds the home-indicator strip to the stack, and
+          when the bars carried their own background that strip was left
+          transparent — so the page kept scrolling visibly through the bottom
+          of the screen, under the tab bar. Backing the wrapper means the
+          stack is opaque all the way down to the edge of the glass.
+        */}
+        <div className="fixed inset-x-0 bottom-0 z-40 bg-surface/95 pb-safe backdrop-blur-lg">
+          {/* Content fades out into the page rather than sliding under a
+              hard line, the way the tab bar reads in Spotify. It fades to
+              `bg/0` rather than `transparent` — the same colour at zero
+              alpha, so there's no grey midpoint to interpolate through. */}
+          <div className="pointer-events-none absolute inset-x-0 bottom-full h-8 bg-gradient-to-t from-bg to-bg/0" />
           <PlayerBar />
           <BottomNav />
         </div>

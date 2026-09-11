@@ -44,7 +44,9 @@ export function BottomNav() {
   const onTabTap = useTabTap();
 
   return (
-    <nav className="flex border-t border-border bg-surface/95 backdrop-blur-lg md:hidden">
+    // No background of its own: the fixed wrapper in the app layout backs the
+    // whole stack, so the strip over the home indicator is opaque too.
+    <nav className="flex border-t border-border md:hidden">
       {LINKS.map(({ href, label, icon: Icon }) => {
         const active = isActive(href);
         return (
@@ -53,11 +55,13 @@ export function BottomNav() {
             href={href}
             onClick={onTabTap(href)}
             aria-current={active ? "page" : undefined}
-            className={`flex flex-1 flex-col items-center gap-1 py-2.5 text-[10px] transition ${
+            // Sized to an iOS tab bar — a 22px glyph and an 11px label over
+            // ~49pt — rather than the smaller stack this started as.
+            className={`flex min-h-[49px] flex-1 flex-col items-center justify-center gap-1 py-2 text-[11px] transition ${
               active ? "text-accent" : "text-muted"
             }`}
           >
-            <Icon size={20} />
+            <Icon size={22} />
             {label}
           </Link>
         );

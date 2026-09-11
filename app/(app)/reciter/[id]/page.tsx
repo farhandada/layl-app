@@ -43,7 +43,7 @@ export default async function ReciterPage({ params }: Props) {
   if (!reciter) notFound();
 
   return (
-    <div className="mx-auto max-w-5xl px-4 pt-6 md:px-8 md:pt-10">
+    <div className="mx-auto max-w-5xl px-4 pt-4 md:px-8 md:pt-10">
       <header className="mb-8 flex flex-col items-center gap-5 text-center sm:flex-row sm:items-end sm:text-left">
         <ReciterPhotoUpload
           reciterId={reciter.id}

@@ -35,7 +35,9 @@ export default function PlayerBar() {
 
   return (
     <>
-      <div className="border-t border-border bg-surface/95 backdrop-blur-lg">
+      {/* No background of its own — the fixed wrapper in the app layout backs
+          the whole stack, including the home-indicator strip below the nav. */}
+      <div className="border-t border-border">
         {/* Thin progress line, always visible even where the slider is hidden. */}
         <div className="h-0.5 w-full bg-surface-2">
           <div

@@ -4,7 +4,7 @@ export const metadata = { title: "Search · Layl" };
 
 export default function SearchPage() {
   return (
-    <div className="mx-auto max-w-5xl px-4 pt-6 md:px-8 md:pt-10">
+    <div className="mx-auto max-w-5xl px-4 pt-4 md:px-8 md:pt-10">
       <h1 className="mb-5 text-2xl font-semibold tracking-tight">Search</h1>
       <SearchClient />
     </div>

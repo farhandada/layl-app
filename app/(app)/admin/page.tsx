@@ -19,7 +19,7 @@ export default async function AdminPage({ searchParams }: Props) {
   const seeded = requested ? reciters.find((r) => r.id === requested) : undefined;
 
   return (
-    <div className="mx-auto max-w-2xl px-4 pt-6 md:px-8 md:pt-10">
+    <div className="mx-auto max-w-2xl px-4 pt-4 md:px-8 md:pt-10">
       <h1 className="mb-1 text-2xl font-semibold tracking-tight">
         Add a recitation
       </h1>

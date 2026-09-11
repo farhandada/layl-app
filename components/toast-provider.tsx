@@ -77,11 +77,13 @@ export default function ToastProvider({
     <ToastContext.Provider value={value}>
       {children}
 
-      {/* Above the player bar so it never lands under the fixed controls. */}
+      {/* Above the player bar so it never lands under the fixed controls —
+          the same offset the app layout pads the page by, home-indicator
+          strip included. */}
       <div
         role="status"
         aria-live="polite"
-        className="pointer-events-none fixed inset-x-0 bottom-44 z-50 flex flex-col items-center gap-2 px-4 md:bottom-32"
+        className="pointer-events-none fixed inset-x-0 bottom-[calc(8.5rem+env(safe-area-inset-bottom))] z-50 flex flex-col items-center gap-2 px-4 md:bottom-32"
       >
         {toasts.map((toast) => (
           <div
