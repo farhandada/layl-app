@@ -775,7 +775,15 @@ export default function PlayerProvider({
   useEffect(() => {
     if (typeof navigator === "undefined" || !("mediaSession" in navigator)) return;
 
-    const handlers: [MediaSessionAction, MediaSessionActionHandler][] = [
+    // seekbackward/seekforward explicitly null, not just omitted: Safari
+    // implements a default +/-10s fallback for any action with no registered
+    // handler, so leaving them out still put skip buttons on the lock screen
+    // instead of previous/next-track — the wrong pairing for a track-based
+    // player (see next/prev above, which already step the queue, Spotify
+    // style). Only an explicit null tells it the action is genuinely
+    // unsupported. seekto stays enabled — it only drives the scrub bar and
+    // doesn't affect which buttons iOS shows.
+    const handlers: [MediaSessionAction, MediaSessionActionHandler | null][] = [
       ["play", () => toggle()],
       ["pause", () => toggle()],
       ["previoustrack", () => prev()],
@@ -786,15 +794,8 @@ export default function PlayerProvider({
           if (typeof details.seekTime === "number") seek(details.seekTime);
         },
       ],
-      [
-        "seekbackward",
-        (details) => seek(Math.max(0, currentTime - (details.seekOffset ?? 10))),
-      ],
-      [
-        "seekforward",
-        (details) =>
-          seek(Math.min(duration, currentTime + (details.seekOffset ?? 10))),
-      ],
+      ["seekbackward", null],
+      ["seekforward", null],
     ];
 
     for (const [action, handler] of handlers) {
@@ -814,7 +815,7 @@ export default function PlayerProvider({
         }
       }
     };
-  }, [toggle, prev, next, seek, currentTime, duration]);
+  }, [toggle, prev, next, seek]);
 
   useEffect(() => {
     if (typeof navigator === "undefined" || !("mediaSession" in navigator)) return;
