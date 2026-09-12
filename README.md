@@ -740,8 +740,19 @@ the download — and the VM's is one. Cookies don't reliably settle it either,
 because the bot check weighs the *address* alongside the session, so a cookie
 jar exported at home can still be refused when it's replayed from Oregon.
 
-Before falling back to that, try a different **player client** — it's free, it's
-one environment variable, and it needs no rebuild:
+**First, check that a JavaScript engine is reachable.** YouTube signs its media
+URLs with a JS challenge, yt-dlp enables `deno` and nothing else by default, and
+the app image has no deno — so through Sep 2026 every signed format was
+discarded and the phone was told *"Requested format is not available"*. That
+sentence names format selection, which is why it cost weeks: it reads as a
+player-client problem and no player client can fix it. `jsRuntimeArgs` in
+`lib/extract.ts` now points yt-dlp at the node binary already running the app,
+and `YTDLP_JS_RUNTIME` overrides it. Measured on the same video, same yt-dlp,
+same client, the engine the only difference: without one, "Only images are
+available for download"; with node, nine formats carrying audio.
+
+Second, try a different **player client** — it's free, it's one environment
+variable, and it needs no rebuild:
 
 ```bash
 YTDLP_PLAYER_CLIENT=web_embedded
@@ -758,7 +769,7 @@ only client that completes one:
 | --- | --- |
 | `web_embedded` | downloads |
 | `android_vr`, `ios`, `mweb`, default | picks format 251, then **403** on the media URL |
-| `web`, `web_safari`, `tv` | "Requested format is not available" — no audio-only format |
+| `web`, `web_safari`, `tv` | "Requested format is not available" — that was the missing JS engine above, not these clients; re-measure before trusting this row |
 
 The 403 group is the trap, because it *looks* fine until the bytes are asked
 for: format selection succeeds, `--simulate` passes, and only a real download
