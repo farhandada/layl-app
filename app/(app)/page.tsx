@@ -8,6 +8,7 @@ import ListeningStats from "@/components/listening-stats";
 import ShuffleLibraryButton from "@/components/shuffle-library-button";
 import SuggestionBox from "@/components/suggestion-sheet";
 import { SUGGESTIONS_ENABLED } from "@/lib/suggestions";
+import { shuffled } from "@/lib/shuffle";
 import {
   getContinueListening,
   getMostListenedReciters,
@@ -26,12 +27,19 @@ export default async function HomePage() {
     getMostListenedReciters(4),
   ]);
 
-  // Ranked by how much each has recorded rather than alphabetically: a reciter
-  // with the full 114 is somewhere to settle into, whereas a one-off capture is
-  // a dead end to land on as your first tap. Six fills two rows on a phone.
-  const featured = [...reciters]
-    .sort((a, b) => b.trackCount - a.trackCount)
-    .slice(0, 6);
+  // Random, and excluding whoever's already in Most listened: ranking by
+  // track count used to decide this instead, but a stable sort of an
+  // alphabetically-ordered list means ties resolve the same way every time —
+  // in practice, the same six reciters with a full 114 forever, since a new
+  // completion just sorts into the same tie group. That's an accident of
+  // ordering wearing "Featured" as a label, and it can't do this section's
+  // actual job of turning up someone worth exploring once you've already
+  // seen it once. Excluding Most listened's reciters is what keeps this from
+  // just re-showing who the section above already covers.
+  const mostListenedIds = new Set(mostListened.map((r) => r.id));
+  const featured = shuffled(
+    reciters.filter((r) => !mostListenedIds.has(r.id)),
+  ).slice(0, 6);
 
   return (
     <div className="mx-auto max-w-5xl px-4 pt-4 md:px-8 md:pt-10">
@@ -81,9 +89,10 @@ export default async function HomePage() {
         home never was is a stranger's first screen.
 
         Most listened answers "who do I actually listen to"; Featured below
-        answers "who has a full library worth exploring". Hidden until there's
-        a month of plays behind it rather than padded out with zero-minute
-        reciters.
+        answers "who else is in the library" — a random pick, not a ranking,
+        since the point is turning up someone new rather than confirming who
+        you already play. Most listened is hidden until there's a month of
+        plays behind it rather than padded out with zero-minute reciters.
       */}
       {mostListened.length > 0 && (
         <section className="mb-8 md:mb-10">
@@ -110,7 +119,9 @@ export default async function HomePage() {
 
       {/* Discovery, so last: the only section here not driven by something
           you already did. Capped at six, so home doesn't grow with the
-          library; the full list is /reciters. */}
+          library; the full list is /reciters. Reshuffles whenever the page
+          re-renders — a cold open, or staleTimes.dynamic expiring — not on
+          every navigation, since the segment cache above is what stops that. */}
       {featured.length > 0 && (
         <section className="mb-8 md:mb-10">
           <div className="mb-1 flex items-center justify-between gap-3">
