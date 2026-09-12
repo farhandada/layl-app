@@ -19,6 +19,7 @@ import { reciterIsResolvable, resolveReciter } from "@/lib/reciter-resolve";
 import { measureAndLogLoudness } from "@/lib/audio-loudness";
 import { rejectionMessage } from "@/lib/recitation-check";
 import { putObject, StorageQuotaExceededError } from "@/lib/storage";
+import { COVER_SHORT_EDGE, shrinkImage } from "@/lib/image-shrink";
 import { splitRecording, type SplitAttempt, type SplitPiece } from "@/lib/split-recording";
 import { transcribeWithTimestamps } from "@/lib/detect-audio";
 import {
@@ -312,8 +313,30 @@ export async function runImportPipeline(
   if (body.thumbnailUrl) {
     const thumb = await fetchThumbnail(body.thumbnailUrl);
     if (thumb) {
-      const ext = thumb.contentType.includes("png") ? "png" : "jpg";
-      coverUrl = await putObject(`covers/${randomUUID()}.${ext}`, thumb.buffer, thumb.contentType);
+      /*
+       * Re-encoded before it is stored. A YouTube thumbnail arrives at
+       * 1280x720 and around 130KB, and every place this app draws a cover is a
+       * square `object-cover` box — so the width is cropped away unseen, and
+       * what is left is a photograph compressed far past what a phone screen
+       * can show. Home opens with two of these, and they were the largest
+       * thing on the page.
+       *
+       * `shrinkImage` returns null when the result is no smaller, which is the
+       * answer for a thumbnail that was already reasonable, and also when
+       * ffmpeg could not read it at all — so the original is the fallback in
+       * both cases rather than losing a cover to a re-encode.
+       */
+      const shrunk = await shrinkImage(thumb.buffer, thumb.contentType, COVER_SHORT_EDGE);
+      const image = shrunk ?? {
+        buffer: thumb.buffer,
+        contentType: thumb.contentType,
+        ext: thumb.contentType.includes("png") ? "png" : "jpg",
+      };
+      coverUrl = await putObject(
+        `covers/${randomUUID()}.${image.ext}`,
+        image.buffer,
+        image.contentType,
+      );
     }
   }
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import {
   AudioLines,
   ListMinus,
@@ -11,14 +11,41 @@ import {
   Scissors,
   Trash2,
 } from "lucide-react";
-import AddToPlaylistSheet from "@/components/add-to-playlist-sheet";
 import BottomSheet, { SheetRow } from "@/components/bottom-sheet";
 import { usePlayer } from "@/components/player-provider";
 import { useToast } from "@/components/toast-provider";
-import TrackTrimSheet from "@/components/track-trim-sheet";
-import TrackEditDialog from "@/components/track-edit-dialog";
-import TrackSplitDialog from "@/components/track-split-dialog";
 import type { PlayerTrack } from "@/lib/types";
+
+/**
+ * The four panels this menu opens, split out of the startup bundle.
+ *
+ * They are the heaviest client code in the app — the trim sheet alone is a
+ * thousand lines around a canvas waveform renderer, and the split dialog
+ * carries the same renderer again — and a plain import put all of it on the
+ * critical path of a cold open. `TrackMenu` renders inside every track row and
+ * inside the now-playing sheet, so a phone was downloading and evaluating the
+ * whole audio editor before home could respond to a tap, to draw a ⋮ button.
+ *
+ * None of it can be reached in fewer than two taps (⋮, then the row), and
+ * `openPanels` below spends the gap between those two taps fetching it, so in
+ * practice the chunk is already there by the time a panel is asked for.
+ */
+const AddToPlaylistSheet = lazy(() => import("@/components/add-to-playlist-sheet"));
+const TrackEditDialog = lazy(() => import("@/components/track-edit-dialog"));
+const TrackTrimSheet = lazy(() => import("@/components/track-trim-sheet"));
+const TrackSplitDialog = lazy(() => import("@/components/track-split-dialog"));
+
+/**
+ * Warms all four while the menu itself is on screen. Fire-and-forget: a
+ * failure here is not an error, it just means `lazy` fetches on demand the way
+ * it would have anyway.
+ */
+function openPanels() {
+  void import("@/components/add-to-playlist-sheet");
+  void import("@/components/track-edit-dialog");
+  void import("@/components/track-trim-sheet");
+  void import("@/components/track-split-dialog");
+}
 
 /** Which panel is open. Only ever one at a time. */
 type Panel =
@@ -99,7 +126,10 @@ export default function TrackMenu({
   return (
     <>
       <button
-        onClick={() => setPanel("menu")}
+        onClick={() => {
+          setPanel("menu");
+          openPanels();
+        }}
         aria-label={`More options for ${trackTitle}`}
         className="-mr-1.5 shrink-0 rounded-full p-2.5 text-muted transition hover:text-text"
       >
@@ -181,50 +211,60 @@ export default function TrackMenu({
         </BottomSheet>
       )}
 
-      {panel === "playlists" && (
-        <AddToPlaylistSheet trackIds={[trackId]} onClose={() => setPanel(null)} />
-      )}
+      {/*
+        One boundary around all four, with nothing for a fallback. A panel is
+        opened from the menu sheet that is still on screen behind it, and
+        `openPanels` started the fetch a tap ago — so the gap this covers is
+        usually no frames at all, and a spinner flashed into it would be the
+        only thing anyone noticed.
+      */}
+      <Suspense fallback={null}>
+        {panel === "playlists" && (
+          <AddToPlaylistSheet trackIds={[trackId]} onClose={() => setPanel(null)} />
+        )}
 
-      {panel === "details" && (
-        <TrackEditDialog
-          track={track}
-          onClose={(saved) => {
-            setPanel(null);
-            if (saved) router.refresh();
-          }}
-        />
-      )}
 
-      {panel === "trim" && (
-        <TrackTrimSheet
-          track={track}
-          onClose={(changed) => {
-            setPanel(null);
-            if (changed) {
-              // The rendered file is a new URL and the duration moved, so a
-              // queued copy of this track is stale.
-              removeFromQueue(trackId);
-              toast("Trim applied");
-              router.refresh();
-            }
-          }}
-        />
-      )}
+        {panel === "details" && (
+          <TrackEditDialog
+            track={track}
+            onClose={(saved) => {
+              setPanel(null);
+              if (saved) router.refresh();
+            }}
+          />
+        )}
 
-      {panel === "split" && (
-        <TrackSplitDialog
-          track={track}
-          onClose={(split) => {
-            setPanel(null);
-            if (split) {
-              // The original row is gone, so the queue is holding a dead URL.
-              removeFromQueue(trackId);
-              toast("Split into separate tracks");
-              router.refresh();
-            }
-          }}
-        />
-      )}
+        {panel === "trim" && (
+          <TrackTrimSheet
+            track={track}
+            onClose={(changed) => {
+              setPanel(null);
+              if (changed) {
+                // The rendered file is a new URL and the duration moved, so a
+                // queued copy of this track is stale.
+                removeFromQueue(trackId);
+                toast("Trim applied");
+                router.refresh();
+              }
+            }}
+          />
+        )}
+
+        {panel === "split" && (
+          <TrackSplitDialog
+            track={track}
+            onClose={(split) => {
+              setPanel(null);
+              if (split) {
+                // The original row is gone, so the queue is holding a dead URL.
+                removeFromQueue(trackId);
+                toast("Split into separate tracks");
+                router.refresh();
+              }
+            }}
+          />
+        )}
+      </Suspense>
     </>
   );
 }

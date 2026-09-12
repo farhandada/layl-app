@@ -13,15 +13,40 @@ export default function ReciterAvatar({
   name,
   src,
   className = "",
+  /**
+   * Set this only for an avatar that is on screen the moment the page paints.
+   *
+   * Everything else loads lazily, and the default is that way round because of
+   * what these cost on a phone: home draws nine of them, Next finds each <img>
+   * in the server output and emits a `<link rel="preload" as="image">` for it,
+   * and eight of the nine were being fetched at that priority while sitting
+   * below the fold — ahead of the JavaScript that has to run before a tap does
+   * anything. `loading="lazy"` takes an image out of that preload set as well
+   * as deferring the fetch, which is the half that matters here.
+   *
+   * The exception is the first row of the page: deferring an avatar that is
+   * already in view just moves its request later and pushes out the largest
+   * paint. See components/continue-listening.tsx.
+   */
+  priority = false,
 }: {
   name: string;
   src?: string | null;
   className?: string;
+  priority?: boolean;
 }) {
   if (src) {
     return (
       // eslint-disable-next-line @next/next/no-img-element
-      <img src={src} alt="" className={`object-cover ${className}`} />
+      <img
+        src={src}
+        alt=""
+        loading={priority ? "eager" : "lazy"}
+        // Off the main thread either way: nothing here is waiting on the
+        // decode, and on a phone a batch of them in one frame is visible.
+        decoding="async"
+        className={`object-cover ${className}`}
+      />
     );
   }
 

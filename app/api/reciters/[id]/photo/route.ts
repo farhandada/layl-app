@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { prisma } from "@/lib/prisma";
 import { deleteObject, putObject, storageKeyFor } from "@/lib/storage";
+import { PHOTO_SHORT_EDGE, shrinkImage } from "@/lib/image-shrink";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -63,10 +64,28 @@ export async function POST(req: Request, ctx: Ctx) {
   }
 
   const buffer = Buffer.from(await file.arrayBuffer());
+  const uploadedType = CONTENT_TYPES[ext] ?? "application/octet-stream";
+
+  /*
+   * Capped and re-encoded on the way in.
+   *
+   * The cropper already does this on the client — see OUTPUT_SIZE in
+   * components/reciter-photo-cropper.tsx — so this is for the uploads that
+   * bypass it, which arrived at whatever the camera or the web produced. A
+   * portrait stored at 1120x1020 is drawn at 44px in most of the app, and
+   * seven of them on home were three times the page's JavaScript.
+   *
+   * Falls back to what was uploaded when `shrinkImage` declines: an image
+   * already small enough to gain nothing, or one ffmpeg could not read, in
+   * which case the upload should still succeed as it always did.
+   */
+  const shrunk = await shrinkImage(buffer, uploadedType, PHOTO_SHORT_EDGE);
+  const image = shrunk ?? { buffer, contentType: uploadedType, ext: ext.slice(1) };
+
   const photoUrl = await putObject(
-    `reciters/${randomUUID()}${ext}`,
-    buffer,
-    CONTENT_TYPES[ext] ?? "application/octet-stream",
+    `reciters/${randomUUID()}.${image.ext}`,
+    image.buffer,
+    image.contentType,
   );
 
   const updated = await prisma.reciter.update({
