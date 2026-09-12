@@ -1,9 +1,18 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { Search as SearchIcon } from "lucide-react";
 import TrackList from "@/components/track-list";
 import ReciterList from "@/components/reciter-list";
+import {
+  clearRecentSearches,
+  getRecentSearches,
+  getServerRecentSearches,
+  hydrateRecentSearches,
+  recordRecentSearch,
+  setRecentSearches,
+  subscribeRecentSearches,
+} from "@/lib/recent-searches";
 import type { PlayerTrack, ReciterSummary } from "@/lib/types";
 
 export default function SearchClient() {
@@ -11,6 +20,57 @@ export default function SearchClient() {
   const [tracks, setTracks] = useState<PlayerTrack[]>([]);
   const [reciters, setReciters] = useState<ReciterSummary[]>([]);
   const [loading, setLoading] = useState(false);
+
+  // Recents come from their own store rather than component state — see the
+  // store comment in lib/recent-searches.ts for why the server render forces
+  // that.
+  const recents = useSyncExternalStore(
+    subscribeRecentSearches,
+    getRecentSearches,
+    getServerRecentSearches,
+  );
+
+  useEffect(() => {
+    const stored = getRecentSearches();
+    if (stored.length === 0) return;
+
+    // Correct the snapshots behind the first paint — a title edited in the
+    // admin tab, a track since deleted. Same bargain as
+    // components/refresh-on-open.tsx: draw what we hold, catch up after.
+    const params = new URLSearchParams({
+      tracks: stored
+        .filter((e) => e.kind === "track")
+        .map((e) => e.id)
+        .join(","),
+      reciters: stored
+        .filter((e) => e.kind === "reciter")
+        .map((e) => e.id)
+        .join(","),
+    });
+
+    const controller = new AbortController();
+    fetch(`/api/search/recent?${params}`, { signal: controller.signal })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((fresh) => {
+        if (!fresh) return;
+        // Written through the store, so the corrections and the drop survive
+        // the next open even if that one is offline. Not recordRecentSearch,
+        // which moves one entry to the front; this replaces the list
+        // wholesale and keeps the order presses put it in.
+        setRecentSearches(
+          hydrateRecentSearches(stored, {
+            tracks: fresh.tracks ?? [],
+            reciters: fresh.reciters ?? [],
+          }),
+        );
+      })
+      .catch(() => {
+        // Offline, or the screen was left. Every snapshot stands — see
+        // hydrateRecentSearches.
+      });
+
+    return () => controller.abort();
+  }, []);
 
   useEffect(() => {
     const q = query.trim();
@@ -54,6 +114,18 @@ export default function SearchClient() {
   const noResults =
     hasQuery && !loading && tracks.length === 0 && reciters.length === 0;
 
+  // Split back out so each half can be drawn by the list component the
+  // results already use. That costs strict interleaving — a reciter tapped
+  // after a track still sorts above it — which is the price of showing a
+  // recent in exactly the row it had in the results, play button, duration
+  // and menu included.
+  const recentTracks = recents.flatMap((e) =>
+    e.kind === "track" ? [e.track] : [],
+  );
+  const recentReciters = recents.flatMap((e) =>
+    e.kind === "reciter" ? [e.reciter] : [],
+  );
+
   return (
     <>
       <div className="relative mb-6">
@@ -72,10 +144,59 @@ export default function SearchClient() {
         />
       </div>
 
-      {!hasQuery && (
+      {!hasQuery && recents.length === 0 && (
         <p className="px-1 text-sm text-muted">
           Try “Sudais”, “Al-Mulk”, or a surah number like “36”.
         </p>
+      )}
+
+      {/* The empty search screen is the recents screen, as in Spotify: what
+          was reached for last is the likeliest thing being reached for now,
+          and it beats a hint that's already been read. The hint stays for a
+          first run, when there is nothing to show in its place. */}
+      {!hasQuery && recents.length > 0 && (
+        <section>
+          <div className="mb-3 flex items-center justify-between gap-3 px-1">
+            <h2 className="text-sm font-medium tracking-wide text-muted uppercase">
+              Recent
+            </h2>
+            {/* One Clear for the list rather than a ✕ per row: a track row's
+                right edge already carries the duration, the heart and the
+                menu, and a fourth control there drops under the 48px target
+                this app holds itself to on a 375px screen. */}
+            <button
+              onClick={clearRecentSearches}
+              className="shrink-0 px-2 py-1.5 text-sm text-muted transition active:text-accent"
+            >
+              Clear
+            </button>
+          </div>
+
+          {recentReciters.length > 0 && (
+            <div className="mb-6">
+              <ReciterList
+                reciters={recentReciters}
+                onSelect={(reciter) =>
+                  recordRecentSearch({
+                    kind: "reciter",
+                    id: reciter.id,
+                    reciter,
+                  })
+                }
+              />
+            </div>
+          )}
+
+          {recentTracks.length > 0 && (
+            <TrackList
+              tracks={recentTracks}
+              showReciter
+              onPlay={(track) =>
+                recordRecentSearch({ kind: "track", id: track.id, track })
+              }
+            />
+          )}
+        </section>
       )}
 
       {noResults && (
@@ -89,7 +210,12 @@ export default function SearchClient() {
           <h2 className="mb-3 text-sm font-medium tracking-wide text-muted uppercase">
             Reciters
           </h2>
-          <ReciterList reciters={reciters} />
+          <ReciterList
+            reciters={reciters}
+            onSelect={(reciter) =>
+              recordRecentSearch({ kind: "reciter", id: reciter.id, reciter })
+            }
+          />
         </section>
       )}
 
@@ -98,7 +224,13 @@ export default function SearchClient() {
           <h2 className="mb-2 text-sm font-medium tracking-wide text-muted uppercase">
             Recitations
           </h2>
-          <TrackList tracks={tracks} showReciter />
+          <TrackList
+            tracks={tracks}
+            showReciter
+            onPlay={(track) =>
+              recordRecentSearch({ kind: "track", id: track.id, track })
+            }
+          />
         </section>
       )}
     </>

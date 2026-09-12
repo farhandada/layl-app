@@ -22,11 +22,19 @@ export default function TrackList({
   emptyMessage = "Nothing here yet.",
   /** Set when this list *is* a playlist, enabling "remove from this playlist". */
   playlistId,
+  /**
+   * Told which track a tap started, for a caller that records presses —
+   * "Recent searches" in components/search-client.tsx. Only the two controls
+   * that begin playback report; the heart and the menu are not "the thing you
+   * pressed".
+   */
+  onPlay,
 }: {
   tracks: PlayerTrack[];
   showReciter?: boolean;
   emptyMessage?: string;
   playlistId?: string;
+  onPlay?: (track: PlayerTrack) => void;
 }) {
   const { playTrack, current, isPlaying } = usePlayer();
 
@@ -90,6 +98,10 @@ export default function TrackList({
         {tracks.map((track, i) => {
           const isCurrent = current?.id === track.id;
           const isFavorite = favorites[track.id] ?? false;
+          const play = () => {
+            onPlay?.(track);
+            playTrack(track, tracks);
+          };
 
           return (
             <li
@@ -115,7 +127,7 @@ export default function TrackList({
               {/* Always drawn, never on hover: this app is used from a phone, and
                 a hover-only play button is a control that never appears there. */}
               <button
-                onClick={() => playTrack(track, tracks)}
+                onClick={play}
                 aria-label={
                   isCurrent && isPlaying ? "Pause" : `Play ${track.title}`
                 }
@@ -137,10 +149,7 @@ export default function TrackList({
                 </span>
               </button>
 
-              <button
-                onClick={() => playTrack(track, tracks)}
-                className="min-w-0 flex-1 text-left"
-              >
+              <button onClick={play} className="min-w-0 flex-1 text-left">
                 <p
                   className={`truncate text-sm ${
                     isCurrent ? "font-medium text-accent" : "text-text"

@@ -191,6 +191,40 @@ export async function searchReciters(query: string): Promise<ReciterSummary[]> {
   }));
 }
 
+/**
+ * Specific tracks by id, for re-reading a list the phone already holds — see
+ * lib/recent-searches.ts. Published only and by id, so a stored snapshot of a
+ * track that has since been deleted or unpublished comes back absent, which is
+ * how it leaves the list.
+ */
+export async function getTracksByIds(ids: string[]): Promise<PlayerTrack[]> {
+  if (ids.length === 0) return [];
+
+  const rows = await prisma.track.findMany({
+    where: { id: { in: ids }, ...publishedWhere() },
+    include: TRACK_INCLUDE,
+  });
+  return rows.map(toPlayerTrack);
+}
+
+/** The reciter half of getTracksByIds. */
+export async function getRecitersByIds(ids: string[]): Promise<ReciterSummary[]> {
+  if (ids.length === 0) return [];
+
+  const rows = await prisma.reciter.findMany({
+    where: { id: { in: ids } },
+    include: { _count: { select: { tracks: true } } },
+  });
+
+  return rows.map((r) => ({
+    id: r.id,
+    name: r.name,
+    bio: r.bio,
+    photoUrl: r.photoUrl,
+    trackCount: r._count.tracks,
+  }));
+}
+
 /** Below this it's a false start, not something worth resuming. */
 const MIN_RESUME_SECONDS = 30;
 /** Past this fraction it's effectively finished. */

@@ -484,6 +484,14 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   is the one to keep: a short file is not a broken file to anything
   downstream, so it decodes fine, aligns against the opening, and gets refused
   on coverage as a bad recitation rather than a broken transfer.
+- **`pnpm test:recent-searches` covers the search screen's recents.** Every
+  failure it covers is silent: a snapshot that isn't referentially stable
+  re-renders forever under `useSyncExternalStore` rather than erroring, a
+  hydration that treated a failed fetch as "gone" would empty the list on
+  exactly the flaky connection it's most useful over, and a deleted track left
+  in the list hands the player a URL that 404s — which reads as a broken
+  recording, not a stale row. It stubs `localStorage` (including one that
+  throws, as private browsing does) and loads the real module.
 - **`pnpm test:edit-map` covers `lib/edit-map.ts`** — every v1 record shape plus
   the v2 segments model and its guards, exiting non-zero on failure. It is the
   cheapest way to know a change to the edit model didn't break back-compat with

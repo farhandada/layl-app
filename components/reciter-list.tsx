@@ -6,8 +6,14 @@ import type { ReciterSummary } from "@/lib/types";
 export default function ReciterList({
   reciters,
   variant = "list",
+  onSelect,
 }: {
   reciters: ReciterSummary[];
+  /**
+   * Told which reciter a tap opened, for a caller that records presses — see
+   * onPlay in components/track-list.tsx. Navigation happens either way.
+   */
+  onSelect?: (reciter: ReciterSummary) => void;
   // "list": one reciter per row — the artist-library pattern in Spotify and
   //   Apple Music. A 44px avatar shows enough of a face to recognise, and a
   //   row is ~64px against the ~200px a grid tile cost, so a dozen reciters
@@ -41,6 +47,7 @@ export default function ReciterList({
           <li key={reciter.id} className="w-20 shrink-0 snap-start">
             <Link
               href={`/reciter/${reciter.id}`}
+              onClick={() => onSelect?.(reciter)}
               className="group flex flex-col items-center gap-1.5"
             >
               <ReciterAvatar
@@ -70,6 +77,7 @@ export default function ReciterList({
           <li key={reciter.id}>
             <Link
               href={`/reciter/${reciter.id}`}
+              onClick={() => onSelect?.(reciter)}
               className="flex flex-col items-center gap-3 rounded-xl p-3 transition hover:bg-surface-2/50"
             >
               <ReciterAvatar
@@ -97,6 +105,7 @@ export default function ReciterList({
         <li key={reciter.id}>
           <Link
             href={`/reciter/${reciter.id}`}
+            onClick={() => onSelect?.(reciter)}
             className="flex items-center gap-3 rounded-lg px-2 py-2.5 transition hover:bg-surface-2/40"
           >
             <ReciterAvatar
