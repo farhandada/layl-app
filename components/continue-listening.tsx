@@ -24,7 +24,7 @@ export default function ContinueListening({
     // screen and ate the inset, leaving it out of line with the heading above
     // it. Scroll padding is what moves the snap line in to meet it.
     <ul className="-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-2 md:-mx-8 md:scroll-px-8 md:px-8">
-      {tracks.map((track) => {
+      {tracks.map((track, i) => {
         const position = track.resumePositionSeconds ?? 0;
         const total = track.durationSeconds || 0;
         const percent = total > 0 ? Math.min((position / total) * 100, 100) : 0;
@@ -53,12 +53,22 @@ export default function ContinueListening({
                   <img
                     src={track.coverUrl}
                     alt=""
+                    /*
+                     * The top strip of home, so these are the one set of
+                     * pictures on the page worth fetching eagerly — see the
+                     * `priority` note in components/reciter-avatar.tsx. Only
+                     * the first two are in view on a phone; the rest of the
+                     * strip is scrolled to, so it loads on demand.
+                     */
+                    loading={i < 2 ? "eager" : "lazy"}
+                    decoding="async"
                     className="aspect-square w-full rounded-xl object-cover"
                   />
                 ) : (
                   <ReciterAvatar
                     name={track.reciterName}
                     src={track.reciterPhotoUrl}
+                    priority={i < 2}
                     className="aspect-square w-full rounded-xl"
                   />
                 )}

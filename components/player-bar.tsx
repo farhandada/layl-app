@@ -1,11 +1,27 @@
 "use client";
 
-import { useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { ChevronUp, Moon, Pause, Play, Repeat1, SkipBack, SkipForward, X } from "lucide-react";
 import { usePlayer } from "@/components/player-provider";
-import NowPlayingSheet from "@/components/now-playing-sheet";
 import ReciterAvatar from "@/components/reciter-avatar";
 import { formatTime, trackDisplayTitle } from "@/lib/types";
+
+/**
+ * The full-screen player, split out of the startup bundle.
+ *
+ * This bar lives in the app layout, so a plain import here reached every page
+ * — and the sheet pulls in the follow-along view and the whole ⋮ menu behind
+ * it, none of which a cold open has any use for. The bar itself renders
+ * nothing until something is playing (see the early return below), so on most
+ * cold opens the sheet was being downloaded and evaluated to draw no UI at
+ * all.
+ *
+ * Fetched, instead, at the moment a track becomes current — which is the
+ * moment this bar first appears and therefore the earliest a tap could ask for
+ * the sheet. That is a chunk request with a whole recitation's worth of time
+ * behind it, rather than one competing with hydration.
+ */
+const NowPlayingSheet = lazy(() => import("@/components/now-playing-sheet"));
 
 export default function PlayerBar() {
   const {
@@ -26,6 +42,15 @@ export default function PlayerBar() {
   } = usePlayer();
 
   const [sheetOpen, setSheetOpen] = useState(false);
+
+  // Above the early return, because hooks have to be. Keyed on whether there
+  // is a track rather than on which one: the import resolves once and every
+  // later call is a no-op against the module cache.
+  const playing = !!current;
+  useEffect(() => {
+    if (!playing) return;
+    void import("@/components/now-playing-sheet");
+  }, [playing]);
 
   if (!current) return null;
 
@@ -149,7 +174,21 @@ export default function PlayerBar() {
         </div>
       </div>
 
-      <NowPlayingSheet open={sheetOpen} onClose={() => setSheetOpen(false)} />
+      {/*
+        Mounted only while it is open, where it used to be mounted always and
+        return null. The sheet re-renders on every tick of `currentTime`, so
+        leaving it mounted meant a full render a second to produce nothing —
+        and unmounting is what lets the chunk stay out of the startup path.
+
+        One difference worth knowing: the sleep-timer panel inside it no longer
+        survives a close. Reopening now lands on the sheet rather than on
+        whatever sub-panel was showing when it was dismissed.
+      */}
+      <Suspense fallback={null}>
+        {sheetOpen && (
+          <NowPlayingSheet open onClose={() => setSheetOpen(false)} />
+        )}
+      </Suspense>
     </>
   );
 }
