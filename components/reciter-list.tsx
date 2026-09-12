@@ -12,6 +12,17 @@ export default function ReciterList({
   /**
    * Told which reciter a tap opened, for a caller that records presses — see
    * onPlay in components/track-list.tsx. Navigation happens either way.
+   *
+   * Only a client component can pass this, and the handlers below are built as
+   * `onSelect && (() => …)` rather than `() => onSelect?.(…)` for that reason:
+   * the second shape is a function whether or not anyone supplied one, and
+   * this list is rendered from a server component on both home and /reciters.
+   * A function reaching a client component — `Link` — from there is not a
+   * warning but a thrown error ("Event handlers cannot be passed to Client
+   * Component props"), which fails the server render of the whole page. What
+   * it looks like from the phone is the app opening on "This page couldn't
+   * load", or at best drawing nothing until the JavaScript has arrived and
+   * re-rendered the screen the server was supposed to have sent.
    */
   onSelect?: (reciter: ReciterSummary) => void;
   // "list": one reciter per row — the artist-library pattern in Spotify and
@@ -47,7 +58,7 @@ export default function ReciterList({
           <li key={reciter.id} className="w-20 shrink-0 snap-start">
             <Link
               href={`/reciter/${reciter.id}`}
-              onClick={() => onSelect?.(reciter)}
+              onClick={onSelect && (() => onSelect(reciter))}
               className="group flex flex-col items-center gap-1.5"
             >
               <ReciterAvatar
@@ -77,7 +88,7 @@ export default function ReciterList({
           <li key={reciter.id}>
             <Link
               href={`/reciter/${reciter.id}`}
-              onClick={() => onSelect?.(reciter)}
+              onClick={onSelect && (() => onSelect(reciter))}
               className="flex flex-col items-center gap-3 rounded-xl p-3 transition hover:bg-surface-2/50"
             >
               <ReciterAvatar
@@ -105,7 +116,7 @@ export default function ReciterList({
         <li key={reciter.id}>
           <Link
             href={`/reciter/${reciter.id}`}
-            onClick={() => onSelect?.(reciter)}
+            onClick={onSelect && (() => onSelect(reciter))}
             className="flex items-center gap-3 rounded-lg px-2 py-2.5 transition hover:bg-surface-2/40"
           >
             <ReciterAvatar
