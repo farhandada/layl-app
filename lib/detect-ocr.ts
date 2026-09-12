@@ -14,6 +14,7 @@ import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { detectAyahRange, type DetectionResult } from "@/lib/detect-ayah";
+import { jsRuntimeArgs } from "@/lib/extract";
 
 const execFileAsync = promisify(execFile);
 
@@ -79,6 +80,7 @@ export async function ocrFramesFromVideo(videoUrl: string): Promise<{
           "best[ext=mp4]/best",
           "--no-playlist",
           "--no-warnings",
+          ...jsRuntimeArgs(),
           "-o",
           videoPath,
           videoUrl,

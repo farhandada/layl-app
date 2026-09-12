@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { jsRuntimeArgs } from "@/lib/extract";
 
 /**
  * Answers one question, from the only address where it can be answered:
@@ -82,6 +83,7 @@ async function probe(url: string, proxy: string | null): Promise<Attempt> {
     "--no-playlist",
     "--no-warnings",
     ...playerClientArgs(),
+    ...jsRuntimeArgs(),
     ...(proxy ? ["--proxy", proxy] : []),
     url,
   ];

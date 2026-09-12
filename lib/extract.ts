@@ -120,6 +120,38 @@ function playerClientArgs(): string[] {
 }
 
 /**
+ * The JavaScript engine yt-dlp solves YouTube's challenges with.
+ *
+ * YouTube signs its media URLs with a JS challenge, and yt-dlp needs a real JS
+ * engine to run the solver. It enables **deno and nothing else** by default, so
+ * on a machine without deno every signed format is discarded and only the
+ * thumbnails survive — which yt-dlp reports as "Requested format is not
+ * available". That message names format selection, so it sends you to
+ * `YTDLP_PLAYER_CLIENT` above, where there is nothing to fix. Measured Sep 2026
+ * on the same video, same yt-dlp, same client, the runtime the only difference:
+ *
+ *   --no-js-runtimes      "Only images are available for download", then the
+ *                         format error verbatim as it reached the phone
+ *   --js-runtimes node    9 formats carrying audio
+ *
+ * `node` is the one to name because this app *is* a node process: the binary is
+ * already on the box at `process.execPath`, so there is nothing to install and
+ * nothing to keep in step with the image. The flag *adds* to what is enabled
+ * rather than replacing it, so a laptop that has deno goes on using deno.
+ *
+ * Set YTDLP_JS_RUNTIME to name a different engine. "none" is the one value that
+ * passes no flag at all — the escape hatch if a yt-dlp too old to know the
+ * option ever lands on PATH, since that would fail every call rather than just
+ * YouTube's. Blank means the default above rather than "none", because blank is
+ * what an .env copied from the example holds and the default is what it wants.
+ */
+export function jsRuntimeArgs(): string[] {
+  const configured = process.env.YTDLP_JS_RUNTIME?.trim();
+  if (configured === "none") return [];
+  return ["--js-runtimes", configured || `node:${process.execPath}`];
+}
+
+/**
  * The proxy to route yt-dlp through, for the sites that need one.
  *
  * The bot check above is answered by *where the request comes from*, and the
@@ -230,6 +262,7 @@ export async function probe(rawUrl: string): Promise<ProbeResult> {
         "--no-warnings",
         ...cookieArgs(),
         ...playerClientArgs(),
+        ...jsRuntimeArgs(),
         ...proxyArgs(url),
         url,
       ],
@@ -340,6 +373,7 @@ async function downloadAudioTo(url: string, dir: string): Promise<string> {
           "--no-progress",
           ...cookieArgs(),
           ...playerClientArgs(),
+          ...jsRuntimeArgs(),
           ...proxyArgs(url),
           "-o",
           path.join(into, "audio.%(ext)s"),
@@ -653,6 +687,20 @@ function toFriendlyError(err: unknown, site: SourceSite | null = null): ExtractE
   }
   if (/unsupported url/i.test(stderr)) {
     return new ExtractError("yt-dlp does not recognise that link.");
+  }
+
+  // Not a format problem, whatever it says. YouTube signs its media URLs with a
+  // JS challenge, and a yt-dlp that cannot run one throws away every signed
+  // format and reports on what is left, which is the thumbnails. Caught here
+  // because the verbatim line below is what a phone saw for weeks, and it sends
+  // the reader to the player client — the one knob that cannot fix this. See
+  // `jsRuntimeArgs`.
+  if (/requested format is not available|only images are available/i.test(stderr)) {
+    return new ExtractError(
+      "No playable audio came back for that link — yt-dlp could not solve" +
+        " YouTube's signature challenge, which needs a JavaScript engine." +
+        " Check that node is on the server's PATH, or set YTDLP_JS_RUNTIME.",
+    );
   }
 
   // Surface the last meaningful stderr line rather than a wall of text.
