@@ -72,10 +72,14 @@ async function handleUpload(req: Request) {
     );
   }
 
+  /**
+   * Optional, as it is for a queued link. An upload with no title is one the
+   * recitation itself names: lib/upload-pipeline.ts runs the detection chain
+   * and files what it finds, or sends the track to Needs tagging saying
+   * nothing. Required here until Oct 2026, which meant waiting on the form's
+   * own detection before the file could even be sent.
+   */
   const title = String(form.get("title") ?? "").trim();
-  if (!title) {
-    return NextResponse.json({ error: "Title is required" }, { status: 400 });
-  }
 
   let buffer: Buffer = Buffer.from(await file.arrayBuffer());
   // A screen recording is the only way to capture recitation that plays back
@@ -160,7 +164,7 @@ async function handleUpload(req: Request) {
   const analyzeAudio = analyzeAudioRaw ? analyzeAudioRaw === "true" : true;
 
   const parsedBody = {
-    title,
+    title: title || undefined,
     reciterId: String(form.get("reciterId") ?? "").trim() || undefined,
     reciterName: String(form.get("reciterName") ?? "").trim() || undefined,
     surahName: String(form.get("surahName") ?? "").trim() || null,

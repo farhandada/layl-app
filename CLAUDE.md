@@ -373,6 +373,26 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   nobody watched it run. `lib/upload-pipeline.ts` exists for exactly this reason,
   as `lib/import-pipeline.ts` does for links — a route can't be called by a
   worker.
+- **An upload with no title names itself, and a link already could.** The
+  import pipeline has taken a missing title since the queue existed
+  (`QueuedImportBody`, `title: body.title ?? detection.surahName ??
+  "Untitled recitation"`); uploads required one until Oct 2026, which on a
+  phone meant waiting for the Add form's own detection to come back before the
+  file could even be sent. `runUploadPipeline` now runs the same
+  `runDetectionChain` when **nothing** was typed — not when a surah was, since
+  a typed surah outranks the audio everywhere else here and second-guessing it
+  would buy a full transcription for every upload. The transcript is read once
+  and shared with the talk trim, which is the only reason this costs nothing
+  extra when both run; `pnpm test:untitled-upload` measures that against the
+  clock, because a broken cache is invisible in the output. Detection's own
+  confidence and the structural `needsReview` both apply, so the failure mode
+  is Needs tagging rather than a wrong label — and with `analyzeAudio: false`
+  there is nothing to ask, so the track lands as "Untitled recitation" with no
+  surah, which `needsReviewWhere` already treats as the tagging queue. The Add
+  form stopped seeding the title from the *filename* at the same time: a phone
+  capture is called "AUDIO 2026 09 12 WA0003", and a label like that is worse
+  than none — it also had to be deleted by hand before the recitation could be
+  left to name itself.
 - **A refused upload must cost nothing but the refusal.** Both routes check the
   audio *before* resolving the reciter, because resolving upserts one by name —
   checking afterwards left an orphan reciter behind every rejection, invisible
@@ -484,6 +504,20 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   is the one to keep: a short file is not a broken file to anything
   downstream, so it decodes fine, aligns against the opening, and gets refused
   on coverage as a bad recitation rather than a broken transfer.
+- **`pnpm test:untitled-upload <audio> <surah>` covers an upload sent with no
+  title**, by running the real pipeline over real audio — the question is
+  whether detection names a whole recitation correctly, which nothing short of
+  that answers. Four runs, each failing differently: untitled with the trim
+  off, untitled with it on, titled, and untitled with `analyzeAudio: false`.
+  Two of the checks are **times, not values** — the talk trim and the label
+  share one transcript, so a broken cache shows up only as B taking twice as
+  long as A, and "it costs nothing when you do type a title" is C being an
+  order of magnitude quicker than A. Measured on Ash-Shu'ara (773s): named
+  itself 26 Ash-Shu'ara 1-102 at 0.897 from the audio, A 168s, B 172s, C 21s.
+  **It writes to the database** — a throwaway reciter, every row and object
+  deleted afterwards whether it passes, fails or throws, and the audio
+  directory counted before and after so a leak is reported rather than found
+  later.
 - **`pnpm test:recent-searches` covers the search screen's recents.** Every
   failure it covers is silent: a snapshot that isn't referentially stable
   re-renders forever under `useSyncExternalStore` rather than erroring, a

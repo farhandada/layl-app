@@ -1301,8 +1301,13 @@ function LinkImport({
           // small shared vCPU that means holding a phone's connection open for
           // the minutes it takes — which mobile data drops long before the work
           // finishes. Queueing is the choice that makes it arrive at all.
-          `Queued “${title}” — the recitation is added shortly, once the ` +
-            `worker has been through it.`,
+          title.trim()
+            ? `Queued “${title.trim()}” — the recitation is added shortly, once ` +
+              `the worker has been through it.`
+            : // Nothing to name it by yet, so the message says what will
+              // happen instead of quoting an empty title.
+              `Queued the recitation — the worker names it from the audio and ` +
+              `adds it shortly.`,
         );
         setQueueVersion((v) => v + 1);
         setProbed(null);
@@ -2224,15 +2229,18 @@ function FileUpload({
    * `tooLong` and a refused recitation both already say their piece on screen,
    * so they're left out rather than said twice.
    */
+  // No title condition, deliberately: an untitled upload is named by the
+  // recitation itself (see lib/upload-pipeline.ts), which is the whole point
+  // of being able to send one straight off the phone without waiting for the
+  // detection below to come back first. The reciter stays required — nothing
+  // in the audio can answer that, and nothing is allowed to guess it.
   const blockedReason = !file
     ? "Choose a file first."
-    : !title.trim()
-      ? "Add a title first."
-      : !reciterId
-        ? "Pick a reciter first — the list is above."
-        : reciterId === NEW_RECITER && !newReciter.trim()
-          ? "Type the new reciter's name first."
-          : null;
+    : !reciterId
+      ? "Pick a reciter first — the list is above."
+      : reciterId === NEW_RECITER && !newReciter.trim()
+        ? "Type the new reciter's name first."
+        : null;
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -2246,7 +2254,10 @@ function FileUpload({
 
     const form = new FormData();
     form.set("file", file);
-    form.set("title", title);
+    // Omitted rather than sent empty: the server reads an absent title as
+    // "name it from the recitation", and "" would have to mean the same thing
+    // in two places to stay true.
+    if (title.trim()) form.set("title", title.trim());
     if (reciterId && reciterId !== NEW_RECITER) form.set("reciterId", reciterId);
     if (reciterId === NEW_RECITER) form.set("reciterName", newReciter);
     if (surahNumber) {
@@ -2319,6 +2330,22 @@ function FileUpload({
         ? ` Trimmed ${trim.offsetSeconds.toFixed(1)}s of talk and silence from the start.`
         : "";
 
+      // Read back off the track rather than off the form: with the title left
+      // blank, what it ended up called is the one thing the form doesn't know
+      // — and saying “Added “”” would be the obvious way to get this wrong.
+      const created = data.track as
+        | { title: string; surahNumber: number | null; needsReview: boolean }
+        | null;
+      const added = created?.title ?? title.trim();
+      // Only when the audio did the naming. A track it couldn't place is in
+      // the tagging queue, and that has to be said here: it is the one outcome
+      // where something is still owed, and the queue is a tab away.
+      const namedNote = title.trim()
+        ? ""
+        : created?.surahNumber
+          ? " Named from the recitation."
+          : " Couldn't name it from the recitation — it's in Needs tagging.";
+
       if (split?.applied) {
         const names = split.sections
           .map((s) => (s.rakahs > 1 ? `${s.surahName} (${s.rakahs} rakahs)` : s.surahName))
@@ -2326,10 +2353,10 @@ function FileUpload({
         setSuccess(`Split into ${split.sections.length} tracks: ${names}.`);
       } else if (split) {
         setSuccess(
-          `Added “${title}” as one track — couldn't split it (${split.reason}).`,
+          `Added “${added}” as one track — couldn't split it (${split.reason}).`,
         );
       } else {
-        setSuccess(`Added “${title}” to your library.${trimNote}`);
+        setSuccess(`Added “${added}” to your library.${namedNote}${trimNote}`);
       }
       const tracks = data.tracks as { id: string; reciterId: string }[];
       setAddedTrack({
@@ -2393,9 +2420,12 @@ function FileUpload({
                 rangeKnown = true;
               }
 
-              // Title is the surah name, or the filename when there's no surah
-              // to name it after.
-              setTitle(d.surahName ?? base);
+              // Only when the filename actually names a surah. It used to fall
+              // back to the filename itself, which on a phone capture means a
+              // track called "AUDIO 2026 09 12 WA0003" — a label worse than
+              // none, and one that had to be deleted by hand before the
+              // recitation could be left to name itself.
+              if (d.surahName) setTitle(d.surahName);
 
               // A filename is a weak source for a person's name, so it only
               // counts when it resolves to a reciter already in the library.
@@ -2450,16 +2480,24 @@ function FileUpload({
         />
       </Field>
 
-      <Field label="Title">
+      <Field label="Title (optional)">
         <input
           value={title}
           onChange={(e) => {
             setTitleTouched(true);
             setTitle(e.target.value);
           }}
-          placeholder="Surah Al-Mulk"
+          placeholder="Read from the recitation"
           className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm placeholder:text-muted focus:border-accent focus:outline-none"
         />
+        {/* Said here rather than only in the success message: leaving a field
+            blank is only an obvious thing to do when the form says what blank
+            means. */}
+        <p className="mt-1.5 text-xs text-muted">
+          Leave it blank and the surah is read off the recitation once it&rsquo;s
+          been listened to. Anything it can&rsquo;t name goes to Needs tagging
+          rather than being guessed at.
+        </p>
       </Field>
 
       <ReciterField

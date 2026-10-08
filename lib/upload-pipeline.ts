@@ -23,6 +23,7 @@ import { analyseLeadingSilence, probeDuration } from "@/lib/audio-trim";
 import {
   isUnchecked,
   transcribeWithTimestamps,
+  type TranscriptSegment,
   verifyRecitation,
   whisperAvailable,
   withAudioFile,
@@ -31,7 +32,10 @@ import {
   SECTION_FLOOR_SECONDS,
   findSections,
   reattributeInterludes,
+  type SurahSection,
 } from "@/lib/detect-boundaries";
+import { runDetectionChain, type ChainOutcome } from "@/lib/detect-chain";
+import { needsReview } from "@/lib/needs-review";
 import { keepRanges, type EditMap } from "@/lib/edit-map";
 import { prisma } from "@/lib/prisma";
 import { rejectionMessage } from "@/lib/recitation-check";
@@ -54,7 +58,17 @@ export const AUDIO_TYPES: Record<string, string> = {
 
 /** The Add form's fields, already parsed. What the queue stores as `options`. */
 export type UploadBody = {
-  title: string;
+  /**
+   * Optional, the same way a queued link's is (see QueuedImportBody).
+   *
+   * Left out, the recording names itself: the detection chain runs below and
+   * what it finds becomes the label, or the track lands in Needs tagging
+   * saying nothing rather than guessing. That is the whole point of being
+   * allowed to upload without one — on a phone, typing the surah means
+   * waiting for the form's own detection to come back first, and the file is
+   * already in hand.
+   */
+  title?: string;
   reciterId?: string;
   reciterName?: string;
   surahName?: string | null;
@@ -202,11 +216,52 @@ export async function runUploadPipeline(
   // Already measured by inspectUpload, so the browser no longer has to fill it
   // in on first play. A cut replaces it with the edited length below.
   let durationSeconds = Math.round(inspected.durationSeconds);
+  // The length of what was uploaded, which a cut below does not change. The
+  // transcript and the sections read off it describe *that* recording, so
+  // anything judging them has to be told the same length — the identical
+  // reason lib/import-pipeline.ts keeps `sectionsDuration` apart.
+  const sourceDurationSeconds = durationSeconds;
   let originalAudioUrl: string | null = null;
   let trim: { applied: boolean; offsetSeconds: number; reason: string | null } | null = null;
 
   const excluding =
     body.excludeRanges && body.excludeRanges.length > 0 ? body.excludeRanges : null;
+
+  /**
+   * The whole-file transcript, read at most once and only if something asks.
+   *
+   * Two things want it now — the talk trim, and the label when none was typed
+   * — and transcribing a recitation is by far the most expensive thing in this
+   * function. Lazy so a titled upload with the trim off still never pays for
+   * one; cached so an untitled upload that also trims doesn't pay twice.
+   * `undefined` is "not asked yet" and `null` is "asked, and there is none",
+   * which is why the two are not collapsed.
+   */
+  let transcript: TranscriptSegment[] | null | undefined;
+  const readTranscript = async (): Promise<TranscriptSegment[] | null> => {
+    if (transcript === undefined) {
+      transcript = (await whisperAvailable())
+        ? await withAudioFile(buffer, transcribeWithTimestamps)
+        : null;
+    }
+    return transcript;
+  };
+
+  /** The same, for the sections the transcript divides into. */
+  let sections: SurahSection[] | null | undefined;
+  const readSections = async (): Promise<SurahSection[] | null> => {
+    if (sections === undefined) {
+      const segments = await readTranscript();
+      sections = segments
+        ? reattributeInterludes(
+            segments,
+            findSections(segments, { minSectionSeconds: SECTION_FLOOR_SECONDS }),
+            sourceDurationSeconds,
+          )
+        : null;
+    }
+    return sections;
+  };
 
   if (excluding) {
     const cut = await cutRanges(buffer, excluding);
@@ -248,19 +303,17 @@ export async function runUploadPipeline(
     let declinedReason: string | null = null;
 
     if (talkTrimPossible) {
-      const transcript = await withAudioFile(buffer, transcribeWithTimestamps);
-      const sections = transcript
-        ? reattributeInterludes(
-            transcript,
-            findSections(transcript, { minSectionSeconds: SECTION_FLOOR_SECONDS }),
-            durationSeconds,
-          )
-        : null;
-      if (transcript && sections) {
-        const talkTrim = planTalkTrim({ segments: transcript, sections, durationSeconds });
+      const segments = await readTranscript();
+      const heard = await readSections();
+      if (segments && heard) {
+        const talkTrim = planTalkTrim({
+          segments,
+          sections: heard,
+          durationSeconds,
+        });
         cutSeconds = talkTrim.excludeRanges;
         declinedReason = talkTrim.declinedReason;
-        logTalkTrim(body.title, talkTrim);
+        logTalkTrim(label(body), talkTrim);
       } else {
         declinedReason = "couldn't transcribe the recording";
       }
@@ -352,10 +405,69 @@ export async function runUploadPipeline(
     };
   }
 
+  /**
+   * What the recitation says it is, when the form didn't say.
+   *
+   * Only runs when nothing was typed at all. A typed surah is a human's answer
+   * and already outranks the audio everywhere else in this codebase; running
+   * the chain to second-guess it would also buy a full transcription for every
+   * upload, which is the one cost here that scales with the length of the
+   * recitation.
+   *
+   * No `audioPath` and no OCR, unlike the import chain's call: a transcript we
+   * already hold answers the range as well as the surah (the chain's own
+   * transcription stops at MAX_TRANSCRIBE_SECONDS and has to withhold it), and
+   * an uploaded file has no video behind it to read captions off. With
+   * `analyzeAudio: false` there is nothing to ask at all — the upload was
+   * explicitly told not to listen — so the track lands in Needs tagging, which
+   * is the honest answer rather than a failure.
+   */
+  const unlabelled = !body.surahNumber && !(body.title ?? "").trim();
+  let detection: ChainOutcome | null = null;
+  if (unlabelled) {
+    const segments = body.analyzeAudio !== false ? await readTranscript() : null;
+    detection = segments
+      ? await runDetectionChain({
+          providedAyahStart: body.ayahStart ?? null,
+          providedAyahEnd: body.ayahEnd ?? null,
+          providedMethod: "manual",
+          durationSeconds: sourceDurationSeconds,
+          allowOcr: false,
+          transcript: segments,
+        })
+      : null;
+    if (detection?.note) console.log(`[upload] ${detection.note}`);
+  }
+
+  /**
+   * The structural check, applied only to a label the audio chose.
+   *
+   * `needsReview` catches what confidence cannot — a section far too long for
+   * the ayat it claims — and that is exactly the risk of auto-applying a label
+   * nobody looked at. It is deliberately not run over a surah someone typed
+   * in: there it would overrule a human with a heuristic, and an upload that
+   * has always published clean would start arriving in Needs tagging.
+   */
+  const review =
+    detection && detection.surahNumber
+      ? needsReview({
+          sections: (await readSections()) ?? [],
+          durationSeconds: sourceDurationSeconds,
+          segments: await readTranscript(),
+        })
+      : { needsReview: false, reasons: [] };
+  if (review.needsReview) {
+    console.log(`[upload] needs review\n  ${review.reasons.join("\n  ")}`);
+  }
+
   // Measured while the bytes are already in hand, and against what will
   // actually be played rather than what was uploaded. Uploads are the ones most
   // likely to be a phone capture, which is exactly what levelling is for.
-  const loudness = await measureAndLogLoudness(audio, body.title, editMap ? ".mp3" : ext);
+  const loudness = await measureAndLogLoudness(
+    audio,
+    label(body, detection),
+    editMap ? ".mp3" : ext,
+  );
 
   const audioUrl = await putObject(
     // Cutting re-muxes to mp3, so keeping the original extension would lie.
@@ -367,11 +479,28 @@ export async function runUploadPipeline(
   const track = await prisma.track.create({
     data: {
       reciterId: reciter.id,
-      title: body.title,
-      surahName: body.surahName || null,
-      surahNumber: body.surahNumber ?? null,
-      ayahStart: body.ayahStart ?? null,
-      ayahEnd: body.ayahEnd ?? null,
+      // Typed first, then the surah it was filed under, then what the audio
+      // worked out — the same order as every other field here, and the same
+      // order lib/import-pipeline.ts applies to an untitled queued link. The
+      // placeholder is never a guess: a track detection couldn't name is one
+      // to tag by hand, and `needsReview` below is what puts it in that queue.
+      title:
+        (body.title ?? "").trim() ||
+        body.surahName ||
+        detection?.surahName ||
+        "Untitled recitation",
+      surahName: body.surahName || detection?.surahName || null,
+      surahNumber: body.surahNumber ?? detection?.surahNumber ?? null,
+      ayahStart: body.ayahStart ?? detection?.ayahStart ?? null,
+      ayahEnd: body.ayahEnd ?? detection?.ayahEnd ?? null,
+      detectionMethod: detection?.method ?? null,
+      detectionConfidence: detection?.confidence ?? null,
+      // Only ever true for a label nobody typed: a low score, a structurally
+      // implausible section, or nothing identified at all. An upload whose
+      // surah was picked on the form publishes exactly as it always has.
+      needsReview: detection
+        ? detection.needsReview || review.needsReview
+        : false,
       publishedAt,
       audioUrl,
       originalAudioUrl,
@@ -392,6 +521,23 @@ export async function runUploadPipeline(
     // form can say why rather than silently uploading one track.
     split: split ? { applied: false, reason: split.reason } : null,
   };
+}
+
+/**
+ * What to call this recording in a log line.
+ *
+ * An upload has no source URL to fall back on the way an import does, and by
+ * the time the trim runs the title may genuinely not be known yet — so the
+ * detected surah is used where there is one, and a plain placeholder where
+ * there isn't. Only ever a label: nothing is stored from here.
+ */
+function label(body: UploadBody, detection?: ChainOutcome | null): string {
+  return (
+    (body.title ?? "").trim() ||
+    body.surahName ||
+    detection?.surahName ||
+    "untitled upload"
+  );
 }
 
 /**
