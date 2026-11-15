@@ -369,7 +369,14 @@ export default function NowPlayingSheet({
           open={showFollowAlong}
           timeline={timeline}
           currentTime={currentTime}
-          onSeek={seek}
+          // Tapping an ayah means "recite this one", so it starts a paused
+          // recitation as well as moving it. It used to only seek, which on a
+          // paused track looked like the tap had done nothing. Both calls sit
+          // in the tap handler itself, which is what iOS wants of a play.
+          onSeek={(seconds) => {
+            seek(seconds);
+            if (!isPlaying) toggle();
+          }}
           onClose={() => setFollowAlongFor(null)}
         />
       )}

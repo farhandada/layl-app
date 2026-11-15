@@ -288,6 +288,19 @@ def main():
         placed, ended = {}, {}
         for ci, group in enumerate(chunks):
             start = max(0.0, lines[group[0]]["t"] - PAD)
+            # Never back into audio the previous chunk has already given to
+            # its own last line. The padding exists to forgive a late seed,
+            # but it also hands this chunk the tail of the ayah before it, and
+            # Arabic repeats itself at the scale of two or three characters:
+            # on Mishary Alafasy's Al-Fatihah the chunk for ayah 4 opened on
+            # the end of ayah 3, and the "مَٰ" of "مَٰلِكِ" was matched to the
+            # "مَٰ" inside "ٱلرَّحْمَٰنِ" four seconds before ayah 4 begins —
+            # so tapping ayah 4 played ayah 3. Only the first characters
+            # moved; the rest of the line was placed correctly, which is why
+            # nothing else noticed.
+            prev = chunks[ci - 1][-1] if ci else None
+            if prev is not None and prev in ended and ended[prev] > start:
+                start = ended[prev]
             nxt = lines[chunks[ci + 1][0]]["t"] if ci + 1 < len(chunks) else total
             end = min(total, nxt + PAD)
             seg = wave[int(start * SR):int(end * SR)]
