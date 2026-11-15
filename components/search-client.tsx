@@ -127,7 +127,17 @@ export default function SearchClient() {
   );
 
   return (
-    <>
+    // Dragging the results puts the keyboard away, as it does in Spotify: the
+    // moment you scroll you have stopped typing, and half the screen is more
+    // use showing results than keys. `touchmove` rather than `scroll`, which
+    // also fires when iOS itself shifts the page to keep the field in view —
+    // listening to that closed the keyboard the instant it opened.
+    <div
+      onTouchMove={() => {
+        const active = document.activeElement;
+        if (active instanceof HTMLInputElement) active.blur();
+      }}
+    >
       <div className="relative mb-6">
         <SearchIcon
           size={18}
@@ -139,6 +149,11 @@ export default function SearchClient() {
           placeholder="Reciter, surah name, or number…"
           // `search` gives iOS a Search key instead of Return.
           type="search"
+          // Return on a phone means "I'm done typing", and there is nothing
+          // to submit — results are already on screen. Put the keyboard away.
+          onKeyDown={(e) => {
+            if (e.key === "Enter") e.currentTarget.blur();
+          }}
           autoFocus
           className="w-full rounded-full border border-border bg-surface py-3 pr-4 pl-11 text-sm placeholder:text-muted focus:border-accent focus:outline-none"
         />
@@ -233,6 +248,6 @@ export default function SearchClient() {
           />
         </section>
       )}
-    </>
+    </div>
   );
 }

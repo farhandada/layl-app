@@ -48,7 +48,10 @@ export default function AppLayout({
           of the screen, under the tab bar. Backing the wrapper means the
           stack is opaque all the way down to the edge of the glass.
         */}
-        <div className="fixed inset-x-0 bottom-0 z-40 bg-surface/95 pb-safe backdrop-blur-lg">
+        <div
+          data-bottom-stack
+          className="fixed inset-x-0 bottom-0 z-40 bg-surface/95 pb-safe backdrop-blur-lg"
+        >
           {/* Content fades out into the page rather than sliding under a
               hard line, the way the tab bar reads in Spotify. It fades to
               `bg/0` rather than `transparent` — the same colour at zero

@@ -242,6 +242,7 @@ export default function TrackList({
               ?.scrollIntoView({ behavior: scrollBehavior(), block: "center" })
           }
           aria-label="Scroll to the track that's playing"
+          data-bottom-stack
           className="fixed right-4 bottom-48 z-40 flex items-center gap-2 rounded-full border border-accent bg-surface px-4 py-2.5 text-sm font-medium text-accent shadow-lg transition hover:scale-105 md:bottom-36"
         >
           <Disc3 size={16} />

@@ -78,6 +78,44 @@ label,
   }
 }
 
+/*
+ * While the keyboard is up, the bottom stack steps aside.
+ *
+ * iOS does not resize the layout viewport for the keyboard, it only moves the
+ * visual one, and a `position: fixed; bottom: 0` element is then drawn against
+ * a viewport that is scrolling underneath it. Typing "maher" into Search and
+ * dragging the results left the player bar and the tab bar floating across the
+ * middle of the list, covering the rows being read, with the "Now playing"
+ * pill riding along above them.
+ *
+ * A native player has no such moment — the keyboard simply covers the tab bar
+ * — so the fix is to get to the same picture rather than to chase the visual
+ * viewport with script: nothing fixed to the bottom is shown while a text
+ * field has focus. The stack is back the instant the keyboard goes, which
+ * components/search-client.tsx brings about by dropping focus when the
+ * results are dragged.
+ *
+ * Touch devices only. On a laptop a focused field has no keyboard over the
+ * page, and the bar vanishing whenever the search box is clicked would be a
+ * bug of its own.
+ */
+@media (hover: none) {
+  body:has(
+      input:not(
+          [type="range"],
+          [type="checkbox"],
+          [type="radio"],
+          [type="file"],
+          [type="button"],
+          [type="submit"]
+        ):focus,
+      textarea:focus
+    )
+    [data-bottom-stack] {
+    display: none;
+  }
+}
+
 /* Respect the iPhone home indicator so the player bar never sits under it. */
 @utility pb-safe {
   padding-bottom: env(safe-area-inset-bottom, 0px);
