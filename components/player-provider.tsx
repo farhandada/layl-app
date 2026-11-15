@@ -79,20 +79,6 @@ type PlayerContextValue = {
 
 const PlayerContext = createContext<PlayerContextValue | null>(null);
 
-const COVER_MIME_TYPES: Record<string, string> = {
-  png: "image/png",
-  webp: "image/webp",
-  gif: "image/gif",
-  jpg: "image/jpeg",
-  jpeg: "image/jpeg",
-};
-
-/** Matches lib/storage.ts's guessContentType, for the subset of extensions a cover can have. */
-function coverMimeType(url: string): string {
-  const ext = url.split(/[?#]/)[0].split(".").pop()?.toLowerCase() ?? "";
-  return COVER_MIME_TYPES[ext] ?? "image/jpeg";
-}
-
 export function usePlayer(): PlayerContextValue {
   const ctx = useContext(PlayerContext);
   if (!ctx) throw new Error("usePlayer must be used inside <PlayerProvider>");
@@ -769,18 +755,37 @@ export default function PlayerProvider({
     // made this read as an iOS artwork quirk rather than a missing value.
     const cover = current.coverUrl ?? current.reciterPhotoUrl;
 
-    // iOS only renders artwork from absolute URLs, and is strict about the
-    // declared `type` matching what the server actually sends — a mismatch
-    // (e.g. claiming jpeg for a png or webp cover) makes the OS-level lock
-    // screen / Control Centre artwork silently fall back to a generic icon,
-    // even though the in-page player renders the same URL fine.
+    // One square, always. iOS draws the Now Playing tile at whatever shape the
+    // artwork arrives in, and the photographs here arrive in every shape —
+    // so /api/artwork hands back the same 512px square JPEG whatever the
+    // source was, which is what makes the lock screen look like a player's
+    // rather than like a photo that happened to be nearby. A recitation with
+    // no picture at all gets the app's own icon in place of the grey
+    // placeholder iOS would otherwise draw.
+    //
+    // Absolute URLs, and a `type` that is true: iOS silently falls back to
+    // its generic icon for a relative src or a type the bytes don't match.
+    // Both are now constant, where the type used to be guessed from the
+    // file's extension.
+    const edge = "512x512";
     const artwork = cover
-      ? [512, 256, 128].map((size) => ({
-          src: new URL(cover, window.location.origin).href,
-          sizes: `${size}x${size}`,
-          type: coverMimeType(cover),
-        }))
-      : [];
+      ? [
+          {
+            src: new URL(
+              `/api/artwork?src=${encodeURIComponent(cover)}`,
+              window.location.origin,
+            ).href,
+            sizes: edge,
+            type: "image/jpeg",
+          },
+        ]
+      : [
+          {
+            src: new URL("/icons/icon-512.png", window.location.origin).href,
+            sizes: edge,
+            type: "image/png",
+          },
+        ];
 
     navigator.mediaSession.metadata = new MediaMetadata({
       // Same label as everywhere else, so the lock screen can tell two partial

@@ -1,0 +1,62 @@
+import { createHash } from "node:crypto";
+import type { NextRequest } from "next/server";
+import { squareArtwork } from "@/lib/image-shrink";
+import { getObject, objectSize, putObject, storageKeyFor } from "@/lib/storage";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+/**
+ * The lock screen's picture for a recitation: always a 512px square JPEG.
+ *
+ *   /api/artwork?src=<the cover or reciter photo URL the player already has>
+ *
+ * The player used to hand iOS the photograph itself, in whatever shape and
+ * format it was stored — tall, wide, 200px, AVIF — and iOS drew the Now
+ * Playing tile to match. See `squareArtwork` for what is made of it instead.
+ *
+ * Made once per picture and kept: the square is stored beside the original
+ * under a key derived from the original's, so the second request for it is a
+ * read. That matters on the box this runs on, where ffmpeg starting up is a
+ * noticeable fraction of a second and the lock screen asks again on every
+ * track change. A re-uploaded photo is a new key and so a new square; nothing
+ * here ever needs invalidating.
+ *
+ * Only pictures this app stores, and only the two kinds a recitation can
+ * show. `src` is the client's, and without that check this would be a route
+ * that fetches and re-encodes any object in the bucket, audio included.
+ */
+export async function GET(req: NextRequest) {
+  const src = req.nextUrl.searchParams.get("src");
+  const key = storageKeyFor(src);
+  if (!key || !/^(reciters|covers)\//.test(key)) {
+    return new Response("Not found", { status: 404 });
+  }
+
+  const squareKey = `artwork/${createHash("sha1").update(key).digest("hex")}.jpg`;
+
+  try {
+    if ((await objectSize(squareKey)) === null) {
+      const original = await getObject(key);
+      if (!original) return new Response("Not found", { status: 404 });
+
+      const input = Buffer.from(await new Response(original.stream).arrayBuffer());
+      const square = await squareArtwork(input);
+      if (!square) return new Response("Couldn't draw the artwork", { status: 500 });
+      await putObject(squareKey, square, "image/jpeg");
+    }
+
+    const stored = await getObject(squareKey);
+    if (!stored) return new Response("Not found", { status: 404 });
+
+    return new Response(stored.stream, {
+      headers: {
+        "Content-Type": "image/jpeg",
+        "Content-Length": String(stored.size),
+        "Cache-Control": "public, max-age=31536000, immutable",
+      },
+    });
+  } catch {
+    return new Response("Storage error", { status: 500 });
+  }
+}

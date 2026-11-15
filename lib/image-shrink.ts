@@ -167,3 +167,56 @@ export async function shrinkImage(
     await rm(dir, { recursive: true, force: true });
   }
 }
+
+/** The edge of the square the lock screen is given. */
+export const ARTWORK_EDGE = 512;
+
+/**
+ * A square JPEG of a picture, for the lock screen.
+ *
+ * iOS draws whatever artwork a page hands it at whatever shape it arrives, so
+ * the Now Playing tile was as tall or as wide as the photograph — and the
+ * photographs here are 562x512, 512x766, 200x256, whatever the source gave.
+ * A native player's artwork is always the same square, which is the whole of
+ * why its lock screen looks composed and this one's looked incidental.
+ *
+ * Unlike `shrinkImage` this **does** upscale, deliberately. That function is
+ * about not shipping pixels nobody sees; this one is filling a tile the OS
+ * draws at most of the screen's width, and a small sharp square adrift in it
+ * is the worse outcome.
+ *
+ * Cropped from a quarter of the way down rather than the centre: these are
+ * portraits, and the centre of a tall portrait is a chest. A landscape source
+ * has no spare height, so the same expression leaves it centred.
+ */
+export async function squareArtwork(input: Buffer): Promise<Buffer | null> {
+  const dir = await mkdtemp(path.join(tmpdir(), "layl-art-"));
+  const inPath = path.join(dir, "in");
+  const outPath = path.join(dir, "out.jpg");
+
+  try {
+    await writeFile(inPath, input);
+    const e = ARTWORK_EDGE;
+    await execFileAsync(
+      FFMPEG,
+      [
+        "-hide_banner",
+        "-loglevel", "error",
+        "-y",
+        "-i", inPath,
+        "-vf",
+        `scale=${e}:${e}:force_original_aspect_ratio=increase,` +
+          `crop=${e}:${e}:(iw-${e})/2:(ih-${e})/4`,
+        "-q:v", "3",
+        "-frames:v", "1",
+        outPath,
+      ],
+      { timeout: 30_000, maxBuffer: 1024 * 1024 },
+    );
+    return await readFile(outPath);
+  } catch {
+    return null;
+  } finally {
+    await rm(dir, { recursive: true, force: true }).catch(() => {});
+  }
+}
