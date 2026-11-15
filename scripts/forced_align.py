@@ -41,6 +41,33 @@ CHUNK_SECONDS = 30.0
 # almost certainly spanning something that isn't in the text.
 MAX_CHUNK_SECONDS = 60.0
 PAD = 2.5
+# Log-probability, per 20ms frame, of an extra "anything" token placed before,
+# between and after the lines of a chunk.
+#
+# Forced alignment has to lay the text it is given across *all* the audio it
+# is given, and a recording is not only the surah. Ash-Shu'ara here turned out
+# to hold a whole Al-Fatihah between ayat 48 and 49 — a second rakah — and
+# with nowhere else to put those forty seconds the path spread the ayat either
+# side across them: ayah 49 landed 12.3s early, inside the Fatihah. CTC is
+# peaky, so most frames of *any* speech score well as blank, and stretching a
+# line over foreign audio is cheap; nothing in the scores objects.
+#
+# This token is the somewhere else. It costs a flat amount per frame — more
+# than text that fits (a correct path runs near 0) and less than text that
+# doesn't — so audio no line accounts for is absorbed rather than spread.
+# Scored by cutting the audio at every ayah start and asking whether the ayah
+# opens exactly there (exact / a word or more early / not heard):
+#
+#                              Ash-Shu'ara, 104    Al-Baqarah six-rakah, 52
+#   whisper + pause snap       53 / 27 / 24        28 /  5 / 19   (as stored)
+#   no such token              87 /  4 / 13             —
+#   -1.2                       88 /  3 / 13        36 /  1 / 15
+#   -0.3                       91 /  1 / 12        39 /  0 / 13
+#   -0.15                      91 /  1 / 12        39 /  0 / 13
+#
+# -0.3 because that is where it stops improving, and the cheaper it is the
+# more readily it would take frames from a line that merely scores badly.
+STAR_LOGP = -0.3
 # Five, because that is where Ar-Rahman stopped improving. Each pass is one
 # more sweep of the recording, so this is the whole cost knob.
 DEFAULT_PASSES = 5
@@ -228,7 +255,7 @@ def main():
           f"seed={'text proportion' if collapsed else 'whisper anchors'} "
           f"({degenerate} degenerate)", flush=True)
 
-    results = {}
+    results, ends = {}, {}
     for p in range(passes):
         chunks, cur = [], []
         for i, ln in enumerate(lines):
@@ -258,7 +285,7 @@ def main():
                 capped.append(group)
         chunks = [g for g in capped if g]
 
-        placed = {}
+        placed, ended = {}, {}
         for ci, group in enumerate(chunks):
             start = max(0.0, lines[group[0]]["t"] - PAD)
             nxt = lines[chunks[ci + 1][0]]["t"] if ci + 1 < len(chunks) else total
@@ -267,18 +294,28 @@ def main():
             if seg.numel() < SR // 2:
                 continue
 
-            ids, line_at = [], []
-            for gi, i in enumerate(group):
-                if gi:
-                    ids.append(vocab[delim])
-                line_at.append((i, len(ids)))
-                ids.extend(to_ids(lines[i]["text"]))
-            if not ids:
-                continue
-
             with torch.inference_mode():
                 logits = model(seg.unsqueeze(0)).logits
             logp = torch.log_softmax(logits, dim=-1)
+            # One more column, the same value at every frame: see STAR_LOGP.
+            star = logp.shape[-1]
+            logp = torch.cat(
+                [logp, torch.full((1, logp.shape[1], 1), STAR_LOGP)], dim=-1)
+
+            # star, line, star, line, ... star. It replaces the word delimiter
+            # that used to join two lines, which it can stand in for, and it
+            # takes the padding at both ends of the window, which nothing did.
+            ids, line_at, line_end = [star], [], {}
+            for i in group:
+                own = to_ids(lines[i]["text"])
+                if not own:
+                    continue
+                line_at.append((i, len(ids)))
+                ids.extend(own)
+                line_end[i] = len(ids) - 1
+                ids.append(star)
+            if not line_at:
+                continue
             try:
                 aligned, _ = torchaudio.functional.forced_align(
                     logp, torch.tensor([ids], dtype=torch.int32), blank=blank)
@@ -299,12 +336,20 @@ def main():
             ratio = seg.numel() / aligned.shape[1] / SR
             for i, ti in line_at:
                 placed[i] = start + spans[ti].start * ratio
+                # Where the line's last character stops being emitted.
+                #
+                # This is the last *character*, not the last *sound*: CTC is
+                # peaky, and a note held for three seconds is a character
+                # emitted once and then blanks. lib/ayah-align.ts carries it on
+                # to the pause that follows, which is where the note ends.
+                ended[i] = start + spans[line_end[i]].end * ratio
 
         if not placed:
             break
         for i, t in placed.items():
             lines[i]["t"] = t
         results = {str(lines[i]["ayah"]): round(t, 3) for i, t in placed.items()}
+        ends = {str(lines[i]["ayah"]): round(t, 3) for i, t in ended.items()}
 
     # Monotonic by ayah order. A view that scrolls with the recitation cannot
     # follow a timeline that goes backwards.
@@ -313,7 +358,26 @@ def main():
         if results[b] < results[a]:
             results[b] = results[a]
 
-    json.dump(results, open(out_path, "w"))
+    # An end is only worth reporting where it sits inside its own line: after
+    # the start it belongs to and not past the start of the line after. The
+    # monotonic repair above can move a start past an end measured before it.
+    for a, b in zip(order, order[1:] + [None]):
+        e = ends.get(a)
+        if e is None:
+            continue
+        if e < results[a]:
+            del ends[a]
+        elif b is not None and e > results[b]:
+            # Two chunks measure the boundary between them from different
+            # windows, so the last line of one can end a fraction past where
+            # the next one starts. That much is two windows disagreeing about
+            # one boundary; more is not.
+            if e - results[b] <= 1.0:
+                ends[a] = results[b]
+            else:
+                del ends[a]
+
+    json.dump({"starts": results, "ends": ends}, open(out_path, "w"))
     print(f"aligned {len(results)} of {len(lines)}", flush=True)
 
 

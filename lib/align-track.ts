@@ -25,13 +25,18 @@ import path from "node:path";
 import {
   alignAyat,
   snapToPauses,
-  withMeasuredStarts,
+  withMeasuredTimes,
   MIN_ALIGNMENT_COVERAGE,
 } from "@/lib/ayah-align";
 import { forcedAlign, forcedAlignAvailable } from "@/lib/forced-align";
 import { basmalaText } from "@/lib/quran-corpus";
 import { findSilences } from "@/lib/audio-trim";
-import { AYAH_TIMELINE_VERSION } from "@/lib/ayah-timeline";
+import {
+  AYAH_TIMELINE_VERSION,
+  parseAyahTimeline,
+  type AyahTiming,
+  type TimingMethod,
+} from "@/lib/ayah-timeline";
 import {
   openingFormulaSeconds,
   transcribeWithTimestamps,
@@ -69,8 +74,43 @@ async function withRetry<T>(what: string, fn: () => Promise<T>): Promise<T> {
 }
 
 export type AlignOutcome =
-  | { ok: true; firstAyah: number; lastAyah: number; matched: number; coverage: number }
+  | {
+      ok: true;
+      firstAyah: number;
+      lastAyah: number;
+      matched: number;
+      coverage: number;
+      method: TimingMethod;
+    }
   | { ok: false; reason: string };
+
+export type AlignOptions = {
+  /**
+   * Keep the ayat a stored timeline already names and only re-measure when.
+   *
+   * The two halves of alignment cost very differently and go stale
+   * differently. *Which* ayat a recording holds is whisper over the whole
+   * file — a quarter of the recording's length on a fast laptop — and for
+   * most of the library that answer was right the first time. *When* each
+   * starts and ends is the CTC pass, measured at 0.08x. So when only the
+   * second half has changed, paying for the first again is most of a
+   * backfill spent re-deriving what the row already says.
+   *
+   * It cannot repair a timeline that names the wrong ayat; that is the full
+   * alignment's question. A track with nothing stored falls through to the
+   * full alignment, and where forced alignment isn't available this refuses
+   * rather than rewriting the row with nothing new in it.
+   */
+  refineOnly?: boolean;
+};
+
+type Located = {
+  surahNumber: number;
+  firstAyah: number;
+  lastAyah: number;
+  coverage: number;
+  timings: AyahTiming[];
+};
 
 /**
  * Puts the audio on local disk whatever it is, and says how to clean up.
@@ -116,7 +156,10 @@ async function localCopy(url: string): Promise<LocalCopy> {
  * the standing rule is that blank beats a confident guess. `MIN_ALIGNMENT_COVERAGE`
  * carries the measurements behind the bar.
  */
-export async function alignTrack(trackId: string): Promise<AlignOutcome> {
+export async function alignTrack(
+  trackId: string,
+  options: AlignOptions = {},
+): Promise<AlignOutcome> {
   const track = await withRetry("reading the track", () =>
     prisma.track.findUnique({
       where: { id: trackId },
@@ -126,6 +169,7 @@ export async function alignTrack(trackId: string): Promise<AlignOutcome> {
         originalAudioUrl: true,
         title: true,
         durationSeconds: true,
+        ayahTimings: true,
       },
     }),
   );
@@ -141,6 +185,14 @@ export async function alignTrack(trackId: string): Promise<AlignOutcome> {
     return { ok: false, reason: "whisper isn't available here" };
   }
 
+  // A stored timeline is only reusable for the surah the track is filed under
+  // now: retagging a track leaves the old surah's ayat in the column.
+  const stored = options.refineOnly ? parseAyahTimeline(track.ayahTimings) : null;
+  const reusable = stored && stored.surahNumber === track.surahNumber ? stored : null;
+  if (reusable && !forcedAlignAvailable()) {
+    return { ok: false, reason: "nothing to refine with — FORCED_ALIGN_PYTHON isn't set" };
+  }
+
   // The original, not the render: every stored offset is in the original's
   // frame, and re-aligning against a render would put the timeline in a frame
   // that the next edit invalidates.
@@ -152,18 +204,40 @@ export async function alignTrack(trackId: string): Promise<AlignOutcome> {
   if ("reason" in copy) return { ok: false, reason: copy.reason };
 
   try {
-    // skipOpeningFormula because a surah recording opens with a Basmala the
-    // corpus doesn't carry and the detection model doesn't transcribe, and
-    // audio nothing accounts for pulls the whole first window of timestamps
-    // early — see openingFormulaSeconds.
-    const segments = await transcribeWithTimestamps(copy.filePath, {
-      fine: true,
-      skipOpeningFormula: true,
-    });
-    if (!segments) return { ok: false, reason: "transcription failed" };
+    let located: Located;
 
-    const aligned = alignAyat(segments, track.surahNumber);
-    if (!aligned) return { ok: false, reason: "nothing matched the surah" };
+    if (reusable) {
+      located = {
+        surahNumber: reusable.surahNumber,
+        firstAyah: reusable.firstAyah,
+        lastAyah: reusable.lastAyah,
+        coverage: reusable.coverage,
+        // The Basmala line is re-decided below, from the audio, like any
+        // other run — a stored one is not carried over on trust.
+        timings: reusable.timings.filter((t) => t.ayah > 0),
+      };
+    } else {
+      // skipOpeningFormula because a surah recording opens with a Basmala the
+      // corpus doesn't carry and the detection model doesn't transcribe, and
+      // audio nothing accounts for pulls the whole first window of timestamps
+      // early — see openingFormulaSeconds.
+      const segments = await transcribeWithTimestamps(copy.filePath, {
+        fine: true,
+        skipOpeningFormula: true,
+      });
+      if (!segments) return { ok: false, reason: "transcription failed" };
+
+      const aligned = alignAyat(segments, track.surahNumber);
+      if (!aligned) return { ok: false, reason: "nothing matched the surah" };
+      located = aligned;
+    }
+
+    if (located.coverage < MIN_ALIGNMENT_COVERAGE) {
+      return {
+        ok: false,
+        reason: `coverage ${located.coverage.toFixed(3)} is below ${MIN_ALIGNMENT_COVERAGE}`,
+      };
+    }
 
     // A pause between ayat is in the waveform whether or not the decoder
     // noticed it, and it is a measurement rather than a by-product of
@@ -171,32 +245,35 @@ export async function alignTrack(trackId: string): Promise<AlignOutcome> {
     // answer. Short minimum: the gap between two ayat is a breath, not the
     // 0.8s the trimmer looks for.
     const silences = await findSilences(copy.filePath, { minSilenceSeconds: 0.25 });
-    let timings = silences ? snapToPauses(aligned.timings, silences) : aligned.timings;
+    // Not on a reused timeline: its starts were already snapped once, and a
+    // second snap can only walk a start to a *different* pause.
+    let timings =
+      silences && !reusable ? snapToPauses(located.timings, silences) : located.timings;
+    let method: TimingMethod = "whisper";
 
     // Whisper has said which ayat these are; a CTC model now says exactly
-    // when. Only worth asking where the recording actually opens on the surah,
-    // since that is where the Basmala is — a track starting at ayah 50 has no
-    // formula in front of it to time.
+    // when.
     if (forcedAlignAvailable()) {
-      // Only if the reciter actually said it. Forced alignment must consume
-      // every line it is given, so an absent Basmala doesn't go unplaced — it
-      // gets squeezed in ahead of ayah 1 and steals the opening. Measured on
-      // the Ash-Shu'ara recording, which opens straight on the muqatta'at:
-      // the formula was placed at 0.00s and ayah 1 at 1.22s, about a quarter
-      // of the time saying it takes.
+      // The Basmala only if the reciter actually said it. Forced alignment
+      // must consume every line it is given, so an absent one doesn't go
+      // unplaced — it gets squeezed in ahead of ayah 1 and steals the opening.
+      // Measured on the Ash-Shu'ara recording, which opens straight on the
+      // muqatta'at: the formula was placed at 0.00s and ayah 1 at 1.22s, about
+      // a quarter of the time saying it takes.
       //
       // `openingFormulaSeconds` is the check that already exists for this and
       // it answers 0 when there is none — it asks the *general* small model
       // rather than the fine-tune, precisely because the fine-tune is biased
       // toward emitting Qur'anic text and the Basmala is the one utterance it
-      // reliably won't emit.
+      // reliably won't emit. Only worth asking where the recording opens on
+      // the surah: a track starting at ayah 50 has no formula in front of it.
       const hasOpening =
-        aligned.firstAyah === 1 && (await openingFormulaSeconds(copy.filePath)) > 0;
-      const basmala = hasOpening ? basmalaText(aligned.surahNumber) : null;
+        located.firstAyah === 1 && (await openingFormulaSeconds(copy.filePath)) > 0;
+      const basmala = hasOpening ? basmalaText(located.surahNumber) : null;
       const measured = await forcedAlign(
         copy.filePath,
         {
-          surahNumber: aligned.surahNumber,
+          surahNumber: located.surahNumber,
           basmala,
           lines: [
             ...(basmala ? [{ ayah: 0 }] : []),
@@ -207,51 +284,54 @@ export async function alignTrack(trackId: string): Promise<AlignOutcome> {
       );
 
       if (measured) {
-        const withBasmala =
-          basmala && measured.has(0)
-            ? [
-                {
-                  ayah: 0,
-                  startSeconds: measured.get(0)!,
-                  endSeconds: measured.get(0)!,
-                  confidence: 1,
-                },
-                ...timings,
-              ]
-            : timings;
-        timings = withMeasuredStarts(withBasmala, measured);
+        const opening = basmala ? measured.get(0) : undefined;
+        const withBasmala = opening
+          ? [
+              {
+                ayah: 0,
+                startSeconds: opening.startSeconds,
+                endSeconds: opening.startSeconds,
+                confidence: 1,
+              },
+              ...timings,
+            ]
+          : timings;
+        timings = withMeasuredTimes(withBasmala, measured, silences ?? []);
+        method = "forced";
       }
     }
 
-    if (aligned.coverage < MIN_ALIGNMENT_COVERAGE) {
-      return {
-        ok: false,
-        reason: `coverage ${aligned.coverage.toFixed(3)} is below ${MIN_ALIGNMENT_COVERAGE}`,
-      };
+    // A refinement that measured nothing has nothing to write: the row would
+    // come back as it was, restamped as current, and the backfill would then
+    // skip it for good.
+    if (reusable && method !== "forced") {
+      return { ok: false, reason: "forced alignment didn't run — see the log above" };
     }
 
     await withRetry("storing the timings", () =>
       prisma.track.update({
-      where: { id: trackId },
-      data: {
-        ayahTimings: {
-          version: AYAH_TIMELINE_VERSION,
-          surahNumber: aligned.surahNumber,
-          firstAyah: aligned.firstAyah,
-          lastAyah: aligned.lastAyah,
-          coverage: aligned.coverage,
-          timings,
+        where: { id: trackId },
+        data: {
+          ayahTimings: {
+            version: AYAH_TIMELINE_VERSION,
+            method,
+            surahNumber: located.surahNumber,
+            firstAyah: located.firstAyah,
+            lastAyah: located.lastAyah,
+            coverage: located.coverage,
+            timings,
+          },
         },
-      },
       }),
     );
 
     return {
       ok: true,
-      firstAyah: aligned.firstAyah,
-      lastAyah: aligned.lastAyah,
-      matched: aligned.timings.filter((t) => t.confidence === 1).length,
-      coverage: aligned.coverage,
+      firstAyah: located.firstAyah,
+      lastAyah: located.lastAyah,
+      matched: located.timings.filter((t) => t.confidence === 1).length,
+      coverage: located.coverage,
+      method,
     };
   } finally {
     await copy.cleanup();

@@ -211,6 +211,34 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   Optional at runtime: `FORCED_ALIGN_PYTHON` unset means the whisper timings
   stand. The app image does not carry torch — it is ~2GB the app never uses —
   so the align workflow installs it, cached, and the e2-micro never sees it.
+- **Forced alignment is given somewhere to put audio that isn't the surah.**
+  CTC must lay its text across everything in the window, and CTC is peaky —
+  most frames of any speech score well as blank — so stretching an ayah over
+  foreign audio is cheap and nothing in the scores objects. The Ash-Shu'ara
+  recording holds a whole Al-Fatihah between ayat 48 and 49, and ayah 49 was
+  placed 12.3s early, inside it. `STAR_LOGP` in `scripts/forced_align.py` adds
+  an "anything" token before, between and after the lines of a chunk at a flat
+  cost per frame. Ayah starts landing exactly on the ayah, of all of them:
+  Ash-Shu'ara 53 → 91 of 104 against whisper's timings, the six-rakah
+  Al-Baqarah 28 → 39 of 52 with "early" going 5 → 0. The table is on the
+  constant; re-score before moving it. What it does **not** fix is a seed so
+  wrong that the ayah's real audio is outside its chunk's window — Ash-Shu'ara
+  48, a three-word ayah whisper filed inside that Fatihah, is still there.
+- **An ayah's end is measured too, and the method is written on the row.**
+  The end is the first pause at or after the ayah's last character
+  (`withMeasuredTimes`), joined to the next ayah only when that follows within
+  `MAX_HOLD_SECONDS`; it was "the next start, capped at thirty seconds", which
+  lit the last ayah before every rukuh through half a minute of dhikr.
+  `ayahTimings.method` says `forced` or `whisper`, because nothing else could:
+  in Nov 2026 all 1,145 aligned tracks in production turned out to be
+  whisper-timed, two months after forced alignment shipped — the only workflow
+  with torch had not completed a run since, and the import worker never had
+  it. `pnpm ayat:align` treats a whisper-timed row as stale wherever
+  `FORCED_ALIGN_PYTHON` is set, and `--refine` re-measures a stored timeline
+  without paying for whisper again: 53s for a 13-minute recitation against
+  276s + 68s for the full alignment. Locally the interpreter is
+  `~/.cache/forced-align/venv/bin/python`; it is not in `.env`, so set it for
+  the run.
 - **Chunking is where forced alignment lives or dies, and `pnpm
   test:forced-align` is what keeps it honest.** That test cuts audio at each
   reported time and identifies which ayah is *really* there, so a slip of two

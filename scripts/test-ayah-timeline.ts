@@ -12,7 +12,7 @@
  * Synthetic transcript segments throughout: what's under test is the timeline
  * that comes out of a match, not the matching.
  */
-import { alignAyat } from "../lib/ayah-align";
+import { alignAyat, withMeasuredTimes } from "../lib/ayah-align";
 import { activeAyahIndex } from "../lib/ayah-timeline";
 import { loadBySurah } from "../lib/quran-corpus";
 import type { TranscriptSegment } from "../lib/detect-audio";
@@ -165,6 +165,51 @@ function line(
   );
   check("before the first ayah, nothing", activeAyahIndex(timings, 10), -1);
   check("after the last, nothing", activeAyahIndex(timings, 400), -1);
+}
+
+// Where a measured ayah ends. The figures are the six-rakah Al-Baqarah's:
+// ayah 10 is the last before a rukuh, its last character is at 234.9s, the
+// note is held to a pause at 237.0s, and ayah 11 does not start until 298.1s.
+{
+  const at = (ayah: number, startSeconds: number) => ({
+    ayah,
+    startSeconds,
+    endSeconds: startSeconds + 1,
+    confidence: 0.6,
+  });
+  const seeds = [at(9, 205), at(10, 222), at(11, 297), at(12, 310)];
+  const measured = new Map([
+    [9, { startSeconds: 205.2, endSeconds: 219.4 }],
+    [10, { startSeconds: 221.8, endSeconds: 234.9 }],
+    [11, { startSeconds: 298.1, endSeconds: null }],
+    [12, { startSeconds: 311.0, endSeconds: 320.2 }],
+  ]);
+  const silences = [
+    { start: 219.6, end: 221.8 },
+    { start: 237.0, end: 239.5 },
+    { start: 330.0, end: 331.0 },
+  ];
+  const out = withMeasuredTimes(seeds, measured, silences);
+  const end = (n: number) => out.find((t) => t.ayah === n)!.endSeconds;
+
+  check("a breath between two ayat: the first runs to the second", end(9), 221.8);
+  check("before a rukuh: ends at the pause after its last character", end(10), 237.0);
+  check("an end that wasn't measured still runs to the next ayah", end(11), 311.0);
+  check(
+    "a pause too far off to be this ayah's is not waited for",
+    end(12),
+    320.2,
+  );
+  check(
+    "and nothing is lit through the rukuh",
+    activeAyahIndex(out, 260),
+    -1,
+  );
+  check(
+    "without the silence scan the last character is the end",
+    withMeasuredTimes(seeds, measured).find((t) => t.ayah === 10)!.endSeconds,
+    234.9,
+  );
 }
 
 console.log(failures === 0 ? "\nall good" : `\n${failures} failure(s)`);

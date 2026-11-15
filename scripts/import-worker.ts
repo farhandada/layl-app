@@ -109,7 +109,7 @@ async function alignImported(trackId: string, title: string) {
     if (result.ok) {
       console.log(
         `[align] "${title}" — ayat ${result.firstAyah}-${result.lastAyah}, ` +
-          `coverage ${result.coverage.toFixed(3)}`,
+          `coverage ${result.coverage.toFixed(3)}, timed by ${result.method}`,
       );
     } else {
       console.log(`[align] "${title}" — no timeline: ${result.reason}`);

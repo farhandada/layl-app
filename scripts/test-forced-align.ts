@@ -104,7 +104,10 @@ async function main() {
   }
   const surah = Number(surahArg);
   const samples = Number(nArg || 12);
-  const times: Record<string, number> = JSON.parse(await fs.readFile(timingsPath, "utf8"));
+  // The aligner writes {starts, ends} since ends were measured; a bare map of
+  // starts is what it wrote before and is still accepted.
+  const parsed = JSON.parse(await fs.readFile(timingsPath, "utf8"));
+  const times: Record<string, number> = parsed.starts ?? parsed;
 
   const repeated = refrains(surah);
   const testable = Object.keys(times).map(Number).filter((n) => !repeated.has(n)).sort((a, b) => a - b);

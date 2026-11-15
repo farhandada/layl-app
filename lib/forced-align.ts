@@ -70,8 +70,17 @@ export function forcedAlignAvailable(): boolean {
 }
 
 /**
- * Per-line start times in seconds, keyed by ayah number (0 is the Basmala),
- * or null when forced alignment could not run.
+ * What was measured for one line.
+ *
+ * `endSeconds` is where the line's last *character* stops, which is not where
+ * its last sound does — a held final note is one character and then silence as
+ * far as CTC is concerned. Null where the aligner could not vouch for it.
+ */
+export type MeasuredLine = { startSeconds: number; endSeconds: number | null };
+
+/**
+ * Per-line times in seconds, keyed by ayah number (0 is the Basmala), or null
+ * when forced alignment could not run.
  *
  * Returning null rather than throwing is deliberate: this is a refinement over
  * a timeline that already exists, so failing it must cost the precision and
@@ -81,7 +90,7 @@ export async function forcedAlign(
   audioPath: string,
   spec: ForcedAlignSpec,
   durationSeconds: number,
-): Promise<Map<number, number> | null> {
+): Promise<Map<number, MeasuredLine> | null> {
   if (!PYTHON) return null;
 
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "quran-fa-"));
@@ -103,11 +112,19 @@ export async function forcedAlign(
       maxBuffer: 16 * 1024 * 1024,
     });
 
-    const raw = JSON.parse(await fs.readFile(outPath, "utf8")) as Record<string, number>;
-    const out = new Map<number, number>();
-    for (const [k, v] of Object.entries(raw)) {
+    const raw = JSON.parse(await fs.readFile(outPath, "utf8")) as {
+      starts?: Record<string, number>;
+      ends?: Record<string, number>;
+    };
+    const out = new Map<number, MeasuredLine>();
+    for (const [k, v] of Object.entries(raw.starts ?? {})) {
       const n = Number(k);
-      if (Number.isInteger(n) && n >= 0 && Number.isFinite(v) && v >= 0) out.set(n, v);
+      if (!Number.isInteger(n) || n < 0 || !Number.isFinite(v) || v < 0) continue;
+      const end = raw.ends?.[k];
+      out.set(n, {
+        startSeconds: v,
+        endSeconds: typeof end === "number" && Number.isFinite(end) && end >= v ? end : null,
+      });
     }
     return out.size > 0 ? out : null;
   } catch (err) {

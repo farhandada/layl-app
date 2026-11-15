@@ -222,6 +222,92 @@ export const MIN_ALIGNMENT_COVERAGE = 0.5;
 const SNAP_WINDOW_SECONDS = 1.5;
 
 /**
+ * Replaces the times of every line forced alignment measured.
+ *
+ * **Starts** are taken as they come. **Ends** were derived until Nov 2026 —
+ * an ayah simply ran to the next one's start, capped at thirty seconds — which
+ * is right between two ayat recited back to back and wrong everywhere else:
+ * the last ayah before a rukuh stayed lit for half a minute of dhikr, and the
+ * last ayah of a recording ended wherever whisper had happened to leave it.
+ *
+ * An end is now measured, in two steps, because neither measurement is enough
+ * alone. CTC says where the ayah's last *character* is, which on a held final
+ * note is seconds before the sound stops; the silence scan says where sound
+ * stops but not whose it was. So the end is the first pause at or after the
+ * last character — and only if one arrives within MAX_HOLD_SECONDS, since a
+ * pause further off than that belongs to whatever came next.
+ *
+ * Two ayat with nothing but a breath between them are still joined, the
+ * earlier one running to the later one's start, for the reason MAX_HOLD_SECONDS
+ * gives: a highlight that blinks off between every ayah is harder to follow
+ * than one that hands over. The measured end is what decides which case this
+ * is — it used to be decided by a flat thirty seconds.
+ *
+ * Lines forced alignment didn't place keep the times they had. It is a
+ * refinement over a timeline that already works, so a gap in it costs
+ * precision on those lines and nothing else.
+ */
+export function withMeasuredTimes(
+  timings: AyahTiming[],
+  measured: Map<number, { startSeconds: number; endSeconds: number | null }>,
+  silences: { start: number; end: number | null }[] = [],
+): AyahTiming[] {
+  const heardUntil = new Map<number, number>();
+
+  const out = timings
+    .map((t) => {
+      const m = measured.get(t.ayah);
+      if (m === undefined) return { ...t };
+      if (m.endSeconds !== null) heardUntil.set(t.ayah, m.endSeconds);
+      return { ...t, startSeconds: m.startSeconds, confidence: 1 };
+    })
+    .sort((a, b) => a.startSeconds - b.startSeconds || a.ayah - b.ayah);
+
+  const pauses = silences.map((s) => s.start).sort((a, b) => a - b);
+
+  /** Where sound stops after `at`: the next pause, if it is close enough to be this line's. */
+  const restAfter = (at: number): number => {
+    for (const p of pauses) {
+      // A pause already under way at the last character is the end itself.
+      if (p < at - PAUSE_SLACK_SECONDS) continue;
+      return p <= at + MAX_HOLD_SECONDS ? Math.max(p, at) : at;
+    }
+    return at;
+  };
+
+  for (let i = 0; i < out.length; i++) {
+    const next = out[i + 1];
+    const last = heardUntil.get(out[i].ayah);
+
+    if (last === undefined || last < out[i].startSeconds) {
+      // Not measured: the bound this had before there was anything better.
+      out[i].endSeconds = next
+        ? Math.min(next.startSeconds, out[i].startSeconds + MAX_HOLD_SECONDS * 6)
+        : Math.max(out[i].endSeconds, out[i].startSeconds + 1);
+    } else if (next && next.startSeconds - last <= MAX_HOLD_SECONDS) {
+      out[i].endSeconds = next.startSeconds;
+    } else {
+      const rest = restAfter(last);
+      out[i].endSeconds = next ? Math.min(next.startSeconds, rest) : rest;
+    }
+
+    if (out[i].endSeconds < out[i].startSeconds) {
+      out[i].endSeconds = out[i].startSeconds;
+    }
+  }
+
+  return out;
+}
+
+/**
+ * How far before the last character a pause may begin and still be the pause
+ * that ends the line. The two clocks are different instruments — CTC frames
+ * are 20ms and ffmpeg reports a silence from where the level first dropped,
+ * which on a decaying note is a little ahead of where the character was scored.
+ */
+const PAUSE_SLACK_SECONDS = 0.3;
+
+/**
  * Moves each ayah's start onto the moment speech actually resumes.
  *
  * `silences` are ffmpeg's, and it is their **end** that matters: that is the
@@ -233,45 +319,6 @@ const SNAP_WINDOW_SECONDS = 1.5;
  * across another ayah — so a missing pause leaves the estimate alone and a
  * wrong one can't drag an ayah somewhere it never was.
  */
-/**
- * Replaces the start of every line whose time forced alignment measured.
- *
- * Only the starts are taken. Ends are re-derived here rather than measured
- * because what a follow-along view needs from an end is "when does this stop
- * being the line you are on", which is the next line's start — bounded, so an
- * ayah doesn't stay lit through a rakah's dhikr the way MAX_HOLD_SECONDS
- * exists to prevent.
- *
- * Lines forced alignment didn't place keep the times they had. It is a
- * refinement over a timeline that already works, so a gap in it costs
- * precision on those lines and nothing else.
- */
-export function withMeasuredStarts(
-  timings: AyahTiming[],
-  starts: Map<number, number>,
-): AyahTiming[] {
-  const out = timings
-    .map((t) => {
-      const measured = starts.get(t.ayah);
-      return measured === undefined
-        ? { ...t }
-        : { ...t, startSeconds: measured, confidence: 1 };
-    })
-    .sort((a, b) => a.startSeconds - b.startSeconds || a.ayah - b.ayah);
-
-  for (let i = 0; i < out.length; i++) {
-    const next = out[i + 1];
-    out[i].endSeconds = next
-      ? Math.min(next.startSeconds, out[i].startSeconds + MAX_HOLD_SECONDS * 6)
-      : Math.max(out[i].endSeconds, out[i].startSeconds + 1);
-    if (out[i].endSeconds < out[i].startSeconds) {
-      out[i].endSeconds = out[i].startSeconds;
-    }
-  }
-
-  return out;
-}
-
 export function snapToPauses(
   timings: AyahTiming[],
   silences: { start: number; end: number | null }[],

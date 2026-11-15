@@ -6,6 +6,7 @@
  *   pnpm ayat:align --all            the whole library
  *   pnpm ayat:align --all --under 10 ...but only recitations under 10 minutes
  *   pnpm ayat:align --all --force    re-align even what is already current
+ *   pnpm ayat:align --played --refine  keep the ayat already found, re-measure when
  *   pnpm ayat:align --all --dry-run  say what would be done, write nothing
  *
  * Run it at home, and mind what "at home" is worth. Transcribing a recording
@@ -37,6 +38,20 @@
  * `--force` still means "redo it whatever it says", for when the aligner
  * changed in a way that doesn't move the version.
  *
+ * `--refine` is the cheap half of a re-align. A stored timeline already says
+ * which ayat the recording holds, and that is the expensive question — whisper
+ * over the whole file. `--refine` keeps that answer and re-runs only the CTC
+ * measurement of when each ayah starts and ends, so it needs
+ * FORCED_ALIGN_PYTHON and is pointless without it. A track with nothing stored
+ * gets the full alignment regardless.
+ *
+ * "Current" also means *measured*, wherever measuring is possible. With
+ * FORCED_ALIGN_PYTHON set, a row whisper timed is stale however new its
+ * version — otherwise every recitation the import worker aligns, on a runner
+ * with no torch, would be stamped current and never come back for the pass
+ * that makes it accurate. That is how the whole library sat whisper-timed for
+ * two months after forced alignment shipped.
+ *
  * `--dry-run` answers "how far through are we" without starting hours of
  * whisper to find out. The header alone used to be the only way to ask, and
  * asking it started the run — so checking on a backfill meant either launching
@@ -48,6 +63,7 @@ import "dotenv/config";
 import { Prisma } from "../app/generated/prisma/client";
 import { alignTrack } from "../lib/align-track";
 import { AYAH_TIMELINE_VERSION } from "../lib/ayah-timeline";
+import { forcedAlignAvailable } from "../lib/forced-align";
 import { prisma } from "../lib/prisma";
 
 function hhmmss(seconds: number): string {
@@ -60,6 +76,11 @@ async function main() {
   const args = process.argv.slice(2);
   const force = args.includes("--force");
   const dryRun = args.includes("--dry-run");
+  const refineOnly = args.includes("--refine");
+  if (refineOnly && !forcedAlignAvailable()) {
+    console.error("--refine re-measures with forced alignment; set FORCED_ALIGN_PYTHON");
+    process.exit(2);
+  }
   const flags = new Set(args.filter((a) => a.startsWith("--")));
 
   // `--under 10` takes the next argument, so it mustn't be read as a track id.
@@ -84,6 +105,12 @@ async function main() {
     OR: [
       { ayahTimings: { equals: Prisma.DbNull } },
       { NOT: { ayahTimings: { path: ["version"], equals: AYAH_TIMELINE_VERSION } } },
+      // Safe as a NOT only because every row that reaches it has the key: a
+      // path comparison against a missing key is NULL, which NOT leaves NULL,
+      // but `method` is written by every version that passes the clause above.
+      ...(forcedAlignAvailable()
+        ? [{ NOT: { ayahTimings: { path: ["method"], equals: "forced" } } }]
+        : []),
     ],
   };
 
@@ -98,7 +125,7 @@ async function main() {
   if (ids.length === 0 && !flags.has("--all") && !flags.has("--played")) {
     console.error(
       "usage: pnpm ayat:align <trackId> | --played | --all" +
-        "  [--under <minutes>] [--force] [--dry-run]",
+        "  [--under <minutes>] [--refine] [--force] [--dry-run]",
     );
     process.exit(2);
   }
@@ -140,8 +167,13 @@ async function main() {
   });
   console.log(`  never aligned            ${String(neverAligned).padStart(5)}`);
   console.log(
-    `  older than version ${AYAH_TIMELINE_VERSION}     ` +
+    `  stale or not measured    ` +
       `${String(tracks.length - neverAligned).padStart(5)}\n`,
+  );
+  console.log(
+    forcedAlignAvailable()
+      ? `  forced alignment: on${refineOnly ? ", refining stored timelines" : ""}\n`
+      : "  forced alignment: OFF — FORCED_ALIGN_PYTHON is unset, timings will be whisper's\n",
   );
 
   if (dryRun) {
@@ -166,7 +198,7 @@ async function main() {
     // written stays written, so the cost of carrying on is nothing.
     let result: Awaited<ReturnType<typeof alignTrack>>;
     try {
-      result = await alignTrack(track.id);
+      result = await alignTrack(track.id, { refineOnly });
     } catch (err) {
       failed++;
       const why = String(err).split("\n")[0].slice(0, 120);
@@ -179,7 +211,8 @@ async function main() {
       done++;
       console.log(
         `${result.firstAyah}-${result.lastAyah}, ` +
-          `${result.matched} matched, coverage ${result.coverage.toFixed(3)} ` +
+          `${result.matched} matched, coverage ${result.coverage.toFixed(3)}, ` +
+          `${result.method} ` +
           `[${took.toFixed(0)}s]`,
       );
     } else {

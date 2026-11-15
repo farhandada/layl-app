@@ -25,17 +25,19 @@
  * which moves the starts that were left sitting mid-ayah: measured, one ayah
  * per recording on the two held locally, Al-Mutaffifin 33 from four seconds
  * late to exactly its opening words and Ash-Shu'ara 31 from its fourth word to
- * its second. An older row is still read and still followed; it is simply
- * stale, and re-aligning is what makes it current.
+ * its second. Version 5 measures where an ayah *ends* — the last ayah before
+ * a rukuh used to stay lit for thirty seconds of dhikr — and records which
+ * method wrote the row, see `method` below. An older row is still read and
+ * still followed; it is simply stale, and re-aligning is what makes it current.
  *
  * Bump it only while no backfill is in flight. A run already going loaded
  * lib/align-track.ts at startup and would go on writing the number it read
  * then, which a later run would take for stale work and redo.
  */
-export const AYAH_TIMELINE_VERSION = 4;
+export const AYAH_TIMELINE_VERSION = 5;
 
 /** Versions the reader understands. Older ones are stale, not unreadable. */
-const READABLE_VERSIONS = [1, 2, 3, 4];
+const READABLE_VERSIONS = [1, 2, 3, 4, 5];
 
 export type AyahTiming = {
   /**
@@ -53,8 +55,23 @@ export type AyahTiming = {
   confidence: number;
 };
 
+/**
+ * Which instrument timed the row.
+ *
+ * "whisper" is transcript timestamps nudged onto pauses: right about *which*
+ * ayat, a word or two loose about *when*. "forced" is the CTC measurement in
+ * lib/forced-align.ts. Recorded because nothing else can say — in Nov 2026
+ * the whole library turned out to be whisper-timed two months after forced
+ * alignment shipped: the one workflow that carries torch had not completed a
+ * run since, the import worker never had it, and 1,143 rows that all read
+ * `version: 3` looked exactly as they would have if it had. Absent on rows
+ * older than version 5, all of which are whisper's.
+ */
+export type TimingMethod = "forced" | "whisper";
+
 export type AyahTimeline = {
   version: number;
+  method: TimingMethod;
   surahNumber: number;
   firstAyah: number;
   lastAyah: number;
@@ -98,6 +115,7 @@ export function parseAyahTimeline(value: unknown): AyahTimeline | null {
 
   return {
     version,
+    method: raw.method === "forced" ? "forced" : "whisper",
     surahNumber,
     firstAyah: finite(raw.firstAyah) ?? timings[0].ayah,
     lastAyah: finite(raw.lastAyah) ?? timings[timings.length - 1].ayah,

@@ -45,6 +45,10 @@ on:
         description: "Re-align even tracks whose timings are already current"
         type: boolean
         default: false
+      refine:
+        description: "Keep the ayat already found and only re-measure when (much cheaper)"
+        type: boolean
+        default: true
 
 # One at a time. Two runs would transcribe the same tracks against each other
 # for no gain; unlike the import queue there are no claimed rows to arbitrate.
@@ -140,4 +144,4 @@ jobs:
         # this runs is defined once and a workflow can't drift from it.
         run: |
           set -euo pipefail
-          pnpm ayat:align -- "${{ inputs.scope }}" ${{ inputs.force && '--force' || '' }}
+          pnpm ayat:align -- "${{ inputs.scope }}" ${{ inputs.force && '--force' || '' }} ${{ inputs.refine && '--refine' || '' }}
