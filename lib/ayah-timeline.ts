@@ -66,8 +66,19 @@ export type AyahTiming = {
  * run since, the import worker never had it, and 1,143 rows that all read
  * `version: 3` looked exactly as they would have if it had. Absent on rows
  * older than version 5, all of which are whisper's.
+ *
+ * "published" is neither: mp3quran times its own recordings ayah by ayah, and
+ * for nine of the ten reciters this library streams from it those timings are
+ * simply fetched. No model, and every ayah present.
  */
-export type TimingMethod = "forced" | "whisper";
+export type TimingMethod = "forced" | "whisper" | "published";
+
+/**
+ * Methods that are a measurement rather than an estimate, and so are never
+ * stale merely for being what they are. "published" is the reciter's own
+ * publisher's timing of the recording — see scripts/published-timings.ts.
+ */
+export const MEASURED_METHODS: TimingMethod[] = ["forced", "published"];
 
 export type AyahTimeline = {
   version: number;
@@ -115,7 +126,8 @@ export function parseAyahTimeline(value: unknown): AyahTimeline | null {
 
   return {
     version,
-    method: raw.method === "forced" ? "forced" : "whisper",
+    method:
+      raw.method === "forced" || raw.method === "published" ? raw.method : "whisper",
     surahNumber,
     firstAyah: finite(raw.firstAyah) ?? timings[0].ayah,
     lastAyah: finite(raw.lastAyah) ?? timings[timings.length - 1].ayah,

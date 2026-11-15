@@ -62,7 +62,7 @@
 import "dotenv/config";
 import { Prisma } from "../app/generated/prisma/client";
 import { alignTrack } from "../lib/align-track";
-import { AYAH_TIMELINE_VERSION } from "../lib/ayah-timeline";
+import { AYAH_TIMELINE_VERSION, MEASURED_METHODS } from "../lib/ayah-timeline";
 import { forcedAlignAvailable } from "../lib/forced-align";
 import { prisma } from "../lib/prisma";
 
@@ -109,7 +109,13 @@ async function main() {
       // path comparison against a missing key is NULL, which NOT leaves NULL,
       // but `method` is written by every version that passes the clause above.
       ...(forcedAlignAvailable()
-        ? [{ NOT: { ayahTimings: { path: ["method"], equals: "forced" } } }]
+        ? [
+            {
+              AND: MEASURED_METHODS.map((method) => ({
+                NOT: { ayahTimings: { path: ["method"], equals: method } },
+              })),
+            },
+          ]
         : []),
     ],
   };

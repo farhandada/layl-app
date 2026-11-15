@@ -19,22 +19,29 @@ export default function PlayAllButton({
   const playingThisList =
     isPlaying && current !== null && tracks.some((t) => t.id === current.id);
 
+  // Both labels are always laid out, one on top of the other, and only one is
+  // visible — so the button is as wide as the wider of them in either state.
+  // It used to swap its contents, which changed its width on the same tap that
+  // dimmed it for press feedback, and on an iPhone that left a dark vertical
+  // seam inside the pill where its narrower "Pause" edge had been. A constant
+  // width also stops Shuffle and Add shifting sideways under a thumb.
+  const face = (shown: boolean) =>
+    `col-start-1 row-start-1 flex items-center justify-center gap-2 ${shown ? "" : "invisible"}`;
+
   return (
     <button
       onClick={() => (playingThisList ? toggle() : playQueue(tracks, 0))}
-      className="flex min-h-12 items-center gap-2 rounded-full bg-accent px-4 py-2.5 text-sm font-semibold text-black transition hover:scale-105 sm:px-5"
+      aria-label={playingThisList ? "Pause" : label}
+      className="grid min-h-12 items-center rounded-full bg-accent px-4 py-2.5 text-sm font-semibold text-black transition-transform hover:scale-105 sm:px-5"
     >
-      {playingThisList ? (
-        <>
-          <Pause size={16} fill="currentColor" />
-          Pause
-        </>
-      ) : (
-        <>
-          <Play size={16} fill="currentColor" />
-          {label}
-        </>
-      )}
+      <span className={face(!playingThisList)} aria-hidden={playingThisList}>
+        <Play size={16} fill="currentColor" />
+        {label}
+      </span>
+      <span className={face(playingThisList)} aria-hidden={!playingThisList}>
+        <Pause size={16} fill="currentColor" />
+        Pause
+      </span>
     </button>
   );
 }
