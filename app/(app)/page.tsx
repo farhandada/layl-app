@@ -1,4 +1,4 @@
-import Link from "next/link";
+import PrefetchLink from "@/components/prefetch-link";
 import { Clock, Headphones, History, Sparkles } from "lucide-react";
 import ReciterList from "@/components/reciter-list";
 import MostListenedReciters from "@/components/most-listened-reciters";
@@ -129,12 +129,12 @@ export default async function HomePage() {
               <Sparkles size={18} className="text-accent" />
               Featured reciters
             </h2>
-            <Link
+            <PrefetchLink
               href="/reciters"
               className="shrink-0 text-sm text-muted hover:text-text"
             >
               See all →
-            </Link>
+            </PrefetchLink>
           </div>
           <p className="mb-4 text-sm text-muted">
             Tap anyone to hear what they&apos;ve recorded.

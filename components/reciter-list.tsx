@@ -1,4 +1,5 @@
 import Link from "next/link";
+import PrefetchLink from "@/components/prefetch-link";
 import { ChevronRight } from "lucide-react";
 import ReciterAvatar from "@/components/reciter-avatar";
 import type { ReciterSummary } from "@/lib/types";
@@ -56,7 +57,7 @@ export default function ReciterList({
       <ul className="-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-4 overflow-x-auto px-4 pb-2 md:-mx-8 md:scroll-px-8 md:px-8">
         {reciters.map((reciter) => (
           <li key={reciter.id} className="w-20 shrink-0 snap-start">
-            <Link
+            <PrefetchLink
               href={`/reciter/${reciter.id}`}
               onClick={onSelect && (() => onSelect(reciter))}
               className="group flex flex-col items-center gap-1.5"
@@ -69,7 +70,7 @@ export default function ReciterList({
               <p className="w-full truncate text-center text-xs font-medium">
                 {reciter.name}
               </p>
-            </Link>
+            </PrefetchLink>
           </li>
         ))}
       </ul>
@@ -86,7 +87,7 @@ export default function ReciterList({
       <ul className="grid grid-cols-3 gap-x-3 gap-y-5 sm:grid-cols-4 lg:grid-cols-6">
         {reciters.map((reciter) => (
           <li key={reciter.id}>
-            <Link
+            <PrefetchLink
               href={`/reciter/${reciter.id}`}
               onClick={onSelect && (() => onSelect(reciter))}
               className="flex flex-col items-center gap-3 rounded-xl p-3 transition hover:bg-surface-2/50"
@@ -103,7 +104,7 @@ export default function ReciterList({
                   {reciter.trackCount === 1 ? "recitation" : "recitations"}
                 </p>
               </div>
-            </Link>
+            </PrefetchLink>
           </li>
         ))}
       </ul>
@@ -114,7 +115,7 @@ export default function ReciterList({
     <ul className="divide-y divide-border/60">
       {reciters.map((reciter) => (
         <li key={reciter.id}>
-          <Link
+          <PrefetchLink
             href={`/reciter/${reciter.id}`}
             onClick={onSelect && (() => onSelect(reciter))}
             className="flex items-center gap-3 rounded-lg px-2 py-2.5 transition hover:bg-surface-2/40"
@@ -134,7 +135,7 @@ export default function ReciterList({
             </div>
 
             <ChevronRight size={16} className="shrink-0 text-muted" />
-          </Link>
+          </PrefetchLink>
         </li>
       ))}
     </ul>

@@ -2,6 +2,7 @@ import PlayerProvider from "@/components/player-provider";
 import PlayerBar from "@/components/player-bar";
 import ToastProvider from "@/components/toast-provider";
 import StreakToast from "@/components/streak-toast";
+import RefreshOnOpen from "@/components/refresh-on-open";
 import { BottomNav, Sidebar } from "@/components/nav";
 
 export default function AppLayout({
@@ -15,6 +16,11 @@ export default function AppLayout({
       <ToastProvider>
         {/* Inside the toast provider so it can raise one; see streak-toast.tsx. */}
         <StreakToast />
+
+        {/* Here rather than per page: every screen in this group is served
+            from the worker's cache on a cold open, so every one of them wants
+            the data behind it brought up to date. */}
+        <RefreshOnOpen />
 
         <div className="flex min-h-dvh">
           <Sidebar />

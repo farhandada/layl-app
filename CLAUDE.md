@@ -373,6 +373,23 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   nobody watched it run. `lib/upload-pipeline.ts` exists for exactly this reason,
   as `lib/import-pipeline.ts` does for links — a route can't be called by a
   worker.
+- **A screen is painted from what we already have, and the data catches up
+  behind it.** Every browse page is `force-dynamic`, so before Sep 2026 nothing
+  was drawn until a round trip to a shared-core `e2-micro` — plus, after five
+  idle minutes, a Neon cold start — had come back. The queries were never the
+  cost: all four of home's run in 7-26ms against 1142 tracks. Three pieces now
+  hold the paint and the fetch apart, and each covers a case the others don't:
+  `staleTimes.dynamic` in `next.config.ts` lets a screen already rendered on the
+  phone come back with no network at all, which is what stopped the tab bar
+  flashing a skeleton over unchanged data; `public/sw.js` serves the last copy
+  of a page on a cold open; and `components/refresh-on-open.tsx` is what makes
+  that second one honest, pulling current data in behind the first paint.
+  Refreshing drops the *whole* client-side segment cache, so it is done once on
+  open and never per navigation — per navigation it would spend exactly what the
+  stale time is there to keep. The bound on all of it is
+  `resumePositionSeconds`, which is not merely displayed: it feeds straight into
+  `playQueue`, so a reused home resumes a recitation wherever its snapshot says.
+  Read the comment on `staleTimes` before raising it.
 - **An upload with no title names itself, and a link already could.** The
   import pipeline has taken a missing title since the queue existed
   (`QueuedImportBody`, `title: body.title ?? detection.surahName ??
@@ -504,6 +521,14 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   is the one to keep: a short file is not a broken file to anything
   downstream, so it decodes fine, aligns against the opening, and gets refused
   on coverage as a bad recitation rather than a broken transfer.
+- **`pnpm test:sw` covers `public/sw.js`** — the one file here that ships to the
+  phone and that nothing else exercises. It loads the real worker into a VM
+  context with stand-ins for the globals it touches, rather than testing a copy
+  of its logic. Every failure it covers is a quiet one: caching the login
+  redirect would pin the login screen at the address of the page you asked for,
+  a cache hit that forgets to revalidate leaves the phone on data that never
+  moves again, and a worker already installed outlives the deploy that shipped
+  it. Run it after touching that file.
 - **`pnpm test:untitled-upload <audio> <surah>` covers an upload sent with no
   title**, by running the real pipeline over real audio — the question is
   whether detection names a whole recitation correctly, which nothing short of

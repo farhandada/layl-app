@@ -1,4 +1,4 @@
-import Link from "next/link";
+import PrefetchLink from "@/components/prefetch-link";
 import ReciterAvatar from "@/components/reciter-avatar";
 import type { MostListenedReciter } from "@/lib/queries";
 
@@ -19,7 +19,7 @@ export default function MostListenedReciters({
     <ul className="divide-y divide-border/60 rounded-xl border border-border">
       {reciters.map((reciter, i) => (
         <li key={reciter.id}>
-          <Link
+          <PrefetchLink
             href={`/reciter/${reciter.id}`}
             className="flex min-h-12 items-center gap-3 px-3 py-2.5 transition hover:bg-surface-2/40"
           >
@@ -35,7 +35,7 @@ export default function MostListenedReciters({
               {reciter.name}
             </span>
             <span className="shrink-0 text-xs text-muted">{reciter.minutesListened} min</span>
-          </Link>
+          </PrefetchLink>
         </li>
       ))}
     </ul>

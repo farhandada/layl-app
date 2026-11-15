@@ -247,6 +247,26 @@ export default function PlayerProvider({
         setRepeat(saved.repeat);
       }
       if (typeof saved.shuffle === "boolean") setShuffle(saved.shuffle);
+
+      // Correct the snapshot behind the first paint: a title (or reciter,
+      // photo, ayah range...) edited after this queue was saved would
+      // otherwise sit there stale forever, since restore only ever reads
+      // localStorage. Same bargain as lib/recent-searches.ts — paint what we
+      // held, catch up after. A track missing from the response (deleted or
+      // unpublished since) is left as its stale entry rather than dropped, so
+      // the index saved above still points at the right position.
+      const ids = saved.queue.map((t) => t.id);
+      fetch(`/api/tracks/refresh?ids=${ids.map(encodeURIComponent).join(",")}`)
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data: { tracks?: PlayerTrack[] } | null) => {
+          if (!data?.tracks?.length) return;
+          const fresh = new Map(data.tracks.map((t) => [t.id, t]));
+          setQueue((q) => q.map((t) => fresh.get(t.id) ?? t));
+        })
+        .catch(() => {
+          // Offline, or the fetch lost a race with navigation. The stale
+          // snapshot stands — it was good enough to resume from a moment ago.
+        });
     } catch {
       // Corrupt or unavailable storage is not worth surfacing.
     }

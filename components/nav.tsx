@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import PrefetchLink from "@/components/prefetch-link";
 import { Home, Library, Search, Upload } from "lucide-react";
 import { scrollBehavior } from "@/lib/motion";
 import Mark from "@/components/mark";
@@ -50,7 +51,7 @@ export function BottomNav() {
       {LINKS.map(({ href, label, icon: Icon }) => {
         const active = isActive(href);
         return (
-          <Link
+          <PrefetchLink
             key={href}
             href={href}
             onClick={onTabTap(href)}
@@ -63,7 +64,7 @@ export function BottomNav() {
           >
             <Icon size={22} />
             {label}
-          </Link>
+          </PrefetchLink>
         );
       })}
     </nav>
@@ -84,7 +85,7 @@ export function Sidebar() {
       {LINKS.map(({ href, label, icon: Icon }) => {
         const active = isActive(href);
         return (
-          <Link
+          <PrefetchLink
             key={href}
             href={href}
             onClick={onTabTap(href)}
@@ -97,7 +98,7 @@ export function Sidebar() {
           >
             <Icon size={18} />
             {label}
-          </Link>
+          </PrefetchLink>
         );
       })}
 

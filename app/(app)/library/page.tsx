@@ -1,4 +1,4 @@
-import Link from "next/link";
+import PrefetchLink from "@/components/prefetch-link";
 import { AlertCircle, Heart, ListMusic } from "lucide-react";
 import TrackList from "@/components/track-list";
 import NewPlaylistForm from "@/components/new-playlist-form";
@@ -63,7 +63,7 @@ export default async function LibraryPage() {
 
         <ul className="mt-4 divide-y divide-border/60">
           <li>
-            <Link
+            <PrefetchLink
               href="/library/favorites"
               className="flex items-center gap-3 rounded-lg px-2 py-3 transition hover:bg-surface-2/40"
             >
@@ -77,12 +77,12 @@ export default async function LibraryPage() {
                   {favorites.length === 1 ? "recitation" : "recitations"}
                 </p>
               </div>
-            </Link>
+            </PrefetchLink>
           </li>
 
           {playlists.map((playlist) => (
             <li key={playlist.id}>
-              <Link
+              <PrefetchLink
                 href={`/library/${playlist.id}`}
                 className="flex items-center gap-3 rounded-lg px-2 py-3 transition hover:bg-surface-2/40"
               >
@@ -96,7 +96,7 @@ export default async function LibraryPage() {
                     {playlist._count.tracks === 1 ? "track" : "tracks"}
                   </p>
                 </div>
-              </Link>
+              </PrefetchLink>
             </li>
           ))}
         </ul>
