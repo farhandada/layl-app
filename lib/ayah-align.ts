@@ -545,8 +545,9 @@ function bestPosition(
   line: string[],
   corpus: CorpusWord[],
   cursor: number,
+  floor = 0,
 ): LineMatch | null {
-  const from = Math.max(0, cursor - BACK_WINDOW_WORDS);
+  const from = Math.max(floor, cursor - BACK_WINDOW_WORDS);
   const to = Math.min(corpus.length, cursor + FORWARD_WINDOW_WORDS);
 
   const seeds = new Set<number>();
@@ -576,6 +577,25 @@ function bestPosition(
 export function alignAyat(
   segments: TranscriptSegment[],
   surahNumber: number,
+  options: {
+    /**
+     * The ayah the recording is tagged as opening on, when it has a tag.
+     *
+     * The cursor used to start at word 0 whatever the recording was, and a
+     * line is only ever searched for FORWARD_WINDOW_WORDS ahead of the cursor
+     * — so an excerpt from deep in a surah was never found at all. Measured on
+     * four clips of two to four ayat (An-Nur 32-35, An-Nisa 157-158, Al-A'raf
+     * 86-89, Az-Zumar 67-70): every one came back "nothing matched the surah"
+     * though detection had named each correctly, because ayah 157 of An-Nisa
+     * is several thousand words from where the search began. Al-Isra 9-12
+     * aligned only because ayah 9 happens to sit inside the first window.
+     *
+     * A hint and not a constraint: it says where to start looking, the lines
+     * still have to match there, and a wrong tag fails the same way no tag
+     * did — nothing aligned, nothing stored.
+     */
+    startAyah?: number | null;
+  } = {},
 ): Alignment | null {
   const corpus = corpusWords(surahNumber);
   if (corpus.length === 0) return null;
@@ -593,14 +613,22 @@ export function alignAyat(
     if (!ayahStartIndex.has(w.ayah)) ayahStartIndex.set(w.ayah, i);
   });
 
-  let cursor = 0;
+  // Also a floor, not only a starting point. The search looks a little way
+  // *behind* the cursor as well as ahead, which is right mid-recitation and
+  // wrong at the opening of a tagged excerpt: on the Al-A'raf 86-89 clip it
+  // found ayat 84 and 85 back there, neither of which is recited, and forced
+  // alignment — which must place every line it is given — laid them over the
+  // opening and pushed every real ayah one or two places late. Ayah 87 was
+  // being shown as 86.
+  const floor = (options.startAyah && ayahStartIndex.get(options.startAyah)) || 0;
+  let cursor = floor;
 
   for (const segment of segments) {
     const timed = timedWords(segment);
     if (timed.length < MIN_LINE_WORDS) continue;
 
     const line = timed.map((t) => t.word);
-    const match = bestPosition(line, corpus, cursor);
+    const match = bestPosition(line, corpus, cursor, floor);
     if (!match) continue;
 
     // Each ayah is timed by the words of it that were actually heard, at the

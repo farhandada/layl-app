@@ -167,6 +167,40 @@ function line(
   check("after the last, nothing", activeAyahIndex(timings, 400), -1);
 }
 
+// An excerpt from deep in a surah. The cursor used to start at word 0 for
+// every recording, and a line is only searched for a few hundred words ahead
+// of it, so An-Nisa 157-158 — thousands of words in — matched nothing at all.
+{
+  const clip = [line(4, 157, 157, 12, 48), line(4, 158, 158, 49, 60)];
+
+  check("an excerpt far into a surah is not found from word 0", alignAyat(clip, 4), null);
+
+  const hinted = alignAyat(clip, 4, { startAyah: 157 });
+  check(
+    "but is found from the ayah it is tagged as opening on",
+    hinted && [hinted.firstAyah, hinted.lastAyah],
+    [157, 158],
+  );
+  check(
+    "a tag naming the wrong place still finds nothing",
+    alignAyat(clip, 4, { startAyah: 20 }),
+    null,
+  );
+
+  // Al-A'raf 86-89, tagged as opening on 86: nothing before the tag may be
+  // placed, however well a stray line matches back there.
+  const araf = alignAyat(
+    [line(7, 86, 86, 0, 30), line(7, 87, 87, 30, 55), line(7, 85, 85, 56, 60)],
+    7,
+    { startAyah: 86 },
+  )!;
+  check(
+    "nothing before a tagged opening is ever placed",
+    araf.timings.filter((t) => t.ayah < 86).length,
+    0,
+  );
+}
+
 // Where a measured ayah ends. The figures are the six-rakah Al-Baqarah's:
 // ayah 10 is the last before a rukuh, its last character is at 234.9s, the
 // note is held to a pause at 237.0s, and ayah 11 does not start until 298.1s.

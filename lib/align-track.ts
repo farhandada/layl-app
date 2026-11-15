@@ -170,6 +170,7 @@ export async function alignTrack(
         title: true,
         durationSeconds: true,
         ayahTimings: true,
+        ayahStart: true,
       },
     }),
   );
@@ -227,7 +228,9 @@ export async function alignTrack(
       });
       if (!segments) return { ok: false, reason: "transcription failed" };
 
-      const aligned = alignAyat(segments, track.surahNumber);
+      const aligned = alignAyat(segments, track.surahNumber, {
+        startAyah: track.ayahStart,
+      });
       if (!aligned) return { ok: false, reason: "nothing matched the surah" };
       located = aligned;
     }
