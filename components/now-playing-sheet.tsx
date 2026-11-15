@@ -16,6 +16,7 @@ import {
   SkipForward,
 } from "lucide-react";
 import FollowAlong, { useAyahTimeline } from "@/components/follow-along";
+import { useSwipeToClose } from "@/components/use-swipe-to-close";
 import { usePlayer } from "@/components/player-provider";
 import ReciterAvatar from "@/components/reciter-avatar";
 import TrackMenu from "@/components/track-menu";
@@ -62,6 +63,8 @@ export default function NowPlayingSheet({
   // click handler where a flag like this belongs.
   const [followAlongFor, setFollowAlongFor] = useState<string | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+  const scrollerRef = useRef<HTMLDivElement>(null);
+  const headerRef = useRef<HTMLElement>(null);
 
   // Asked for whenever the sheet is open, because the answer is what decides
   // whether the button below exists — most of the library has never been
@@ -108,6 +111,16 @@ export default function NowPlayingSheet({
     return () => document.removeEventListener("keydown", onKey);
   }, [open, onClose, panel, showFollowAlong]);
 
+  // Pull the sheet down to put it away. Off while follow-along covers it —
+  // that view takes the gesture itself — and it has to be declared up here,
+  // above the early return, like any hook.
+  const sheetRef = useSwipeToClose({
+    enabled: open && !!current && !showFollowAlong,
+    onClose,
+    scroller: scrollerRef,
+    handle: headerRef,
+  });
+
   if (!open || !current) return null;
 
   const max = duration > 0 ? duration : current.durationSeconds || 0;
@@ -123,8 +136,11 @@ export default function NowPlayingSheet({
   // again. Everything the sheet opens in turn — the follow-along view, the
   // track menu's dialogs — rides along and is fixed by the same move.
   return createPortal(
-    <div className="fixed inset-0 z-50 flex flex-col bg-bg pt-safe pb-safe">
-      <header className="flex items-center justify-between px-4 py-3">
+    <div
+      ref={sheetRef}
+      className="fixed inset-0 z-50 flex flex-col bg-bg pt-safe pb-safe"
+    >
+      <header ref={headerRef} className="flex items-center justify-between px-4 py-3">
         <button
           onClick={onClose}
           aria-label="Close now playing"
@@ -138,7 +154,10 @@ export default function NowPlayingSheet({
         <TrackMenu track={current} />
       </header>
 
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-6 pb-6">
+      <div
+        ref={scrollerRef}
+        className="flex min-h-0 flex-1 flex-col overflow-y-auto px-6 pb-6"
+      >
         {/* ---- artwork ---- */}
         <div className="mx-auto w-full max-w-sm shrink-0">
           {current.coverUrl ? (

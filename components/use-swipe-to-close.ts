@@ -1,0 +1,176 @@
+"use client";
+
+import { useEffect, useRef, type RefObject } from "react";
+
+/**
+ * How far a sheet must be dragged before letting go closes it, and how fast a
+ * shorter flick must be moving to count anyway. A quarter of a small phone's
+ * height would be too far to reach one-handed from where the thumb starts;
+ * 110px is about a thumb's comfortable travel, and the velocity escape is what
+ * makes a quick flick work without dragging the sheet halfway down first.
+ */
+const CLOSE_DISTANCE_PX = 110;
+const CLOSE_VELOCITY_PX_PER_MS = 0.55;
+
+/** Movement before a touch is read as a drag at all, so taps stay taps. */
+const SLOP_PX = 10;
+
+const SETTLE_MS = 220;
+
+/**
+ * Lets a full-screen sheet be pulled down and thrown away, the way every
+ * music player's does.
+ *
+ * The sheet follows the finger rather than waiting for the gesture to finish,
+ * because a sheet that only reacts on release gives no sign it is listening.
+ * It is moved by writing `transform` to the element directly: these sheets
+ * re-render several times a second while a recitation plays, and a drag held
+ * in React state would both fight those renders and add one per touch event.
+ *
+ * Three things decide whether a touch may start a drag, and each is there
+ * because the alternative breaks something else on the sheet:
+ *
+ *  - **Not from the scrubber or any other slider.** A horizontal scrub drifts
+ *    vertically, and losing the sheet mid-seek is worse than not having the
+ *    gesture.
+ *  - **Only when the sheet's own content is scrolled to the top**, unless the
+ *    touch began on `handle`. Below the top, a downward drag means "scroll
+ *    back up", and it must keep meaning that.
+ *  - **Only once it is clearly vertical and downward.** Decided once, at the
+ *    slop threshold, and then held — re-deciding mid-gesture is how a drag
+ *    gets dropped halfway.
+ *
+ * `bodyDrag: false` restricts it to the handle. The follow-along view uses
+ * that: its list is scrolled to wherever the recitation is, so "at the top"
+ * is true for a few seconds per surah and the body can never be the handle.
+ *
+ * The listeners are not passive, deliberately. A drag that has been claimed
+ * has to cancel the browser's own response, or iOS rubber-bands the page
+ * underneath the sheet it is supposed to be moving.
+ */
+export function useSwipeToClose({
+  enabled,
+  onClose,
+  scroller,
+  handle,
+  bodyDrag = true,
+}: {
+  enabled: boolean;
+  onClose: () => void;
+  scroller?: RefObject<HTMLElement | null>;
+  handle?: RefObject<HTMLElement | null>;
+  bodyDrag?: boolean;
+}): RefObject<HTMLDivElement | null> {
+  const sheet = useRef<HTMLDivElement>(null);
+  // Read through a ref so a parent re-rendering with a new callback identity
+  // doesn't tear the listeners down in the middle of a drag.
+  const close = useRef(onClose);
+  useEffect(() => {
+    close.current = onClose;
+  }, [onClose]);
+
+  useEffect(() => {
+    const el = sheet.current;
+    if (!el || !enabled) return;
+
+    let startX = 0;
+    let startY = 0;
+    let lastY = 0;
+    let lastAt = 0;
+    let velocity = 0;
+    let state: "idle" | "undecided" | "dragging" | "ignored" = "idle";
+
+    const onStart = (e: TouchEvent) => {
+      if (e.touches.length !== 1) {
+        state = "ignored";
+        return;
+      }
+      const target = e.target as Element | null;
+      const onHandle = !!handle?.current && !!target && handle.current.contains(target);
+      const onSlider = !!target?.closest('input[type="range"], [role="slider"], [data-no-swipe]');
+      const atTop = (scroller?.current?.scrollTop ?? 0) <= 0;
+
+      if (onSlider || (!onHandle && (!bodyDrag || !atTop))) {
+        state = "ignored";
+        return;
+      }
+
+      const t = e.touches[0];
+      startX = t.clientX;
+      startY = lastY = t.clientY;
+      lastAt = e.timeStamp;
+      velocity = 0;
+      state = "undecided";
+    };
+
+    const onMove = (e: TouchEvent) => {
+      if (state === "idle" || state === "ignored") return;
+      const t = e.touches[0];
+      const dx = t.clientX - startX;
+      const dy = t.clientY - startY;
+
+      if (state === "undecided") {
+        if (Math.abs(dx) < SLOP_PX && Math.abs(dy) < SLOP_PX) return;
+        if (dy <= 0 || Math.abs(dx) > Math.abs(dy)) {
+          state = "ignored";
+          return;
+        }
+        state = "dragging";
+        el.style.transition = "none";
+        el.style.willChange = "transform";
+      }
+
+      e.preventDefault();
+      const dt = e.timeStamp - lastAt;
+      if (dt > 0) velocity = (t.clientY - lastY) / dt;
+      lastY = t.clientY;
+      lastAt = e.timeStamp;
+      el.style.transform = `translateY(${Math.max(0, dy)}px)`;
+    };
+
+    const settle = (to: "open" | "closed") => {
+      el.style.transition = `transform ${SETTLE_MS}ms cubic-bezier(0.2, 0.8, 0.2, 1)`;
+      el.style.transform = to === "closed" ? "translateY(100%)" : "translateY(0)";
+      window.setTimeout(() => {
+        if (to === "closed") {
+          close.current();
+        } else {
+          el.style.transition = "";
+          el.style.transform = "";
+          el.style.willChange = "";
+        }
+      }, SETTLE_MS);
+    };
+
+    const onEnd = () => {
+      const was = state;
+      state = "idle";
+      if (was !== "dragging") return;
+      const travelled = lastY - startY;
+      settle(
+        travelled > CLOSE_DISTANCE_PX || velocity > CLOSE_VELOCITY_PX_PER_MS
+          ? "closed"
+          : "open",
+      );
+    };
+
+    const onCancel = () => {
+      const was = state;
+      state = "idle";
+      if (was === "dragging") settle("open");
+    };
+
+    el.addEventListener("touchstart", onStart, { passive: true });
+    el.addEventListener("touchmove", onMove, { passive: false });
+    el.addEventListener("touchend", onEnd);
+    el.addEventListener("touchcancel", onCancel);
+    return () => {
+      el.removeEventListener("touchstart", onStart);
+      el.removeEventListener("touchmove", onMove);
+      el.removeEventListener("touchend", onEnd);
+      el.removeEventListener("touchcancel", onCancel);
+    };
+  }, [enabled, scroller, handle, bodyDrag]);
+
+  return sheet;
+}

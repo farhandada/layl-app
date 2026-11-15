@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { activeAyahIndex } from "@/lib/ayah-timeline";
 import { scrollBehavior } from "@/lib/motion";
+import { useSwipeToClose } from "@/components/use-swipe-to-close";
 
 export type TimedAyah = {
   ayah: number;
@@ -94,7 +95,16 @@ export default function FollowAlong({
   onClose: () => void;
 }) {
   const listRef = useRef<HTMLDivElement>(null);
+  const headerRef = useRef<HTMLElement>(null);
   const [following, setFollowing] = useState(true);
+  // From the header only: the list below is wherever the recitation has got
+  // to, so a downward drag on it means "show me the ayat above", never "close".
+  const sheetRef = useSwipeToClose({
+    enabled: open,
+    onClose,
+    handle: headerRef,
+    bodyDrag: false,
+  });
 
   const active = activeAyahIndex(timeline.ayat, currentTime);
   const activeAyah = active >= 0 ? timeline.ayat[active].ayah : null;
@@ -146,8 +156,11 @@ export default function FollowAlong({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-60 flex flex-col bg-bg pt-safe pb-safe">
-      <header className="flex items-center justify-between px-4 py-3">
+    <div
+      ref={sheetRef}
+      className="fixed inset-0 z-60 flex flex-col bg-bg pt-safe pb-safe"
+    >
+      <header ref={headerRef} className="flex items-center justify-between px-4 py-3">
         <button
           onClick={onClose}
           aria-label="Close follow along"
