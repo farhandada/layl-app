@@ -1,0 +1,177 @@
+/**
+ * Matching a typed query against surah and reciter names, as pure functions.
+ *
+ * Search used to be a database `contains` on the raw strings, which is exact
+ * about things nobody types exactly. "al kahf" found nothing, because the
+ * surah is stored as "Al-Kahf" and a space is not a hyphen — and the same went
+ * for "alkahf", "el kahf", "yaseen" and "baqara". Transliteration has no
+ * single spelling, so the match has to be on what a name *sounds like written
+ * down*, not on its bytes.
+ *
+ * The library is small enough — about a thousand recitations, fifteen reciters
+ * — that the server loads a light index and matches here rather than teaching
+ * Postgres any of this. That also keeps it testable: `pnpm test:search`.
+ *
+ * Free of Node and Prisma imports so the test can load it bare.
+ */
+
+/**
+ * The Arabic article in the forms transliteration gives it, plus the "E" of
+ * "Aal-E-Imran". They are dropped from both sides before comparing: nobody
+ * searching "rahman" means to exclude "Ar-Rahman", and "al" alone would
+ * otherwise match two thirds of the Qur'an.
+ */
+const ARTICLES = new Set([
+  "al", "el", "an", "ar", "as", "ash", "at", "ath", "ad", "adh", "az", "aal", "e",
+]);
+
+/** Words that say what kind of thing is wanted without naming it. */
+const NOISE = new Set(["surah", "sura", "surat", "sheikh", "shaykh", "shaikh", "qari"]);
+
+/** Lowercased, unaccented, apostrophes closed up, everything else a space. */
+export function words(text: string): string[] {
+  return text
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/['’‘`ʿʾ]/g, "")
+    .replace(/[^a-z0-9؀-ۿ]+/g, " ")
+    .trim()
+    .split(" ")
+    .filter(Boolean);
+}
+
+/**
+ * One spelling for the vowels and doubled letters transliteration can't agree
+ * on, so "yaseen" and "yasin", "noor" and "nur", "muhammad" and "mohamed" each
+ * come out the same. Applied to both sides; it is a key, never shown.
+ */
+function key(word: string): string {
+  return word
+    .replace(/ee|ii|y(?=[^aeiou]|$)/g, "i")
+    .replace(/oo|ou/g, "u")
+    .replace(/o/g, "u")
+    .replace(/e/g, "a")
+    .replace(/(.)\1+/g, "$1");
+}
+
+/** Levenshtein distance, stopped early once it can't be within `max`. */
+function distance(a: string, b: string, max: number): number {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const row = [i];
+    let best = i;
+    for (let j = 1; j <= b.length; j++) {
+      const v = Math.min(
+        prev[j] + 1,
+        row[j - 1] + 1,
+        prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1),
+      );
+      row.push(v);
+      if (v < best) best = v;
+    }
+    if (best > max) return max + 1;
+    prev = row;
+  }
+  return prev[b.length];
+}
+
+export type Name = {
+  /** Keys of the words that carry the name: articles removed. */
+  core: string[];
+  /** The whole name run together, with and without its articles. */
+  joined: string[];
+};
+
+export function nameOf(text: string): Name {
+  const all = words(text).map(key);
+  const core = all.filter((w) => !ARTICLES.has(w));
+  return {
+    core: core.length ? core : all,
+    joined: [...new Set([all.join(""), core.join("")])].filter(Boolean),
+  };
+}
+
+/** What was typed, reduced to the words that have to be found. */
+export function queryTokens(query: string): string[] {
+  const all = words(query).filter((w) => !NOISE.has(w));
+  const core = all.filter((w) => !ARTICLES.has(w));
+  // "al" on its own is still a search — for now, of everything it starts.
+  return (core.length ? core : all).map(key);
+}
+
+/**
+ * How well one typed word matches a name: 3 for the word itself, 2 for the
+ * start of it, 1 for a near miss, 0 for no match.
+ *
+ * A prefix counts because results appear as you type, and "kah" has to find
+ * Al-Kahf before the "f" arrives. A near miss — one letter out — is only
+ * allowed from four letters up: below that, one letter is most of the word,
+ * and "nas" within one of "nur" is a different surah, not a typo.
+ */
+export function matchWord(token: string, name: Name): number {
+  let best = 0;
+  for (const candidate of [...name.core, ...name.joined]) {
+    if (candidate === token) return 3;
+    if (candidate.startsWith(token)) best = Math.max(best, 2);
+    else if (token.length >= 4 && candidate.includes(token)) {
+      // Inside a longer word, for the names written as one: "basit" in
+      // Abdulbasit, "afasy" in Alafasi, where the article or the first half
+      // is glued on and no amount of splitting on hyphens finds the seam.
+      best = Math.max(best, 1);
+    } else if (token.length >= 4) {
+      // Against the same-length start of the candidate too, so a slip in a
+      // half-typed word ("baqra" for "baqarah") is still forgiven.
+      const head = candidate.slice(0, token.length + 1);
+      if (distance(token, candidate, 1) <= 1 || distance(token, head, 1) <= 1) {
+        best = Math.max(best, 1);
+      }
+    }
+  }
+  return best;
+}
+
+export type Searchable = {
+  surah: Name;
+  title: Name;
+  reciter: Name;
+  surahNumber: number | null;
+};
+
+/**
+ * A recitation's score for a query, or 0 if any typed word found nothing.
+ *
+ * Every word must land somewhere — surah, title, reciter or surah number — so
+ * "maher kahf" is one recitation rather than everything by Maher plus every
+ * Al-Kahf. Where it lands doesn't matter, which is what lets the two halves
+ * of that query come from different fields.
+ */
+export function scoreTrack(tokens: string[], track: Searchable): number {
+  if (tokens.length === 0) return 0;
+  let total = 0;
+  for (const token of tokens) {
+    const asNumber = /^\d+$/.test(token) ? Number(token) : null;
+    const score = Math.max(
+      asNumber !== null && asNumber === track.surahNumber ? 3 : 0,
+      matchWord(token, track.surah),
+      matchWord(token, track.title),
+      matchWord(token, track.reciter),
+    );
+    if (score === 0) return 0;
+    total += score;
+  }
+  return total;
+}
+
+/** The same test for a reciter: every typed word has to be part of the name. */
+export function scoreName(tokens: string[], name: Name): number {
+  if (tokens.length === 0) return 0;
+  let total = 0;
+  for (const token of tokens) {
+    const score = matchWord(token, name);
+    if (score === 0) return 0;
+    total += score;
+  }
+  return total;
+}

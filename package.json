@@ -16,6 +16,7 @@
     "test:untitled-upload": "tsx --conditions=react-server scripts/test-untitled-upload.ts",
     "test:storage-key": "tsx scripts/test-storage-key.ts",
     "test:sw": "tsx scripts/test-sw.ts",
+    "test:search": "tsx scripts/test-search-match.ts",
     "test:parse-title": "tsx scripts/test-parse-title.ts",
     "test:ayah-span": "tsx scripts/test-ayah-span.ts",
     "test:ayah-align": "tsx --conditions=react-server scripts/test-ayah-align.ts",
@@ -72,6 +73,7 @@
     "eslint": "^9",
     "eslint-config-next": "16.2.12",
     "prisma": "^7.9.0",
+    "sharp": "^0.35.5",
     "tailwindcss": "^4",
     "tsx": "^4.23.1",
     "typescript": "^5"

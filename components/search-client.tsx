@@ -15,11 +15,18 @@ import {
 } from "@/lib/recent-searches";
 import type { PlayerTrack, ReciterSummary } from "@/lib/types";
 
+/** How many recitations a search shows before "Show all". */
+const TOP_RESULTS = 6;
+
 export default function SearchClient() {
   const [query, setQuery] = useState("");
   const [tracks, setTracks] = useState<PlayerTrack[]>([]);
   const [reciters, setReciters] = useState<ReciterSummary[]>([]);
   const [loading, setLoading] = useState(false);
+  // The query the full list was asked for, rather than a boolean: typing a
+  // new search then collapses the list by itself, with nothing to reset in an
+  // effect.
+  const [expandedFor, setExpandedFor] = useState<string | null>(null);
 
   // Recents come from their own store rather than component state — see the
   // store comment in lib/recent-searches.ts for why the server render forces
@@ -125,6 +132,8 @@ export default function SearchClient() {
   const recentReciters = recents.flatMap((e) =>
     e.kind === "reciter" ? [e.reciter] : [],
   );
+
+  const showAll = expandedFor === query;
 
   return (
     // Dragging the results puts the keyboard away, as it does in Spotify: the
@@ -239,13 +248,28 @@ export default function SearchClient() {
           <h2 className="mb-2 text-sm font-medium tracking-wide text-muted uppercase">
             Recitations
           </h2>
+          {/* A handful, then the rest on request. A surah's name matches one
+              recitation per reciter and a reciter's name matches all 114 of
+              theirs, so a search used to answer with a list to scroll rather
+              than an answer. The server orders by what you actually listen
+              to, so the few shown are the likeliest ones wanted — and a
+              reciter's full catalogue is one tap away on their own page,
+              which is the card just above. */}
           <TrackList
-            tracks={tracks}
+            tracks={showAll ? tracks : tracks.slice(0, TOP_RESULTS)}
             showReciter
             onPlay={(track) =>
               recordRecentSearch({ kind: "track", id: track.id, track })
             }
           />
+          {!showAll && tracks.length > TOP_RESULTS && (
+            <button
+              onClick={() => setExpandedFor(query)}
+              className="mt-2 flex min-h-12 w-full items-center justify-center rounded-full border border-border text-sm font-medium text-muted transition active:text-accent"
+            >
+              Show all {tracks.length}
+            </button>
+          )}
         </section>
       )}
     </div>

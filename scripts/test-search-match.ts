@@ -1,0 +1,99 @@
+/**
+ * What search finds, and — more to the point — what it must not.
+ *
+ *   pnpm test:search
+ *
+ * Every positive here is something that was typed into the search box on a
+ * phone and came back "Nothing matched". Every negative is the price of
+ * forgiving them: a matcher loose enough to read "yaseen" as Ya-Sin is one
+ * careless rule away from reading "nas" as An-Nur.
+ */
+import { SURAH_NAMES } from "../lib/surahs";
+import { nameOf, queryTokens, scoreName, scoreTrack } from "../lib/search-match";
+
+let failures = 0;
+function check(label: string, got: unknown, want: unknown) {
+  const ok = JSON.stringify(got) === JSON.stringify(want);
+  if (!ok) failures++;
+  console.log(`${ok ? "PASS" : "FAIL"}  ${label}`);
+  if (!ok) console.log(`        got  ${JSON.stringify(got)}\n        want ${JSON.stringify(want)}`);
+}
+
+const RECITERS = [
+  "Maher Al Meaqli", "Mishary Alafasi", "Yasser Al-Dosari", "Abdulbasit Abdulsamad",
+  "Abu Bakr Al Shatri", "Ahmed Ali", "Mohammed Siddiq Al-Minshawi", "Saad Al-Ghamdi",
+];
+
+/** Surah names a query finds, by name alone. */
+function surahs(query: string): string[] {
+  const tokens = queryTokens(query);
+  return SURAH_NAMES.filter(
+    (name, i) =>
+      scoreTrack(tokens, {
+        surah: nameOf(name),
+        title: nameOf(name),
+        reciter: nameOf(""),
+        surahNumber: i + 1,
+      }) > 0,
+  );
+}
+const reciters = (query: string) =>
+  RECITERS.filter((r) => scoreName(queryTokens(query), nameOf(r)) > 0);
+
+// The report that started this: the name without its hyphen.
+check('"al kahf"', surahs("al kahf"), ["Al-Kahf"]);
+check('"Al-Kahf"', surahs("Al-Kahf"), ["Al-Kahf"]);
+check('"kahf"', surahs("kahf"), ["Al-Kahf"]);
+check('"alkahf", run together', surahs("alkahf"), ["Al-Kahf"]);
+check('"el kahf", the other article', surahs("el kahf"), ["Al-Kahf"]);
+check('"surah kahf"', surahs("surah kahf"), ["Al-Kahf"]);
+check('"kahaf", one letter out', surahs("kahaf"), ["Al-Kahf"]);
+check('"kah", still typing', surahs("kah"), ["Al-Kahf"]);
+
+// Spellings transliteration can't agree on.
+check('"yaseen"', surahs("yaseen"), ["Ya-Sin"]);
+check('"yasin"', surahs("yasin"), ["Ya-Sin"]);
+check('"ya sin"', surahs("ya sin"), ["Ya-Sin"]);
+check('"baqara"', surahs("baqara"), ["Al-Baqarah"]);
+check('"imran"', surahs("imran"), ["Aal-E-Imran"]);
+check('"maidah", no apostrophe', surahs("maidah"), ["Al-Ma'idah"]);
+check('"noor"', surahs("noor"), ["An-Nur"]);
+check('"mulk"', surahs("mulk"), ["Al-Mulk"]);
+check('"36" is a surah number', surahs("36"), ["Ya-Sin"]);
+
+// What forgiveness must not buy.
+check('"kahf" is not Qaf', surahs("kahf").includes("Qaf"), false);
+check('"qaf" is not Al-Kahf', surahs("qaf").includes("Al-Kahf"), false);
+check('"nas" is not An-Nur', surahs("nas").includes("An-Nur"), false);
+check('"nas" finds An-Nas', surahs("nas").includes("An-Nas"), true);
+check('"rahman" is one surah', surahs("rahman"), ["Ar-Rahman"]);
+check('a word that is no surah finds none', surahs("xyzzy"), []);
+
+// Reciters.
+check('"maher"', reciters("maher"), ["Maher Al Meaqli"]);
+check('"mishari"', reciters("mishari"), ["Mishary Alafasi"]);
+check('"afasy"', reciters("afasy"), ["Mishary Alafasi"]);
+check('"abdul basit"', reciters("abdul basit"), ["Abdulbasit Abdulsamad"]);
+check('"minshawi"', reciters("minshawi"), ["Mohammed Siddiq Al-Minshawi"]);
+check('"muhammad" finds Mohammed', reciters("muhammad"), ["Mohammed Siddiq Al-Minshawi"]);
+check('"ali" is one reciter, not every Al-', reciters("ali"), ["Ahmed Ali"]);
+
+// Words from two fields make one recitation.
+{
+  const track = (reciter: string, surah: string, n: number) => ({
+    surah: nameOf(surah), title: nameOf(surah), reciter: nameOf(reciter), surahNumber: n,
+  });
+  const q = queryTokens("maher kahf");
+  check('"maher kahf" is Maher\'s Al-Kahf', scoreTrack(q, track("Maher Al Meaqli", "Al-Kahf", 18)) > 0, true);
+  check("and not his Al-Baqarah", scoreTrack(q, track("Maher Al Meaqli", "Al-Baqarah", 2)), 0);
+  check("nor anyone else's Al-Kahf", scoreTrack(q, track("Yasser Al-Dosari", "Al-Kahf", 18)), 0);
+  check(
+    "an exact name outranks a prefix of another",
+    scoreTrack(queryTokens("nas"), track("x", "An-Nas", 114)) >
+      scoreTrack(queryTokens("nas"), track("x", "An-Nasr", 110)),
+    true,
+  );
+}
+
+console.log(failures === 0 ? "\nall good" : `\n${failures} failure(s)`);
+process.exit(failures === 0 ? 0 : 1);

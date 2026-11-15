@@ -1,3 +1,4 @@
+import { nameOf, queryTokens, scoreName, scoreTrack } from "@/lib/search-match";
 import "server-only";
 import { prisma } from "@/lib/prisma";
 import { localDateKey } from "@/lib/local-date";
@@ -138,57 +139,99 @@ export async function getFavorites(): Promise<PlayerTrack[]> {
   return rows.map(toPlayerTrack);
 }
 
+/** The most recitations one search hands back. The screen shows a handful. */
+const MAX_SEARCH_TRACKS = 150;
+
+/**
+ * Recitations matching what was typed, best first.
+ *
+ * Matched in memory against a light index of the whole library rather than
+ * with `contains` in the database — see lib/search-match.ts for why: "al kahf"
+ * has to find "Al-Kahf", and no `ILIKE` reads a space as a hyphen. The library
+ * is about a thousand rows of four short columns, so the index is one cheap
+ * query and the full rows are then fetched only for what matched.
+ *
+ * Order is how well it matched, then **how much you have listened to it**.
+ * That second key is the point: a surah name matches one recitation per
+ * reciter and a reciter's name matches all 114 of theirs, so within a search
+ * nearly everything ties on the match itself, and the recitation you actually
+ * play is the one worth having at the top of a list nobody wants to scroll.
+ * Surah order settles what is left, so a reciter never played still reads
+ * 1, 2, 3.
+ */
 export async function searchTracks(query: string): Promise<PlayerTrack[]> {
-  const q = query.trim();
-  if (!q) return [];
+  const tokens = queryTokens(query);
+  if (tokens.length === 0) return [];
 
-  // A bare number is almost certainly a surah number.
-  const asNumber = Number(q);
-  const surahNumber =
-    Number.isInteger(asNumber) && asNumber >= 1 && asNumber <= 114
-      ? asNumber
-      : null;
-
-  const rows = await prisma.track.findMany({
-    where: {
-      // Nested under AND rather than spread alongside the OR: a sibling key
-      // would be ANDed correctly here, but the moment anything is added to
-      // this OR the published check is one edit away from being lost inside
-      // it. Explicit AND keeps "must be published" un-negotiable.
-      AND: [publishedWhere()],
-      OR: [
-        { title: { contains: q, mode: "insensitive" } },
-        { surahName: { contains: q, mode: "insensitive" } },
-        { reciter: { name: { contains: q, mode: "insensitive" } } },
-        ...(surahNumber !== null ? [{ surahNumber }] : []),
-      ],
+  const index = await prisma.track.findMany({
+    where: publishedWhere(),
+    select: {
+      id: true,
+      title: true,
+      surahName: true,
+      surahNumber: true,
+      playCount: true,
+      lastPlayedAt: true,
+      reciter: { select: { name: true } },
     },
-    include: TRACK_INCLUDE,
-    orderBy: [...TRACK_ORDER],
-    take: 100,
   });
 
-  return rows.map(toPlayerTrack);
+  const ranked = index
+    .map((t) => ({
+      t,
+      score: scoreTrack(tokens, {
+        surah: nameOf(t.surahName ?? ""),
+        title: nameOf(t.title),
+        reciter: nameOf(t.reciter.name),
+        surahNumber: t.surahNumber,
+      }),
+    }))
+    .filter((r) => r.score > 0)
+    .sort(
+      (a, b) =>
+        b.score - a.score ||
+        b.t.playCount - a.t.playCount ||
+        (b.t.lastPlayedAt?.getTime() ?? 0) - (a.t.lastPlayedAt?.getTime() ?? 0) ||
+        (a.t.surahNumber ?? 999) - (b.t.surahNumber ?? 999) ||
+        a.t.reciter.name.localeCompare(b.t.reciter.name),
+    )
+    .slice(0, MAX_SEARCH_TRACKS);
+
+  if (ranked.length === 0) return [];
+
+  const rows = await prisma.track.findMany({
+    where: { id: { in: ranked.map((r) => r.t.id) } },
+    include: TRACK_INCLUDE,
+  });
+  const byId = new Map(rows.map((row) => [row.id, row]));
+
+  return ranked.flatMap((r) => {
+    const row = byId.get(r.t.id);
+    return row ? [toPlayerTrack(row)] : [];
+  });
 }
 
 export async function searchReciters(query: string): Promise<ReciterSummary[]> {
-  const q = query.trim();
-  if (!q) return [];
+  const tokens = queryTokens(query);
+  if (tokens.length === 0) return [];
 
   const rows = await prisma.reciter.findMany({
-    where: { name: { contains: q, mode: "insensitive" } },
     orderBy: { name: "asc" },
     include: { _count: { select: { tracks: true } } },
-    take: 20,
   });
 
-  return rows.map((r) => ({
-    id: r.id,
-    name: r.name,
-    bio: r.bio,
-    photoUrl: r.photoUrl,
-    trackCount: r._count.tracks,
-  }));
+  return rows
+    .map((r) => ({ r, score: scoreName(tokens, nameOf(r.name)) }))
+    .filter((x) => x.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 20)
+    .map(({ r }) => ({
+      id: r.id,
+      name: r.name,
+      bio: r.bio,
+      photoUrl: r.photoUrl,
+      trackCount: r._count.tracks,
+    }));
 }
 
 /**
