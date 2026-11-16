@@ -9,12 +9,43 @@ import {
 
 export const runtime = "nodejs";
 
+/**
+ * A 303 to a path on this site, written relative. Built from req.url it came
+ * back as whatever host the server thinks it is — localhost in development,
+ * which sent a phone signing in at 127.0.0.1 to a different site with no
+ * cookie. Browsers resolve a relative Location against the page they're on.
+ */
+function seeOther(path: string) {
+  return new NextResponse(null, { status: 303, headers: { Location: path } });
+}
+
 const Body = z.object({ password: z.string().min(1) });
 
+/** Same-site paths only, so a crafted `next` can't bounce anywhere else. */
+function safeNext(value: unknown): string {
+  const next = typeof value === "string" ? value : "";
+  return next.startsWith("/") && !next.startsWith("//") ? next : "/";
+}
+
 export async function POST(req: Request) {
-  const parsed = Body.safeParse(await req.json().catch(() => null));
+  // A plain form post is the sign-in form submitted before its script loaded
+  // (see components/login-form.tsx). It gets a redirect rather than JSON.
+  const fromForm = (req.headers.get("content-type") ?? "").includes("form");
+  let body: unknown = null;
+  let next = "/";
+  if (fromForm) {
+    const form = await req.formData().catch(() => null);
+    body = { password: String(form?.get("password") ?? "") };
+    next = safeNext(form?.get("next"));
+  } else {
+    body = await req.json().catch(() => null);
+  }
+
+  const parsed = Body.safeParse(body);
   if (!parsed.success) {
-    return NextResponse.json({ error: "Password required" }, { status: 400 });
+    return fromForm
+      ? seeOther(`/login?next=${encodeURIComponent(next)}&error=1`)
+      : NextResponse.json({ error: "Password required" }, { status: 400 });
   }
 
   const role = checkPassword(parsed.data.password);
@@ -22,10 +53,14 @@ export async function POST(req: Request) {
     // Blunt throttle: makes a brute-force attempt over the network impractical
     // without any extra state to keep.
     await new Promise((r) => setTimeout(r, 600));
-    return NextResponse.json({ error: "Incorrect password" }, { status: 401 });
+    return fromForm
+      ? seeOther(`/login?next=${encodeURIComponent(next)}&error=1`)
+      : NextResponse.json({ error: "Incorrect password" }, { status: 401 });
   }
 
-  const res = NextResponse.json({ ok: true, role });
+  const res = fromForm
+    ? seeOther(next)
+    : NextResponse.json({ ok: true, role });
   res.cookies.set(SESSION_COOKIE, await createSessionToken(role), {
     httpOnly: true,
     sameSite: "lax",

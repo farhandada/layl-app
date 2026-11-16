@@ -7,6 +7,7 @@ import { Home, Library, Search, Upload } from "lucide-react";
 import { scrollBehavior } from "@/lib/motion";
 import Mark from "@/components/mark";
 import { useCanEdit } from "@/components/role-provider";
+import SignOutButton from "@/components/sign-out-button";
 
 const LINKS = [
   { href: "/", label: "Home", icon: Home },
@@ -111,14 +112,9 @@ export function Sidebar() {
         );
       })}
 
-      <form action="/api/auth/logout" method="post" className="mt-auto">
-        <button
-          type="submit"
-          className="w-full rounded-lg px-3 py-2 text-left text-sm text-muted transition hover:text-text"
-        >
-          Sign out
-        </button>
-      </form>
+      <div className="mt-auto">
+        <SignOutButton className="w-full rounded-lg px-3 py-2 text-left text-sm text-muted transition hover:text-text" />
+      </div>
     </aside>
   );
 }

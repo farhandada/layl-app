@@ -6,9 +6,9 @@ export const metadata = { title: "Sign in · Layl" };
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ next?: string }>;
+  searchParams: Promise<{ next?: string; error?: string }>;
 }) {
-  const { next } = await searchParams;
+  const { next, error } = await searchParams;
 
   // Only allow same-site redirects, so a crafted ?next= can't bounce elsewhere.
   const target = next && next.startsWith("/") && !next.startsWith("//") ? next : "/";
@@ -23,7 +23,7 @@ export default async function LoginPage({
           <h1 className="text-2xl font-semibold tracking-tight">Layl</h1>
           <p className="mt-1 text-sm text-muted">Enter your password to continue</p>
         </div>
-        <LoginForm next={target} />
+        <LoginForm next={target} initialError={error ? "Incorrect password" : null} />
       </div>
     </main>
   );
