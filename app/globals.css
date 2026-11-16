@@ -270,3 +270,62 @@ input[type="range"]:active::-moz-range-thumb {
     display: flex;
   }
 }
+
+/* ---- Sign-in scene (app/login/page.tsx) ----
+   The moon rises out of the water, then rests; its light shimmers on the
+   bands; stars come out one by one; the copy follows the moon up.
+   Transforms and opacity only, so it composites on the GPU and costs
+   nothing on a phone. Off entirely under Reduce Motion. */
+@keyframes login-moon-rise {
+  from { transform: translateY(220px); }
+  to { transform: translateY(0); }
+}
+@keyframes login-glow {
+  0%, 100% { opacity: 0.7; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.05); }
+}
+@keyframes login-shimmer {
+  0%, 100% { opacity: 0.15; transform: translateX(-10px) scaleX(0.85); }
+  50% { opacity: 0.55; transform: translateX(10px) scaleX(1.08); }
+}
+@keyframes login-twinkle {
+  0% { opacity: 0; }
+  40% { opacity: 0.85; }
+  70% { opacity: 0.35; }
+  100% { opacity: 0.75; }
+}
+@keyframes login-copy-up {
+  from { opacity: 0; transform: translateY(18px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.login-glow { opacity: 0.85; }
+.login-shimmer rect { opacity: 0.35; }
+.login-stars circle { opacity: 0.6; }
+@media (prefers-reduced-motion: no-preference) {
+  .login-moon {
+    /* Starts after 0.7s and moves evenly: the page is often still blank for
+       its first half second, and on a home-screen launch the launch cover
+       (components/launch-screen.tsx) sits over it for about as long, so a
+       rise that front-loaded its motion was over before anyone saw it. */
+    animation: login-moon-rise 2.2s cubic-bezier(0.3, 0.1, 0.2, 1) 0.7s both;
+  }
+  .login-glow {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: login-glow 6s ease-in-out 2.9s infinite;
+  }
+  .login-shimmer rect {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: login-shimmer 4.5s ease-in-out infinite;
+  }
+  .login-stars circle {
+    animation: login-twinkle 3.2s ease-out both;
+  }
+  .login-copy > * {
+    animation: login-copy-up 0.7s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+  .login-copy > :nth-child(1) { animation-delay: 1.3s; }
+  .login-copy > :nth-child(2) { animation-delay: 1.4s; }
+  .login-copy > :nth-child(3) { animation-delay: 1.55s; }
+}

@@ -63,7 +63,7 @@ export default function LoginForm({
     // falls back to GET on this page and puts the password in the address
     // (seen in the dev log as /login?password=…), which then sits in history
     // and server logs. The route takes a form post and redirects.
-    <form onSubmit={onSubmit} method="post" action="/api/auth/login" className="space-y-3">
+    <form onSubmit={onSubmit} method="post" action="/api/auth/login" className="space-y-3.5">
       <input type="hidden" name="next" value={next} />
       <input
         type="password"
@@ -71,7 +71,7 @@ export default function LoginForm({
         placeholder="Password"
         autoFocus
         autoComplete="current-password"
-        className="w-full rounded-xl border border-border bg-surface px-4 py-3 text-text placeholder:text-muted focus:border-accent focus:outline-none"
+        className="h-14 w-full rounded-2xl border-[1.5px] border-border bg-surface px-5 text-[17px] text-text placeholder:text-muted focus:border-accent focus:outline-none"
       />
 
       {error && <p className="px-1 text-sm text-red-400">{error}</p>}
@@ -79,9 +79,9 @@ export default function LoginForm({
       <button
         type="submit"
         disabled={pending}
-        className="w-full rounded-xl bg-accent px-4 py-3 font-medium text-black transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
+        className="h-14 w-full rounded-full bg-accent px-4 text-[17px] font-bold text-black transition hover:brightness-110 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
       >
-        {pending ? "Checking…" : "Continue"}
+        {pending ? "Signing in…" : "Sign in"}
       </button>
     </form>
   );
