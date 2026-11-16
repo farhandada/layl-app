@@ -50,7 +50,11 @@ if [[ "${1:-}" == "--build" ]]; then
   # that started it, and losing the connection has killed one before.
   remote="$PRUNE; cd $APP_DIR && git pull origin main && nohup $COMPOSE up -d --build > /tmp/deploy.log 2>&1 & echo started"
 else
-  remote="$PRUNE; cd $APP_DIR && git pull origin main && $COMPOSE pull && $COMPOSE up -d && $COMPOSE ps"
+  # Caddy is reloaded, not restarted: its Caddyfile is a bind mount, so a
+  # changed one is on disk after the pull but `up -d` leaves an unchanged
+  # container running the old config. A reload swaps it without dropping a
+  # connection. Best-effort — the app is already up either way.
+  remote="$PRUNE; cd $APP_DIR && git pull origin main && $COMPOSE pull && $COMPOSE up -d && ($COMPOSE exec -T caddy caddy reload --config /etc/caddy/Caddyfile || true) && $COMPOSE ps"
 fi
 
 gcloud compute ssh "$VM_USER@$INSTANCE" --zone "$ZONE" --quiet --command "$remote"

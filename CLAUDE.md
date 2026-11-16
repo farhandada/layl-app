@@ -623,6 +623,52 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   capture is called "AUDIO 2026 09 12 WA0003", and a label like that is worse
   than none — it also had to be deleted by hand before the recitation could be
   left to name itself.
+- **An upload goes phone → R2, not through the VM, wherever it can.**
+  `app/api/admin/upload/direct` signs a PUT (Content-Length signed, so the
+  URL can't store a bigger file than was checked), the phone sends the bytes
+  with a progress bar, and `queue` counts what arrived and queues it. Until
+  Nov 2026 every byte went through the e2-micro, held in RAM about twice
+  over, and the form uploaded each file a *second* time to a detection route
+  that answers "deferred" in production. Bytes are reserved against the quota
+  on arrival, not at signing — an unused signature would otherwise hold them
+  forever — and staged objects no job claims are swept by the worker after a
+  day without a release, since they were never reserved. The browser needs a
+  CORS rule on the bucket (`pnpm r2:cors --apply https://<site>`); without
+  one the PUT fails and the form falls back to the multipart route, so
+  nothing breaks, it's just the slow path. Video is staged as video and the
+  worker extracts the audio.
+- **The queue is one list on the Add screen, for links and uploads, through
+  to done.** A finished job brings its track back (`GET import-jobs`) and the
+  row says Added / draft / Needs tagging with a tap through; it used to just
+  vanish, and uploads showed as a blank row on a tab that never drew the list.
+  A failed job has Retry (`PATCH`), which for an upload works only while the
+  staged file was kept — the worker keeps it after a crash and deletes it
+  after a refusal. A claim older than `STALE_CLAIM_MINUTES` is **failed with a
+  reason, never re-run**: re-running is what let a job that always outlived
+  the Actions timeout loop on "Fetching now…" forever.
+- **Queueing starts the worker.** GitHub runs the `*/15` cron when it feels
+  like it — 4 to 10 hours apart in Nov 2026 — so `lib/kick-worker.ts`
+  dispatches the workflow on every queue and retry when
+  `GITHUB_DISPATCH_TOKEN` is set. The workflow's `concurrency` group makes a
+  burst of kicks cost one extra run at most. Never fatal; without the token
+  nothing changes.
+- **Detection's default model is the fine-tune, by filename.** `.env.worker`
+  never set `WHISPER_MODEL`, so the Mac's drainer labelled with general
+  `base` while production's labelled with the Qur'an fine-tune. The default
+  now prefers `ggml-quran-base.bin` when it exists.
+- **Testers sign in with `LISTENER_PASSWORD` and can only read and play.**
+  The role is inside the signed cookie (`<expiry>.l.<hmac>`; the admin shape
+  is unchanged so no phone was signed out). `proxy.ts` enforces it: no
+  `/admin`, no `/api/admin`, no writes — except `POST /api/plays`, which is
+  answered 200 and dropped, because play counts, the resume position and the
+  streak are the owner's and global. `components/role-provider.tsx` only
+  hides what the proxy would refuse; never treat it as the check. Favorites,
+  playlists and stats are still shared and visible to a tester.
+- **The database is backed up nightly by `.github/workflows/backup-db.yml`**,
+  encrypted, into R2 under a random name, newest 14 kept — the bucket is
+  public through r2.dev, so a plain dump at a dated key would be readable by
+  anyone. The restore steps are in that file. It refuses to upload a dump
+  without tracks, which would otherwise rotate a good one out.
 - **A refused upload must cost nothing but the refusal.** Both routes check the
   audio *before* resolving the reciter, because resolving upserts one by name —
   checking afterwards left an orphan reciter behind every rejection, invisible

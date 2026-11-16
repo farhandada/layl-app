@@ -13,6 +13,13 @@
 	}
 
 	reverse_proxy app:3000 {
+		# Every deploy stops the app and starts the new image, and Next plus
+		# `prisma migrate deploy` take tens of seconds to come up on a quarter
+		# vCPU. Caddy used to answer 502 for all of it. Now a request that
+		# can't reach the app is held and retried for up to a minute, so a
+		# phone opening the app mid-deploy waits a moment instead of failing.
+		lb_try_duration 60s
+		lb_try_interval 500ms
 		# The pipeline can run for minutes on a burst vCPU. This only matters
 		# for a request that still runs inline; with PIPELINE_MODE=queue the
 		# upload returns a 202 almost immediately and this is just headroom.

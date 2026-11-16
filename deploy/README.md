@@ -106,6 +106,10 @@ DATABASE_URL="<the pooled Neon string from step 1>"
 ADMIN_PASSWORD="<your password>"
 SESSION_SECRET="<run: node -e \"console.log(require('crypto').randomBytes(32).toString('hex'))\">"
 RECITER_DELETE_PASSWORD="<another password>"
+# Optional: a listen-only password for testers. See .env.example.
+LISTENER_PASSWORD="<a third password>"
+# Optional: starts the import worker the moment something is queued. See .env.example.
+GITHUB_DISPATCH_TOKEN="<fine-grained token, this repo, Actions read+write>"
 
 STORAGE_DRIVER="r2"
 R2_ACCOUNT_ID="<from the R2 dashboard>"

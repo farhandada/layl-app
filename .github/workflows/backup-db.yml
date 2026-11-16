@@ -1,0 +1,88 @@
+# Backs the database up to R2 every night, on GitHub's hardware.
+#
+# There was no backup at all before Nov 2026: Neon holds the only copy of every
+# label, edit, timeline and playlist, and the deploy README's pg_dump was a
+# manual step nobody had scheduled. This runs where it costs nothing — not the
+# e2-micro (RAM), not the Mac (battery, disk) — and stores into R2's free 10GB,
+# where a dump is a few MB and fourteen of them are a rounding error.
+#
+# The bucket is publicly readable through r2.dev, because that is how audio
+# reaches the phone without egress. So a dump is encrypted before it leaves
+# the runner, and its name carries a random part: an r2.dev URL can be fetched
+# by anyone who has it, and the date alone would be a guessable one.
+#
+# Restore:
+#   aws s3 cp s3://$R2_BUCKET_NAME/backups/db/<file> . --endpoint-url https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com
+#   openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:BACKUP_PASSPHRASE -in <file> | gunzip > dump.sql
+#   psql "<an EMPTY database>" < dump.sql
+# BACKUP_PASSPHRASE is that repository secret if one is set, otherwise the
+# value of R2_SECRET_ACCESS_KEY. Rotating that key without setting
+# BACKUP_PASSPHRASE first makes the older dumps unreadable — set one before
+# rotating.
+name: Back up database
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: backup-db
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      KEEP: "14"
+      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      AWS_DEFAULT_REGION: auto
+      ENDPOINT: https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com
+      BUCKET: ${{ secrets.R2_BUCKET_NAME }}
+      BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE || secrets.R2_SECRET_ACCESS_KEY }}
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+    steps:
+      - name: Dump, check and encrypt
+        run: |
+          set -euo pipefail
+          # Prisma's `?schema=` parameter is not libpq's, and pg_dump refuses
+          # the whole URL over it. The pooler is swapped for the direct host:
+          # Neon advises against dumping through PgBouncer.
+          url="$(printf '%s' "$DATABASE_URL" | sed -E 's/[?&]schema=[^&]*//; s/-pooler\././')"
+          # pg_dump must be at least the server's version; 17 covers Neon's.
+          docker run --rm -e PGURL="$url" postgres:17 \
+            sh -c 'pg_dump --no-owner --no-privileges "$PGURL"' > dump.sql
+          # A dump that lost the library is worse than no new dump: it would
+          # rotate a good one out. Refuse anything without the core tables.
+          for table in '"Track"' '"Reciter"' '"Playlist"'; do
+            grep -q "CREATE TABLE public.$table" dump.sql || { echo "missing $table"; exit 1; }
+          done
+          tracks=$(awk '/^COPY public."Track" /{on=1;next} on&&/^\\\.$/{exit} on{n++} END{print n+0}' dump.sql)
+          echo "tracks in dump: $tracks"
+          [ "$tracks" -gt 0 ] || { echo "dump holds no tracks"; exit 1; }
+          gzip -9 dump.sql
+          openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt \
+            -pass env:BACKUP_PASSPHRASE -in dump.sql.gz -out dump.sql.gz.enc
+          # Round-trip before uploading: an encrypted file nobody can open is
+          # not a backup.
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 \
+            -pass env:BACKUP_PASSPHRASE -in dump.sql.gz.enc | gunzip | head -c 64 >/dev/null
+          ls -l dump.sql.gz.enc
+
+      - name: Upload and keep the newest ${{ env.KEEP }}
+        run: |
+          set -euo pipefail
+          name="backups/db/$(date -u +%Y-%m-%d)-$(openssl rand -hex 12).sql.gz.enc"
+          aws s3 cp dump.sql.gz.enc "s3://$BUCKET/$name" --endpoint-url "$ENDPOINT" --only-show-errors
+          echo "stored $name"
+          # Names sort by date, so everything before the newest $KEEP goes.
+          aws s3 ls "s3://$BUCKET/backups/db/" --endpoint-url "$ENDPOINT" \
+            | awk '{print $4}' | sort | head -n -"$KEEP" \
+            | while read -r old; do
+                [ -n "$old" ] && aws s3 rm "s3://$BUCKET/backups/db/$old" --endpoint-url "$ENDPOINT" --only-show-errors && echo "removed $old"
+              done
