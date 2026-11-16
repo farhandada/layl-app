@@ -1058,6 +1058,34 @@ function LinkImport({
    * The two conditions with their own visible explanation — an import already
    * running, and audio the gate refused — are deliberately not repeated here.
    */
+  // What the library already has of this passage from this reciter — asked
+  // once the form knows both, and only ever mentioned. See lib/duplicates.ts.
+  const [alreadyHave, setAlreadyHave] = useState<
+    { id: string; title: string; ayahStart: number | null; ayahEnd: number | null; durationSeconds: number }[]
+  >([]);
+  const duplicateKey =
+    probed && reciterId && reciterId !== NEW_RECITER && surahNumber
+      ? `reciterId=${encodeURIComponent(reciterId)}&surah=${surahNumber}` +
+        (ayahStart ? `&from=${ayahStart}` : "") +
+        (ayahEnd ? `&to=${ayahEnd}` : "")
+      : null;
+  useEffect(() => {
+    let cancelled = false;
+    // Always through the promise, including the "nothing to ask" case, so the
+    // list is never set synchronously from the effect body.
+    (duplicateKey
+      ? fetch(`/api/admin/duplicates?${duplicateKey}`)
+          .then((res) => (res.ok ? res.json() : { tracks: [] }))
+          .catch(() => ({ tracks: [] }))
+      : Promise.resolve({ tracks: [] })
+    ).then((data) => {
+      if (!cancelled) setAlreadyHave(data.tracks ?? []);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [duplicateKey]);
+
   // A title is only demanded when nothing else will supply one: with
   // listening on, the recitation is named after the surah it is identified as.
   const blockedReason = !title.trim() && !analyzeAudio
@@ -1959,6 +1987,16 @@ function LinkImport({
               can&rsquo;t be added. Only Qur&rsquo;an recitation goes in the
               library.
             </Banner>
+          )}
+
+          {alreadyHave.length > 0 && (
+            <p role="status" className="rounded-xl bg-amber-400/10 px-4 py-3 text-sm text-amber-400">
+              Already in your library from this reciter:{" "}
+              {alreadyHave
+                .map((t) => `${trackDisplayTitle(t)} (${formatTime(t.durationSeconds)})`)
+                .join(", ")}
+              . Adding this keeps both.
+            </p>
           )}
 
           <button

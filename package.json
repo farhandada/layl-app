@@ -23,6 +23,7 @@
     "test:forced-align": "tsx scripts/test-forced-align.ts",
     "test:ayah-timeline": "tsx --conditions=react-server scripts/test-ayah-timeline.ts",
     "test:surah-only": "tsx scripts/test-surah-only.ts",
+    "test:duplicates": "tsx scripts/test-duplicates.ts",
     "test:fatihah": "tsx scripts/test-fatihah.ts",
     "test:detect-clips": "tsx --conditions=react-server scripts/test-detect-clips.ts",
     "test:detect-passages": "tsx scripts/test-detect-passages.ts",
