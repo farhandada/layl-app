@@ -497,6 +497,12 @@ export type ExtractInput = {
  * Only the first two of those can fill the field unprompted, and then only by
  * selecting a reciter who already exists — see `needsConfirmation`.
  */
+/** The small words prose is held together with and a keyword title lacks. */
+const SENTENCE_WORD =
+  /^(is|are|was|were|to|of|from|the|in|a|an|and|your|his|her|their|where|when|this|that|after|with|on|for|how|what|who|which|while|during|goes|went)$/i;
+/** One can be an accident ("Imam of the Haram"); two is a sentence. */
+const MIN_SENTENCE_WORDS = 2;
+
 export function extractReciter(input: ExtractInput): ReciterGuess | null {
   const known = input.knownReciters ?? [];
 
@@ -536,8 +542,29 @@ export function extractReciter(input: ExtractInput): ReciterGuess | null {
   const segments =
     title && !PLACEHOLDER_TITLE.test(title) ? titleSegments(title) : [];
 
+  // (0) A name the title itself introduces with an honorific. Ahead of the
+  // field heuristics because it is the stronger evidence and they are built
+  // for a different kind of title: "Name | Surah" off a recitation channel,
+  // where a field *is* a name. A clip's caption is a sentence, and read field
+  // by field it offered "real" for "This is real: imam from Bangladesh…" and
+  // "Salatul Fajr Athan" for "Salatul Fajr Athan in Masjid Nabawi by Sheikh
+  // Hassan Khashuqji" — both real TikTok captions, the second with the
+  // reciter named in it and passed over.
+  if (title && !PLACEHOLDER_TITLE.test(title)) {
+    const anchored = nameAfterAnchor(title);
+    if (anchored) return resolve(anchored.name, "title", anchored.honorific);
+  }
+
+  // A sentence is not a row of fields, and nothing below may read a name out
+  // of one — only the honorific above could, and it has had its turn. Told
+  // apart by its small words: "NEW Abdullah Abualnaja BREATHTAKING Tarawih
+  // 2026" is a row of keywords with a name in it and has none, while "Good way
+  // to find where your local imam is reciting from" has six.
+  const isSentence =
+    words(title).filter((w) => SENTENCE_WORD.test(w)).length >= MIN_SENTENCE_WORDS;
+
   // (a) A field of the title that reads cleanly as a name on its own.
-  for (const segment of segments) {
+  for (const segment of isSentence ? [] : segments) {
     // Skip fields describing the passage rather than the person.
     if (SURAH_KEYWORD.test(segment)) continue;
     if (/\d/.test(segment)) continue;
@@ -548,7 +575,7 @@ export function extractReciter(input: ExtractInput): ReciterGuess | null {
   // (b) A name inside a field that (a) had to reject wholesale. Runs as a
   // second pass rather than in place of the first so that a title with a clean
   // field still resolves from it, unchanged.
-  for (const segment of segments) {
+  for (const segment of isSentence ? [] : segments) {
     for (const run of nameRuns(segment)) {
       // Two words minimum here, unlike (a). A lone word plucked out of the
       // middle of a hype title is thin evidence — "NEW Abdullah BREATHTAKING"

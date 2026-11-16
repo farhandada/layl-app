@@ -127,6 +127,29 @@ check(
   run({ title: "NEW Abdullah Abualnaja BREATHTAKING Tarawih 2026 Surah Taha" }),
   "Abdullah Abualnaja · title · new · confirm",
 );
+// Captions off real clips, which are sentences rather than "Name | Surah".
+// Read field by field these offered "real", "Good way" and "Salatul Fajr
+// Athan" as reciters.
+check(
+  "a sentence is not mined for a name",
+  run({ title: "This is real: IMAM FROM BANGLADESH GOES VIRAL AFTER LEADING TARAWEEH IN HIS MELODIOUS VOICE" }),
+  "(none)",
+);
+check(
+  "nor is one with no capitals to mislead it",
+  run({ title: "Good way to find where your local imam is reciting from in taraweeh" }),
+  "(none)",
+);
+check(
+  "the reciter a sentence names with a title is taken",
+  run({ title: "Salatul Fajr Athan In Masjid Nabawi By Sheikh Hassan Khashuqji" }),
+  "Hassan Khashuqji · title · new · confirm · +Sheikh",
+);
+check(
+  "and from the middle of one",
+  run({ title: "A humble recitation of Sheikh Dr. Abdullah Al-Juhani from the scholars' gathering" }),
+  "Abdullah Al-Juhani · title · new · confirm · +Sheikh",
+);
 check(
   "honorific rides along, stripped but kept",
   run({ title: "Sheikh Yasser Al-Dosari Surah Ar-Rahman 2024" }),
