@@ -551,10 +551,26 @@ export async function getListeningStats(today: string): Promise<ListeningStats> 
 }
 
 export async function getPlaylists() {
-  return prisma.playlist.findMany({
+  const rows = await prisma.playlist.findMany({
     orderBy: { createdAt: "desc" },
-    include: { _count: { select: { tracks: true } } },
+    include: {
+      _count: { select: { tracks: true } },
+      // The first track's picture, for the tile in Library — the same choice
+      // the playlist's own page makes (cover, else reciter photo), so the two
+      // never disagree. One row per playlist, not the whole list.
+      tracks: {
+        orderBy: { position: "asc" },
+        take: 1,
+        select: {
+          track: { select: { coverUrl: true, reciter: { select: { photoUrl: true } } } },
+        },
+      },
+    },
   });
+  return rows.map(({ tracks, ...p }) => ({
+    ...p,
+    coverUrl: tracks[0] ? (tracks[0].track.coverUrl ?? tracks[0].track.reciter.photoUrl) : null,
+  }));
 }
 
 export async function getPlaylist(id: string) {

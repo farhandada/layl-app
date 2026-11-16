@@ -26,9 +26,13 @@ export default async function PlaylistPage({ params }: Props) {
   const canEdit = role === "admin";
   if (!playlist) notFound();
 
-  // Borrowed from the first track that has artwork, so a filled playlist stops
-  // looking like an empty one. Falls back to the placeholder tile.
-  const cover = playlist.tracks.find((t) => t.coverUrl)?.coverUrl ?? null;
+  // Borrowed from the first track's picture, so a filled playlist stops
+  // looking like an empty one — the track's own cover, else its reciter's
+  // photo, the same fallback the player draws. Cover-only left every playlist
+  // of library recitations blank: the mp3quran tracks, most of the library,
+  // have no cover of their own. Falls back to the placeholder tile.
+  const first = playlist.tracks.find((t) => t.coverUrl || t.reciterPhotoUrl);
+  const cover = first ? (first.coverUrl ?? first.reciterPhotoUrl) : null;
 
   return (
     <div data-page className="page-push mx-auto max-w-5xl px-4 pt-1 md:px-8 md:pt-10">

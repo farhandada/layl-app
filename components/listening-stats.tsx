@@ -12,18 +12,20 @@ import { onStreakEarned } from "@/lib/streak-event";
 // sit and actually listen for a while.
 type Stats = { streakDays: number };
 
-const EMPTY: Stats = { streakDays: 0 };
 
 /**
  * Fetched client-side rather than passed down from the server page: the
  * streak is anchored on the listener's own calendar date, which the server
  * doesn't know until the browser says so.
  *
- * Always rendered, starting from zero — unlike the recommendation sections
- * below it, this doesn't hide itself until there's history.
+ * Its line is always laid out, so Home doesn't shift when it arrives, but the
+ * number is shown only once it has been fetched. It used to start at zero and
+ * stay there when the fetch failed — offline in the Simulator, Home said
+ * "0-day streak" on a day with a streak of one. An unknown figure is left
+ * blank rather than shown as a wrong one.
  */
 export default function ListeningStats() {
-  const [stats, setStats] = useState<Stats>(EMPTY);
+  const [stats, setStats] = useState<Stats | null>(null);
 
   const load = useCallback(() => {
     fetch(`/api/plays/stats?date=${localDateKey()}`)
@@ -39,9 +41,14 @@ export default function ListeningStats() {
   useEffect(() => onStreakEarned(load), [load]);
 
   return (
-    <p className="flex items-center gap-1.5 text-sm text-muted">
-      <Flame size={14} className={stats.streakDays > 0 ? "text-accent" : ""} />
-      {stats.streakDays}-day streak
+    <p
+      className={`flex items-center gap-1.5 text-sm text-muted transition-opacity ${
+        stats ? "opacity-100" : "invisible opacity-0"
+      }`}
+      aria-hidden={stats ? undefined : true}
+    >
+      <Flame size={14} className={stats && stats.streakDays > 0 ? "text-accent" : ""} />
+      {stats ? `${stats.streakDays}-day streak` : "streak"}
     </p>
   );
 }

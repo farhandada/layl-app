@@ -90,8 +90,13 @@ export default async function LibraryPage() {
                 href={`/library/${playlist.id}`}
                 className="flex items-center gap-3 rounded-lg px-2 py-3 transition hover:bg-surface-2/40"
               >
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md bg-surface-2 text-muted">
-                  <ListMusic size={18} />
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-md bg-surface-2 text-muted">
+                  {playlist.coverUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={playlist.coverUrl} alt="" className="h-full w-full object-cover" />
+                  ) : (
+                    <ListMusic size={18} />
+                  )}
                 </div>
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium">{playlist.name}</p>
