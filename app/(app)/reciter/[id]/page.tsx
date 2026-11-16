@@ -1,5 +1,6 @@
 import BackButton from "@/components/back-button";
 import { getRole } from "@/lib/session-role";
+import ScrollToHash from "@/components/scroll-to-hash";
 import ReciterAvatar from "@/components/reciter-avatar";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -147,6 +148,7 @@ export default async function ReciterPage({ params }: Props) {
         )}
       </div>
 
+      <ScrollToHash />
       <TrackList
         tracks={tracks}
         emptyMessage="No recitations for this reciter yet."

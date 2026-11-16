@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import Link from "next/link";
 import {
   BookOpenText,
   ChevronDown,
@@ -190,7 +191,16 @@ export default function NowPlayingSheet({
           <h2 className="truncate text-2xl font-semibold tracking-tight">
             {trackDisplayTitle(current)}
           </h2>
-          <p className="mt-1 truncate text-muted">{current.reciterName}</p>
+          {/* The way back to where a track lives, as Spotify's artist name
+              is: their page, scrolled to this recitation and lit by the
+              :target ring. Closes the sheet so the page is what you see. */}
+          <Link
+            href={`/reciter/${current.reciterId}#track-${current.id}`}
+            onClick={onClose}
+            className="mt-1 inline-flex min-h-8 max-w-full items-center truncate text-muted transition hover:text-text hover:underline"
+          >
+            {current.reciterName}
+          </Link>
         </div>
 
         {/* ---- scrubber ---- */}

@@ -1,22 +1,20 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Disc3, Heart, Pause, Play } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Heart, Pause, Play } from "lucide-react";
 import { usePlayer } from "@/components/player-provider";
 import { formatTime, trackDisplayTitle, type PlayerTrack } from "@/lib/types";
-import { scrollBehavior } from "@/lib/motion";
 import TrackMenu from "@/components/track-menu";
 import { useCanEdit } from "@/components/role-provider";
 
-/**
- * How much of the viewport's bottom edge the fixed player bar + bottom nav
- * stack covers, so "is the current track on screen" doesn't count a row
- * that's scrolled to underneath them. Rough rather than exact — see the
- * "clears the fixed player + nav stack" padding in app/(app)/layout.tsx,
- * which this deliberately stays close to.
+/*
+ * There is no floating "Now playing" pill over the list any more. It covered
+ * whatever row it sat on (seen on Home, over Most listened, while the playing
+ * track wasn't even in view), and the players this copies — Spotify, Apple
+ * Music, YouTube Music — have none: the mini player is "now playing", and the
+ * reciter's name in the full player is the way back to where a track lives
+ * (components/now-playing-sheet.tsx).
  */
-const PLAYER_STACK_ROOT_MARGIN = "0px 0px -180px 0px";
-
 export default function TrackList({
   tracks,
   showReciter = false,
@@ -45,23 +43,6 @@ export default function TrackList({
   queueFor?: (track: PlayerTrack, tracks: PlayerTrack[]) => PlayerTrack[];
 }) {
   const { playTrack, current, isPlaying } = usePlayer();
-
-  // Whether the currently-playing row has scrolled off screen — the only time
-  // a "jump to it" button earns its place. Watched with an IntersectionObserver
-  // rather than a scroll listener so a long list (114 tracks on a busy
-  // reciter's page) costs nothing per scroll frame.
-  const [currentOutOfView, setCurrentOutOfView] = useState(false);
-  const observerRef = useRef<IntersectionObserver | null>(null);
-  const currentRowRef = useCallback((node: HTMLLIElement | null) => {
-    observerRef.current?.disconnect();
-    if (!node) return;
-    observerRef.current = new IntersectionObserver(
-      ([entry]) => setCurrentOutOfView(!entry.isIntersecting),
-      { rootMargin: PLAYER_STACK_ROOT_MARGIN },
-    );
-    observerRef.current.observe(node);
-  }, []);
-  useEffect(() => () => observerRef.current?.disconnect(), []);
 
   // Favorite state is optimistic so the heart responds instantly.
   const canEdit = useCanEdit();
@@ -96,11 +77,6 @@ export default function TrackList({
     return <p className="px-1 py-8 text-sm text-muted">{emptyMessage}</p>;
   }
 
-  const showJumpToCurrent =
-    currentOutOfView &&
-    current !== null &&
-    tracks.some((t) => t.id === current.id);
-
   return (
     <>
       <ul className="divide-y divide-border/60">
@@ -115,7 +91,6 @@ export default function TrackList({
           return (
             <li
               key={track.id}
-              ref={isCurrent ? currentRowRef : undefined}
               // Anchor for "view what I just added" after an import — see
               // ViewAddedTrackLink in admin-client.tsx and the :target rule in
               // globals.css.
@@ -241,38 +216,6 @@ export default function TrackList({
         })}
       </ul>
 
-      {/* Appears only once the playing row has scrolled off screen — the
-          affordance other players give a long list, so getting back to where
-          you are doesn't mean re-finding a row among a hundred others. Scrolls
-          to it without selecting or opening it, same as tapping a track in
-          NowPlayingSheet's queue does not restart playback of the one already
-          current.
-          Where it floats is the whole design, because on a phone a row runs
-          the full width of the screen and anything over the list is over
-          something. In the corner, 22px clear of the player, it sat on a
-          row's duration, heart and menu; centred at the same height it sat on
-          the title instead (measured at 375pt: pill 118-257, titles 104-182).
-          So it sits low and centred, 3px above the player, where 29 of its
-          42px are inside the fade the layout already draws over the list —
-          the rows there are dissolving into the player and nobody is reading
-          or pressing them. The offset is the stack's measured height (127px
-          plus the home-indicator inset), so it moves if PlayerBar or
-          BottomNav change height. */}
-      {showJumpToCurrent && (
-        <button
-          onClick={() =>
-            document
-              .getElementById(`track-${current!.id}`)
-              ?.scrollIntoView({ behavior: scrollBehavior(), block: "center" })
-          }
-          aria-label="Scroll to the track that's playing"
-          data-bottom-stack
-          className="fixed bottom-[calc(8.125rem+env(safe-area-inset-bottom))] left-1/2 z-40 flex -translate-x-1/2 md:right-4 md:bottom-36 md:left-auto md:translate-x-0 items-center gap-2 rounded-full border border-accent bg-surface px-4 py-2.5 text-sm font-medium text-accent shadow-lg transition hover:scale-105"
-        >
-          <Disc3 size={16} />
-          Now playing
-        </button>
-      )}
     </>
   );
 }
