@@ -233,7 +233,18 @@ export default function TrackList({
           you are doesn't mean re-finding a row among a hundred others. Scrolls
           to it without selecting or opening it, same as tapping a track in
           NowPlayingSheet's queue does not restart playback of the one already
-          current. */}
+          current.
+          Where it floats is the whole design, because on a phone a row runs
+          the full width of the screen and anything over the list is over
+          something. In the corner, 22px clear of the player, it sat on a
+          row's duration, heart and menu; centred at the same height it sat on
+          the title instead (measured at 375pt: pill 118-257, titles 104-182).
+          So it sits low and centred, 3px above the player, where 29 of its
+          42px are inside the fade the layout already draws over the list —
+          the rows there are dissolving into the player and nobody is reading
+          or pressing them. The offset is the stack's measured height (127px
+          plus the home-indicator inset), so it moves if PlayerBar or
+          BottomNav change height. */}
       {showJumpToCurrent && (
         <button
           onClick={() =>
@@ -243,7 +254,7 @@ export default function TrackList({
           }
           aria-label="Scroll to the track that's playing"
           data-bottom-stack
-          className="fixed right-4 bottom-48 z-40 flex items-center gap-2 rounded-full border border-accent bg-surface px-4 py-2.5 text-sm font-medium text-accent shadow-lg transition hover:scale-105 md:bottom-36"
+          className="fixed bottom-[calc(8.125rem+env(safe-area-inset-bottom))] left-1/2 z-40 flex -translate-x-1/2 md:right-4 md:bottom-36 md:left-auto md:translate-x-0 items-center gap-2 rounded-full border border-accent bg-surface px-4 py-2.5 text-sm font-medium text-accent shadow-lg transition hover:scale-105"
         >
           <Disc3 size={16} />
           Now playing
