@@ -12,7 +12,7 @@ import { existsSync, promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
-import { detectAyahRange, type DetectionResult } from "@/lib/detect-ayah";
+import { detectAyahRange, placeWords, type DetectionResult } from "@/lib/detect-ayah";
 import { arabicWords, wordsMatch } from "@/lib/arabic";
 import { BASMALA_WORDS, loadBySurah } from "@/lib/quran-corpus";
 import { ayahSpan } from "@/lib/detect-boundaries";
@@ -910,13 +910,15 @@ const SAMPLE_RETRY_DELAY_MS = 1_500;
 export async function transcribeSample(
   audioPath: string,
   durationSeconds: number,
+  /** Which model listens. The gate's own by default — see VERIFY_MODEL. */
+  model: string = VERIFY_MODEL,
 ): Promise<{ ok: true; transcript: string } | CheckUnavailable> {
-  const unusable = await whisperUnusableReason(VERIFY_MODEL);
+  const unusable = await whisperUnusableReason(model);
   if (unusable) return unchecked(unusable);
 
   for (let attempt = 1; ; attempt++) {
     try {
-      return { ok: true, transcript: await runSample(audioPath, durationSeconds) };
+      return { ok: true, transcript: await runSample(audioPath, durationSeconds, model) };
     } catch (err) {
       // Still logged in full — the message carries a sentence, the log keeps
       // the stack for whoever is at a terminal.
@@ -943,6 +945,7 @@ export async function transcribeSample(
 async function runSample(
   audioPath: string,
   durationSeconds: number,
+  model: string,
 ): Promise<string> {
   const offsets = sampleOffsets(durationSeconds);
   const workDir = await fs.mkdtemp(path.join(os.tmpdir(), "quran-sample-"));
@@ -980,7 +983,7 @@ async function runSample(
       WHISPER_BIN,
       [
         "-m",
-        VERIFY_MODEL,
+        model,
         "-f",
         wavPath,
         "-l",
@@ -998,6 +1001,44 @@ async function runSample(
 }
 
 /**
+ * A refusal this close to the bar is asked a second question before it stands.
+ *
+ * The gate scores how Qur'anic a transcript's word *pairs* are, from a general
+ * model, and it is deliberately blunt — which makes it wrong in both
+ * directions near 0.6. Found on real TikTok clips in Nov 2026: a clear
+ * recitation of Al-Isra 13-14 by Abdullah Al-Qarafi was refused at 0.571.
+ *
+ * The second question is a different kind of evidence, not the same one
+ * lowered: of the words the *detection* model heard, how many can be placed in
+ * the Qur'an in the order they were said (`placeWords`). That is the model
+ * CLAUDE.md says never to put on the gate, and the reason still holds for
+ * pair coverage — it emits Qur'anic words for anything, which inflates a
+ * score that counts Qur'anic-looking pairs. It does not inflate this one:
+ * words it invented for a news bulletin do not line up as a passage. Measured
+ * with that model, share of heard words placed:
+ *
+ *   162 clips of real recitation    median 0.94 clean, 0.89 phone-quality
+ *   8 real TikTok recitations       0.54 0.78 0.81 0.84 0.93 …
+ *   5 Arabic news clips             0.00 each
+ *   an adhan (gate 0.529)           0.00
+ *   mosque ambience (gate 0.556)    0.00
+ *
+ * Nothing that was not recitation placed a single word, so 0.5 sits in a band
+ * that is empty from 0.00 to 0.54. Only refusals at or over 0.45 are asked:
+ * the measured non-recitation near the bar is the two above, and a recording
+ * further from it than that is costing a second transcription to hear "no"
+ * again.
+ *
+ * Thin on one side, and worth knowing: one real positive brought this in. It
+ * cannot let in what the detection model cannot place, so its failure mode is
+ * doing nothing.
+ */
+const NEAR_MISS_COVERAGE = 0.45;
+const PLACED_AS_RECITATION = 0.5;
+/** Under this there is too little to call a share of. */
+const MIN_WORDS_TO_PLACE = 12;
+
+/**
  * Whether a recording is Qur'an recitation, decided from the audio.
  *
  * A `reason: "unchecked"` result means the question couldn't be asked — whisper
@@ -1011,7 +1052,32 @@ export async function verifyRecitation(
 ): Promise<RecitationCheck> {
   const sample = await transcribeSample(audioPath, durationSeconds);
   if (!sample.ok) return sample;
-  return verdict(sample.transcript);
+
+  const first = verdict(sample.transcript);
+  if (
+    first.ok ||
+    first.reason !== "not-recitation" ||
+    first.coverage < NEAR_MISS_COVERAGE
+  ) {
+    return first;
+  }
+
+  // A near miss gets a second opinion, and a different kind of one. If the
+  // second listen cannot be had, the first answer stands — this exists to
+  // take back a wrong "no", never to stand in for the check.
+  const again = await transcribeSample(audioPath, durationSeconds, WHISPER_MODEL);
+  if (!again.ok) return first;
+
+  const words = arabicWords(again.transcript);
+  if (words.length < MIN_WORDS_TO_PLACE) return first;
+  const placed = placeWords(words).filter(Boolean).length / words.length;
+  if (placed < PLACED_AS_RECITATION) return first;
+
+  console.log(
+    `[recitation gate] coverage ${first.coverage.toFixed(3)} was under the bar, ` +
+      `but ${Math.round(placed * 100)}% of what was heard sits in the Qur'an in order — accepted.`,
+  );
+  return { ok: true, coverage: first.coverage, pairs: first.pairs };
 }
 
 /**

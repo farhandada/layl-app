@@ -430,6 +430,33 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   *where*, not *whether*. Distinct pairs
   because whisper loops on non-speech; fuzzy pairs because it mangles mujawwad.
   Read the threshold comment before touching the number.
+- **A near-miss refusal gets a second opinion, of a different kind.** The gate
+  is blunt on purpose and wrong in both directions near 0.6: a clear Al-Isra
+  13-14 off TikTok was refused at 0.571. So a refusal at or over 0.45 is asked
+  what share of the words the *detection* model heard can be placed in the
+  Qur'an in order (`placeWords`), and accepted at half. That is the model the
+  two-models note says never to put on the gate, and the note still stands
+  for what it was about — pair coverage, which a model biased toward Qur'anic
+  words inflates. Words it invents for a news bulletin do not line up as a
+  passage: measured, five news clips, an adhan and mosque ambience each
+  placed 0.00, against 0.54 and up for real recitation. See
+  `NEAR_MISS_COVERAGE` in `lib/detect-audio.ts`.
+- **A title is a guess and the audio is a measurement.** A surah *parsed* from
+  a caption is overruled by the audio when the audio clears the bar and names
+  another (`titleOverruled` in `lib/detect-chain.ts`); a surah somebody typed
+  never is. Real captions, Nov 2026: "Sheikh Abdul Rahman Al-Sudais leading
+  Salatul Taraweeh" was filed as Ar-Rahman over audio that was Aal-E-Imran
+  75-80, and "Salatul Fajr Athan" — an adhan — as Al-Fajr, both without
+  review, because a detection naming a different surah used to be discarded.
+  The parser also stopped reading a name as a surah when a person's title or
+  a prayer's sits directly in front of it (`NOT_A_SURAH_AFTER`). And a titled
+  surah the audio could place nothing for is held: that is what the adhan
+  looks like once the title is ignored.
+- **A clip too short to have sections is one section.** `findSections` needs
+  a run of windows to agree, so every TikTok and most reels came back with
+  none, and `needsReview` read that as "nothing identified" — eight of nine
+  real clips held, two of them detected at 1.000. It now takes the chain's
+  detection as the section when there are none, pace check included.
 - **"Couldn't check" carries its own reason, and is retried once.** The gate is
   the only check in the app that *refuses work* when it can't run, so a child
   process dying once is retried (`SAMPLE_ATTEMPTS` in `lib/detect-audio.ts`)
@@ -609,6 +636,13 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   Run it from the deployed instance, which is the address actually being refused.
   It probes rather than downloads, so a run costs a few hundred KB of paid
   bandwidth rather than a whole recitation.
+- **Real links are the test nothing else replaces.** Three bugs above were
+  found in one batch of thirteen TikTok clips run through `runImportPipeline`
+  in draft mode under a throwaway reciter and deleted afterwards — none of
+  them visible to any test here, all of them the first thing a user would
+  hit. TikTok downloads work from anywhere; YouTube refuses a shared or
+  guest network outright ("Sign in to confirm you're not a bot"), so run
+  those from home. Instagram needs the reel's own address.
 - **`pnpm test:recitation <dir>` covers the Qur'an-only gate.** Point it at a
   directory of audio named `P_*` (recitation) and `N_*` (not); it runs the real
   `verifyRecitation` over each and exits non-zero on a misclassification,
