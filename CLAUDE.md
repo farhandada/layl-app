@@ -737,6 +737,15 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   pull frames with ffmpeg; a preview pane does not run animations or fire
   resize events. What the simulator cannot show: web artwork on the lock
   screen, real network speed, the installed home-screen icon.
+  Gotchas, all from one afternoon (Nov 2026): typed text lands late and drops
+  characters, especially in a password field — type in chunks of five with a
+  pause, then read the dots before submitting; Arabic can't be typed at all
+  (it would need a paste the simulator refuses); `127.0.0.1` gets no
+  JavaScript from the dev server, so it shows the no-script page, which is
+  useful for exactly that and useless for anything else; and its Safari keeps
+  service workers from old production builds on `localhost`, so a page that
+  ignores your change may be a cached one. `LISTENER_PASSWORD` in the local
+  `.env` is a test value for signing in as a tester.
 - **Scripts run against production by overriding dotenv**, since `.env` is
   the local database and `.env.worker` is not shell-sourceable:
   `set -a; . ./.env; set +a; DOTENV_CONFIG_PATH=.env.worker
