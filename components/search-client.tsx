@@ -18,10 +18,33 @@ import type { PlayerTrack, ReciterSummary } from "@/lib/types";
 /** How many recitations a search shows before "Show all". */
 const TOP_RESULTS = 6;
 
+/**
+ * The search as it was left, for as long as the app stays open.
+ *
+ * This screen's state lived only in the component, so leaving it threw the
+ * search away: type "maher", open the reciter, press Back, and Search was
+ * empty again with the results gone — found by watching it happen in the iOS
+ * simulator, where Back had just been made to look like a step back and
+ * visibly was not one. A player's search is where you left it until you
+ * clear it.
+ *
+ * Module scope rather than the URL or storage. The module outlives the
+ * component across in-app navigation, which is exactly the lifetime wanted,
+ * and it starts empty on a real page load — so the first render still matches
+ * the server's, where a query read from storage would not. The results are
+ * kept with the query so the screen comes back whole instead of flashing
+ * through "nothing yet" while it asks again.
+ */
+const remembered: {
+  query: string;
+  tracks: PlayerTrack[];
+  reciters: ReciterSummary[];
+} = { query: "", tracks: [], reciters: [] };
+
 export default function SearchClient() {
-  const [query, setQuery] = useState("");
-  const [tracks, setTracks] = useState<PlayerTrack[]>([]);
-  const [reciters, setReciters] = useState<ReciterSummary[]>([]);
+  const [query, setQuery] = useState(remembered.query);
+  const [tracks, setTracks] = useState<PlayerTrack[]>(remembered.tracks);
+  const [reciters, setReciters] = useState<ReciterSummary[]>(remembered.reciters);
   const [loading, setLoading] = useState(false);
   // The query the full list was asked for, rather than a boolean: typing a
   // new search then collapses the list by itself, with nothing to reset in an
@@ -78,6 +101,12 @@ export default function SearchClient() {
 
     return () => controller.abort();
   }, []);
+
+  useEffect(() => {
+    remembered.query = query;
+    remembered.tracks = tracks;
+    remembered.reciters = reciters;
+  }, [query, tracks, reciters]);
 
   useEffect(() => {
     const q = query.trim();
