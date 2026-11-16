@@ -30,6 +30,7 @@ const execFileAsync = promisify(execFile);
 
 // Same override as the audio modules; expects a binary path, not a directory.
 const FFMPEG = process.env.FFMPEG_PATH || "ffmpeg";
+const FFPROBE = process.env.FFPROBE_PATH || "ffprobe";
 
 /**
  * The caps are on the SHORT edge, not the long one, because every place this
@@ -200,6 +201,35 @@ export async function squareArtwork(
   try {
     await writeFile(inPath, input);
     const e = ARTWORK_EDGE;
+
+    // The geometry is worked out here and handed to ffmpeg as plain numbers.
+    // It was an expression twice — force_original_aspect_ratio, then an
+    // if(gte(iw,ih),…) — and both ran on a laptop's ffmpeg 8 and failed on
+    // the server's 5.1, which parsed the second as
+    // "if(gte(iw,ih),512crop=512:512:…": the commas inside the quotes were
+    // read as filter separators. Four integers cannot be misparsed.
+    const probe = await execFileAsync(
+      FFPROBE,
+      [
+        "-v", "error",
+        "-select_streams", "v:0",
+        "-show_entries", "stream=width,height",
+        "-of", "csv=p=0",
+        inPath,
+      ],
+      { timeout: 15_000 },
+    );
+    const [iw, ih] = probe.stdout.trim().split(/[,\n]/).map(Number);
+    if (!(iw > 0 && ih > 0)) return { ok: false, reason: `unreadable image (${probe.stdout.trim()})` };
+
+    // Short edge to `e`, the long one to whatever keeps the shape — rounded
+    // up, so the square always fits inside.
+    const scale = e / Math.min(iw, ih);
+    const w = Math.max(e, Math.ceil(iw * scale));
+    const h = Math.max(e, Math.ceil(ih * scale));
+    const x = Math.floor((w - e) / 2);
+    const y = Math.floor((h - e) / 4);
+
     await execFileAsync(
       FFMPEG,
       [
@@ -208,11 +238,7 @@ export async function squareArtwork(
         "-y",
         "-i", inPath,
         "-vf",
-        // Short edge to the square's edge, then cut the square out of it.
-        // The scale is the expression `shrinkImage` above already runs on
-        // the server, without its no-upscale clamp.
-        `scale='if(gte(iw,ih),-2,${e})':'if(gte(iw,ih),${e},-2)',` +
-          `crop=${e}:${e}:(in_w-${e})/2:(in_h-${e})/4`,
+        `scale=${w}:${h},crop=${e}:${e}:${x}:${y}`,
         // Full-range, and said so. A photograph decoded as limited-range
         // YUV (every AVIF here, and some JPEGs) is refused by ffmpeg's JPEG
         // encoder on the build the server carries unless it is told the
