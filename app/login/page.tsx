@@ -80,9 +80,9 @@ export default async function LoginPage({
       <div className="login-copy mx-auto flex w-full max-w-md flex-1 flex-col justify-end px-7 pt-8 pb-[calc(2.5rem+env(safe-area-inset-bottom))]">
         <p className="text-[15px] font-bold tracking-[0.25em] text-accent">LAYL</p>
         <h1 className="mt-3 mb-7 text-[44px] leading-none font-black tracking-[-0.04em]">
-          Welcome
+          Your reciters,
           <br />
-          back.
+          in one place.
         </h1>
         <LoginForm next={target} initialError={error ? "Incorrect password" : null} />
       </div>
