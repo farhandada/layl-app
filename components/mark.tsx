@@ -1,26 +1,24 @@
 /**
- * The app mark: a mihrab, the pointed niche a reciter stands in, as one open
- * arch. Same geometry as the home-screen icon, which is drawn by
- * scripts/build-icons.ts — the numbers below are that file's constants at a
- * hundred times scale, so a change to one wants the same change to the other.
+ * The app mark: a moon setting into water, in one colour.
  *
- * A stroked centreline rather than a filled ring, because SVG will happily
- * describe the shape with a single path that way, and because `currentColor`
- * then lets a caller colour it like any other glyph. The two arcs are struck
- * from different centres — that is what puts a point at the top instead of the
- * dome that read as a lowercase "n".
+ * The small sibling of the home-screen icon (public/icons/icon.svg, rendered
+ * by scripts/build-icons.ts). It is its own drawing rather than the icon
+ * shrunk: the icon's three bands are three greens, which one colour cannot
+ * say, so here the water is two bars narrowing below a half disc — the same
+ * picture with nothing but shape to carry it. A change to the idea wants
+ * making in both.
+ *
+ * Filled with `currentColor`, so a caller colours and sizes it like any glyph.
  */
 export default function Mark({ className }: { className?: string }) {
   return (
     <svg
       viewBox="0 0 100 100"
       className={className}
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={7.5}
+      fill="currentColor"
       aria-hidden="true"
     >
-      <path d="M30.75 78 V50 A27.32 27.32 0 0 1 50 23.9 A27.32 27.32 0 0 1 69.25 50 V78" />
+      <path d="M34 54A20 20 0 1 1 66 54ZM16 59h68v7h-68ZM28 71h44v7h-44Z" />
     </svg>
   );
 }
