@@ -461,6 +461,35 @@ export type ExtractedAudio = {
 };
 
 /**
+ * LAME's VBR level for what gets stored. 2 is its "transparent" preset.
+ *
+ * It was 0, the highest there is, and that was spending storage on nothing:
+ * the stream a site serves is itself lossy at around 128kbps, and an mp3
+ * cannot hold more than its source had. Measured over the first five minutes
+ * of two real imports, same audio in:
+ *
+ *                              level 0     level 2
+ *   Al-Baqarah, some stereo    217kbps     163kbps
+ *   Ash-Shu'ara, pure mono     141kbps     102kbps
+ *
+ * A quarter less for every import, and twice over wherever an edit keeps the
+ * original beside its render. Audio lives on R2's free 10GB, so this is the
+ * difference between roughly 230 and 300 half-hour recordings.
+ *
+ * Deliberately not downmixed to mono, though one voice suggests it and it
+ * would halve the first row again (93kbps): that recording's side channel
+ * sits only 14dB under its middle — a mosque's own reverberation — and
+ * throwing that away is a choice about how the recitation sounds, not about
+ * how it is stored. Where the two channels are identical, joint stereo
+ * already costs almost nothing, which is the second row.
+ *
+ * New imports only. Nothing already stored is touched: re-encoding an mp3 to
+ * a smaller mp3 is a second lossy generation, which the `-c copy` rule in
+ * CLAUDE.md exists to prevent.
+ */
+const STORED_MP3_QUALITY = "2";
+
+/**
  * Downloads the best audio stream, transcodes it to mp3 ourselves, and
  * optionally trims leading silence so playback starts at the recitation.
  *
@@ -498,7 +527,7 @@ export async function extractAudio(
           "-c:a",
           "libmp3lame",
           "-q:a",
-          "0",
+          STORED_MP3_QUALITY,
           filePath,
         ],
         { timeout: DOWNLOAD_TIMEOUT_MS, maxBuffer: 32 * 1024 * 1024 },
