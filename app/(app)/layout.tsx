@@ -3,6 +3,7 @@ import PlayerBar from "@/components/player-bar";
 import ToastProvider from "@/components/toast-provider";
 import StreakToast from "@/components/streak-toast";
 import RefreshOnOpen from "@/components/refresh-on-open";
+import KeyboardWatch from "@/components/keyboard-watch";
 import { BottomNav, Sidebar } from "@/components/nav";
 
 export default function AppLayout({
@@ -21,6 +22,7 @@ export default function AppLayout({
             from the worker's cache on a cold open, so every one of them wants
             the data behind it brought up to date. */}
         <RefreshOnOpen />
+        <KeyboardWatch />
 
         <div className="flex min-h-dvh">
           <Sidebar />

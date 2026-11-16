@@ -90,30 +90,19 @@ label,
  *
  * A native player has no such moment — the keyboard simply covers the tab bar
  * — so the fix is to get to the same picture rather than to chase the visual
- * viewport with script: nothing fixed to the bottom is shown while a text
- * field has focus. The stack is back the instant the keyboard goes, which
+ * viewport around: nothing fixed to the bottom is shown while the keyboard is
+ * up. The stack is back the instant the keyboard goes, which
  * components/search-client.tsx brings about by dropping focus when the
  * results are dragged.
  *
- * Touch devices only. On a laptop a focused field has no keyboard over the
- * page, and the bar vanishing whenever the search box is clicked would be a
- * bug of its own.
+ * Keyed on `data-keyboard`, which components/keyboard-watch.tsx sets from the
+ * visual viewport's actual height. It was keyed on `:focus` for one deploy,
+ * and a focused field is not a raised keyboard: Search focuses its box on
+ * arrival, iOS raises nothing for that, and the bars stayed hidden on a
+ * screen with no keyboard and no other way out.
  */
-@media (hover: none) {
-  body:has(
-      input:not(
-          [type="range"],
-          [type="checkbox"],
-          [type="radio"],
-          [type="file"],
-          [type="button"],
-          [type="submit"]
-        ):focus,
-      textarea:focus
-    )
-    [data-bottom-stack] {
-    display: none;
-  }
+html[data-keyboard] [data-bottom-stack] {
+  display: none;
 }
 
 /*
