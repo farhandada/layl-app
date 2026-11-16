@@ -113,6 +113,9 @@ export default function PlaylistAddTracks({
               setSearching(e.target.value.trim().length > 0);
             }}
             placeholder="Search your library"
+            autoCorrect="off"
+            autoCapitalize="off"
+            spellCheck={false}
             aria-label="Search for recitations to add"
             autoFocus={existingTrackIds.length === 0}
             className="min-w-0 flex-1 bg-transparent text-base placeholder:text-muted focus:outline-none"

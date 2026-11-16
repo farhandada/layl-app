@@ -93,6 +93,10 @@ export default function NowPlayingSheet({
   // Lock background scroll while the sheet covers the screen.
   useEffect(() => {
     if (!open) return;
+    // And let go of a field left focused underneath: opened from Search, the
+    // search box kept focus behind the sheet, so its autocorrect bubble
+    // floated over the artwork and the keyboard could come back over it.
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     const previous = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {
@@ -153,7 +157,10 @@ export default function NowPlayingSheet({
         <p className="text-xs font-medium tracking-wide text-muted uppercase">
           Now playing
         </p>
-        {canEdit && <TrackMenu track={current} />}
+        {/* A listener has no menu, so an empty box of the same width keeps
+            "Now playing" centred rather than sliding to the right edge
+            (seen in the Simulator). */}
+        {canEdit ? <TrackMenu track={current} /> : <span aria-hidden className="-mr-1.5 h-9 w-9 shrink-0" />}
       </header>
 
       <div

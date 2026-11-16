@@ -67,6 +67,9 @@ export default function RecitersBrowser({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search reciters…"
+            autoCorrect="off"
+            autoCapitalize="off"
+            spellCheck={false}
             aria-label="Search reciters"
             className="h-12 w-full rounded-full border border-border bg-surface pr-10 pl-10 text-sm outline-none focus:border-accent"
           />

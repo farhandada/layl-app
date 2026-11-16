@@ -101,6 +101,9 @@ export default function ReciterHonorific({
             value={custom}
             onChange={(e) => setCustom(e.target.value)}
             placeholder="Honorific"
+            autoCorrect="off"
+            autoCapitalize="off"
+            spellCheck={false}
             autoFocus
             className="w-32 rounded-lg border border-border bg-surface-2 px-2.5 py-1.5 text-sm focus:border-accent focus:outline-none"
           />

@@ -41,7 +41,12 @@ const remembered: {
   reciters: ReciterSummary[];
 } = { query: "", tracks: [], reciters: [] };
 
-export default function SearchClient() {
+export default function SearchClient({
+  exampleReciter = null,
+}: {
+  /** A reciter in this library, for the hint. Null shows surah examples only. */
+  exampleReciter?: string | null;
+}) {
   const [query, setQuery] = useState(remembered.query);
   const [tracks, setTracks] = useState<PlayerTrack[]>(remembered.tracks);
   const [reciters, setReciters] = useState<ReciterSummary[]>(remembered.reciters);
@@ -185,6 +190,12 @@ export default function SearchClient() {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Reciter, surah name, or number…"
+          // Autocorrect off on every name field: iOS offered "Milk" for
+          // "Mulk" in the Simulator, and a space accepts it. Surah and reciter
+          // names are exactly the words it doesn't know.
+          autoCorrect="off"
+          autoCapitalize="off"
+          spellCheck={false}
           // `search` gives iOS a Search key instead of Return.
           type="search"
           // Return on a phone means "I'm done typing", and there is nothing
@@ -199,7 +210,9 @@ export default function SearchClient() {
 
       {!hasQuery && recents.length === 0 && (
         <p className="px-1 text-sm text-muted">
-          Try “Sudais”, “Al-Mulk”, or a surah number like “36”.
+          {exampleReciter
+            ? `Try “${exampleReciter.split(" ")[0]}”, “Al-Mulk”, “الملك”, or a surah number like “36”.`
+            : "Try “Al-Mulk”, “الملك”, or a surah number like “36”."}
         </p>
       )}
 

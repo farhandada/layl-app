@@ -1718,6 +1718,9 @@ function LinkImport({
           value={url}
           onChange={(e) => setUrl(e.target.value)}
           placeholder="Paste a YouTube, TikTok or Instagram link"
+          autoCorrect="off"
+          autoCapitalize="off"
+          spellCheck={false}
           inputMode="url"
           className="min-w-0 flex-1 rounded-xl border border-border bg-surface px-4 py-3 text-sm placeholder:text-muted focus:border-accent focus:outline-none"
         />
@@ -1790,6 +1793,9 @@ function LinkImport({
                 setTitle(e.target.value);
               }}
               placeholder="Left blank, the worker names it from the surah"
+              autoCorrect="off"
+              autoCapitalize="off"
+              spellCheck={false}
               className="w-full rounded-lg border border-border bg-surface-2 px-3 py-2 text-sm placeholder:text-muted focus:border-accent focus:outline-none"
             />
           </Field>
@@ -2843,6 +2849,9 @@ function FileUpload({
             setTitle(e.target.value);
           }}
           placeholder="Read from the recitation"
+          autoCorrect="off"
+          autoCapitalize="off"
+          spellCheck={false}
           className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm placeholder:text-muted focus:border-accent focus:outline-none"
         />
         {/* Said here rather than only in the success message: leaving a field
@@ -3213,6 +3222,9 @@ function ReciterField({
             value={newReciter}
             onChange={(e) => setNewReciter(e.target.value)}
             placeholder="Reciter name"
+            autoCorrect="off"
+            autoCapitalize="off"
+            spellCheck={false}
             autoFocus
             className="mt-2 w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm placeholder:text-muted focus:border-accent focus:outline-none"
           />
