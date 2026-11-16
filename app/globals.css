@@ -259,3 +259,14 @@ input[type="range"]:active::-moz-range-thumb {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* The launch cover (components/launch-screen.tsx) only on a home-screen
+   launch; a Safari tab has its own loading chrome. */
+.launch-screen {
+  display: none;
+}
+@media (display-mode: standalone) {
+  .launch-screen {
+    display: flex;
+  }
+}

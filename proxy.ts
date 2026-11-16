@@ -35,7 +35,9 @@ const PUBLIC_PATHS = [
 
 function isPublic(pathname: string): boolean {
   if (PUBLIC_PATHS.includes(pathname)) return true;
-  return pathname.startsWith("/icons/");
+  // Launch screens, for the same reason as the icons: iOS reads them when the
+  // app is added to the home screen, which can happen signed out.
+  return pathname.startsWith("/icons/") || pathname.startsWith("/splash/");
 }
 
 export async function proxy(req: NextRequest) {
