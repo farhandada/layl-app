@@ -465,6 +465,16 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   `resumePositionSeconds`, which is not merely displayed: it feeds straight into
   `playQueue`, so a reused home resumes a recitation wherever its snapshot says.
   Read the comment on `staleTimes` before raising it.
+- **A deploy must not empty the phone.** The worker's cache is named after the
+  build, and until Nov 2026 a new build's cache started empty — so the open
+  after *every* deploy was a cold one, and on a day of twenty deploys that was
+  the "4-5 seconds to open" being reported. Measured on the live site: the
+  new cache held 3 entries and no page, the next open took 1260ms to the end
+  of the document from a desktop connection, the one after it 8ms. Two halves
+  in `public/sw.js`: `warmShell` fetches `/` and the assets it names during
+  `install`, before the old cache is dropped, and a page revalidated behind a
+  cache hit brings its assets with it. Before blaming a slow open on the
+  server, check whether it followed a deploy.
 - **An upload with no title names itself, and a link already could.** The
   import pipeline has taken a missing title since the queue existed
   (`QueuedImportBody`, `title: body.title ?? detection.surahName ??
@@ -630,7 +640,10 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   redirect would pin the login screen at the address of the page you asked for,
   a cache hit that forgets to revalidate leaves the phone on data that never
   moves again, and a worker already installed outlives the deploy that shipped
-  it. Run it after touching that file.
+  it. Run it after touching that file. To watch a deploy happen in a real
+  browser, build twice under different `BUILD_ID`s and serve with `pnpm start`
+  — the worker only registers in production — then read `caches` between
+  opens; timings on localhost say nothing, the cache contents say everything.
 - **`pnpm test:untitled-upload <audio> <surah>` covers an upload sent with no
   title**, by running the real pipeline over real audio — the question is
   whether detection names a whole recitation correctly, which nothing short of

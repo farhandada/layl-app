@@ -64,11 +64,95 @@ async function trimMedia(cache) {
   for (let i = 0; i < excess; i++) await cache.delete(keys[i]);
 }
 
+/**
+ * The one page a cold open ever asks for: the manifest's `start_url`, which is
+ * where the home-screen icon lands.
+ */
+const SHELL = "/";
+
+/**
+ * Every hashed asset a rendered page names — its stylesheet, its scripts, its
+ * fonts. Read out of the HTML as text because a worker has no DOM to ask, and
+ * the character class stops at a backslash as well as a quote because the same
+ * addresses appear a second time inside the inlined RSC payload, escaped.
+ *
+ * Measured against the live Home in Nov 2026: 14 addresses, against 15 files
+ * the page went on to load. The difference is chunks a script imports for
+ * itself once it is running, which nothing in the HTML names — they arrive
+ * after the screen is drawn and are cached by the ordinary route below.
+ */
+function assetsNamedIn(html) {
+  return [...new Set(html.match(/\/_next\/static\/[^"'\\\s)<>]+/g) || [])];
+}
+
+/**
+ * Puts whatever `html` needs in order to draw into `cache`, taking each file
+ * from a cache that already has it before asking the network. Each asset
+ * stands alone: one that fails is one the page fetches for itself later, and
+ * must not cost the others.
+ */
+function keepAssetsOf(html, cache) {
+  return Promise.all(
+    assetsNamedIn(html).map((url) =>
+      cache
+        .match(url)
+        .then(
+          (mine) =>
+            mine ||
+            caches
+              .match(url)
+              .then((elsewhere) => elsewhere || fetch(url))
+              .then((res) => {
+                if (res.ok && res.status === 200) return cache.put(url, res);
+              }),
+        )
+        .catch(() => {}),
+    ),
+  );
+}
+
+/**
+ * Fills a new build's cache before that build's worker takes over.
+ *
+ * The cache is named after the build so that a deploy cannot serve one build's
+ * page with another's scripts, and until Nov 2026 the price of that was paid
+ * on the phone: `activate` dropped the previous cache and left this one empty,
+ * so the open after every deploy fetched the page and all of its JavaScript
+ * from a shared-core VM with nothing on screen meanwhile. Measured on the live
+ * site from a desktop connection: 1260ms to the end of the document against
+ * 8ms on the open after it, and 4-5 seconds on a phone. Nothing was wrong with
+ * a warm open — it was that every deploy made the next one cold.
+ *
+ * So the page is fetched here, while the previous worker is still serving, and
+ * the files it names come along with it — out of the previous build's cache
+ * wherever the address has not changed, which for a small deploy is most of
+ * them. The page goes in last: a cached page whose assets are missing paints
+ * unstyled, which is worse than a page that is not cached.
+ *
+ * Best effort throughout. Signed out, the request is redirected to /login and
+ * nothing is kept (see the navigation branch for why that must never be
+ * cached); offline, it throws. Either way the worker still installs — refusing
+ * to would leave the phone on the old build until the next open — and the
+ * first page load fills the cache the way it always did.
+ */
+function warmShell(cache) {
+  return fetch(SHELL, { credentials: "same-origin" })
+    .then((res) => {
+      if (!res.ok || res.redirected) return;
+      return res
+        .clone()
+        .text()
+        .then((html) => keepAssetsOf(html, cache))
+        .then(() => cache.put(SHELL, res));
+    })
+    .catch(() => {});
+}
+
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches
       .open(CACHE)
-      .then((cache) => cache.addAll(PRECACHE))
+      .then((cache) => cache.addAll(PRECACHE).then(() => warmShell(cache)))
       .then(() => self.skipWaiting()),
   );
 });
@@ -184,6 +268,7 @@ self.addEventListener("fetch", (event) => {
   if (request.mode === "navigate") {
     event.respondWith(
       caches.match(request).then((hit) => {
+        let kept;
         const fresh = fetch(request)
           .then((res) => {
             /*
@@ -196,7 +281,27 @@ self.addEventListener("fetch", (event) => {
              */
             if (res.ok && !res.redirected) {
               const copy = res.clone();
-              caches.open(CACHE).then((c) => c.put(request, copy));
+              kept = caches.open(CACHE).then((cache) =>
+                /*
+                 * Only behind a cache hit does the page's assets get fetched
+                 * with it. That is the open straight after a deploy: the old
+                 * page is on screen with the old scripts, and what just came
+                 * back is the new build's page naming scripts this phone has
+                 * never had — so they are fetched now, behind a screen that is
+                 * already drawn, rather than by the next open in front of a
+                 * blank one. On a miss the document is about to ask for every
+                 * one of them itself, and doing it here too would fetch them
+                 * twice. With no deploy in between they are all already here
+                 * and this costs no request at all.
+                 */
+                hit
+                  ? copy
+                      .clone()
+                      .text()
+                      .then((html) => keepAssetsOf(html, cache))
+                      .then(() => cache.put(request, copy))
+                  : cache.put(request, copy),
+              );
             }
             return res;
           })
@@ -206,7 +311,7 @@ self.addEventListener("fetch", (event) => {
 
         // Kept alive explicitly, because once a cache hit has been returned
         // nothing else is holding the worker open long enough to finish it.
-        if (hit) event.waitUntil(fresh);
+        event.waitUntil(fresh.then(() => kept).catch(() => {}));
         return hit || fresh;
       }),
     );

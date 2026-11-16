@@ -24,6 +24,7 @@ type FakeResponse = {
   status: number;
   redirected: boolean;
   body: Body;
+  text: () => Promise<Body>;
   clone: () => FakeResponse;
 };
 
@@ -40,6 +41,7 @@ function response(
     status,
     redirected,
     body,
+    text: async () => body,
     clone: () => response(body, { ok, redirected, status }),
   };
 }
@@ -69,14 +71,20 @@ function load({
   cached,
   cachedMedia,
   netResponse,
+  netByPath,
   netFails = false,
   existingCaches,
+  cachedIn,
 }: {
   cached?: FakeResponse;
   /** Seeded into the media cache, keyed by path. */
   cachedMedia?: Record<string, FakeResponse>;
   netResponse?: FakeResponse;
+  /** Answers by path, for a page and the assets it names; falls back to `netResponse`. */
+  netByPath?: Record<string, FakeResponse>;
   netFails?: boolean;
+  /** Seeded into any named cache — a previous build's, for the deploy cases. */
+  cachedIn?: Record<string, Record<string, FakeResponse>>;
   /** Cache names already on the device, for the `activate` sweep. */
   existingCaches?: string[];
 }) {
@@ -95,8 +103,19 @@ function load({
     storeFor(MEDIA_CACHE).set(path, res);
   }
 
+  for (const [name, entries] of Object.entries(cachedIn ?? {})) {
+    for (const [path, res] of Object.entries(entries)) storeFor(name).set(path, res);
+  }
+
+  // The worker addresses a cache both by Request and by bare path.
+  const pathOf = (req: string | { url: string }) =>
+    typeof req === "string" ? req : new URL(req.url).pathname;
+
   const calls = {
     fetches: 0,
+    /** Paths asked of the network, in order. */
+    fetched: [] as string[],
+    skippedWaiting: 0,
     cached: [] as Body[],
     /** Which cache each put went to, in order. */
     putTo: [] as string[],
@@ -104,13 +123,12 @@ function load({
   };
 
   const cacheFor = (name: string) => ({
-    put: async (req: { url: string }, res: FakeResponse) => {
+    put: async (req: string | { url: string }, res: FakeResponse) => {
       calls.cached.push(res.body);
       calls.putTo.push(name);
-      storeFor(name).set(new URL(req.url).pathname, res);
+      storeFor(name).set(pathOf(req), res);
     },
-    match: async (req: string | { url: string }) =>
-      storeFor(name).get(typeof req === "string" ? req : new URL(req.url).pathname),
+    match: async (req: string | { url: string }) => storeFor(name).get(pathOf(req)),
     // Insertion-ordered, which is what the worker's trim relies on.
     keys: async () =>
       [...storeFor(name).keys()].map((path) => ({ url: `https://app.test${path}` })),
@@ -130,7 +148,9 @@ function load({
       addEventListener: (type: string, fn: (event: FetchEvent) => void) => {
         listeners[type] = fn;
       },
-      skipWaiting: () => {},
+      skipWaiting: () => {
+        calls.skippedWaiting++;
+      },
       clients: { claim: () => {} },
     },
     caches: {
@@ -150,11 +170,13 @@ function load({
         return stores.delete(name);
       },
     },
-    fetch: async () => {
+    fetch: async (req: string | { url: string }) => {
       calls.fetches++;
+      calls.fetched.push(pathOf(req));
       if (netFails) throw new Error("offline");
-      return netResponse;
+      return netByPath?.[pathOf(req)] ?? netResponse;
     },
+    Set,
     URL,
     Promise,
     console,
@@ -163,7 +185,7 @@ function load({
   createContext(context);
   runInContext(readFileSync("public/sw.js", "utf8"), context);
 
-  return { listeners, calls };
+  return { listeners, calls, has: (name: string, path: string) => storeFor(name).has(path) };
 }
 
 function pageLoad(url: string) {
@@ -245,6 +267,7 @@ async function main() {
     const event = pageLoad("https://app.test/");
     listeners.fetch(event);
     check("a cache miss falls through to the network", (await event.responded()).body, "NEW");
+    await settle();
     check("a cache miss caches what it got", calls.cached[0], "NEW");
   }
 
@@ -266,6 +289,130 @@ async function main() {
     listeners.fetch(event);
     check("offline still serves the cached page", (await event.responded()).body, "OLD");
     await settle();
+  }
+
+  /*
+   * Carrying the screen across a deploy. The build cache is named after the
+   * build, so a new worker starts with an empty one — and until Nov 2026 it
+   * stayed empty until a page load filled it, which made the open after every
+   * deploy a cold one: the document and every script from the network, with
+   * nothing drawn meanwhile. These cases are the two halves of the fix and the
+   * ways each could quietly do harm instead.
+   */
+  const OLD_BUILD = "recitations-oldbuild";
+  const PAGE = '<link href="/_next/static/chunks/app.css"><script src="/_next/static/chunks/same.js"></script>' +
+    '<script src="/_next/static/chunks/changed.js"></script>' +
+    // The same address again inside the inlined RSC payload, escaped — it must
+    // be read as one file, not as a second one ending in a backslash.
+    '<script>self.__next_f.push([1,"[\\"/_next/static/chunks/changed.js\\"]"])</script>';
+  const assets = {
+    "/_next/static/chunks/app.css": response("CSS"),
+    "/_next/static/chunks/same.js": response("SAME FROM NETWORK"),
+    "/_next/static/chunks/changed.js": response("CHANGED"),
+  };
+  const install = async (listeners: Record<string, (e: never) => void>) => {
+    let done: Promise<unknown> = Promise.resolve();
+    listeners.install({ waitUntil: (p: Promise<unknown>) => (done = p) } as never);
+    await done;
+  };
+
+  // A new build's worker fills its own cache before it takes over.
+  {
+    const { listeners, calls, has } = load({
+      netByPath: { "/": response(PAGE), ...assets },
+      cachedIn: { [OLD_BUILD]: { "/_next/static/chunks/same.js": response("SAME") } },
+    });
+    await install(listeners);
+    check("installing caches the home screen", has(BUILD_CACHE, "/"), true);
+    check("and the stylesheet it names", has(BUILD_CACHE, "/_next/static/chunks/app.css"), true);
+    check("and a script this deploy changed", has(BUILD_CACHE, "/_next/static/chunks/changed.js"), true);
+    check("and one it did not", has(BUILD_CACHE, "/_next/static/chunks/same.js"), true);
+    check(
+      "an unchanged script is copied, not downloaded again",
+      calls.fetched.includes("/_next/static/chunks/same.js"),
+      false,
+    );
+    check("an escaped address is one file, fetched once", calls.fetched.filter((p) => p.includes("changed")).length, 1);
+    check("nothing is fetched that the page did not name", calls.fetched.length, 3);
+    check("the worker still takes over", calls.skippedWaiting, 1);
+  }
+
+  // Signed out, the home screen is a redirect to /login. Keeping that would pin
+  // the login screen at "/" — and the worker must install regardless.
+  {
+    const { listeners, calls, has } = load({
+      netByPath: { "/": response("LOGIN", { redirected: true }) },
+    });
+    await install(listeners);
+    check("installing signed out caches no page", has(BUILD_CACHE, "/"), false);
+    check("installing signed out fetches nothing else", calls.fetched.length, 1);
+    check("installing signed out still installs", calls.skippedWaiting, 1);
+  }
+
+  {
+    const { listeners, calls, has } = load({ netFails: true });
+    await install(listeners);
+    check("installing offline caches no page", has(BUILD_CACHE, "/"), false);
+    check("installing offline still installs", calls.skippedWaiting, 1);
+  }
+
+  // One asset the server cannot produce costs that asset and nothing else.
+  {
+    const { listeners, has } = load({
+      netByPath: {
+        "/": response(PAGE),
+        ...assets,
+        "/_next/static/chunks/changed.js": response("Not found", { ok: false, status: 404 }),
+      },
+    });
+    await install(listeners);
+    check("a missing asset is never cached", has(BUILD_CACHE, "/_next/static/chunks/changed.js"), false);
+    check("a missing asset does not cost the others", has(BUILD_CACHE, "/_next/static/chunks/app.css"), true);
+    check("a missing asset does not cost the page", has(BUILD_CACHE, "/"), true);
+  }
+
+  // The open straight after a deploy, under the *old* worker: the old page is
+  // served, and the new build's page comes back behind it naming scripts this
+  // phone has never had. They are fetched then, behind a drawn screen.
+  {
+    const { listeners, calls, has } = load({
+      cached: response("OLD PAGE"),
+      netByPath: { "/": response(PAGE), ...assets },
+      cachedIn: { [BUILD_CACHE]: { "/_next/static/chunks/same.js": response("SAME") } },
+    });
+    const event = pageLoad("https://app.test/");
+    listeners.fetch(event);
+    check("after a deploy the old page is still served at once", (await event.responded()).body, "OLD PAGE");
+    await settle();
+    check("the new page replaces it", has(BUILD_CACHE, "/") && calls.cached.includes(PAGE), true);
+    check("the new build's script arrives with it", has(BUILD_CACHE, "/_next/static/chunks/changed.js"), true);
+    check("a script already here is not fetched again", calls.fetched.includes("/_next/static/chunks/same.js"), false);
+  }
+
+  // The ordinary open, with no deploy in between: everything the page names is
+  // already here, so revalidating must cost the one request it always did.
+  {
+    const { listeners, calls } = load({
+      cached: response(PAGE),
+      netByPath: { "/": response(PAGE), ...assets },
+      cachedIn: { [BUILD_CACHE]: assets },
+    });
+    const event = pageLoad("https://app.test/");
+    listeners.fetch(event);
+    await event.responded();
+    await settle();
+    check("an ordinary open costs one request", calls.fetches, 1);
+  }
+
+  // A page not in the cache is about to ask for its own assets; fetching them
+  // here as well would download every script twice.
+  {
+    const { listeners, calls } = load({ netByPath: { "/": response(PAGE), ...assets } });
+    const event = pageLoad("https://app.test/");
+    listeners.fetch(event);
+    await event.responded();
+    await settle();
+    check("an uncached page's assets are left to the page", calls.fetches, 1);
   }
 
   // Audio and API traffic stay on the network — see the header of sw.js.
