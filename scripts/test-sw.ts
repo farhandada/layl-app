@@ -180,6 +180,8 @@ function load({
     URL,
     Promise,
     console,
+    // The real Response, for the offline page the worker builds itself.
+    Response,
   };
   context.globalThis = context;
   createContext(context);
@@ -289,6 +291,27 @@ async function main() {
     listeners.fetch(event);
     check("offline still serves the cached page", (await event.responded()).body, "OLD");
     await settle();
+  }
+
+  // Offline on a screen that was never saved. This served the cached Home at
+  // the screen's address, which the app could not render, so it came up blank
+  // under the tab bar (seen in the Simulator on a playlist). Home keeps its
+  // cached copy; other screens get the offline page.
+  {
+    const { listeners } = load({ cached: response("HOME"), netFails: true });
+    const home = pageLoad("https://app.test/");
+    listeners.fetch(home);
+    check("offline Home still serves cached Home", (await home.responded()).body, "HOME");
+  }
+  {
+    const { listeners } = load({ netFails: true });
+    const event = pageLoad("https://app.test/library/abc");
+    listeners.fetch(event);
+    const res = (await event.responded()) as unknown as Response;
+    const html = await res.text();
+    check("an unsaved screen offline says so", html.includes("You're offline"), true);
+    check("and offers the way back to Home", html.includes('href="/"'), true);
+    check("and is not Home's markup at another address", res.status, 503);
   }
 
   /*

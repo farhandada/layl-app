@@ -174,6 +174,33 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+/**
+ * What a screen that isn't saved on the phone shows when there's no network:
+ * the app's own colours, a plain sentence, and a way back to Home — which is
+ * saved, and from which the mini player and anything already played still
+ * work. Self-contained, so it needs nothing from the network to draw.
+ */
+function offlinePage() {
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#09090b"><title>Offline · Layl</title>
+<style>
+html,body{margin:0;height:100%;background:#09090b;color:#fafafa;font-family:-apple-system,system-ui,sans-serif}
+main{min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center;box-sizing:border-box}
+h1{margin:0;font-size:24px;font-weight:700}
+p{margin:0;color:#a1a1aa;font-size:15px;line-height:1.45;max-width:280px}
+a{margin-top:12px;display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 28px;border-radius:999px;background:#10b981;color:#04130d;font-weight:700;text-decoration:none}
+</style></head><body><main>
+<h1>You're offline</h1>
+<p>This screen hasn't been saved on your phone yet. It'll open once you're back online.</p>
+<a href="/">Go to Home</a>
+</main></body></html>`;
+  return new Response(html, {
+    status: 503,
+    headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" },
+  });
+}
+
 self.addEventListener("fetch", (event) => {
   const { request } = event;
 
@@ -305,9 +332,17 @@ self.addEventListener("fetch", (event) => {
             }
             return res;
           })
-          // Offline with nothing cached for this page: the app's own shell is
-          // a better answer than the browser's error page.
-          .catch(() => caches.match("/"));
+          // Offline with nothing cached for this page. It used to serve the
+          // cached Home at this address, which the app cannot render as any
+          // other screen — in the Simulator a playlist opened offline came up
+          // blank under the tab bar, with nothing saying why. Home itself
+          // still gets its cached copy; anything else gets a page that says
+          // what happened and offers the screens that will open.
+          .catch(() =>
+            new URL(request.url).pathname === "/"
+              ? caches.match("/")
+              : offlinePage(),
+          );
 
         // Kept alive explicitly, because once a cache hit has been returned
         // nothing else is holding the worker open long enough to finish it.
