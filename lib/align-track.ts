@@ -29,7 +29,8 @@ import {
   MIN_ALIGNMENT_COVERAGE,
 } from "@/lib/ayah-align";
 import { forcedAlign, forcedAlignAvailable } from "@/lib/forced-align";
-import { basmalaText } from "@/lib/quran-corpus";
+import { ayahOwnText, basmalaText, loadBySurah } from "@/lib/quran-corpus";
+import { arabicWords } from "@/lib/arabic";
 import { findSilences } from "@/lib/audio-trim";
 import {
   AYAH_TIMELINE_VERSION,
@@ -71,6 +72,22 @@ async function withRetry<T>(what: string, fn: () => Promise<T>): Promise<T> {
     }
   }
   throw last;
+}
+
+/**
+ * Longest an opening ayah can be and still be one whisper drops whole. The
+ * muqatta'at are one word; three leaves room for the short openings beside
+ * them without reaching an ayah whisper would have to mishear rather than
+ * miss.
+ */
+const MAX_DROPPED_OPENING_WORDS = 3;
+/** How far ahead of ayah 2 a dropped opening is first looked for. */
+const OPENING_SEED_SECONDS = 6;
+
+/** Words in a surah's first ayah, without the Basmala the edition prepends. */
+function openingAyahWords(surah: number): number {
+  const first = loadBySurah().get(surah)?.find((a) => a.ayah === 1);
+  return first ? arabicWords(ayahOwnText(surah, 1, first.text)).length : Infinity;
 }
 
 export type AlignOutcome =
@@ -253,6 +270,9 @@ export async function alignTrack(
     let timings =
       silences && !reusable ? snapToPauses(located.timings, silences) : located.timings;
     let method: TimingMethod = "whisper";
+    // What the timeline ends up opening on, which is whisper's answer unless
+    // forced alignment recovers an ayah whisper dropped — see below.
+    let openedAtAyah = located.firstAyah;
 
     // Whisper has said which ayat these are; a CTC model now says exactly
     // when.
@@ -270,36 +290,69 @@ export async function alignTrack(
       // toward emitting Qur'anic text and the Basmala is the one utterance it
       // reliably won't emit. Only worth asking where the recording opens on
       // the surah: a track starting at ayah 50 has no formula in front of it.
+      const formulaSeconds =
+        located.firstAyah <= 2 ? await openingFormulaSeconds(copy.filePath) : 0;
+
+      // The opening ayah whisper never wrote down. `located` is whisper's
+      // account of which ayat are here, and whisper drops a one-word opening
+      // whole: "alif laam meem" is three letters drawn out over six seconds,
+      // which reads to it as nothing. So a recording that plainly starts at
+      // the top of the surah came back starting at ayah 2, ayah 1 was never
+      // handed to forced alignment, and following along began a line late —
+      // on Al-Baqarah, on every surah that opens on the muqatta'at.
+      //
+      // Asked for only where its absence is whisper's doing rather than the
+      // reciter's: the track is filed from the surah's start, ayah 2 was
+      // found, and ayah 1 is short enough to have been dropped. Al-Fatihah is
+      // the one surah whose first ayah *is* the Basmala, said under the
+      // breath as often as aloud, so there it needs the same evidence the
+      // formula does everywhere else.
+      const first = timings[0];
+      const filedFromTheTop = track.ayahStart === null || track.ayahStart === 1;
+      const droppedOpening =
+        filedFromTheTop &&
+        first !== undefined &&
+        first.ayah === 2 &&
+        (located.surahNumber === 1
+          ? formulaSeconds > 0
+          : openingAyahWords(located.surahNumber) <= MAX_DROPPED_OPENING_WORDS);
+      const lines = droppedOpening
+        ? [
+            // Seeded just ahead of ayah 2: it is the last thing said before it.
+            { ayah: 1, startSeconds: Math.max(0, first.startSeconds - OPENING_SEED_SECONDS) },
+            ...timings.map((t) => ({ ayah: t.ayah, startSeconds: t.startSeconds })),
+          ]
+        : timings.map((t) => ({ ayah: t.ayah, startSeconds: t.startSeconds }));
+
       const hasOpening =
-        located.firstAyah === 1 && (await openingFormulaSeconds(copy.filePath)) > 0;
+        (located.firstAyah === 1 || droppedOpening) &&
+        located.surahNumber !== 1 &&
+        formulaSeconds > 0;
       const basmala = hasOpening ? basmalaText(located.surahNumber) : null;
       const measured = await forcedAlign(
         copy.filePath,
         {
           surahNumber: located.surahNumber,
           basmala,
-          lines: [
-            ...(basmala ? [{ ayah: 0 }] : []),
-            ...timings.map((t) => ({ ayah: t.ayah, startSeconds: t.startSeconds })),
-          ],
+          lines: [...(basmala ? [{ ayah: 0 }] : []), ...lines],
         },
         track.durationSeconds,
       );
 
       if (measured) {
-        const opening = basmala ? measured.get(0) : undefined;
-        const withBasmala = opening
-          ? [
-              {
-                ayah: 0,
-                startSeconds: opening.startSeconds,
-                endSeconds: opening.startSeconds,
-                confidence: 1,
-              },
-              ...timings,
-            ]
-          : timings;
-        timings = withMeasuredTimes(withBasmala, measured, silences ?? []);
+        const placeholder = (ayah: number) => {
+          const at = measured.get(ayah);
+          return at
+            ? [{ ayah, startSeconds: at.startSeconds, endSeconds: at.startSeconds, confidence: 1 }]
+            : [];
+        };
+        const recovered = droppedOpening ? placeholder(1) : [];
+        if (recovered.length > 0) openedAtAyah = 1;
+        timings = withMeasuredTimes(
+          [...(basmala ? placeholder(0) : []), ...recovered, ...timings],
+          measured,
+          silences ?? [],
+        );
         method = "forced";
       }
     }
@@ -319,7 +372,7 @@ export async function alignTrack(
             version: AYAH_TIMELINE_VERSION,
             method,
             surahNumber: located.surahNumber,
-            firstAyah: located.firstAyah,
+            firstAyah: openedAtAyah,
             lastAyah: located.lastAyah,
             coverage: located.coverage,
             timings,

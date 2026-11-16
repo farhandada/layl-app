@@ -281,9 +281,16 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   so nothing is written on its say-so: a track is accepted only if the
   published timeline is the right length for our file *and* agrees with the
   timeline already stored. Published timelines list every ayah from 1, which
-  the aligner's do not always — its lists start at ayah 2 wherever whisper
-  dropped a one-word opening or Al-Fatihah's Basmala. That gap is still open
-  for the 141.
+  the aligner's did not always — its lists started at ayah 2 wherever whisper
+  dropped a one-word opening or Al-Fatihah's Basmala, because `located` is
+  whisper's account of which ayat are there and "alif laam meem" drawn out
+  over six seconds reads to whisper as nothing. `alignTrack` now hands ayah 1
+  to forced alignment anyway when the track is filed from the surah's start,
+  ayah 2 was found and ayah 1 is three words or fewer (for Al-Fatihah: when
+  the Basmala was heard). Measured on Ash-Shu'ara, where whisper found 2-104:
+  ayah 1 placed at 0.0-7.4s, and the drift test still 11 of 11 on target.
+  **Timelines stored before Nov 16 2026 still start at 2** — re-align the
+  forced ones whose `firstAyah` is 2 from home; nothing does it on its own.
 - **A chunk never reaches behind the previous chunk's last measured end.**
   The backward padding that forgives a late seed also hands a chunk the tail
   of the ayah before it, and on Mishary Alafasy's Al-Fatihah the "مَٰ" of
