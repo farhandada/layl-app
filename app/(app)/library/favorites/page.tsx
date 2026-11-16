@@ -4,6 +4,7 @@ import TrackList from "@/components/track-list";
 import PlayAllButton from "@/components/play-all-button";
 import ShuffleButton from "@/components/shuffle-button";
 import { getFavorites } from "@/lib/queries";
+import { getRole } from "@/lib/session-role";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Favorites · Layl" };
@@ -15,7 +16,7 @@ export const metadata = { title: "Favorites · Layl" };
  * take this path, since playlist ids are cuids.
  */
 export default async function FavoritesPage() {
-  const favorites = await getFavorites();
+  const [favorites, role] = await Promise.all([getFavorites(), getRole()]);
 
   return (
     <div data-page className="page-push mx-auto max-w-5xl px-4 pt-1 md:px-8 md:pt-10">
@@ -49,7 +50,13 @@ export default async function FavoritesPage() {
       <TrackList
         tracks={favorites}
         showReciter
-        emptyMessage="Tap the heart on any recitation to save it here."
+        // A listener has no heart to tap (proxy.ts), so the instruction would
+        // point at a button that isn't there.
+        emptyMessage={
+          role === "admin"
+            ? "Tap the heart on any recitation to save it here."
+            : "Nothing here yet."
+        }
       />
     </div>
   );

@@ -86,7 +86,11 @@ export function Sidebar() {
   const links = useLinks();
 
   return (
-    <aside className="sticky top-0 hidden h-dvh w-56 shrink-0 flex-col gap-1 border-r border-border bg-surface px-3 py-6 md:flex">
+    // The left safe-area inset is added to the sidebar's padding and width:
+    // a phone held sideways in Safari is wide enough for this sidebar, and
+    // the camera cut-out sat over the logo and the nav labels (seen in the
+    // Simulator). Zero everywhere else, so desktops are unchanged.
+    <aside className="sticky top-0 hidden h-dvh w-[calc(14rem+env(safe-area-inset-left,0px))] shrink-0 flex-col gap-1 border-r border-border bg-surface py-6 pr-3 pl-[calc(0.75rem+env(safe-area-inset-left,0px))] md:flex">
       <Link href="/" className="mb-6 flex items-center gap-2 px-3">
         <Mark className="h-5 w-5 text-accent" />
         <span className="font-semibold tracking-tight">Layl</span>

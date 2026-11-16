@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { Search, X } from "lucide-react";
 import ReciterList from "@/components/reciter-list";
 import type { ReciterSummary } from "@/lib/types";
+import { nameOf, queryTokens, scoreName } from "@/lib/search-match";
 
 /**
  * First letter to file a reciter under. Names arrive transliterated and often
@@ -27,9 +28,13 @@ export default function RecitersBrowser({
   const [query, setQuery] = useState("");
 
   const groups = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    const matched = q
-      ? reciters.filter((r) => r.name.toLowerCase().includes(q))
+    // The same matcher as Search (lib/search-match.ts), so "afasy" finds
+    // Mishary Alafasi and "abdul basit" finds Abdulbasit here too. This used
+    // to be a plain substring test — a second copy of search that had drifted
+    // from the first, and missed both.
+    const tokens = queryTokens(query);
+    const matched = tokens.length
+      ? reciters.filter((r) => scoreName(tokens, nameOf(r.name)) > 0)
       : reciters;
 
     // Map preserves insertion order, and the server already sorted by name,

@@ -62,6 +62,9 @@ export default async function LibraryPage() {
         {canEdit && <NewPlaylistForm />}
 
         <ul className="mt-4 divide-y divide-border/60">
+          {/* A listener can't heart anything, so an empty Favorites is a
+              dead end for them: shown only when it has something to play. */}
+          {(canEdit || favorites.length > 0) && (
           <li>
             <PrefetchLink
               href="/library/favorites"
@@ -79,6 +82,7 @@ export default async function LibraryPage() {
               </div>
             </PrefetchLink>
           </li>
+          )}
 
           {playlists.map((playlist) => (
             <li key={playlist.id}>
