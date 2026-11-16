@@ -746,35 +746,24 @@ export default function PlayerProvider({
       return;
     }
 
-    // The same fallback the now-playing sheet draws, and it has to be the same
-    // one: a track carries its own cover only when it was imported or uploaded.
-    // Everything seeded from mp3quran has none — 1,140 of 1,142 rows — so
-    // reading coverUrl alone handed iOS an empty artwork list for all but two
-    // tracks in the library, and it drew its generic placeholder. The in-page
-    // sheet fell back to the reciter's photo and looked correct, which is what
-    // made this read as an iOS artwork quirk rather than a missing value.
-    const cover = current.coverUrl ?? current.reciterPhotoUrl;
-
-    // One square, always. iOS draws the Now Playing tile at whatever shape the
-    // artwork arrives in, and the photographs here arrive in every shape —
-    // so /api/artwork hands back the same 512px square JPEG whatever the
-    // source was, which is what makes the lock screen look like a player's
-    // rather than like a photo that happened to be nearby. A recitation with
-    // no picture at all gets the app's own icon in place of the grey
-    // placeholder iOS would otherwise draw.
+    // One square, always, from an address iOS can actually fetch.
+    //
+    // iOS draws the Now Playing tile at whatever shape its artwork arrives
+    // in, and fetches it with no cookies. So the artwork is neither the
+    // stored photograph (any shape, behind the password gate) nor anything
+    // built here: the server hands each track a signed /api/artwork address
+    // that returns a 512px square JPEG and needs no session — see
+    // lib/artwork-url.ts. A recitation with no picture, or a queue saved
+    // before these addresses existed, gets the app's own icon instead of the
+    // grey placeholder iOS would otherwise draw.
     //
     // Absolute URLs, and a `type` that is true: iOS silently falls back to
     // its generic icon for a relative src or a type the bytes don't match.
-    // Both are now constant, where the type used to be guessed from the
-    // file's extension.
     const edge = "512x512";
-    const artwork = cover
+    const artwork = current.artworkUrl
       ? [
           {
-            src: new URL(
-              `/api/artwork?src=${encodeURIComponent(cover)}`,
-              window.location.origin,
-            ).href,
+            src: new URL(current.artworkUrl, window.location.origin).href,
             sizes: edge,
             type: "image/jpeg",
           },

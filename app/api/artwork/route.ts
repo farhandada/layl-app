@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import type { NextRequest } from "next/server";
 import { squareArtwork } from "@/lib/image-shrink";
-import { getObject, objectSize, putObject, storageKeyFor } from "@/lib/storage";
+import { verifiedArtworkKey } from "@/lib/artwork-url";
+import { getObject, objectSize, putObject } from "@/lib/storage";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -9,7 +10,11 @@ export const dynamic = "force-dynamic";
 /**
  * The lock screen's picture for a recitation: always a 512px square JPEG.
  *
- *   /api/artwork?src=<the cover or reciter photo URL the player already has>
+ *   /api/artwork?k=<storage key>&s=<signature>      see lib/artwork-url.ts
+ *
+ * Public in proxy.ts, deliberately, because iOS fetches lock-screen artwork
+ * with no cookies — and answerable only for a signed address, which is what
+ * keeps that from being a hole in the gate.
  *
  * The player used to hand iOS the photograph itself, in whatever shape and
  * format it was stored — tall, wide, 200px, AVIF — and iOS drew the Now
@@ -22,16 +27,14 @@ export const dynamic = "force-dynamic";
  * track change. A re-uploaded photo is a new key and so a new square; nothing
  * here ever needs invalidating.
  *
- * Only pictures this app stores, and only the two kinds a recitation can
- * show. `src` is the client's, and without that check this would be a route
- * that fetches and re-encodes any object in the bucket, audio included.
  */
 export async function GET(req: NextRequest) {
-  const src = req.nextUrl.searchParams.get("src");
-  const key = storageKeyFor(src);
-  if (!key || !/^(reciters|covers)\//.test(key)) {
-    return new Response("Not found", { status: 404 });
-  }
+  const key = verifiedArtworkKey(
+    req.nextUrl.searchParams.get("k"),
+    req.nextUrl.searchParams.get("s"),
+  );
+  // 404, not 401: an unsigned request should learn nothing about what exists.
+  if (!key) return new Response("Not found", { status: 404 });
 
   const squareKey = `artwork/${createHash("sha1").update(key).digest("hex")}.jpg`;
 

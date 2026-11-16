@@ -4,6 +4,12 @@ export type PlayerTrack = {
   title: string;
   audioUrl: string;
   coverUrl: string | null;
+  /**
+   * A signed address for the lock screen's picture — see lib/artwork-url.ts.
+   * Optional because queues and recents saved on the phone before it existed
+   * are still read; they fall back to the app icon until refreshed.
+   */
+  artworkUrl?: string | null;
   durationSeconds: number;
   surahName: string | null;
   surahNumber: number | null;

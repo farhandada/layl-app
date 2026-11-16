@@ -18,6 +18,11 @@ const PUBLIC_PATHS = [
   "/manifest.webmanifest",
   "/sw.js",
   "/favicon.ico",
+  // The lock screen's artwork. iOS fetches it with no cookies, so behind the
+  // gate it never loaded. Public here, and still not open: the route answers
+  // only for an address signed by lib/artwork-url.ts, which only a signed-in
+  // page is given.
+  "/api/artwork",
   // Carved out deliberately: a way for someone other than the admin to leave
   // a note without the rest of the library — a password-gated single-user
   // app — ever opening up. See app/suggest/page.tsx.

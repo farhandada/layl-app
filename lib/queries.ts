@@ -1,3 +1,4 @@
+import { artworkUrlFor } from "@/lib/artwork-url";
 import { nameOf, queryTokens, scoreName, scoreTrack } from "@/lib/search-match";
 import "server-only";
 import { prisma } from "@/lib/prisma";
@@ -40,6 +41,9 @@ function toPlayerTrack(row: TrackRow): PlayerTrack {
     title: row.title,
     audioUrl: row.audioUrl,
     coverUrl: row.coverUrl,
+    // The same fallback the player draws: a track's own cover, else its
+    // reciter's photo.
+    artworkUrl: artworkUrlFor(row.coverUrl ?? row.reciter.photoUrl),
     durationSeconds: row.durationSeconds,
     surahName: row.surahName,
     surahNumber: row.surahNumber,

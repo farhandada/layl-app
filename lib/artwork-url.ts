@@ -1,0 +1,48 @@
+/**
+ * Signed addresses for the lock screen's artwork.
+ *
+ * iOS fetches Media Session artwork **without the page's cookies**. Every
+ * other picture in this app sits behind the password gate, so the lock screen
+ * asked for the photograph, was refused as a stranger, and drew its grey
+ * placeholder — title and reciter correct, tile empty. Seen in the iOS
+ * simulator in Nov 2026; nothing on a laptop shows it, because a laptop has
+ * no lock screen to fetch for.
+ *
+ * So /api/artwork is reachable without a session, and is not thereby open:
+ * it answers only for an address carrying this signature, which only a
+ * signed-in page is ever handed. The gate has moved from the cookie to the
+ * URL — the same bargain as a pre-signed storage link — rather than been
+ * lifted. A signature is bound to one picture's storage key, so it cannot be
+ * turned on anything else in the bucket, and it is made with SESSION_SECRET,
+ * so rotating that retires every address ever issued.
+ *
+ * Node runtime only: the queries that call it and the route that checks it
+ * both are.
+ */
+import { createHmac, timingSafeEqual } from "node:crypto";
+import { storageKeyFor } from "@/lib/storage";
+
+/** The only pictures a recitation can show, and so the only ones signed. */
+const SIGNABLE = /^(reciters|covers)\/[A-Za-z0-9._-]+$/;
+
+function sign(key: string): string | null {
+  const secret = process.env.SESSION_SECRET;
+  if (!secret) return null;
+  return createHmac("sha256", secret).update(`artwork:${key}`).digest("hex").slice(0, 40);
+}
+
+/** The lock-screen address for a cover or reciter photo, or null if it has none. */
+export function artworkUrlFor(pictureUrl: string | null | undefined): string | null {
+  const key = storageKeyFor(pictureUrl);
+  if (!key || !SIGNABLE.test(key)) return null;
+  const sig = sign(key);
+  return sig ? `/api/artwork?k=${encodeURIComponent(key)}&s=${sig}` : null;
+}
+
+/** The storage key an address names, if its signature is ours. */
+export function verifiedArtworkKey(key: string | null, sig: string | null): string | null {
+  if (!key || !sig || !SIGNABLE.test(key)) return null;
+  const want = sign(key);
+  if (!want || want.length !== sig.length) return null;
+  return timingSafeEqual(Buffer.from(want), Buffer.from(sig)) ? key : null;
+}
