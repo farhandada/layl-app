@@ -9,7 +9,10 @@
  * the upload just takes the old, slower path.
  *
  *   pnpm r2:cors                         # print the current rule, change nothing
- *   pnpm r2:cors --apply https://<site>  # replace it with one allowing PUT from <site>
+ *   pnpm r2:cors --apply https://<site> [https://<other> …]  # allow PUT from each
+ *
+ * Several origins while the site answers on two names — during the move to
+ * layl.duckdns.org, both it and the old address upload directly.
  *
  * Reads the R2_* variables from .env (or whatever DOTENV_CONFIG_PATH names).
  * Keeps every existing rule that isn't an upload rule, so a GET rule set for
@@ -50,9 +53,9 @@ async function main() {
 
   const i = process.argv.indexOf("--apply");
   if (i === -1) return;
-  const origin = process.argv[i + 1];
-  if (!origin || !/^https:\/\/[^/]+$/.test(origin)) {
-    throw new Error("--apply needs the site's origin, like https://example.duckdns.org");
+  const origins = process.argv.slice(i + 1).filter((a) => !a.startsWith("--"));
+  if (origins.length === 0 || !origins.every((o) => /^https:\/\/[^/]+$/.test(o))) {
+    throw new Error("--apply needs the site's origin(s), like https://example.duckdns.org");
   }
 
   await client.send(
@@ -62,7 +65,7 @@ async function main() {
         CORSRules: [
           ...current.filter((r) => !(r.AllowedMethods ?? []).includes("PUT")),
           {
-            AllowedOrigins: [origin],
+            AllowedOrigins: origins,
             AllowedMethods: ["PUT"],
             AllowedHeaders: ["content-type"],
             MaxAgeSeconds: 3600,
@@ -71,7 +74,7 @@ async function main() {
       },
     }),
   );
-  console.log(`set: PUT allowed from ${origin}`);
+  console.log(`set: PUT allowed from ${origins.join(", ")}`);
 }
 
 main().catch((err) => {

@@ -130,7 +130,10 @@ YTDLP_PROXY_SITES="youtube"
 YTDLP_PLAYER_CLIENT="web_embedded"
 YOUTUBE_API_KEY="<optional, free — see .env.example>"
 
-APP_DOMAIN="your-name-recitations.duckdns.org"
+# Several names, comma-separated, are all served (Caddy gets a certificate
+# for each). Used to move to layl.duckdns.org without breaking phones that
+# still have the old address on their home screen.
+APP_DOMAIN="layl.duckdns.org, quran-farhan.duckdns.org"
 ```
 
 Then build and start. The first build compiles whisper.cpp and converts the
