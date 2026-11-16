@@ -3,8 +3,8 @@ import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { shouldQueueWork } from "@/lib/detect-audio";
 import { AUDIO_TYPES, runUploadPipeline } from "@/lib/upload-pipeline";
-import { normalizeAyahRange } from "@/lib/parse-title";
-import { prisma } from "@/lib/prisma";
+import { readUploadOptions } from "@/lib/upload-options";
+import { queueStagedUpload, UploadQueueError } from "@/lib/upload-queue";
 import { clientKey, rateLimit } from "@/lib/rate-limit";
 import { putObject, StorageQuotaExceededError } from "@/lib/storage";
 import {
@@ -100,84 +100,9 @@ async function handleUpload(req: Request) {
     ext = ".m4a";
   }
 
-  const surahNumberRaw = String(form.get("surahNumber") ?? "").trim();
-  const surahNumber = surahNumberRaw ? Number(surahNumberRaw) : null;
-  if (
-    surahNumber !== null &&
-    (!Number.isInteger(surahNumber) || surahNumber < 1 || surahNumber > 114)
-  ) {
-    return NextResponse.json(
-      { error: "Surah number must be between 1 and 114." },
-      { status: 400 },
-    );
-  }
-
-  const parseAyah = (key: string): number | null => {
-    const raw = String(form.get(key) ?? "").trim();
-    if (!raw) return null;
-    const n = Number(raw);
-    return Number.isInteger(n) && n >= 1 && n <= 286 ? n : null;
-  };
-  const { ayahStart, ayahEnd } = normalizeAyahRange(
-    parseAyah("ayahStart"),
-    parseAyah("ayahEnd"),
-  );
-
-  /**
-   * Every Al-Fatihah opening to cut out, as offsets in the uploaded file.
-   *
-   * Same contract as the import route: the Add form ran detection before this
-   * was submitted, so it sends the ranges rather than making the server
-   * transcribe the whole recording again to rediscover them. A Taraweeh
-   * recording says Fatihah once per rakah, not once, hence a list.
-   */
-  const excludeRaw = String(form.get("excludeRanges") ?? "").trim();
-  let excluding: { startSeconds: number; endSeconds: number }[] | null = null;
-  if (excludeRaw) {
-    try {
-      const parsed = JSON.parse(excludeRaw) as unknown;
-      if (Array.isArray(parsed)) {
-        const ranges = parsed
-          .map((r) => {
-            const start = Number((r as Record<string, unknown>)?.startSeconds);
-            const end = Number((r as Record<string, unknown>)?.endSeconds);
-            return Number.isFinite(start) && Number.isFinite(end) && end > start
-              ? { startSeconds: start, endSeconds: end }
-              : null;
-          })
-          .filter((r): r is { startSeconds: number; endSeconds: number } => r !== null);
-        if (ranges.length > 0) excluding = ranges;
-      }
-    } catch {
-      // A malformed range means no cut rather than a failed upload.
-    }
-  }
-
-  const splitOnUpload = String(form.get("splitOnUpload") ?? "") === "true";
-  const combineRaw = String(form.get("combineContinuations") ?? "");
-  const combineContinuations = combineRaw ? combineRaw === "true" : true;
-  const trimSilenceRaw = String(form.get("trimSilence") ?? "");
-  const trimSilence = trimSilenceRaw ? trimSilenceRaw === "true" : true;
-  // Defaults true when absent, matching the schema: an older client that
-  // doesn't send the field gets the behaviour it had before there was one.
-  const analyzeAudioRaw = String(form.get("analyzeAudio") ?? "");
-  const analyzeAudio = analyzeAudioRaw ? analyzeAudioRaw === "true" : true;
-
-  const parsedBody = {
-    title: title || undefined,
-    reciterId: String(form.get("reciterId") ?? "").trim() || undefined,
-    reciterName: String(form.get("reciterName") ?? "").trim() || undefined,
-    surahName: String(form.get("surahName") ?? "").trim() || null,
-    surahNumber,
-    ayahStart,
-    ayahEnd,
-    excludeRanges: excluding,
-    splitOnUpload,
-    combineContinuations,
-    trimSilence,
-    analyzeAudio,
-    ext,
-  };
+  const read = readUploadOptions((key) => form.get(key));
+  if (!read.ok) return NextResponse.json({ error: read.error }, { status: 400 });
+  const parsedBody = { ...read.options, title: title || undefined, ext };
 
   // Whisper decides where this runs, exactly as it does for a link. Without it
   // the recitation gate can't be asked, and an upload that can't be checked
@@ -192,17 +117,15 @@ async function handleUpload(req: Request) {
   if (await shouldQueueWork()) {
     const uploadKey = `staging/${randomUUID()}${ext}`;
     await putObject(uploadKey, buffer, AUDIO_TYPES[ext] ?? "application/octet-stream");
-
-    const job = await prisma.importJob.create({
-      data: {
-        uploadKey,
-        uploadName: file.name,
-        reciterId: parsedBody.reciterId ?? null,
-        reciterName: parsedBody.reciterName ?? null,
-        options: parsedBody,
-      },
-    });
-
+    let job;
+    try {
+      job = await queueStagedUpload(uploadKey, file.name, parsedBody);
+    } catch (err) {
+      if (err instanceof UploadQueueError) {
+        return NextResponse.json({ error: err.message }, { status: err.status });
+      }
+      throw err;
+    }
     // 202: taken, not done.
     return NextResponse.json({ queued: true, job }, { status: 202 });
   }

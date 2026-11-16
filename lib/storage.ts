@@ -359,6 +359,123 @@ export async function deleteObject(key: string): Promise<void> {
   await fs.rm(path.join(LOCAL_ROOT, key), { force: true });
 }
 
+// ------------------------------------------------------- phone → R2 direct
+
+/**
+ * Whether the phone can send an upload straight to the bucket.
+ *
+ * Until Nov 2026 every uploaded byte went phone → e2-micro → R2. The route
+ * read the whole multipart body into memory and then copied it into a Buffer,
+ * so a 300MB recording held roughly twice that on a 1GB machine already
+ * carrying Next — and a phone locking mid-upload started it again from zero
+ * over the slowest leg there is. A presigned PUT takes the VM out of the byte
+ * path entirely; the VM only signs, then counts what arrived.
+ */
+export function directUploadAvailable(): boolean {
+  return driver === "r2";
+}
+
+/**
+ * A URL the browser can PUT exactly `size` bytes of `contentType` to, at `key`.
+ *
+ * Content-Length is signed, so the URL cannot be reused to store a larger file
+ * than the one that was checked against the upload limit. Nothing is reserved
+ * against the quota here — see `accountForStagedObject` for why that waits
+ * until the bytes are really there.
+ */
+export async function presignPut(
+  key: string,
+  size: number,
+  contentType: string,
+  expiresInSeconds = 60 * 60,
+): Promise<string> {
+  assertSafeKey(key);
+  if (driver !== "r2") throw new Error("Direct upload needs STORAGE_DRIVER=r2");
+  const [{ PutObjectCommand }, { getSignedUrl }] = await Promise.all([
+    import("@aws-sdk/client-s3"),
+    import("@aws-sdk/s3-request-presigner"),
+  ]);
+  const client = await r2();
+  return getSignedUrl(
+    client,
+    new PutObjectCommand({
+      Bucket: requireEnv("R2_BUCKET_NAME"),
+      Key: key,
+      ContentType: contentType,
+      ContentLength: size,
+    }),
+    { expiresIn: expiresInSeconds, signableHeaders: new Set(["content-length", "content-type"]) },
+  );
+}
+
+/**
+ * Counts an object the phone PUT directly, or deletes it if there's no room.
+ *
+ * Reserved on arrival rather than at signing time because a signature that is
+ * never used would otherwise hold its bytes forever: there is no event for
+ * "the phone gave up". The cost is a window, between the PUT landing and this,
+ * where up to one upload's worth of bytes is in the bucket uncounted — bounded
+ * by the signed Content-Length and the presign route's rate limit. Objects
+ * that are never accounted for are swept by `sweepUnaccountedStaging`.
+ *
+ * Returns the object's size, or null when nothing is at `key`.
+ */
+export async function accountForStagedObject(key: string): Promise<number | null> {
+  const size = await objectSize(key);
+  if (size === null) return null;
+  if (driver === "r2" && !(await reserveBytes(size))) {
+    await deleteUnaccounted(key);
+    throw new StorageQuotaExceededError(Number(await storageUsedBytes()), Number(quotaBytes()));
+  }
+  return size;
+}
+
+/** Deletes without returning bytes to the quota: they were never claimed. */
+async function deleteUnaccounted(key: string): Promise<void> {
+  assertSafeKey(key);
+  if (driver !== "r2") {
+    await fs.rm(path.join(LOCAL_ROOT, key), { force: true });
+    return;
+  }
+  const { DeleteObjectCommand } = await import("@aws-sdk/client-s3");
+  const client = await r2();
+  await client.send(new DeleteObjectCommand({ Bucket: requireEnv("R2_BUCKET_NAME"), Key: key }));
+}
+
+/**
+ * Deletes staged uploads older than `olderThanMs` that no job points at.
+ *
+ * Those are direct PUTs whose confirm never came — the tab closed between the
+ * bytes landing and the queue call. They were never reserved, so they are
+ * removed without a release; a staged object that *does* have a job was
+ * reserved and is left to the job's own lifecycle.
+ */
+export async function sweepUnaccountedStaging(
+  isReferenced: (key: string) => Promise<boolean>,
+  olderThanMs = 24 * 60 * 60 * 1000,
+): Promise<number> {
+  if (driver !== "r2") return 0;
+  const { ListObjectsV2Command } = await import("@aws-sdk/client-s3");
+  const client = await r2();
+  const Bucket = requireEnv("R2_BUCKET_NAME");
+  const cutoff = Date.now() - olderThanMs;
+  let removed = 0;
+  let ContinuationToken: string | undefined;
+  do {
+    const page = await client.send(
+      new ListObjectsV2Command({ Bucket, Prefix: "staging/", ContinuationToken }),
+    );
+    for (const object of page.Contents ?? []) {
+      if (!object.Key || (object.LastModified?.getTime() ?? Date.now()) > cutoff) continue;
+      if (await isReferenced(object.Key)) continue;
+      await deleteUnaccounted(object.Key);
+      removed++;
+    }
+    ContinuationToken = page.IsTruncated ? page.NextContinuationToken : undefined;
+  } while (ContinuationToken);
+  return removed;
+}
+
 /**
  * Fetch an object, optionally a byte range.
  *

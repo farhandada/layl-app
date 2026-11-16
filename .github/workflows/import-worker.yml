@@ -20,10 +20,10 @@ name: Import worker
 
 on:
   schedule:
-    # Every 15 minutes. GitHub queues scheduled runs on a best-effort basis and
-    # delays them under load, so treat this as "within the hour" rather than a
-    # promise — an import is drafted work nobody is watching, which is what
-    # makes that acceptable here.
+    # Every 15 minutes on paper. GitHub runs schedules best-effort, and in
+    # Nov 2026 the real gap was 4 to 10 hours. So this is the backstop, not the
+    # trigger: the app dispatches this workflow the moment something is queued
+    # (lib/kick-worker.ts, when GITHUB_DISPATCH_TOKEN is set).
     - cron: "*/15 * * * *"
   # So a queued import can be picked up now instead of at the next tick.
   workflow_dispatch:

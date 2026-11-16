@@ -37,14 +37,22 @@ import {
 import { parseTitle } from "@/lib/parse-title";
 import { runUploadPipeline, type UploadBody } from "@/lib/upload-pipeline";
 import { alignTrack } from "@/lib/align-track";
-import { deleteObject, getObject } from "@/lib/storage";
+import { deleteObject, getObject, sweepUnaccountedStaging } from "@/lib/storage";
+import { AudioExtractionError, extractAudioTrack } from "@/lib/video-audio";
 import { probe } from "@/lib/extract";
 import { prisma } from "@/lib/prisma";
 
 const POLL_INTERVAL_MS = 20_000;
 // A worker that died mid-job leaves its claim behind; after this long treat
 // it as abandoned rather than let one crash wedge the queue forever.
-const STALE_CLAIM_MINUTES = 30;
+//
+// Longer than the Actions drainer's own 45-minute `timeout-minutes`. At 30 it
+// was shorter, so a job still legitimately running on Actions could be taken
+// by the Mac's drainer. And a stale claim used to be re-run, so a job that
+// always outlived its timeout was claimed and killed forever, showing
+// "Fetching now…" with no Remove button. Now a stale claim is failed with a
+// reason instead (`failAbandoned`), and Retry on the phone re-queues it.
+const STALE_CLAIM_MINUTES = 60;
 
 const ONCE = process.argv.includes("--once");
 const DRAIN = process.argv.includes("--drain");
@@ -55,13 +63,41 @@ const DRAIN = process.argv.includes("--drain");
  * restart case (an old worker's stale claim) than for real concurrency, since
  * this is a single-admin app, but it's the same cost either way.
  */
-async function claimNext() {
+async function failAbandoned() {
   const staleCutoff = new Date(Date.now() - STALE_CLAIM_MINUTES * 60_000);
+  const { count } = await prisma.importJob.updateMany({
+    where: { status: "claimed", claimedAt: { lt: staleCutoff } },
+    data: {
+      status: "failed",
+      error:
+        `A worker started this but stopped without finishing (over ${STALE_CLAIM_MINUTES} ` +
+        "minutes with no result) — usually a very long recording or the machine going to " +
+        "sleep. Retry to queue it again.",
+    },
+  });
+  if (count > 0) console.log(`[worker] marked ${count} abandoned job(s) failed`);
+}
+
+/**
+ * Removes direct uploads whose confirm never came — see sweepUnaccountedStaging.
+ * Once per run, and never fatal: it is housekeeping, not the job.
+ */
+async function sweepStaging() {
+  try {
+    const removed = await sweepUnaccountedStaging(async (key) =>
+      Boolean(await prisma.importJob.findFirst({ where: { uploadKey: key }, select: { id: true } })),
+    );
+    if (removed > 0) console.log(`[worker] removed ${removed} staged upload(s) no job claimed`);
+  } catch (err) {
+    console.warn(`[worker] staging sweep failed — ${(err as Error).message}`);
+  }
+}
+
+async function claimNext() {
+  await failAbandoned();
 
   const candidate = await prisma.importJob.findFirst({
-    where: {
-      OR: [{ status: "queued" }, { status: "claimed", claimedAt: { lt: staleCutoff } }],
-    },
+    where: { status: "queued" },
     orderBy: { createdAt: "asc" },
   });
   if (!candidate) return null;
@@ -223,10 +259,13 @@ async function runJob(job: Job): Promise<void> {
  * pulled back down and put through the identical pipeline the upload route runs
  * when whisper *is* usable.
  *
- * The staged copy is deleted whichever way the job goes. It exists only to
- * carry bytes from the phone to this machine, and a staging object that
- * outlives its job is storage nobody is accounting for — the quota check would
- * eventually refuse real uploads because of files no track points at.
+ * The staged copy is deleted once the job has an answer — a track, or a
+ * refusal on the audio's merits. It exists only to carry bytes from the phone
+ * to this machine, and a staging object that outlives its job is storage
+ * nobody is accounting for. The one exception is a failure that says nothing
+ * about the audio (a crash, a dead child process): there the file is kept so
+ * Retry on the phone has something to retry, and removing the job from the
+ * queue deletes it (app/api/admin/import-jobs).
  */
 async function runUploadJob(job: Job): Promise<void> {
   console.log(`\n[upload] ${job.uploadName ?? job.uploadKey}`);
@@ -243,6 +282,8 @@ async function runUploadJob(job: Job): Promise<void> {
   };
 
   let buffer: Buffer;
+  // Cleared only by an unexpected error; see the doc comment.
+  let deleteStaged = true;
   try {
     const object = await getObject(key);
     if (!object) {
@@ -255,6 +296,24 @@ async function runUploadJob(job: Job): Promise<void> {
   } catch (err) {
     await fail(`Couldn't read the staged file: ${(err as Error).message}`);
     return;
+  }
+
+  // A file the phone PUT straight to storage arrives as it was picked, video
+  // included: there was no VM in the path to pull the audio out first, as the
+  // multipart route does. Done here so the pipeline still only sees audio.
+  if (/\.(mov|mp4|m4v)$/i.test(key)) {
+    try {
+      buffer = await extractAudioTrack(buffer);
+      options.ext = ".m4a";
+    } catch (err) {
+      await fail(
+        err instanceof AudioExtractionError
+          ? err.message
+          : `Couldn't read the audio out of the video: ${(err as Error).message}`,
+      );
+      await deleteObject(key).catch(() => {});
+      return;
+    }
   }
 
   try {
@@ -280,11 +339,12 @@ async function runUploadJob(job: Job): Promise<void> {
     console.log(`[upload] done — "${result.track.title}" (${result.track.id})`);
     await alignImported(result.track.id, result.track.title);
   } catch (err) {
-    const message = isExpected(err) ? err.message : "Upload failed";
-    await fail(message);
-    if (!isExpected(err)) console.error(err);
+    const expected = isExpected(err);
+    deleteStaged = expected;
+    await fail(expected ? err.message : `Upload failed: ${(err as Error).message ?? "unknown error"}`);
+    if (!expected) console.error(err);
   } finally {
-    await deleteObject(key).catch((err) => {
+    if (deleteStaged) await deleteObject(key).catch((err) => {
       console.error(`[upload] could not delete staged file ${key}`, err);
     });
   }
@@ -296,6 +356,8 @@ async function main() {
     `[import-worker] starting${mode}` +
       (ONCE || DRAIN ? "" : `, polling every ${POLL_INTERVAL_MS / 1000}s`),
   );
+
+  await sweepStaging();
 
   let ran = 0;
   for (;;) {

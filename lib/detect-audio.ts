@@ -24,8 +24,24 @@ const execFileAsync = promisify(execFile);
 const FFMPEG = process.env.FFMPEG_PATH || "ffmpeg";
 const WHISPER_BIN = process.env.WHISPER_BIN || "whisper-cli";
 const MODEL_DIR = path.join(os.homedir(), ".cache", "whisper-models");
-const WHISPER_MODEL =
-  process.env.WHISPER_MODEL || path.join(MODEL_DIR, "ggml-base.bin");
+/**
+ * Detection's model: the Qur'an fine-tune wherever it has been built, general
+ * `base` only where it hasn't.
+ *
+ * The default used to be `ggml-base.bin` outright, and `.env.worker` — which
+ * the home import worker loads *instead of* `.env` — never set WHISPER_MODEL.
+ * So every import drained on the Mac was labelled by general Whisper while the
+ * fine-tune sat in the same folder, and production's Actions drainer (which
+ * sets it in the image) labelled the same link better. Found in Nov 2026 by
+ * reading the env file's names, not by any test: nothing reports which model
+ * wrote a label. Preferring the file by name makes that unrepresentable for
+ * any machine where `scripts/build-quran-model.sh` has been run.
+ */
+const WHISPER_MODEL = (() => {
+  if (process.env.WHISPER_MODEL) return process.env.WHISPER_MODEL;
+  const quran = path.join(MODEL_DIR, "ggml-quran-base.bin");
+  return existsSync(quran) ? quran : path.join(MODEL_DIR, "ggml-base.bin");
+})();
 
 /**
  * The model the recitation gate transcribes with, which is deliberately **not**

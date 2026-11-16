@@ -69,8 +69,10 @@ services:
     #
     # Left defined rather than deleted: the container is one `docker compose
     # run worker pnpm import:worker --drain` away from doing the work by hand,
-    # which is the fallback if Actions is down. Two drainers at once would race
-    # for the same jobs, so exactly one of them polls, and it isn't this one.
+    # which is the fallback if Actions is down. It isn't one of the drainers:
+    # those are Actions (on a cron, and kicked by lib/kick-worker.ts whenever
+    # something is queued) and the Mac's launchd agent while it's awake. Two
+    # of them at once is safe — a job is claimed with a compare-and-swap.
     command: ["sh", "-c", "sleep infinity"]
 
   # Terminates TLS. Caddy gets and renews a Let's Encrypt certificate on its

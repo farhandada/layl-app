@@ -20,6 +20,7 @@ import { prisma } from "@/lib/prisma";
 import { reciterIsResolvable } from "@/lib/reciter-resolve";
 import { formatDuration } from "@/lib/upload-limits";
 import { youtubePreview } from "@/lib/youtube-api";
+import { kickWorker } from "@/lib/kick-worker";
 
 export type QueueResult =
   | { ok: true; job: ImportJob }
@@ -103,5 +104,6 @@ export async function queueImport(body: QueuedImportBody): Promise<QueueResult> 
     },
   });
 
+  await kickWorker();
   return { ok: true, job };
 }

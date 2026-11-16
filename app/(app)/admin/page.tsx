@@ -2,6 +2,7 @@ import AdminClient from "@/components/admin-client";
 import StorageLine from "@/components/storage-line";
 import { getReciters } from "@/lib/queries";
 import { storageQuotaBytes, storageUsedBytes } from "@/lib/storage";
+import { shouldQueueWork } from "@/lib/detect-audio";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Add recitation · Layl" };
@@ -9,11 +10,12 @@ export const metadata = { title: "Add recitation · Layl" };
 type Props = { searchParams: Promise<{ reciter?: string; url?: string }> };
 
 export default async function AdminPage({ searchParams }: Props) {
-  const [reciters, { reciter: requested, url: shared }, usedBytes] = await Promise.all([
+  const [reciters, { reciter: requested, url: shared }, usedBytes, queueMode] = await Promise.all([
     getReciters(),
     searchParams,
     // A failed read must not cost the form: the line simply isn't drawn.
     storageUsedBytes().catch(() => BigInt(0)),
+    shouldQueueWork(),
   ]);
 
   // Checked against the list rather than trusted: a link kept from before a
@@ -41,6 +43,7 @@ export default async function AdminPage({ searchParams }: Props) {
       <AdminClient
         reciters={reciters}
         initialReciterId={seeded?.id ?? ""}
+        queueMode={queueMode}
         // Only something shaped like a link is passed on; the form validates
         // the site itself when it fetches, exactly as it does for a paste.
         initialUrl={shared && /^https?:\/\/\S{1,500}$/i.test(shared.trim()) ? shared.trim() : ""}

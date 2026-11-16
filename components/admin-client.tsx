@@ -105,8 +105,16 @@ export default function AdminClient({
   reciters,
   initialReciterId = "",
   initialUrl = "",
+  queueMode = false,
 }: {
   reciters: ReciterSummary[];
+  /**
+   * Whether this server queues uploads for the worker rather than running
+   * them inline (`shouldQueueWork`). Decides what the upload form asks for:
+   * on a queueing server nothing the form could detect comes back before the
+   * file is sent, so the controls that act on a detection are noise there.
+   */
+  queueMode?: boolean;
   /**
    * The reciter this form was opened for, from the button on their page.
    * Empty for the plain /admin form.
@@ -129,6 +137,11 @@ export default function AdminClient({
   initialUrl?: string;
 }) {
   const [mode, setMode] = useState<Mode>("link");
+  // Bumped to make the queue list refetch once something lands in it. Lives
+  // here rather than in either form so one list covers both: it used to be
+  // drawn on the link tab only, so a queued upload was never seen again.
+  const [queueVersion, setQueueVersion] = useState(0);
+  const onQueued = useCallback(() => setQueueVersion((v) => v + 1), []);
 
   return (
     <>
@@ -148,10 +161,20 @@ export default function AdminClient({
           reciters={reciters}
           initialReciterId={initialReciterId}
           initialUrl={initialUrl}
+          onQueued={onQueued}
         />
       ) : (
-        <FileUpload reciters={reciters} initialReciterId={initialReciterId} />
+        <FileUpload
+          reciters={reciters}
+          initialReciterId={initialReciterId}
+          queueMode={queueMode}
+          onQueued={onQueued}
+        />
       )}
+
+      <div className="mt-6">
+        <ImportQueue version={queueVersion} />
+      </div>
     </>
   );
 }
@@ -823,6 +846,85 @@ function postWithProgress(
   });
 }
 
+/**
+ * PUTs a file straight to a presigned storage URL, reporting progress.
+ *
+ * Resolves with whether storage took it. Rejects only on a network-level
+ * failure — which is also what a bucket with no CORS rule for this origin
+ * looks like from here, and is the caller's cue to fall back to sending the
+ * file through the server instead.
+ */
+function putWithProgress(
+  url: string,
+  file: File,
+  contentType: string,
+  onProgress: (fraction: number) => void,
+): Promise<boolean> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("PUT", url);
+    xhr.setRequestHeader("Content-Type", contentType);
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) onProgress(e.loaded / e.total);
+    };
+    xhr.onload = () => resolve(xhr.status >= 200 && xhr.status < 300);
+    xhr.onerror = () => reject(new Error("network"));
+    xhr.send(file);
+  });
+}
+
+/**
+ * Sends an upload the cheapest way the server allows, and says what happened.
+ *
+ * Phone → R2 directly where it can (see app/api/admin/upload/direct), so the
+ * bytes never pass through the 1GB VM; the multipart route otherwise. The
+ * fallback is taken on any failure of the direct PUT — a missing CORS rule
+ * and a dropped connection look the same from a browser, and the old route
+ * is known to work, so a second attempt through it costs a re-send at worst.
+ */
+async function sendUpload(
+  file: File,
+  fields: Record<string, string>,
+  onProgress: (fraction: number) => void,
+): Promise<{ ok: boolean; status: number; data: Record<string, unknown> }> {
+  try {
+    const signRes = await fetch("/api/admin/upload/direct", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ step: "sign", name: file.name, size: file.size }),
+    });
+    const signed = (await signRes.json().catch(() => ({}))) as Record<string, unknown>;
+    if (!signRes.ok) return { ok: false, status: signRes.status, data: signed };
+
+    if (signed.direct) {
+      const put = await putWithProgress(
+        String(signed.url),
+        file,
+        String(signed.contentType),
+        onProgress,
+      ).catch(() => false);
+      if (put) {
+        onProgress(1);
+        const queueRes = await fetch("/api/admin/upload/direct", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ step: "queue", key: signed.key, name: file.name, options: fields }),
+        });
+        const data = (await queueRes.json().catch(() => ({}))) as Record<string, unknown>;
+        return { ok: queueRes.ok, status: queueRes.status, data };
+      }
+      onProgress(0);
+    }
+  } catch {
+    // Signing failed outright; the multipart route below is the fallback.
+  }
+
+  const form = new FormData();
+  form.set("file", file);
+  for (const [k, v] of Object.entries(fields)) form.set(k, v);
+  return postWithProgress("/api/admin/upload", form, onProgress);
+}
+
 function AudioFilePicker({
   file,
   seconds,
@@ -992,10 +1094,12 @@ function LinkImport({
   reciters,
   initialReciterId,
   initialUrl,
+  onQueued,
 }: {
   reciters: ReciterSummary[];
   initialReciterId: string;
   initialUrl: string;
+  onQueued: () => void;
 }) {
   const router = useRouter();
   const [url, setUrl] = useState(initialUrl);
@@ -1046,8 +1150,6 @@ function LinkImport({
   // everything else is a dead end that a different connection wouldn't fix.
   const [queueOffer, setQueueOffer] = useState<QueueOffer | null>(null);
   const [queueing, setQueueing] = useState(false);
-  // Bumped to make the queue list refetch once something lands in it.
-  const [queueVersion, setQueueVersion] = useState(0);
   // Once the title is edited by hand, stop rewriting it underneath the user.
   const [titleTouched, setTitleTouched] = useState(false);
   // Same idea for the ayah range: a value typed here outranks anything the
@@ -1394,7 +1496,7 @@ function LinkImport({
               `Queued the recitation — the worker names it from the audio and ` +
               `adds it shortly.`,
         );
-        setQueueVersion((v) => v + 1);
+        onQueued();
         setProbed(null);
         setUrl("");
         setTitle("");
@@ -1513,6 +1615,12 @@ function LinkImport({
           // See `surahTouched`: a surah left as the caption filled it is
           // checked against the audio by the worker, one picked here is not.
           surahSource: surahNumber && (surahTouched || ayahTouched) ? "manual" : "title",
+          // Sent as onImport sends them. This copy used to drop both toggles
+          // and the cover, so a link that reached the queue through the bot
+          // check was listened to and trimmed whatever the form said.
+          thumbnailUrl: queueOffer.preview?.thumbnailUrl ?? undefined,
+          trimSilence,
+          analyzeAudio,
           splitOnImport,
           combineContinuations,
         }),
@@ -1524,7 +1632,7 @@ function LinkImport({
         return;
       }
 
-      setSuccess("Queued. It'll be added next time the import worker runs.");
+      setSuccess("Queued — it shows below while the worker runs, and when it's added.");
       setQueueOffer(null);
       setUrl("");
       setTitle("");
@@ -1538,7 +1646,7 @@ function LinkImport({
       setAyahEnd("");
       setSplitOnImport(false);
       setCombineContinuations(true);
-      setQueueVersion((v) => v + 1);
+      onQueued();
     } catch {
       setError("Network error — could not queue that link.");
     } finally {
@@ -2093,7 +2201,6 @@ function LinkImport({
         </form>
       )}
 
-      <ImportQueue version={queueVersion} />
     </div>
   );
 }
@@ -2102,7 +2209,9 @@ function LinkImport({
 
 type ImportJob = {
   id: string;
-  sourceUrl: string;
+  /** Null for an uploaded file, which has `uploadName` instead. */
+  sourceUrl: string | null;
+  uploadName: string | null;
   status: "queued" | "claimed" | "done" | "failed";
   error: string | null;
   trackId: string | null;
@@ -2112,21 +2221,33 @@ type ImportJob = {
   previewChannel: string | null;
   previewThumbnailUrl: string | null;
   previewDurationSeconds: number | null;
+  /** What a finished job made. See the GET in app/api/admin/import-jobs. */
+  track: { title: string; reciterId: string; draft: boolean; needsReview: boolean } | null;
 };
 
 const QUEUE_POLL_MS = 15_000;
 
+/** What a row is called: the video's title, the file's name, or the link. */
+function jobLabel(job: ImportJob): string {
+  if (job.track) return job.track.title;
+  return job.previewTitle ?? job.uploadName ?? job.sourceUrl ?? "Upload";
+}
+
 /**
- * What's waiting on the worker, and what it choked on.
+ * Everything queued from this screen — links and uploads — from waiting to
+ * done.
  *
- * Shown even when empty-ish is avoided — a queue with nothing outstanding is
- * no information at all — but a *failed* job stays listed after the fact,
- * because the alternative is a link you queued on your phone disappearing
- * with no account of why.
+ * Finished rows stay for a day with a way to the track, because "it vanished
+ * from the list" was the only sign an import had worked, and it was the same
+ * sign as the list being refetched. A failed row offers Retry where retrying
+ * can help, which used to mean pasting the link again and, for an upload,
+ * was impossible.
  */
 function ImportQueue({ version }: { version: number }) {
   const router = useRouter();
   const [jobs, setJobs] = useState<ImportJob[]>([]);
+  const [acting, setActing] = useState<string | null>(null);
+  const [rowError, setRowError] = useState<{ id: string; message: string } | null>(null);
 
   // Returns the rows rather than setting them, so the effect below can set
   // state from a .then() callback — setState directly in an effect body is an
@@ -2156,31 +2277,49 @@ function ImportQueue({ version }: { version: number }) {
   useEffect(() => {
     if (!outstanding) return;
     const id = setInterval(
-      () => load().then((rows) => rows && setJobs(rows)),
+      () =>
+        load().then((rows) => {
+          if (!rows) return;
+          // A job that finished since the last poll changed the library
+          // underneath every other screen; refresh once, not every poll.
+          const finishedNow = rows.some(
+            (r) => r.status === "done" && jobs.find((j) => j.id === r.id)?.status !== "done",
+          );
+          setJobs(rows);
+          if (finishedNow) router.refresh();
+        }),
       QUEUE_POLL_MS,
     );
     return () => clearInterval(id);
-  }, [outstanding, load]);
+  }, [outstanding, load, jobs, router]);
 
-  const shown = jobs.filter((j) => j.status !== "done");
-  if (shown.length === 0) return null;
+  if (jobs.length === 0) return null;
 
-  async function remove(id: string) {
-    const res = await fetch(`/api/admin/import-jobs?id=${encodeURIComponent(id)}`, {
-      method: "DELETE",
-    });
-    if (res.ok) {
+  async function act(id: string, method: "DELETE" | "PATCH") {
+    setActing(id);
+    setRowError(null);
+    try {
+      const res = await fetch(`/api/admin/import-jobs?id=${encodeURIComponent(id)}`, { method });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        setRowError({ id, message: data.error ?? "That didn't work — try again." });
+        return;
+      }
       const rows = await load();
       if (rows) setJobs(rows);
-      router.refresh();
+      if (method === "DELETE") router.refresh();
+    } catch {
+      setRowError({ id, message: "Network error — try again." });
+    } finally {
+      setActing(null);
     }
   }
 
   return (
     <div className="rounded-2xl border border-border bg-surface p-4">
-      <p className="text-sm font-medium">Waiting on the import worker</p>
-      <ul className="mt-3 space-y-2.5">
-        {shown.map((job) => (
+      <p className="text-sm font-medium">Recently added</p>
+      <ul className="mt-3 space-y-3">
+        {jobs.map((job) => (
           <li key={job.id} className="flex items-start gap-3">
             {job.previewThumbnailUrl && (
               // eslint-disable-next-line @next/next/no-img-element
@@ -2193,13 +2332,10 @@ function ImportQueue({ version }: { version: number }) {
               />
             )}
             <div className="min-w-0 flex-1 text-sm">
-              {/* The URL is the fallback, not the heading: it's what this
-                  showed before the API could be asked, and it's still all
-                  there is for a TikTok or Instagram link. */}
-              <p className={job.previewTitle ? "truncate" : "truncate text-muted"}>
-                {job.previewTitle ?? job.sourceUrl}
+              <p className={job.previewTitle || job.track || job.uploadName ? "truncate" : "truncate text-muted"}>
+                {jobLabel(job)}
               </p>
-              {(job.previewChannel || job.previewDurationSeconds) && (
+              {job.status !== "done" && (job.previewChannel || job.previewDurationSeconds) && (
                 <p className="mt-0.5 truncate text-xs text-muted">
                   {[job.previewChannel, job.previewDurationSeconds
                     ? formatDuration(job.previewDurationSeconds)
@@ -2210,27 +2346,70 @@ function ImportQueue({ version }: { version: number }) {
               )}
               <p
                 className={
-                  job.status === "failed" ? "mt-0.5 text-xs text-red-400" : "mt-0.5 text-xs text-muted"
+                  job.status === "failed"
+                    ? "mt-0.5 text-xs text-red-400"
+                    : job.status === "done"
+                      ? "mt-0.5 text-xs text-accent"
+                      : "mt-0.5 text-xs text-muted"
                 }
               >
                 {job.status === "claimed"
-                  ? "Fetching now…"
+                  ? "Listening and filing it now…"
                   : job.status === "failed"
                     ? (job.error ?? "Failed.")
-                    : "Queued."}
+                    : job.status === "done"
+                      ? !job.track
+                        ? "Added, and since deleted."
+                        : job.track.draft
+                        ? "Added as a draft — waiting for you in Library."
+                        : job.track.needsReview
+                          ? "Added — it's in Needs tagging."
+                          : "Added."
+                      : job.uploadName
+                        ? "Uploaded — waiting for the worker."
+                        : "Queued — waiting for the worker."}
               </p>
+              {rowError?.id === job.id && (
+                <p className="mt-0.5 text-xs text-red-400">{rowError.message}</p>
+              )}
             </div>
-            {/* A job mid-fetch has no button: the worker is already spending
-                a download on it, and the route refuses the delete anyway. */}
-            {job.status !== "claimed" && (
-              <button
-                type="button"
-                onClick={() => void remove(job.id)}
-                className="min-h-12 shrink-0 px-2 text-sm text-muted transition hover:text-text"
-              >
-                Remove
-              </button>
-            )}
+            <div className="flex shrink-0 items-center">
+              {job.status === "done" && job.track && (
+                <Link
+                  href={
+                    job.track.draft
+                      ? "/library"
+                      : `/reciter/${job.track.reciterId}#track-${job.trackId}`
+                  }
+                  className="flex min-h-12 items-center gap-1 px-2 text-sm text-accent"
+                >
+                  {job.track.draft ? "Review" : "View"}
+                  <ArrowRight size={14} />
+                </Link>
+              )}
+              {job.status === "failed" && (
+                <button
+                  type="button"
+                  disabled={acting === job.id}
+                  onClick={() => void act(job.id, "PATCH")}
+                  className="min-h-12 px-2 text-sm text-accent disabled:opacity-40"
+                >
+                  Retry
+                </button>
+              )}
+              {/* A job mid-fetch has no button: the worker is already spending
+                  a download on it, and the route refuses the delete anyway. */}
+              {(job.status === "queued" || job.status === "failed") && (
+                <button
+                  type="button"
+                  disabled={acting === job.id}
+                  onClick={() => void act(job.id, "DELETE")}
+                  className="min-h-12 px-2 text-sm text-muted transition hover:text-text disabled:opacity-40"
+                >
+                  Remove
+                </button>
+              )}
+            </div>
           </li>
         ))}
       </ul>
@@ -2272,9 +2451,13 @@ function readDuration(file: File): Promise<number | null> {
 function FileUpload({
   reciters,
   initialReciterId,
+  queueMode,
+  onQueued,
 }: {
   reciters: ReciterSummary[];
   initialReciterId: string;
+  queueMode: boolean;
+  onQueued: () => void;
 }) {
   const router = useRouter();
   const [title, setTitle] = useState("");
@@ -2301,11 +2484,14 @@ function FileUpload({
   const [analyzeAudio, setAnalyzeAudio] = useState(true);
   const [splitOnUpload, setSplitOnUpload] = useState(false);
   const [combineContinuations, setCombineContinuations] = useState(true);
+  // Where the worker does the listening, the surah, range and title are
+  // optional extras rather than the form — tucked away unless already filled.
+  const [showDetails, setShowDetails] = useState(false);
   /** Set when the picked file is longer than an upload may be. */
   const [tooLong, setTooLong] = useState<string | null>(null);
   /** Length of the picked file, shown on the picker before anything is sent. */
   const [pickedSeconds, setPickedSeconds] = useState<number | null>(null);
-  /** 0â€“1 while the file is going up. Null when nothing is in flight. */
+  /** 0–1 while the file is going up. Null when nothing is in flight. */
   const [sent, setSent] = useState<number | null>(null);
 
   const detection = useAyahDetection({
@@ -2380,38 +2566,39 @@ function FileUpload({
     setAddedTrack(null);
     setSent(0);
 
-    const form = new FormData();
-    form.set("file", file);
+    // Plain strings either way: they go out as multipart fields or as the
+    // direct route's JSON, and lib/upload-options.ts reads both the same.
+    const fields: Record<string, string> = {};
     // Omitted rather than sent empty: the server reads an absent title as
     // "name it from the recitation", and "" would have to mean the same thing
     // in two places to stay true.
-    if (title.trim()) form.set("title", title.trim());
-    if (reciterId && reciterId !== NEW_RECITER) form.set("reciterId", reciterId);
-    if (reciterId === NEW_RECITER) form.set("reciterName", newReciter);
+    if (title.trim()) fields.title = title.trim();
+    if (reciterId && reciterId !== NEW_RECITER) fields.reciterId = reciterId;
+    if (reciterId === NEW_RECITER) fields.reciterName = newReciter;
     if (surahNumber) {
-      form.set("surahNumber", surahNumber);
-      form.set("surahName", SURAH_NAMES[Number(surahNumber) - 1]);
+      fields.surahNumber = surahNumber;
+      fields.surahName = SURAH_NAMES[Number(surahNumber) - 1];
     }
-    if (ayahStart) form.set("ayahStart", ayahStart);
-    if (ayahEnd) form.set("ayahEnd", ayahEnd);
+    if (ayahStart) fields.ayahStart = ayahStart;
+    if (ayahEnd) fields.ayahEnd = ayahEnd;
     if (splitOnUpload) {
-      form.set("splitOnUpload", "true");
-      form.set("combineContinuations", String(combineContinuations));
+      fields.splitOnUpload = "true";
+      fields.combineContinuations = String(combineContinuations);
     }
-    form.set("trimSilence", String(trimSilence));
-    form.set("analyzeAudio", String(analyzeAudio));
+    fields.trimSilence = String(trimSilence);
+    fields.analyzeAudio = String(analyzeAudio);
     // JSON in a form field: multipart carries strings, and the server would
     // rather parse one value than reassemble loose numbers.
     // Keeping only the surah supersedes the Fatihah-only cut: its ranges
     // already contain every Fatihah, plus the takbir and rukuh around them.
     if (keepOnlySurah && surahOnlyRanges.length > 0) {
-      form.set("excludeRanges", JSON.stringify(surahOnlyRanges));
+      fields.excludeRanges = JSON.stringify(surahOnlyRanges);
     } else if (excludeFatihah && excludableFatihahRanges.length > 0) {
-      form.set("excludeRanges", JSON.stringify(excludableFatihahRanges));
+      fields.excludeRanges = JSON.stringify(excludableFatihahRanges);
     }
 
     try {
-      const res = await postWithProgress("/api/admin/upload", form, setSent);
+      const res = await sendUpload(file, fields, setSent);
       const data = res.data;
 
       if (!res.ok) {
@@ -2428,9 +2615,15 @@ function FileUpload({
           // small shared vCPU that means holding a phone's connection open for
           // the minutes it takes — which mobile data drops long before the work
           // finishes. Queueing is the choice that makes it arrive at all.
-          `Queued “${title}” — the recitation is added shortly, once the ` +
-            `worker has been through it.`,
+          //
+          // Never quotes an empty title: with none typed, the worker names it.
+          title.trim()
+            ? `Uploaded “${title.trim()}” — it's being listened to and filed. ` +
+              `You can leave this screen; it shows below when it's added.`
+            : `Uploaded — it's being listened to and named from the recitation. ` +
+              `You can leave this screen; it shows below when it's added.`,
         );
+        onQueued();
         setFile(null);
         setPickedSeconds(null);
         setTitle("");
@@ -2590,12 +2783,18 @@ function FileUpload({
               // The file is sent again on submit; that costs a second trip over
               // the local network and saves keeping a half-uploaded file
               // server-side.
-              if (rangeKnown) return;
+              // On a queueing server detection answers "deferred" and nothing
+              // else — after receiving the whole file. That was a full extra
+              // upload of every recording over mobile data, for nothing.
+              if (rangeKnown || queueMode) return;
               const body = new FormData();
               body.set("file", picked);
               void detection.run(body);
             });
             }
+
+  const detailsOpen =
+    !queueMode || showDetails || Boolean(title || surahNumber || ayahStart || ayahEnd);
 
   return (
     <form onSubmit={onSubmit} className="space-y-4">
@@ -2608,6 +2807,34 @@ function FileUpload({
         />
       </Field>
 
+      {queueMode && (
+        <>
+          <ReciterField
+            reciters={reciters}
+            reciterId={reciterId}
+            setReciterId={setReciterId}
+            newReciter={newReciter}
+            setNewReciter={setNewReciter}
+            newReciterDefault={null}
+          />
+          {/* The worker reads the surah, range and title off the audio, so on
+              this server they are extras for when you already know better —
+              not three fields standing between a phone and the Add button. */}
+          {!detailsOpen && (
+            <button
+              type="button"
+              onClick={() => setShowDetails(true)}
+              className="flex min-h-12 w-full items-center justify-between rounded-lg border border-border px-3 text-sm text-muted"
+            >
+              Already know the surah? Add it (optional)
+              <ArrowRight size={16} />
+            </button>
+          )}
+        </>
+      )}
+
+      {detailsOpen && (
+      <>
       <Field label="Title (optional)">
         <input
           value={title}
@@ -2628,14 +2855,16 @@ function FileUpload({
         </p>
       </Field>
 
-      <ReciterField
-        reciters={reciters}
-        reciterId={reciterId}
-        setReciterId={setReciterId}
-        newReciter={newReciter}
-        setNewReciter={setNewReciter}
-        newReciterDefault={null}
-      />
+      {!queueMode && (
+        <ReciterField
+          reciters={reciters}
+          reciterId={reciterId}
+          setReciterId={setReciterId}
+          newReciter={newReciter}
+          setNewReciter={setNewReciter}
+          newReciterDefault={null}
+        />
+      )}
 
       {/* Several surahs found in the audio means the upload spans more than
           one — offer every piece as its own track rather than forcing one
@@ -2716,6 +2945,8 @@ function FileUpload({
         }}
       />
       <DetectionHint running={detection.running} note={detection.note} />
+      </>
+      )}
 
       {/* Splitting already drops every Fatihah occurrence per piece. Where the
           recording is a prayer, the whole-rakah cut is offered instead of the
@@ -2741,7 +2972,10 @@ function FileUpload({
       {/* Same rule as the link form's copy of this: cutting the Fatihah or
           keeping only the surah already starts playback at the recitation, so
           a separate trim toggle would be describing the same edit twice. */}
-      {/* See the link form's copy: the one control that costs real time. */}
+      {/* See the link form's copy: the one control that costs real time. Not
+          offered where the worker runs it: there it costs the phone nothing,
+          and turning it off only trades a named track for an unnamed one. */}
+      {!queueMode && (
       <label className="flex cursor-pointer items-start gap-2.5 rounded-lg bg-surface-2/50 p-3">
         <input
           type="checkbox"
@@ -2767,8 +3001,9 @@ function FileUpload({
           </span>
         </span>
       </label>
+      )}
 
-      {!splitOnUpload && !excludeFatihah && surahOnlyRanges.length === 0 && (
+      {!queueMode && !splitOnUpload && !excludeFatihah && surahOnlyRanges.length === 0 && (
         <label className="flex cursor-pointer items-start gap-2.5 rounded-lg bg-surface-2/50 p-3">
           <input
             type="checkbox"
@@ -2807,9 +3042,10 @@ function FileUpload({
           !file ||
           Boolean(tooLong) ||
           detection.notRecitation ||
-          !title.trim() ||
-          !reciterId ||
-          (reciterId === NEW_RECITER && !newReciter.trim())
+          // `blockedReason` and nothing besides, as on the link form. This
+          // also required a title — so an untitled upload, which the form
+          // says is fine, could not be sent unless the filename named a surah.
+          blockedReason !== null
         }
         className="flex w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 py-3 text-sm font-semibold text-black transition hover:brightness-110 disabled:opacity-40"
       >
