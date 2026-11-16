@@ -299,6 +299,14 @@ const MIN_ALIGNED_WORDS = 4;
  */
 const AMBIGUOUS_MARGIN = 1.2;
 const AMBIGUOUS_CONFIDENCE = 0.6;
+/**
+ * Share of an alignment that must fall in one surah for it to be labelled as
+ * that surah unasked. A reciter finishing one surah commonly runs a few words
+ * into the opening of the next; a quarter is well past that.
+ */
+const MIN_SINGLE_SURAH_SHARE = 0.75;
+/** Al-Fatihah's length in the word stream, Basmala included. */
+const FATIHAH_STREAM_WORDS = 29;
 
 /**
  * Longest text aligned in one piece, in words. Past it the text is located a
@@ -321,6 +329,12 @@ type Placement = {
   supplied: number;
   /** Best place's votes over the runner-up's. */
   margin: number;
+  /**
+   * How much of the alignment fell in the surah it is reported as. Under 1
+   * when the recitation ran on into the next surah — the short surahs at the
+   * end of the Qur'an are recited three and four at a time.
+   */
+  share: number;
   matches: AyahMatch[];
   /**
    * For each word of the text, the corpus index of the ayah it lined up with,
@@ -372,11 +386,19 @@ function locatePassage(words: string[]): Placement | null {
       bestBin = bin;
     }
   }
+  // The runner-up is the best *other* place the text could sit — but not an
+  // Al-Fatihah in front of a surah, which is not a rival reading of the
+  // passage. It is the opening of the rakah, heard as well as the surah
+  // rather than instead of it; counted as a rival it capped a reel of
+  // Al-Fatihah then At-Tin as "fits two places".
+  const openingBin = (bin: number) =>
+    bin * VOTE_BIN_WORDS < FATIHAH_STREAM_WORDS && (bin + 1) * VOTE_BIN_WORDS > -words.length;
+  const bestIsOpening = openingBin(bestBin);
   let runnerUp = 0;
   for (const bin of votes.keys()) {
-    if (Math.abs(bin - bestBin) > SAME_PLACE_BINS) {
-      runnerUp = Math.max(runnerUp, around(bin));
-    }
+    if (Math.abs(bin - bestBin) <= SAME_PLACE_BINS) continue;
+    if (!bestIsOpening && openingBin(bin)) continue;
+    runnerUp = Math.max(runnerUp, around(bin));
   }
 
   const from = Math.max(0, (bestBin - 3) * VOTE_BIN_WORDS);
@@ -464,6 +486,8 @@ function locatePassage(words: string[]): Placement | null {
   }
   const surah = [...perSurah].sort((x, y) => y[1] - x[1])[0][0];
   const mine = counted.filter((a) => corpus[a].surah === surah);
+  const inAll = [...perSurah.values()].reduce((n, v) => n + v, 0);
+  const share = (perSurah.get(surah) ?? 0) / Math.max(1, inAll);
 
   const counts = new Set(mine);
   for (let i = 0; i < placed.length; i++) {
@@ -484,6 +508,7 @@ function locatePassage(words: string[]): Placement | null {
     spanned,
     supplied,
     margin: runnerUp === 0 ? Infinity : best / runnerUp,
+    share,
     placed,
     matches: mine.map((a) => ({
       surah,
@@ -493,6 +518,34 @@ function locatePassage(words: string[]): Placement | null {
     })),
   };
 }
+
+/**
+ * How many of the heard words are an Al-Fatihah recited in front of — or
+ * between the parts of — some other surah.
+ *
+ * Those words are not evidence against the passage; they are the opening of
+ * the rakah it was recited in, and the import takes them out. Counted as
+ * unexplained they sank a correct label: a reel of Al-Fatihah then At-Tin
+ * came back as At-Tin at 0.55 — 33 of its 60 words — and went to Needs
+ * tagging with the right answer on it, while the same eight ayat alone score
+ * 0.94.
+ *
+ * Only Al-Fatihah. A second surah's words stay in the count on purpose: a
+ * clip that is half one surah and half another *should* score low under
+ * either name, because one label is wrong for half of it.
+ *
+ * Costs nothing on a plain clip — `placeWords` only looks again at stretches
+ * the first alignment stepped over, and a passage on its own leaves none.
+ */
+function openingWords(words: string[], subject: number): number {
+  if (subject === FATIHAH_SURAH) return 0;
+  // Fewer words than a Fatihah has cannot be hiding one.
+  if (words.length < MIN_WORDS_TO_HOLD_A_FATIHAH) return 0;
+  return placeWords(words).filter((w) => w?.surah === FATIHAH_SURAH).length;
+}
+
+const FATIHAH_SURAH = 1;
+const MIN_WORDS_TO_HOLD_A_FATIHAH = 30;
 
 /**
  * The surah and ayah range a transcript was recited from.
@@ -533,12 +586,22 @@ export function detectAyahRange(text: string): DetectionResult | null {
   const mine = placed.filter((p) => p.surah === surah);
 
   const sum = (pick: (p: Placement) => number) => mine.reduce((n, p) => n + pick(p), 0);
-  const explained = sum((p) => p.aligned) / sum((p) => p.heard);
+  const explained =
+    sum((p) => p.aligned) / Math.max(1, sum((p) => p.heard) - openingWords(words, surah));
   const covered = sum((p) => p.supplied) / sum((p) => p.spanned);
   let confidence = Math.min(explained, covered, 1);
 
   if (confidence < MIN_CONFIDENCE) return null;
   if (Math.min(...mine.map((p) => p.margin)) < AMBIGUOUS_MARGIN) {
+    confidence = Math.min(confidence, AMBIGUOUS_CONFIDENCE);
+  }
+  // A recitation that runs through several surahs has no one right label.
+  // Neighbouring surahs are neighbours in the text too, so the alignment
+  // walks straight through them and every word is explained: Al-Ikhlas,
+  // Al-Falaq and An-Nas recited together came back as "Al-Falaq 1-5" at
+  // 0.829, over the bar, for a clip that is two-thirds something else. Held
+  // for a person, like text that fits two places.
+  if (Math.min(...mine.map((p) => p.share)) < MIN_SINGLE_SURAH_SHARE) {
     confidence = Math.min(confidence, AMBIGUOUS_CONFIDENCE);
   }
 

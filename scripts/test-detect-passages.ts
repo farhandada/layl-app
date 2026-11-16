@@ -163,6 +163,28 @@ for (const [surah, from, to, why] of [
   check("a passage with the reciter's own opening and close", d?.surahNumber === 36 && d.ayahStart === 1 && d.ayahEnd === 12, show(d));
 }
 
+// A rakah as a reel has it: Al-Fatihah, then the surah. The Fatihah is not a
+// rival reading and not evidence against the surah — a real reel of exactly
+// this came back as At-Tin at 0.55 and went to Needs tagging.
+{
+  const alone = detectAyahRange(passage(95, 1, 8).join(" "));
+  const d = detectAyahRange(`${passage(1, 2, 7).join(" ")} ${passage(95, 1, 8).join(" ")}`);
+  check(
+    "a Fatihah in front does not cost the surah its score",
+    d?.surahNumber === 95 && d.ayahStart === 1 && d.ayahEnd === 8 && d.confidence === alone?.confidence,
+    `${show(d)} against ${show(alone)} alone`,
+  );
+}
+
+// Three short surahs recited together are neighbours in the text, so every
+// word lines up — and no single label is right. Must not be applied unasked.
+{
+  const d = detectAyahRange(
+    [passage(112, 1, 4), passage(113, 1, 5), passage(114, 1, 6)].map((w) => w.join(" ")).join(" "),
+  );
+  check("several surahs in a row are held for a person", !d || d.confidence < AUTO_APPLY_CONFIDENCE, show(d));
+}
+
 // Ar-Rahman's refrain is the same six words thirty-one times. On its own it
 // names the surah and cannot say which ayah — it must not pretend to.
 {
