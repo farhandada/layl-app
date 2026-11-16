@@ -1,25 +1,26 @@
 /**
- * The app mark: a moon in a pointed arch, in one colour.
+ * The app mark: a mihrab, the pointed niche a reciter stands in, as one open
+ * arch. Same geometry as the home-screen icon, which is drawn by
+ * scripts/build-icons.ts — the numbers below are that file's constants at a
+ * hundred times scale, so a change to one wants the same change to the other.
  *
- * The small sibling of the home-screen icon (public/icons/icon.svg, rendered
- * by scripts/build-icons.ts). It is its own drawing rather than the icon
- * shrunk: at twenty pixels the icon's gradient, water bands and cream outline
- * are noise, so this keeps only the two shapes that survive — the arch as a
- * band and the moon as a disc. A change to the idea wants making in both.
- *
- * Filled with `currentColor`, so a caller colours and sizes it like any glyph.
- * One path, two subpaths: the arch is traced round its outside and back along
- * its inside, which is what leaves it open at the foot.
+ * A stroked centreline rather than a filled ring, because SVG will happily
+ * describe the shape with a single path that way, and because `currentColor`
+ * then lets a caller colour it like any other glyph. The two arcs are struck
+ * from different centres — that is what puts a point at the top instead of the
+ * dome that read as a lowercase "n".
  */
 export default function Mark({ className }: { className?: string }) {
   return (
     <svg
       viewBox="0 0 100 100"
       className={className}
-      fill="currentColor"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={7.5}
       aria-hidden="true"
     >
-      <path d="M23 80V50C23 34 38.5 24 50 11.5C61.5 24 77 34 77 50V80H69.5V50C69.5 38.5 58.5 30.5 50 21.5C41.5 30.5 30.5 38.5 30.5 50V80ZM39 54a11 11 0 1 0 22 0a11 11 0 1 0 -22 0Z" />
+      <path d="M30.75 78 V50 A27.32 27.32 0 0 1 50 23.9 A27.32 27.32 0 0 1 69.25 50 V78" />
     </svg>
   );
 }
