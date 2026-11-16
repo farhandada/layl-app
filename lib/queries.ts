@@ -1,5 +1,6 @@
 import { artworkUrlFor } from "@/lib/artwork-url";
-import { nameOf, queryTokens, scoreName, scoreTrack } from "@/lib/search-match";
+import { juzSurahs, nameOf, queryTokens, scoreName, scoreTrack, worthShowing } from "@/lib/search-match";
+import { SURAH_NAMES_ARABIC } from "@/lib/surahs";
 import "server-only";
 import { prisma } from "@/lib/prisma";
 import { localDateKey } from "@/lib/local-date";
@@ -164,6 +165,17 @@ const MAX_SEARCH_TRACKS = 150;
  * 1, 2, 3.
  */
 export async function searchTracks(query: string): Promise<PlayerTrack[]> {
+  const juz = juzSurahs(query);
+  if (juz) {
+    const rows = await prisma.track.findMany({
+      where: { ...publishedWhere(), surahNumber: { gte: juz[0], lte: juz[1] } },
+      include: TRACK_INCLUDE,
+      orderBy: [{ surahNumber: "asc" }, { playCount: "desc" }],
+      take: MAX_SEARCH_TRACKS,
+    });
+    return rows.map(toPlayerTrack);
+  }
+
   const tokens = queryTokens(query);
   if (tokens.length === 0) return [];
 
@@ -180,17 +192,21 @@ export async function searchTracks(query: string): Promise<PlayerTrack[]> {
     },
   });
 
-  const ranked = index
+  const scored = index
     .map((t) => ({
       t,
       score: scoreTrack(tokens, {
         surah: nameOf(t.surahName ?? ""),
+        surahArabic: t.surahNumber ? nameOf(SURAH_NAMES_ARABIC[t.surahNumber - 1] ?? "") : undefined,
         title: nameOf(t.title),
         reciter: nameOf(t.reciter.name),
         surahNumber: t.surahNumber,
       }),
     }))
-    .filter((r) => r.score > 0)
+    .filter((r) => r.score > 0);
+  const best = Math.max(0, ...scored.map((r) => r.score));
+  const ranked = scored
+    .filter((r) => worthShowing(r.score, best, tokens.length))
     .sort(
       (a, b) =>
         b.score - a.score ||
@@ -224,9 +240,12 @@ export async function searchReciters(query: string): Promise<ReciterSummary[]> {
     include: { _count: { select: { tracks: true } } },
   });
 
-  return rows
+  const scored = rows
     .map((r) => ({ r, score: scoreName(tokens, nameOf(r.name)) }))
-    .filter((x) => x.score > 0)
+    .filter((x) => x.score > 0);
+  const best = Math.max(0, ...scored.map((x) => x.score));
+  return scored
+    .filter((x) => worthShowing(x.score, best, tokens.length))
     .sort((a, b) => b.score - a.score)
     .slice(0, 20)
     .map(({ r }) => ({
@@ -276,6 +295,17 @@ export async function getRecitersByIds(ids: string[]): Promise<ReciterSummary[]>
 const MIN_RESUME_SECONDS = 30;
 /** Past this fraction it's effectively finished. */
 const NEARLY_FINISHED = 0.95;
+/**
+ * Or with this little left, whatever the fraction.
+ *
+ * 5% of a long surah is minutes, but of a short one it's the closing seconds:
+ * Al-Qalam (6:47) was offered back on Home with "0:25 left" — 94% heard, and
+ * the rest the last ayah's tail and the silence after it. Only once most of
+ * it was heard, though: half of a one-minute clip also leaves thirty seconds,
+ * and that one really is unfinished.
+ */
+const FINISHED_WITHIN_SECONDS = 30;
+const FINISHED_WITHIN_APPLIES_FROM = 0.85;
 
 /**
  * Recitations left partway through, most recent first.
@@ -296,7 +326,13 @@ export async function getContinueListening(limit = 6): Promise<PlayerTrack[]> {
     .filter((r) => {
       // Duration 0 means unknown, so there's no percentage to judge by.
       if (!r.durationSeconds) return true;
-      return (r.resumePositionSeconds ?? 0) < r.durationSeconds * NEARLY_FINISHED;
+      const at = r.resumePositionSeconds ?? 0;
+      const heard = at / r.durationSeconds;
+      const finished =
+        heard >= NEARLY_FINISHED ||
+        (heard >= FINISHED_WITHIN_APPLIES_FROM &&
+          r.durationSeconds - at <= FINISHED_WITHIN_SECONDS);
+      return !finished;
     })
     .slice(0, limit)
     .map(toPlayerTrack);

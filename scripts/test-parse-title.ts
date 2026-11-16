@@ -12,6 +12,19 @@ type Case = {
 };
 
 const CASES: Case[] = [
+  // --- Arabic captions. "سورة السجدة" came in on a real reel in Nov 2026 and
+  // was read as nothing; the audio had to name it.
+  { title: "سورة السجدة", expect: "As-Sajdah:-", why: "the reel caption that went unread" },
+  { title: "سُورَةُ الكَهْفِ", expect: "Al-Kahf:-", why: "written with its vowel marks" },
+  { title: "سورة الملك ١-١٠", expect: "Al-Mulk:1-10", why: "a range in Arabic-Indic digits" },
+  { title: "سوره ال عمران", expect: "Aal-E-Imran:-", why: "two-word name, keyboard spellings" },
+  { title: "تلاوة خاشعة من سورة يس للشيخ ماهر المعيقلي", expect: "Ya-Sin:-", why: "announced inside a sentence" },
+  {
+    title: "الملك لله وحده، والفتح قريب",
+    expect: "no surah",
+    why: "الملك and الفتح as everyday words, with no سورة — never a label",
+  },
+  { title: "سورة", expect: "no surah", why: "the word alone" },
   // --- the shape this change is for
   {
     title: "Abdullah Abualnaja | Surah Al-Ma'idah (20–26) | Surah Al-Isra (9–14)",

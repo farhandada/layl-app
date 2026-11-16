@@ -7,7 +7,7 @@
  * compared there; a short alias table covers what folding can't reach
  * (English names, and irregulars like Rehman or Kausar).
  */
-import { SURAH_NAMES } from "@/lib/surahs";
+import { SURAH_NAMES, SURAH_NAMES_ARABIC } from "@/lib/surahs";
 
 /** Letters only \u2014 drops case, diacritics, apostrophes, hyphens and spaces. */
 function core(token: string): string {
@@ -259,13 +259,40 @@ export type Token = { word: string; index: number };
  */
 export function tokenizeForMatching(text: string): Token[] {
   const tokens: Token[] = [];
-  const pattern = /[\p{L}\p{N}'’ʼ]+/gu;
+  // \p{M} so an Arabic word written with its vowel marks stays one word
+  // rather than splitting at every mark.
+  const pattern = /[\p{L}\p{M}\p{N}'’ʼ]+/gu;
 
   let match: RegExpExecArray | null;
   while ((match = pattern.exec(text)) !== null) {
     tokens.push({ word: match[0], index: match.index });
   }
   return tokens;
+}
+
+/**
+ * Arabic folded to the spelling a phone keyboard and a printed name share:
+ * no marks or tatweel, bare alif, haa for taa marbuta, yaa for alif maqsura,
+ * and no article. Kept apart from lib/search-match.ts's copy deliberately
+ * small — this one only ever compares whole surah names.
+ */
+function foldArabic(word: string): string {
+  const f = word
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, "")
+    .replace(/[أإآٱ]/g, "ا")
+    .replace(/ة/g, "ه")
+    .replace(/ى/g, "ي");
+  return f.length > 2 && f.startsWith("ال") ? f.slice(2) : f;
+}
+
+const ARABIC_NAMES = SURAH_NAMES_ARABIC.map((name) =>
+  name.split(" ").map(foldArabic).join(" "),
+);
+
+/** The surah an Arabic name of one or two words is, or null. */
+function matchArabicName(...nameWords: string[]): SurahMatch | null {
+  const i = ARABIC_NAMES.indexOf(nameWords.map(foldArabic).join(" "));
+  return i === -1 ? null : at(i + 1);
 }
 
 function at(number: number): SurahMatch | null {
@@ -377,6 +404,21 @@ export function findAllSurahsInText(
   };
 
   for (let i = 0; i < words.length; i++) {
+    // "سورة" announcing an Arabic name, the way "Surah" announces one below.
+    // Only announced: الملك, النور, الفتح and الرحمن are everyday words, and a
+    // caption in Arabic is full of them. Two-word names (آل عمران) first.
+    if (foldArabic(words[i]) === "سوره") {
+      const pair = i + 2 < words.length ? matchArabicName(words[i + 1], words[i + 2]) : null;
+      const single = !pair && i + 1 < words.length ? matchArabicName(words[i + 1]) : null;
+      const hit = pair ?? single;
+      if (hit) {
+        const last = pair ? i + 2 : i + 1;
+        record(hit, i, last, true);
+        i = last;
+      }
+      continue;
+    }
+
     // Announced by the word "Surah" — either a number or a name follows.
     if (/^(surah?|surat|sura|chapter)$/i.test(words[i])) {
       const numberAt = i + 1 < words.length && /^\d{1,3}$/.test(words[i + 1])

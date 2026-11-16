@@ -23,10 +23,33 @@
  */
 const ARTICLES = new Set([
   "al", "el", "an", "ar", "as", "ash", "at", "ath", "ad", "adh", "az", "aal", "e",
+  "ال",
 ]);
 
 /** Words that say what kind of thing is wanted without naming it. */
-const NOISE = new Set(["surah", "sura", "surat", "sheikh", "shaykh", "shaikh", "qari"]);
+const NOISE = new Set([
+  "surah", "sura", "surat", "sheikh", "shaykh", "shaikh", "qari",
+  // سورة after `arabic()`: the taa marbuta folds to haa.
+  "سوره",
+]);
+
+/**
+ * Arabic folded to one spelling: no vowel marks or tatweel, every alif with a
+ * hamza or madda a bare alif, taa marbuta as haa, alif maqsura as yaa, and the
+ * article off the front. A phone keyboard and a printed name disagree on all
+ * of these, and "الملك" typed has to find المُلك however it's stored.
+ */
+function arabic(word: string): string {
+  const folded = word
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, "")
+    .replace(/[أإآٱ]/g, "ا")
+    .replace(/ة/g, "ه")
+    .replace(/ى/g, "ي");
+  // The article is glued on. Only taken off where a word is left behind, so
+  // "آل" of آل عمران (folded to "ال") stays a word and is dropped below as
+  // an article instead.
+  return folded.length > 2 && folded.startsWith("ال") ? folded.slice(2) : folded;
+}
 
 /** Lowercased, unaccented, apostrophes closed up, everything else a space. */
 export function words(text: string): string[] {
@@ -38,7 +61,8 @@ export function words(text: string): string[] {
     .replace(/[^a-z0-9؀-ۿ]+/g, " ")
     .trim()
     .split(" ")
-    .filter(Boolean);
+    .filter(Boolean)
+    .map((w) => (/[؀-ۿ]/.test(w) ? arabic(w) : w));
 }
 
 /**
@@ -134,6 +158,8 @@ export function matchWord(token: string, name: Name): number {
 
 export type Searchable = {
   surah: Name;
+  /** The surah's Arabic name, for queries typed in Arabic. */
+  surahArabic?: Name;
   title: Name;
   reciter: Name;
   surahNumber: number | null;
@@ -155,6 +181,7 @@ export function scoreTrack(tokens: string[], track: Searchable): number {
     const score = Math.max(
       asNumber !== null && asNumber === track.surahNumber ? 3 : 0,
       matchWord(token, track.surah),
+      track.surahArabic ? matchWord(token, track.surahArabic) : 0,
       matchWord(token, track.title),
       matchWord(token, track.reciter),
     );
@@ -174,4 +201,34 @@ export function scoreName(tokens: string[], name: Name): number {
     total += score;
   }
   return total;
+}
+
+/**
+ * The scores worth showing, given everything that matched.
+ *
+ * Forgiveness is for when nothing fits. Once some result matched every typed
+ * word exactly, the near misses beside it are noise: "falaq" found Al-Falaq
+ * and also At-Talaq and Al-Alaq, one letter out each; "naba" found Saba. So
+ * anything more than one prefix short of an exact match is dropped then —
+ * which keeps An-Nasr under "nas", still being typed, and Al-Kahf under "kah".
+ */
+export function worthShowing(score: number, best: number, tokenCount: number): boolean {
+  if (score <= 0) return false;
+  if (best < 3 * tokenCount) return true;
+  return score >= best - 1;
+}
+
+/**
+ * The surahs a juz-level query means, or null when it isn't one.
+ *
+ * Only the two juz people ask for by name and that begin and end on a surah
+ * boundary: 'Amma (30, An-Naba to An-Nas) and Tabarak (29, Al-Mulk to
+ * Al-Mursalat). The rest start mid-surah, and a list of whole surahs would
+ * claim a juz it doesn't hold.
+ */
+export function juzSurahs(query: string): [number, number] | null {
+  const q = words(query).filter((w) => !NOISE.has(w)).map(key).join(" ");
+  const m = /^(?:juz|juzz|jus|para|part|جزء)\s*(amma|ama|30|tabarak|29|عم|تبارك)$/.exec(q);
+  if (!m) return null;
+  return /amma|ama|30|عم/.test(m[1]) ? [78, 114] : [67, 77];
 }

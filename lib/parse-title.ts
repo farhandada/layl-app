@@ -81,6 +81,10 @@ const PLACEHOLDER_TITLE = /^\s*(video|reel|post|photo|clip)\s+by\s+\S+\s*$/i;
 /** Strips URLs, #hashtags and @mentions, which otherwise pollute matching. */
 function sanitize(text: string): string {
   return text
+    // Arabic-Indic digits as ASCII, so "سورة الملك ١-١٠" reads its range with
+    // the same patterns as "Surah Al-Mulk 1-10".
+    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
     .replace(/https?:\/\/\S+/g, " ")
     .replace(/[#＃@][\p{L}\p{N}_.]+/gu, " ")
     .replace(/\s+/g, " ")

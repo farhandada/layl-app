@@ -8,8 +8,8 @@
  * forgiving them: a matcher loose enough to read "yaseen" as Ya-Sin is one
  * careless rule away from reading "nas" as An-Nur.
  */
-import { SURAH_NAMES } from "../lib/surahs";
-import { nameOf, queryTokens, scoreName, scoreTrack } from "../lib/search-match";
+import { SURAH_NAMES, SURAH_NAMES_ARABIC } from "../lib/surahs";
+import { juzSurahs, nameOf, queryTokens, scoreName, scoreTrack, worthShowing } from "../lib/search-match";
 
 let failures = 0;
 function check(label: string, got: unknown, want: unknown) {
@@ -94,6 +94,49 @@ check('"ali" is one reciter, not every Al-', reciters("ali"), ["Ahmed Ali"]);
     true,
   );
 }
+
+// What the screen shows: everything that matched, narrowed the way
+// searchTracks narrows it once something matched exactly. Each of the near
+// misses below was really returned beside the right answer in Nov 2026.
+function shown(query: string): string[] {
+  const tokens = queryTokens(query);
+  const scored = SURAH_NAMES.map((name, i) => ({
+    name,
+    score: scoreTrack(tokens, {
+      surah: nameOf(name),
+      surahArabic: nameOf(SURAH_NAMES_ARABIC[i]),
+      title: nameOf(name),
+      reciter: nameOf(""),
+      surahNumber: i + 1,
+    }),
+  }));
+  const best = Math.max(0, ...scored.map((x) => x.score));
+  return scored.filter((x) => worthShowing(x.score, best, tokens.length)).map((x) => x.name);
+}
+check('"falaq" is Al-Falaq, not At-Talaq or Al-Alaq', shown("falaq"), ["Al-Falaq"]);
+check('"naba" is An-Naba, not Saba', shown("naba"), ["An-Naba"]);
+check('"nas" still offers An-Nasr while typing', shown("nas"), ["An-Nasr", "An-Nas"]);
+check('"kah" still finds Al-Kahf', shown("kah"), ["Al-Kahf"]);
+check('"baqra", nothing exact, keeps the near miss', shown("baqra"), ["Al-Baqarah"]);
+
+// Arabic, as a phone keyboard types it.
+check('"الملك"', shown("الملك"), ["Al-Mulk"]);
+check('"سورة الكهف"', shown("سورة الكهف"), ["Al-Kahf"]);
+check('"الكهف" with vowel marks', shown("الْكَهْف"), ["Al-Kahf"]);
+check('"يس"', shown("يس"), ["Ya-Sin"]);
+check('"ال عمران", hamza dropped', shown("ال عمران"), ["Aal-E-Imran"]);
+check('"الاخلاص", no hamza on the alif', shown("الاخلاص"), ["Al-Ikhlas"]);
+check('"الرحمن" is one surah', shown("الرحمن"), ["Ar-Rahman"]);
+check('"البقره", haa for taa marbuta', shown("البقره"), ["Al-Baqarah"]);
+
+// Juz by name, only where the juz is whole surahs.
+check('"juz amma"', juzSurahs("juz amma"), [78, 114]);
+check('"juz 30"', juzSurahs("juz 30"), [78, 114]);
+check('"para 30"', juzSurahs("para 30"), [78, 114]);
+check('"juz tabarak"', juzSurahs("juz tabarak"), [67, 77]);
+check('"جزء عم"', juzSurahs("جزء عم"), [78, 114]);
+check('"juz 15" is not answered as whole surahs', juzSurahs("juz 15"), null);
+check('"amma" alone is not a juz query', juzSurahs("amma"), null);
 
 console.log(failures === 0 ? "\nall good" : `\n${failures} failure(s)`);
 process.exit(failures === 0 ? 0 : 1);
