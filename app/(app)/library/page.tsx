@@ -33,17 +33,12 @@ export default async function LibraryPage() {
             <AlertCircle size={18} className="text-amber-400" />
             Waiting for you
           </h2>
-          {/* Built as one string so JSX line-trimming can't eat the spaces. */}
+          {/* Short now that the edit sheet itself says it's a draft and
+              offers "Save and publish"; this was a paragraph of instructions
+              standing in for a button that didn't say what it did. */}
           <p className="mb-3 text-xs text-muted">
-            {untagged.length === 1
-              ? "1 recitation is waiting on you."
-              : `${untagged.length} recitations are waiting on you.`}{" "}
-            Anything imported from the queue is held here until you confirm it —
-            it stays out of the library, search and your reciters&rsquo; pages
-            until then, because the surah below is only a guess and has been
-            wrong before. Open{" "}
-            <span className="text-text">⋮ → Edit details</span>, correct
-            whatever&rsquo;s off, and save to publish it.
+            {untagged.length === 1 ? "Not in the library yet" : `${untagged.length} not in the library yet`}
+            {" — the surah is a guess. Tap ⋮ → Edit details to check and publish."}
           </p>
           <TrackList tracks={untagged} showReciter />
         </section>

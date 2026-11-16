@@ -29,6 +29,8 @@ type TrackRow = {
   originalAudioUrl: string | null;
   editMap: unknown;
   resumePositionSeconds: number | null;
+  /** Optional: a row selected without it is taken as published. */
+  publishedAt?: Date | null;
   detectionMethod: "title" | "audio" | "ocr" | "manual" | null;
   detectionConfidence: number | null;
   needsReview: boolean;
@@ -59,6 +61,7 @@ function toPlayerTrack(row: TrackRow): PlayerTrack {
     // The original is only kept once something has been edited, so its presence
     // is what "can be reset" means.
     hasEdits: row.originalAudioUrl !== null,
+    isDraft: row.publishedAt === null,
     originalAudioUrl: row.originalAudioUrl,
     // Carried raw; the editor parses it so reopening a track shows the edits
     // already on it instead of a blank slate.

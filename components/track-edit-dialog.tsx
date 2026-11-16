@@ -148,6 +148,16 @@ export default function TrackEditDialog({
             onEnd={setAyahEnd}
           />
 
+          {/* Saving here is what publishes a draft (app/api/tracks/[id]), and
+              the button only ever said "Save" — the one place that explained
+              it was a paragraph on the Library page. */}
+          {track.isDraft && (
+            <p className="rounded-xl bg-amber-500/10 px-4 py-3 text-sm text-amber-300">
+              This is a draft, so it isn&rsquo;t in the library yet. Check the
+              surah and range, then save to publish it.
+            </p>
+          )}
+
           {error && (
             <p role="status" className="rounded-xl bg-red-500/10 px-4 py-3 text-sm text-red-400">
               {error}
@@ -161,7 +171,7 @@ export default function TrackEditDialog({
               className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-accent px-4 py-3 text-sm font-semibold text-black transition hover:brightness-110 disabled:opacity-40"
             >
               {busy && <Loader2 size={16} className="animate-spin" />}
-              {busy ? "Saving…" : "Save"}
+              {busy ? "Saving…" : track.isDraft ? "Save and publish" : "Save"}
             </button>
             <button
               type="button"

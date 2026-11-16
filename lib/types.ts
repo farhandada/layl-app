@@ -35,6 +35,11 @@ export type PlayerTrack = {
   /** Whether an untouched original is being kept, so edits can be undone. */
   hasEdits: boolean;
   /**
+   * Held out of the library until someone confirms it (publishedAt null).
+   * Optional so queues saved on the phone before it existed still load.
+   */
+  isDraft?: boolean;
+  /**
    * The untouched download, when one is being kept.
    *
    * The editor works entirely against this: its waveform, its timestamps and
