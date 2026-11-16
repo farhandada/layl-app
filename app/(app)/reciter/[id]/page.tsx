@@ -132,13 +132,19 @@ export default async function ReciterPage({ params }: Props) {
             "Add" on its own below sm: full text plus Pause/Shuffle's own
             widths doesn't fit a phone's row, so all three wrap onto two lines
             — the abbreviation is what keeps them on one. */}
+        {canEdit && (
         <Link
           href={`/admin?reciter=${reciter.id}`}
           className="flex min-h-12 items-center gap-2 rounded-full border border-border px-4 py-2.5 text-sm font-semibold text-text transition hover:scale-105 hover:border-accent hover:text-accent sm:px-5"
         >
           <Plus size={16} />
-          Add<span className="hidden sm:inline">&nbsp;recitation</span>
+          {/* One element, so the flex gap doesn't open up between the words
+              as well as the non-breaking space. */}
+          <span>
+            Add<span className="hidden sm:inline">&nbsp;recitation</span>
+          </span>
         </Link>
+        )}
       </div>
 
       <TrackList
