@@ -6,8 +6,8 @@
  * Without these, a home-screen web app opens on plain black for however long
  * the first paint takes — seconds, on a cold start after the phone has
  * dropped the app. Spotify, and every native app, cover that with their mark
- * on their own background, and this does the same: the green moon from
- * components/mark.tsx on the app's near-black, so the tap goes icon → mark →
+ * on their own background, and this does the same: the home-screen icon
+ * itself on the app's near-black, so the tap goes icon → mark →
  * app with no black gap between.
  *
  * iOS picks a launch image only on an exact match of the media query below —
@@ -30,11 +30,22 @@ const ACCENT = "#10b981";
 /** The mark's width as a share of the screen's — about Spotify's proportion. */
 const MARK_SHARE = 0.3;
 
-/** components/mark.tsx's path, in the accent, on nothing. */
-const MARK_SVG = (size: number) =>
+/**
+ * The official icon (public/icons/icon.svg), with the rounded corners iOS gives
+ * it on the home screen, so the launch screen is the icon that was tapped.
+ */
+const ICON_SVG = (size: number) =>
   Buffer.from(
     `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 100 100">` +
-      `<path fill="${ACCENT}" d="M34 54A20 20 0 1 1 66 54ZM16 59h68v7h-68ZM28 71h44v7h-44Z"/></svg>`,
+      `<defs><clipPath id="r"><rect width="100" height="100" rx="22.5"/></clipPath></defs>` +
+      `<g clip-path="url(#r)"><rect width="100" height="100" fill="${BACKGROUND}"/>` +
+      `<circle cx="50" cy="48" r="22" fill="${ACCENT}"/>` +
+      `<rect y="58" width="100" height="42" fill="#0a4d38"/>` +
+      `<rect y="70" width="100" height="30" fill="#0c6e50"/>` +
+      `<rect y="82" width="100" height="18" fill="#0e9468"/></g>` +
+      // The icon's own background is the screen's, so without an edge the tile
+      // vanishes and the rounded bottom of the water reads as a bowl.
+      `<rect x="0.6" y="0.6" width="98.8" height="98.8" rx="22" fill="none" stroke="#3f3f46" stroke-width="1.2"/></svg>`,
   );
 
 async function main() {
@@ -50,7 +61,7 @@ async function main() {
     })
       .composite([
         {
-          input: await sharp(MARK_SVG(mark)).png().toBuffer(),
+          input: await sharp(ICON_SVG(mark)).png().toBuffer(),
           left: Math.round((width - mark) / 2),
           // A touch above centre, where the eye lands and where iOS's own
           // launch screens sit their marks.

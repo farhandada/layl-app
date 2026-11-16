@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Mark from "@/components/mark";
 
 /**
  * The mark on the app's background, from the first paint until the app is
@@ -44,10 +43,26 @@ export default function LaunchScreen() {
       }`}
       style={{ background: "#09090b" }}
     >
-      {/* 30% of the width, a touch above centre — the same placement as the
-          iOS launch images, so if a phone does show those, the hand-over
-          from one to the other doesn't move. */}
-      <Mark className="w-[30vw] -translate-y-[4vh] text-accent" />
+      {/* The home-screen icon itself (public/icons/icon.svg) — the moon
+          setting into three bands of water — not the one-colour in-app mark,
+          so the tap goes from the icon to the same picture, larger. 30% of
+          the width, a touch above centre, the same placement as the iOS
+          launch images so a hand-over from one to the other doesn't move.
+          Inline rather than an <img> of the file: an image is a second
+          request, and this has to be there in the very first frame. */}
+      <svg
+        viewBox="0 0 100 100"
+        className="w-[30vw] -translate-y-[4vh] overflow-hidden rounded-[22.5%]"
+        aria-hidden
+      >
+        <rect width="100" height="100" fill="#09090b" />
+        <circle cx="50" cy="48" r="22" fill="#10b981" />
+        <rect y="58" width="100" height="42" fill="#0a4d38" />
+        <rect y="70" width="100" height="30" fill="#0c6e50" />
+        <rect y="82" width="100" height="18" fill="#0e9468" />
+        {/* An edge, since the tile's own background is the screen's. */}
+        <rect x="0.6" y="0.6" width="98.8" height="98.8" rx="22" fill="none" stroke="#3f3f46" strokeWidth="1.2" />
+      </svg>
     </div>
   );
 }
