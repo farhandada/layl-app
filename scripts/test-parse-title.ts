@@ -109,6 +109,34 @@ const CASES: Case[] = [
     expect: "Al-Fatihah:-",
     why: "a lone number, however large, is not a range",
   },
+  // People and prayers named after surahs. All three captions are real, off
+  // TikTok, and before Nov 2026 the first filed Aal-E-Imran 75-80 as Surah
+  // Ar-Rahman and the second filed an adhan as Surah Al-Fajr.
+  {
+    title: "Sheikh Abdul Rahman Al-Sudais leading Salatul Taraweeh in Masjid Al-Haram tonight",
+    expect: "no surah",
+    why: "Abdul Rahman is the reciter, not Ar-Rahman",
+  },
+  {
+    title: "Salatul Fajr Athan In Masjid Nabawi By Sheikh Hassan Khashuqji",
+    expect: "no surah",
+    why: "Fajr is the prayer the adhan was for",
+  },
+  {
+    title: "Quran recitation by Qari Yusuf Kalo",
+    expect: "no surah",
+    why: "a title in front of the name makes it a person",
+  },
+  {
+    title: "Surah Ar-Rahman - Sheikh Abdul Rahman Al-Sudais",
+    expect: "Ar-Rahman:-",
+    why: "the announced surah still stands beside the reciter of the same name",
+  },
+  {
+    title: "Qari Yusuf recites Surah Yusuf 1-20",
+    expect: "Yusuf:1-20",
+    why: "the same, where the two are the same word",
+  },
 ];
 
 function describe(title: string): string {

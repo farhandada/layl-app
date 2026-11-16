@@ -311,6 +311,18 @@ export function matchSurahName(
 /** A token that is nothing but digits, which no half of a surah name ever is. */
 const NUMERIC = /^\d+$/;
 
+/**
+ * Words that say the next one is a person's name or a prayer's, not a surah's.
+ *
+ * Deliberately only what sits *directly* in front, and only for a name nobody
+ * announced with "Surah": "Qari Yusuf recites Surah Yusuf" still finds Yusuf,
+ * through the announced mention. The cost of a word wrongly on this list is a
+ * title that fills in nothing, which the audio then answers; the cost of one
+ * missing is a confident wrong label, which is why the list errs long.
+ */
+const NOT_A_SURAH_AFTER =
+  /^(abdul|abdur|abdal|abdel|abdu|abd|abu|abi|bin|ibn|bint|sheikh|shaikh|shaykh|sheik|shaik|shk|qari|qaari|imam|ustadh|ustaz|ustad|mufti|maulana|mawlana|molana|moulana|hafiz|hafidh|dr|br|brother|sister|salat|salah|salatul|salaatul|salatil|namaz|namaaz|عبد|الشيخ|شيخ|القارئ|قارئ|الامام|الإمام|صلاة|صلاه)$/i;
+
 export function findAllSurahsInText(
   text: string,
   options: MatchOptions = {},
@@ -383,6 +395,14 @@ export function findAllSurahsInText(
       }
       continue;
     }
+
+    // A name that follows a person's title, or a prayer's, is that person or
+    // that prayer. Found on real TikTok captions in Nov 2026: "Sheikh Abdul
+    // Rahman Al-Sudais leading Salatul Taraweeh" was filed as Surah Ar-Rahman
+    // over audio that was Aal-E-Imran 75-80, and "Salatul Fajr Athan in Masjid
+    // Nabawi" — an adhan — as Surah Al-Fajr. The "once any surah is announced"
+    // rule below cannot help either: nothing in those captions is announced.
+    if (i > 0 && NOT_A_SURAH_AFTER.test(words[i - 1])) continue;
 
     // Unannounced. Two-word names first ("Ya Sin", "Ali Imran"), and not across
     // a number, for the reason above.
