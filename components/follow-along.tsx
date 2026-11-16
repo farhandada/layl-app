@@ -76,6 +76,13 @@ export function useAyahTimeline(trackId: string | null): AyahTimelineData | null
 const RESUME_AFTER_MS = 6000;
 
 /**
+ * How far a finger travels before a touch is a scroll rather than a tap. A
+ * fingertip is never perfectly still, so `touchmove` fires during an ordinary
+ * tap too; iOS itself forgives about ten points before it calls a touch a pan.
+ */
+const SCROLL_SLOP_PX = 10;
+
+/**
  * `timeline` is required rather than nullable: the caller only opens this once
  * it has one, so a "still loading" state here would be unreachable, and a
  * track that has never been aligned closes the view rather than showing an
@@ -114,25 +121,55 @@ export default function FollowAlong({
   // scroll event can't say whether it came from a finger or from the
   // scrollIntoView below — listening to that would make the view stop
   // following the moment it followed.
+  //
+  // A touch only counts once the finger has travelled. It was `touchstart`,
+  // and every tap begins with one — so tapping an ayah to hear it seeked the
+  // audio and, in the same gesture, told the view to stop following for six
+  // seconds: the highlight moved and the page stayed where it was.
+  const resumeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => {
     const list = listRef.current;
     if (!list || !open) return;
 
-    let timer: ReturnType<typeof setTimeout> | undefined;
     const pause = () => {
       setFollowing(false);
-      clearTimeout(timer);
-      timer = setTimeout(() => setFollowing(true), RESUME_AFTER_MS);
+      clearTimeout(resumeTimer.current);
+      resumeTimer.current = setTimeout(
+        () => setFollowing(true),
+        RESUME_AFTER_MS,
+      );
     };
 
-    list.addEventListener("touchstart", pause, { passive: true });
+    let startY: number | null = null;
+    const onTouchStart = (e: TouchEvent) => {
+      startY = e.touches[0]?.clientY ?? null;
+    };
+    const onTouchMove = (e: TouchEvent) => {
+      const y = e.touches[0]?.clientY;
+      if (startY === null || y === undefined) return;
+      if (Math.abs(y - startY) >= SCROLL_SLOP_PX) pause();
+    };
+
+    list.addEventListener("touchstart", onTouchStart, { passive: true });
+    list.addEventListener("touchmove", onTouchMove, { passive: true });
     list.addEventListener("wheel", pause, { passive: true });
     return () => {
-      clearTimeout(timer);
-      list.removeEventListener("touchstart", pause);
+      clearTimeout(resumeTimer.current);
+      list.removeEventListener("touchstart", onTouchStart);
+      list.removeEventListener("touchmove", onTouchMove);
       list.removeEventListener("wheel", pause);
     };
   }, [open]);
+
+  // Tapping an ayah is asking to be taken to it, so it also ends a pause left
+  // over from scrolling there — otherwise reading ahead and tapping what you
+  // found seeks the audio and leaves the page parked for the rest of the six
+  // seconds.
+  const seekTo = (seconds: number) => {
+    clearTimeout(resumeTimer.current);
+    setFollowing(true);
+    onSeek(seconds);
+  };
 
   // Keyed on the ayah number, not the index, so this fires once when the
   // recitation moves on rather than on every `currentTime` tick — the sheet
@@ -190,7 +227,7 @@ export default function FollowAlong({
             return (
               <li key={ayah.ayah} data-ayah={ayah.ayah}>
                 <button
-                  onClick={() => onSeek(ayah.startSeconds)}
+                  onClick={() => seekTo(ayah.startSeconds)}
                   // Right-aligned rather than centred: Arabic is read from the
                   // right, so a centred column makes every line start in a
                   // different place.
