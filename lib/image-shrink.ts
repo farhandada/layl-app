@@ -208,8 +208,11 @@ export async function squareArtwork(
         "-y",
         "-i", inPath,
         "-vf",
-        `scale=${e}:${e}:force_original_aspect_ratio=increase,` +
-          `crop=${e}:${e}:(iw-${e})/2:(ih-${e})/4`,
+        // Short edge to the square's edge, then cut the square out of it.
+        // The scale is the expression `shrinkImage` above already runs on
+        // the server, without its no-upscale clamp.
+        `scale='if(gte(iw,ih),-2,${e})':'if(gte(iw,ih),${e},-2)',` +
+          `crop=${e}:${e}:(in_w-${e})/2:(in_h-${e})/4`,
         // Full-range, and said so. A photograph decoded as limited-range
         // YUV (every AVIF here, and some JPEGs) is refused by ffmpeg's JPEG
         // encoder on the build the server carries unless it is told the
@@ -229,8 +232,10 @@ export async function squareArtwork(
     // failed on the server for every picture while passing on a laptop, and
     // the only copy of why was in a log on a box nobody was attached to.
     const stderr = (err as { stderr?: string }).stderr ?? String(err);
-    const last = stderr.trim().split("\n").filter(Boolean).pop() ?? "ffmpeg failed";
-    return { ok: false, reason: last.slice(0, 200) };
+    // The last few lines, not the last one: ffmpeg ends on a summary
+    // ("Error while processing the decoded data") and names the cause above it.
+    const tail = stderr.trim().split("\n").filter(Boolean).slice(-4).join(" | ");
+    return { ok: false, reason: (tail || "ffmpeg failed").slice(0, 600) };
   } finally {
     await rm(dir, { recursive: true, force: true }).catch(() => {});
   }
