@@ -41,6 +41,21 @@ const remembered: {
   reciters: ReciterSummary[];
 } = { query: "", tracks: [], reciters: [] };
 
+/**
+ * The queue a tapped search result starts: the results, minus the same surah
+ * by the other reciters.
+ *
+ * Search "mulk" and the results are Al-Mulk six times over; queueing them all
+ * meant finishing Al-Mulk and hearing it begin again from somebody else —
+ * found walking through as a tester in the Simulator. Search "maher" and the
+ * results are different surahs, which stay queued: carrying on through a
+ * reciter's recitations is a reasonable next thing to hear.
+ */
+function searchQueue(track: PlayerTrack, tracks: PlayerTrack[]): PlayerTrack[] {
+  if (track.surahNumber == null) return tracks;
+  return tracks.filter((t) => t.id === track.id || t.surahNumber !== track.surahNumber);
+}
+
 export default function SearchClient({
   exampleReciter = null,
 }: {
@@ -300,6 +315,7 @@ export default function SearchClient({
           <TrackList
             tracks={showAll ? tracks : tracks.slice(0, TOP_RESULTS)}
             showReciter
+            queueFor={searchQueue}
             onPlay={(track) =>
               recordRecentSearch({ kind: "track", id: track.id, track })
             }

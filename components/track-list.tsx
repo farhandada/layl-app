@@ -30,12 +30,19 @@ export default function TrackList({
    * pressed".
    */
   onPlay,
+  /**
+   * What plays after a tapped row, when it isn't simply the rest of this
+   * list. Search uses it: its results are one surah by several reciters as
+   * often as not, and "next up" being the same surah again is never wanted.
+   */
+  queueFor,
 }: {
   tracks: PlayerTrack[];
   showReciter?: boolean;
   emptyMessage?: string;
   playlistId?: string;
   onPlay?: (track: PlayerTrack) => void;
+  queueFor?: (track: PlayerTrack, tracks: PlayerTrack[]) => PlayerTrack[];
 }) {
   const { playTrack, current, isPlaying } = usePlayer();
 
@@ -102,7 +109,7 @@ export default function TrackList({
           const isFavorite = favorites[track.id] ?? false;
           const play = () => {
             onPlay?.(track);
-            playTrack(track, tracks);
+            playTrack(track, queueFor ? queueFor(track, tracks) : tracks);
           };
 
           return (
