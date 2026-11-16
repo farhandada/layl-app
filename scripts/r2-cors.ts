@@ -12,7 +12,7 @@
  *   pnpm r2:cors --apply https://<site> [https://<other> …]  # allow PUT from each
  *
  * Several origins while the site answers on two names — during the move to
- * layl.duckdns.org, both it and the old address upload directly.
+ * laylapp.duckdns.org, both it and the old address upload directly.
  *
  * Reads the R2_* variables from .env (or whatever DOTENV_CONFIG_PATH names).
  * Keeps every existing rule that isn't an upload rule, so a GET rule set for
