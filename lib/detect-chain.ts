@@ -24,13 +24,50 @@ import { MAX_OCR_DURATION_SECONDS, detectFromCaptions } from "@/lib/detect-ocr";
 import { surahName } from "@/lib/surahs";
 
 /**
- * Detections at or above this are applied without asking.
+ * Detections read from the audio at or above this are applied without asking.
  *
- * The measured gap is wide — a correct passage scores ~0.84–0.96 while an
- * unrelated one lands near 0.36 — so 0.80 sits inside the empty band with
- * margin on both sides rather than splitting the difference.
+ * 0.65 since Nov 2026, when `detectAyahRange` stopped scoring each ayah on its
+ * own (see the top of `lib/detect-ayah.ts`). It was 0.80, and that number
+ * belonged to the old score: the two measure different things, so the bar had
+ * to be measured again rather than carried over.
+ *
+ * Swept over 81 clips of known surah and range, clean and phone-quality, as
+ * this model transcribes them (`pnpm test:detect-clips`):
+ *
+ *            clean                 phone-quality
+ *   bar   applied  wrong        applied  wrong
+ *   0.55     81      1             80      1
+ *   0.65     79      1             78      1
+ *   0.75     77      1             67      1
+ *   0.80     72      1             56      1
+ *
+ * The wrong column does not move, and that is the finding. The one wrong
+ * answer is a range an ayah or two out at one end, scored 0.938 — nothing a
+ * bar can catch — while everything a higher bar holds back is *correct*: at
+ * 0.80, 25 of 81 phone-quality clips went to Needs tagging with the right
+ * answer already on them. Across four other models' transcripts of the same
+ * clips the pattern is the same: wrong answers sit anywhere from 0.54 to
+ * 0.99.
+ *
+ * What the score does catch sits below 0.65. Text that fits two places is
+ * capped at 0.6 by the matcher itself, and a passage is not reported at all
+ * under 0.5.
+ *
+ * The honest limit of this: not one of 480 detections named the wrong surah,
+ * so nothing here says where a wrong surah would score. The recitation gate
+ * and the plausibility checks in `needsReview` are what stand in front of
+ * that, not this number.
  */
-export const AUTO_APPLY_CONFIDENCE = 0.8;
+export const AUTO_APPLY_CONFIDENCE = 0.65;
+
+/**
+ * The same decision for on-screen captions, which are scored by
+ * `detectAyahRangeUnordered` — the per-ayah matcher, and the score this bar
+ * was first measured on. There a correct passage scores ~0.84-0.96 while an
+ * unrelated one lands near 0.36, so 0.80 sits inside the empty band with
+ * margin on both sides.
+ */
+export const CAPTION_APPLY_CONFIDENCE = 0.8;
 
 /**
  * The same decision, for a detection read off a whole-file transcript.
@@ -266,11 +303,11 @@ export async function runDetectionChain(input: ChainInput): Promise<ChainOutcome
     const ocr = await detectFromCaptions(input.sourceUrl);
     if (ocr) {
       if (providedSurah) {
-        const range = rangeFor(ocr, "on-screen captions");
+        const range = rangeFor(ocr, "on-screen captions", CAPTION_APPLY_CONFIDENCE);
         if (range) return range;
       } else {
         const note =
-          ocr.confidence >= AUTO_APPLY_CONFIDENCE
+          ocr.confidence >= CAPTION_APPLY_CONFIDENCE
             ? `Detected from on-screen captions (confidence ${ocr.confidence}).`
             : `Best guess from on-screen captions (confidence ${ocr.confidence}) — flagged for review.`;
         return applied(
@@ -280,6 +317,8 @@ export async function runDetectionChain(input: ChainInput): Promise<ChainOutcome
           "ocr",
           ocr.confidence,
           note,
+          false,
+          CAPTION_APPLY_CONFIDENCE,
         );
       }
     }

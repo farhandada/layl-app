@@ -1,18 +1,44 @@
 import { arabicWords, wordsMatch } from "@/lib/arabic";
-import { loadCorpus, loadIndex, type Ayah } from "@/lib/quran-corpus";
+import {
+  BASMALA_WORDS,
+  hasPrependedBasmala,
+  loadCorpus,
+  loadIndex,
+  type Ayah,
+} from "@/lib/quran-corpus";
 
 /**
  * Locates a passage of recitation within the Qur'an from lossy text.
  *
- * Works the same for a Whisper transcript and for OCR'd captions: neither
- * matches the Uthmani text exactly, so comparison is fuzzy and per-word.
+ * Two matchers live here, for two kinds of text, and the difference between
+ * them is the whole file.
  *
- * Scoring is on the **longest contiguous run** of matching words, not on how
- * many of an ayah's words appear somewhere in the text. Bag-of-words scoring
- * was tried first and failed badly — short ayat built from common words
- * (Surah 91's are two to four words each) are "covered" by any long transcript
- * purely by chance, and a Furqan recitation was confidently reported as
- * Ash-Shams. Recitation is sequential, so sequence is the signal.
+ * `detectAyahRange` is for a **transcript**: words in the order they were
+ * recited. It places the text in the Qur'an as one sequence — see
+ * `locatePassage`. `detectAyahRangeUnordered` is for **OCR'd captions**, where
+ * the same line is read off several frames in a row and order means nothing;
+ * it scores each ayah on its own, which is what the transcript matcher did too
+ * until Nov 2026.
+ *
+ * Why the transcript matcher changed, measured on 81 clips of known surah and
+ * range cut from 27 reciters' recordings (`pnpm test:detect-clips`). Scoring
+ * ayah by ayah, handed **the exact text of the passage** — no model, no
+ * mishearing — got the range right on 74 and wrote 6 wrong ones at confidence
+ * 1.000. Nothing about the transcript was at fault:
+ *
+ *   An-Nazi'at 1-24  -> 6-24   ayat 1-5 are two words each, and a run of three
+ *                              words inside one ayah is the least it would count
+ *   Al-Ghashiyah 1-20 -> 1-13  same, at 14-16
+ *   Al-Kafirun 5-6   -> 3-6    ayat 3 and 5 are the same words
+ *   Al-Qari'ah 9-11  -> Al-Haqqah 3   "وما ادراك ما" opens both
+ *
+ * Every one of those is the same mistake: an ayah was asked whether it appears
+ * *somewhere* in the text, when recitation is a sequence and the question is
+ * where the text sits in the Qur'an. Asked that way the exact text scores 81 of
+ * 81, and the model's own transcripts went from 63 right (14 wrong ones applied
+ * without asking) to 80 (1). The same run tried three other models, from 19MB
+ * to eight times this one's size, and none labelled better than the model
+ * already here — the transcripts were never the weak half.
  */
 
 /** A run shorter than this is coincidence, not a quotation. */
@@ -121,7 +147,16 @@ function longestAyahRun(matches: AyahMatch[]): AyahMatch[] {
   return best;
 }
 
-export function detectAyahRange(text: string): DetectionResult | null {
+/**
+ * Each ayah scored on its own against the whole text, in no particular order.
+ *
+ * Kept for captions and nothing else. OCR reads one frame every few seconds,
+ * so a caption that stays up comes back three or four times running, and a
+ * matcher that follows the text in order sees each repeat as the reciter going
+ * backwards. Do not point a transcript at this: see the table at the top of
+ * the file for what it does to short and repeated ayat.
+ */
+export function detectAyahRangeUnordered(text: string): DetectionResult | null {
   const textWords = arabicWords(text);
   if (textWords.length < MIN_RUN + 1) return null;
 
@@ -178,5 +213,327 @@ export function detectAyahRange(text: string): DetectionResult | null {
     ayahEnd: bestRun[bestRun.length - 1].ayah,
     confidence: Number(Math.min(confidence, 1).toFixed(3)),
     matches: bestRun,
+  };
+}
+
+/** The Qur'an as one run of words, each remembering the ayah it came from. */
+type StreamWord = { word: string; ayahIndex: number };
+
+let streamCache: StreamWord[] | null = null;
+let positionsCache: Map<string, number[]> | null = null;
+
+/**
+ * Words appearing more often than this say nothing about where a passage is.
+ * They still count once the passage is found; they just don't get a vote.
+ */
+const MAX_VOTING_OCCURRENCES = 400;
+
+/**
+ * An ayah's words as they are recited *within* the surah — without the Basmala
+ * the edition glues to the front of ayah 1. Left in, those four words sit at
+ * the head of 112 surahs and every opening would vote for all of them.
+ */
+function ownWords(ayah: Ayah): string[] {
+  return ayah.ayah === 1 && hasPrependedBasmala(ayah.surah)
+    ? ayah.words.slice(BASMALA_WORDS)
+    : ayah.words;
+}
+
+function loadStream(): { stream: StreamWord[]; positions: Map<string, number[]> } {
+  if (streamCache && positionsCache) {
+    return { stream: streamCache, positions: positionsCache };
+  }
+
+  const stream: StreamWord[] = [];
+  loadCorpus().forEach((ayah, ayahIndex) => {
+    for (const word of ownWords(ayah)) stream.push({ word, ayahIndex });
+  });
+
+  const positions = new Map<string, number[]>();
+  stream.forEach((entry, position) => {
+    const list = positions.get(entry.word);
+    if (list) list.push(position);
+    else positions.set(entry.word, [position]);
+  });
+  for (const [word, list] of positions) {
+    if (list.length > MAX_VOTING_OCCURRENCES) positions.delete(word);
+  }
+
+  streamCache = stream;
+  positionsCache = positions;
+  return { stream, positions };
+}
+
+/**
+ * Width, in words, of the bins the votes are counted in. A transcript drifts
+ * against the text as words are dropped and doubled, so votes for the right
+ * place land near each other rather than on one offset; three adjacent bins
+ * are summed, which forgives about a bin and a half either way.
+ */
+const VOTE_BIN_WORDS = 16;
+/** Bins this far from the winner are a different place, not the same one. */
+const SAME_PLACE_BINS = 4;
+
+/**
+ * How much of an ayah has to be heard for it to count as recited.
+ *
+ * Half, so that a two-word ayah counts on one word — the opening of An-Nazi'at
+ * is five of them in a row — while an ayah the clip merely clipped the edge of
+ * does not drag the range out to include it.
+ */
+const AYAH_HEARD_FRACTION = 0.5;
+
+/**
+ * Fewest words that must line up before a passage is reported at all. Below
+ * it, an alignment is two or three common words that happened to fall in
+ * order, which any Arabic sentence will manage somewhere in 77,000 words.
+ */
+const MIN_ALIGNED_WORDS = 4;
+
+/**
+ * When the second-best place has nearly as many votes as the best, the text
+ * fits two places — a refrain, or a narrative told in the same words in two
+ * surahs — and the confidence is held to this, under every auto-apply bar, so
+ * a person decides. Naming the wrong one confidently is the "Sad 74" trap in
+ * CLAUDE.md; this is the same trap seen from the matcher's side.
+ */
+const AMBIGUOUS_MARGIN = 1.2;
+const AMBIGUOUS_CONFIDENCE = 0.6;
+
+/**
+ * Longest text aligned in one piece, in words. Past it the text is located a
+ * piece at a time: the alignment table is words-heard by words-searched, and
+ * an hour of recitation in one piece is hundreds of megabytes on a machine
+ * that has one gigabyte in total.
+ */
+const MAX_SINGLE_PASS_WORDS = 1200;
+const PIECE_WORDS = 600;
+
+type Placement = {
+  surah: number;
+  /** Words of the text that lined up with the passage. */
+  aligned: number;
+  /** Words of the text considered. */
+  heard: number;
+  /** Words of the Qur'an between the first and last ayah counted. */
+  spanned: number;
+  /** Of those, how many the text supplied. */
+  supplied: number;
+  /** Best place's votes over the runner-up's. */
+  margin: number;
+  matches: AyahMatch[];
+};
+
+/**
+ * Where one stretch of transcript sits in the Qur'an.
+ *
+ * In two steps, because the first is cheap and the second is exact. Every
+ * distinctive word votes for the places the passage would have to start for
+ * that word to be where it was heard; the true place collects a vote from
+ * nearly every word and anywhere else collects a handful. Then the text is
+ * aligned word for word against that neighbourhood only — the same local
+ * alignment used to compare two DNA sequences — which is what tolerates a
+ * dropped word, a doubled one, an isti'adha in front or a "sadaqa Allah"
+ * behind without losing the thread.
+ */
+function locatePassage(words: string[]): Placement | null {
+  const { stream, positions } = loadStream();
+  const corpus = loadCorpus();
+
+  const votes = new Map<number, number>();
+  const lastVoter = new Map<number, number>();
+  words.forEach((word, i) => {
+    for (const position of positions.get(word) ?? []) {
+      const bin = Math.floor((position - i) / VOTE_BIN_WORDS);
+      // One vote per heard word per place, or a refrain votes for itself.
+      if (lastVoter.get(bin) === i) continue;
+      lastVoter.set(bin, i);
+      votes.set(bin, (votes.get(bin) ?? 0) + 1);
+    }
+  });
+  if (votes.size === 0) return null;
+
+  const around = (bin: number) =>
+    (votes.get(bin - 1) ?? 0) + (votes.get(bin) ?? 0) + (votes.get(bin + 1) ?? 0);
+
+  let best = 0;
+  let bestBin = 0;
+  for (const bin of votes.keys()) {
+    const total = around(bin);
+    if (total > best) {
+      best = total;
+      bestBin = bin;
+    }
+  }
+  let runnerUp = 0;
+  for (const bin of votes.keys()) {
+    if (Math.abs(bin - bestBin) > SAME_PLACE_BINS) {
+      runnerUp = Math.max(runnerUp, around(bin));
+    }
+  }
+
+  const from = Math.max(0, (bestBin - 3) * VOTE_BIN_WORDS);
+  const to = Math.min(
+    stream.length,
+    (bestBin + 4) * VOTE_BIN_WORDS + words.length + 2 * VOTE_BIN_WORDS,
+  );
+  const width = to - from + 1;
+
+  // Smith-Waterman: +2 for a word that matches, -1 for one that doesn't or is
+  // skipped on either side, never below zero.
+  const score = new Int32Array((words.length + 1) * width);
+  const step = new Uint8Array((words.length + 1) * width);
+  let top = 0;
+  let topI = 0;
+  let topJ = 0;
+
+  for (let i = 1; i <= words.length; i++) {
+    for (let j = 1; j < width; j++) {
+      const cell = i * width + j;
+      const same = wordsMatch(words[i - 1], stream[from + j - 1].word);
+      const diagonal = score[cell - width - 1] + (same ? 2 : -1);
+      const skipHeard = score[cell - width] - 1;
+      const skipText = score[cell - 1] - 1;
+
+      let value = 0;
+      let via = 0;
+      if (diagonal > value) {
+        value = diagonal;
+        via = 1;
+      }
+      if (skipHeard > value) {
+        value = skipHeard;
+        via = 2;
+      }
+      if (skipText > value) {
+        value = skipText;
+        via = 3;
+      }
+      score[cell] = value;
+      step[cell] = via;
+      if (value > top) {
+        top = value;
+        topI = i;
+        topJ = j;
+      }
+    }
+  }
+  if (top === 0) return null;
+
+  const heardOf = new Map<number, number>();
+  let aligned = 0;
+  for (let i = topI, j = topJ; i > 0 && j > 0 && step[i * width + j] !== 0; ) {
+    const via = step[i * width + j];
+    if (via === 1) {
+      const entry = stream[from + j - 1];
+      if (wordsMatch(words[i - 1], entry.word)) {
+        aligned++;
+        heardOf.set(entry.ayahIndex, (heardOf.get(entry.ayahIndex) ?? 0) + 1);
+      }
+      i--;
+      j--;
+    } else if (via === 2) {
+      i--;
+    } else {
+      j--;
+    }
+  }
+  if (aligned < MIN_ALIGNED_WORDS) return null;
+
+  const lengthOf = (ayahIndex: number) => ownWords(corpus[ayahIndex]).length;
+  const counted = [...heardOf.keys()]
+    .filter((a) => heardOf.get(a)! / lengthOf(a) >= AYAH_HEARD_FRACTION)
+    .sort((x, y) => x - y);
+  if (counted.length === 0) return null;
+
+  // One surah per placement: an alignment that runs across a surah boundary
+  // is reported as the side most of it fell on.
+  const perSurah = new Map<number, number>();
+  for (const a of counted) {
+    const surah = corpus[a].surah;
+    perSurah.set(surah, (perSurah.get(surah) ?? 0) + heardOf.get(a)!);
+  }
+  const surah = [...perSurah].sort((x, y) => y[1] - x[1])[0][0];
+  const mine = counted.filter((a) => corpus[a].surah === surah);
+
+  let spanned = 0;
+  let supplied = 0;
+  for (let a = mine[0]; a <= mine[mine.length - 1]; a++) {
+    spanned += lengthOf(a);
+    supplied += heardOf.get(a) ?? 0;
+  }
+
+  return {
+    surah,
+    aligned,
+    heard: words.length,
+    spanned,
+    supplied,
+    margin: runnerUp === 0 ? Infinity : best / runnerUp,
+    matches: mine.map((a) => ({
+      surah,
+      ayah: corpus[a].ayah,
+      score: Math.min(1, heardOf.get(a)! / lengthOf(a)),
+      runLength: heardOf.get(a)!,
+    })),
+  };
+}
+
+/**
+ * The surah and ayah range a transcript was recited from.
+ *
+ * Confidence is the lower of two fractions, because each catches what the
+ * other cannot see: how much of what was *heard* the passage accounts for
+ * (low when the text is mostly something else — talk, dhikr, another surah),
+ * and how much of the *passage* was heard (low when the range was stretched
+ * across ayat the transcript never supplied). The matcher this replaced
+ * scored only matched ayat against themselves, which is how a range missing
+ * five ayat came back at 1.000.
+ */
+export function detectAyahRange(text: string): DetectionResult | null {
+  const words = arabicWords(text);
+  if (words.length < MIN_ALIGNED_WORDS) return null;
+
+  const pieces: string[][] = [];
+  if (words.length <= MAX_SINGLE_PASS_WORDS) {
+    pieces.push(words);
+  } else {
+    const count = Math.ceil(words.length / PIECE_WORDS);
+    const size = Math.ceil(words.length / count);
+    for (let i = 0; i < words.length; i += size) pieces.push(words.slice(i, i + size));
+  }
+
+  const placed = pieces
+    .map(locatePassage)
+    .filter((p): p is Placement => p !== null);
+  if (placed.length === 0) return null;
+
+  // The surah most of the recording lined up with. Pieces that landed
+  // elsewhere — an opening Fatihah, a second surah — are somebody else's
+  // question (`findSections`); they neither name this passage nor count
+  // against it.
+  const weight = new Map<number, number>();
+  for (const p of placed) weight.set(p.surah, (weight.get(p.surah) ?? 0) + p.aligned);
+  const surah = [...weight].sort((x, y) => y[1] - x[1])[0][0];
+  const mine = placed.filter((p) => p.surah === surah);
+
+  const sum = (pick: (p: Placement) => number) => mine.reduce((n, p) => n + pick(p), 0);
+  const explained = sum((p) => p.aligned) / sum((p) => p.heard);
+  const covered = sum((p) => p.supplied) / sum((p) => p.spanned);
+  let confidence = Math.min(explained, covered, 1);
+
+  if (confidence < MIN_CONFIDENCE) return null;
+  if (Math.min(...mine.map((p) => p.margin)) < AMBIGUOUS_MARGIN) {
+    confidence = Math.min(confidence, AMBIGUOUS_CONFIDENCE);
+  }
+
+  const matches = mine.flatMap((p) => p.matches).sort((a, b) => a.ayah - b.ayah);
+
+  return {
+    surahNumber: surah,
+    ayahStart: matches[0].ayah,
+    ayahEnd: matches[matches.length - 1].ayah,
+    confidence: Number(confidence.toFixed(3)),
+    matches,
   };
 }

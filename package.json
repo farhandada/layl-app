@@ -23,6 +23,8 @@
     "test:forced-align": "tsx scripts/test-forced-align.ts",
     "test:ayah-timeline": "tsx --conditions=react-server scripts/test-ayah-timeline.ts",
     "test:surah-only": "tsx scripts/test-surah-only.ts",
+    "test:detect-clips": "tsx --conditions=react-server scripts/test-detect-clips.ts",
+    "test:detect-passages": "tsx scripts/test-detect-passages.ts",
     "test:detect-transcript": "tsx --conditions=react-server scripts/test-detect-transcript.ts",
     "test:needs-review": "tsx scripts/test-needs-review.ts",
     "test:talk-trim": "tsx --conditions=react-server scripts/test-talk-trim.ts",

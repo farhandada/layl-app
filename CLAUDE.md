@@ -362,6 +362,30 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   aligned by the current version", is the whole fix — but do it when no
   backfill is in flight, since a running one loaded `lib/align-track.ts` at
   startup and would keep writing the old number.
+- **A transcript is placed in the Qur'an as one sequence, not scored ayah by
+  ayah.** `detectAyahRange` in `lib/detect-ayah.ts` lets every distinctive
+  word vote on where the passage would have to start, then aligns the text
+  word for word against that neighbourhood. Until Nov 2026 it asked each ayah
+  whether it appeared *somewhere* in the text, and that was the fault behind
+  "wrong range" and most of Needs tagging — not the model. Measured on 81
+  clips of known surah and range: handed the **exact text** the old matcher
+  got 74 right and wrote 6 wrong ranges at confidence 1.000 (two-word ayat
+  could never count; Al-Kafirun 3 and 5 are the same words; Al-Qari'ah 9-11
+  came back as Al-Haqqah). Through the real model it went 63 right with 14
+  wrong ones applied, to 80 with 1. Matching a 24-minute transcript went from
+  46s to 2s on the way.
+  **The model was tested and kept.** Over the same clips a Qur'an-tuned
+  whisper-small, wav2vec2-large and the 19MB `Abdou/quran-asr-tiny` all
+  labelled no better (78, 78 and 76 of 81 against 80), so a bigger model is
+  not the next thing to try. Untested and worth knowing about if real phone
+  captures still mislabel: `Muno459/fastconformer-quran` (gated, no-profit
+  licence), whose own benchmark has it far ahead on phone audio.
+  Confidence is now the lower of "how much of what was heard the passage
+  explains" and "how much of the passage was heard", so the auto-apply bar
+  was re-measured rather than carried over — 0.65, see `AUTO_APPLY_CONFIDENCE`.
+  Captions keep the per-ayah matcher (`detectAyahRangeUnordered`) and their
+  own 0.80: OCR reads the same caption off several frames running, which a
+  matcher that follows order takes for the reciter going backwards.
 - **Search is matched in memory, in `lib/search-match.ts`.** A database
   `contains` could not find "al kahf" for "Al-Kahf". Articles and punctuation
   are ignored, transliteration's vowels folded, prefixes match, and one wrong
@@ -392,9 +416,10 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   three 60-second windows from across the recording and asks it. Both the
   upload and the import route gate on it, and `/api/admin/detect` calls **the
   same function** so the form can't grey out a recording the server would take,
-  or vice versa. The passage matchers cannot do this job — `detectAyahRange`
-  scores how completely a matched *ayah* was quoted, so a few coincidental words
-  score 1.000 and a MrBeast video came back as Surah Yusuf. Distinct pairs
+  or vice versa. The passage matcher is not this check and was never meant to
+  be — in its per-ayah form a few coincidental words scored 1.000 and a
+  MrBeast video came back as Surah Yusuf, and the question it answers is
+  *where*, not *whether*. Distinct pairs
   because whisper loops on non-speech; fuzzy pairs because it mangles mujawwad.
   Read the threshold comment before touching the number.
 - **"Couldn't check" carries its own reason, and is retried once.** The gate is
@@ -582,6 +607,22 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   printing every score so the margin is visible. The negatives that matter are
   the near misses — an Arabic lecture quoting hadith, a nasheed — not another
   English video. Re-run it before changing `MIN_RECITATION_COVERAGE`.
+- **`pnpm test:detect-passages` covers the matcher with no audio at all** —
+  1,500 passages cut straight from the corpus, each once word for word and
+  once with a transcript's damage (one word in five dropped, doubled or
+  mangled), plus the cases that are ambiguous or not Qur'an. Exact text has no
+  excuse: one confident wrong answer fails it. Run it after touching
+  `lib/detect-ayah.ts`; it takes twenty seconds. It exists because every
+  earlier measurement went through a transcript, and the transcript took the
+  blame for what the matcher did.
+- **`pnpm test:detect-clips <dir>` is the same question end to end**, audio in
+  and label out, over clips built by `python3 scripts/build-detect-clips.py
+  <dir>` from mp3quran's published ayah timings (81 clips, 27 reciters, each
+  also as a phone-quality copy — pass `phone`). Transcripts are cached beside
+  the clips per model file, so re-scoring a matcher change takes seconds.
+  **Run it before changing the model, the matcher or the auto-apply bar**, and
+  read "applied and wrong" before "right". The phone copies are a filter, not
+  a phone: real captures are harder.
 - **`pnpm test:track-cleanup` covers the cleanup planner.** Mostly the
   *defaults* — what arrives ticked is what a tap will delete, so that's the
   thing a change can quietly break. The bound on a Fatihah's length is swept

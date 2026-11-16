@@ -13,7 +13,7 @@ import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
-import { detectAyahRange, type DetectionResult } from "@/lib/detect-ayah";
+import { detectAyahRangeUnordered, type DetectionResult } from "@/lib/detect-ayah";
 import { jsRuntimeArgs } from "@/lib/extract";
 
 const execFileAsync = promisify(execFile);
@@ -152,7 +152,9 @@ export async function detectFromCaptions(
   }
   if (!result) return null;
 
-  const match = detectAyahRange(result.text);
+  // Unordered on purpose: a caption held on screen is read off several frames
+  // in a row, and the transcript matcher would take each repeat for a retreat.
+  const match = detectAyahRangeUnordered(result.text);
   if (!match) return null;
 
   return { ...match, text: result.text, frames: result.frames };
