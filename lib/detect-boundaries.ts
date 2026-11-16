@@ -620,7 +620,13 @@ export function extendPastAameen(
 }
 
 /** A heard word with the moment it began, in the caller's own offsets. */
-type TimedWord = { word: string; startSeconds: number; lineEndSeconds: number };
+type TimedWord = {
+  word: string;
+  startSeconds: number;
+  /** Measured, or null when the transcript only knows when words began. */
+  endSeconds: number | null;
+  lineEndSeconds: number;
+};
 
 /**
  * The transcript as one run of normalised words, each with a time.
@@ -645,10 +651,13 @@ function timedWords(segments: TranscriptSegment[]): TimedWord[] {
             startSeconds: segment.startSeconds + (span * i) / all.length,
           }));
     for (const item of raw) {
+      const endSeconds =
+        "endSeconds" in item && typeof item.endSeconds === "number" ? item.endSeconds : null;
       for (const word of arabicWords(item.text)) {
         out.push({
           word,
           startSeconds: item.startSeconds,
+          endSeconds,
           lineEndSeconds: segment.endSeconds,
         });
       }
@@ -676,20 +685,29 @@ const MIN_FATIHAH_AYAT = 3;
 const FATIHAH_WORD_GAP = 12;
 
 /**
- * How far back a recitation's start is moved to cover an opening that was not
- * transcribed, in words and in seconds.
+ * How far back a recitation's start is moved to cover an opening that was
+ * heard but not placed, in words and in seconds.
  *
- * Whisper works in thirty-second windows and loses words at the seams, so a
- * Fatihah that begins near one comes back starting at "iyyaka na'budu" with
- * the Basmala and three ayat simply absent — measured on the six-rakah
- * recording, the third began at ayah 5. The audio is there; only the words are
- * missing. So when the first ayah heard is not the first, the start reaches
- * back over the unplaced words in front of it. Bounded both ways because the
- * words in front may instead be the tail of the surah before, and taking
- * those is deleting recitation.
+ * The first words of a Fatihah are the ones a transcript mangles — the
+ * Basmala said under the breath, "al-hamdu" run into it — so the first word
+ * *placed* is often ayah 2 or later with a fragment or two of the opening
+ * sitting unplaced in front. Only words that read as its opening are taken,
+ * and only a few: the words in front may instead be the tail of the surah
+ * before, and taking those is deleting recitation.
  */
 const FATIHAH_REACH_BACK_WORDS = 6;
 const FATIHAH_REACH_BACK_SECONDS = 15;
+
+/**
+ * Silence left in front of the surah where a cut ends, so the first syllable
+ * after it is not clipped. The same quarter-second the leading-silence trim
+ * leaves, for the same reason.
+ */
+const CUT_PRE_ROLL_SECONDS = 0.25;
+/** And how much of the pause after the surah's last word a cut leaves on it. */
+const CUT_POST_ROLL_SECONDS = 0.4;
+/** Unplaced words either side of a measured Fatihah that may belong to it. */
+const FATIHAH_EDGE_WORDS = 6;
 
 /** "Aameen", and the words of its last ayah a transcript drops off the end. */
 const FATIHAH_TAIL_WORDS = 6;
@@ -738,7 +756,10 @@ export function findFatihahRecitations(
       : words[i].lineEndSeconds;
 
   const fatihah = loadBySurah().get(FATIHAH_SURAH_NUMBER) ?? [];
-  const closing = new Set([...(fatihah[fatihah.length - 1]?.words ?? []), AAMEEN]);
+  const closing = [...(fatihah[fatihah.length - 1]?.words ?? []), AAMEEN];
+  const opening = [...(fatihah[0]?.words ?? []), ...(fatihah[1]?.words ?? [])];
+  const reads = (i: number, as: string[]) =>
+    as.some((w) => wordsMatch(w, words[i].word) || wordsMatch(w, collapseRuns(words[i].word)));
 
   const found: { startSeconds: number; endSeconds: number }[] = [];
   let i = 0;
@@ -767,39 +788,117 @@ export function findFatihahRecitations(
     i = last + 1;
     if (count < MIN_FATIHAH_WORDS || ayat.size < MIN_FATIHAH_AYAT) continue;
 
-    if (Math.min(...ayat) > 1) {
+    let startSeconds: number;
+    let endSeconds: number;
+
+    if (words[first].endSeconds !== null) {
+      // Measured words: the edges are found by where the reciter paused, not
+      // by what the words in between are. See `widestPause`.
+      if (words[last].endSeconds! - words[first].startSeconds > MAX_FATIHAH_SECONDS) continue;
+
+      const opens = widestPause(words, placed, first, -1);
+      const closes = widestPause(words, placed, last, 1);
+      const before = opens > 0 ? words[opens - 1].endSeconds! : 0;
+      startSeconds = Math.min(
+        words[opens].startSeconds,
+        before + Math.min((words[opens].startSeconds - before) / 2, CUT_POST_ROLL_SECONDS),
+      );
+      endSeconds =
+        closes + 1 < words.length
+          ? Math.max(
+              words[closes].endSeconds!,
+              words[closes + 1].startSeconds - CUT_PRE_ROLL_SECONDS,
+            )
+          : words[closes].lineEndSeconds;
+    } else {
       const limit = words[first].startSeconds - FATIHAH_REACH_BACK_SECONDS;
       for (
         let back = 0;
         back < FATIHAH_REACH_BACK_WORDS &&
         first > 0 &&
         placed[first - 1] === null &&
-        words[first - 1].startSeconds >= limit;
+        words[first - 1].startSeconds >= limit &&
+        reads(first - 1, opening);
         back++
       ) {
         first--;
       }
+      for (
+        let forward = 0;
+        forward < FATIHAH_TAIL_WORDS &&
+        last + 1 < words.length &&
+        placed[last + 1] === null &&
+        reads(last + 1, closing);
+        forward++
+      ) {
+        last++;
+      }
+      startSeconds = words[first].startSeconds;
+      endSeconds = extendPastAameen(endOf(last), segments);
+      // The bound `planCleanup` re-checks on its side, for the reason given
+      // there: a "Fatihah" this long has somebody else's recitation in it.
+      if (endSeconds - startSeconds > MAX_FATIHAH_SECONDS) continue;
     }
-    for (
-      let forward = 0;
-      forward < FATIHAH_TAIL_WORDS &&
-      last + 1 < words.length &&
-      placed[last + 1] === null &&
-      [...closing].some((w) => wordsMatch(w, words[last + 1].word));
-      forward++
-    ) {
-      last++;
-    }
-
-    const startSeconds = words[first].startSeconds;
-    const endSeconds = extendPastAameen(endOf(last), segments);
-    // The bound `planCleanup` re-checks on its side, for the reason given
-    // there: a "Fatihah" this long has somebody else's recitation in it.
-    if (endSeconds - startSeconds > MAX_FATIHAH_SECONDS) continue;
     found.push({ startSeconds, endSeconds });
   }
 
   return found;
+}
+
+/**
+ * Which word a measured Fatihah's cut should begin at (`direction` -1) or end
+ * after (`direction` 1): the far side of the widest pause among the few
+ * unplaced words next to it.
+ *
+ * Between a Fatihah's last placed word and the surah's first there is nearly
+ * always something no matcher places — "wa la d-daaaalleen" drawn out past
+ * recognition, the congregation's aameen, and then, just as unplaceable, the
+ * surah's own opening: "alif laam meem", or the "ya" of "ya bani Isra'il".
+ * Telling those apart by what they say was tried first and cut the "ya" off
+ * Al-Baqarah 40 while leaving a nine-second "aameen" in elsewhere, because a
+ * garbled aameen and a short real word look the same as text.
+ *
+ * They do not look the same in time. The reciter stops after the Fatihah and
+ * its aameen and only then begins the surah, so the longest pause in that
+ * stretch is the boundary: measured on seven real ones it was 2.6 to 10.7
+ * seconds, against 1.3 to 2.2 for the pause before an aameen. Whatever is on
+ * the Fatihah's side of it goes; whatever is on the surah's side stays, placed
+ * or not.
+ *
+ * When the widest pause is the wrong one — an aameen that came later than
+ * the surah did — the cut stops short and leaves the aameen in. That is the
+ * direction it is allowed to be wrong in.
+ */
+function widestPause(
+  words: TimedWord[],
+  placed: ({ surah: number; ayah: number } | null)[],
+  from: number,
+  direction: 1 | -1,
+): number {
+  let edge = from;
+  let widest = -1;
+  let i = from;
+
+  for (let taken = 0; taken <= FATIHAH_EDGE_WORDS; taken++) {
+    const next = i + direction;
+    if (next < 0 || next >= words.length) {
+      // Nothing beyond: the recording itself is the boundary.
+      return direction === 1 ? i : i;
+    }
+    const pause =
+      direction === 1
+        ? words[next].startSeconds - words[i].endSeconds!
+        : words[i].startSeconds - words[next].endSeconds!;
+    if (pause > widest) {
+      widest = pause;
+      edge = i;
+    }
+    // A placed neighbour is the surah itself; nothing past it is in question.
+    if (placed[next] !== null) break;
+    i = next;
+  }
+
+  return edge;
 }
 
 /**

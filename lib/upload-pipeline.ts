@@ -43,6 +43,7 @@ import { resolveReciter } from "@/lib/reciter-resolve";
 import { splitRecording, type SplitPiece } from "@/lib/split-recording";
 import { putObject } from "@/lib/storage";
 import { planTalkTrim, type TalkTrim } from "@/lib/talk-trim";
+import { measuredFatihahCuts, mergeRanges } from "@/lib/auto-cleanup";
 import { formatTime } from "@/lib/types";
 import { MAX_UPLOAD_SECONDS, tooLongMessage } from "@/lib/upload-limits";
 import type { Track } from "@/app/generated/prisma/client";
@@ -311,9 +312,23 @@ export async function runUploadPipeline(
           sections: heard,
           durationSeconds,
         });
-        cutSeconds = talkTrim.excludeRanges;
-        declinedReason = talkTrim.declinedReason;
+        // And every Al-Fatihah, where its edges can be measured — see
+        // lib/auto-cleanup.ts for when that is and why not otherwise.
+        const fatihahCuts = await measuredFatihahCuts(
+          buffer,
+          segments,
+          durationSeconds,
+          body.surahNumber,
+        );
+        cutSeconds = mergeRanges([...talkTrim.excludeRanges, ...fatihahCuts]);
+        declinedReason = cutSeconds.length > 0 ? null : talkTrim.declinedReason;
         logTalkTrim(label(body), talkTrim);
+        if (fatihahCuts.length > 0) {
+          console.log(
+            `[cleanup] ${label(body)}\n    removed ${fatihahCuts.length} Al-Fatihah: ` +
+              fatihahCuts.map((r) => `${r.startSeconds.toFixed(1)}-${r.endSeconds.toFixed(1)}s`).join(", "),
+          );
+        }
       } else {
         declinedReason = "couldn't transcribe the recording";
       }

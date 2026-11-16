@@ -217,6 +217,29 @@ function rangeAfterSurah(slice: string, nameEnd: number): AyahHit | null {
   };
 }
 
+/**
+ * Whether a caption says anything once its hashtags, mentions and links are
+ * taken away — that is, whether it can stand as a track's title.
+ *
+ * Most short clips are captioned in hashtags alone: of thirteen real TikTok
+ * clips, seven were nothing else ("#تلاوة_مؤثرة #المدينة_المنورة #قرآن"), and
+ * every one of those became a track's title, in a library whose titles are
+ * otherwise surah names. A track should be called what it is, so a caption
+ * with no words of its own gives way to the surah the recitation was
+ * identified as. One that does say something is left alone: "A humble
+ * recitation of Sheikh Abdullah Al-Juhani" is somebody's title, and nobody
+ * asked for it to be replaced.
+ *
+ * Two words, not one: a lone leftover is nearly always an emoji's neighbour
+ * or a stray "Quran", not a title.
+ */
+export function captionIsATitle(caption: string | null | undefined): boolean {
+  const clean = sanitize(caption ?? "");
+  if (!clean || PLACEHOLDER_TITLE.test(clean)) return false;
+  const words = clean.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w));
+  return words.length >= 2;
+}
+
 export function parseTitle(
   title: string,
   /** Post caption / video description — where Instagram keeps the real text. */

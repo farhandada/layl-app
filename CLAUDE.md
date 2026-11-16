@@ -149,6 +149,29 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   and `{ fine: true }` does not help, because the per-word onsets drift with
   their line. Cuts made on these ranges need snapping to a real pause, and a
   cut that must be right to the second wants forced alignment.
+- **A cut is made on measured times or not made unasked.** Whisper says what
+  was recited; its times are a by-product and sit up to a window from the
+  truth. On the six-rakah recording they put the start of one Al-Fatihah 5.7s
+  inside the surah before it and the ends of four others 10 to 22s early.
+  `lib/measured-words.ts` runs the wav2vec2 CTC model greedily
+  (`scripts/ctc_words.py`) to get every word's real start and end — the model
+  forced alignment already uses, behind the same `FORCED_ALIGN_PYTHON`, so on
+  the worker at home and never on the e2-micro. With those,
+  `findFatihahRecitations` places each cut's edges at the reciter's **widest
+  pause** among the few unplaced words beside the Fatihah (`widestPause`), not
+  by what those words say: telling "aameen" from the surah's own "ya bani
+  Isra'il" as text cut the "ya" off Al-Baqarah 40 and left a nine-second
+  aameen in elsewhere, while in time the pause before the surah was 2.6-10.7s
+  against 1.3-2.2s before an aameen. All fourteen edges of seven real
+  Fatihahs landed within 0.4s of the truth.
+  `lib/auto-cleanup.ts` then takes them out on import, link or upload, through
+  the same `cutRanges` an edit uses — original kept, one undo. Proven by
+  cutting and re-measuring: Al-Baqarah 150 Fatihah words before and 0 after,
+  711 of the surah before and 717 after; Ash-Shu'ara 22 and 0, 587 and 587.
+  Without measured times nothing is cut unasked and the form goes on offering
+  whisper's ranges to be ticked — which still carry whisper's error.
+  `quran-asr-tiny` was tried for this job too, since it could run on the
+  server; its boundaries were up to 28s out.
 - **The trim editor's timeline is collapsed, the data is not.** `toEditedTime`
   and `toOriginalTime` map between the two. Everything stored, played or cut
   stays in original offsets; only the drawing is in edited ones. `WaveLayout`'s
@@ -452,11 +475,29 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   a prayer's sits directly in front of it (`NOT_A_SURAH_AFTER`). And a titled
   surah the audio could place nothing for is held: that is what the adhan
   looks like once the title is ignored.
+- **`normalizeArabic` strips the maddah and the combining hamzas as marks.**
+  Until Nov 2026 its diacritic range stopped at sukun, so U+0653-0655 fell
+  through to "anything not a letter becomes a space" and cut 3,529 Qur'an
+  words in two — ٱلضَّآلِّينَ became "الضا" and "لين". Nothing reported it; it
+  showed when Al-Fatihah's own last word would not match itself. Fixing it
+  took the clips right to the ayah from 72 to 75 of 81. Every threshold
+  measured on corpus text predates the fix; the ones re-run after it (clips,
+  passages, the gate over 39 real files) held.
 - **A clip too short to have sections is one section.** `findSections` needs
   a run of windows to agree, so every TikTok and most reels came back with
   none, and `needsReview` read that as "nothing identified" — eight of nine
-  real clips held, two of them detected at 1.000. It now takes the chain's
-  detection as the section when there are none, pace check included.
+  real clips held, two of them detected at 1.000. It now takes what the
+  transcript as a whole was identified as (`heardAs`) when there are none,
+  pace check included — not the chain's outcome, which is silent whenever the
+  form arrives already filled in. `/api/admin/detect` had the same gap and
+  told the Add form "nothing found" for the same clips; it has the same
+  fallback.
+- **The Add form asks for the reciter and nothing else.** A title left blank
+  is named after the surah (`ImportBody.title` is optional), a caption that is
+  only hashtags is not a title (`captionIsATitle`), and the button's disabled
+  rule is `blockedReason` and nothing besides — a second copy of that rule
+  once kept it greyed for a blank title with no explanation under it. Found
+  by using the form at phone size, which is the only way that one shows.
 - **"Couldn't check" carries its own reason, and is retried once.** The gate is
   the only check in the app that *refuses work* when it can't run, so a child
   process dying once is retried (`SAMPLE_ATTEMPTS` in `lib/detect-audio.ts`)

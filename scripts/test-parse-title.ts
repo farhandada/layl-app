@@ -2,7 +2,7 @@
  * Sweeps parseTitle over the title shapes the bracketed-range rule is meant to
  * catch, and the near misses it must not. Exits non-zero on any disagreement.
  */
-import { parseTitle } from "@/lib/parse-title";
+import { captionIsATitle, parseTitle } from "@/lib/parse-title";
 
 type Case = {
   title: string;
@@ -153,6 +153,25 @@ function describe(title: string): string {
 }
 
 let failed = 0;
+
+// Which captions can stand as a title. All but the last two are real.
+for (const [caption, expected, why] of [
+  ["#تلاوة_مؤثرة #المدينة_المنورة #أحمد_الحذيفي #قرآن #خشوع", false, "hashtags and nothing else"],
+  ["#حجازي #تراويح #المدينة_المنورة #قرآن #خشوع", false, "the same"],
+  ["🤍 #quran #fyp", false, "an emoji is not a word"],
+  ["Video by echoesofharamain", false, "the placeholder a site writes when there is no caption"],
+  ["Quran #recitation", false, "one stray word"],
+  ["", false, "nothing"],
+  ["A humble recitation of Sheikh Dr. Abdullah Al-Juhani", true, "somebody wrote this"],
+  ["Surah Al-Mulk (1-30) | Beautiful Recitation", true, "a title that names the surah is still a title"],
+  ["سورة الكهف #قرآن", true, "two Arabic words beside a hashtag"],
+] as const) {
+  const got = captionIsATitle(caption);
+  const ok = got === expected;
+  if (!ok) failed++;
+  console.log(`${ok ? "ok  " : "FAIL"}  title? ${JSON.stringify(caption).slice(0, 60)} -> ${got}  (${why})`);
+}
+
 for (const c of CASES) {
   const got = describe(c.title);
   const ok = got === c.expect;

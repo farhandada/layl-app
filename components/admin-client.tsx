@@ -10,7 +10,15 @@ import { addressOf } from "@/lib/honorifics";
 import { parseTitle } from "@/lib/parse-title";
 import { formatDuration, MAX_UPLOAD_SECONDS, tooLongMessage } from "@/lib/upload-limits";
 import { AyahField, Field, SurahField } from "@/components/metadata-fields";
-import { formatTime, type ReciterSummary } from "@/lib/types";
+import { formatTime, trackDisplayTitle, type ReciterSummary } from "@/lib/types";
+
+/** The fields of a stored track the success message reads. */
+type PlayerTrackLabel = {
+  title: string;
+  ayahStart: number | null;
+  ayahEnd: number | null;
+  needsReview: boolean;
+};
 
 type Mode = "link" | "file";
 
@@ -1050,8 +1058,10 @@ function LinkImport({
    * The two conditions with their own visible explanation — an import already
    * running, and audio the gate refused — are deliberately not repeated here.
    */
-  const blockedReason = !title.trim()
-    ? "Add a title first."
+  // A title is only demanded when nothing else will supply one: with
+  // listening on, the recitation is named after the surah it is identified as.
+  const blockedReason = !title.trim() && !analyzeAudio
+    ? "Add a title, or turn listening back on so it names itself."
     : !reciterId
       ? "Pick a reciter first — the list is above."
       : reciterId === NEW_RECITER && !newReciter.trim()
@@ -1251,7 +1261,7 @@ function LinkImport({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           url: probed.sourceUrl,
-          title,
+          title: title.trim() || undefined,
           reciterId: reciterId && reciterId !== NEW_RECITER ? reciterId : undefined,
           reciterName: reciterId === NEW_RECITER ? newReciter : undefined,
           // Only ever sent alongside a new name. The server ignores it for an
@@ -1349,7 +1359,19 @@ function LinkImport({
             ` Use Split into separate tracks from the ⋮ menu to do it by hand.${trimNote}`,
         );
       } else {
-        setSuccess(`Added “${title}” to your library.${trimNote}`);
+        // Named by what was stored, not by what was typed: the title may have
+        // been left for the audio to supply, and the range is part of how the
+        // track reads everywhere else.
+        const stored = (data.tracks as PlayerTrackLabel[])[0];
+        const name = stored ? trackDisplayTitle(stored) : title;
+        const cleanup = data.cleanup as { fatihahs: number; seconds: number } | null;
+        const cleanupNote = cleanup?.fatihahs
+          ? ` Took out ${cleanup.fatihahs} Al-Fatihah (${formatTime(cleanup.seconds)}) — undo it from Edit audio.`
+          : "";
+        const reviewNote = stored?.needsReview
+          ? " It's in Needs tagging for a look before it shows in the library."
+          : "";
+        setSuccess(`Added “${name}”.${cleanupNote}${trimNote}${reviewNote}`);
       }
       const tracks = data.tracks as { id: string; reciterId: string }[];
       setAddedTrack({
@@ -1734,6 +1756,7 @@ function LinkImport({
                 setTitleTouched(true);
                 setTitle(e.target.value);
               }}
+              placeholder={analyzeAudio ? "Leave blank to name it after the surah" : undefined}
               className="w-full rounded-lg border border-border bg-surface-2 px-3 py-2 text-sm focus:border-accent focus:outline-none"
             />
           </Field>
@@ -1940,13 +1963,11 @@ function LinkImport({
 
           <button
             type="submit"
-            disabled={
-              importing ||
-              detection.notRecitation ||
-              !title.trim() ||
-              (!reciterId ||
-                (reciterId === NEW_RECITER && !newReciter.trim()))
-            }
+            // One rule, shared with the explanation under the button: a
+            // second copy of it here once kept the button greyed for a blank
+            // title after the title stopped being required, with nothing
+            // underneath to say why.
+            disabled={importing || detection.notRecitation || blockedReason !== null}
             className="flex w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 py-3 text-sm font-semibold text-black transition hover:brightness-110 disabled:opacity-40"
           >
             {importing && <Loader2 size={16} className="animate-spin" />}
@@ -2751,14 +2772,6 @@ function ReciterField({
         value={reciterId}
         onChange={(e) => {
           setReciterId(e.target.value);
-          // Offer the channel name as a starting point for a new reciter.
-          if (
-            e.target.value === NEW_RECITER &&
-            newReciterDefault &&
-            !newReciter
-          ) {
-            setNewReciter(newReciterDefault);
-          }
         }}
         className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm focus:border-accent focus:outline-none"
       >
@@ -2860,6 +2873,21 @@ function ReciterField({
             autoFocus
             className="mt-2 w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm placeholder:text-muted focus:border-accent focus:outline-none"
           />
+          {/* The account that posted it, offered as a tap rather than typed
+              into the box. It used to be filled in, which is right when a
+              reciter posts his own recitations and wrong for every clip
+              account — and there it had to be selected and deleted on a phone
+              keyboard before the real name could be typed. A tap costs the
+              first case one touch and the second nothing. */}
+          {newReciterDefault && !newReciter.trim() && (
+            <button
+              type="button"
+              onClick={() => setNewReciter(newReciterDefault)}
+              className="mt-2 flex min-h-12 w-full items-center rounded-lg border border-border px-3 text-left text-sm text-muted transition hover:text-text"
+            >
+              Use “{newReciterDefault}”, the account that posted it
+            </button>
+          )}
           {/* What this name is about to be filed under, since the title isn't
               part of the box above and is otherwise invisible until the
               profile exists. */}

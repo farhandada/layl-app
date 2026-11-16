@@ -3,6 +3,7 @@ import { probeDuration } from "@/lib/audio-trim";
 import {
   isUnchecked,
   shouldQueueWork,
+  detectFromTranscript,
   transcribeWithTimestamps,
   type TranscriptSegment,
   verifyRecitation,
@@ -19,6 +20,7 @@ import {
   type SurahSection,
 } from "@/lib/detect-boundaries";
 import { FULL_TRANSCRIPT_CONFIDENCE } from "@/lib/detect-chain";
+import { surahName } from "@/lib/surahs";
 import { ExtractError, extractAudioForDetection } from "@/lib/extract";
 import { planSurahOnly } from "@/lib/surah-only";
 import { loadBySurah } from "@/lib/quran-corpus";
@@ -426,9 +428,31 @@ export async function POST(req: Request) {
       const segments = await transcribeWithTimestamps(audioPath);
       if (!segments) return { response: EMPTY, note: "couldn't transcribe" };
 
-      const sections = findSections(segments, {
+      let sections = findSections(segments, {
         minSectionSeconds: SECTION_FLOOR_SECONDS,
       });
+
+      // A clip too short to have sections is one section. `findSections`
+      // needs a run of windows to agree, so a clip of one or two lines — every
+      // TikTok, most reels — comes back empty, and until Nov 2026 the form
+      // then said nothing was found for a clip the import went on to label at
+      // 1.000. Same gap, and the same answer, as `needsReview`.
+      if (sections.length === 0) {
+        const whole = detectFromTranscript(segments);
+        if (whole) {
+          sections = [
+            {
+              surahNumber: whole.surahNumber,
+              surahName: surahName(whole.surahNumber) ?? "",
+              startSeconds: 0,
+              endSeconds: null,
+              ayahStart: whole.ayahStart,
+              ayahEnd: whole.ayahEnd,
+              confidence: whole.confidence,
+            },
+          ];
+        }
+      }
 
       if (sections.length === 0) {
         return { response: EMPTY, note: "matched nothing in the corpus" };

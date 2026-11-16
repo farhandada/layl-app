@@ -402,6 +402,12 @@ const FINE_LINE_CHARS = 40;
 export type TranscriptWord = {
   text: string;
   startSeconds: number;
+  /**
+   * When it stopped, where that was measured (`lib/measured-words.ts`).
+   * Whisper reports onsets only, so a whisper transcript leaves this out and
+   * a word is taken to last until the next one begins.
+   */
+  endSeconds?: number;
 };
 
 /** A line of transcript with the time it was said. */

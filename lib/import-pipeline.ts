@@ -13,7 +13,7 @@ import {
   withAudioFile,
 } from "@/lib/detect-audio";
 import { planTalkTrim, type TalkTrim } from "@/lib/talk-trim";
-import { normalizeAyahRange } from "@/lib/parse-title";
+import { captionIsATitle, normalizeAyahRange } from "@/lib/parse-title";
 import { prisma } from "@/lib/prisma";
 import { reciterIsResolvable, resolveReciter } from "@/lib/reciter-resolve";
 import { measureAndLogLoudness } from "@/lib/audio-loudness";
@@ -21,7 +21,13 @@ import { rejectionMessage } from "@/lib/recitation-check";
 import { putObject, StorageQuotaExceededError } from "@/lib/storage";
 import { COVER_SHORT_EDGE, shrinkImage } from "@/lib/image-shrink";
 import { splitRecording, type SplitAttempt, type SplitPiece } from "@/lib/split-recording";
-import { transcribeWithTimestamps } from "@/lib/detect-audio";
+import {
+  detectFromTranscript,
+  transcribeWithTimestamps,
+  type TranscriptSegment,
+} from "@/lib/detect-audio";
+import { surahName } from "@/lib/surahs";
+import { measuredFatihahCuts, mergeRanges } from "@/lib/auto-cleanup";
 import {
   SECTION_FLOOR_SECONDS,
   findSections,
@@ -47,7 +53,14 @@ export { ExtractError, StorageQuotaExceededError };
  */
 export const ImportBody = z.object({
   url: z.string().trim().min(1),
-  title: z.string().trim().min(1).max(300),
+  /**
+   * Optional since Nov 2026. Left out, the recitation names itself after the
+   * surah it is identified as — which is what a title was nearly always going
+   * to be, and what the Add form could not offer until the caption or the
+   * surah picker had supplied one: a TikTok captioned in hashtags stopped at
+   * "Add a title first", for a track the audio was about to name.
+   */
+  title: z.string().trim().min(1).max(300).optional(),
   reciterId: z.string().trim().min(1).optional(),
   reciterName: z.string().trim().min(1).max(120).optional(),
   /**
@@ -163,6 +176,11 @@ export type ImportPipelineResult = {
     reason?: string | null;
     sections?: { surahName: string; rakahs: number }[];
   } | null;
+  /**
+   * What was taken out unasked, for the form to say so. Null when nothing
+   * was: a cut nobody is told about is one nobody knows to undo.
+   */
+  cleanup?: { fatihahs: number; seconds: number } | null;
 };
 
 export type RunImportOptions = {
@@ -447,16 +465,19 @@ export async function runImportPipeline(
   const sectionsDuration = durationSeconds;
 
   let talkTrim: TalkTrim | null = null;
+  let fatihahCuts: { startSeconds: number; endSeconds: number }[] = [];
   if (talkTrimPossible && transcript && sections) {
     talkTrim = planTalkTrim({ segments: transcript, sections, durationSeconds });
-    if (talkTrim.excludeRanges.length > 0) {
+    fatihahCuts = await measuredFatihahCuts(raw, transcript, durationSeconds, body.surahNumber);
+    const planned = mergeRanges([...talkTrim.excludeRanges, ...fatihahCuts]);
+    if (planned.length > 0) {
       // `durationSeconds` is rounded (see extractAudio), so a tail cut planned
       // against it stops short of the real end and leaves a fraction of a
       // second of talk behind — measured at 0.38s on the test fixture, which is
       // audible at the very end of a track. Run any range that reaches the
       // rounded end past it instead; `cutRanges` clamps to the file's own
       // probed duration, so overshooting is exact where rounding is not.
-      const ranges = talkTrim.excludeRanges.map((r) =>
+      const ranges = planned.map((r) =>
         r.endSeconds >= durationSeconds ? { ...r, endSeconds: durationSeconds + 1 } : r,
       );
       const cut = await cutRanges(mp3, ranges);
@@ -477,6 +498,12 @@ export async function runImportPipeline(
       }
     }
     logTalkTrim(sourceUrl, talkTrim);
+    if (fatihahCuts.length > 0) {
+      console.log(
+        `[cleanup] ${sourceUrl}\n    removed ${fatihahCuts.length} Al-Fatihah: ` +
+          fatihahCuts.map((r) => `${r.startSeconds.toFixed(1)}-${r.endSeconds.toFixed(1)}s`).join(", "),
+      );
+    }
   }
 
   // Measured against what will actually be played: after any trim, so
@@ -530,7 +557,14 @@ export async function runImportPipeline(
           sections,
           durationSeconds: sectionsDuration,
           segments: transcript,
-          detection,
+          // What the *audio* was identified as, asked of the transcript here
+          // rather than taken from the chain: when the form arrives with the
+          // surah and range already filled in, the chain has nothing to do and
+          // reports no confidence — and those values are usually the ones the
+          // form itself read off this same audio a moment earlier. Taking the
+          // chain's silence for "nothing identified" sent a clip the form had
+          // just labelled correctly straight to Needs tagging.
+          detection: heardAs(transcript),
         })
       : { needsReview: false, reasons: [] };
   if (review.needsReview) {
@@ -551,7 +585,15 @@ export async function runImportPipeline(
       // name it after (see QueuedImportBody), so the audio gets the last word
       // — the same order as every other field here. Needs-review catches the
       // placeholder: a track detection couldn't name is one to tag by hand.
-      title: body.title ?? detection.surahName ?? "Untitled recitation",
+      //
+      // A caption that is only hashtags is not a title either — see
+      // `captionIsATitle` — so there the surah names the track too, whichever
+      // way the surah was arrived at.
+      title:
+        (captionIsATitle(body.title) ? body.title : null) ??
+        (audioOverruledTitle ? detection.surahName : (body.surahName ?? detection.surahName)) ??
+        body.title ??
+        "Untitled recitation",
       // Prefer what the form supplied; fall back to whatever detection found.
       // Except where the chain overruled a *parsed* title from the audio —
       // see `titleOverruled` in lib/detect-chain.ts. Then the form's surah is
@@ -602,10 +644,31 @@ export async function runImportPipeline(
     // Present but not applied when a split was asked for and declined, so the
     // form can say why rather than silently importing one track.
     split: split ? { applied: false, reason: split.reason } : null,
+    cleanup:
+      fatihahCuts.length > 0
+        ? {
+            fatihahs: fatihahCuts.length,
+            seconds: fatihahCuts.reduce((n, r) => n + (r.endSeconds - r.startSeconds), 0),
+          }
+        : null,
   };
 }
 
 /** What a split piece becomes on the Track row. */
+/** What the recording as a whole was identified as, from its transcript. */
+function heardAs(transcript: TranscriptSegment[]) {
+  const heard = detectFromTranscript(transcript);
+  return heard
+    ? {
+        surahNumber: heard.surahNumber,
+        surahName: surahName(heard.surahNumber),
+        ayahStart: heard.ayahStart,
+        ayahEnd: heard.ayahEnd,
+        confidence: heard.confidence,
+      }
+    : null;
+}
+
 function pieceData(piece: SplitPiece) {
   if (piece.group) {
     return {
