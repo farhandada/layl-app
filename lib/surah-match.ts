@@ -323,6 +323,30 @@ const NUMERIC = /^\d+$/;
 const NOT_A_SURAH_AFTER =
   /^(abdul|abdur|abdal|abdel|abdu|abd|abu|abi|bin|ibn|bint|sheikh|shaikh|shaykh|sheik|shaik|shk|qari|qaari|imam|ustadh|ustaz|ustad|mufti|maulana|mawlana|molana|moulana|hafiz|hafidh|dr|br|brother|sister|salat|salah|salatul|salaatul|salatil|namaz|namaaz|عبد|الشيخ|شيخ|القارئ|قارئ|الامام|الإمام|صلاة|صلاه)$/i;
 
+/** The small words prose is held together with and a row of keywords lacks. */
+const SENTENCE_WORD =
+  /^(is|are|was|were|to|of|from|the|in|a|an|and|your|his|her|their|you|he|she|they|we|not|has|have|had|will|where|when|this|that|after|with|on|for|how|what|who|which|while|during|goes|went|said)$/i;
+
+/**
+ * Whether text reads as sentences rather than as a title's row of fields.
+ *
+ * "NEW Abdullah Abualnaja BREATHTAKING Tarawih 2026" is keywords with a name
+ * in it; "Allah said this to the Prophet when the revelation paused" is prose.
+ * The difference decides how much may be read out of it: a field can *be* a
+ * surah or a reciter, while a word in a sentence is only a word — a caption
+ * quoting a translation in English named four surahs it was not about
+ * ("the Most High", "O Muhammad", "the morning", "the elephant").
+ *
+ * One small word can be an accident ("Imam of the Haram"); two is a sentence.
+ */
+export function readsAsProse(text: string): boolean {
+  let small = 0;
+  for (const token of tokenizeForMatching(text)) {
+    if (SENTENCE_WORD.test(token.word) && ++small >= 2) return true;
+  }
+  return false;
+}
+
 export function findAllSurahsInText(
   text: string,
   options: MatchOptions = {},

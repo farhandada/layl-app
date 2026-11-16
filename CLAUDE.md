@@ -490,6 +490,26 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   took the clips right to the ayah from 72 to 75 of 81. Every threshold
   measured on corpus text predates the fix; the ones re-run after it (clips,
   passages, the gate over 39 real files) held.
+- **A caption's ayah range is a guess too, and so is which surahs it names.**
+  Found on five links the user sent, Nov 2026. A reel captioned with the
+  translation of Ad-Duha 3 was filed "Ad-Duha (3)" over all eleven ayat: a
+  title that named a range was "complete" and never checked. The chain now
+  listens whenever it can, and takes the audio's range when the surah agrees
+  and the score clears the bar (`pnpm test:detect-chain`). The same caption
+  had first named *four* surahs — "the Most High", "O Muhammad", "the
+  morning", "the elephant" — so in text that `readsAsProse`, only a surah
+  somebody announced counts. **Who decided is sent, not assumed:** the form
+  posts `surahSource: "manual"` once the surah or range is touched, and until
+  it did every import arrived as "title" — harmless while the title always
+  won, and a way to overrule a deliberate pick the day it stopped.
+- **Al-Fatihah in front of a surah is neither a rival nor a penalty; several
+  surahs in a row are held.** A reel of Al-Fatihah then At-Tin scored 0.55 as
+  At-Tin, because the Fatihah's words counted as unexplained and its place in
+  the Qur'an as a second reading. Both are excused for Al-Fatihah only
+  (`openingWords`, `openingBin`). The opposite case is not excused:
+  Al-Ikhlas, Al-Falaq and An-Nas together are neighbours in the text, so
+  every word aligns and it came back "Al-Falaq 1-5" at 0.829 —
+  `MIN_SINGLE_SURAH_SHARE` holds it for a person.
 - **A clip too short to have sections is one section.** `findSections` needs
   a run of windows to agree, so every TikTok and most reels came back with
   none, and `needsReview` read that as "nothing identified" — eight of nine

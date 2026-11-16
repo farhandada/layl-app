@@ -127,6 +127,28 @@ check(
   run({ title: "NEW Abdullah Abualnaja BREATHTAKING Tarawih 2026 Surah Taha" }),
   "Abdullah Abualnaja · title · new · confirm",
 );
+// A reciter tagged in the caption — a real reel's whole caption was the first
+// of these. Only ever someone already in the library.
+check(
+  "a tagged reciter already in the library is offered",
+  run({
+    title: "Video by chicago.recitations",
+    channel: "Chicago recitations",
+    description: "Qari @maher_almeaqli \n#muslim #quran #mujawwad #islam",
+  }),
+  // The handle runs "Al Meaqli" together; it is still him.
+  "Maher Al Meaqli · description · existing · confirm · +Qari",
+);
+check(
+  "a tag that is nobody in the library is not a reciter",
+  run({ title: "Video by x", channel: "Quran Daily", description: "follow @quran.daily_ for more #quran" }),
+  "(none)",
+);
+check(
+  "a one-word tag cannot claim whoever shares the name",
+  run({ title: "Video by x", channel: "Quran Daily", description: "Qari @ahmad reciting #quran" }),
+  "(none)",
+);
 // Captions off real clips, which are sentences rather than "Name | Surah".
 // Read field by field these offered "real", "Good way" and "Salatul Fajr
 // Athan" as reciters.

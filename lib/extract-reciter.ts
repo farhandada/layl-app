@@ -26,7 +26,7 @@
  */
 import { levenshtein } from "@/lib/arabic";
 import { canonicalHonorific, honorificInFrontOf } from "@/lib/honorifics";
-import { matchSurahName } from "@/lib/surah-match";
+import { matchSurahName, readsAsProse } from "@/lib/surah-match";
 
 export type KnownReciter = { id: string; name: string };
 
@@ -497,11 +497,28 @@ export type ExtractInput = {
  * Only the first two of those can fill the field unprompted, and then only by
  * selecting a reciter who already exists — see `needsConfirmation`.
  */
-/** The small words prose is held together with and a keyword title lacks. */
-const SENTENCE_WORD =
-  /^(is|are|was|were|to|of|from|the|in|a|an|and|your|his|her|their|where|when|this|that|after|with|on|for|how|what|who|which|while|during|goes|went)$/i;
-/** One can be an accident ("Imam of the Haram"); two is a sentence. */
-const MIN_SENTENCE_WORDS = 2;
+/**
+ * The first @mention that reads as a reciter already in the library, with the
+ * honorific in front of it if there is one.
+ *
+ * Two words at least once the separators are taken out: `matchExistingReciter`
+ * accepts a name whose every word appears in the stored one, so a one-word
+ * handle like "@ahmad" would match whoever in the library is called Ahmad.
+ */
+function taggedReciter(
+  text: string,
+  known: KnownReciter[],
+): { reciter: KnownReciter; honorific: string | null } | null {
+  for (const mention of text.matchAll(/@([A-Za-z0-9_.]{3,40})/g)) {
+    const name = mention[1].replace(/[_.]+/g, " ").trim();
+    if (name.split(/\s+/).length < 2) continue;
+    const reciter = matchExistingReciter(name, known);
+    if (!reciter) continue;
+    const before = text.slice(0, mention.index).trim().split(/\s+/).pop() ?? "";
+    return { reciter, honorific: canonicalHonorific(before) };
+  }
+  return null;
+}
 
 export function extractReciter(input: ExtractInput): ReciterGuess | null {
   const known = input.knownReciters ?? [];
@@ -560,8 +577,7 @@ export function extractReciter(input: ExtractInput): ReciterGuess | null {
   // apart by its small words: "NEW Abdullah Abualnaja BREATHTAKING Tarawih
   // 2026" is a row of keywords with a name in it and has none, while "Good way
   // to find where your local imam is reciting from" has six.
-  const isSentence =
-    words(title).filter((w) => SENTENCE_WORD.test(w)).length >= MIN_SENTENCE_WORDS;
+  const isSentence = readsAsProse(title);
 
   // (a) A field of the title that reads cleanly as a name on its own.
   for (const segment of isSentence ? [] : segments) {
@@ -598,6 +614,22 @@ export function extractReciter(input: ExtractInput): ReciterGuess | null {
   // "Imam" in unrelated prose is not a reciter.
   const description = (input.description ?? "").trim();
   if (input.looksQuranic !== false && description) {
+    // A reciter the caption tags, when the tag is someone already in the
+    // library. Reels credit the reciter this way more often than by name —
+    // "Qari @abdullah_abualnaja" was the whole caption of one — and the tag
+    // was being thrown away with the hashtags. Only ever an existing reciter:
+    // a handle is not a name, and "@quran.daily_" must not become a profile.
+    const tagged = taggedReciter(description, known);
+    if (tagged) {
+      return {
+        name: tagged.reciter.name,
+        honorific: tagged.honorific,
+        source: "description",
+        existingId: tagged.reciter.id,
+        needsConfirmation: true,
+      };
+    }
+
     const anchored = nameAfterAnchor(description);
     if (anchored) {
       return resolve(anchored.name, "description", anchored.honorific);

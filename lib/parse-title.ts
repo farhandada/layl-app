@@ -9,7 +9,7 @@
  * title and channel only. Descriptions remain fine for the surah, because that
  * search is anchored on keywords rather than picking the longest phrase.
  */
-import { findAllSurahsInText, surahByNumber } from "@/lib/surah-match";
+import { findAllSurahsInText, readsAsProse, surahByNumber } from "@/lib/surah-match";
 
 /** One surah named in the source, with any ayah range stated alongside it. */
 export type SurahCandidate = {
@@ -268,7 +268,11 @@ export function parseTitle(
   const byNumber = new Map<number, SurahCandidate>();
 
   for (const text of texts) {
-    const occurrences = findAllSurahsInText(text, { allowEnglishNames });
+    // In prose, only a surah somebody announced ("Surah Ad-Duha") is a
+    // mention of one. A caption that quotes the translation is full of the
+    // words surahs are named for, and none of them is a label.
+    const found = findAllSurahsInText(text, { allowEnglishNames });
+    const occurrences = readsAsProse(text) ? found.filter((o) => o.anchored) : found;
 
     occurrences.forEach((occurrence, i) => {
       // A range is looked for only between this surah and the next one named,
