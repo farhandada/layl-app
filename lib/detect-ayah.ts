@@ -322,6 +322,13 @@ type Placement = {
   /** Best place's votes over the runner-up's. */
   margin: number;
   matches: AyahMatch[];
+  /**
+   * For each word of the text, the corpus index of the ayah it lined up with,
+   * or -1. Only words of ayat that were counted: a word that fell on an ayah
+   * too thinly heard to count, or on the far side of a surah boundary, is
+   * unplaced like any other.
+   */
+  placed: Int32Array;
 };
 
 /**
@@ -421,6 +428,7 @@ function locatePassage(words: string[]): Placement | null {
   if (top === 0) return null;
 
   const heardOf = new Map<number, number>();
+  const placed = new Int32Array(words.length).fill(-1);
   let aligned = 0;
   for (let i = topI, j = topJ; i > 0 && j > 0 && step[i * width + j] !== 0; ) {
     const via = step[i * width + j];
@@ -428,6 +436,7 @@ function locatePassage(words: string[]): Placement | null {
       const entry = stream[from + j - 1];
       if (wordsMatch(words[i - 1], entry.word)) {
         aligned++;
+        placed[i - 1] = entry.ayahIndex;
         heardOf.set(entry.ayahIndex, (heardOf.get(entry.ayahIndex) ?? 0) + 1);
       }
       i--;
@@ -456,6 +465,11 @@ function locatePassage(words: string[]): Placement | null {
   const surah = [...perSurah].sort((x, y) => y[1] - x[1])[0][0];
   const mine = counted.filter((a) => corpus[a].surah === surah);
 
+  const counts = new Set(mine);
+  for (let i = 0; i < placed.length; i++) {
+    if (placed[i] !== -1 && !counts.has(placed[i])) placed[i] = -1;
+  }
+
   let spanned = 0;
   let supplied = 0;
   for (let a = mine[0]; a <= mine[mine.length - 1]; a++) {
@@ -470,6 +484,7 @@ function locatePassage(words: string[]): Placement | null {
     spanned,
     supplied,
     margin: runnerUp === 0 ? Infinity : best / runnerUp,
+    placed,
     matches: mine.map((a) => ({
       surah,
       ayah: corpus[a].ayah,
@@ -536,4 +551,90 @@ export function detectAyahRange(text: string): DetectionResult | null {
     confidence: Number(confidence.toFixed(3)),
     matches,
   };
+}
+
+/** Where a heard word sits in the Qur'an. */
+export type PlacedWord = { surah: number; ayah: number };
+
+/**
+ * A stretch this short, left over between two placed passages, is not looked
+ * at again: it is a dropped word or a doubled one, not a recitation of its own.
+ * Al-Fatihah — the shortest thing worth finding inside a recording — is 25
+ * words without its Basmala.
+ */
+const MIN_LEFTOVER_WORDS = 8;
+
+/**
+ * A placement is kept only if this share of the words it spans lined up.
+ * Lower than the confidence floor on purpose: a stretch here may be a passage
+ * with a cough in it, and the question is which words are Qur'an, not whether
+ * to put a label on the whole.
+ */
+const MIN_PLACED_DENSITY = 0.4;
+
+/**
+ * Every word of a transcript, placed in the Qur'an or left unplaced.
+ *
+ * `detectAyahRange` answers "what is this recording"; this answers "what is
+ * each part of it", which is the question a Taraweeh recording asks — an
+ * Al-Fatihah, part of a surah, the dhikr of rukuh and sujood, Al-Fatihah
+ * again. One alignment follows one passage and steps over whatever interrupts
+ * it, so the interruptions are handed back and placed in their turn: the
+ * surah is found first, and each Fatihah is what is left between its parts.
+ *
+ * `words` must already be normalised (`arabicWords`), so the indices returned
+ * are the caller's own.
+ */
+export function placeWords(words: string[]): (PlacedWord | null)[] {
+  const corpus = loadCorpus();
+  const out: (PlacedWord | null)[] = new Array(words.length).fill(null);
+
+  const solve = (from: number, to: number) => {
+    if (to - from < MIN_LEFTOVER_WORDS) return;
+
+    // In pieces, for the same reason detectAyahRange works in pieces.
+    if (to - from > MAX_SINGLE_PASS_WORDS) {
+      const count = Math.ceil((to - from) / PIECE_WORDS);
+      const size = Math.ceil((to - from) / count);
+      for (let start = from; start < to; start += size) solve(start, Math.min(to, start + size));
+      return;
+    }
+
+    const placement = locatePassage(words.slice(from, to));
+    if (!placement) return;
+
+    let first = -1;
+    let last = -1;
+    let count = 0;
+    for (let i = 0; i < placement.placed.length; i++) {
+      if (placement.placed[i] === -1) continue;
+      if (first === -1) first = i;
+      last = i;
+      count++;
+    }
+    if (first === -1 || count / (last - first + 1) < MIN_PLACED_DENSITY) return;
+
+    for (let i = first; i <= last; i++) {
+      const ayahIndex = placement.placed[i];
+      if (ayahIndex === -1) continue;
+      out[from + i] = { surah: corpus[ayahIndex].surah, ayah: corpus[ayahIndex].ayah };
+    }
+
+    // What came before, what came after, and anything long enough inside that
+    // the alignment stepped over.
+    solve(from, from + first);
+    solve(from + last + 1, to);
+    let gapStart = -1;
+    for (let i = first; i <= last + 1; i++) {
+      const unplaced = i <= last && placement.placed[i] === -1;
+      if (unplaced && gapStart === -1) gapStart = i;
+      if (!unplaced && gapStart !== -1) {
+        solve(from + gapStart, from + i);
+        gapStart = -1;
+      }
+    }
+  };
+
+  solve(0, words.length);
+  return out;
 }

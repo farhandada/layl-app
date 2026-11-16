@@ -131,16 +131,24 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   recording it was tested against. Whether it's already been applied is
   **derived** from the segments, never latched — a flag left undo restoring the
   audio but not the offer.
-- **Al-Fatihah is found by reading the transcript, not by segmenting it.**
-  `findFatihahRecitations` scans line by line for runs that read as Al-Fatihah;
-  `findSections` is not used for this and must not be. A Fatihah lasts under a
-  minute, which is one or two of the segmenter's coarse windows, so the
-  smoothing pass that correctly discards one-window blips discards real
-  Fatihahs with them — measured, it surfaced 3 of 6, and mislabelled one of
-  those as a 155-second section whose tail was 93 seconds of Al-Baqarah.
-  `MIN_FATIHAH_RUN_SECONDS` is what stops a coincidence scoring: "ar-rahman
-  ar-raheem" is Al-Fatihah 3 *and* Al-Baqarah 163, so a single line anywhere
-  can score 1.000, but a recitation can't be over in twenty seconds.
+- **Al-Fatihah is found by placing every word, not by segmenting and not by
+  scoring lines.** `findFatihahRecitations` runs `placeWords` (in
+  `lib/detect-ayah.ts`) over the whole transcript and reads off the stretches
+  that landed in Al-Fatihah; `findSections` is not used for this and must not
+  be, since its smoothing discards anything a window long. Until Nov 2026 it
+  scored each *line* for how Fatihah-like it was and chained the lines, with a
+  twenty-second floor. On the thirty-second lines an import really transcribes
+  in, that found 4 of the 6 on the six-rakah recording and none of the one in
+  the Ash-Shu'ara recording (between ayat 48 and 49); this finds 6 and 1.
+  The shared phrases are no longer a threshold's job: "ar-rahman ar-raheem" is
+  Al-Fatihah 3 *and* Al-Baqarah 163, but a word is given to the passage it was
+  recited in, so a phrase inside a surah is never left over to be read as
+  Al-Fatihah. `pnpm test:fatihah` carries eight of those.
+  **It says which, not when.** Whisper's times can sit most of a window early
+  — the fourth Fatihah's end came back at 12:09 against a real pause at 12:29 —
+  and `{ fine: true }` does not help, because the per-word onsets drift with
+  their line. Cuts made on these ranges need snapping to a real pause, and a
+  cut that must be right to the second wants forced alignment.
 - **The trim editor's timeline is collapsed, the data is not.** `toEditedTime`
   and `toOriginalTime` map between the two. Everything stored, played or cut
   stays in original offsets; only the drawing is in edited ones. `WaveLayout`'s
@@ -626,9 +634,11 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
 - **`pnpm test:track-cleanup` covers the cleanup planner.** Mostly the
   *defaults* — what arrives ticked is what a tap will delete, so that's the
   thing a change can quietly break. The bound on a Fatihah's length is swept
-  rather than asserted. It does not cover `findFatihahRecitations`, which needs
-  audio: verify that against a real Taraweeh recording *and* a straight
-  single-surah one, where the answer must be zero.
+  rather than asserted. It does not cover `findFatihahRecitations`; that is
+  `pnpm test:fatihah`, on transcripts built from the corpus — every Fatihah of
+  three rakahs, and none in eight passages that share its phrases. What that
+  cannot show is whisper, so after changing the finder also run it over a real
+  Taraweeh recording.
 - **`pnpm test:parse-title` covers the title parser.** Positives and, more
   importantly, the near misses: a title states a surah far more often than it
   states a range, so the rules that read a bare "1-6" as ayat are the ones that

@@ -20,7 +20,7 @@
  */
 import { arabicWords, wordsMatch } from "@/lib/arabic";
 import type { TranscriptSegment } from "@/lib/detect-audio";
-import { detectAyahRange } from "@/lib/detect-ayah";
+import { detectAyahRange, placeWords } from "@/lib/detect-ayah";
 import { loadBySurah } from "@/lib/quran-corpus";
 import {
   FATIHAH_SURAH_NUMBER,
@@ -619,99 +619,187 @@ export function extendPastAameen(
   return end;
 }
 
+/** A heard word with the moment it began, in the caller's own offsets. */
+type TimedWord = { word: string; startSeconds: number; lineEndSeconds: number };
+
 /**
- * How much of a transcript line has to be Al-Fatihah to count towards a run.
+ * The transcript as one run of normalised words, each with a time.
  *
- * Measured line by line across a real Taraweeh recording. Whisper mangles the
- * middle of a melodic Fatihah badly enough that interior lines score 0.000,
- * so this can't be a rule about every line — hence the run, and the gap
- * tolerance below. What it is set against is the closing line ("sirat
- * alladhina an'amta alayhim…"), which scored 0.500, 0.556, 0.600 and 0.778
- * across four rakahs, while every line after a Fatihah ended scored exactly
- * 0.000 against it. 0.5 sits on the weakest true positive with the negatives
- * nowhere near.
- *
- * Raising it fragments the runs rather than removing false ones: at 0.6 the
- * six real recitations came back as spans of 15-60s instead of 40-62s, and
- * the short ones fall under MIN_FATIHAH_RUN_SECONDS and vanish.
+ * From whisper's own per-word onsets where the transcript carries them
+ * (`{ fine: true }`), and otherwise spread evenly across the line. Measured
+ * on two real recordings the two agree to within two seconds, which says less
+ * about the even spread being good than about whisper's onsets not being a
+ * measurement — see `findFatihahRecitations`.
  */
-const FATIHAH_LINE_COVERAGE = 0.5;
+function timedWords(segments: TranscriptSegment[]): TimedWord[] {
+  const out: TimedWord[] = [];
+  for (const segment of segments) {
+    const span = segment.endSeconds - segment.startSeconds;
+    const raw = segment.words?.length
+      ? segment.words
+      : segment.text
+          .split(/\s+/)
+          .filter(Boolean)
+          .map((text, i, all) => ({
+            text,
+            startSeconds: segment.startSeconds + (span * i) / all.length,
+          }));
+    for (const item of raw) {
+      for (const word of arabicWords(item.text)) {
+        out.push({
+          word,
+          startSeconds: item.startSeconds,
+          lineEndSeconds: segment.endSeconds,
+        });
+      }
+    }
+  }
+  return out;
+}
 
 /**
- * Shortest and longest a run of Fatihah-looking lines may span to be believed.
+ * Fewest placed words, and fewest different ayat, for a stretch of Al-Fatihah
+ * to count as a recitation of it rather than a phrase it shares.
  *
- * The floor is what keeps this from firing on a coincidence: "ar-rahman
- * ar-raheem" is Al-Fatihah 3 and also Al-Baqarah 163, so a single line
- * anywhere in the Qur'an can score 1.000 against Al-Fatihah. A whole
- * recitation of it cannot be over in twenty seconds, and a stray line is never
- * anywhere near that long. Measured across the six rakahs of the recording
- * this was built against, the real ones run 40, 52, 54, 54, 60 and 62 seconds.
+ * "Ar-rahman ar-raheem" is Al-Fatihah 3 and also Al-Baqarah 163; "al-hamdu
+ * lillahi rabbi l-alameen" closes Az-Zumar and As-Saffat. Neither can reach
+ * here, and not because of these numbers: `placeWords` gives a word to the
+ * passage it was recited in, so a phrase inside a surah belongs to that surah
+ * and is never left over to be read as Al-Fatihah. The floor is for what does
+ * get left over — a few stray words between two passages that happen to line
+ * up with the most-quoted seven ayat there are.
  */
-const MIN_FATIHAH_RUN_SECONDS = 20;
+const MIN_FATIHAH_WORDS = 8;
+const MIN_FATIHAH_AYAT = 3;
 
-/** How long a break inside a run is still the same recitation of it. */
-const FATIHAH_RUN_GAP_SECONDS = 20;
+/** Unplaced words a recitation of it may contain and still be one recitation. */
+const FATIHAH_WORD_GAP = 12;
 
 /**
- * Every recitation of Al-Fatihah in a transcript, found line by line.
+ * How far back a recitation's start is moved to cover an opening that was not
+ * transcribed, in words and in seconds.
+ *
+ * Whisper works in thirty-second windows and loses words at the seams, so a
+ * Fatihah that begins near one comes back starting at "iyyaka na'budu" with
+ * the Basmala and three ayat simply absent — measured on the six-rakah
+ * recording, the third began at ayah 5. The audio is there; only the words are
+ * missing. So when the first ayah heard is not the first, the start reaches
+ * back over the unplaced words in front of it. Bounded both ways because the
+ * words in front may instead be the tail of the surah before, and taking
+ * those is deleting recitation.
+ */
+const FATIHAH_REACH_BACK_WORDS = 6;
+const FATIHAH_REACH_BACK_SECONDS = 15;
+
+/** "Aameen", and the words of its last ayah a transcript drops off the end. */
+const FATIHAH_TAIL_WORDS = 6;
+
+/**
+ * Every recitation of Al-Fatihah in a transcript.
  *
  * Deliberately not derived from `findSections`. Segmentation is built to
- * answer "which surah is this stretch", and it is good at that on stretches
+ * find where one surah gives way to another across a recording, in windows
  * that last minutes — but a Fatihah is under a minute, which is one or two of
  * its coarse windows, so the smoothing pass that (correctly) discards
  * one-window blips discards real Fatihahs with them. Measured on a six-rakah
- * Taraweeh recording: `findSections` surfaced three of the six, and the three
- * it missed are simply invisible to anything reading its output — which is
- * why "cut the Fatihah" kept leaving Fatihahs in.
+ * Taraweeh recording: `findSections` surfaced three of the six.
  *
- * Reading the lines directly has no such floor. A Fatihah is short but it is
- * also unmistakable: `MIN_FATIHAH_RUN_SECONDS` explains why a coincidental
- * match can't reach the bar.
+ * Found by placing every word of the transcript in the Qur'an (`placeWords`)
+ * and reading off the stretches that landed in Al-Fatihah. Until Nov 2026 this
+ * scored each *line* for how much of it Al-Fatihah explained and chained the
+ * lines that passed, with a twenty-second floor on the chain. On the
+ * thirty-second lines the import actually transcribes in, that found four of
+ * the same six — a Fatihah sharing its line with the end of the surah before
+ * it scores under the bar, and one that fits inside a single line is under the
+ * floor — and it found none in an Ash-Shu'ara recording that has one between
+ * ayat 48 and 49. This finds six and one, and says when each begins to the
+ * word rather than to the line.
  *
- * Each end is pushed out over the aameen, since that belongs to the opening
- * being dropped and no matcher claims it.
+ * **Which** recitations is settled here; **when** is only as good as whisper.
+ * Whisper's times are a by-product of decoding and can sit most of a window
+ * early: on that recording the fourth Fatihah's end came back at 12:09 where
+ * the reciter's pause is at 12:29. A `{ fine: true }` transcript does not
+ * help — tried, and the ranges moved by under two seconds, because the
+ * per-word onsets drift with the line they are in. Anything that cuts on
+ * these should snap to a real pause (`snapCuts`), and a cut that has to be
+ * right to the second wants forced alignment, which knows the words now.
  */
 export function findFatihahRecitations(
   segments: TranscriptSegment[],
 ): { startSeconds: number; endSeconds: number }[] {
-  const runs: { startSeconds: number; endSeconds: number; lines: number }[] = [];
+  const words = timedWords(segments);
+  if (words.length === 0) return [];
 
-  for (const segment of segments) {
-    const coverage = surahCoverage(arabicWords(segment.text), FATIHAH_SURAH_NUMBER);
-    if (coverage < FATIHAH_LINE_COVERAGE) continue;
+  const placed = placeWords(words.map((w) => w.word));
+  const isFatihah = (i: number) => placed[i]?.surah === FATIHAH_SURAH_NUMBER;
+  const endOf = (i: number) =>
+    i + 1 < words.length
+      ? Math.max(words[i].startSeconds, words[i + 1].startSeconds)
+      : words[i].lineEndSeconds;
 
-    const last = runs[runs.length - 1];
-    // Whisper mangles the middle of a melodic Fatihah badly enough that two
-    // interior lines can score zero, so a run is allowed to skip over them
-    // rather than being broken in half by them.
-    if (last && segment.startSeconds - last.endSeconds <= FATIHAH_RUN_GAP_SECONDS) {
-      last.endSeconds = segment.endSeconds;
-      last.lines++;
+  const fatihah = loadBySurah().get(FATIHAH_SURAH_NUMBER) ?? [];
+  const closing = new Set([...(fatihah[fatihah.length - 1]?.words ?? []), AAMEEN]);
+
+  const found: { startSeconds: number; endSeconds: number }[] = [];
+  let i = 0;
+  while (i < words.length) {
+    if (!isFatihah(i)) {
+      i++;
       continue;
     }
 
-    runs.push({
-      startSeconds: segment.startSeconds,
-      endSeconds: segment.endSeconds,
-      lines: 1,
-    });
+    // One recitation: Fatihah words with nothing but short gaps between them,
+    // and never running backwards — ayah 2 after ayah 7 is the next rakah.
+    let first = i;
+    let last = i;
+    let count = 0;
+    const ayat = new Set<number>();
+    let highest = 0;
+    for (let j = i; j < words.length && j - last <= FATIHAH_WORD_GAP; j++) {
+      if (!isFatihah(j)) continue;
+      const ayah = placed[j]!.ayah;
+      if (ayah < highest - 1) break;
+      highest = Math.max(highest, ayah);
+      ayat.add(ayah);
+      last = j;
+      count++;
+    }
+    i = last + 1;
+    if (count < MIN_FATIHAH_WORDS || ayat.size < MIN_FATIHAH_AYAT) continue;
+
+    if (Math.min(...ayat) > 1) {
+      const limit = words[first].startSeconds - FATIHAH_REACH_BACK_SECONDS;
+      for (
+        let back = 0;
+        back < FATIHAH_REACH_BACK_WORDS &&
+        first > 0 &&
+        placed[first - 1] === null &&
+        words[first - 1].startSeconds >= limit;
+        back++
+      ) {
+        first--;
+      }
+    }
+    for (
+      let forward = 0;
+      forward < FATIHAH_TAIL_WORDS &&
+      last + 1 < words.length &&
+      placed[last + 1] === null &&
+      [...closing].some((w) => wordsMatch(w, words[last + 1].word));
+      forward++
+    ) {
+      last++;
+    }
+
+    const startSeconds = words[first].startSeconds;
+    const endSeconds = extendPastAameen(endOf(last), segments);
+    // The bound `planCleanup` re-checks on its side, for the reason given
+    // there: a "Fatihah" this long has somebody else's recitation in it.
+    if (endSeconds - startSeconds > MAX_FATIHAH_SECONDS) continue;
+    found.push({ startSeconds, endSeconds });
   }
 
-  return runs
-    .filter((r) => {
-      const span = r.endSeconds - r.startSeconds;
-      // Two lines minimum as well as the length: one long line that happens to
-      // quote Al-Fatihah is a quotation, not a recitation of it.
-      return (
-        r.lines >= 2 &&
-        span >= MIN_FATIHAH_RUN_SECONDS &&
-        span <= MAX_FATIHAH_SECONDS
-      );
-    })
-    .map((r) => ({
-      startSeconds: r.startSeconds,
-      endSeconds: extendPastAameen(r.endSeconds, segments),
-    }));
+  return found;
 }
 
 /**
