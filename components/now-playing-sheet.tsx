@@ -245,7 +245,11 @@ export default function NowPlayingSheet({
         </div>
 
         {/* ---- shuffle / repeat / sleep ---- */}
-        <div className="mx-auto mt-6 flex w-full max-w-sm items-center justify-around gap-2">
+        {/* Three equal columns rather than spaced-around content: the sleep
+            label changes width as it counts down ("Sleep timer" → "4:58"),
+            and with justify-around every press of it slid Shuffle and Repeat
+            sideways under the thumb. */}
+        <div className="mx-auto mt-6 grid w-full max-w-sm grid-cols-3 items-center justify-items-center gap-2">
           <ControlButton
             active={shuffle}
             onClick={toggleShuffle}
@@ -337,10 +341,16 @@ export default function NowPlayingSheet({
         )}
 
         {/* ---- queue ---- */}
+        {/* The whole queue, played and to come, so a tap can go back as well
+            as forward — which is why it isn't titled "Next up" any more: it
+            said "Next up · 2 in queue" over the track just played and the one
+            playing, with nothing next at all. Not drawn for a queue of one,
+            which would only repeat the track above it. */}
+        {queue.length > 1 && (
         <div className="mx-auto mt-8 w-full max-w-sm">
           <h3 className="mb-2 flex items-center gap-2 text-sm font-medium tracking-wide text-muted uppercase">
             <ListMusic size={15} />
-            Next up · {queue.length} in queue
+            Queue · {index + 1} of {queue.length}
           </h3>
 
           <ul className="divide-y divide-border/60">
@@ -390,6 +400,7 @@ export default function NowPlayingSheet({
             })}
           </ul>
         </div>
+        )}
       </div>
 
       {timeline && (
@@ -397,6 +408,8 @@ export default function NowPlayingSheet({
           open={showFollowAlong}
           timeline={timeline}
           currentTime={currentTime}
+          isPlaying={isPlaying}
+          onToggle={toggle}
           // Tapping an ayah means "recite this one", so it starts a paused
           // recitation as well as moving it. It used to only seek, which on a
           // paused track looked like the tap had done nothing. Both calls sit

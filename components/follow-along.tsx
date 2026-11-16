@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, Pause, Play } from "lucide-react";
 import { activeAyahIndex } from "@/lib/ayah-timeline";
 import { scrollBehavior } from "@/lib/motion";
 import { useSwipeToClose } from "@/components/use-swipe-to-close";
@@ -94,12 +94,16 @@ export default function FollowAlong({
   currentTime,
   onSeek,
   onClose,
+  isPlaying,
+  onToggle,
 }: {
   open: boolean;
   timeline: AyahTimelineData;
   currentTime: number;
   onSeek: (seconds: number) => void;
   onClose: () => void;
+  isPlaying: boolean;
+  onToggle: () => void;
 }) {
   const listRef = useRef<HTMLDivElement>(null);
   const headerRef = useRef<HTMLElement>(null);
@@ -219,9 +223,12 @@ export default function FollowAlong({
         // Without it the highlight sits at the top of the screen for the
         // opening and the bottom for the ending, and the eye has to go looking
         // for it exactly where the recitation is hardest to follow.
-        style={{ paddingTop: "40vh", paddingBottom: "50vh" }}
+        //
+        // On the list inside rather than on this scroller: padding counts
+        // toward a box's smallest size, so 90vh of it here stopped the
+        // scroller shrinking and pushed the play button below the screen.
       >
-        <ul className="mx-auto w-full max-w-lg">
+        <ul className="mx-auto w-full max-w-lg" style={{ paddingTop: "40vh", paddingBottom: "50vh" }}>
           {timeline.ayat.map((ayah) => {
             const isActive = ayah.ayah === activeAyah;
             return (
@@ -258,6 +265,26 @@ export default function FollowAlong({
           })}
         </ul>
       </div>
+
+      {/* Pausing to dwell on an ayah is what reading along is for, and there
+          was no way to do it here: the view covers the player, so it meant
+          closing, pausing and opening again — found in the Simulator. In the
+          footer rather than over the text, so it never sits on a line being
+          read, and at the bottom, where a thumb already is. */}
+      <footer className="flex shrink-0 justify-center px-4 pt-2 pb-3">
+        <button
+          type="button"
+          onClick={onToggle}
+          aria-label={isPlaying ? "Pause" : "Play"}
+          className="flex h-14 w-14 items-center justify-center rounded-full bg-text text-bg transition active:scale-95"
+        >
+          {isPlaying ? (
+            <Pause size={22} fill="currentColor" />
+          ) : (
+            <Play size={22} fill="currentColor" className="ml-0.5" />
+          )}
+        </button>
+      </footer>
     </div>
   );
 }
