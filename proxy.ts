@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { SESSION_COOKIE, verifySessionToken } from "@/lib/auth";
+import { SESSION_COOKIE, sessionRole } from "@/lib/auth";
 import { SUGGESTIONS_ENABLED } from "@/lib/suggestions";
 
 /**
@@ -44,7 +44,9 @@ export async function proxy(req: NextRequest) {
   if (isPublic(pathname)) return NextResponse.next();
 
   const token = req.cookies.get(SESSION_COOKIE)?.value;
-  if (await verifySessionToken(token)) return NextResponse.next();
+  const role = await sessionRole(token);
+  if (role === "admin") return NextResponse.next();
+  if (role === "listener") return listenerGate(req);
 
   // API callers get a status they can branch on; page loads get redirected.
   if (pathname.startsWith("/api/")) {
@@ -54,6 +56,37 @@ export async function proxy(req: NextRequest) {
   const loginUrl = new URL("/login", req.url);
   if (pathname !== "/") loginUrl.searchParams.set("next", pathname + search);
   return NextResponse.redirect(loginUrl);
+}
+
+/**
+ * What a tester signed in with LISTENER_PASSWORD may do: read and play.
+ *
+ * Enforced here rather than by hiding buttons, because a hidden button is not
+ * a permission — the request can be made without the page. Every write is
+ * refused except signing out, with two quiet exceptions:
+ *
+ * - `POST /api/plays` is answered as though it worked and does nothing. Plays
+ *   move the library's play counts, the resume position Home offers and the
+ *   streak, all of which are one person's and global. A tester's listening
+ *   must not move the owner's "continue where you left off". Answered 200
+ *   rather than 403 so the player has nothing to retry or report.
+ * - Pages under /admin redirect home rather than showing an error a tester
+ *   can do nothing about.
+ */
+function listenerGate(req: NextRequest) {
+  const { pathname } = req.nextUrl;
+  const method = req.method.toUpperCase();
+
+  if (pathname === "/admin" || pathname.startsWith("/admin/")) {
+    return NextResponse.redirect(new URL("/", req.url));
+  }
+  if (pathname.startsWith("/api/admin/")) {
+    return NextResponse.json({ error: "Not available to listeners" }, { status: 403 });
+  }
+  if (method === "GET" || method === "HEAD") return NextResponse.next();
+  if (pathname === "/api/auth/logout") return NextResponse.next();
+  if (pathname === "/api/plays") return NextResponse.json({ ok: true, ignored: true });
+  return NextResponse.json({ error: "Not available to listeners" }, { status: 403 });
 }
 
 export const config = {

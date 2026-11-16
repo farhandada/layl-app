@@ -1,7 +1,16 @@
 /**
- * Single shared password for the whole app — no accounts, no OAuth.
+ * Two shared passwords — no accounts, no OAuth.
  *
- * The session cookie is `<expiryMs>.<hmac>`, signed with SESSION_SECRET.
+ * ADMIN_PASSWORD signs in the owner. LISTENER_PASSWORD, when set, signs in a
+ * tester who can browse and play and nothing else (see `proxy.ts`, which is
+ * where that is enforced, and components/role-provider.tsx, which only hides
+ * what the server would refuse anyway).
+ *
+ * The admin cookie is `<expiryMs>.<hmac>`, unchanged from when there was one
+ * role, so every phone already signed in stays signed in as the owner. A
+ * listener's is `<expiryMs>.l.<hmac>` with the role inside what is signed, so
+ * it can't be edited into the admin shape: dropping the `l` changes the
+ * payload the signature has to match.
  * Uses Web Crypto rather than node:crypto so this module works unchanged in
  * Edge middleware and in Node route handlers.
  */
@@ -42,26 +51,52 @@ function safeEqual(a: string, b: string): boolean {
   return diff === 0;
 }
 
-export async function createSessionToken(): Promise<string> {
+export type Role = "admin" | "listener";
+
+export async function createSessionToken(role: Role = "admin"): Promise<string> {
   const expiry = String(Date.now() + SESSION_MAX_AGE * 1000);
+  if (role === "listener") return `${expiry}.l.${await hmac(`${expiry}.l`)}`;
   return `${expiry}.${await hmac(expiry)}`;
+}
+
+/** Who a session cookie belongs to, or null when it isn't a valid one. */
+export async function sessionRole(token: string | undefined | null): Promise<Role | null> {
+  if (!token) return null;
+  const parts = token.split(".");
+  const expiry = parts[0];
+  if (!expiry || !/^\d+$/.test(expiry)) return null;
+  if (Number(expiry) < Date.now()) return null;
+
+  if (parts.length === 2) {
+    return safeEqual(parts[1], await hmac(expiry)) ? "admin" : null;
+  }
+  if (parts.length === 3 && parts[1] === "l") {
+    return safeEqual(parts[2], await hmac(`${expiry}.l`)) ? "listener" : null;
+  }
+  return null;
 }
 
 export async function verifySessionToken(
   token: string | undefined | null,
 ): Promise<boolean> {
-  if (!token) return false;
-  const [expiry, signature] = token.split(".");
-  if (!expiry || !signature) return false;
-  if (!/^\d+$/.test(expiry)) return false;
-  if (Number(expiry) < Date.now()) return false;
-  return safeEqual(signature, await hmac(expiry));
+  return (await sessionRole(token)) !== null;
 }
 
-export function checkPassword(candidate: string): boolean {
-  const expected = process.env.ADMIN_PASSWORD;
-  if (!expected) throw new Error("ADMIN_PASSWORD is not set. See .env.example.");
-  return safeEqual(candidate, expected);
+/**
+ * Which role a password signs in as, or null for neither.
+ *
+ * Both are always compared, so the time taken doesn't say which one was
+ * close. A LISTENER_PASSWORD equal to the admin one would make every tester
+ * the owner, so that configuration signs in nobody as a listener.
+ */
+export function checkPassword(candidate: string): Role | null {
+  const admin = process.env.ADMIN_PASSWORD;
+  if (!admin) throw new Error("ADMIN_PASSWORD is not set. See .env.example.");
+  const listener = process.env.LISTENER_PASSWORD;
+
+  const isAdmin = safeEqual(candidate, admin);
+  const isListener = Boolean(listener) && listener !== admin && safeEqual(candidate, listener!);
+  return isAdmin ? "admin" : isListener ? "listener" : null;
 }
 
 /**

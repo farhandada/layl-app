@@ -6,6 +6,7 @@ import { usePlayer } from "@/components/player-provider";
 import { formatTime, trackDisplayTitle, type PlayerTrack } from "@/lib/types";
 import { scrollBehavior } from "@/lib/motion";
 import TrackMenu from "@/components/track-menu";
+import { useCanEdit } from "@/components/role-provider";
 
 /**
  * How much of the viewport's bottom edge the fixed player bar + bottom nav
@@ -56,6 +57,7 @@ export default function TrackList({
   useEffect(() => () => observerRef.current?.disconnect(), []);
 
   // Favorite state is optimistic so the heart responds instantly.
+  const canEdit = useCanEdit();
   const [favorites, setFavorites] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(tracks.map((t) => [t.id, Boolean(t.isFavorite)])),
   );
@@ -207,6 +209,7 @@ export default function TrackList({
                   : "—"}
               </span>
 
+              {canEdit && (
               <button
                 onClick={() => toggleFavorite(track.id)}
                 aria-label={
@@ -221,8 +224,11 @@ export default function TrackList({
                   fill={isFavorite ? "currentColor" : "none"}
                 />
               </button>
+              )}
 
-              <TrackMenu track={track} playlistId={playlistId} />
+              {/* Favorites and every menu item write to the library, which a
+                  listener can't (proxy.ts). */}
+              {canEdit && <TrackMenu track={track} playlistId={playlistId} />}
             </li>
           );
         })}

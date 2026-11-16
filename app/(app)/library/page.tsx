@@ -1,4 +1,5 @@
 import PrefetchLink from "@/components/prefetch-link";
+import { getRole } from "@/lib/session-role";
 import { AlertCircle, Heart, ListMusic } from "lucide-react";
 import TrackList from "@/components/track-list";
 import NewPlaylistForm from "@/components/new-playlist-form";
@@ -12,6 +13,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Library · Layl" };
 
 export default async function LibraryPage() {
+  const canEdit = (await getRole()) === "admin";
   const [favorites, playlists, untagged] = await Promise.all([
     getFavorites(),
     getPlaylists(),
@@ -22,7 +24,9 @@ export default async function LibraryPage() {
     <div className="mx-auto max-w-5xl px-4 pt-4 md:px-8 md:pt-10">
       <h1 className="mb-8 text-2xl font-semibold tracking-tight">Library</h1>
 
-      {untagged.length > 0 && (
+      {/* Drafts are unconfirmed guesses — exactly what a listener must not
+          be shown as the library. */}
+      {canEdit && untagged.length > 0 && (
         <section className="mb-10">
           <h2 className="mb-1 flex items-center gap-2 text-lg font-semibold">
             <AlertCircle size={18} className="text-amber-400" />
@@ -59,7 +63,7 @@ export default async function LibraryPage() {
           </h2>
         </div>
 
-        <NewPlaylistForm />
+        {canEdit && <NewPlaylistForm />}
 
         <ul className="mt-4 divide-y divide-border/60">
           <li>

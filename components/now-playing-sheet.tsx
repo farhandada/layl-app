@@ -20,6 +20,7 @@ import { useSwipeToClose } from "@/components/use-swipe-to-close";
 import { usePlayer } from "@/components/player-provider";
 import ReciterAvatar from "@/components/reciter-avatar";
 import TrackMenu from "@/components/track-menu";
+import { useCanEdit } from "@/components/role-provider";
 import { formatTime, trackDisplayTitle } from "@/lib/types";
 import { scrollBehavior } from "@/lib/motion";
 
@@ -32,6 +33,7 @@ export default function NowPlayingSheet({
   open: boolean;
   onClose: () => void;
 }) {
+  const canEdit = useCanEdit();
   const {
     queue,
     index,
@@ -151,7 +153,7 @@ export default function NowPlayingSheet({
         <p className="text-xs font-medium tracking-wide text-muted uppercase">
           Now playing
         </p>
-        <TrackMenu track={current} />
+        {canEdit && <TrackMenu track={current} />}
       </header>
 
       <div

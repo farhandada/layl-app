@@ -1,4 +1,6 @@
 import BackButton from "@/components/back-button";
+import { getRole } from "@/lib/session-role";
+import ReciterAvatar from "@/components/reciter-avatar";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Headphones, Plus } from "lucide-react";
@@ -33,6 +35,7 @@ export async function generateMetadata({ params }: Props) {
 
 export default async function ReciterPage({ params }: Props) {
   const { id } = await params;
+  const canEdit = (await getRole()) === "admin";
 
   const [reciter, tracks, coverage, minutesThisMonth] = await Promise.all([
     getReciter(id),
@@ -47,11 +50,21 @@ export default async function ReciterPage({ params }: Props) {
     <div data-page className="page-push mx-auto max-w-5xl px-4 pt-1 md:px-8 md:pt-10">
       <BackButton fallback="/reciters" />
       <header className="mb-8 flex flex-col items-center gap-5 text-center sm:flex-row sm:items-end sm:text-left">
-        <ReciterPhotoUpload
-          reciterId={reciter.id}
-          name={reciter.name}
-          photoUrl={reciter.photoUrl}
-        />
+        {/* A listener sees the same header with nothing to tap: the photo,
+            the title and the ⋮ menu all write (proxy.ts refuses them). */}
+        {canEdit ? (
+          <ReciterPhotoUpload
+            reciterId={reciter.id}
+            name={reciter.name}
+            photoUrl={reciter.photoUrl}
+          />
+        ) : (
+          <ReciterAvatar
+            name={reciter.name}
+            src={reciter.photoUrl}
+            className="h-36 w-36 shrink-0 rounded-full shadow-2xl sm:h-44 sm:w-44"
+          />
+        )}
 
         <div className="min-w-0 flex-1">
           {/* Above the name, never part of it. This page is the only place the
@@ -59,19 +72,29 @@ export default async function ReciterPage({ params }: Props) {
               track, where a title would crowd the line it shares with the
               surah — and repeating "Sheikh" down a list of twelve turns a mark
               of respect into wallpaper. */}
-          <ReciterHonorific
-            reciterId={reciter.id}
-            honorific={reciter.honorific}
-          />
+          {canEdit ? (
+            <ReciterHonorific
+              reciterId={reciter.id}
+              honorific={reciter.honorific}
+            />
+          ) : (
+            reciter.honorific && (
+              <p className="text-sm font-medium tracking-wide text-accent">
+                {reciter.honorific}
+              </p>
+            )
+          )}
           <div className="mt-0.5 flex items-start justify-center gap-1 sm:justify-start">
             <h1 className="min-w-0 text-3xl font-bold tracking-tight sm:text-4xl">
               {reciter.name}
             </h1>
-            <ReciterMenu
-              reciterId={reciter.id}
-              name={reciter.name}
-              trackCount={tracks.length}
-            />
+            {canEdit && (
+              <ReciterMenu
+                reciterId={reciter.id}
+                name={reciter.name}
+                trackCount={tracks.length}
+              />
+            )}
           </div>
           {reciter.bio && (
             <p className="mt-2 max-w-prose text-sm text-muted">{reciter.bio}</p>

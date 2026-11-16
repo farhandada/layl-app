@@ -5,13 +5,17 @@ import StreakToast from "@/components/streak-toast";
 import RefreshOnOpen from "@/components/refresh-on-open";
 import KeyboardWatch from "@/components/keyboard-watch";
 import { BottomNav, Sidebar } from "@/components/nav";
+import { RoleProvider } from "@/components/role-provider";
+import { getRole } from "@/lib/session-role";
 
-export default function AppLayout({
+export default async function AppLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  const role = await getRole();
   return (
+    <RoleProvider role={role}>
     <PlayerProvider>
       {/* Inside the player provider so a toast can sit above the player bar. */}
       <ToastProvider>
@@ -64,5 +68,6 @@ export default function AppLayout({
         </div>
       </ToastProvider>
     </PlayerProvider>
+    </RoleProvider>
   );
 }

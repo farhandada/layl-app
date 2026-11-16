@@ -6,6 +6,7 @@ import PrefetchLink from "@/components/prefetch-link";
 import { Home, Library, Search, Upload } from "lucide-react";
 import { scrollBehavior } from "@/lib/motion";
 import Mark from "@/components/mark";
+import { useCanEdit } from "@/components/role-provider";
 
 const LINKS = [
   { href: "/", label: "Home", icon: Home },
@@ -13,6 +14,12 @@ const LINKS = [
   { href: "/library", label: "Library", icon: Library },
   { href: "/admin", label: "Add", icon: Upload },
 ] as const;
+
+/** The tabs this person gets: Add is the owner's, never a listener's. */
+function useLinks() {
+  const canEdit = useCanEdit();
+  return canEdit ? LINKS : LINKS.filter((l) => l.href !== "/admin");
+}
 
 function useIsActive() {
   const pathname = usePathname();
@@ -43,12 +50,13 @@ function useTabTap() {
 export function BottomNav() {
   const isActive = useIsActive();
   const onTabTap = useTabTap();
+  const links = useLinks();
 
   return (
     // No background of its own: the fixed wrapper in the app layout backs the
     // whole stack, so the strip over the home indicator is opaque too.
     <nav className="flex border-t border-border md:hidden">
-      {LINKS.map(({ href, label, icon: Icon }) => {
+      {links.map(({ href, label, icon: Icon }) => {
         const active = isActive(href);
         return (
           <PrefetchLink
@@ -74,6 +82,7 @@ export function BottomNav() {
 export function Sidebar() {
   const isActive = useIsActive();
   const onTabTap = useTabTap();
+  const links = useLinks();
 
   return (
     <aside className="sticky top-0 hidden h-dvh w-56 shrink-0 flex-col gap-1 border-r border-border bg-surface px-3 py-6 md:flex">
@@ -82,7 +91,7 @@ export function Sidebar() {
         <span className="font-semibold tracking-tight">Layl</span>
       </Link>
 
-      {LINKS.map(({ href, label, icon: Icon }) => {
+      {links.map(({ href, label, icon: Icon }) => {
         const active = isActive(href);
         return (
           <PrefetchLink

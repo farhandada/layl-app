@@ -17,15 +17,16 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Password required" }, { status: 400 });
   }
 
-  if (!checkPassword(parsed.data.password)) {
+  const role = checkPassword(parsed.data.password);
+  if (!role) {
     // Blunt throttle: makes a brute-force attempt over the network impractical
     // without any extra state to keep.
     await new Promise((r) => setTimeout(r, 600));
     return NextResponse.json({ error: "Incorrect password" }, { status: 401 });
   }
 
-  const res = NextResponse.json({ ok: true });
-  res.cookies.set(SESSION_COOKIE, await createSessionToken(), {
+  const res = NextResponse.json({ ok: true, role });
+  res.cookies.set(SESSION_COOKIE, await createSessionToken(role), {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
