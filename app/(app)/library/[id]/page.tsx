@@ -29,7 +29,7 @@ export default async function PlaylistPage({ params }: Props) {
   const cover = playlist.tracks.find((t) => t.coverUrl)?.coverUrl ?? null;
 
   return (
-    <div className="mx-auto max-w-5xl px-4 pt-1 md:px-8 md:pt-10">
+    <div data-page className="page-push mx-auto max-w-5xl px-4 pt-1 md:px-8 md:pt-10">
       <BackButton fallback="/library" />
       <header className="mb-6 flex flex-col items-center gap-5 text-center sm:flex-row sm:items-end sm:text-left">
         <div className="h-36 w-36 shrink-0 overflow-hidden rounded-xl bg-surface-2 shadow-2xl sm:h-44 sm:w-44">

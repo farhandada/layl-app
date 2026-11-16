@@ -18,7 +18,7 @@ export default async function FavoritesPage() {
   const favorites = await getFavorites();
 
   return (
-    <div className="mx-auto max-w-5xl px-4 pt-1 md:px-8 md:pt-10">
+    <div data-page className="page-push mx-auto max-w-5xl px-4 pt-1 md:px-8 md:pt-10">
       <BackButton fallback="/library" />
       <header className="mb-6 flex flex-col items-center gap-5 text-center sm:flex-row sm:items-end sm:text-left">
         {/* The one tile in the app that isn't someone's photo or artwork —

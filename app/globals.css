@@ -116,6 +116,55 @@ label,
   }
 }
 
+/*
+ * How a screen arrives and leaves.
+ *
+ * A detail page is pushed in from the right and popped back out to it, and
+ * the full player rises from the bottom — the two motions a phone uses for
+ * "one level deeper" and "over the top of everything". Without them a tap
+ * swapped one screen for another with nothing in between, which works and
+ * reads as a jump: there is no telling a step back from a step sideways.
+ *
+ * Short, and travelling only part of the width. A full-width slide at this
+ * length would be a blur, and a slower one would be something to wait for on
+ * every tap; a third of the screen plus a fade is the cue without the cost.
+ * `page-pop` is added by components/back-button.tsx and holds its end state,
+ * since the page must stay gone until the navigation replaces it.
+ *
+ * Phone widths only for the pages: on a laptop there is a sidebar, and
+ * content sliding beside a fixed column looks like a layout fault.
+ */
+@keyframes page-push {
+  from {
+    opacity: 0;
+    transform: translateX(28%);
+  }
+}
+@keyframes page-pop {
+  to {
+    opacity: 0;
+    transform: translateX(32%);
+  }
+}
+@keyframes sheet-rise {
+  from {
+    transform: translateY(100%);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sheet-rise {
+    animation: sheet-rise 320ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  @media (max-width: 767px) {
+    .page-push {
+      animation: page-push 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+    .page-pop {
+      animation: page-pop 200ms cubic-bezier(0.4, 0, 1, 1) forwards;
+    }
+  }
+}
+
 /* Respect the iPhone home indicator so the player bar never sits under it. */
 @utility pb-safe {
   padding-bottom: env(safe-area-inset-bottom, 0px);

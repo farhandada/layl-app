@@ -99,7 +99,7 @@ export default function FollowAlong({
   const [following, setFollowing] = useState(true);
   // From the header only: the list below is wherever the recitation has got
   // to, so a downward drag on it means "show me the ayat above", never "close".
-  const sheetRef = useSwipeToClose({
+  const { ref: sheetRef, dismiss } = useSwipeToClose({
     enabled: open,
     onClose,
     handle: headerRef,
@@ -158,11 +158,11 @@ export default function FollowAlong({
   return (
     <div
       ref={sheetRef}
-      className="fixed inset-0 z-60 flex flex-col bg-bg pt-safe pb-safe"
+      className="sheet-rise fixed inset-0 z-60 flex flex-col bg-bg pt-safe pb-safe"
     >
       <header ref={headerRef} className="flex items-center justify-between px-4 py-3">
         <button
-          onClick={onClose}
+          onClick={dismiss}
           aria-label="Close follow along"
           className="rounded-full p-2 text-muted transition hover:text-text"
         >

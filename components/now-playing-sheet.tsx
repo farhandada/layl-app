@@ -114,7 +114,7 @@ export default function NowPlayingSheet({
   // Pull the sheet down to put it away. Off while follow-along covers it —
   // that view takes the gesture itself — and it has to be declared up here,
   // above the early return, like any hook.
-  const sheetRef = useSwipeToClose({
+  const { ref: sheetRef, dismiss } = useSwipeToClose({
     enabled: open && !!current && !showFollowAlong,
     onClose,
     scroller: scrollerRef,
@@ -138,11 +138,11 @@ export default function NowPlayingSheet({
   return createPortal(
     <div
       ref={sheetRef}
-      className="fixed inset-0 z-50 flex flex-col bg-bg pt-safe pb-safe"
+      className="sheet-rise fixed inset-0 z-50 flex flex-col bg-bg pt-safe pb-safe"
     >
       <header ref={headerRef} className="flex items-center justify-between px-4 py-3">
         <button
-          onClick={onClose}
+          onClick={dismiss}
           aria-label="Close now playing"
           className="rounded-full p-2 text-muted transition hover:text-text"
         >

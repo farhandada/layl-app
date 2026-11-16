@@ -44,7 +44,7 @@ export default async function ReciterPage({ params }: Props) {
   if (!reciter) notFound();
 
   return (
-    <div className="mx-auto max-w-5xl px-4 pt-1 md:px-8 md:pt-10">
+    <div data-page className="page-push mx-auto max-w-5xl px-4 pt-1 md:px-8 md:pt-10">
       <BackButton fallback="/reciters" />
       <header className="mb-8 flex flex-col items-center gap-5 text-center sm:flex-row sm:items-end sm:text-left">
         <ReciterPhotoUpload

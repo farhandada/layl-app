@@ -6,16 +6,18 @@ import { useEffect, useRef, type RefObject } from "react";
  * How far a sheet must be dragged before letting go closes it, and how fast a
  * shorter flick must be moving to count anyway. A quarter of a small phone's
  * height would be too far to reach one-handed from where the thumb starts;
- * 110px is about a thumb's comfortable travel, and the velocity escape is what
- * makes a quick flick work without dragging the sheet halfway down first.
+ * 90px is a thumb's easy travel, and the velocity escape is what makes a quick
+ * flick work without dragging the sheet halfway down first. Both were looser
+ * at first (110px, 0.55) and read as the sheet resisting: it worked, but you
+ * had to mean it, and a player's sheet goes when you nudge it.
  */
-const CLOSE_DISTANCE_PX = 110;
-const CLOSE_VELOCITY_PX_PER_MS = 0.55;
+const CLOSE_DISTANCE_PX = 90;
+const CLOSE_VELOCITY_PX_PER_MS = 0.4;
 
 /** Movement before a touch is read as a drag at all, so taps stay taps. */
-const SLOP_PX = 10;
+const SLOP_PX = 6;
 
-const SETTLE_MS = 220;
+const SETTLE_MS = 260;
 
 /**
  * Lets a full-screen sheet be pulled down and thrown away, the way every
@@ -60,8 +62,11 @@ export function useSwipeToClose({
   scroller?: RefObject<HTMLElement | null>;
   handle?: RefObject<HTMLElement | null>;
   bodyDrag?: boolean;
-}): RefObject<HTMLDivElement | null> {
+}): { ref: RefObject<HTMLDivElement | null>; dismiss: () => void } {
   const sheet = useRef<HTMLDivElement>(null);
+  // Set by the effect below, so the chevron can ask for the same slide a
+  // swipe ends in rather than the sheet simply vanishing under a tap.
+  const slideAway = useRef<(() => void) | null>(null);
   // Read through a ref so a parent re-rendering with a new callback identity
   // doesn't tear the listeners down in the middle of a drag.
   const close = useRef(onClose);
@@ -129,7 +134,8 @@ export function useSwipeToClose({
     };
 
     const settle = (to: "open" | "closed") => {
-      el.style.transition = `transform ${SETTLE_MS}ms cubic-bezier(0.2, 0.8, 0.2, 1)`;
+      const ms = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : SETTLE_MS;
+      el.style.transition = `transform ${ms}ms cubic-bezier(0.2, 0.8, 0.2, 1)`;
       el.style.transform = to === "closed" ? "translateY(100%)" : "translateY(0)";
       window.setTimeout(() => {
         if (to === "closed") {
@@ -139,8 +145,10 @@ export function useSwipeToClose({
           el.style.transform = "";
           el.style.willChange = "";
         }
-      }, SETTLE_MS);
+      }, ms);
     };
+
+    slideAway.current = () => settle("closed");
 
     const onEnd = () => {
       const was = state;
@@ -165,6 +173,7 @@ export function useSwipeToClose({
     el.addEventListener("touchend", onEnd);
     el.addEventListener("touchcancel", onCancel);
     return () => {
+      slideAway.current = null;
       el.removeEventListener("touchstart", onStart);
       el.removeEventListener("touchmove", onMove);
       el.removeEventListener("touchend", onEnd);
@@ -172,5 +181,10 @@ export function useSwipeToClose({
     };
   }, [enabled, scroller, handle, bodyDrag]);
 
-  return sheet;
+  return {
+    ref: sheet,
+    // Falls back to closing outright when there is no sheet to slide — the
+    // gesture is off, or the element has gone.
+    dismiss: () => (slideAway.current ?? close.current)(),
+  };
 }

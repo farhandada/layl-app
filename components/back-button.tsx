@@ -25,9 +25,29 @@ export default function BackButton({ fallback }: { fallback: string }) {
 
   return (
     <button
-      onClick={() => {
-        if (window.history.length > 1) router.back();
-        else router.push(fallback);
+      onClick={(e) => {
+        // Once only: the animation's end and the timeout below both call
+        // this, and going back twice lands two screens away.
+        let left = false;
+        const leave = () => {
+          if (left) return;
+          left = true;
+          if (window.history.length > 1) router.back();
+          else router.push(fallback);
+        };
+        // The page slides off to the right before the one behind it shows,
+        // the way a pushed screen is popped everywhere else on the phone. A
+        // page that simply blinked into another read as a jump, not a step
+        // back. The navigation waits for the slide rather than racing it:
+        // the screen being returned to is usually already held on the phone,
+        // so it would otherwise replace this one a frame into the animation.
+        const page = e.currentTarget.closest<HTMLElement>("[data-page]");
+        const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        if (!page || still) return leave();
+        page.classList.add("page-pop");
+        page.addEventListener("animationend", leave, { once: true });
+        // If the animation never reports — a backgrounded tab — still go.
+        window.setTimeout(leave, 400);
       }}
       aria-label="Back"
       className="-ml-3 mb-1 flex h-12 w-12 items-center justify-center rounded-full text-text transition hover:bg-surface-2/60 md:hidden"
