@@ -22,8 +22,8 @@
  *
  * Transcripts are kept beside the clips, keyed by the model file's name, so a
  * change to the matcher re-scores in seconds and only a change of model pays
- * for whisper again. Measured when written, clean / phone: 80 / 79 right of
- * 81, 1 / 1 applied and wrong, 2 / 3 held.
+ * for whisper again. Measured, clean / phone: 80 / 79 right of 81 (75 / 68 to
+ * the ayah), 1 / 1 applied and wrong, 1 / 3 held.
  */
 import "dotenv/config";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";

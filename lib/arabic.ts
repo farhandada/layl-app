@@ -11,8 +11,17 @@
  * Harakat, tanween, sukun, tatweel and Quranic annotation marks.
  *
  * Deliberately excludes the superscript alef — see below.
+ *
+ * The maddah and the two combining hamzas (U+0653-0655) are in the set, and
+ * until Nov 2026 they were not: the range stopped at sukun, so they fell
+ * through to the "anything not a letter becomes a space" rule further down and
+ * cut the word in two. ٱلضَّآلِّينَ came out as "الضا" and "لين", أُو۟لَٰٓئِكَ as
+ * "اولا" and "يك" — 5,294 words carry a maddah, about one in fifteen of the
+ * Qur'an, and every one that had letters after the mark stopped matching the
+ * single word a transcript writes for it. Nothing announced it; it surfaced
+ * when Al-Fatihah's own last word would not match itself.
  */
-const DIACRITICS = /[ً-ْـۖ-ۭ]/g;
+const DIACRITICS = /[ً-ٕـۖ-ۭ]/g;
 
 /**
  * Superscript alef (ٰ) is a letter, not an ornament.
