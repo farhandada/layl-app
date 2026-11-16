@@ -1,5 +1,7 @@
 import AdminClient from "@/components/admin-client";
+import StorageLine from "@/components/storage-line";
 import { getReciters } from "@/lib/queries";
+import { storageQuotaBytes, storageUsedBytes } from "@/lib/storage";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Add recitation · Layl" };
@@ -7,9 +9,11 @@ export const metadata = { title: "Add recitation · Layl" };
 type Props = { searchParams: Promise<{ reciter?: string }> };
 
 export default async function AdminPage({ searchParams }: Props) {
-  const [reciters, { reciter: requested }] = await Promise.all([
+  const [reciters, { reciter: requested }, usedBytes] = await Promise.all([
     getReciters(),
     searchParams,
+    // A failed read must not cost the form: the line simply isn't drawn.
+    storageUsedBytes().catch(() => BigInt(0)),
   ]);
 
   // Checked against the list rather than trusted: a link kept from before a
@@ -35,6 +39,11 @@ export default async function AdminPage({ searchParams }: Props) {
       </p>
 
       <AdminClient reciters={reciters} initialReciterId={seeded?.id ?? ""} />
+
+      <StorageLine
+        usedBytes={Number(usedBytes)}
+        quotaBytes={Number(storageQuotaBytes())}
+      />
     </div>
   );
 }

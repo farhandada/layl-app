@@ -175,6 +175,11 @@ function quotaBytes(): bigint {
   );
 }
 
+/** The ceiling writes are held to, for showing beside what is used. */
+export function storageQuotaBytes(): bigint {
+  return quotaBytes();
+}
+
 /** Total bytes currently reserved against the quota. */
 export async function storageUsedBytes(): Promise<bigint> {
   if (driver !== "r2") return BigInt(0);
