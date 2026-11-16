@@ -239,6 +239,31 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   276s + 68s for the full alignment. Locally the interpreter is
   `~/.cache/forced-align/venv/bin/python`; it is not in `.env`, so set it for
   the run.
+- **Most ayah timings are fetched, not computed.** mp3quran times its own
+  recordings (`api/v3/ayat_timing?surah=N&read=R`) and nine of the ten
+  reciters streamed from it are covered; `pnpm ayat:published` writes those
+  with `method: "published"`. As of Nov 2026 the library is 1,009 published
+  and 141 forced, none whisper. Maher Al Meaqli is the exception — the only
+  read published for him is a different recording — so his 114, the 17
+  tracks the importer refused, and every upload stay on forced alignment.
+  The read ids are a hand-matched table in `scripts/published-timings.ts`,
+  so nothing is written on its say-so: a track is accepted only if the
+  published timeline is the right length for our file *and* agrees with the
+  timeline already stored. Published timelines list every ayah from 1, which
+  the aligner's do not always — its lists start at ayah 2 wherever whisper
+  dropped a one-word opening or Al-Fatihah's Basmala. That gap is still open
+  for the 141.
+- **A chunk never reaches behind the previous chunk's last measured end.**
+  The backward padding that forgives a late seed also hands a chunk the tail
+  of the ayah before it, and on Mishary Alafasy's Al-Fatihah the "مَٰ" of
+  "مَٰلِكِ" was matched to the same characters inside "ٱلرَّحْمَٰنِ" — ayah 4
+  marked four seconds early, so tapping it played ayah 3. Found by a person
+  reading along on a phone, not by any probe here.
+- **Tagged excerpts align from their tag.** `alignAyat` takes the track's
+  `ayahStart` as both the cursor's start and a floor. Without the first, a
+  clip from deep in a surah never matched (the search only looks a few
+  hundred words ahead); without the second, the look-behind placed ayat
+  before the clip's real start.
 - **Chunking is where forced alignment lives or dies, and `pnpm
   test:forced-align` is what keeps it honest.** That test cuts audio at each
   reported time and identifies which ayah is *really* there, so a slip of two
@@ -337,6 +362,28 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   aligned by the current version", is the whole fix — but do it when no
   backfill is in flight, since a running one loaded `lib/align-track.ts` at
   startup and would keep writing the old number.
+- **Search is matched in memory, in `lib/search-match.ts`.** A database
+  `contains` could not find "al kahf" for "Al-Kahf". Articles and punctuation
+  are ignored, transliteration's vowels folded, prefixes match, and one wrong
+  letter is forgiven from four letters up; every typed word must land in some
+  field, so "maher kahf" is one recitation. Results are ordered by match and
+  then by play count, and the screen shows six with "Show all". The screen's
+  query and results are remembered at module scope so Back returns to them.
+  `pnpm test:search` carries the negatives — "kahf" is not Qaf.
+- **Lock-screen artwork has a signed, cookie-less address.** iOS draws the
+  Now Playing tile at whatever shape the artwork arrives in, so
+  `/api/artwork` returns a 512px square JPEG (made once with ffmpeg, stored
+  under `artwork/`). The route is public in `proxy.ts` and answers only for an
+  address signed by `lib/artwork-url.ts` with `SESSION_SECRET`, bound to one
+  picture's key; the server puts it on each track as `artworkUrl`. Whether iOS
+  really fetches artwork without cookies was never proven — the simulator's
+  lock screen draws no web artwork at all — so treat that as the reason it
+  was built, not as an established fact. ffmpeg there is 5.1 and misparses
+  commas inside quoted filter expressions: pass it numbers.
+- **The bottom stack hides for the keyboard, measured.**
+  `components/keyboard-watch.tsx` sets `<html data-keyboard>` from the visual
+  viewport's height. It was keyed on `:focus` for one deploy, and the search
+  box focuses itself on arrival with no keyboard, which hid the tab bar.
 - **Deleting a track prunes its reciter** if that was their last one
   (`lib/reciter-cleanup.ts`). Hard delete — these profiles are auto-created.
 - **Nothing but recitation is accepted, and the check is server-side.**
@@ -484,7 +531,34 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   bug above was a stale closure feeding `splitAt`.
 - **React `onBlur` listens for `focusout`**, not `blur`, which doesn't bubble.
 - Run `npx tsc --noEmit`, `npx eslint <files>` and `pnpm build` before saying
-  something is done.
+  something is done — and **`pnpm build` before every push**. A push builds
+  the image and one bad file fails it for everything riding along: an icon
+  change with an RGB favicon (Next requires the PNG inside `favicon.ico` to
+  be RGBA, the opposite of the home-screen PNGs) held back a search fix.
+- **Shipping is three steps and the last is by hand.** Push to main, wait for
+  the `Build image` workflow, then `./deploy/deploy.sh` from the laptop. The
+  site answers 502 for about a minute while the app restarts. Don't wait for
+  a running deploy with `pgrep -f deploy.sh` from a shell whose own command
+  line contains that text — it matches itself and never returns.
+- **The shell here is zsh, which does not split unquoted variables.**
+  `pnpm ayat:align $IDS` passes one argument. Use `${=IDS}`, an array, or
+  `bash`. This looked like a broken query for a while.
+- **Phone behaviour is checked in the iOS Simulator, not inferred.** Xcode and
+  an iOS runtime are installed; `mcp__Claude_Code_iOS_Simulator__control`
+  drives a booted iPhone (boot it with `xcrun simctl boot` outside the
+  sandbox, or the tool cannot see it). Safari there is signed in to the live
+  site. Three bugs shipped in one afternoon from guessing at iOS — the
+  keyboard rule above among them — and each was obvious within a minute of
+  looking. For motion, record it: `xcrun simctl io booted recordVideo`, then
+  pull frames with ffmpeg; a preview pane does not run animations or fire
+  resize events. What the simulator cannot show: web artwork on the lock
+  screen, real network speed, the installed home-screen icon.
+- **Scripts run against production by overriding dotenv**, since `.env` is
+  the local database and `.env.worker` is not shell-sourceable:
+  `set -a; . ./.env; set +a; DOTENV_CONFIG_PATH=.env.worker
+  DOTENV_CONFIG_OVERRIDE=true pnpm …`, plus
+  `FORCED_ALIGN_PYTHON=~/.cache/forced-align/venv/bin/python` for alignment.
+  Check a `--dry-run` count first to be sure which database answered.
 - **`pnpm test:proxy` answers whether a proxy gets YouTube past the bot check** —
   and it is the one test here that **proves nothing when run locally**. The
   refusal is a judgement about the calling address, so a residential dev machine
