@@ -41,9 +41,11 @@ export async function GET(req: NextRequest) {
       if (!original) return new Response("Not found", { status: 404 });
 
       const input = Buffer.from(await new Response(original.stream).arrayBuffer());
-      const square = await squareArtwork(input);
-      if (!square) return new Response("Couldn't draw the artwork", { status: 500 });
-      await putObject(squareKey, square, "image/jpeg");
+      const square = await squareArtwork(input, key.split(".").pop());
+      if (!square.ok) {
+        return new Response(`Couldn't draw the artwork: ${square.reason}`, { status: 500 });
+      }
+      await putObject(squareKey, square.buffer, "image/jpeg");
     }
 
     const stored = await getObject(squareKey);
@@ -56,7 +58,7 @@ export async function GET(req: NextRequest) {
         "Cache-Control": "public, max-age=31536000, immutable",
       },
     });
-  } catch {
-    return new Response("Storage error", { status: 500 });
+  } catch (err) {
+    return new Response(`Storage error: ${String(err).slice(0, 200)}`, { status: 500 });
   }
 }

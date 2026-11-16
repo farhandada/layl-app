@@ -189,9 +189,12 @@ export const ARTWORK_EDGE = 512;
  * portraits, and the centre of a tall portrait is a chest. A landscape source
  * has no spare height, so the same expression leaves it centred.
  */
-export async function squareArtwork(input: Buffer): Promise<Buffer | null> {
+export async function squareArtwork(
+  input: Buffer,
+  ext = "jpg",
+): Promise<{ ok: true; buffer: Buffer } | { ok: false; reason: string }> {
   const dir = await mkdtemp(path.join(tmpdir(), "layl-art-"));
-  const inPath = path.join(dir, "in");
+  const inPath = path.join(dir, `in.${ext.replace(/[^a-z0-9]/gi, "") || "jpg"}`);
   const outPath = path.join(dir, "out.jpg");
 
   try {
@@ -207,15 +210,27 @@ export async function squareArtwork(input: Buffer): Promise<Buffer | null> {
         "-vf",
         `scale=${e}:${e}:force_original_aspect_ratio=increase,` +
           `crop=${e}:${e}:(iw-${e})/2:(ih-${e})/4`,
+        // Full-range, and said so. A photograph decoded as limited-range
+        // YUV (every AVIF here, and some JPEGs) is refused by ffmpeg's JPEG
+        // encoder on the build the server carries unless it is told the
+        // output is the full-range kind JPEG actually is.
+        "-pix_fmt", "yuvj420p",
+        "-strict", "unofficial",
         "-q:v", "3",
         "-frames:v", "1",
+        "-update", "1",
         outPath,
       ],
       { timeout: 30_000, maxBuffer: 1024 * 1024 },
     );
-    return await readFile(outPath);
-  } catch {
-    return null;
+    return { ok: true, buffer: await readFile(outPath) };
+  } catch (err) {
+    // The reason travels with the refusal. This first shipped returning null,
+    // failed on the server for every picture while passing on a laptop, and
+    // the only copy of why was in a log on a box nobody was attached to.
+    const stderr = (err as { stderr?: string }).stderr ?? String(err);
+    const last = stderr.trim().split("\n").filter(Boolean).pop() ?? "ffmpeg failed";
+    return { ok: false, reason: last.slice(0, 200) };
   } finally {
     await rm(dir, { recursive: true, force: true }).catch(() => {});
   }
