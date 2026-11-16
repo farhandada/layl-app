@@ -295,7 +295,20 @@ export async function runDetectionChain(input: ChainInput): Promise<ChainOutcome
 
   // 1. Title parsing or manual entry. Both are taken as certain — but only a
   // complete answer stops here. A surah without a range leaves work to do.
-  if (providedSurah && providedStart !== null) {
+  //
+  // "Complete" stops here only for an answer a person typed, or when there is
+  // no audio to ask. A range *parsed* from a caption is the weakest thing in
+  // this file: a caption quotes the one ayah it is about and the clip recites
+  // the whole surah. A real reel captioned with the translation of Ad-Duha 3
+  // was filed as "Ad-Duha (3)" over a recitation of all eleven ayat, without
+  // review, because a title that named a range was never checked against
+  // anything. Where the recording can be listened to, it is — see step 2.
+  const canListen = Boolean(input.audioPath || input.transcript);
+  if (
+    providedSurah &&
+    providedStart !== null &&
+    (providedMethod === "manual" || !canListen)
+  ) {
     return applied(
       providedSurah,
       providedStart,
@@ -327,6 +340,36 @@ export async function runDetectionChain(input: ChainInput): Promise<ChainOutcome
     if (audio) {
       placedAnything = true;
       if (providedSurah) {
+        // The caption named a range as well as the surah, and the audio agrees
+        // on the surah. Then the range is the audio's wherever it heard the
+        // whole recording and clears the bar — a blank one included, which is
+        // how a complete surah is written — and the caption's otherwise.
+        if (providedStart !== null && audio.surahNumber === providedSurah) {
+          const trusted = audio.confidence >= bar && !audio.truncated;
+          const same = audio.ayahStart === providedStart && audio.ayahEnd === providedEnd;
+          return {
+            surahNumber: providedSurah,
+            surahName: surahName(providedSurah),
+            ayahStart: trusted ? audio.ayahStart : providedStart,
+            ayahEnd: trusted ? audio.ayahEnd : providedEnd,
+            method: providedMethod,
+            confidence: audio.confidence,
+            needsReview: false,
+            note:
+              trusted && !same
+                ? `The title gives ayah ${providedStart}${
+                    providedEnd && providedEnd !== providedStart ? `-${providedEnd}` : ""
+                  }, but the recitation is ${
+                    audio.ayahStart === null
+                      ? "the whole surah"
+                      : `ayah ${audio.ayahStart}${
+                          audio.ayahEnd && audio.ayahEnd !== audio.ayahStart ? `-${audio.ayahEnd}` : ""
+                        }`
+                  } (confidence ${audio.confidence}) — range taken from the audio.`
+                : null,
+          };
+        }
+
         // A truncated read has a null range already, so it falls through here
         // exactly as it should: nothing was learned about the ayat.
         const range = rangeFor(audio, "the recitation audio", bar);
@@ -407,8 +450,9 @@ export async function runDetectionChain(input: ChainInput): Promise<ChainOutcome
       providedMethod === "title" && listened && !placedAnything;
     return applied(
       providedSurah,
-      null,
-      null,
+      // Whatever range came with it stands: nothing was heard to replace it.
+      providedStart,
+      providedEnd,
       providedMethod,
       null,
       unheard

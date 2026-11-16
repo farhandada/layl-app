@@ -571,12 +571,14 @@ export async function runImportPipeline(
     console.log(`needs review: ${sourceUrl}\n  ${review.reasons.join("\n  ")}`);
   }
 
-  const audioOverruledTitle =
-    body.surahSource === "title" &&
-    detection.method === "audio" &&
-    detection.surahNumber !== null &&
-    body.surahNumber != null &&
-    detection.surahNumber !== body.surahNumber;
+  // Whose surah and range get stored. A surah somebody picked is theirs; one
+  // *parsed* from a caption went through the chain, which hands it back
+  // unchanged unless the audio said otherwise — a different surah
+  // (`titleOverruled`) or a different range than the one ayah the caption
+  // happened to quote. So for a parsed title the chain's answer is the answer,
+  // blanks included: a blank range there means the whole surah was heard, and
+  // falling back to the caption's range would put the quoted ayah back.
+  const labelFromChain = body.surahSource === "title" && detection.surahNumber !== null;
 
   const track = await prisma.track.create({
     data: {
@@ -591,17 +593,15 @@ export async function runImportPipeline(
       // way the surah was arrived at.
       title:
         (captionIsATitle(body.title) ? body.title : null) ??
-        (audioOverruledTitle ? detection.surahName : (body.surahName ?? detection.surahName)) ??
+        (labelFromChain ? detection.surahName : (body.surahName ?? detection.surahName)) ??
         body.title ??
         "Untitled recitation",
-      // Prefer what the form supplied; fall back to whatever detection found.
-      // Except where the chain overruled a *parsed* title from the audio —
-      // see `titleOverruled` in lib/detect-chain.ts. Then the form's surah is
-      // the thing that was wrong, and its range was describing that surah.
-      surahName: audioOverruledTitle ? detection.surahName : (body.surahName ?? detection.surahName),
-      surahNumber: audioOverruledTitle ? detection.surahNumber : (body.surahNumber ?? detection.surahNumber),
-      ayahStart: audioOverruledTitle ? detection.ayahStart : (ayahStart ?? detection.ayahStart),
-      ayahEnd: audioOverruledTitle ? detection.ayahEnd : (ayahEnd ?? detection.ayahEnd),
+      surahName: labelFromChain ? detection.surahName : (body.surahName ?? detection.surahName),
+      surahNumber: labelFromChain
+        ? detection.surahNumber
+        : (body.surahNumber ?? detection.surahNumber),
+      ayahStart: labelFromChain ? detection.ayahStart : (ayahStart ?? detection.ayahStart),
+      ayahEnd: labelFromChain ? detection.ayahEnd : (ayahEnd ?? detection.ayahEnd),
       detectionMethod: detection.method,
       detectionConfidence: detection.confidence,
       needsReview: detection.needsReview || review.needsReview,

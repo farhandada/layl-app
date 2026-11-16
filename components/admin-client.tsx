@@ -1053,6 +1053,13 @@ function LinkImport({
   // Same idea for the ayah range: a value typed here outranks anything the
   // background detection comes back with.
   const [ayahTouched, setAyahTouched] = useState(false);
+  // Whether the surah was picked by hand, as opposed to filled in from the
+  // caption or from listening. It decides who has the last word on the server:
+  // a surah somebody chose is never overruled by the audio, one read off a
+  // caption is checked against it (`surahSource` in lib/import-pipeline.ts).
+  // Nothing sent this until Nov 2026, so every import arrived as "from the
+  // title" — harmless while the title always won, and wrong the day it stopped.
+  const [surahTouched, setSurahTouched] = useState(false);
 
   const detection = useAyahDetection({
     surahNumber,
@@ -1251,6 +1258,7 @@ function LinkImport({
     setCombineContinuations(true);
     // Drop any detection still running for the previous link.
     setAyahTouched(false);
+    setSurahTouched(false);
     setExcludeFatihah(false);
     detection.cancel();
 
@@ -1340,6 +1348,7 @@ function LinkImport({
           surahName: surahNumber ? SURAH_NAMES[Number(surahNumber) - 1] : null,
           ayahStart: ayahStart ? Number(ayahStart) : null,
           ayahEnd: ayahEnd ? Number(ayahEnd) : null,
+          surahSource: surahNumber && (surahTouched || ayahTouched) ? "manual" : "title",
           thumbnailUrl: probed.thumbnailUrl,
           trimSilence,
           analyzeAudio,
@@ -1501,6 +1510,9 @@ function LinkImport({
           surahName: surahNumber ? SURAH_NAMES[Number(surahNumber) - 1] : undefined,
           ayahStart: ayahStart ? Number(ayahStart) : undefined,
           ayahEnd: ayahEnd ? Number(ayahEnd) : undefined,
+          // See `surahTouched`: a surah left as the caption filled it is
+          // checked against the audio by the worker, one picked here is not.
+          surahSource: surahNumber && (surahTouched || ayahTouched) ? "manual" : "title",
           splitOnImport,
           combineContinuations,
         }),
@@ -1756,19 +1768,31 @@ function LinkImport({
                 />
               )}
 
-              <SurahField value={surahNumber} onChange={setSurahNumber} />
+              <SurahField
+                value={surahNumber}
+                onChange={(v) => {
+                  setSurahTouched(true);
+                  setSurahNumber(v);
+                }}
+              />
               <AyahField
                 start={ayahStart}
                 end={ayahEnd}
-                onStart={setAyahStart}
-                onEnd={setAyahEnd}
+                onStart={(v) => {
+                  setAyahTouched(true);
+                  setAyahStart(v);
+                }}
+                onEnd={(v) => {
+                  setAyahTouched(true);
+                  setAyahEnd(v);
+                }}
               />
               <p className="text-xs text-muted">
                 {!surahNumber
                   ? "Left blank, the worker listens to the recitation and flags whatever it isn't sure of."
-                  : ayahStart || ayahEnd
-                    ? "Both go with the job as you left them — the worker won't second-guess either."
-                    : "The surah goes with the job as you left it; the worker still listens for the ayah range."}
+                  : surahTouched || ayahTouched
+                    ? "These go with the job as you set them — the worker won't second-guess you."
+                    : "Read off the caption. The worker listens too, and goes with the recitation if the two disagree."}
               </p>
             </>
           )}
@@ -1925,7 +1949,13 @@ function LinkImport({
             />
           )}
 
-          <SurahField value={surahNumber} onChange={setSurahNumber} />
+          <SurahField
+            value={surahNumber}
+            onChange={(v) => {
+              setSurahTouched(true);
+              setSurahNumber(v);
+            }}
+          />
 
           <AyahField
             start={ayahStart}
