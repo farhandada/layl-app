@@ -1079,3 +1079,27 @@ Open the deployed URL in Safari, tap Share, then **Add to Home Screen**. It
 launches standalone with no browser chrome, and the lock screen shows the track
 title, reciter and artwork with working play/pause/skip via the Media Session
 API.
+
+## Sharing a video straight into it
+
+The Add screen opens on a link when one is put in its address:
+`/admin?url=<the video's link>`. It fetches the link as it opens — the same
+Fetch the button does — and nothing is imported until **Add to library** is
+pressed.
+
+That is enough for an iOS Shortcut to put "Layl" in the share sheet of
+TikTok, YouTube and Instagram:
+
+1. In the **Shortcuts** app, make a new shortcut and turn on **Show in Share
+   Sheet**, accepting **URLs**.
+2. Add the action **URL Encode**, with **Shortcut Input** as its text.
+3. Add the action **Open URLs**, with the address
+   `https://<your site>/admin?url=` followed by the **URL Encoded Text**
+   variable from the step above.
+4. Name it "Add to Layl".
+
+Share a video, pick the shortcut, and the form arrives in Safari already
+filled in from the audio, waiting for a reciter. It opens in Safari rather
+than in the home-screen app — iOS gives a shortcut no way to open an
+installed web app — so Safari has to be signed in to the site too.
+

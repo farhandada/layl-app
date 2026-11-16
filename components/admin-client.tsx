@@ -104,6 +104,7 @@ const NEW_RECITER = "__new__";
 export default function AdminClient({
   reciters,
   initialReciterId = "",
+  initialUrl = "",
 }: {
   reciters: ReciterSummary[];
   /**
@@ -116,6 +117,16 @@ export default function AdminClient({
    * picker still lists everyone, and changing it is one tap.
    */
   initialReciterId?: string;
+  /**
+   * A link to open the form on, from `/admin?url=…`.
+   *
+   * What makes "share to Layl" possible from the phone: an iOS Shortcut in
+   * the share sheet opens that address with the video's link in it, and the
+   * form arrives already fetching — no copying the link, switching apps and
+   * pasting. Nothing is imported by arriving here; it is the same Fetch the
+   * button does, and the Add button still has to be pressed.
+   */
+  initialUrl?: string;
 }) {
   const [mode, setMode] = useState<Mode>("link");
 
@@ -133,7 +144,11 @@ export default function AdminClient({
       </div>
 
       {mode === "link" ? (
-        <LinkImport reciters={reciters} initialReciterId={initialReciterId} />
+        <LinkImport
+          reciters={reciters}
+          initialReciterId={initialReciterId}
+          initialUrl={initialUrl}
+        />
       ) : (
         <FileUpload reciters={reciters} initialReciterId={initialReciterId} />
       )}
@@ -952,15 +967,38 @@ function DetectionHint({
 
 // --------------------------------------------------------------- link import
 
+/**
+ * Presses Fetch once, when the form was opened on a link (`/admin?url=…`).
+ *
+ * A component of its own so the effect can be empty-keyed without capturing a
+ * stale `onProbe`: it runs once, on the first commit, when the only state
+ * that fetch reads — the link — is the one it was opened with. Deferred a
+ * tick because the fetch sets state as it starts, which an effect body may
+ * not do directly, and guarded because development mounts twice.
+ */
+function FetchOnArrival({ enabled, fetch }: { enabled: boolean; fetch: () => void }) {
+  const done = useRef(false);
+  useEffect(() => {
+    if (!enabled || done.current) return;
+    done.current = true;
+    void Promise.resolve().then(fetch);
+    // Once, by design — see above.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return null;
+}
+
 function LinkImport({
   reciters,
   initialReciterId,
+  initialUrl,
 }: {
   reciters: ReciterSummary[];
   initialReciterId: string;
+  initialUrl: string;
 }) {
   const router = useRouter();
-  const [url, setUrl] = useState("");
+  const [url, setUrl] = useState(initialUrl);
   const [probing, setProbing] = useState(false);
   const [probed, setProbed] = useState<ProbeResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -1184,8 +1222,8 @@ function LinkImport({
     }
   }
 
-  async function onProbe(e: React.FormEvent) {
-    e.preventDefault();
+  async function onProbe(e?: React.FormEvent) {
+    e?.preventDefault();
     if (!url.trim() || probing) return;
 
     setProbing(true);
@@ -1554,6 +1592,7 @@ function LinkImport({
 
   return (
     <div className="space-y-5">
+      <FetchOnArrival enabled={Boolean(initialUrl)} fetch={() => onProbe()} />
       <form onSubmit={onProbe} className="flex gap-2">
         <input
           value={url}
