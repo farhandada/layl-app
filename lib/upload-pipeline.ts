@@ -454,6 +454,7 @@ export async function runUploadPipeline(
           sections: (await readSections()) ?? [],
           durationSeconds: sourceDurationSeconds,
           segments: await readTranscript(),
+          detection,
         })
       : { needsReview: false, reasons: [] };
   if (review.needsReview) {

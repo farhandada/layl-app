@@ -152,12 +152,37 @@ export function reviewSection(
  * question of whether the label can be published unattended.
  */
 export function needsReview({
-  sections,
+  sections: found,
   durationSeconds,
   segments,
+  detection,
 }: {
   sections: SurahSection[];
   durationSeconds: number;
+  /**
+   * What detection made of the recording as a whole, for a recording too
+   * short to have sections.
+   *
+   * `findSections` reads in windows of several lines and needs a run of them
+   * to agree, so a clip of one or two lines — which is every TikTok and most
+   * reels — comes back with no sections at all. Before Nov 2026 that was read
+   * as "nothing in the recording was identified" and held the track, however
+   * well it had been identified: of nine real TikTok clips detected from the
+   * audio, eight went to Needs tagging on this line alone, two of them at
+   * confidence 1.000. A clip with no seams in it is one section, and the
+   * detection is that section's label.
+   *
+   * Only when the audio spoke for it — a null confidence is a surah taken from
+   * a title with nothing heard to support it, and that is still nothing
+   * identified.
+   */
+  detection?: {
+    surahNumber: number | null;
+    surahName: string | null;
+    ayahStart: number | null;
+    ayahEnd: number | null;
+    confidence: number | null;
+  } | null;
   /**
    * The transcript, when the caller has it, so the last section can be
    * measured against where the recitation stopped rather than where the file
@@ -171,6 +196,21 @@ export function needsReview({
    */
   segments?: TranscriptSegment[] | null;
 }): ReviewVerdict {
+  const sections =
+    found.length === 0 && detection?.surahNumber && detection.confidence !== null
+      ? [
+          {
+            surahNumber: detection.surahNumber,
+            surahName: detection.surahName ?? "",
+            startSeconds: 0,
+            endSeconds: null,
+            ayahStart: detection.ayahStart,
+            ayahEnd: detection.ayahEnd,
+            confidence: detection.confidence,
+          },
+        ]
+      : found;
+
   if (sections.length === 0) {
     return { needsReview: true, reasons: ["nothing in the recording was identified"] };
   }

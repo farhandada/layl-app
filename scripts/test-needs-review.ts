@@ -158,5 +158,42 @@ if (!empty.needsReview) {
   console.log("ok    nothing identified is held");
 }
 
+// A clip too short to have sections is one section, labelled by what detection
+// made of it. Eight of nine real TikTok clips were held on the line above
+// before this — two of them detected at 1.000.
+{
+  const clip = needsReview({
+    sections: [],
+    durationSeconds: 37,
+    detection: { surahNumber: 8, surahName: "Al-Anfal", ayahStart: 32, ayahEnd: 33, confidence: 1 },
+  });
+  if (clip.needsReview) {
+    console.log(`FAIL  a short clip detected from the audio must not be held: ${clip.reasons.join("; ")}`);
+    failures++;
+  } else console.log("ok    a short clip detected from the audio is not held");
+
+  // The pace check still applies to it: three minutes of audio is not two ayat.
+  const padded = needsReview({
+    sections: [],
+    durationSeconds: 600,
+    detection: { surahNumber: 8, surahName: "Al-Anfal", ayahStart: 32, ayahEnd: 33, confidence: 1 },
+  });
+  if (!padded.needsReview) {
+    console.log("FAIL  a detection far too short for its recording must be held");
+    failures++;
+  } else console.log("ok    a detection far too short for its recording is held");
+
+  // A surah from the title alone — nothing heard — is still nothing identified.
+  const titled = needsReview({
+    sections: [],
+    durationSeconds: 179,
+    detection: { surahNumber: 89, surahName: "Al-Fajr", ayahStart: null, ayahEnd: null, confidence: null },
+  });
+  if (!titled.needsReview) {
+    console.log("FAIL  a title's surah with nothing heard must be held");
+    failures++;
+  } else console.log("ok    a title's surah with nothing heard is held");
+}
+
 console.log(failures === 0 ? "\nOK" : `\n${failures} failure(s)`);
 process.exit(failures === 0 ? 0 : 1);

@@ -530,11 +530,19 @@ export async function runImportPipeline(
           sections,
           durationSeconds: sectionsDuration,
           segments: transcript,
+          detection,
         })
       : { needsReview: false, reasons: [] };
   if (review.needsReview) {
     console.log(`needs review: ${sourceUrl}\n  ${review.reasons.join("\n  ")}`);
   }
+
+  const audioOverruledTitle =
+    body.surahSource === "title" &&
+    detection.method === "audio" &&
+    detection.surahNumber !== null &&
+    body.surahNumber != null &&
+    detection.surahNumber !== body.surahNumber;
 
   const track = await prisma.track.create({
     data: {
@@ -545,10 +553,13 @@ export async function runImportPipeline(
       // placeholder: a track detection couldn't name is one to tag by hand.
       title: body.title ?? detection.surahName ?? "Untitled recitation",
       // Prefer what the form supplied; fall back to whatever detection found.
-      surahName: body.surahName ?? detection.surahName,
-      surahNumber: body.surahNumber ?? detection.surahNumber,
-      ayahStart: ayahStart ?? detection.ayahStart,
-      ayahEnd: ayahEnd ?? detection.ayahEnd,
+      // Except where the chain overruled a *parsed* title from the audio —
+      // see `titleOverruled` in lib/detect-chain.ts. Then the form's surah is
+      // the thing that was wrong, and its range was describing that surah.
+      surahName: audioOverruledTitle ? detection.surahName : (body.surahName ?? detection.surahName),
+      surahNumber: audioOverruledTitle ? detection.surahNumber : (body.surahNumber ?? detection.surahNumber),
+      ayahStart: audioOverruledTitle ? detection.ayahStart : (ayahStart ?? detection.ayahStart),
+      ayahEnd: audioOverruledTitle ? detection.ayahEnd : (ayahEnd ?? detection.ayahEnd),
       detectionMethod: detection.method,
       detectionConfidence: detection.confidence,
       needsReview: detection.needsReview || review.needsReview,

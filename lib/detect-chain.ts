@@ -235,6 +235,64 @@ export async function runDetectionChain(input: ChainInput): Promise<ChainOutcome
     };
   }
 
+  /**
+   * What to do when a title names one surah and the recitation is another.
+   *
+   * A typed-in surah always stands: a person chose it. A *parsed* one is a
+   * reading of free text, and free text is mostly not about the surah — on
+   * real TikTok captions "Sheikh Abdul Rahman Al-Sudais" parsed as Ar-Rahman
+   * over audio that was Aal-E-Imran 75-80 at 0.683, and before Nov 2026 that
+   * detection was discarded and the caption's guess published without review.
+   *
+   * So the audio outranks a parsed title when it clears the bar and heard the
+   * whole recording: across 480 detections over 81 clips of known surah, not
+   * one at or over the bar named the wrong surah, which is a better record
+   * than a caption has. When it disagrees but is under the bar, or only heard
+   * the opening, neither is trusted over the other — the title's surah stays
+   * and a person is asked, with both named.
+   */
+  function titleOverruled(
+    audio: {
+      surahNumber: number;
+      ayahStart: number | null;
+      ayahEnd: number | null;
+      confidence: number;
+      truncated: boolean;
+    },
+    bar: number,
+  ): ChainOutcome | null {
+    if (providedSurah === null || providedMethod !== "title") return null;
+    if (audio.surahNumber === providedSurah) return null;
+
+    const titled = surahName(providedSurah) ?? `surah ${providedSurah}`;
+    const heard = surahName(audio.surahNumber) ?? `surah ${audio.surahNumber}`;
+
+    if (audio.confidence >= bar && !audio.truncated) {
+      return applied(
+        audio.surahNumber,
+        audio.ayahStart,
+        audio.ayahEnd,
+        "audio",
+        audio.confidence,
+        `The title reads as ${titled}, but the recitation is ${heard} ` +
+          `(confidence ${audio.confidence}) — labelled from the audio.`,
+        false,
+        bar,
+      );
+    }
+
+    return applied(
+      providedSurah,
+      providedStart,
+      providedEnd,
+      "title",
+      audio.confidence,
+      `The title reads as ${titled}, but the recitation sounded like ${heard} ` +
+        `(confidence ${audio.confidence}) — flagged for review.`,
+      true,
+    );
+  }
+
   // 1. Title parsing or manual entry. Both are taken as certain — but only a
   // complete answer stops here. A surah without a range leaves work to do.
   if (providedSurah && providedStart !== null) {
@@ -247,6 +305,11 @@ export async function runDetectionChain(input: ChainInput): Promise<ChainOutcome
       null,
     );
   }
+
+  // Whether the recording was listened to, and whether any of it was placed —
+  // read at the very end, for a titled surah the audio never spoke for.
+  const listened = Boolean(input.audioPath || input.transcript);
+  let placedAnything = false;
 
   // 2. The audio itself — the only signal present on every import.
   if (input.audioPath || input.transcript) {
@@ -262,11 +325,15 @@ export async function runDetectionChain(input: ChainInput): Promise<ChainOutcome
       ? FULL_TRANSCRIPT_CONFIDENCE
       : AUTO_APPLY_CONFIDENCE;
     if (audio) {
+      placedAnything = true;
       if (providedSurah) {
         // A truncated read has a null range already, so it falls through here
         // exactly as it should: nothing was learned about the ayat.
         const range = rangeFor(audio, "the recitation audio", bar);
         if (range) return range;
+
+        const disagreement = titleOverruled(audio, bar);
+        if (disagreement) return disagreement;
       } else {
         // A truncated read always goes to review, whatever it scored: the
         // surah was named from the opening minutes alone, and the rest of the
@@ -330,7 +397,25 @@ export async function runDetectionChain(input: ChainInput): Promise<ChainOutcome
   // Sending these to Needs tagging would bury the entries that genuinely have
   // no surah under every caption that simply didn't state its ayat.
   if (providedSurah) {
-    return applied(providedSurah, null, null, providedMethod, null, null);
+    // Unless the audio was listened to and nothing in it could be placed
+    // anywhere in the Qur'an. Then the surah is a caption's word against the
+    // recording's silence on the matter, and that is the one case worth a
+    // look: it is what an adhan filed as Surah Al-Fajr looked like ("Salatul
+    // Fajr Athan in Masjid Nabawi"). Rare by construction — the matcher
+    // placed every one of 81 real clips — so this adds little to the queue.
+    const unheard =
+      providedMethod === "title" && listened && !placedAnything;
+    return applied(
+      providedSurah,
+      null,
+      null,
+      providedMethod,
+      null,
+      unheard
+        ? `The title reads as ${surahName(providedSurah)}, but nothing in the audio could be matched to the Qur'an — flagged for review.`
+        : null,
+      unheard,
+    );
   }
 
   // Nothing worked — leave it blank and queue it for manual tagging.
