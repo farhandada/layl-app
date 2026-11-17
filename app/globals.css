@@ -6,8 +6,7 @@
  * green kept for what plays and how far along it is. Until then the palette
  * was Tailwind's stock zinc with emerald-500, which Impeccable's critique of
  * Home called category-default; picked by the user from three tints mocked
- * on the real app. The home-screen icon keeps its own original colours on
- * purpose (public/icons/icon.svg) — see the note in app/login/page.tsx. */
+ * on the real app. */
 @theme {
   --color-bg: #080d13;
   --color-surface: #0f161e;

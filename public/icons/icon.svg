@@ -1,7 +1,40 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 100 100">
+  <defs>
+    <radialGradient id="sphere" cx="38%" cy="34%" r="75%">
+      <stop offset="0" stop-color="#f0fdf6"/>
+      <stop offset="1" stop-color="#a7d9c2"/>
+    </radialGradient>
+    <clipPath id="disc"><circle cx="195" cy="230" r="112"/></clipPath>
+    <filter id="soft"><feGaussianBlur stdDeviation="6"/></filter>
+  </defs>
   <rect width="100" height="100" fill="#09090b"/>
-  <circle cx="50" cy="48" r="22" fill="#10b981"/>
-  <rect y="58" width="100" height="42" fill="#0a4d38"/>
-  <rect y="70" width="100" height="30" fill="#0c6e50"/>
-  <rect y="82" width="100" height="18" fill="#0e9468"/>
+  <!-- The sign-in scene's moon (app/login/page.tsx), drawn in its units and
+       scaled onto the icon's disc at (50, 48) r22. Only the larger craters:
+       the small ones are noise at 180px. -->
+  <g transform="translate(50 48) scale(0.196429) translate(-195 -230)" clip-path="url(#disc)">
+    <circle cx="195" cy="230" r="112" fill="url(#sphere)"/>
+    <g fill="#7fb59d" opacity="0.5" filter="url(#soft)">
+      <path d="M150 160C170 140 205 148 212 170C220 195 196 210 176 204C152 198 136 182 150 160Z"/>
+      <path d="M214 196C232 184 262 190 266 212C270 232 248 246 228 240C210 234 200 210 214 196Z"/>
+      <path d="M120 210C132 196 156 200 160 220C163 240 140 252 126 244C112 236 110 222 120 210Z"/>
+      <path d="M228 140C240 130 258 136 258 150C258 164 240 170 230 162C222 156 220 146 228 140Z"/>
+    </g>
+    <circle cx="148" cy="187.4" r="19" fill="#86b8a1" opacity="0.65"/>
+    <path d="M129.9 193.2A19 19 0 0 0 153.7 205.5" fill="none" stroke="#fff" stroke-width="4.2" stroke-linecap="round" opacity="0.7"/>
+    <circle cx="228.6" cy="168.4" r="12.3" fill="#86b8a1" opacity="0.65"/>
+    <path d="M216.9 172.1A12.3 12.3 0 0 0 232.3 180.1" fill="none" stroke="#fff" stroke-width="2.7" stroke-linecap="round" opacity="0.7"/>
+    <circle cx="200.6" cy="209.8" r="9" fill="#86b8a1" opacity="0.65"/>
+    <path d="M192.1 212.5A9 9 0 0 0 203.3 218.4" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" opacity="0.7"/>
+    <circle cx="253.2" cy="216.6" r="15.7" fill="#86b8a1" opacity="0.65"/>
+    <path d="M238.3 221.3A15.7 15.7 0 0 0 257.9 231.5" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" opacity="0.7"/>
+    <circle cx="118.8" cy="235.6" r="10.1" fill="#86b8a1" opacity="0.65"/>
+    <path d="M109.3 238.6A10.1 10.1 0 0 0 121.9 245.2" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" opacity="0.7"/>
+    <circle cx="161.4" cy="254.6" r="13.4" fill="#86b8a1" opacity="0.65"/>
+    <path d="M148.6 258.7A13.4 13.4 0 0 0 165.4 267.4" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity="0.7"/>
+  </g>
+  <!-- The sign-in scene's swells (WAVES in app/login/page.tsx), three of
+       them here: a fourth is lost at 180px. -->
+  <path d="M0 100L0 58.31L2 58.56L4 58.73L6 58.80L8 58.76L10 58.62L12 58.40L14 58.12L16 57.83L18 57.56L20 57.35L22 57.22L24 57.21L26 57.30L28 57.48L30 57.73L32 58.02L34 58.31L36 58.56L38 58.73L40 58.80L42 58.76L44 58.62L46 58.40L48 58.12L50 57.83L52 57.56L54 57.35L56 57.22L58 57.21L60 57.30L62 57.48L64 57.73L66 58.02L68 58.31L70 58.56L72 58.73L74 58.80L76 58.76L78 58.62L80 58.40L82 58.12L84 57.83L86 57.56L88 57.35L90 57.22L92 57.21L94 57.30L96 57.48L98 57.73L100 58.02L100 100Z" fill="#0a4d38"/>
+  <path d="M0 100L0 71.46L2 71.31L4 71.04L6 70.70L8 70.30L10 69.87L12 69.45L14 69.08L16 68.79L18 68.59L20 68.50L22 68.54L24 68.69L26 68.96L28 69.30L30 69.70L32 70.13L34 70.55L36 70.92L38 71.21L40 71.41L42 71.50L44 71.46L46 71.31L48 71.04L50 70.70L52 70.30L54 69.87L56 69.45L58 69.08L60 68.79L62 68.59L64 68.50L66 68.54L68 68.69L70 68.96L72 69.30L74 69.70L76 70.13L78 70.55L80 70.92L82 71.21L84 71.41L86 71.50L88 71.46L90 71.31L92 71.04L94 70.70L96 70.30L98 69.87L100 69.45L100 100Z" fill="#0c6e50"/>
+  <path d="M0 100L0 82.09L2 81.60L4 81.13L6 80.70L8 80.34L10 80.06L12 79.88L14 79.80L16 79.84L18 79.98L20 80.22L22 80.56L24 80.96L26 81.42L28 81.91L30 82.40L32 82.87L34 83.30L36 83.66L38 83.94L40 84.12L42 84.20L44 84.16L46 84.02L48 83.78L50 83.44L52 83.04L54 82.58L56 82.09L58 81.60L60 81.13L62 80.70L64 80.34L66 80.06L68 79.88L70 79.80L72 79.84L74 79.98L76 80.22L78 80.56L80 80.96L82 81.42L84 81.91L86 82.40L88 82.87L90 83.30L92 83.66L94 83.94L96 84.12L98 84.20L100 84.16L100 100Z" fill="#0e9468"/>
 </svg>

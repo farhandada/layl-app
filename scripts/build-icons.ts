@@ -3,8 +3,10 @@
  *
  *   npx tsx scripts/build-icons.ts
  *
- * `public/icons/icon.svg` is the master and the only thing to edit: a green
- * moon setting into three bands of water, on the app's near-black. It replaced
+ * `public/icons/icon.svg` is the master and the only thing to edit: a pale,
+ * cratered moon setting into three swells of water, on the app's near-black —
+ * the sign-in scene's moon, scaled down (it was flat green until Nov 2026 and
+ * was taken for a sun). It replaced
  * the outlined mihrab in Nov 2026, which was drawn here pixel by pixel with no
  * image library — reasonable for one flat stroke, less so for anything else.
  * The one-colour version beside the app's name is components/mark.tsx; the
