@@ -273,11 +273,23 @@ input[type="range"]:active::-moz-range-thumb {
 
 /* ---- Sign-in scene (app/login/page.tsx) ----
    The moon rises out of the water, then rests; its light shimmers on the
-   bands; stars come out one by one; the copy follows the moon up.
+   bands; stars come out one by one; the copy settles in under it.
    Transforms and opacity only, so it composites on the GPU and costs
-   nothing on a phone. Off entirely under Reduce Motion. */
+   nothing on a phone. Off entirely under Reduce Motion.
+
+   **Every frame is a finished picture, the first one included.** Until Nov
+   2026 the moon waited 0.7s below the water and the copy 1.3s, on the theory
+   that the page is often blank for its first half second and the rise would
+   be missed. It isn't how CSS animations work — one starts when its element
+   is first drawn, not when the page was asked for — so all the delay bought
+   was what the user sent a screenshot of: three green bands on an empty black
+   screen for about 1.3s (recorded in the iOS Simulator at 6fps), which reads
+   as a page that failed to load. Now the moon starts as a glow and a sliver on
+   the horizon, already moving, and the copy is there almost at once. */
 @keyframes login-moon-rise {
-  from { transform: translateY(220px); }
+  /* 150px down leaves the top 14px of the disc above the waterline (282 in
+     the scene; the disc's top is 118) and its glow well clear of it. */
+  from { transform: translateY(150px); }
   to { transform: translateY(0); }
 }
 @keyframes login-glow {
@@ -295,7 +307,9 @@ input[type="range"]:active::-moz-range-thumb {
   100% { opacity: 0.75; }
 }
 @keyframes login-copy-up {
-  from { opacity: 0; transform: translateY(18px); }
+  /* From 0.4 rather than nothing: a blank lower half is the same empty frame
+     this replaced. */
+  from { opacity: 0.4; transform: translateY(10px); }
   to { opacity: 1; transform: translateY(0); }
 }
 .login-glow { opacity: 0.85; }
@@ -303,16 +317,14 @@ input[type="range"]:active::-moz-range-thumb {
 .login-stars circle { opacity: 0.6; }
 @media (prefers-reduced-motion: no-preference) {
   .login-moon {
-    /* Starts after 0.7s and moves evenly: the page is often still blank for
-       its first half second, and on a home-screen launch the launch cover
-       (components/launch-screen.tsx) sits over it for about as long, so a
-       rise that front-loaded its motion was over before anyone saw it. */
-    animation: login-moon-rise 2.2s cubic-bezier(0.3, 0.1, 0.2, 1) 0.7s both;
+    /* No delay, and decelerating: it is moving in the first frame and slows
+       into place, the way a launch animation does. */
+    animation: login-moon-rise 1.8s cubic-bezier(0.22, 0.61, 0.36, 1) both;
   }
   .login-glow {
     transform-box: fill-box;
     transform-origin: center;
-    animation: login-glow 6s ease-in-out 2.9s infinite;
+    animation: login-glow 6s ease-in-out 1.8s infinite;
   }
   .login-shimmer rect {
     transform-box: fill-box;
@@ -323,9 +335,15 @@ input[type="range"]:active::-moz-range-thumb {
     animation: login-twinkle 3.2s ease-out both;
   }
   .login-copy > * {
-    animation: login-copy-up 0.7s cubic-bezier(0.16, 1, 0.3, 1) both;
+    animation: login-copy-up 0.6s cubic-bezier(0.16, 1, 0.3, 1) both;
   }
-  .login-copy > :nth-child(1) { animation-delay: 1.3s; }
-  .login-copy > :nth-child(2) { animation-delay: 1.4s; }
-  .login-copy > :nth-child(3) { animation-delay: 1.55s; }
+  .login-copy > :nth-child(2) { animation-delay: 0.05s; }
+  .login-copy > :nth-child(3) { animation-delay: 0.1s; }
+}
+
+/* The sign-in scene is the launch picture already — the same moon and water,
+   full width — so on a home-screen launch straight into it, the centred-icon
+   cover would only be a second picture to cut away from. */
+body:has(.login-scene) .launch-screen {
+  display: none;
 }

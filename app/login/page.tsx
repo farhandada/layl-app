@@ -6,16 +6,18 @@ export const metadata = { title: "Sign in · Layl" };
  * Sign-in, as the home-screen icon blown up to fill the top of the screen.
  *
  * Chosen in Nov 2026 from four "bold and branded" concepts (Figma file
- * "Layl sign-in — bold"). The app opens on the icon (components/
- * launch-screen.tsx), so the sign-in is the same picture at full width —
- * the launch hands over to it without a change of subject. The scene is the
+ * "Layl sign-in — bold"). It is the icon at full width, so a launch
+ * straight into it needs no launch cover of its own (components/
+ * launch-screen.tsx, hidden here in globals.css): iOS's launch image is the
+ * icon, and the next thing drawn is the same picture, larger. The scene is the
  * icon's own geometry (public/icons/icon.svg: moon at 50/48 r22, water from
  * 58), stretched; `xMidYMax slice` keeps the waterline and moon anchored at
  * the bottom of the band on any width and crops only sky.
  *
  * It moves (app/globals.css, "Sign-in scene"): the moon rises out of the water
  * on arrival, its light shimmers on the bands, stars come out, and the copy
- * follows it up. CSS only — no library, nothing to load — and none of it
+ * settles in under it — from the first frame, which is a finished picture
+ * rather than an empty one. CSS only — no library, nothing to load — and none of it
  * under Reduce Motion, where the scene simply stands as the icon does.
  */
 export default async function LoginPage({
@@ -49,14 +51,14 @@ export default async function LoginPage({
         <rect width="390" height="470" fill="#09090b" />
         {/* Stars, placed by hand so they never sit behind the moon. */}
         <g className="login-stars" fill="#ffffff">
-          <circle cx="48" cy="62" r="1.3" style={{ animationDelay: "1.7s" }} />
-          <circle cx="112" cy="128" r="1" style={{ animationDelay: "2.4s" }} />
-          <circle cx="330" cy="70" r="1.4" style={{ animationDelay: "2.0s" }} />
-          <circle cx="292" cy="150" r="0.9" style={{ animationDelay: "2.9s" }} />
-          <circle cx="360" cy="196" r="1.1" style={{ animationDelay: "2.2s" }} />
-          <circle cx="26" cy="210" r="1" style={{ animationDelay: "3.2s" }} />
-          <circle cx="196" cy="36" r="1.2" style={{ animationDelay: "2.6s" }} />
-          <circle cx="78" cy="252" r="0.8" style={{ animationDelay: "3.5s" }} />
+          <circle cx="48" cy="62" r="1.3" style={{ animationDelay: "0.3s" }} />
+          <circle cx="112" cy="128" r="1" style={{ animationDelay: "0.9s" }} />
+          <circle cx="330" cy="70" r="1.4" style={{ animationDelay: "0.5s" }} />
+          <circle cx="292" cy="150" r="0.9" style={{ animationDelay: "1.3s" }} />
+          <circle cx="360" cy="196" r="1.1" style={{ animationDelay: "0.7s" }} />
+          <circle cx="26" cy="210" r="1" style={{ animationDelay: "1.6s" }} />
+          <circle cx="196" cy="36" r="1.2" style={{ animationDelay: "1.0s" }} />
+          <circle cx="78" cy="252" r="0.8" style={{ animationDelay: "1.9s" }} />
         </g>
         {/* Drawn before the water, so rising from below the waterline it
             comes up out of the bands rather than over them. */}
