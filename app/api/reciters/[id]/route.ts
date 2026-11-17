@@ -3,11 +3,22 @@ import { z } from "zod";
 import { checkReciterDeletePassword } from "@/lib/auth";
 import { stripHonorific } from "@/lib/honorifics";
 import { prisma } from "@/lib/prisma";
+import { getReciterTracks } from "@/lib/queries";
 import { deleteObject, storageKeyFor } from "@/lib/storage";
 
 export const runtime = "nodejs";
 
 type Ctx = { params: Promise<{ id: string }> };
+
+/**
+ * A reciter's published recitations, in surah order — what Home's resume card
+ * queues after the recitation it resumes (components/continue-listening.tsx).
+ * Read-only, so a listener may call it.
+ */
+export async function GET(_req: Request, ctx: Ctx) {
+  const { id } = await ctx.params;
+  return NextResponse.json({ tracks: await getReciterTracks(id) });
+}
 
 const PatchBody = z.object({
   /** Free text, not an enum — "Qari" and "Sheikh" are offered, not enforced. */

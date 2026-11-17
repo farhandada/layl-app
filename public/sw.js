@@ -183,12 +183,12 @@ self.addEventListener("activate", (event) => {
 function offlinePage() {
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#09090b"><title>Offline · Layl</title>
+<meta name="theme-color" content="#080d13"><title>Offline · Layl</title>
 <style>
-html,body{margin:0;height:100%;background:#09090b;color:#fafafa;font-family:-apple-system,system-ui,sans-serif}
+html,body{margin:0;height:100%;background:#080d13;color:#fafafa;font-family:-apple-system,system-ui,sans-serif}
 main{min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center;box-sizing:border-box}
 h1{margin:0;font-size:24px;font-weight:700}
-p{margin:0;color:#a1a1aa;font-size:15px;line-height:1.45;max-width:280px}
+p{margin:0;color:#97a3b0;font-size:15px;line-height:1.45;max-width:280px}
 a{margin-top:12px;display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 28px;border-radius:999px;background:#10b981;color:#04130d;font-weight:700;text-decoration:none}
 </style></head><body><main>
 <h1>You're offline</h1>

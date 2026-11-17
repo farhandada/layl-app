@@ -119,9 +119,10 @@ export const SURAH_NAMES: readonly string[] = [
 /**
  * The same 114 names in Arabic, unvowelled, as a phone keyboard types them.
  *
- * For search only: Arabic queries ("الملك", "سورة الكهف") found nothing,
- * because every stored name is a transliteration. Not shown anywhere — the
- * library's labels stay as they are.
+ * Arabic queries ("الملك", "سورة الكهف") found nothing in search, because
+ * every stored name is a transliteration, which is what these were added
+ * for. Since Nov 2026 they are also shown beside the English name
+ * (components/surah-arabic.tsx).
  */
 export const SURAH_NAMES_ARABIC: readonly string[] = [
   "الفاتحة", "البقرة", "آل عمران", "النساء", "المائدة", "الأنعام", "الأعراف",

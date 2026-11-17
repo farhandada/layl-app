@@ -1,5 +1,6 @@
 "use client";
 
+import SurahArabic from "@/components/surah-arabic";
 import { useEffect, useState } from "react";
 import { Heart, Pause, Play } from "lucide-react";
 import { usePlayer } from "@/components/player-provider";
@@ -145,11 +146,12 @@ export default function TrackList({
 
               <button onClick={play} className="min-w-0 flex-1 text-left">
                 <p
-                  className={`truncate text-sm ${
+                  className={`flex items-baseline gap-2 text-sm ${
                     isCurrent ? "font-medium text-accent" : "text-text"
                   }`}
                 >
-                  {trackDisplayTitle(track)}
+                  <span className="truncate">{trackDisplayTitle(track)}</span>
+                  <SurahArabic number={track.surahNumber} className="text-base text-muted" />
                 </p>
                 <p className="truncate text-xs text-muted">
                   {[

@@ -75,6 +75,13 @@ type PlayerContextValue = {
   setSleepAfterTrack: (enabled: boolean) => void;
   /** Drops a track from the queue (e.g. after it's deleted). */
   removeFromQueue: (trackId: string) => void;
+  /**
+   * Queues `tracks` after a queue that is still exactly the one track
+   * `trackId`, and does nothing otherwise — for what follows a recitation
+   * resumed from Home, which arrives a moment after the tap has already
+   * started it, by which time the listener may have played something else.
+   */
+  continueAfter: (trackId: string, tracks: PlayerTrack[]) => void;
 };
 
 const PlayerContext = createContext<PlayerContextValue | null>(null);
@@ -737,6 +744,11 @@ export default function PlayerProvider({
     });
   }, []);
 
+  const continueAfter = useCallback((trackId: string, tracks: PlayerTrack[]) => {
+    if (tracks.length === 0) return;
+    setQueue((q) => (q.length === 1 && q[0].id === trackId ? [...q, ...tracks] : q));
+  }, []);
+
   // ---- Media Session: lock screen / control centre -----------------------
   useEffect(() => {
     if (typeof navigator === "undefined" || !("mediaSession" in navigator)) return;
@@ -880,6 +892,7 @@ export default function PlayerProvider({
       setSleepTimer,
       setSleepAfterTrack: setSleepAfterTrackMode,
       removeFromQueue,
+      continueAfter,
     }),
     [
       queue,
@@ -906,6 +919,7 @@ export default function PlayerProvider({
       setSleepTimer,
       setSleepAfterTrackMode,
       removeFromQueue,
+      continueAfter,
     ],
   );
 

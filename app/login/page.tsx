@@ -147,7 +147,7 @@ export default async function LoginPage({
             <feGaussianBlur stdDeviation="6" />
           </filter>
         </defs>
-        <rect width="390" height="470" fill="#09090b" />
+        <rect width="390" height="470" fill="#080d13" />
         {/* Stars, placed by hand so they never sit behind the moon. */}
         <g className="login-stars" fill="#ffffff">
           <circle cx="48" cy="62" r="1.3" style={{ animationDelay: "0.3s" }} />

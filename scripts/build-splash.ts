@@ -40,12 +40,12 @@ import { SPLASH_SIZES, splashName } from "../lib/splash";
 
 // The theme's tokens (app/globals.css). The stack's background is surface at
 // 95% over bg, which on an opaque image is this.
-const BG = "#09090b";
-const SURFACE_2 = "#1d1d22"; // the skeleton's colour
-const BORDER = "#27272d";
-const STACK = "#13131a";
-const MUTED = "#a1a1aa";
-const ACCENT = "#10b981";
+const BG = "#080d13";
+const SURFACE_2 = "#161f2a"; // the skeleton's colour
+const BORDER = "#202b37";
+const STACK = "#0f151d";
+const MUTED = "#97a3b0";
+const ACCENT = "#34d399";
 
 const TABS = [
   { label: "Home", icon: Home },

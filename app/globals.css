@@ -1,18 +1,26 @@
 @import "tailwindcss";
 
-/* Dark-only by design — this is a night-listening app. */
+/* Dark-only by design — this is a night-listening app.
+ *
+ * "Blue night", since Nov 2026: blue-black surfaces like the sign-in's sky,
+ * green kept for what plays and how far along it is. Until then the palette
+ * was Tailwind's stock zinc with emerald-500, which Impeccable's critique of
+ * Home called category-default; picked by the user from three tints mocked
+ * on the real app. The home-screen icon keeps its own original colours on
+ * purpose (public/icons/icon.svg) — see the note in app/login/page.tsx. */
 @theme {
-  --color-bg: #09090b;
-  --color-surface: #141417;
-  --color-surface-2: #1d1d22;
-  --color-border: #27272d;
+  --color-bg: #080d13;
+  --color-surface: #0f161e;
+  --color-surface-2: #161f2a;
+  --color-border: #202b37;
   --color-text: #f4f4f5;
-  --color-muted: #a1a1aa;
-  --color-accent: #10b981;
-  --color-accent-soft: #064e3b;
+  --color-muted: #97a3b0;
+  --color-accent: #34d399;
+  --color-accent-soft: #0a4d38;
 
   --font-sans: var(--font-geist-sans), system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), monospace;
+  --font-arabic: var(--font-amiri), serif;
 }
 
 html {

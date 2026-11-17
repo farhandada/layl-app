@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Amiri, Geist, Geist_Mono } from "next/font/google";
 import RegisterSW from "@/components/register-sw";
 import PressFeedback from "@/components/press-feedback";
 import "./globals.css";
@@ -7,6 +7,8 @@ import { SPLASH_SIZES, splashName } from "@/lib/splash";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
+// Surah names in Arabic (components/surah-arabic.tsx). Arabic subset only.
+const amiri = Amiri({ variable: "--font-amiri", subsets: ["arabic"], weight: "400" });
 
 export const metadata: Metadata = {
   title: "Layl",
@@ -44,7 +46,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#09090b",
+  themeColor: "#080d13",
   // Required for env(safe-area-inset-*) to report real values on iPhone.
   viewportFit: "cover",
   width: "device-width",
@@ -59,15 +61,15 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${geistSans.variable} ${geistMono.variable} ${amiri.variable} h-full antialiased`}
       // The background inline, not only from the stylesheet. Until that file
       // arrives the page is drawn on white, and a home-screen app opening
       // cold showed about two seconds of it between the launch screen and
       // the app (recorded in the iOS Simulator). colorScheme makes the
       // browser's own canvas dark too.
-      style={{ background: "#09090b", colorScheme: "dark" }}
+      style={{ background: "#080d13", colorScheme: "dark" }}
     >
-      <body className="min-h-full bg-bg text-text" style={{ background: "#09090b" }}>
+      <body className="min-h-full bg-bg text-text" style={{ background: "#080d13" }}>
         {children}
         {/* Outside the app group deliberately: the sign-in button deserves the
             same answer to a tap as everything behind it. */}

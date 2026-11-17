@@ -3,6 +3,7 @@
 import { Pause, Play } from "lucide-react";
 import { usePlayer } from "@/components/player-provider";
 import ReciterAvatar from "@/components/reciter-avatar";
+import SurahArabic from "@/components/surah-arabic";
 import { formatTime, trackDisplayTitle, type PlayerTrack } from "@/lib/types";
 
 export default function ContinueListening({
@@ -10,15 +11,28 @@ export default function ContinueListening({
 }: {
   tracks: PlayerTrack[];
 }) {
-  const { playQueue, current, isPlaying, toggle } = usePlayer();
+  const { playQueue, current, isPlaying, toggle, continueAfter } = usePlayer();
 
   if (tracks.length === 0) return null;
 
   const [first, ...rest] = tracks;
-  const play = (track: PlayerTrack) =>
-    current?.id === track.id
-      ? toggle()
-      : playQueue([track], 0, track.resumePositionSeconds ?? 0);
+  const play = (track: PlayerTrack) => {
+    if (current?.id === track.id) return toggle();
+    // Started in the tap itself, which is what iOS asks of a play; what
+    // follows is fetched behind it. Until Nov 2026 a resumed recitation
+    // played alone and ended in silence. Now the same reciter's next surahs
+    // follow it, the way an album carries on — the user's pick over stopping
+    // or moving on to the next half-finished recitation. A failed fetch
+    // costs only that: it ends where it used to.
+    playQueue([track], 0, track.resumePositionSeconds ?? 0);
+    fetch(`/api/reciters/${track.reciterId}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { tracks: PlayerTrack[] } | null) => {
+        if (!data) return;
+        continueAfter(track.id, followingSurahs(track, data.tracks));
+      })
+      .catch(() => {});
+  };
 
   return (
     <>
@@ -32,6 +46,27 @@ export default function ContinueListening({
       )}
     </>
   );
+}
+
+/**
+ * What comes after `track` in its reciter's recitations, in Qur'an order:
+ * later surahs, and later parts of the same surah where a long one is split
+ * (Al-Baqarah 1-53, then 54-…). Sorted here rather than trusted from the
+ * server, which orders a surah's parts by title, and "(100-" sorts before
+ * "(54-". A track with no surah has no "next", so nothing follows it.
+ */
+function followingSurahs(track: PlayerTrack, tracks: PlayerTrack[]): PlayerTrack[] {
+  const surah = track.surahNumber;
+  if (!surah) return [];
+  const end = track.ayahEnd ?? Infinity;
+  return tracks
+    .filter(
+      (t) =>
+        t.id !== track.id &&
+        t.surahNumber !== null &&
+        (t.surahNumber > surah || (t.surahNumber === surah && (t.ayahStart ?? 0) > end)),
+    )
+    .sort((a, b) => a.surahNumber! - b.surahNumber! || (a.ayahStart ?? 0) - (b.ayahStart ?? 0));
 }
 
 /** What's left of a track, as the card says it: time left, or how far in. */
@@ -77,6 +112,7 @@ function ResumeHero({
         <span className="line-clamp-2 text-base leading-snug font-semibold">
           {trackDisplayTitle(track)}
         </span>
+        <SurahArabic number={track.surahNumber} className="mt-1 block text-left text-lg text-muted" />
         <span className="mt-0.5 block truncate text-sm text-muted">{track.reciterName}</span>
         <span className="mt-3 block h-1 w-full overflow-hidden rounded-full bg-surface-2">
           <span className="block h-full bg-accent" style={{ width: `${percent}%` }} />
@@ -169,6 +205,9 @@ function ResumeStrip({
               <span className="mt-2 block truncate text-sm font-medium">
                 {trackDisplayTitle(track)}
               </span>
+              {/* Its own line here: beside the title, in a 128px card, it cut
+                  "Al-Baqarah (1-53)" down to "Al-Baqarah (…". */}
+              <SurahArabic number={track.surahNumber} className="mt-0.5 block text-left text-base text-muted" />
               <span className="block truncate text-xs text-muted">
                 {track.reciterName}
               </span>
