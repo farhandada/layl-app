@@ -843,7 +843,10 @@ function useListen(src: string) {
 
   useEffect(() => {
     const el = new Audio(src);
-    el.preload = "metadata";
+    // Loaded while the list is read, so the first play button pressed has
+    // something to play and seek in. Metadata only left iOS fetching from
+    // scratch on the tap.
+    el.preload = "auto";
     ref.current = el;
     return () => {
       el.pause();
@@ -887,14 +890,28 @@ function useListen(src: string) {
     }
     if (raf.current) cancelAnimationFrame(raf.current);
     plan.current = { ranges, at: 0 };
-    el.currentTime = ranges[0][0];
+    // Shown as playing from the tap, not from when iOS gets round to it: on
+    // the iPhone the play() promise sat pending while the recording loaded,
+    // so the button never changed and the tap looked dead.
+    setState({ id, playing: true, time: ranges[0][0] });
+    const start = ranges[0][0];
+    const seek = () => {
+      el.currentTime = start;
+    };
+    // iOS ignores a seek before it knows the file's length, and would then
+    // play from 0:00 — so jump once the metadata is in.
+    if (el.readyState >= 1) seek();
+    else el.addEventListener("loadedmetadata", seek, { once: true });
     // Called inside the tap, which is what iOS wants before it will play.
     el.play().then(
       () => {
-        setState({ id, playing: true, time: ranges[0][0] });
+        if (el.readyState >= 1 && Math.abs(el.currentTime - start) > 1 && plan.current?.at === 0) seek();
         raf.current = requestAnimationFrame(tick);
       },
-      () => setState({ id: null, playing: false, time: 0 }),
+      () => {
+        plan.current = null;
+        setState({ id: null, playing: false, time: 0 });
+      },
     );
   }
 
