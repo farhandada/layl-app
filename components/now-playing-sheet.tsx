@@ -6,6 +6,7 @@ import Link from "next/link";
 import {
   BookOpenText,
   ChevronDown,
+  Heart,
   ListMusic,
   Moon,
   Pause,
@@ -20,11 +21,13 @@ import FollowAlong, { useAyahTimeline } from "@/components/follow-along";
 import { useSwipeToClose } from "@/components/use-swipe-to-close";
 import { usePlayer } from "@/components/player-provider";
 import ReciterAvatar from "@/components/reciter-avatar";
-import BottomSheet from "@/components/bottom-sheet";
+import QueueSheet from "@/components/queue-sheet";
 import SurahArabic from "@/components/surah-arabic";
 import TrackMenu from "@/components/track-menu";
 import { useCanEdit } from "@/components/role-provider";
-import { formatTime, trackDisplayTitle, type PlayerTrack } from "@/lib/types";
+import { formatTime, trackDisplayTitle } from "@/lib/types";
+import { activeAyahIndex } from "@/lib/ayah-timeline";
+import { queueSource } from "@/lib/play-queue";
 import { scrollBehavior } from "@/lib/motion";
 
 const SLEEP_OPTIONS = [5, 10, 15, 30, 45, 60] as const;
@@ -52,7 +55,6 @@ export default function NowPlayingSheet({
     next,
     prev,
     seek,
-    playAt,
     cycleRepeat,
     toggleShuffle,
     setSleepTimer,
@@ -61,6 +63,10 @@ export default function NowPlayingSheet({
 
   const [panel, setPanel] = useState<"none" | "sleep">("none");
   const [queueOpen, setQueueOpen] = useState(false);
+  // The heart's own answer for the track it was pressed on, ahead of the
+  // server: the queue holds a copy of each track made when it was queued, so
+  // its isFavorite can be stale, and a press should show at once.
+  const [favorite, setFavorite] = useState<{ id: string; value: boolean } | null>(null);
   // The *track* the follow-along view was opened for, not a boolean. Playback
   // moves on to the next recitation on its own, and that one may have no
   // timeline at all; keyed this way the view closes itself when the track
@@ -134,6 +140,35 @@ export default function NowPlayingSheet({
   if (!open || !current) return null;
 
   const max = duration > 0 ? duration : current.durationSeconds || 0;
+  const source = queueSource(queue);
+
+  const isFavorite =
+    favorite?.id === current.id ? favorite.value : Boolean(current.isFavorite);
+  function toggleFavorite() {
+    if (!current) return;
+    const id = current.id;
+    const value = !isFavorite;
+    setFavorite({ id, value });
+    fetch("/api/favorites", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ trackId: id, favorite: value }),
+    })
+      .then((res) => {
+        if (!res.ok) setFavorite({ id, value: !value });
+      })
+      .catch(() => setFavorite({ id, value: !value }));
+  }
+
+  // The card's ayah: the one being recited, or — between ayat, where nothing
+  // is lit — the one that comes next, shown unlit.
+  const litIndex = timeline ? activeAyahIndex(timeline.ayat, currentTime) : -1;
+  const cardLit = litIndex !== -1;
+  const cardAyah = timeline
+    ? cardLit
+      ? timeline.ayat[litIndex]
+      : (timeline.ayat.find((a) => a.startSeconds > currentTime) ?? null)
+    : null;
 
   // Rendered into <body> rather than where it sits in the tree. The player bar
   // this sheet opens from lives inside the fixed bottom stack, and that wrapper
@@ -158,13 +193,19 @@ export default function NowPlayingSheet({
         >
           <ChevronDown size={22} />
         </button>
-        <p className="text-xs font-medium tracking-wide text-muted uppercase">
-          Now playing
+        {/* Where this is playing from, when the list is one reciter's — the
+            place Spotify names its playlist or album. */}
+        <p className="min-w-0 px-2 text-center leading-tight">
+          <span className="block text-[10px] font-semibold tracking-[0.12em] text-muted uppercase">
+            {source ? "Playing from reciter" : "Now playing"}
+          </span>
+          {source && (
+            <span className="block truncate text-[13px] font-semibold">{source.reciterName}</span>
+          )}
         </p>
-        {/* A listener has no menu, so an empty box of the same width keeps
-            "Now playing" centred rather than sliding to the right edge
-            (seen in the Simulator). */}
-        {canEdit ? <TrackMenu track={current} /> : <span aria-hidden className="-mr-1.5 h-9 w-9 shrink-0" />}
+        {/* Everyone has the menu now: Add to queue and Go to reciter are a
+            listener's too (components/track-menu.tsx). */}
+        <TrackMenu track={current} />
       </header>
 
       <div
@@ -190,7 +231,8 @@ export default function NowPlayingSheet({
         </div>
 
         {/* ---- title ---- */}
-        <div className="mx-auto mt-6 w-full max-w-sm">
+        <div className="mx-auto mt-6 flex w-full max-w-sm items-center gap-3">
+          <div className="min-w-0 flex-1">
           <h2 className="flex items-baseline gap-3 text-2xl font-semibold tracking-tight">
             <span className="truncate">{trackDisplayTitle(current)}</span>
             <SurahArabic number={current.surahNumber} className="text-2xl font-normal text-muted" />
@@ -205,6 +247,23 @@ export default function NowPlayingSheet({
           >
             {current.reciterName}
           </Link>
+          </div>
+          {/* Favourite what's playing without leaving the player. A write to
+              the library, so the owner's only (proxy.ts refuses a listener). */}
+          {canEdit && (
+            <button
+              onClick={toggleFavorite}
+              aria-label={isFavorite ? "Remove from favorites" : "Add to favorites"}
+              aria-pressed={isFavorite}
+              className="-mr-2 flex h-12 w-12 shrink-0 items-center justify-center rounded-full transition active:scale-90"
+            >
+              <Heart
+                size={24}
+                className={isFavorite ? "text-accent" : "text-muted"}
+                fill={isFavorite ? "currentColor" : "none"}
+              />
+            </button>
+          )}
         </div>
 
         {/* ---- scrubber ---- */}
@@ -227,19 +286,30 @@ export default function NowPlayingSheet({
         </div>
 
         {/* ---- transport ---- */}
-        <div className="mx-auto mt-5 flex w-full max-w-sm items-center justify-center gap-8">
+        {/* Shuffle and Repeat either side of play, where Spotify keeps them,
+            rather than in a labelled row underneath with Sleep and Queue —
+            they change what plays next, which is what this row is about. */}
+        <div className="mx-auto mt-5 flex w-full max-w-sm items-center justify-between">
+          <ModeButton
+            active={shuffle}
+            onClick={toggleShuffle}
+            label={shuffle ? "Shuffle on" : "Shuffle off"}
+          >
+            <Shuffle size={22} />
+          </ModeButton>
+
           <button
             onClick={prev}
             aria-label="Previous"
-            className="rounded-full p-2 text-muted transition hover:text-text"
+            className="flex h-12 w-12 items-center justify-center rounded-full text-text transition active:scale-90"
           >
-            <SkipBack size={26} fill="currentColor" />
+            <SkipBack size={28} fill="currentColor" />
           </button>
 
           <button
             onClick={toggle}
             aria-label={isPlaying ? "Pause" : "Play"}
-            className="flex h-16 w-16 items-center justify-center rounded-full bg-text text-bg transition hover:scale-105"
+            className="flex h-16 w-16 items-center justify-center rounded-full bg-text text-bg transition active:scale-95"
           >
             {isPlaying ? (
               <Pause size={26} fill="currentColor" />
@@ -250,62 +320,42 @@ export default function NowPlayingSheet({
 
           <button
             onClick={next}
-            disabled={index + 1 >= queue.length && repeat !== "all"}
             aria-label="Next"
-            className="rounded-full p-2 text-muted transition hover:text-text disabled:opacity-30"
+            disabled={index + 1 >= queue.length && repeat !== "all"}
+            className="flex h-12 w-12 items-center justify-center rounded-full text-text transition active:scale-90 disabled:opacity-30"
           >
-            <SkipForward size={26} fill="currentColor" />
+            <SkipForward size={28} fill="currentColor" />
           </button>
-        </div>
 
-        {/* ---- shuffle / repeat / sleep / queue ---- */}
-        {/* Equal columns rather than spaced-around content: the sleep label
-            changes width as it counts down ("Sleep timer" → "4:58"), and with
-            justify-around every press of it slid its neighbours sideways
-            under the thumb. */}
-        <div className="mx-auto mt-6 grid w-full max-w-sm grid-cols-4 items-center justify-items-center gap-1">
-          <ControlButton
-            active={shuffle}
-            onClick={toggleShuffle}
-            label={shuffle ? "Shuffle on" : "Shuffle off"}
-          >
-            <Shuffle size={20} />
-            <span>Shuffle</span>
-          </ControlButton>
-
-          <ControlButton
+          <ModeButton
             active={repeat !== "off"}
             onClick={cycleRepeat}
-            label={
-              repeat === "one"
-                ? "Repeat one"
-                : repeat === "all"
-                  ? "Repeat all"
-                  : "Repeat off"
-            }
+            label={repeat === "one" ? "Repeat one" : repeat === "all" ? "Repeat all" : "Repeat off"}
           >
-            {repeat === "one" ? <Repeat1 size={20} /> : <Repeat size={20} />}
-            <span>
-              {repeat === "one" ? "One" : repeat === "all" ? "All" : "Repeat"}
-            </span>
-          </ControlButton>
+            {repeat === "one" ? <Repeat1 size={22} /> : <Repeat size={22} />}
+          </ModeButton>
+        </div>
 
-          <ControlButton
-            active={sleepEndsAt !== null || sleepAfterTrack}
+        {/* Sleep timer at the left, the queue at the right — the queue is an
+            icon of its own, bottom right, as Spotify places it. */}
+        <div className="mx-auto mt-3 flex w-full max-w-sm items-center justify-between">
+          <button
             onClick={() => setPanel(panel === "sleep" ? "none" : "sleep")}
-            label="Sleep timer"
+            aria-label="Sleep timer"
+            className={`-ml-2 flex min-h-12 items-center gap-2 rounded-full px-2 text-[13px] transition ${
+              sleepEndsAt !== null || sleepAfterTrack ? "text-accent" : "text-muted hover:text-text"
+            }`}
           >
             <Moon size={20} />
             <SleepLabel endsAt={sleepEndsAt} afterTrack={sleepAfterTrack} />
-          </ControlButton>
-
-          {/* The queue behind a button, the way Spotify has it, rather than
-              listed under the controls (until Nov 2026), where it made the
-              player a long scroll and the user didn't want it. */}
-          <ControlButton active={false} onClick={() => setQueueOpen(true)} label="Queue">
-            <ListMusic size={20} />
-            <span>Queue</span>
-          </ControlButton>
+          </button>
+          <button
+            onClick={() => setQueueOpen(true)}
+            aria-label="Queue"
+            className="-mr-2 flex h-12 w-12 items-center justify-center rounded-full text-muted transition hover:text-text"
+          >
+            <ListMusic size={22} />
+          </button>
         </div>
 
         {panel === "sleep" && (
@@ -346,38 +396,43 @@ export default function NowPlayingSheet({
           </Panel>
         )}
 
+        {/* ---- follow along ---- */}
+        {/* A card under the controls with the ayah being recited, the way
+            Spotify shows the line being sung, rather than a button naming a
+            range. It lights an ayah only while that ayah is heard: through
+            dhikr or a pause it shows the next one, unlit (MAX_HOLD_SECONDS). */}
         {timeline && (
           <button
             onClick={() => setFollowAlongFor(current.id)}
-            className="mx-auto mt-4 flex w-full max-w-sm shrink-0 items-center gap-3 rounded-xl border border-border bg-surface px-4 py-3 text-left transition hover:bg-surface-2"
+            className="mx-auto mt-6 w-full max-w-sm shrink-0 rounded-2xl border border-border bg-surface px-4 pt-3.5 pb-4 text-left transition active:scale-[0.99]"
           >
-            <BookOpenText size={18} className="shrink-0 text-accent" />
-            <span className="min-w-0 flex-1">
-              <span className="block text-sm font-medium">Follow along</span>
-              <span className="block truncate text-xs text-muted">
-                {/* Lowest to highest rather than first to last: a reciter
-                    who goes back over ayat ends the list on a repeat. */}
-                {timeline.surahName ?? "Ayat"} {Math.min(...timeline.ayat.map((a) => a.ayah).filter((a) => a > 0))}–
-                {Math.max(...timeline.ayat.map((a) => a.ayah))}
+            <span className="flex items-center gap-2 text-sm font-semibold">
+              <BookOpenText size={16} className="text-accent" />
+              <span className="flex-1">Follow along</span>
+              <span className="text-xs font-normal text-muted">
+                {cardAyah
+                  ? cardAyah.ayah === 0
+                    ? "Basmala"
+                    : `${timeline.surahName ?? "Ayah"} ${cardAyah.ayah}`
+                  : ""}
               </span>
             </span>
+            {cardAyah && (
+              <span
+                dir="rtl"
+                lang="ar"
+                className={`mt-2 line-clamp-2 text-right font-arabic text-[22px] leading-[1.9] transition-colors ${
+                  cardLit ? "text-text" : "text-muted/70"
+                }`}
+              >
+                {cardAyah.text}
+              </span>
+            )}
           </button>
         )}
       </div>
 
-      {queueOpen && (
-        <BottomSheet title="Queue" onClose={() => setQueueOpen(false)}>
-          <QueueList
-            queue={queue}
-            index={index}
-            isPlaying={isPlaying}
-            onPick={(i) => {
-              playAt(i);
-              setQueueOpen(false);
-            }}
-          />
-        </BottomSheet>
-      )}
+      {queueOpen && <QueueSheet onClose={() => setQueueOpen(false)} />}
 
       {timeline && (
         <FollowAlong
@@ -404,82 +459,8 @@ export default function NowPlayingSheet({
 
 // ------------------------------------------------------------------ pieces
 
-/**
- * What's playing and what comes after it — not what already played, which is
- * what Spotify's queue shows too, and what Previous is for. It used to be the
- * whole queue under the controls, titled "Queue · 3 of 9".
- */
-function QueueList({
-  queue,
-  index,
-  isPlaying,
-  onPick,
-}: {
-  queue: PlayerTrack[];
-  index: number;
-  isPlaying: boolean;
-  onPick: (i: number) => void;
-}) {
-  const now = queue[index];
-  const next = queue.slice(index + 1);
-  return (
-    <div className="px-3">
-      {now && (
-        <>
-          <p className="px-2 pt-1 pb-1 text-xs font-medium text-muted">Now playing</p>
-          <QueueRow track={now} current playing={isPlaying} onClick={() => onPick(index)} />
-        </>
-      )}
-      <p className="px-2 pt-4 pb-1 text-xs font-medium text-muted">Next up</p>
-      {next.length === 0 ? (
-        <p className="px-2 py-3 text-sm text-muted">Nothing after this one.</p>
-      ) : (
-        <ul className="divide-y divide-border/60">
-          {next.map((track, j) => (
-            <li key={`${track.id}-${index + 1 + j}`}>
-              <QueueRow track={track} onClick={() => onPick(index + 1 + j)} />
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-}
-
-function QueueRow({
-  track,
-  current = false,
-  playing = false,
-  onClick,
-}: {
-  track: PlayerTrack;
-  current?: boolean;
-  playing?: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      onClick={onClick}
-      className={`flex min-h-12 w-full items-center gap-3 rounded-lg px-2 py-2 text-left transition ${
-        current ? "bg-surface-2/60" : "active:bg-surface-2/40"
-      }`}
-      aria-label={current ? `${playing ? "Playing" : "Paused"}: ${trackDisplayTitle(track)}` : `Play ${trackDisplayTitle(track)}`}
-    >
-      <span className="min-w-0 flex-1">
-        <span className={`flex items-baseline gap-2 text-sm ${current ? "font-medium text-accent" : ""}`}>
-          <span className="truncate">{trackDisplayTitle(track)}</span>
-          <SurahArabic number={track.surahNumber} className="text-base font-normal text-muted" />
-        </span>
-        <span className="block truncate text-xs text-muted">{track.reciterName}</span>
-      </span>
-      <span className="shrink-0 font-mono text-xs text-muted tabular-nums">
-        {track.durationSeconds > 0 ? formatTime(track.durationSeconds) : "—"}
-      </span>
-    </button>
-  );
-}
-
-function ControlButton({
+/** Shuffle and Repeat: lit, with a dot under them, while on. */
+function ModeButton({
   active,
   onClick,
   label,
@@ -494,14 +475,17 @@ function ControlButton({
     <button
       onClick={onClick}
       aria-label={label}
-      className={`flex min-w-16 flex-col items-center gap-1 rounded-lg px-3 py-2 text-[11px] transition ${
+      aria-pressed={active}
+      className={`relative flex h-12 w-12 items-center justify-center rounded-full transition active:scale-90 ${
         active ? "text-accent" : "text-muted hover:text-text"
       }`}
     >
       {children}
+      {active && <span aria-hidden className="absolute bottom-1 h-1 w-1 rounded-full bg-accent" />}
     </button>
   );
 }
+
 
 function Panel({
   title,

@@ -478,6 +478,15 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   `components/keyboard-watch.tsx` sets `<html data-keyboard>` from the visual
   viewport's height. It was keyed on `:focus` for one deploy, and the search
   box focuses itself on arrival with no keyboard, which hid the tab bar.
+- **"Add to queue" is a flag on the one queue, not a second list.**
+  `lib/play-queue.ts` marks an added entry `queued`; the ones still to play
+  always sit together straight after the current one, which is what lets the
+  queue screen split "Next in queue" from "Next from", and lets a new play,
+  a shuffle or Clear lift them out and put them back whole. Starting
+  something else keeps them (Spotify's rule); Repeat all goes round without
+  them. Anything that rebuilds the queue must carry the flag across — the
+  restore refresh dropped it once and an add came back under Next from.
+  `pnpm test:play-queue` holds the rules.
 - **Deleting a track prunes its reciter** if that was their last one
   (`lib/reciter-cleanup.ts`). Hard delete — these profiles are auto-created.
 - **Nothing but recitation is accepted, and the check is server-side.**

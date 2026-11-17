@@ -14,6 +14,16 @@ import { localDateKey } from "@/lib/local-date";
 import { emitStreakEarned, type StreakEarned } from "@/lib/streak-event";
 import { shuffled, shuffledFrom } from "@/lib/shuffle";
 import { trackDisplayTitle, type PlayerTrack } from "@/lib/types";
+import {
+  addToQueue as queueAdd,
+  carryQueued,
+  clearQueued,
+  moveWithin,
+  pendingQueued,
+  removeAt as queueRemoveAt,
+  withoutQueued,
+  type QueueEntry,
+} from "@/lib/play-queue";
 
 export type RepeatMode = "off" | "all" | "one";
 
@@ -33,7 +43,7 @@ const REPORT_INTERVAL_MS = 15_000;
 const MAX_ELAPSED_SECONDS = 30;
 
 type PersistedState = {
-  queue: PlayerTrack[];
+  queue: QueueEntry[];
   index: number;
   position: number;
   repeat: RepeatMode;
@@ -41,7 +51,7 @@ type PersistedState = {
 };
 
 type PlayerContextValue = {
-  queue: PlayerTrack[];
+  queue: QueueEntry[];
   index: number;
   current: PlayerTrack | null;
   isPlaying: boolean;
@@ -82,6 +92,18 @@ type PlayerContextValue = {
    * started it, by which time the listener may have played something else.
    */
   continueAfter: (trackId: string, tracks: PlayerTrack[]) => void;
+  /**
+   * Spotify's "Add to queue": plays after the current recitation and after
+   * anything added before it, and survives starting something else. Starts it
+   * outright when nothing is loaded. See lib/play-queue.ts.
+   */
+  addToQueue: (track: PlayerTrack) => void;
+  /** Takes out one place in the queue, from the queue screen's swipe. */
+  removeQueueAt: (position: number) => void;
+  /** Drag to reorder, within Next in queue or within Next from. */
+  moveInQueue: (from: number, to: number) => void;
+  /** Empties Next in queue and nothing else. */
+  clearAddedToQueue: () => void;
 };
 
 const PlayerContext = createContext<PlayerContextValue | null>(null);
@@ -98,7 +120,7 @@ export default function PlayerProvider({
   children: React.ReactNode;
 }) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const [queue, setQueue] = useState<PlayerTrack[]>([]);
+  const [queue, setQueue] = useState<QueueEntry[]>([]);
   const [index, setIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -111,7 +133,7 @@ export default function PlayerProvider({
    * since only the shuffle *flag* is persisted, not a second copy of the queue.
    * Switching shuffle off then just leaves the shuffled order standing.
    */
-  const [unshuffled, setUnshuffled] = useState<PlayerTrack[] | null>(null);
+  const [unshuffled, setUnshuffled] = useState<QueueEntry[] | null>(null);
   const [sleepEndsAt, setSleepEndsAt] = useState<number | null>(null);
   const [sleepAfterTrack, setSleepAfterTrack] = useState(false);
 
@@ -254,7 +276,16 @@ export default function PlayerProvider({
         .then((data: { tracks?: PlayerTrack[] } | null) => {
           if (!data?.tracks?.length) return;
           const fresh = new Map(data.tracks.map((t) => [t.id, t]));
-          setQueue((q) => q.map((t) => fresh.get(t.id) ?? t));
+          // The fresh copy carries the track, not its place: whether it was
+          // added with Add to queue is the queue's, and replacing the entry
+          // whole dropped it — a recitation queued before a reload came back
+          // under Next from instead of Next in queue.
+          setQueue((q) =>
+            q.map((t) => {
+              const f = fresh.get(t.id);
+              return f ? (t.queued ? { ...f, queued: true } : f) : t;
+            }),
+          );
         })
         .catch(() => {
           // Offline, or the fetch lost a race with navigation. The stale
@@ -552,20 +583,24 @@ export default function PlayerProvider({
         resumeCurrent(startAtSeconds ?? null);
       }
 
+      // What was waiting in Next in queue plays straight after the new start:
+      // starting something replaces where you are, not what you lined up.
+      const pending = pendingQueued(queue, index);
+
       // With shuffle on, tapping a track still plays *that* track — only what
       // follows it is shuffled. Anything else would ignore the tap.
       if (shuffle && tracks.length > 1) {
         setUnshuffled(tracks);
-        setQueue(shuffledFrom(tracks, at));
+        setQueue(carryQueued(shuffledFrom(tracks, at), 0, pending));
         setIndex(0);
         return;
       }
 
       setUnshuffled(null);
-      setQueue(tracks);
+      setQueue(carryQueued(tracks, at, pending));
       setIndex(at);
     },
-    [shuffle, current?.id, resumeCurrent],
+    [shuffle, current?.id, resumeCurrent, queue, index],
   );
 
   const shuffleQueue = useCallback(
@@ -580,10 +615,10 @@ export default function PlayerProvider({
       if (current?.id === tracks[at].id) resumeCurrent(null);
       setShuffle(true);
       setUnshuffled(tracks);
-      setQueue(shuffledFrom(tracks, at));
+      setQueue(carryQueued(shuffledFrom(tracks, at), 0, pendingQueued(queue, index)));
       setIndex(0);
     },
-    [current?.id, resumeCurrent],
+    [current?.id, resumeCurrent, queue, index],
   );
 
   const toggle = useCallback(() => {
@@ -632,7 +667,11 @@ export default function PlayerProvider({
     }
     if (repeat === "all" && queue.length > 0) {
       autoPlayRef.current = true;
-      if (shuffle && queue.length > 1) setQueue(shuffled(queue));
+      // Round again without what was added to the queue: those were asked for
+      // once, as Spotify plays them once.
+      const again = withoutQueued(queue);
+      const base = again.length > 0 ? again : queue;
+      setQueue(shuffle && base.length > 1 ? shuffled(base) : base);
       setIndex(0);
     }
   }, [queue, index, repeat, shuffle]);
@@ -690,28 +729,31 @@ export default function PlayerProvider({
    */
   const toggleShuffle = useCallback(() => {
     const playing = queue[index] ?? null;
+    // Next in queue is never shuffled, only what comes after it: lifted out
+    // here and put back after the current one either way.
+    const pending = pendingQueued(queue, index);
+    const rest = [...queue.slice(0, index + 1), ...queue.slice(index + 1 + pending.length)];
 
     if (shuffle) {
       setShuffle(false);
       if (unshuffled) {
-        setQueue(unshuffled);
-        setIndex(
-          playing
-            ? Math.max(
-                unshuffled.findIndex((t) => t.id === playing.id),
-                0,
-              )
-            : 0,
-        );
+        const at = playing
+          ? Math.max(
+              unshuffled.findIndex((t) => t.id === playing.id),
+              0,
+            )
+          : 0;
+        setQueue(carryQueued(unshuffled, at, pending));
+        setIndex(at);
         setUnshuffled(null);
       }
       return;
     }
 
     setShuffle(true);
-    if (playing && queue.length > 1) {
-      setUnshuffled(queue);
-      setQueue(shuffledFrom(queue, index));
+    if (playing && rest.length > 1) {
+      setUnshuffled(rest);
+      setQueue(carryQueued(shuffledFrom(rest, index), 0, pending));
       setIndex(0);
     }
   }, [queue, index, shuffle, unshuffled]);
@@ -748,6 +790,47 @@ export default function PlayerProvider({
     if (tracks.length === 0) return;
     setQueue((q) => (q.length === 1 && q[0].id === trackId ? [...q, ...tracks] : q));
   }, []);
+
+  const addToQueue = useCallback(
+    (track: PlayerTrack) => {
+      if (queue.length === 0) {
+        playQueue([track]);
+        return;
+      }
+      setQueue((q) => queueAdd(q, index, track));
+    },
+    [queue.length, index, playQueue],
+  );
+
+  const removeQueueAt = useCallback(
+    (position: number) => {
+      const removed = queue[position];
+      const r = queueRemoveAt(queue, index, position);
+      if (r.queue === queue) return;
+      setQueue(r.queue);
+      setIndex(r.index);
+      // The shuffle-off order holds no queued entries, so only a place from
+      // Next from needs taking out of it — and only the one copy.
+      if (removed && !removed.queued) {
+        setUnshuffled((u) => {
+          if (!u) return u;
+          const at = u.findIndex((t) => t.id === removed.id);
+          return at === -1 ? u : u.filter((_, i) => i !== at);
+        });
+      }
+    },
+    [queue, index],
+  );
+
+  const moveInQueue = useCallback(
+    (from: number, to: number) => setQueue((q) => moveWithin(q, index, from, to)),
+    [index],
+  );
+
+  const clearAddedToQueue = useCallback(
+    () => setQueue((q) => clearQueued(q, index)),
+    [index],
+  );
 
   // ---- Media Session: lock screen / control centre -----------------------
   useEffect(() => {
@@ -893,6 +976,10 @@ export default function PlayerProvider({
       setSleepAfterTrack: setSleepAfterTrackMode,
       removeFromQueue,
       continueAfter,
+      addToQueue,
+      removeQueueAt,
+      moveInQueue,
+      clearAddedToQueue,
     }),
     [
       queue,
@@ -920,6 +1007,10 @@ export default function PlayerProvider({
       setSleepAfterTrackMode,
       removeFromQueue,
       continueAfter,
+      addToQueue,
+      removeQueueAt,
+      moveInQueue,
+      clearAddedToQueue,
     ],
   );
 

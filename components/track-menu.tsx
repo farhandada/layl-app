@@ -4,13 +4,16 @@ import { useRouter } from "next/navigation";
 import { lazy, Suspense, useState } from "react";
 import {
   AudioLines,
+  ListEnd,
   ListMinus,
   ListPlus,
   MoreVertical,
   Pencil,
   Scissors,
   Trash2,
+  User,
 } from "lucide-react";
+import { useCanEdit } from "@/components/role-provider";
 import BottomSheet, { SheetRow } from "@/components/bottom-sheet";
 import { usePlayer } from "@/components/player-provider";
 import { useToast } from "@/components/toast-provider";
@@ -74,7 +77,8 @@ export default function TrackMenu({
   playlistId?: string;
 }) {
   const router = useRouter();
-  const { removeFromQueue } = usePlayer();
+  const { removeFromQueue, addToQueue } = usePlayer();
+  const canEdit = useCanEdit();
   const toast = useToast();
 
   const { id: trackId, title: trackTitle } = track;
@@ -138,6 +142,29 @@ export default function TrackMenu({
 
       {panel === "menu" && (
         <BottomSheet title={trackTitle} onClose={() => setPanel(null)}>
+          {/* First, and everyone's: the queue lives on this phone and writes
+              nothing to the library, so a listener can use it as well. */}
+          <SheetRow
+            icon={<ListEnd size={18} />}
+            label="Add to queue"
+            onClick={() => {
+              addToQueue(track);
+              setPanel(null);
+              toast("Added to queue");
+            }}
+          />
+          <SheetRow
+            icon={<User size={18} />}
+            label="Go to reciter"
+            onClick={() => {
+              setPanel(null);
+              router.push(`/reciter/${track.reciterId}#track-${track.id}`);
+            }}
+          />
+
+          {canEdit && (
+          <>
+          <div className="my-1 h-px bg-border/60" />
           <SheetRow
             icon={<ListPlus size={18} />}
             label="Add to playlist"
@@ -185,6 +212,8 @@ export default function TrackMenu({
             danger
             onClick={() => setPanel("confirmDelete")}
           />
+          </>
+          )}
         </BottomSheet>
       )}
 

@@ -2,11 +2,13 @@
 
 import SurahArabic from "@/components/surah-arabic";
 import { useEffect, useState } from "react";
-import { Heart, Pause, Play } from "lucide-react";
+import { Heart, ListPlus, Pause, Play } from "lucide-react";
 import { usePlayer } from "@/components/player-provider";
 import { formatTime, trackDisplayTitle, type PlayerTrack } from "@/lib/types";
 import TrackMenu from "@/components/track-menu";
 import { useCanEdit } from "@/components/role-provider";
+import SwipeRow from "@/components/swipe-row";
+import { useToast } from "@/components/toast-provider";
 
 /*
  * There is no floating "Now playing" pill over the list any more. It covered
@@ -51,7 +53,8 @@ export default function TrackList({
   queueFor?: (track: PlayerTrack, tracks: PlayerTrack[]) => PlayerTrack[];
   showNumber?: boolean;
 }) {
-  const { playTrack, current, isPlaying } = usePlayer();
+  const { playTrack, current, isPlaying, addToQueue } = usePlayer();
+  const toast = useToast();
 
   // Favorite state is optimistic so the heart responds instantly.
   const canEdit = useCanEdit();
@@ -104,10 +107,28 @@ export default function TrackList({
               // ViewAddedTrackLink in admin-client.tsx and the :target rule in
               // globals.css.
               id={`track-${track.id}`}
-              className={`group flex scroll-mt-24 items-center gap-2 rounded-lg px-1 py-1.5 transition target:ring-2 target:ring-accent sm:gap-3 sm:px-2 ${
-                isCurrent ? "bg-surface-2/60" : "hover:bg-surface-2/40"
-              }`}
+              className="scroll-mt-24 rounded-lg target:ring-2 target:ring-accent"
             >
+              {/* Swipe right to add to the queue, Spotify's gesture, on every
+                  list of recitations in the app. Open to a listener too: the
+                  queue lives on the phone and writes nothing to the library. */}
+              <SwipeRow
+                direction="right"
+                tone="add"
+                action={
+                  <>
+                    <ListPlus size={18} />
+                    Add to queue
+                  </>
+                }
+                onCommit={() => {
+                  addToQueue(track);
+                  toast("Added to queue");
+                }}
+                className={`group flex items-center gap-2 px-1 py-1.5 transition sm:gap-3 sm:px-2 ${
+                  isCurrent ? "bg-surface-2/60" : "hover:bg-surface-2/40"
+                }`}
+              >
               {showNumber && (
                 <span
                   aria-hidden
@@ -220,9 +241,11 @@ export default function TrackList({
               </button>
               )}
 
-              {/* Favorites and every menu item write to the library, which a
-                  listener can't (proxy.ts). */}
-              {canEdit && <TrackMenu track={track} playlistId={playlistId} />}
+              {/* The menu is everyone's now that it holds Add to queue; the
+                  rows in it that write to the library stay the owner's
+                  (components/track-menu.tsx), as proxy.ts would refuse them. */}
+              <TrackMenu track={track} playlistId={playlistId} />
+              </SwipeRow>
             </li>
           );
         })}
