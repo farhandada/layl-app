@@ -1,76 +1,131 @@
-import { ChevronRight, Heart, ListMusic } from "lucide-react";
+import { ChevronRight, Heart, ListMusic, Settings } from "lucide-react";
 import BackButton from "@/components/back-button";
 import PrefetchLink from "@/components/prefetch-link";
-import SignOutButton from "@/components/sign-out-button";
+import ReciterCircles from "@/components/reciter-circles";
+import TrackList from "@/components/track-list";
 import { AccountPicture } from "@/components/account-avatar";
-import { ClearSavedPages, StreakFigure } from "@/components/account-client";
-import { getRole, getSessionExpiry } from "@/lib/session-role";
-import { getPlaylists } from "@/lib/queries";
+import { StreakFigure } from "@/components/account-client";
+import { ACCOUNT_IDENTITY } from "@/lib/account-identity";
+import { getRole } from "@/lib/session-role";
+import {
+  getMostListenedReciters,
+  getMostPlayedTracks,
+  getPlaylists,
+  getRecentlyPlayedReciters,
+} from "@/lib/queries";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Account · Layl" };
 
 /**
- * The account, laid out the way Spotify lays out its profile and settings —
- * picture, figures, a list of rows, Log out at the foot — ahead of real
- * accounts, which are planned.
+ * The account as a listening profile, after Spotify's: who you are, then top
+ * reciters this month, what you play most, who you played last — then a row
+ * each for Favorites, Playlists and Settings. Until Nov 2026 it was a centred
+ * "Test account" over three figure tiles and a column of settings, which is
+ * all now on /account/settings.
  *
- * **Everything here is real; only the identity isn't.** There are two shared
- * passwords and no users (lib/auth.ts), so there is no name, email or plan to
- * show, and the screen says "Test account" rather than inventing one. What it
- * does show is what this sign-in actually is: which of the two roles, when the
- * cookie runs out, what has been listened to, and controls that work — switch
- * account and log out end this sign-in, clearing saved pages clears them. Not
- * a row on it is a placeholder, so nothing has to be ripped out when accounts
- * arrive; the identity block is what changes.
+ * **Every figure is real**: ListenDay for the totals, ReciterListenDay for
+ * the month, Track.playCount and lastPlayedAt for the lists. The name is a
+ * property of the sign-in (lib/account-identity.ts), since there are two
+ * passwords and no users. Play history is global, so a tester sees the
+ * owner's listening here — the same as Home already shows them.
+ *
+ * Laid out the way Spotify's profile is, not drawn the way it is: no colour
+ * lifted from a photo, just the app's own green fading into the page.
  */
 export default async function AccountPage() {
-  const [role, expiresAt, totals, firstDay, favorites, playlists] = await Promise.all([
-    getRole(),
-    getSessionExpiry(),
-    prisma.listenDay.aggregate({ _sum: { secondsListened: true, playCount: true } }),
-    prisma.listenDay.findFirst({ orderBy: { date: "asc" }, select: { date: true } }),
-    prisma.favorite.count(),
-    getPlaylists(),
-  ]);
-  const isOwner = role === "admin";
+  const [role, totals, firstDay, favorites, playlists, topReciters, mostPlayed, recent] =
+    await Promise.all([
+      getRole(),
+      prisma.listenDay.aggregate({ _sum: { secondsListened: true, playCount: true } }),
+      prisma.listenDay.findFirst({ orderBy: { date: "asc" }, select: { date: true } }),
+      prisma.favorite.count(),
+      getPlaylists(),
+      getMostListenedReciters(10),
+      getMostPlayedTracks(5),
+      getRecentlyPlayedReciters(8),
+    ]);
+  const who = ACCOUNT_IDENTITY[role];
   const seconds = totals._sum.secondsListened ?? 0;
   const plays = totals._sum.playCount ?? 0;
 
   const row =
-    "flex min-h-14 w-full items-center gap-3 px-1 py-3 text-left transition hover:bg-surface-2/40 disabled:opacity-50";
+    "flex min-h-14 w-full items-center gap-3 px-1 py-3 text-left transition hover:bg-surface-2/40";
 
   return (
-    <div data-page className="page-push mx-auto max-w-2xl px-4 pt-1 md:px-8 md:pt-10">
-      <BackButton fallback="/" />
-
-      <header className="mb-8 flex flex-col items-center gap-3 text-center">
-        <AccountPicture size={96} />
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Test account</h1>
-          <div className="mt-2 flex items-center justify-center gap-2 text-xs">
-            <span className="rounded-full bg-accent/15 px-2.5 py-1 font-medium text-accent">
-              {isOwner ? "Owner" : "Listener"}
-            </span>
-            <span className="rounded-full border border-border px-2.5 py-1 text-muted">
-              Not a real account yet
-            </span>
+    <div data-page className="page-push mx-auto max-w-2xl px-4 md:px-8">
+      {/* Full-bleed: the green runs edge to edge and fades into the page. */}
+      <header className="-mx-4 bg-linear-to-b from-accent-soft via-accent-soft/45 to-transparent px-4 pt-1 pb-6 md:-mx-8 md:px-8 md:pt-10">
+        <BackButton fallback="/" />
+        <div className="mt-3 flex items-end gap-4">
+          <AccountPicture size={112} role={role} />
+          <div className="min-w-0 pb-1">
+            <h1 className="truncate text-[40px] leading-none font-black tracking-[-0.045em]">
+              {who.name}
+            </h1>
+            <p className="mt-2 text-[13px] text-text/75">
+              <b className="font-semibold text-text tabular-nums">{plays.toLocaleString("en-GB")}</b>{" "}
+              {plays === 1 ? "play" : "plays"} ·{" "}
+              <b className="font-semibold text-text">{formatListened(seconds)}</b> listened ·{" "}
+              <b className="font-semibold text-text tabular-nums">
+                <StreakFigure />
+              </b>
+              -day streak
+            </p>
           </div>
+        </div>
+        <div className="mt-4">
+          <span className="rounded-full bg-accent/15 px-3 py-1.5 text-xs font-semibold text-accent">
+            {who.roleLabel}
+          </span>
         </div>
       </header>
 
-      {/* All-time figures from ListenDay, so they agree with Home's streak. */}
-      <section aria-label="Listening" className="mb-2 grid grid-cols-3 gap-2">
-        <Figure value={<StreakFigure />} label="day streak" />
-        <Figure value={formatListened(seconds)} label="listened" />
-        <Figure value={plays.toLocaleString("en-GB")} label={plays === 1 ? "play" : "plays"} />
-      </section>
-      <p className="mb-8 text-center text-xs text-muted">
-        {firstDay ? `Since ${formatDay(firstDay.date)}` : "Nothing played yet"}
-      </p>
+      {topReciters.length > 0 && (
+        <Block title="Top reciters this month" sub="By minutes listened">
+          <ReciterCircles
+            reciters={topReciters.map((r) => ({
+              id: r.id,
+              name: r.name,
+              photoUrl: r.photoUrl,
+              caption: `${r.minutesListened} min`,
+            }))}
+          />
+        </Block>
+      )}
 
-      <Section title="Your library">
+      {mostPlayed.length > 0 && (
+        <Block
+          title="Most played"
+          sub={firstDay ? `Since ${formatDay(firstDay.date)}` : undefined}
+        >
+          {/* No number column: in this list it would be surah numbers (2, 6, 1, 1)
+              beside a ranking, which read as a broken order. */}
+          <TrackList tracks={mostPlayed} showReciter showNumber={false} />
+        </Block>
+      )}
+
+      {recent.length > 0 && (
+        <Block title="Recently played reciters">
+          <ReciterCircles
+            reciters={recent.map((r) => ({
+              id: r.id,
+              name: r.name,
+              photoUrl: r.photoUrl,
+              caption: r.surahs.slice(0, 2).join(", "),
+            }))}
+          />
+        </Block>
+      )}
+
+      {plays === 0 && (
+        <p className="my-10 text-center text-sm text-muted">
+          Nothing played yet. What you listen to will show up here.
+        </p>
+      )}
+
+      <div className="mt-8 mb-10 divide-y divide-border/60 border-y border-border/60">
         <PrefetchLink href="/library/favorites" className={row}>
           <Heart size={18} className="text-muted" />
           <span className="flex-1 text-sm">Favorites</span>
@@ -83,69 +138,35 @@ export default async function AccountPage() {
           <span className="text-xs text-muted">{playlists.length}</span>
           <ChevronRight size={18} className="text-muted" />
         </PrefetchLink>
-      </Section>
-
-      <Section title="Account">
-        <div className={row}>
+        <PrefetchLink href="/account/settings" className={row}>
+          <Settings size={18} className="text-muted" />
           <span className="min-w-0 flex-1">
-            <span className="block text-sm">Account type</span>
-            <span className="block text-xs text-muted">
-              {isOwner
-                ? "Owner — can add, edit and delete recitations"
-                : "Listener — can browse and play, not change anything"}
+            <span className="block text-sm">Settings</span>
+            <span className="block truncate text-xs text-muted">
+              Account, this phone, version, log out
             </span>
           </span>
-        </div>
-        {expiresAt && (
-          <div className={row}>
-            <span className="min-w-0 flex-1">
-              <span className="block text-sm">Signed in on this phone</span>
-              <span className="block text-xs text-muted">Until {formatDay(expiresAt)}</span>
-            </span>
-          </div>
-        )}
-        {/* Spotify's "Switch account": the other role is the other password,
-            so switching is signing out and back in as it. */}
-        <SignOutButton label="Switch account" className={`${row} text-sm`} />
-      </Section>
-
-      <Section title="This phone">
-        <ClearSavedPages className={row} />
-      </Section>
-
-      <Section title="About">
-        <div className={row}>
-          <span className="flex-1 text-sm">Version</span>
-          <span className="font-mono text-xs text-muted">
-            {(process.env.NEXT_PUBLIC_BUILD_ID ?? "dev").slice(0, 7)}
-          </span>
-        </div>
-      </Section>
-
-      <div className="mt-10 mb-6 flex justify-center">
-        <SignOutButton
-          label="Log out"
-          className="min-h-12 rounded-full bg-text px-10 text-sm font-semibold text-bg transition active:scale-[0.98] disabled:opacity-60"
-        />
+          <ChevronRight size={18} className="text-muted" />
+        </PrefetchLink>
       </div>
     </div>
   );
 }
 
-function Figure({ value, label }: { value: React.ReactNode; label: string }) {
+function Block({
+  title,
+  sub,
+  children,
+}: {
+  title: string;
+  sub?: string;
+  children: React.ReactNode;
+}) {
   return (
-    <div className="rounded-xl bg-surface px-2 py-4 text-center">
-      <p className="text-xl font-bold tabular-nums">{value}</p>
-      <p className="mt-0.5 text-xs text-muted">{label}</p>
-    </div>
-  );
-}
-
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <section className="mb-6">
-      <h2 className="mb-1 text-base font-semibold">{title}</h2>
-      <div className="divide-y divide-border/60">{children}</div>
+    <section className="mt-7">
+      <h2 className="text-xl font-extrabold tracking-tight">{title}</h2>
+      {sub && <p className="mt-0.5 text-xs text-muted">{sub}</p>}
+      <div className="mt-3">{children}</div>
     </section>
   );
 }
@@ -157,10 +178,12 @@ function formatListened(seconds: number): string {
 }
 
 /**
- * A ListenDay key (the phone's own YYYY-MM-DD) or a Date, as "3 Sep 2026".
- * A key is read as a calendar date, not an instant, so no timezone can move it.
+ * A ListenDay key (the phone's own YYYY-MM-DD), as "10 Aug". A key is read as
+ * a calendar date, not an instant, so no timezone can move it.
  */
-function formatDay(day: string | Date): string {
-  const date = typeof day === "string" ? new Date(`${day}T12:00:00`) : day;
-  return date.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+function formatDay(day: string): string {
+  return new Date(`${day}T12:00:00`).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+  });
 }

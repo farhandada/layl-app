@@ -442,6 +442,67 @@ export async function getMostListenedReciters(limit = 4): Promise<MostListenedRe
   });
 }
 
+/**
+ * The recitations played most, all-time, for the account screen.
+ *
+ * All-time because that is what is recorded: Track.playCount is a running
+ * total with no per-month split, so this can't honestly be "this month" the
+ * way Spotify's is, and the screen says "Since" the first listening day.
+ */
+export async function getMostPlayedTracks(limit = 5): Promise<PlayerTrack[]> {
+  const rows = await prisma.track.findMany({
+    where: { ...publishedWhere(), playCount: { gt: 0 } },
+    include: TRACK_INCLUDE,
+    orderBy: [{ playCount: "desc" }, { lastPlayedAt: "desc" }],
+    take: limit,
+  });
+  return rows.map(toPlayerTrack);
+}
+
+export type RecentlyPlayedReciter = ReciterSummary & {
+  /** Surahs of theirs played most recently, newest first. */
+  surahs: string[];
+};
+
+/**
+ * Reciters in the order you last played them, each with what of theirs you
+ * played. Read off Track.lastPlayedAt rather than a history table, which
+ * doesn't exist: the sixty most recent plays are plenty to find six people.
+ */
+export async function getRecentlyPlayedReciters(limit = 6): Promise<RecentlyPlayedReciter[]> {
+  const rows = await prisma.track.findMany({
+    where: { ...publishedWhere(), lastPlayedAt: { not: null } },
+    orderBy: { lastPlayedAt: "desc" },
+    take: 60,
+    select: {
+      surahName: true,
+      title: true,
+      reciter: { include: { _count: { select: { tracks: true } } } },
+    },
+  });
+
+  const byReciter = new Map<string, RecentlyPlayedReciter>();
+  for (const row of rows) {
+    const r = row.reciter;
+    let entry = byReciter.get(r.id);
+    if (!entry) {
+      if (byReciter.size >= limit) continue;
+      entry = {
+        id: r.id,
+        name: r.name,
+        bio: r.bio,
+        photoUrl: r.photoUrl,
+        trackCount: r._count.tracks,
+        surahs: [],
+      };
+      byReciter.set(r.id, entry);
+    }
+    const label = row.surahName ?? row.title;
+    if (!entry.surahs.includes(label)) entry.surahs.push(label);
+  }
+  return [...byReciter.values()];
+}
+
 export type CoverageEntry = {
   trackId: string;
   title: string;

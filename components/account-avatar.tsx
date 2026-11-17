@@ -1,23 +1,40 @@
+"use client";
+
 import PrefetchLink from "@/components/prefetch-link";
-import { User } from "lucide-react";
+import { useRole } from "@/components/role-provider";
+import { ACCOUNT_IDENTITY } from "@/lib/account-identity";
+import type { Role } from "@/lib/auth";
 
 /**
  * The account's picture, and the way into the account screen from the top
  * left of Home and Library — where Spotify puts it.
  *
- * There is no name to draw: this is one shared test account until real
- * accounts exist (see app/(app)/account/page.tsx), and an initial for a name
- * nobody chose would be a label made up. A silhouette on the accent says
- * "you" without claiming who.
+ * The account's initial in Arabic, in the role's own colour (see
+ * lib/account-identity.ts). Chosen in Nov 2026 from three drafts — a Latin
+ * initial, the sign-in moon, this — over a person silhouette on the accent
+ * gradient, which the user said looked generated.
+ *
+ * `role` is passed by the account screen, a server component; everywhere
+ * else reads it from the provider.
  */
-export function AccountPicture({ size }: { size: number }) {
+export function AccountPicture({ size, role }: { size: number; role?: Role }) {
+  const fromContext = useRole();
+  const who = ACCOUNT_IDENTITY[role ?? fromContext];
   return (
     <span
       aria-hidden
-      className="flex shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-accent to-accent-soft text-black"
-      style={{ width: size, height: size }}
+      className="flex shrink-0 items-center justify-center rounded-full bg-surface-2 font-arabic leading-none font-bold"
+      style={{
+        width: size,
+        height: size,
+        color: who.ink,
+        boxShadow: `inset 0 0 0 ${Math.max(1.5, size / 48)}px ${who.ring}`,
+        fontSize: Math.round(size * 0.6),
+      }}
     >
-      <User size={Math.round(size * 0.5)} strokeWidth={2.25} />
+      <span style={{ transform: `translateY(${-who.lift}em)` }} className="block">
+        {who.initial}
+      </span>
     </span>
   );
 }

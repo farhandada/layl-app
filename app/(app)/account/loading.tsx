@@ -8,19 +8,22 @@ export default function AccountLoading() {
   return (
     <SkeletonPage>
       <div className="mx-auto max-w-2xl">
-        <div className="mb-8 mt-12 flex flex-col items-center gap-3">
-          <Skeleton className="h-24 w-24 rounded-full" />
-          <Skeleton className="h-7 w-40" />
-          <Skeleton className="h-6 w-48 rounded-full" />
+        <div className="mt-14 mb-8 flex items-end gap-4">
+          <Skeleton className="h-28 w-28 rounded-full" />
+          <div className="flex-1 pb-1">
+            <Skeleton className="mb-2 h-9 w-40" />
+            <Skeleton className="h-4 w-52" />
+          </div>
         </div>
-        <div className="mb-10 grid grid-cols-3 gap-2">
-          <Skeleton className="h-[76px] rounded-xl" />
-          <Skeleton className="h-[76px] rounded-xl" />
-          <Skeleton className="h-[76px] rounded-xl" />
+        <Skeleton className="mb-3 h-6 w-56" />
+        <div className="mb-8 flex gap-3.5">
+          <Skeleton className="h-26 w-26 rounded-full" />
+          <Skeleton className="h-26 w-26 rounded-full" />
+          <Skeleton className="h-26 w-26 rounded-full" />
         </div>
-        <Skeleton className="mb-3 h-5 w-28" />
-        <Skeleton className="mb-3 h-10 w-full" />
-        <Skeleton className="h-10 w-full" />
+        <Skeleton className="mb-3 h-6 w-36" />
+        <Skeleton className="mb-3 h-12 w-full" />
+        <Skeleton className="h-12 w-full" />
       </div>
     </SkeletonPage>
   );

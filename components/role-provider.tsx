@@ -17,6 +17,11 @@ export function RoleProvider({ role, children }: { role: Role; children: React.R
   return <RoleContext.Provider value={role}>{children}</RoleContext.Provider>;
 }
 
+/** Which sign-in this is — for drawing who you are, not for deciding what you may do. */
+export function useRole(): Role {
+  return useContext(RoleContext);
+}
+
 export function useCanEdit(): boolean {
   return useContext(RoleContext) === "admin";
 }
