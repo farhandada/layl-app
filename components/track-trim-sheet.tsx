@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
+import DiscardPrompt from "@/components/discard-prompt";
 import {
   Check,
   ChevronFirst,
@@ -278,7 +279,13 @@ export default function TrackTrimSheet({
     [map, duration],
   );
   const kept = duration > 0 ? editedDuration(map, duration) : 0;
-  const dirty = segments.some((s) => !s.keep);
+  // Changed since the sheet opened — not "has a cut", which was true from the
+  // first moment on any recitation already edited (the import's own trim or
+  // Fatihah cut included), so Done re-rendered the file and reset the player
+  // to 0:00 with nothing touched.
+  const changed = history.length > 0;
+  const anyCut = segments.some((s) => !s.keep);
+  const [askDiscard, setAskDiscard] = useState(false);
   const chosenPieces = useMemo(
     () => (plan ?? []).filter((_, i) => chosen.has(i)),
     [plan, chosen],
@@ -353,6 +360,12 @@ export default function TrackTrimSheet({
   function onTimeUpdate(t: number) {
     setPosition(t);
     if (!playing) return;
+    // The end of the file is in no segment, so nothing below stopped it and
+    // the button stayed on Pause; it took two taps to hear it again.
+    if (duration > 0 && t >= duration - 0.05) {
+      setPlaying(false);
+      return;
+    }
     waveRef.current?.reveal(t);
 
     const inside = segments.find((s) => t >= s.start && t < s.end);
@@ -422,8 +435,14 @@ export default function TrackTrimSheet({
 
   async function save() {
     if (busy) return;
-    if (!dirty) {
+    if (!changed || (!anyCut && !track.hasEdits)) {
       onClose(false);
+      return;
+    }
+    // Every cut taken back out: that is the original, which the route
+    // refuses as a no-op edit — so restore it, which is what was asked.
+    if (!anyCut) {
+      await reset();
       return;
     }
 
@@ -468,7 +487,8 @@ export default function TrackTrimSheet({
   return (
     <div
       className="fixed inset-0 z-[60] flex items-end justify-center bg-black/70 backdrop-blur-sm sm:items-center sm:p-6"
-      onClick={() => onClose(false)}
+      // An outside tap with cuts made asks first — see DiscardPrompt.
+      onClick={() => (changed && !busy ? setAskDiscard(true) : onClose(false))}
       role="presentation"
     >
       <div
@@ -478,6 +498,9 @@ export default function TrackTrimSheet({
         aria-label={`Edit ${track.title}`}
         className="w-full max-w-3xl rounded-t-2xl border border-border bg-surface pb-safe sm:rounded-2xl"
       >
+        {askDiscard && (
+          <DiscardPrompt flush onKeep={() => setAskDiscard(false)} onDiscard={() => onClose(false)} />
+        )}
         <div className="flex items-center justify-between px-4 py-3">
           <button
             type="button"

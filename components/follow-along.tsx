@@ -38,35 +38,46 @@ export type AyahTimelineData = {
  * button appears. The payload is a few KB, tens for Al-Baqarah, against a
  * recitation that is tens of megabytes.
  */
-export function useAyahTimeline(trackId: string | null): AyahTimelineData | null {
-  // Keyed by the track it was loaded for rather than reset when the track
-  // changes: clearing it would mean a setState in the effect body, which
+export function useAyahTimeline(
+  trackId: string | null,
+  /**
+   * What the timeline was measured against — the track's `audioUrl`. A cut
+   * saved from Review or Cut by hand keeps the id and changes the render, and
+   * the ayat's edited-time offsets with it; keyed on the id alone, Follow
+   * along went on lighting every ayah after the cut late by the length of
+   * what was removed, until the sheet was closed and opened again.
+   */
+  version: string | null = null,
+): AyahTimelineData | null {
+  // Keyed by what it was loaded for rather than reset when that changes:
+  // clearing it would mean a setState in the effect body, which
   // `react-hooks/set-state-in-effect` forbids here, and deriving is what the
   // rule is pointing at anyway. A stale entry simply doesn't match.
+  const key = trackId ? `${trackId}|${version ?? ""}` : null;
   const [loaded, setLoaded] = useState<{
-    trackId: string;
+    key: string;
     data: AyahTimelineData | null;
   } | null>(null);
 
   useEffect(() => {
-    if (!trackId) return;
+    if (!trackId || !key) return;
 
     let cancelled = false;
-    fetch(`/api/tracks/${trackId}/ayat`)
+    fetch(`/api/tracks/${trackId}/ayat`, { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (!cancelled) setLoaded({ trackId, data: data?.ayat ? data : null });
+        if (!cancelled) setLoaded({ key, data: data?.ayat ? data : null });
       })
       .catch(() => {
-        if (!cancelled) setLoaded({ trackId, data: null });
+        if (!cancelled) setLoaded({ key, data: null });
       });
 
     return () => {
       cancelled = true;
     };
-  }, [trackId]);
+  }, [trackId, key]);
 
-  return loaded && loaded.trackId === trackId ? loaded.data : null;
+  return loaded && loaded.key === key ? loaded.data : null;
 }
 
 /**
@@ -216,8 +227,16 @@ export default function FollowAlong({
       setAyahLoop(null);
       return;
     }
-    loopAyah(ayahLoop ? (timeline.ayat.find((a) => a.ayah === ayahLoop.ayah) ?? loopTarget) : loopTarget, next);
-    if (!ayahLoop && !isPlaying) onToggle();
+    // Changing the count keeps the stretch being repeated. Looking the ayah up
+    // again by number found its *first* recitation, so on a recording where
+    // the reciter goes back (Gebril's Al-Alaq, 1-5 twice) a repeat set in the
+    // second pass jumped back a minute when 3x was changed to 5x.
+    if (ayahLoop) {
+      setAyahLoop({ ...ayahLoop, left: next, times: next });
+      return;
+    }
+    loopAyah(loopTarget, next);
+    if (!isPlaying) onToggle();
   };
 
   // Keyed on the ayah number, not the index, so this fires once when the

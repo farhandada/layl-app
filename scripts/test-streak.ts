@@ -46,6 +46,11 @@ check("today not yet met doesn't break yesterday's run", streak(hist("MMM.")), 3
 check("three days and today", streak(hist("MMMM")), 4);
 check("a short day is a miss, forgiven once", streak(hist("MMsMM")), 4);
 check("its strip", week(hist("MMsMM")), "..MMgMM");
+
+// Met days behind a break the streak can't cross are still met days: the
+// strip used to draw them empty (found by review, Nov 2026).
+check("met before a break: streak", streak(hist("MM..MM.")), 2);
+check("met before a break: the strip", week(hist("MM..MM.")), "MM..MMt");
 check("two misses in a row end it", streak(hist("MM..M")), 1);
 check("two misses within seven days end it", streak(hist("MM.MM.MM")), 4);
 check("two misses eight days apart are both forgiven", streak(hist("M.MMMMMMM.MM")), 10);

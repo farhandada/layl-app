@@ -17,7 +17,14 @@ import { emitStreakEarned, type StreakEarned } from "@/lib/streak-event";
 import { shuffled, shuffledFrom } from "@/lib/shuffle";
 import { trackDisplayTitle, type PlayerTrack } from "@/lib/types";
 import { loopStep, type AyahLoop } from "@/lib/ayah-loop";
-import { downloadsKnown, downloadsReady, playableUrl } from "@/lib/downloads";
+import {
+  download,
+  downloadsKnown,
+  downloadsReady,
+  isDownloaded,
+  playableUrl,
+  removeDownload,
+} from "@/lib/downloads";
 import { emitPlayError, onFavoriteChanged } from "@/lib/streak-event";
 import {
   addToQueue as queueAdd,
@@ -122,7 +129,16 @@ type PlayerContextValue = {
   /** Starts, moves or (with null) stops repeating an ayah. */
   setAyahLoop: (loop: AyahLoop | null) => void;
   /** Replaces the queue's copies of a track after it was edited. */
-  refreshTrack: (trackId: string) => void;
+  /**
+   * Re-reads a track after an edit. Given the address it had before, a saved
+   * download of that render is swapped for the new one — see the definition.
+   */
+  refreshTrack: (trackId: string, previousAudioUrl?: string) => void;
+  /**
+   * The position this session last reported for a recitation, if any. Newer
+   * than a page's server-rendered resumePositionSeconds whenever it exists.
+   */
+  lastPositionOf: (trackId: string) => number | undefined;
 };
 
 const PlayerContext = createContext<PlayerContextValue | null>(null);
@@ -192,6 +208,15 @@ export default function PlayerProvider({
   // it — every report (play, pause, interval tick, pagehide) resets this, so
   // time spent paused is never counted as listened.
   const lastReportAtRef = useRef<number | null>(null);
+  /**
+   * Paused, with that pause already reported. Resuming sent no report, so the
+   * clock above kept the pause's time and the next report counted the whole
+   * pause as listening (up to its 30s cap); a pagehide while paused did the
+   * same. Each pause added up to 15s to the day's goal.
+   */
+  const pausedSinceReportRef = useRef(false);
+  /** Where this session last heard each recitation — see lastPositionOf. */
+  const positionsRef = useRef(new Map<string, number>());
   const current = queue[index] ?? null;
 
   useEffect(() => {
@@ -245,9 +270,15 @@ export default function PlayerProvider({
         }
       }
 
+      if (event === "progress" && positionSeconds !== undefined) {
+        positionsRef.current.set(trackId, Math.round(positionSeconds));
+      } else if (event === "ended") {
+        positionsRef.current.set(trackId, 0);
+      }
+
       const now = Date.now();
       const elapsedSeconds =
-        event === "start" || lastReportAtRef.current === null
+        event === "start" || lastReportAtRef.current === null || pausedSinceReportRef.current
           ? undefined
           : Math.min(
               Math.max((now - lastReportAtRef.current) / 1000, 0),
@@ -411,6 +442,15 @@ export default function PlayerProvider({
     // download finishes (playableUrl), and reloading then would restart the
     // recitation that is playing. The saved copy is picked up next time.
     const track = current;
+    // A repeat belongs to the recitation it was set on. Kept, it re-armed
+    // when that recitation came round again — Next, then Previous, and the
+    // ayah repeated forever without being asked this time. The state is
+    // cleared from a callback: a setState in this effect's body is the
+    // lint error the codebase holds to.
+    if (ayahLoopRef.current && ayahLoopRef.current.trackId !== track.id) {
+      ayahLoopRef.current = null;
+      void Promise.resolve().then(() => setAyahLoopState(null));
+    }
     const load = () => {
       if (loadedTrackRef.current !== track.audioUrl) {
         loadedTrackRef.current = track.audioUrl;
@@ -528,6 +568,9 @@ export default function PlayerProvider({
     const onPlay = () => {
       if (primingRef.current) return;
       unlockedRef.current = true;
+      // Listening starts again now, not at the pause.
+      pausedSinceReportRef.current = false;
+      lastReportAtRef.current = Date.now();
       setIsPlaying(true);
       // Count a play once per track load, not on every resume from pause.
       const id = currentIdRef.current;
@@ -541,6 +584,7 @@ export default function PlayerProvider({
       if (primingRef.current) return;
       setIsPlaying(false);
       report(currentIdRef.current, "progress", audio.currentTime);
+      pausedSinceReportRef.current = true;
     };
 
     const onEnded = () => {
@@ -847,12 +891,30 @@ export default function PlayerProvider({
   const seek = useCallback((seconds: number) => {
     const audio = audioRef.current;
     if (!audio) return;
-    audio.currentTime = seconds;
+    // Before metadata (a cold open on iOS loads none until a play), a restored
+    // position is still waiting in pendingSeekRef and would be applied over
+    // this one when metadata arrives: tapping ayah 3 at 0:30 on a recitation
+    // left at 12:00 played from 12:00. The latest seek is the one that wins.
+    if (audio.readyState < HTMLMediaElement.HAVE_METADATA) {
+      pendingSeekRef.current = seconds;
+    } else {
+      pendingSeekRef.current = null;
+      audio.currentTime = seconds;
+    }
     setCurrentTime(seconds);
+    // Seeking somewhere else is leaving the repeat: it used to snap straight
+    // back to the ayah, so a scrub or a lock-screen skip did nothing.
+    const loop = ayahLoopRef.current;
+    if (loop && (seconds < loop.start - 1 || seconds > loop.end)) {
+      ayahLoopRef.current = null;
+      setAyahLoopState(null);
+    }
   }, []);
 
   const stop = useCallback(() => {
     audioRef.current?.pause();
+    ayahLoopRef.current = null;
+    setAyahLoopState(null);
     autoPlayRef.current = false;
     pendingSeekRef.current = null;
     setQueue([]);
@@ -950,16 +1012,32 @@ export default function PlayerProvider({
    * playing and its audio was re-rendered, it reloads paused at the start:
    * the old file is gone, and a position in it means nothing in the new one.
    */
-  const refreshTrack = useCallback((trackId: string) => {
+  const refreshTrack = useCallback((trackId: string, previousAudioUrl?: string) => {
     fetch(`/api/tracks/refresh?ids=${encodeURIComponent(trackId)}`)
       .then((res) => (res.ok ? res.json() : null))
       .then((data: { tracks?: PlayerTrack[] } | null) => {
         const fresh = data?.tracks?.find((t) => t.id === trackId);
         if (!fresh) return;
+        // Downloads are keyed by address, and every save points the track at
+        // a new render: the saved copy stopped counting as this recitation —
+        // gone offline without a word, still taking space. It was asked to be
+        // kept on the phone, so the new render takes its place.
+        if (previousAudioUrl && fresh.audioUrl !== previousAudioUrl && isDownloaded(previousAudioUrl)) {
+          void removeDownload(previousAudioUrl)
+            .then(() => download(fresh.audioUrl))
+            .catch(() => {});
+        }
         const { queue: q, index: i } = latestQueueRef.current;
         if (q[i]?.id === trackId && q[i].audioUrl !== fresh.audioUrl) {
           autoPlayRef.current = false;
           pendingSeekRef.current = null;
+        }
+        // A re-cut moves every ayah after the cut, so a repeat set before it
+        // would loop an arbitrary stretch.
+        const loop = ayahLoopRef.current;
+        if (loop?.trackId === trackId && q.find((t) => t.id === trackId)?.audioUrl !== fresh.audioUrl) {
+          ayahLoopRef.current = null;
+          setAyahLoopState(null);
         }
         setQueue((cur) =>
           cur.map((t) => (t.id === trackId ? { ...fresh, ...(t.queued ? { queued: true } : {}) } : t)),
@@ -967,6 +1045,11 @@ export default function PlayerProvider({
       })
       .catch(() => {});
   }, []);
+
+  const lastPositionOf = useCallback(
+    (trackId: string) => positionsRef.current.get(trackId),
+    [],
+  );
 
   const continueAfter = useCallback((trackId: string, tracks: PlayerTrack[]) => {
     if (tracks.length === 0) return;
@@ -1191,6 +1274,7 @@ export default function PlayerProvider({
       ayahLoop: ayahLoopState && ayahLoopState.trackId === current?.id ? ayahLoopState : null,
       setAyahLoop,
       refreshTrack,
+      lastPositionOf,
     }),
     [
       queue,
@@ -1226,6 +1310,7 @@ export default function PlayerProvider({
       ayahLoopState,
       setAyahLoop,
       refreshTrack,
+      lastPositionOf,
     ],
   );
 

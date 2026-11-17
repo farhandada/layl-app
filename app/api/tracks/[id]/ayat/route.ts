@@ -34,6 +34,7 @@ export async function GET(_req: Request, ctx: Ctx) {
       editMap: true,
       durationSeconds: true,
       surahName: true,
+      surahNumber: true,
       publishedAt: true,
     },
   });
@@ -43,7 +44,11 @@ export async function GET(_req: Request, ctx: Ctx) {
   }
 
   const timeline = parseAyahTimeline(track.ayahTimings);
-  if (!timeline) {
+  // A timeline measured for one surah under a track since filed as another
+  // (Edit details → "Wrong surah?") would draw the old surah's words and
+  // highlights under the new name — a wrong label, which is worse than none.
+  // Treated as not aligned until `pnpm ayat:align` measures it again.
+  if (!timeline || timeline.surahNumber !== track.surahNumber) {
     // 404 rather than an error shape: "nobody has aligned this one" is the
     // ordinary state of most of the library, not a fault. The view asks, is
     // told no, and doesn't offer itself.

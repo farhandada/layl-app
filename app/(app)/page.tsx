@@ -24,7 +24,7 @@ export const dynamic = "force-dynamic";
 export default async function HomePage() {
   const isTester = (await getRole()) === "listener";
   const [reciters, recent, continueListening, mostListened] = await Promise.all([
-    getReciters(),
+    getReciters({ withRecitations: true }),
     // Deliberately few: this used to dominate the page.
     getRecentTracks(4),
     // The resume columns are the owner's; a tester's are on their phone.

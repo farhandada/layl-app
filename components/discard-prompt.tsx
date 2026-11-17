@@ -15,15 +15,20 @@
 export default function DiscardPrompt({
   onKeep,
   onDiscard,
+  flush = false,
 }: {
   onKeep: () => void;
   onDiscard: () => void;
+  /** For a dialog with no padding of its own to pull back out of. */
+  flush?: boolean;
 }) {
   return (
     <div
       role="alertdialog"
       aria-label="Discard your changes?"
-      className="sticky -top-5 z-10 -mx-5 -mt-5 mb-4 flex items-center gap-2 border-b border-border bg-surface-2 px-5 py-2"
+      className={`sticky z-10 flex items-center gap-2 border-b border-border bg-surface-2 px-5 py-2 ${
+        flush ? "top-0 rounded-t-2xl" : "-top-5 -mx-5 -mt-5 mb-4"
+      }`}
     >
       <span className="min-w-0 flex-1 text-sm">Discard your changes?</span>
       <button

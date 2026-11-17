@@ -19,6 +19,7 @@ import {
 import { useCanEdit } from "@/components/role-provider";
 import { useDownloadState } from "@/components/use-downloads";
 import { download, removeDownload } from "@/lib/downloads";
+import { emitLibraryChanged } from "@/lib/streak-event";
 import BottomSheet, { SheetRow } from "@/components/bottom-sheet";
 import { usePlayer } from "@/components/player-provider";
 import { useToast } from "@/components/toast-provider";
@@ -119,6 +120,7 @@ export default function TrackMenu({
       setPanel(null);
       toast("Removed from playlist");
       router.refresh();
+      emitLibraryChanged();
     }
   }
 
@@ -134,9 +136,12 @@ export default function TrackMenu({
     if (res?.ok) {
       // Drop it from the queue too, so the player can't try to play a dead URL.
       removeFromQueue(trackId);
+      // A saved copy of a deleted recitation is space nothing can reach.
+      void removeDownload(track.audioUrl).catch(() => {});
       setPanel(null);
       toast(`Deleted “${trackTitle}”`);
       router.refresh();
+      emitLibraryChanged();
     }
   }
 
@@ -308,6 +313,7 @@ export default function TrackMenu({
                 // The mini player and lock screen show the new title too.
                 refreshTrack(trackId);
                 router.refresh();
+                emitLibraryChanged();
               }
             }}
           />
@@ -321,9 +327,10 @@ export default function TrackMenu({
               if (changed) {
                 // A new render: refresh the queue's copy rather than removing
                 // it, which threw a playing recitation out of the player.
-                refreshTrack(trackId);
+                refreshTrack(trackId, track.audioUrl);
                 toast("Trim applied");
                 router.refresh();
+                emitLibraryChanged();
               }
             }}
           />
@@ -338,9 +345,10 @@ export default function TrackMenu({
               setPanel(null);
               if (changed) {
                 // Same as a trim: refresh the queue's copy.
-                refreshTrack(trackId);
+                refreshTrack(trackId, track.audioUrl);
                 toast("Saved");
                 router.refresh();
+                emitLibraryChanged();
               }
             }}
           />
@@ -354,8 +362,10 @@ export default function TrackMenu({
               if (split) {
                 // The original row is gone, so the queue is holding a dead URL.
                 removeFromQueue(trackId);
+                void removeDownload(track.audioUrl).catch(() => {});
                 toast("Split into separate tracks");
                 router.refresh();
+                emitLibraryChanged();
               }
             }}
           />

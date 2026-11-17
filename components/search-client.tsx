@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { onLibraryChanged } from "@/lib/streak-event";
 import { Search as SearchIcon } from "lucide-react";
 import TrackList from "@/components/track-list";
 import ReciterList from "@/components/reciter-list";
@@ -69,6 +70,10 @@ export default function SearchClient({
   // The query whose search failed, rather than a flag, for the same reason as
   // expandedFor below: typing again clears it with nothing to reset.
   const [failedFor, setFailedFor] = useState<string | null>(null);
+  // Bumped when a recitation is deleted, split or edited from these results,
+  // so the search runs again rather than leaving a dead row on screen.
+  const [libraryVersion, setLibraryVersion] = useState(0);
+  useEffect(() => onLibraryChanged(() => setLibraryVersion((v) => v + 1)), []);
   // The query the full list was asked for, rather than a boolean: typing a
   // new search then collapses the list by itself, with nothing to reset in an
   // effect.
@@ -172,7 +177,7 @@ export default function SearchClient({
       clearTimeout(timer);
       controller.abort();
     };
-  }, [query]);
+  }, [query, libraryVersion]);
 
   const hasQuery = query.trim().length > 0;
   const failed = hasQuery && !loading && failedFor === query.trim();

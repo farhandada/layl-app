@@ -181,9 +181,17 @@ export default function ReviewSheet({
       onClose(false);
       return;
     }
+    const anyCut = pieces.some((p) => p.cut);
+    // Edges moved and then everything kept, on a recitation never edited:
+    // nothing to save, and the reset below would be refused ("nothing to
+    // undo"), leaving the sheet stuck on an error.
+    if (!anyCut && !track.hasEdits) {
+      audio.stop();
+      onClose(false);
+      return;
+    }
     setBusy(true);
     setError(null);
-    const anyCut = pieces.some((p) => p.cut);
     // Nothing cut is the original: reset rather than "apply" an edit that is
     // no edit, which the route refuses.
     const res = await (anyCut

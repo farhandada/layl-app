@@ -107,7 +107,13 @@ export function computeStreak(days: Day[], today: string, goalToday: number): St
 
   const week = Array.from({ length: 7 }, (_, i) => {
     const date = addDays(today, i - 6);
-    return { date, status: status.get(date) ?? "missed" };
+    // A day the goal was met is shown met even when it's before a break the
+    // streak can't cross: the walk above stops at the break, and every day
+    // behind it came out empty — two days of 15 minutes drawn as missed.
+    return {
+      date,
+      status: status.get(date) ?? (met(byDate.get(date)) ? "met" : "missed"),
+    };
   });
 
   return {

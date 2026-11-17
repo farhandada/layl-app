@@ -11,7 +11,7 @@ export default function ContinueListening({
 }: {
   tracks: PlayerTrack[];
 }) {
-  const { playQueue, current, isPlaying, toggle, continueAfter } = usePlayer();
+  const { playQueue, current, isPlaying, toggle, continueAfter, lastPositionOf } = usePlayer();
 
   if (tracks.length === 0) return null;
 
@@ -24,7 +24,10 @@ export default function ContinueListening({
     // follow it, the way an album carries on — the user's pick over stopping
     // or moving on to the next half-finished recitation. A failed fetch
     // costs only that: it ends where it used to.
-    playQueue([track], 0, track.resumePositionSeconds ?? 0);
+    // The position this phone last heard beats the one Home was drawn with:
+    // Home stays mounted while you listen, so going back to a card you'd
+    // listened on from 2:00 to 12:00 restarted it at 2:00.
+    playQueue([track], 0, lastPositionOf(track.id) ?? track.resumePositionSeconds ?? 0);
     fetch(`/api/reciters/${track.reciterId}`)
       .then((res) => (res.ok ? res.json() : null))
       .then((data: { tracks: PlayerTrack[] } | null) => {

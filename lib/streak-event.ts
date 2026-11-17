@@ -74,3 +74,19 @@ export function onPlayError(handler: () => void): () => void {
   window.addEventListener(PLAY_ERROR_EVENT, handler);
   return () => window.removeEventListener(PLAY_ERROR_EVENT, handler);
 }
+
+const LIBRARY_EVENT = "layl:library-changed";
+
+/**
+ * A recitation was deleted, split or re-labelled. router.refresh() redraws
+ * server-rendered screens, but Search holds its results in client state, so a
+ * deleted result stayed on screen and played a dead address when tapped.
+ */
+export function emitLibraryChanged(): void {
+  window.dispatchEvent(new Event(LIBRARY_EVENT));
+}
+
+export function onLibraryChanged(handler: () => void): () => void {
+  window.addEventListener(LIBRARY_EVENT, handler);
+  return () => window.removeEventListener(LIBRARY_EVENT, handler);
+}

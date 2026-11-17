@@ -47,7 +47,7 @@ export default async function AccountPage() {
       isOwner
         ? prisma.listenDay.findFirst({ orderBy: { date: "asc" }, select: { date: true } })
         : prisma.testerListenDay.findFirst({ orderBy: { date: "asc" }, select: { date: true } }),
-      prisma.favorite.count(),
+      prisma.favorite.count({ where: { track: { publishedAt: { not: null } } } }),
       getPlaylists(),
       // The lists below are the owner's listening (play counts and reciter
       // tallies aren't kept per tester), so a tester isn't shown them as theirs.

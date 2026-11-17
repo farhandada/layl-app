@@ -8,7 +8,7 @@ export default async function SearchPage() {
   // The hint's example reciter is one this library actually has. It said
   // "Sudais" for months, and there is no Sudais here: the first thing a new
   // person was invited to try came back "Nothing matched".
-  const reciters = await getReciters().catch(() => []);
+  const reciters = await getReciters({ withRecitations: true }).catch(() => []);
   const example = [...reciters].sort((a, b) => b.trackCount - a.trackCount)[0]?.name ?? null;
 
   return (

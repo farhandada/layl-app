@@ -80,8 +80,17 @@ const TRACK_ORDER = [
   { title: "asc" },
 ] as const;
 
-export async function getReciters(): Promise<ReciterSummary[]> {
+/**
+ * `withRecitations` for the browse screens: a reciter whose only recitation
+ * is a draft (the queue files new work as drafts) showed as "0 recitations"
+ * on Reciters, Library, Home and Search and opened onto an empty page —
+ * testers included. The pickers (Add form, Edit details) still need them.
+ */
+export async function getReciters(
+  { withRecitations = false }: { withRecitations?: boolean } = {},
+): Promise<ReciterSummary[]> {
   const rows = await prisma.reciter.findMany({
+    where: withRecitations ? { tracks: { some: { publishedAt: { not: null } } } } : undefined,
     orderBy: { name: "asc" },
     include: { _count: { select: { tracks: { where: { publishedAt: { not: null } } } } } },
   });
@@ -260,7 +269,8 @@ export async function searchReciters(query: string): Promise<ReciterSummary[]> {
 
   const scored = rows
     .map((r) => ({ r, score: scoreName(tokens, nameOf(r.name)) }))
-    .filter((x) => x.score > 0);
+    // Nobody with nothing to play: see getReciters' withRecitations.
+    .filter((x) => x.score > 0 && x.r._count.tracks > 0);
   const best = Math.max(0, ...scored.map((x) => x.score));
   return scored
     .filter((x) => worthShowing(x.score, best, tokens.length))

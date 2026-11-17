@@ -88,7 +88,10 @@ export default function NowPlayingSheet({
   // whether the button below exists — most of the library has never been
   // aligned, and offering follow-along on a track with no timeline would be a
   // button that goes nowhere.
-  const timeline = useAyahTimeline(open && current ? current.id : null);
+  const timeline = useAyahTimeline(
+    open && current ? current.id : null,
+    current?.audioUrl ?? null,
+  );
   const showFollowAlong = !!current && followAlongFor === current.id && !!timeline;
 
   // The controls that open a panel sit near the bottom of the sheet, so on a

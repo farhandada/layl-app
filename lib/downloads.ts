@@ -137,7 +137,15 @@ export async function download(url: string): Promise<void> {
 
   setProgress(0);
   try {
-    const res = await fetch(key, { mode: "cors", credentials: "omit", cache: "no-store" });
+    // This site's own /api/files/ addresses (recitations stored before R2
+    // served audio directly) are behind the sign-in, so they need the cookie;
+    // anywhere else gets none.
+    const sameSite = new URL(key).origin === window.location.origin;
+    const res = await fetch(key, {
+      mode: "cors",
+      credentials: sameSite ? "same-origin" : "omit",
+      cache: "no-store",
+    });
     if (!res.ok || !res.body) throw new Error(`The file answered ${res.status}.`);
     const total = Number(res.headers.get("content-length") ?? 0);
     let got = 0;

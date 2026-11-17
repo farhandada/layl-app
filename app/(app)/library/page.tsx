@@ -23,7 +23,7 @@ export default async function LibraryPage() {
     getFavorites(),
     getPlaylists(),
     getTracksNeedingReview(),
-    getReciters(),
+    getReciters({ withRecitations: true }),
     // The owner's "last played"; a tester's own is on their phone.
     canEdit ? getRecentlyPlayedTracks(5) : [],
   ]);

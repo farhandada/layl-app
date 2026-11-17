@@ -5,7 +5,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Reciters · Layl" };
 
 export default async function RecitersPage() {
-  const reciters = await getReciters();
+  const reciters = await getReciters({ withRecitations: true });
 
   return (
     <div className="mx-auto max-w-5xl px-4 pt-4 md:px-8 md:pt-10">
