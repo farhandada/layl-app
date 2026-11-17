@@ -28,6 +28,7 @@ import { useCanEdit } from "@/components/role-provider";
 import { formatTime, trackDisplayTitle } from "@/lib/types";
 import { activeAyahIndex } from "@/lib/ayah-timeline";
 import { queueSource } from "@/lib/play-queue";
+import { emitFavoriteChanged, onFavoriteChanged } from "@/lib/streak-event";
 import { scrollBehavior } from "@/lib/motion";
 
 const SLEEP_OPTIONS = [5, 10, 15, 30, 45, 60] as const;
@@ -67,6 +68,11 @@ export default function NowPlayingSheet({
   // server: the queue holds a copy of each track made when it was queued, so
   // its isFavorite can be stale, and a press should show at once.
   const [favorite, setFavorite] = useState<{ id: string; value: boolean } | null>(null);
+  // A heart set in a list while the player is open shows here too.
+  useEffect(
+    () => onFavoriteChanged(({ trackId, favorite: value }) => setFavorite({ id: trackId, value })),
+    [],
+  );
   // The *track* the follow-along view was opened for, not a boolean. Playback
   // moves on to the next recitation on its own, and that one may have no
   // timeline at all; keyed this way the view closes itself when the track
@@ -149,6 +155,7 @@ export default function NowPlayingSheet({
     const id = current.id;
     const value = !isFavorite;
     setFavorite({ id, value });
+    emitFavoriteChanged(id, value);
     fetch("/api/favorites", {
       method: "POST",
       headers: { "Content-Type": "application/json" },

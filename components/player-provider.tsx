@@ -849,9 +849,17 @@ export default function PlayerProvider({
         playQueue([track]);
         return;
       }
-      setQueue((q) => queueAdd(q, index, track));
+      const next = queueAdd(queue, index, track);
+      setQueue(next);
+      // The queue had run out and stopped: what was just added is what plays
+      // now, as it would have if it had been there in time. Without this it
+      // sat after the finished track until Next was pressed.
+      if (audioRef.current?.ended && index + 1 < next.length) {
+        autoPlayRef.current = true;
+        setIndex(index + 1);
+      }
     },
-    [queue.length, index, playQueue],
+    [queue, index, playQueue],
   );
 
   const removeQueueAt = useCallback(
@@ -875,13 +883,16 @@ export default function PlayerProvider({
   );
 
   const moveInQueue = useCallback(
-    (from: number, to: number) => setQueue((q) => moveWithin(q, index, from, to)),
-    [index],
+    // One snapshot of queue and index, both from this render: the positions
+    // a drag carries were read off this render too, and mixing them with a
+    // queue that had moved on (a track ending mid-drag) moved the wrong rows.
+    (from: number, to: number) => setQueue(moveWithin(queue, index, from, to)),
+    [queue, index],
   );
 
   const clearAddedToQueue = useCallback(
-    () => setQueue((q) => clearQueued(q, index)),
-    [index],
+    () => setQueue(clearQueued(queue, index)),
+    [queue, index],
   );
 
   // ---- Media Session: lock screen / control centre -----------------------

@@ -206,6 +206,23 @@ function Section({
               onCommit={() => onRemove(position)}
               className={dragging ? "rounded-lg bg-surface-2 shadow-2xl" : ""}
             >
+              {/* VoiceOver can't swipe a row or drag a handle, so the same
+                  three actions are buttons it can reach. Hidden on screen. */}
+              <span className="sr-only">
+                <button type="button" onClick={() => onRemove(position)}>
+                  Remove {entry.title} from the queue
+                </button>
+                {i > 0 && (
+                  <button type="button" onClick={() => onMove(position, items[i - 1].position)}>
+                    Move {entry.title} up
+                  </button>
+                )}
+                {i < items.length - 1 && (
+                  <button type="button" onClick={() => onMove(position, items[i + 1].position)}>
+                    Move {entry.title} down
+                  </button>
+                )}
+              </span>
               <Row
                 entry={entry}
                 onClick={() => onPlay(position)}

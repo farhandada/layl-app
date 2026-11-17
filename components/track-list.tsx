@@ -10,6 +10,7 @@ import { useCanEdit } from "@/components/role-provider";
 import SwipeRow from "@/components/swipe-row";
 import { useToast } from "@/components/toast-provider";
 import { useDownloads } from "@/components/use-downloads";
+import { emitFavoriteChanged, onFavoriteChanged } from "@/lib/streak-event";
 import { ArrowDownToLine } from "lucide-react";
 
 /*
@@ -59,6 +60,14 @@ export default function TrackList({
   const { playTrack, current, isPlaying, addToQueue } = usePlayer();
   const toast = useToast();
   const downloads = useDownloads();
+  // Hearts set elsewhere (the player, another list) for a recitation here.
+  useEffect(
+    () =>
+      onFavoriteChanged(({ trackId, favorite }) =>
+        setFavorites((f) => (trackId in f && f[trackId] !== favorite ? { ...f, [trackId]: favorite } : f)),
+      ),
+    [],
+  );
   const isSaved = (url: string) =>
     typeof window !== "undefined" && downloads.saved.has(new URL(url, window.location.origin).href);
 
@@ -78,6 +87,7 @@ export default function TrackList({
   async function toggleFavorite(trackId: string) {
     const nextValue = !favorites[trackId];
     setFavorites((f) => ({ ...f, [trackId]: nextValue }));
+    emitFavoriteChanged(trackId, nextValue);
 
     const res = await fetch("/api/favorites", {
       method: "POST",
@@ -88,6 +98,7 @@ export default function TrackList({
     // Roll back if the server disagreed.
     if (!res || !res.ok) {
       setFavorites((f) => ({ ...f, [trackId]: !nextValue }));
+      emitFavoriteChanged(trackId, !nextValue);
     }
   }
 

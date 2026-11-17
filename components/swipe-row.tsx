@@ -91,7 +91,14 @@ export default function SwipeRow({
     if (Math.abs(dx) >= COMMIT_PX) {
       if (removeOnCommit) {
         setDx(sign * window.innerWidth);
-        window.setTimeout(onCommit, 180);
+        window.setTimeout(() => {
+          onCommit();
+          // If the row is still here (the removal was refused — the queue
+          // moved on during the slide), bring it back instead of leaving it
+          // off-screen. Unmounted rows ignore this.
+          setSettling(true);
+          setDx(0);
+        }, 180);
         return;
       }
       onCommit();

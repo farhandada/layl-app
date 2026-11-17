@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { parseAyahTimeline } from "@/lib/ayah-timeline";
 import { prisma } from "@/lib/prisma";
 import { loadBySurah } from "@/lib/quran-corpus";
+import { getRole } from "@/lib/session-role";
 
 export const runtime = "nodejs";
 
@@ -32,9 +33,14 @@ export async function GET(_req: Request, ctx: Ctx) {
       detectionMethod: true,
       detectionConfidence: true,
       createdAt: true,
+      publishedAt: true,
     },
   });
-  if (!track) return NextResponse.json({ error: "Track not found" }, { status: 404 });
+  // A draft's labels are the guesses not yet confirmed, and the review this
+  // feeds is the owner's: a tester is told it isn't there.
+  if (!track || (track.publishedAt === null && (await getRole()) !== "admin")) {
+    return NextResponse.json({ error: "Track not found" }, { status: 404 });
+  }
 
   const timeline = parseAyahTimeline(track.ayahTimings);
   const surah = timeline?.surahNumber ?? track.surahNumber;

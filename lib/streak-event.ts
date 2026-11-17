@@ -24,6 +24,26 @@ export function emitStreakEarned(detail: StreakEarned): void {
   window.dispatchEvent(new CustomEvent<StreakEarned>(EVENT, { detail }));
 }
 
+const FAVORITE_EVENT = "layl:favorite-changed";
+
+/**
+ * A heart was set or cleared somewhere, so every other heart for the same
+ * recitation on screen follows. The player's heart and a list's heart kept
+ * their own state, so one could say favourited while the other didn't.
+ */
+export function emitFavoriteChanged(trackId: string, favorite: boolean): void {
+  window.dispatchEvent(new CustomEvent(FAVORITE_EVENT, { detail: { trackId, favorite } }));
+}
+
+export function onFavoriteChanged(
+  handler: (detail: { trackId: string; favorite: boolean }) => void,
+): () => void {
+  const listener = (e: Event) =>
+    handler((e as CustomEvent<{ trackId: string; favorite: boolean }>).detail);
+  window.addEventListener(FAVORITE_EVENT, listener);
+  return () => window.removeEventListener(FAVORITE_EVENT, listener);
+}
+
 const GOAL_EVENT = "layl:goal-changed";
 
 /** The daily goal changed, so anything drawing today's progress re-reads it. */
