@@ -66,15 +66,19 @@ async function main() {
           ...current.filter((r) => !(r.AllowedMethods ?? []).includes("PUT")),
           {
             AllowedOrigins: origins,
-            AllowedMethods: ["PUT"],
-            AllowedHeaders: ["content-type"],
+            // GET as well since Nov 2026: Download saves a recitation on the
+            // phone, which needs the bytes readable (lib/downloads.ts).
+            // mp3quran's CDN already allows it; R2 answered no CORS header.
+            AllowedMethods: ["PUT", "GET"],
+            AllowedHeaders: ["content-type", "range"],
+            ExposeHeaders: ["Content-Length", "Content-Range", "Accept-Ranges"],
             MaxAgeSeconds: 3600,
           },
         ],
       },
     }),
   );
-  console.log(`set: PUT allowed from ${origins.join(", ")}`);
+  console.log(`set: PUT and GET allowed from ${origins.join(", ")}`);
 }
 
 main().catch((err) => {

@@ -1,6 +1,6 @@
 import BackButton from "@/components/back-button";
 import SignOutButton from "@/components/sign-out-button";
-import { ClearSavedPages, DailyGoalPicker } from "@/components/account-client";
+import { ClearSavedPages, DailyGoalPicker, DownloadsRow } from "@/components/account-client";
 import { getRole, getSessionExpiry } from "@/lib/session-role";
 
 export const dynamic = "force-dynamic";
@@ -54,6 +54,7 @@ export default async function SettingsPage() {
       </Section>
 
       <Section title="This phone">
+        <DownloadsRow className={row} />
         <ClearSavedPages className={row} />
       </Section>
 

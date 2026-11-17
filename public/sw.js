@@ -52,6 +52,59 @@ const MEDIA_CACHE = "recitations-media";
 const MEDIA_MAX_ENTRIES = 60;
 
 /**
+ * Recitations saved for offline listening (lib/downloads.ts). Like
+ * MEDIA_CACHE, not named after a build: a deploy must never throw away what
+ * someone chose to download. Never trimmed here either — only the person
+ * removes a download.
+ */
+const DOWNLOADS = "layl-downloads";
+
+/**
+ * A saved recitation, as the <audio> element asks for it: whole, or the byte
+ * range in its Range header. The Cache API holds whole files and cannot store
+ * a 206, which is why audio stayed out of this worker; answering a range by
+ * slicing the stored body is what lets iOS seek in a downloaded file.
+ */
+async function savedAudio(request, url) {
+  const cache = await caches.open(DOWNLOADS);
+  const hit = await cache.match(url);
+  // Not saved (removed, or cleared by iOS): play it from where it lives.
+  if (!hit) return Response.redirect(url, 302);
+
+  const blob = await hit.blob();
+  const size = blob.size;
+  const type = hit.headers.get("content-type") || "audio/mpeg";
+  const range = request.headers.get("range");
+  const m = range && /bytes=(\d*)-(\d*)/.exec(range);
+  if (!m) {
+    return new Response(blob, {
+      status: 200,
+      headers: { "Content-Type": type, "Content-Length": String(size), "Accept-Ranges": "bytes" },
+    });
+  }
+  let start = m[1] === "" ? NaN : Number(m[1]);
+  let end = m[2] === "" ? size - 1 : Number(m[2]);
+  // "bytes=-500" is the last 500 bytes.
+  if (Number.isNaN(start)) {
+    start = Math.max(0, size - end);
+    end = size - 1;
+  }
+  end = Math.min(end, size - 1);
+  if (start >= size || start > end) {
+    return new Response(null, { status: 416, headers: { "Content-Range": `bytes */${size}` } });
+  }
+  return new Response(blob.slice(start, end + 1), {
+    status: 206,
+    headers: {
+      "Content-Type": type,
+      "Content-Length": String(end - start + 1),
+      "Content-Range": `bytes ${start}-${end}/${size}`,
+      "Accept-Ranges": "bytes",
+    },
+  });
+}
+
+/**
  * Oldest-first trim. `cache.keys()` returns insertion order, so dropping from
  * the front discards what was added longest ago — not true LRU (a hit does not
  * move an entry back), but the wrong guess here costs one refetch of an
@@ -162,11 +215,12 @@ self.addEventListener("activate", (event) => {
     caches
       .keys()
       // MEDIA_CACHE is spared: it is not named after a build, and its contents
-      // are immutable, so a deploy has nothing to invalidate in it.
+      // are immutable, so a deploy has nothing to invalidate in it. DOWNLOADS
+      // likewise: those are the person's, not the build's.
       .then((keys) =>
         Promise.all(
           keys
-            .filter((k) => k !== CACHE && k !== MEDIA_CACHE)
+            .filter((k) => k !== CACHE && k !== MEDIA_CACHE && k !== DOWNLOADS)
             .map((k) => caches.delete(k)),
         ),
       )
@@ -208,6 +262,17 @@ self.addEventListener("fetch", (event) => {
 
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
+
+  // A downloaded recitation, ranges included — the one audio request this
+  // worker answers. Above the range bail-out below on purpose: everything
+  // else stays out of the way of streaming, as it always has.
+  if (url.pathname === "/offline-audio") {
+    const target = url.searchParams.get("u");
+    if (target) {
+      event.respondWith(savedAudio(request, target));
+      return;
+    }
+  }
 
   /*
    * Never intercept a ranged request or anything the page is loading as audio

@@ -6,6 +6,8 @@ import { forgetCachedPages } from "@/lib/forget-pages";
 import { useToast } from "@/components/toast-provider";
 import { GOAL_MINUTES } from "@/lib/streak";
 import { emitGoalChanged } from "@/lib/streak-event";
+import { useDownloads } from "@/components/use-downloads";
+import { formatBytes, removeAllDownloads } from "@/lib/downloads";
 
 /**
  * The streak, which only the phone can work out: it is anchored on the
@@ -118,6 +120,51 @@ export function DailyGoalPicker({ className }: { className: string }) {
           ))}
         </span>
       </span>
+    </div>
+  );
+}
+
+
+/**
+ * Settings → This phone → Downloads: how much is saved for offline, and the
+ * one place to clear it. Nothing downloads on its own (lib/downloads.ts), so
+ * this is the whole of the storage story.
+ */
+export function DownloadsRow({ className }: { className: string }) {
+  const toast = useToast();
+  const { saved, bytes } = useDownloads();
+  const [confirm, setConfirm] = useState(false);
+  const count = saved.size;
+  return (
+    <div className={className}>
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm">Downloads</span>
+        <span className="block text-xs text-muted">
+          {count === 0
+            ? "Nothing saved. Use ⋮ → Download on a recitation to listen offline."
+            : `${count} ${count === 1 ? "recitation" : "recitations"} · ${formatBytes(bytes)} on this phone`}
+        </span>
+      </span>
+      {count > 0 && (
+        <button
+          type="button"
+          onClick={() => {
+            if (!confirm) {
+              setConfirm(true);
+              return;
+            }
+            void removeAllDownloads().then(() => {
+              setConfirm(false);
+              toast("Downloads removed");
+            });
+          }}
+          className={`min-h-12 shrink-0 rounded-full px-4 text-sm font-semibold ${
+            confirm ? "bg-red-500/15 text-red-400" : "text-muted"
+          }`}
+        >
+          {confirm ? "Remove all?" : "Remove all"}
+        </button>
+      )}
     </div>
   );
 }

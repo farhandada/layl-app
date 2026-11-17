@@ -9,6 +9,8 @@ import TrackMenu from "@/components/track-menu";
 import { useCanEdit } from "@/components/role-provider";
 import SwipeRow from "@/components/swipe-row";
 import { useToast } from "@/components/toast-provider";
+import { useDownloads } from "@/components/use-downloads";
+import { ArrowDownToLine } from "lucide-react";
 
 /*
  * There is no floating "Now playing" pill over the list any more. It covered
@@ -56,6 +58,9 @@ export default function TrackList({
 }) {
   const { playTrack, current, isPlaying, addToQueue } = usePlayer();
   const toast = useToast();
+  const downloads = useDownloads();
+  const isSaved = (url: string) =>
+    typeof window !== "undefined" && downloads.saved.has(new URL(url, window.location.origin).href);
 
   // Favorite state is optimistic so the heart responds instantly.
   const canEdit = useCanEdit();
@@ -224,6 +229,14 @@ export default function TrackList({
                   ? formatTime(track.durationSeconds)
                   : "—"}
               </span>
+              {/* Saved on this phone (lib/downloads.ts). */}
+              {isSaved(track.audioUrl) && (
+                <ArrowDownToLine
+                  size={14}
+                  aria-label="Downloaded"
+                  className="-ml-1 shrink-0 text-accent"
+                />
+              )}
 
               {canEdit && (
               <button

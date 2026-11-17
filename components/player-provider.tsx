@@ -15,6 +15,7 @@ import { emitStreakEarned, type StreakEarned } from "@/lib/streak-event";
 import { shuffled, shuffledFrom } from "@/lib/shuffle";
 import { trackDisplayTitle, type PlayerTrack } from "@/lib/types";
 import { loopStep, type AyahLoop } from "@/lib/ayah-loop";
+import { downloadsKnown, downloadsReady, playableUrl } from "@/lib/downloads";
 import {
   addToQueue as queueAdd,
   carryQueued,
@@ -161,6 +162,8 @@ export default function PlayerProvider({
   const hydratedRef = useRef(false);
   // Read inside audio event handlers, which don't re-bind when the track changes.
   const currentIdRef = useRef<string | null>(null);
+  /** The recitation the element was last loaded with — see the load effect. */
+  const loadedTrackRef = useRef<string | null>(null);
   // The track we've already counted a play for, so re-renders don't double-count.
   const countedStartRef = useRef<string | null>(null);
   // Wall-clock time of the last report, for the elapsedSeconds sent alongside
@@ -368,17 +371,29 @@ export default function PlayerProvider({
       return;
     }
 
-    const nextSrc = new URL(current.audioUrl, window.location.origin).href;
-    if (audio.src !== nextSrc) {
-      audio.src = nextSrc;
-      audio.load();
-      setCurrentTime(pendingSeekRef.current ?? 0);
-      setDuration(current.durationSeconds || 0);
-    }
-
-    if (autoPlayRef.current) {
-      audio.play().catch(() => setIsPlaying(false));
-    }
+    // Keyed on the recitation, not the address: the address changes when a
+    // download finishes (playableUrl), and reloading then would restart the
+    // recitation that is playing. The saved copy is picked up next time.
+    const track = current;
+    const load = () => {
+      if (loadedTrackRef.current !== track.audioUrl) {
+        loadedTrackRef.current = track.audioUrl;
+        audio.src = new URL(playableUrl(track.audioUrl), window.location.origin).href;
+        audio.load();
+        setCurrentTime(pendingSeekRef.current ?? 0);
+        setDuration(track.durationSeconds || 0);
+      }
+      if (autoPlayRef.current) {
+        audio.play().catch(() => setIsPlaying(false));
+      }
+    };
+    // Only the very first load waits, for the list of saved recitations
+    // (a few milliseconds), so a cold open offline finds the saved copy.
+    if (downloadsKnown()) load();
+    else
+      void downloadsReady().then(() => {
+        if (currentIdRef.current === track.id) load();
+      });
   }, [current]);
 
   // ---- advance / repeat --------------------------------------------------

@@ -5,6 +5,7 @@ import { ListMusic } from "lucide-react";
 import TrackList from "@/components/track-list";
 import PlayAllButton from "@/components/play-all-button";
 import ShuffleButton from "@/components/shuffle-button";
+import DownloadAllButton from "@/components/download-all-button";
 import DeletePlaylistButton from "@/components/delete-playlist-button";
 import PlaylistAddTracks from "@/components/playlist-add-tracks";
 import PlaylistTitle from "@/components/playlist-title";
@@ -69,6 +70,7 @@ export default async function PlaylistPage({ params }: Props) {
       <div className="mb-5 flex flex-wrap items-center gap-3">
         <PlayAllButton tracks={playlist.tracks} />
         <ShuffleButton tracks={playlist.tracks} />
+        <DownloadAllButton tracks={playlist.tracks} />
         {canEdit && <DeletePlaylistButton playlistId={playlist.id} name={playlist.name} />}
       </div>
 

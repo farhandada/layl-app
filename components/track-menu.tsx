@@ -3,7 +3,9 @@
 import { useRouter } from "next/navigation";
 import { lazy, Suspense, useState } from "react";
 import {
+  ArrowDownToLine,
   AudioLines,
+  CircleCheck,
   ListEnd,
   ListMinus,
   ListPlus,
@@ -15,6 +17,8 @@ import {
   User,
 } from "lucide-react";
 import { useCanEdit } from "@/components/role-provider";
+import { useDownloadState } from "@/components/use-downloads";
+import { download, removeDownload } from "@/lib/downloads";
 import BottomSheet, { SheetRow } from "@/components/bottom-sheet";
 import { usePlayer } from "@/components/player-provider";
 import { useToast } from "@/components/toast-provider";
@@ -83,6 +87,7 @@ export default function TrackMenu({
   const router = useRouter();
   const { removeFromQueue, addToQueue } = usePlayer();
   const canEdit = useCanEdit();
+  const offline = useDownloadState(track.audioUrl);
   const toast = useToast();
 
   const { id: trackId, title: trackTitle } = track;
@@ -159,6 +164,30 @@ export default function TrackMenu({
               addToQueue(track);
               setPanel(null);
               toast("Added to queue");
+            }}
+          />
+          {/* Everyone's, like the queue: it's this phone's storage. */}
+          <SheetRow
+            icon={offline.saved ? <CircleCheck size={18} /> : <ArrowDownToLine size={18} />}
+            label={
+              offline.progress !== null
+                ? `Downloading ${Math.round(offline.progress * 100)}%`
+                : offline.saved
+                  ? "Remove download"
+                  : "Download"
+            }
+            hint={offline.saved ? "Saved on this phone for listening offline" : "Save on this phone to listen offline"}
+            disabled={offline.progress !== null}
+            onClick={() => {
+              setPanel(null);
+              if (offline.saved) {
+                void removeDownload(track.audioUrl).then(() => toast("Download removed"));
+                return;
+              }
+              toast("Downloading…");
+              download(track.audioUrl)
+                .then(() => toast(`Downloaded “${trackTitle}”`))
+                .catch((err: Error) => toast(err.message));
             }}
           />
           <SheetRow

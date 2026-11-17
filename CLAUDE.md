@@ -478,6 +478,17 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   `components/keyboard-watch.tsx` sets `<html data-keyboard>` from the visual
   viewport's height. It was keyed on `:focus` for one deploy, and the search
   box focuses itself on arrival with no keyboard, which hid the tab bar.
+- **Downloads live in the Cache API and play through the service worker.**
+  `lib/downloads.ts` saves a whole recitation under its own address in
+  `layl-downloads` (spared by `activate`, never trimmed: only the person
+  removes one). The player asks for `/offline-audio?u=…` when a copy is
+  saved, and `public/sw.js` answers it by slicing the stored file for each
+  Range request, which is what lets iOS seek in it; everything else stays
+  out of the worker's way as before. Nothing downloads on its own. The
+  element is keyed on the recitation, not its address, so a download
+  finishing mid-play doesn't restart it. R2 needs a GET rule for the site
+  (`pnpm r2:cors --apply https://<site>`); mp3quran's CDN already sends `*`.
+  Checked with the server stopped: played, and seeked to 0:40.
 - **Review reads the stored ayah map; it never transcribes.**
   `components/review-sheet.tsx` (⋮ → Review & cut, and the Review button on
   a finished upload) draws a recording as pieces from `lib/recording-map.ts`:
