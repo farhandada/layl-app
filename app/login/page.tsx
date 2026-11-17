@@ -6,10 +6,8 @@ export const metadata = { title: "Sign in · Layl" };
  * Sign-in, as the home-screen icon blown up to fill the top of the screen.
  *
  * Chosen in Nov 2026 from four "bold and branded" concepts (Figma file
- * "Layl sign-in — bold"). It is the icon at full width, so a launch
- * straight into it needs no launch cover of its own (components/
- * launch-screen.tsx, hidden here in globals.css): iOS's launch image is the
- * icon, and the next thing drawn is the same picture, larger. The scene is the
+ * "Layl sign-in — bold"). It is the icon at full width, so the tap goes from
+ * the icon to the same picture, larger. The scene is the
  * icon's own geometry (public/icons/icon.svg: moon at 50/48 r22, water from
  * 58), stretched; `xMidYMax slice` keeps the waterline and moon anchored at
  * the bottom of the band on any width and crops only sky.

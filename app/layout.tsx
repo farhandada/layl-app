@@ -2,7 +2,6 @@ import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import RegisterSW from "@/components/register-sw";
 import PressFeedback from "@/components/press-feedback";
-import LaunchScreen from "@/components/launch-screen";
 import "./globals.css";
 import { SPLASH_SIZES, splashName } from "@/lib/splash";
 
@@ -17,9 +16,9 @@ export const metadata: Metadata = {
     capable: true,
     title: "Layl",
     statusBarStyle: "black-translucent",
-    // The launch screen: the mark on the app's background instead of the
-    // black iOS shows while a home-screen app starts. One per screen shape,
-    // because iOS only uses an exact match — see scripts/build-splash.ts.
+    // The launch screen: Home, empty, instead of the black iOS shows while a
+    // home-screen app starts. One per screen shape, because iOS only uses an
+    // exact match — see scripts/build-splash.ts.
     startupImage: [
       ...SPLASH_SIZES.map(([w, h, dpr]) => ({
         url: `/splash/${splashName(w, h, dpr)}`,
@@ -61,7 +60,6 @@ export default function RootLayout({
       style={{ background: "#09090b", colorScheme: "dark" }}
     >
       <body className="min-h-full bg-bg text-text" style={{ background: "#09090b" }}>
-        <LaunchScreen />
         {children}
         {/* Outside the app group deliberately: the sign-in button deserves the
             same answer to a tap as everything behind it. */}

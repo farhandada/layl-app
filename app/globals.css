@@ -260,17 +260,6 @@ input[type="range"]:active::-moz-range-thumb {
   }
 }
 
-/* The launch cover (components/launch-screen.tsx) only on a home-screen
-   launch; a Safari tab has its own loading chrome. */
-.launch-screen {
-  display: none;
-}
-@media (display-mode: standalone) {
-  .launch-screen {
-    display: flex;
-  }
-}
-
 /* ---- Sign-in scene (app/login/page.tsx) ----
    The moon rises out of the water, then rests; its light shimmers on the
    bands; stars come out one by one; the copy settles in under it.
@@ -339,11 +328,4 @@ input[type="range"]:active::-moz-range-thumb {
   }
   .login-copy > :nth-child(2) { animation-delay: 0.05s; }
   .login-copy > :nth-child(3) { animation-delay: 0.1s; }
-}
-
-/* The sign-in scene is the launch picture already — the same moon and water,
-   full width — so on a home-screen launch straight into it, the centred-icon
-   cover would only be a second picture to cut away from. */
-body:has(.login-scene) .launch-screen {
-  display: none;
 }
