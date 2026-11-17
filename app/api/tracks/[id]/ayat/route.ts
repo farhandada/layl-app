@@ -3,6 +3,7 @@ import { isNoOp, keepRanges, parseEditMap, toEditedTime } from "@/lib/edit-map";
 import { parseAyahTimeline } from "@/lib/ayah-timeline";
 import { prisma } from "@/lib/prisma";
 import { ayahOwnText, basmalaText, loadBySurah } from "@/lib/quran-corpus";
+import { translationOf } from "@/lib/translation";
 
 export const runtime = "nodejs";
 
@@ -79,7 +80,16 @@ export async function GET(_req: Request, ctx: Ctx) {
       const start = edited ? toEditedTime(edited, t.startSeconds) : t.startSeconds;
       const end = edited ? toEditedTime(edited, t.endSeconds) : t.endSeconds;
 
-      return { ayah: t.ayah, text, startSeconds: start, endSeconds: end, confidence: t.confidence };
+      return {
+        ayah: t.ayah,
+        text,
+        // Always sent: a surah's worth is a few KB (Al-Baqarah's ~60), and
+        // having it lets the toggle in Follow along act at once.
+        translation: translationOf(timeline.surahNumber, t.ayah),
+        startSeconds: start,
+        endSeconds: end,
+        confidence: t.confidence,
+      };
     })
     .filter((a) => a !== null)
     // An ayah inside a stretch the edit discards collapses to a zero-length

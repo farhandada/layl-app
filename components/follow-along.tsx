@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ChevronDown, Pause, Play, Repeat } from "lucide-react";
 import { usePlayer } from "@/components/player-provider";
 import { LOOP_CHOICES } from "@/lib/ayah-loop";
@@ -11,6 +11,8 @@ import { useSwipeToClose } from "@/components/use-swipe-to-close";
 export type TimedAyah = {
   ayah: number;
   text: string;
+  /** English meaning (Saheeh International), when the server sent one. */
+  translation?: string | null;
   startSeconds: number;
   endSeconds: number;
   confidence: number;
@@ -110,6 +112,7 @@ export default function FollowAlong({
   const listRef = useRef<HTMLDivElement>(null);
   const headerRef = useRef<HTMLElement>(null);
   const { current, ayahLoop, setAyahLoop } = usePlayer();
+  const [showMeaning, setShowMeaning] = useMeaningPreference();
   const [following, setFollowing] = useState(true);
   // From the header only: the list below is wherever the recitation has got
   // to, so a downward drag on it means "show me the ayat above", never "close".
@@ -254,7 +257,18 @@ export default function FollowAlong({
         <p className="text-xs font-medium tracking-wide text-muted uppercase">
           {timeline.surahName ?? "Follow along"}
         </p>
-        <div className="w-9" aria-hidden />
+        {/* English under each ayah, off by default; remembered on this phone. */}
+        <button
+          type="button"
+          onClick={() => setShowMeaning(!showMeaning)}
+          aria-pressed={showMeaning}
+          aria-label={showMeaning ? "Hide English meaning" : "Show English meaning"}
+          className={`-mr-1 flex h-10 min-w-12 items-center justify-center rounded-full px-3 text-xs font-bold tracking-wide transition ${
+            showMeaning ? "bg-accent text-black" : "bg-surface-2 text-muted"
+          }`}
+        >
+          EN
+        </button>
       </header>
 
       <div
@@ -303,6 +317,17 @@ export default function FollowAlong({
                       }`}
                     >
                       {ayah.ayah}
+                    </span>
+                  )}
+                  {showMeaning && ayah.translation && (
+                    <span
+                      dir="ltr"
+                      lang="en"
+                      className={`mt-1 block text-left text-[15px] leading-relaxed ${
+                        isActive ? "text-text/85" : "text-muted/45"
+                      }`}
+                    >
+                      {ayah.translation}
                     </span>
                   )}
                 </button>
@@ -367,4 +392,39 @@ export default function FollowAlong({
 function uniqueAyat(ayat: TimedAyah[]): TimedAyah[] {
   const seen = new Set<number>();
   return ayat.filter((a) => (seen.has(a.ayah) ? false : (seen.add(a.ayah), true)));
+}
+
+const MEANING_KEY = "layl:show-meaning";
+
+/**
+ * Whether English is shown, remembered on this phone. Read through
+ * useSyncExternalStore so the first render on the server (always off) and
+ * the stored choice on the phone don't fight over hydration.
+ */
+function useMeaningPreference(): [boolean, (on: boolean) => void] {
+  const on = useSyncExternalStore(
+    subscribeMeaning,
+    () => {
+      try {
+        return window.localStorage.getItem(MEANING_KEY) === "1";
+      } catch {
+        return false;
+      }
+    },
+    () => false,
+  );
+  const set = (value: boolean) => {
+    try {
+      window.localStorage.setItem(MEANING_KEY, value ? "1" : "0");
+    } catch {
+      /* private browsing: it just won't be remembered */
+    }
+    window.dispatchEvent(new Event(MEANING_KEY));
+  };
+  return [on, set];
+}
+
+function subscribeMeaning(callback: () => void) {
+  window.addEventListener(MEANING_KEY, callback);
+  return () => window.removeEventListener(MEANING_KEY, callback);
 }
