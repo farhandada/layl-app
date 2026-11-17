@@ -1,6 +1,37 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 100 100">
+  <defs>
+    <radialGradient id="sphere" cx="38%" cy="34%" r="75%">
+      <stop offset="0" stop-color="#f0fdf6"/>
+      <stop offset="1" stop-color="#a7d9c2"/>
+    </radialGradient>
+    <clipPath id="disc"><circle cx="195" cy="230" r="112"/></clipPath>
+    <filter id="soft"><feGaussianBlur stdDeviation="6"/></filter>
+  </defs>
   <rect width="100" height="100" fill="#09090b"/>
-  <circle cx="50" cy="48" r="22" fill="#10b981"/>
+  <!-- The sign-in scene's moon (app/login/page.tsx), drawn in its units and
+       scaled onto the icon's disc at (50, 48) r22. Only the larger craters:
+       the small ones are noise at 180px. -->
+  <g transform="translate(50 48) scale(0.196429) translate(-195 -230)" clip-path="url(#disc)">
+    <circle cx="195" cy="230" r="112" fill="url(#sphere)"/>
+    <g fill="#7fb59d" opacity="0.5" filter="url(#soft)">
+      <path d="M150 160C170 140 205 148 212 170C220 195 196 210 176 204C152 198 136 182 150 160Z"/>
+      <path d="M214 196C232 184 262 190 266 212C270 232 248 246 228 240C210 234 200 210 214 196Z"/>
+      <path d="M120 210C132 196 156 200 160 220C163 240 140 252 126 244C112 236 110 222 120 210Z"/>
+      <path d="M228 140C240 130 258 136 258 150C258 164 240 170 230 162C222 156 220 146 228 140Z"/>
+    </g>
+    <circle cx="148" cy="187.4" r="19" fill="#86b8a1" opacity="0.65"/>
+    <path d="M129.9 193.2A19 19 0 0 0 153.7 205.5" fill="none" stroke="#fff" stroke-width="4.2" stroke-linecap="round" opacity="0.7"/>
+    <circle cx="228.6" cy="168.4" r="12.3" fill="#86b8a1" opacity="0.65"/>
+    <path d="M216.9 172.1A12.3 12.3 0 0 0 232.3 180.1" fill="none" stroke="#fff" stroke-width="2.7" stroke-linecap="round" opacity="0.7"/>
+    <circle cx="200.6" cy="209.8" r="9" fill="#86b8a1" opacity="0.65"/>
+    <path d="M192.1 212.5A9 9 0 0 0 203.3 218.4" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" opacity="0.7"/>
+    <circle cx="253.2" cy="216.6" r="15.7" fill="#86b8a1" opacity="0.65"/>
+    <path d="M238.3 221.3A15.7 15.7 0 0 0 257.9 231.5" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" opacity="0.7"/>
+    <circle cx="118.8" cy="235.6" r="10.1" fill="#86b8a1" opacity="0.65"/>
+    <path d="M109.3 238.6A10.1 10.1 0 0 0 121.9 245.2" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" opacity="0.7"/>
+    <circle cx="161.4" cy="254.6" r="13.4" fill="#86b8a1" opacity="0.65"/>
+    <path d="M148.6 258.7A13.4 13.4 0 0 0 165.4 267.4" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity="0.7"/>
+  </g>
   <rect y="58" width="100" height="42" fill="#0a4d38"/>
   <rect y="70" width="100" height="30" fill="#0c6e50"/>
   <rect y="82" width="100" height="18" fill="#0e9468"/>
