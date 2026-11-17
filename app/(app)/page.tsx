@@ -48,18 +48,16 @@ export default async function HomePage() {
         No visible app name. On a phone this is opened from a home-screen icon
         that already says Layl, so a 3xl wordmark spent the top of the screen
         restating where you are — Spotify's home doesn't title itself either.
-        What's left is the library's own state and the one control that needs
-        no choice made first, on a single row.
+        The reciter count that sat here went too (Nov 2026): it was the first
+        thing read, cut off at "lib…" on a phone, and a figure the owner
+        already knows. What's left is the account, the streak, and Shuffle as
+        an icon, so the resume card below is what the eye lands on.
       */}
-      <header className="mb-7 flex items-center justify-between gap-3">
+      <header className="mb-6 flex items-center gap-3">
         <h1 className="sr-only">Layl</h1>
         {/* The account, top left, where Spotify's Home has it. */}
         <AccountAvatar />
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <p className="truncate text-sm text-muted">
-            {reciters.length} {reciters.length === 1 ? "reciter" : "reciters"} in
-            your library
-          </p>
+        <div className="min-w-0 flex-1">
           <ListeningStats />
         </div>
         <ShuffleLibraryButton />
@@ -132,9 +130,10 @@ export default async function HomePage() {
               <Sparkles size={18} className="text-accent" />
               Featured reciters
             </h2>
+            {/* Padded out to a 48px target; the text alone was ~20px tall. */}
             <PrefetchLink
               href="/reciters"
-              className="shrink-0 text-sm text-muted hover:text-text"
+              className="-my-3 -mr-2 flex min-h-12 shrink-0 items-center px-2 text-sm text-muted hover:text-text"
             >
               See all →
             </PrefetchLink>

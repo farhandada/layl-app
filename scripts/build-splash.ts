@@ -60,7 +60,7 @@ const rect = (x: number, y: number, w: number, h: number, r: number, fill = SURF
 /**
  * Home's loading skeleton, in CSS pixels from the top of the page container.
  * Every number is a Tailwind class in loading.tsx / skeleton.tsx: px-4 pt-4,
- * header mb-7, sections mb-8, cards w-32 gap-3, rows py-2.5 with h-11 avatars.
+ * header mb-6, resume card h-[112px] then mt-4, sections mb-8, cards w-32 gap-3, rows py-2.5 with h-11 avatars.
  */
 function skeleton(width: number): string {
   const x = 16;
@@ -68,19 +68,21 @@ function skeleton(width: number): string {
   let y = 16;
   const out: string[] = [];
 
-  // Header: the account picture, two lines of library state, and the
-  // Shuffle pill.
+  // Header: the account picture, the streak line, and Shuffle as a round icon.
   out.push(`<circle cx="${x + 16}" cy="${y + 24}" r="16" fill="${SURFACE_2}"/>`);
-  out.push(rect(x + 44, y + 5, 176, 16, 6), rect(x + 44, y + 27, 112, 16, 6));
-  out.push(rect(x + inner - 160, y, 160, 48, 24));
-  y += 48 + 28;
+  out.push(rect(x + 44, y + 16, 112, 16, 6));
+  out.push(`<circle cx="${x + inner - 24}" cy="${y + 24}" r="24" fill="${SURFACE_2}"/>`);
+  y += 48 + 24;
 
-  // "Pick up where you left off": heading, then a strip of square cards.
+  // "Pick up where you left off": heading, the resume card, then a strip of
+  // square cards.
   const heading = (w: number) => {
     out.push(rect(x, y + 1, 18, 18, 4), rect(x + 26, y, w, 20, 6));
     y += 20 + 12;
   };
   heading(224);
+  out.push(rect(x, y, inner, 112, 16));
+  y += 112 + 16;
   for (let cx = x; cx < width; cx += 128 + 12) {
     out.push(rect(cx, y, 128, 128, 12));
     out.push(rect(cx, y + 136, 102, 14, 6), rect(cx, y + 158, 64, 12, 6));

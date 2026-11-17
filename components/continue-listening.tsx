@@ -14,6 +14,118 @@ export default function ContinueListening({
 
   if (tracks.length === 0) return null;
 
+  const [first, ...rest] = tracks;
+  const play = (track: PlayerTrack) =>
+    current?.id === track.id
+      ? toggle()
+      : playQueue([track], 0, track.resumePositionSeconds ?? 0);
+
+  return (
+    <>
+      <ResumeHero
+        track={first}
+        playing={current?.id === first.id && isPlaying}
+        onPlay={() => play(first)}
+      />
+      {rest.length > 0 && (
+        <ResumeStrip tracks={rest} current={current} isPlaying={isPlaying} onPlay={play} />
+      )}
+    </>
+  );
+}
+
+/** What's left of a track, as the card says it: time left, or how far in. */
+function progressOf(track: PlayerTrack) {
+  const position = track.resumePositionSeconds ?? 0;
+  const total = track.durationSeconds || 0;
+  const percent = total > 0 ? Math.min((position / total) * 100, 100) : 0;
+  const remaining = total > 0 ? Math.max(total - position, 0) : 0;
+  // Duration is unknown until the track has been played once.
+  const label =
+    total > 0 ? (remaining > 0 ? `${formatTime(remaining)} left` : "Almost done") : `${formatTime(position)} in`;
+  return { percent, label };
+}
+
+/**
+ * The recitation you were last in, full width, at the top of Home.
+ *
+ * Home is opened, almost every time, to carry on with one recitation — and
+ * until Nov 2026 that one sat in a strip of six same-size cards, under a
+ * bright "Shuffle library" pill that out-shouted it (Impeccable's critique of
+ * Home put this first). So the most recent gets the page's one large play
+ * button, and the rest stay in the strip below it. The whole card is the
+ * target, not only the button: a thumb lands anywhere on it.
+ */
+function ResumeHero({
+  track,
+  playing,
+  onPlay,
+}: {
+  track: PlayerTrack;
+  playing: boolean;
+  onPlay: () => void;
+}) {
+  const { percent, label } = progressOf(track);
+  return (
+    <button
+      onClick={onPlay}
+      className="group flex w-full items-center gap-4 rounded-2xl bg-surface p-3 text-left transition active:scale-[0.99]"
+      aria-label={`${playing ? "Pause" : "Resume"} ${trackDisplayTitle(track)}, ${label}`}
+    >
+      <Cover track={track} eager className="h-[88px] w-[88px] shrink-0 rounded-xl" />
+      <span className="min-w-0 flex-1">
+        <span className="line-clamp-2 text-base leading-snug font-semibold">
+          {trackDisplayTitle(track)}
+        </span>
+        <span className="mt-0.5 block truncate text-sm text-muted">{track.reciterName}</span>
+        <span className="mt-3 block h-1 w-full overflow-hidden rounded-full bg-surface-2">
+          <span className="block h-full bg-accent" style={{ width: `${percent}%` }} />
+        </span>
+        <span className="mt-1.5 block text-xs text-muted tabular-nums">{label}</span>
+      </span>
+      <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-accent text-black transition group-hover:scale-105">
+        {playing ? (
+          <Pause size={22} fill="currentColor" />
+        ) : (
+          <Play size={22} fill="currentColor" className="ml-0.5" />
+        )}
+      </span>
+    </button>
+  );
+}
+
+function Cover({ track, eager, className }: { track: PlayerTrack; eager: boolean; className: string }) {
+  return track.coverUrl ? (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={track.coverUrl}
+      alt=""
+      /*
+       * The top of home, so these are the one set of pictures on the page
+       * worth fetching eagerly — see the `priority` note in
+       * components/reciter-avatar.tsx. The hero and the first of the strip
+       * are in view on a phone; the rest is scrolled to.
+       */
+      loading={eager ? "eager" : "lazy"}
+      decoding="async"
+      className={`${className} object-cover`}
+    />
+  ) : (
+    <ReciterAvatar name={track.reciterName} src={track.reciterPhotoUrl} priority={eager} className={className} />
+  );
+}
+
+function ResumeStrip({
+  tracks,
+  current,
+  isPlaying,
+  onPlay,
+}: {
+  tracks: PlayerTrack[];
+  current: PlayerTrack | null;
+  isPlaying: boolean;
+  onPlay: (track: PlayerTrack) => void;
+}) {
   return (
     // Horizontal scroll keeps this to one row however many are queued up.
     //
@@ -23,12 +135,9 @@ export default function ContinueListening({
     // mandatory snap on load pulled the first card flush to the edge of the
     // screen and ate the inset, leaving it out of line with the heading above
     // it. Scroll padding is what moves the snap line in to meet it.
-    <ul className="-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-2 md:-mx-8 md:scroll-px-8 md:px-8">
+    <ul className="-mx-4 mt-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-2 md:-mx-8 md:scroll-px-8 md:px-8">
       {tracks.map((track, i) => {
-        const position = track.resumePositionSeconds ?? 0;
-        const total = track.durationSeconds || 0;
-        const percent = total > 0 ? Math.min((position / total) * 100, 100) : 0;
-        const remaining = total > 0 ? Math.max(total - position, 0) : 0;
+        const { percent, label } = progressOf(track);
         const isCurrent = current?.id === track.id;
 
         return (
@@ -37,9 +146,7 @@ export default function ContinueListening({
           // static, hiding the fact that it scrolls.
           <li key={track.id} className="w-32 shrink-0 snap-start">
             <button
-              onClick={() =>
-                isCurrent ? toggle() : playQueue([track], 0, position)
-              }
+              onClick={() => onPlay(track)}
               className="group w-full text-left"
               aria-label={
                 isCurrent && isPlaying
@@ -48,30 +155,7 @@ export default function ContinueListening({
               }
             >
               <span className="relative block">
-                {track.coverUrl ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={track.coverUrl}
-                    alt=""
-                    /*
-                     * The top strip of home, so these are the one set of
-                     * pictures on the page worth fetching eagerly — see the
-                     * `priority` note in components/reciter-avatar.tsx. Only
-                     * the first two are in view on a phone; the rest of the
-                     * strip is scrolled to, so it loads on demand.
-                     */
-                    loading={i < 2 ? "eager" : "lazy"}
-                    decoding="async"
-                    className="aspect-square w-full rounded-xl object-cover"
-                  />
-                ) : (
-                  <ReciterAvatar
-                    name={track.reciterName}
-                    src={track.reciterPhotoUrl}
-                    priority={i < 2}
-                    className="aspect-square w-full rounded-xl"
-                  />
-                )}
+                <Cover track={track} eager={i === 0} className="aspect-square w-full rounded-xl" />
 
                 <span className="absolute right-2 bottom-2 flex h-8 w-8 items-center justify-center rounded-full bg-accent text-black shadow-lg transition group-hover:scale-105">
                   {isCurrent && isPlaying ? (
@@ -95,14 +179,7 @@ export default function ContinueListening({
                   style={{ width: `${percent}%` }}
                 />
               </span>
-              <span className="mt-1 block text-[11px] text-muted">
-                {/* Duration is unknown until the track has been played once. */}
-                {total > 0
-                  ? remaining > 0
-                    ? `${formatTime(remaining)} left`
-                    : "Almost done"
-                  : `${formatTime(position)} in`}
-              </span>
+              <span className="mt-1 block text-xs text-muted tabular-nums">{label}</span>
             </button>
           </li>
         );
