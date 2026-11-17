@@ -3,7 +3,7 @@ import { getRole } from "@/lib/session-role";
 import { AlertCircle, Heart, ListMusic } from "lucide-react";
 import TrackList from "@/components/track-list";
 import NewPlaylistForm from "@/components/new-playlist-form";
-import SignOutButton from "@/components/sign-out-button";
+import AccountAvatar from "@/components/account-avatar";
 import {
   getFavorites,
   getPlaylists,
@@ -23,7 +23,10 @@ export default async function LibraryPage() {
 
   return (
     <div className="mx-auto max-w-5xl px-4 pt-4 md:px-8 md:pt-10">
-      <h1 className="mb-8 text-2xl font-semibold tracking-tight">Library</h1>
+      <div className="mb-8 flex items-center gap-3">
+        <AccountAvatar />
+        <h1 className="text-2xl font-semibold tracking-tight">Library</h1>
+      </div>
 
       {/* Drafts are unconfirmed guesses — exactly what a listener must not
           be shown as the library. */}
@@ -110,13 +113,6 @@ export default async function LibraryPage() {
           ))}
         </ul>
       </section>
-
-      {/* The phone's only way out. The sidebar's Sign out is desktop-only,
-          so on a phone there was none at all — a tester couldn't leave and
-          nobody could switch roles. md:hidden because the sidebar has it. */}
-      <div className="mt-12 border-t border-border/60 pt-4 md:hidden">
-        <SignOutButton className="min-h-12 w-full rounded-lg px-2 text-left text-sm text-muted transition hover:text-text disabled:opacity-50" />
-      </div>
     </div>
   );
 }

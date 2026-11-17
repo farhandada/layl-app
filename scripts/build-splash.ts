@@ -68,8 +68,10 @@ function skeleton(width: number): string {
   let y = 16;
   const out: string[] = [];
 
-  // Header: two lines of library state, and the Shuffle pill.
-  out.push(rect(x, y + 5, 176, 16, 6), rect(x, y + 27, 112, 16, 6));
+  // Header: the account picture, two lines of library state, and the
+  // Shuffle pill.
+  out.push(`<circle cx="${x + 16}" cy="${y + 24}" r="16" fill="${SURFACE_2}"/>`);
+  out.push(rect(x + 44, y + 5, 176, 16, 6), rect(x + 44, y + 27, 112, 16, 6));
   out.push(rect(x + inner - 160, y, 160, 48, 24));
   y += 48 + 28;
 

@@ -3,7 +3,10 @@ import { Skeleton, SkeletonHeading, SkeletonPage, SkeletonRows } from "@/compone
 export default function LibraryLoading() {
   return (
     <SkeletonPage>
-      <Skeleton className="mb-8 h-8 w-40" />
+      <div className="mb-8 flex items-center gap-3">
+        <Skeleton className="h-8 w-8 rounded-full" />
+        <Skeleton className="h-8 w-40" />
+      </div>
       <section className="mb-10">
         <SkeletonHeading width="w-44" />
         <SkeletonRows count={5} />

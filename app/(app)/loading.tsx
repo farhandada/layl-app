@@ -11,7 +11,8 @@ export default function HomeLoading() {
   return (
     <SkeletonPage>
       <div className="mb-7 flex items-center justify-between gap-3">
-        <div className="space-y-1.5">
+        <Skeleton className="h-8 w-8 shrink-0 rounded-full" />
+        <div className="flex-1 space-y-1.5">
           <Skeleton className="h-4 w-44" />
           <Skeleton className="h-4 w-28" />
         </div>

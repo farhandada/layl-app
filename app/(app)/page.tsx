@@ -1,4 +1,5 @@
 import PrefetchLink from "@/components/prefetch-link";
+import AccountAvatar from "@/components/account-avatar";
 import { Clock, Headphones, History, Sparkles } from "lucide-react";
 import ReciterList from "@/components/reciter-list";
 import MostListenedReciters from "@/components/most-listened-reciters";
@@ -52,7 +53,9 @@ export default async function HomePage() {
       */}
       <header className="mb-7 flex items-center justify-between gap-3">
         <h1 className="sr-only">Layl</h1>
-        <div className="flex min-w-0 flex-col gap-0.5">
+        {/* The account, top left, where Spotify's Home has it. */}
+        <AccountAvatar />
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <p className="truncate text-sm text-muted">
             {reciters.length} {reciters.length === 1 ? "reciter" : "reciters"} in
             your library

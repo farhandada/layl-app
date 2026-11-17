@@ -11,7 +11,14 @@ import { forgetCachedPages } from "@/lib/forget-pages";
  * form does one: the client router keeps rendered screens too, and they were
  * rendered for whoever was signed in before.
  */
-export default function SignOutButton({ className }: { className?: string }) {
+export default function SignOutButton({
+  className,
+  label = "Sign out",
+}: {
+  className?: string;
+  /** "Log out" on the account screen, in Spotify's words there. */
+  label?: string;
+}) {
   const [pending, setPending] = useState(false);
 
   async function signOut() {
@@ -23,7 +30,7 @@ export default function SignOutButton({ className }: { className?: string }) {
 
   return (
     <button type="button" onClick={signOut} disabled={pending} className={className}>
-      {pending ? "Signing out…" : "Sign out"}
+      {pending ? "Signing out…" : label}
     </button>
   );
 }
