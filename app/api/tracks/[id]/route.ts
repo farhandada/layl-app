@@ -113,10 +113,6 @@ export async function DELETE(_req: Request, ctx: Ctx) {
   // pointing at a file that's already gone.
   await prisma.track.delete({ where: { id } });
 
-  // Reciters are created automatically on import, so one with nothing left
-  // attached is an artefact — drop it rather than leave an empty profile.
-  const removedReciter = await pruneReciterIfOrphaned(track.reciterId);
-
   // originalAudioUrl must be included, or undoing a trim leaves the untrimmed
   // copy behind on every delete.
   // The cover only if nothing else shows it: every piece of a split shares
@@ -135,6 +131,17 @@ export async function DELETE(_req: Request, ctx: Ctx) {
       console.error(`failed to delete stored object ${key}`, err);
     });
   }
+
+  // Reciters are created automatically on import, so one with nothing left
+  // attached is an artefact — drop it rather than leave an empty profile.
+  // After the files and never fatal: two quick deletes of a reciter's last two
+  // recitations both found them orphaned, the second prune threw, and the
+  // route answered 500 for a delete that had happened — before its files
+  // were removed, so they were never removed at all.
+  const removedReciter = await pruneReciterIfOrphaned(track.reciterId).catch((err) => {
+    console.error(`failed to prune reciter ${track.reciterId}`, err);
+    return null;
+  });
 
   return NextResponse.json({ ok: true, removedReciter });
 }

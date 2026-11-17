@@ -52,9 +52,10 @@ export async function resolveReciter(
   id?: string,
   name?: string,
   honorific?: string,
-) {
+): Promise<{ id: string; created: boolean } | null> {
   if (id) {
-    return prisma.reciter.findUnique({ where: { id }, select: { id: true } });
+    const found = await prisma.reciter.findUnique({ where: { id }, select: { id: true } });
+    return found ? { id: found.id, created: false } : null;
   }
   if (name) {
     // A title typed into the name box belongs in the honorific field, the same
@@ -67,12 +68,22 @@ export async function resolveReciter(
         ? honorific
         : honorificInFrontOf(name);
 
-    return prisma.reciter.upsert({
+    // Looked up first so the caller knows whether this run made the profile:
+    // a failed import takes back only a reciter it created
+    // (lib/pipeline-rollback.ts). Still an upsert after, for the race.
+    const existing = await prisma.reciter.findUnique({
+      where: { name: clean },
+      select: { id: true },
+    });
+    if (existing) return { id: existing.id, created: false };
+
+    const made = await prisma.reciter.upsert({
       where: { name: clean },
       create: { name: clean, ...(title ? { honorific: title } : {}) },
       update: {},
       select: { id: true },
     });
+    return { id: made.id, created: true };
   }
   return null;
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { useToast } from "@/components/toast-provider";
 import Link from "next/link";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { ArrowRight, Link2, Loader2, Upload } from "lucide-react";
@@ -156,21 +157,26 @@ export default function AdminClient({
         </TabButton>
       </div>
 
-      {mode === "link" ? (
+      {/* Both stay mounted and the other is hidden. Swapping them unmounted
+          the one left behind, so switching tabs mid-upload showed a blank form
+          while the upload carried on unseen — its failure shown nowhere, and
+          picking the file again made a second job. */}
+      <div hidden={mode !== "link"}>
         <LinkImport
           reciters={reciters}
           initialReciterId={initialReciterId}
           initialUrl={initialUrl}
           onQueued={onQueued}
         />
-      ) : (
+      </div>
+      <div hidden={mode !== "file"}>
         <FileUpload
           reciters={reciters}
           initialReciterId={initialReciterId}
           queueMode={queueMode}
           onQueued={onQueued}
         />
-      )}
+      </div>
 
       <div className="mt-6">
         <ImportQueue version={queueVersion} />
@@ -954,8 +960,11 @@ async function queueStaged(
         body: JSON.stringify(body),
       });
       const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-      // A server answer, good or bad, is final; only a lost one is retried.
-      if (res.status < 500) return { ok: res.ok, status: res.status, data };
+      // A server answer, good or bad, is final; only a lost one is retried —
+      // a dropped response or the proxy's 502-504 while the app restarts. A
+      // 507 (storage full) is an answer: retrying it deleted the file on the
+      // first go and then said "the file didn't finish uploading".
+      if (res.status < 502 || res.status > 504) return { ok: res.ok, status: res.status, data };
       lastError = data.error;
     } catch (err) {
       lastError = err;
@@ -1508,6 +1517,9 @@ function LinkImport({
     setAyahTouched(false);
     setSurahTouched(false);
     setExcludeFatihah(false);
+    // Cutting everything but the surah is decided per recording; it used to
+    // arrive already ticked on the next link once its surah-only plan came in.
+    setKeepOnlySurah(false);
     detection.cancel();
 
     try {
@@ -1564,7 +1576,10 @@ function LinkImport({
         void detection.run({ url: data.sourceUrl });
       }
     } catch {
-      setError("Network error — is the dev server still running?");
+      // A dropped connection, or a page instead of JSON — which is what the
+      // proxy sends for the minute a deploy restarts the app. It used to say
+      // "is the dev server still running?", on a phone.
+      setError("Couldn't read that link — no signal, or the app is restarting. Try again in a minute.");
     } finally {
       setProbing(false);
     }
@@ -2600,6 +2615,7 @@ function ReviewButton({
   onSaved: () => void;
 }) {
   const router = useRouter();
+  const showToast = useToast();
   const [track, setTrack] = useState<PlayerTrack | null>(null);
   const [panel, setPanel] = useState<"review" | "trim" | "details" | null>(null);
   const [loading, setLoading] = useState(false);
@@ -2608,11 +2624,15 @@ function ReviewButton({
     if (loading) return;
     setLoading(true);
     void import("@/components/review-sheet");
-    const res = await fetch(`/api/tracks/refresh?ids=${encodeURIComponent(trackId)}`).catch(() => null);
+    const res = await fetch(`/api/tracks/refresh?drafts=1&ids=${encodeURIComponent(trackId)}`).catch(() => null);
     const data = res?.ok ? await res.json().catch(() => null) : null;
     setLoading(false);
     const found = (data?.tracks as PlayerTrack[] | undefined)?.[0];
-    if (!found) return;
+    if (!found) {
+      // A tap that does nothing reads as a broken button.
+      showToast(res?.ok ? "That recitation isn't in the library any more." : "Couldn't open it. Check your connection and try again.");
+      return;
+    }
     setTrack(found);
     setPanel("review");
   }
@@ -2729,6 +2749,19 @@ function FileUpload({
   const [pickedSeconds, setPickedSeconds] = useState<number | null>(null);
   /** 0–1 while the file is going up. Null when nothing is in flight. */
   const [sent, setSent] = useState<number | null>(null);
+  // What the last picked file's name filled in, so picking another clears it:
+  // seeding only ran while the title was empty, so a second file inherited
+  // the first one's surah, title and range — sent as if typed, which made the
+  // worker publish it under the first file's label. Hand-typed fields stay.
+  const seededRef = useRef<{ title: boolean; surah: boolean; range: boolean; reciter: string | null }>({
+    title: false,
+    surah: false,
+    range: false,
+    reciter: null,
+  });
+  // Which pick a length reading belongs to; a late one for an earlier file
+  // used to land on the new one, tooLong refusal included.
+  const pickRef = useRef(0);
   // Same check as the link form; see useAlreadyHave.
   const alreadyHave = useAlreadyHave(
     file && reciterId !== NEW_RECITER ? reciterId : "",
@@ -2846,6 +2879,10 @@ function FileUpload({
 
       if (!res.ok) {
         setError((data.error as string) ?? "Upload failed.");
+        // The queue step may have reached the server even though its answer
+        // didn't come back; the list below only refetches when told to, so
+        // "if it doesn't appear in the list below" needs it told.
+        if (res.status === 0) onQueued();
         return;
       }
 
@@ -2966,26 +3003,46 @@ function FileUpload({
             setSuccess(null);
             setAddedTrack(null);
             setPickedSeconds(null);
+            const pick = ++pickRef.current;
+            const seeded = seededRef.current;
+            const clearTitle = seeded.title && !titleTouched;
+            const clearRange = seeded.range && !ayahTouched;
+            const titleNow = clearTitle ? "" : title;
+            const rangeNow = clearRange ? "" : ayahStart || ayahEnd;
+            if (clearTitle) setTitle("");
+            if (seeded.surah) setSurahNumber("");
+            if (clearRange) {
+              setAyahStart("");
+              setAyahEnd("");
+            }
+            // Only if it's still the one the filename picked.
+            if (seeded.reciter && seeded.reciter === reciterId) setReciterId(initialReciterId);
+            seededRef.current = { title: false, surah: false, range: false, reciter: null };
             if (!picked) return;
 
             // Whether anything already says which ayat these are. Tracked here
             // rather than read back off state because the setters below haven't
             // committed yet by the time this decides.
-            let rangeKnown = Boolean(ayahStart || ayahEnd);
+            let rangeKnown = Boolean(rangeNow);
 
             // Seed the fields from the filename so there's less to type.
-            if (!title) {
+            if (!titleNow) {
               const base = picked.name.replace(/\.[^.]+$/, "").replace(/[_]+/g, " ");
 
               const d = parseTitle(base);
-              if (d.surahNumber) setSurahNumber(String(d.surahNumber));
+              if (d.surahNumber) {
+                setSurahNumber(String(d.surahNumber));
+                seededRef.current.surah = true;
+              }
               if (d.ayahStart) {
                 setAyahStart(String(d.ayahStart));
                 rangeKnown = true;
+                seededRef.current.range = true;
               }
               if (d.ayahEnd) {
                 setAyahEnd(String(d.ayahEnd));
                 rangeKnown = true;
+                seededRef.current.range = true;
               }
 
               // Only when the filename actually names a surah. It used to fall
@@ -2993,7 +3050,10 @@ function FileUpload({
               // track called "AUDIO 2026 09 12 WA0003" — a label worse than
               // none, and one that had to be deleted by hand before the
               // recitation could be left to name itself.
-              if (d.surahName) setTitle(d.surahName);
+              if (d.surahName) {
+                setTitle(d.surahName);
+                seededRef.current.title = true;
+              }
 
               // A filename is a weak source for a person's name, so it only
               // counts when it resolves to a reciter already in the library.
@@ -3007,6 +3067,7 @@ function FileUpload({
               });
               if (guess?.existingId && !initialReciterId) {
                 setReciterId(guess.existingId);
+                seededRef.current.reciter = guess.existingId;
               }
             }
 
@@ -3015,6 +3076,7 @@ function FileUpload({
             // refused on submit regardless of what the recitation check says,
             // and transcribing it first would only make the refusal slower.
             void readDuration(picked).then((seconds) => {
+              if (pick !== pickRef.current) return;
               setPickedSeconds(seconds);
               if (seconds !== null && seconds > MAX_UPLOAD_SECONDS) {
                 setTooLong(tooLongMessage(seconds));

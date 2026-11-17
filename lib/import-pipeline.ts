@@ -19,7 +19,8 @@ import { prisma } from "@/lib/prisma";
 import { reciterIsResolvable, resolveReciter } from "@/lib/reciter-resolve";
 import { measureAndLogLoudness } from "@/lib/audio-loudness";
 import { rejectionMessage } from "@/lib/recitation-check";
-import { putObject, StorageQuotaExceededError } from "@/lib/storage";
+import { StorageQuotaExceededError } from "@/lib/storage";
+import { PipelineRollback } from "@/lib/pipeline-rollback";
 import { COVER_SHORT_EDGE, shrinkImage } from "@/lib/image-shrink";
 import { splitRecording, type SplitAttempt, type SplitPiece } from "@/lib/split-recording";
 import {
@@ -210,6 +211,23 @@ export async function runImportPipeline(
   body: QueuedImportBody,
   options: RunImportOptions = {},
 ): Promise<ImportPipelineResult> {
+  // Whatever this run stores is taken back if it fails before the Track row
+  // exists — see lib/pipeline-rollback.ts.
+  const rollback = new PipelineRollback();
+  try {
+    return await importPipeline(rawUrl, body, options, rollback);
+  } catch (err) {
+    await rollback.undo();
+    throw err;
+  }
+}
+
+async function importPipeline(
+  rawUrl: string,
+  body: QueuedImportBody,
+  options: RunImportOptions,
+  rollback: PipelineRollback,
+): Promise<ImportPipelineResult> {
   // Draft or live. A draft is stored and playable but stays out of every
   // browse query until someone confirms its labels — see Track.publishedAt.
   const publishedAt = options.holdForReview ? null : new Date();
@@ -311,6 +329,7 @@ export async function runImportPipeline(
   if (!reciter) {
     throw new ImportRejectedError("Pick an existing reciter or enter a new name.", 400);
   }
+  rollback.reciter(reciter);
 
   // Recorded as an ordinary edit, so the editor opens showing the cuts and
   // can undo them — the same contract the silence trim already honours.
@@ -349,7 +368,7 @@ export async function runImportPipeline(
         contentType: thumb.contentType,
         ext: thumb.contentType.includes("png") ? "png" : "jpg",
       };
-      coverUrl = await putObject(
+      coverUrl = await rollback.put(
         `covers/${randomUUID()}.${image.ext}`,
         image.buffer,
         image.contentType,
@@ -395,6 +414,7 @@ export async function runImportPipeline(
     : null;
 
   if (split?.pieces) {
+    for (const piece of split.pieces) rollback.remember(piece.audioUrl);
     const tracks = await prisma.$transaction((tx) =>
       Promise.all(
         split.pieces!.map((piece) =>
@@ -512,14 +532,14 @@ export async function runImportPipeline(
   const loudness = await measureAndLogLoudness(mp3, body.title ?? sourceUrl);
 
   // One track, so the whole recording is what gets stored.
-  const audioUrl = await putObject(`audio/${randomUUID()}.mp3`, mp3, "audio/mpeg");
+  const audioUrl = await rollback.put(`audio/${randomUUID()}.mp3`, mp3, "audio/mpeg");
 
   // The untouched download is kept only when we actually cut something, so
   // the trim can be undone later without re-downloading. A Fatihah cut counts
   // as cutting something, and its source is the download before the cut.
   const keepAsOriginal = excludedOriginal ?? original;
   const originalAudioUrl = keepAsOriginal
-    ? await putObject(`audio/${randomUUID()}-original.mp3`, keepAsOriginal, "audio/mpeg")
+    ? await rollback.put(`audio/${randomUUID()}-original.mp3`, keepAsOriginal, "audio/mpeg")
     : null;
 
   // Detection only has to work when the form didn't already answer it. The

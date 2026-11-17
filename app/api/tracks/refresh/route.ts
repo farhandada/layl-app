@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getTracksByIds } from "@/lib/queries";
+import { getRole } from "@/lib/session-role";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -24,5 +25,12 @@ export async function GET(req: Request) {
     .filter(Boolean)
     .slice(0, MAX_IDS);
 
-  return NextResponse.json({ tracks: await getTracksByIds(ids) });
+  // `drafts=1` is for the owner's screens that open a draft — the Add
+  // screen's Review on a job that came back as one, and refreshing a draft
+  // after an edit. Without it Review found nothing and did nothing, on
+  // exactly the rows it was put there for. Never for a tester.
+  const includeDrafts =
+    new URL(req.url).searchParams.get("drafts") === "1" && (await getRole()) === "admin";
+
+  return NextResponse.json({ tracks: await getTracksByIds(ids, { includeDrafts }) });
 }

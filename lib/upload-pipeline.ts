@@ -41,7 +41,7 @@ import { prisma } from "@/lib/prisma";
 import { rejectionMessage } from "@/lib/recitation-check";
 import { resolveReciter } from "@/lib/reciter-resolve";
 import { splitRecording, type SplitPiece } from "@/lib/split-recording";
-import { putObject } from "@/lib/storage";
+import { PipelineRollback } from "@/lib/pipeline-rollback";
 import { planTalkTrim, type TalkTrim } from "@/lib/talk-trim";
 import { measuredFatihahCuts, mergeRanges } from "@/lib/auto-cleanup";
 import { formatTime } from "@/lib/types";
@@ -193,6 +193,23 @@ export async function runUploadPipeline(
   body: UploadBody,
   options: RunUploadOptions = {},
 ): Promise<UploadPipelineResult | UploadRefusal> {
+  // Whatever this run stores is taken back if it fails before the Track row
+  // exists — see lib/pipeline-rollback.ts.
+  const rollback = new PipelineRollback();
+  try {
+    return await uploadPipeline(buffer, body, options, rollback);
+  } catch (err) {
+    await rollback.undo();
+    throw err;
+  }
+}
+
+async function uploadPipeline(
+  buffer: Buffer,
+  body: UploadBody,
+  options: RunUploadOptions,
+  rollback: PipelineRollback,
+): Promise<UploadPipelineResult | UploadRefusal> {
   const publishedAt = options.holdForReview ? null : new Date();
   const ext = body.ext;
 
@@ -209,6 +226,7 @@ export async function runUploadPipeline(
   if (!reciter) {
     return { error: "Pick an existing reciter or enter a new name.", status: 400 };
   }
+  rollback.reciter(reciter);
 
   // A cut produces a second file, so the untouched upload is kept beside it:
   // `audioUrl` is only ever a render, and the editor works from the original.
@@ -225,8 +243,15 @@ export async function runUploadPipeline(
   let originalAudioUrl: string | null = null;
   let trim: { applied: boolean; offsetSeconds: number; reason: string | null } | null = null;
 
+  // Not when splitting, the same rule the import pipeline keeps: the split
+  // works on the whole recording and drops each Fatihah per piece itself, so
+  // a cut made first stored an original the pieces never reference — a whole
+  // recording's worth of R2 nothing points at. The form hides the box when
+  // Split is ticked but kept sending what was ticked before.
   const excluding =
-    body.excludeRanges && body.excludeRanges.length > 0 ? body.excludeRanges : null;
+    !body.splitOnUpload && body.excludeRanges && body.excludeRanges.length > 0
+      ? body.excludeRanges
+      : null;
 
   /**
    * The whole-file transcript, read at most once and only if something asks.
@@ -270,7 +295,7 @@ export async function runUploadPipeline(
       audio = cut.mp3;
       editMap = cut.editMap;
       durationSeconds = cut.durationSeconds;
-      originalAudioUrl = await putObject(
+      originalAudioUrl = await rollback.put(
         `audio/${randomUUID()}-original${ext}`,
         buffer,
         AUDIO_TYPES[ext] ?? "application/octet-stream",
@@ -353,7 +378,7 @@ export async function runUploadPipeline(
         audio = cut.mp3;
         editMap = cut.editMap;
         durationSeconds = cut.durationSeconds;
-        originalAudioUrl = await putObject(
+        originalAudioUrl = await rollback.put(
           `audio/${randomUUID()}-original${ext}`,
           buffer,
           AUDIO_TYPES[ext] ?? "application/octet-stream",
@@ -383,6 +408,7 @@ export async function runUploadPipeline(
     : null;
 
   if (split?.pieces) {
+    for (const piece of split.pieces) rollback.remember(piece.audioUrl);
     const tracks = await prisma.$transaction((tx) =>
       Promise.all(
         split.pieces!.map((piece) =>
@@ -485,7 +511,7 @@ export async function runUploadPipeline(
     editMap ? ".mp3" : ext,
   );
 
-  const audioUrl = await putObject(
+  const audioUrl = await rollback.put(
     // Cutting re-muxes to mp3, so keeping the original extension would lie.
     `audio/${randomUUID()}${editMap ? ".mp3" : ext}`,
     audio,

@@ -177,7 +177,17 @@ export async function DELETE(req: Request) {
     );
   }
 
-  await prisma.importJob.delete({ where: { id } });
+  // Conditional on the status read above still holding: a worker claiming
+  // the job in between used to have its row and staged file deleted mid-run.
+  const removed = await prisma.importJob.deleteMany({
+    where: { id, status: { not: "claimed" } },
+  });
+  if (removed.count === 0) {
+    return NextResponse.json(
+      { error: "A worker just started on this one — wait for it to finish." },
+      { status: 409 },
+    );
+  }
   if (job.uploadKey) {
     await deleteObject(job.uploadKey).catch((err) => {
       console.error(`[import-jobs] could not delete staged file ${job.uploadKey}`, err);

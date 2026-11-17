@@ -291,11 +291,14 @@ export async function searchReciters(query: string): Promise<ReciterSummary[]> {
  * track that has since been deleted or unpublished comes back absent, which is
  * how it leaves the list.
  */
-export async function getTracksByIds(ids: string[]): Promise<PlayerTrack[]> {
+export async function getTracksByIds(
+  ids: string[],
+  { includeDrafts = false }: { includeDrafts?: boolean } = {},
+): Promise<PlayerTrack[]> {
   if (ids.length === 0) return [];
 
   const rows = await prisma.track.findMany({
-    where: { id: { in: ids }, ...publishedWhere() },
+    where: { id: { in: ids }, ...(includeDrafts ? {} : publishedWhere()) },
     include: TRACK_INCLUDE,
   });
   return rows.map(toPlayerTrack);

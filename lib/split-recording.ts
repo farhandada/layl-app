@@ -33,7 +33,7 @@ import {
 } from "@/lib/detect-boundaries";
 import { transcribeWithTimestamps, type TranscriptSegment } from "@/lib/detect-audio";
 import type { EditMap, Segment } from "@/lib/edit-map";
-import { putObject } from "@/lib/storage";
+import { deleteObject, putObject, storageKeyFor } from "@/lib/storage";
 
 export type SplitPiece = {
   /**
@@ -129,6 +129,17 @@ export async function splitRecording(
   // probes content rather than trusting the name.
   const transcribePath = path.join(dir, "transcribe-source");
   const audioPath = path.join(dir, "audio.mp3");
+  // Pieces already stored, so a split abandoned partway can take them back:
+  // the caller then stores the whole recording instead, and the earlier
+  // pieces sat in R2 with no row, counted against the quota.
+  const stored: string[] = [];
+  const abandon = async (reason: string): Promise<SplitAttempt> => {
+    for (const url of stored) {
+      const key = storageKeyFor(url);
+      if (key) await deleteObject(key).catch(() => {});
+    }
+    return NO_SPLIT(reason);
+  };
 
   try {
     await Promise.all([
@@ -229,7 +240,7 @@ export async function splitRecording(
         dir,
       );
       if (!rendered) {
-        return NO_SPLIT(`${task.label} left nothing after cutting`);
+        return await abandon(`${task.label} left nothing after cutting`);
       }
 
       const reading = await measureLoudness(outputPath);
@@ -255,7 +266,10 @@ export async function splitRecording(
           `audio/${randomUUID()}.mp3`,
           await fs.readFile(outputPath),
           "audio/mpeg",
-        ),
+        ).then((url) => {
+          stored.push(url);
+          return url;
+        }),
         durationSeconds: Math.round(pieceSeconds),
         startSeconds: segments[0].start,
         endSeconds: lastSection.endSeconds === null ? null : segments[segments.length - 1].end,
@@ -265,7 +279,7 @@ export async function splitRecording(
     return { pieces, reason: null };
   } catch (err) {
     console.error("auto-split failed", err);
-    return NO_SPLIT("splitting failed");
+    return await abandon("splitting failed");
   } finally {
     await fs.rm(dir, { recursive: true, force: true }).catch(() => {});
   }

@@ -1013,7 +1013,9 @@ export default function PlayerProvider({
    * the old file is gone, and a position in it means nothing in the new one.
    */
   const refreshTrack = useCallback((trackId: string, previousAudioUrl?: string) => {
-    fetch(`/api/tracks/refresh?ids=${encodeURIComponent(trackId)}`)
+    // Drafts too (owner only, server-side): a draft edited from "Waiting for
+    // you" while queued is still the one playing.
+    fetch(`/api/tracks/refresh?drafts=1&ids=${encodeURIComponent(trackId)}`)
       .then((res) => (res.ok ? res.json() : null))
       .then((data: { tracks?: PlayerTrack[] } | null) => {
         const fresh = data?.tracks?.find((t) => t.id === trackId);

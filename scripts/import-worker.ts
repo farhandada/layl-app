@@ -84,13 +84,37 @@ async function claimNext() {
   });
   if (!candidate) return null;
 
+  const claimedAt = new Date();
   const claim = await prisma.importJob.updateMany({
     where: { id: candidate.id, status: candidate.status, claimedAt: candidate.claimedAt },
-    data: { status: "claimed", claimedAt: new Date(), error: null },
+    data: { status: "claimed", claimedAt, error: null },
   });
   if (claim.count === 0) return null;
 
-  return candidate;
+  // This run's own claim time, which every later write checks against.
+  return { ...candidate, status: "claimed", claimedAt };
+}
+
+/**
+ * Writes a job's outcome only while this run still holds it. A job that ran
+ * past STALE_CLAIM_MINUTES is failed by the Add screen's poll, and Retry
+ * queues it again for another worker; the first run finishing afterwards used
+ * to write over the second — flipping its "done" to a failure, or failing a
+ * link import on the unique key with the track already there. False when the
+ * claim was lost, so the caller leaves the staged file for the run that has it.
+ */
+async function settle(
+  job: { id: string; claimedAt: Date | null },
+  data: { status: "done" | "failed"; trackId?: string; error: string | null },
+): Promise<boolean> {
+  const { count } = await prisma.importJob.updateMany({
+    where: { id: job.id, status: "claimed", claimedAt: job.claimedAt },
+    data,
+  });
+  if (count === 0) {
+    console.error(`[worker] lost the claim on job ${job.id}; leaving it to the run that has it`);
+  }
+  return count > 0;
 }
 
 type Job = NonNullable<Awaited<ReturnType<typeof claimNext>>>;
@@ -184,10 +208,7 @@ async function runJob(job: Job): Promise<void> {
   });
   if (!body.success) {
     const message = body.error.issues[0]?.message ?? "Invalid job";
-    await prisma.importJob.update({
-      where: { id: job.id },
-      data: { status: "failed", error: message },
-    });
+    await settle(job, { status: "failed", error: message });
     console.error(`[import] rejected — malformed job: ${message}`);
     return;
   }
@@ -213,18 +234,12 @@ async function runJob(job: Job): Promise<void> {
     const result = await runImportPipeline(job.sourceUrl!, body.data, {
       holdForReview: !surahChosenOnTheForm,
     });
-    await prisma.importJob.update({
-      where: { id: job.id },
-      data: { status: "done", trackId: result.track.id, error: null },
-    });
+    await settle(job, { status: "done", trackId: result.track.id, error: null });
     console.log(`[import] done — "${result.track.title}" (${result.track.id})`);
     await alignImported(result.track.id, result.track.title);
   } catch (err) {
     const message = isExpected(err) ? err.message : "Import failed";
-    await prisma.importJob.update({
-      where: { id: job.id },
-      data: { status: "failed", error: message },
-    });
+    await settle(job, { status: "failed", error: message });
     console.error(`[import] failed — ${message}`);
     if (!isExpected(err)) console.error(err);
   }
@@ -255,17 +270,15 @@ async function runUploadJob(job: Job): Promise<void> {
   const options = (job.options as Record<string, unknown> | null) ?? {};
   const key = job.uploadKey!;
 
+  // Cleared by an unexpected error (see the doc comment), and by losing the
+  // claim: the run that has the job now may still need the file.
+  let deleteStaged = true;
   const fail = async (message: string) => {
-    await prisma.importJob.update({
-      where: { id: job.id },
-      data: { status: "failed", error: message },
-    });
+    if (!(await settle(job, { status: "failed", error: message }))) deleteStaged = false;
     console.error(`[upload] failed — ${message}`);
   };
 
   let buffer: Buffer;
-  // Cleared only by an unexpected error; see the doc comment.
-  let deleteStaged = true;
   try {
     const object = await getObject(key);
     if (!object) {
@@ -293,7 +306,7 @@ async function runUploadJob(job: Job): Promise<void> {
           ? err.message
           : `Couldn't read the audio out of the video: ${(err as Error).message}`,
       );
-      await deleteObject(key).catch(() => {});
+      if (deleteStaged) await deleteObject(key).catch(() => {});
       return;
     }
   }
@@ -318,10 +331,9 @@ async function runUploadJob(job: Job): Promise<void> {
       return;
     }
 
-    await prisma.importJob.update({
-      where: { id: job.id },
-      data: { status: "done", trackId: result.track.id, error: null },
-    });
+    if (!(await settle(job, { status: "done", trackId: result.track.id, error: null }))) {
+      deleteStaged = false;
+    }
     console.log(`[upload] done — "${result.track.title}" (${result.track.id})`);
     await alignImported(result.track.id, result.track.title);
   } catch (err) {

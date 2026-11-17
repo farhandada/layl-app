@@ -13,7 +13,9 @@ import { prisma } from "@/lib/prisma";
 import { deleteObject, storageKeyFor } from "@/lib/storage";
 
 async function removeReciter(id: string, photoUrl: string | null): Promise<void> {
-  await prisma.reciter.delete({ where: { id } });
+  // deleteMany, so a reciter another request already removed is not an error.
+  const { count } = await prisma.reciter.deleteMany({ where: { id } });
+  if (count === 0) return;
 
   // Only clean up an uploaded photo; a file dropped into public/reciters/ is
   // the user's and stays put.
