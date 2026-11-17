@@ -4,10 +4,11 @@ import { useEffect, useState } from "react";
 import { localDateKey } from "@/lib/local-date";
 import { forgetCachedPages } from "@/lib/forget-pages";
 import { useToast } from "@/components/toast-provider";
+import { GOAL_MINUTES } from "@/lib/streak";
 
 /**
  * The streak, which only the phone can work out: it is anchored on the
- * listener's own calendar date (see getListeningStats). Blank until it
+ * listener's own calendar date (see lib/listen-days.ts). Blank until it
  * arrives rather than a 0 that may be wrong — the same rule as Home's line.
  */
 export function StreakFigure() {
@@ -54,5 +55,67 @@ export function ClearSavedPages({ className }: { className: string }) {
       </span>
       <span className="text-xs text-muted">{pending ? "Clearing…" : ""}</span>
     </button>
+  );
+}
+
+/**
+ * Settings → Daily goal: how many minutes keep the streak alive today. Per
+ * sign-in, so a tester's goal is theirs. Raising it applies from today; days
+ * already kept stay kept (each day stores the goal it was judged by).
+ */
+export function DailyGoalPicker({ className }: { className: string }) {
+  const toast = useToast();
+  const [goal, setGoal] = useState<number | null>(null);
+  const [saving, setSaving] = useState<number | null>(null);
+
+  useEffect(() => {
+    fetch(`/api/plays/stats?date=${localDateKey()}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { goalSeconds?: number } | null) => {
+        if (data?.goalSeconds) setGoal(Math.round(data.goalSeconds / 60));
+      })
+      .catch(() => {});
+  }, []);
+
+  function pick(minutes: number) {
+    if (saving !== null || minutes === goal) return;
+    setSaving(minutes);
+    fetch("/api/streak/goal", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ minutes }),
+    })
+      .then((res) => {
+        if (!res.ok) throw new Error();
+        setGoal(minutes);
+        toast(`Daily goal: ${minutes} minutes`);
+      })
+      .catch(() => toast("Couldn't change the goal. Try again."))
+      .finally(() => setSaving(null));
+  }
+
+  return (
+    <div className={className}>
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm">Daily goal</span>
+        <span className="block text-xs text-muted">Listening that keeps your streak going each day</span>
+        <span role="radiogroup" aria-label="Daily goal in minutes" className="mt-2.5 flex gap-2">
+          {GOAL_MINUTES.map((m) => (
+            <button
+              key={m}
+              type="button"
+              role="radio"
+              aria-checked={goal === m}
+              onClick={() => pick(m)}
+              className={`min-h-11 flex-1 rounded-full text-sm font-semibold transition active:scale-95 ${
+                goal === m ? "bg-accent text-black" : "bg-surface-2 text-text"
+              } ${saving === m ? "opacity-60" : ""}`}
+            >
+              {m} min
+            </button>
+          ))}
+        </span>
+      </span>
+    </div>
   );
 }

@@ -208,6 +208,32 @@ model ListenDay {
   /// same throttled reports that drive resume position — approximate by
   /// design, in the same spirit as those.
   secondsListened Int @default(0)
+
+  /// The daily goal in force on this day, written with each report, so
+  /// raising the goal later never un-meets a day already kept. Null on rows
+  /// from before goals existed, which were judged against five minutes.
+  goalSeconds Int?
+}
+
+/// A tester's listening, kept apart from the owner's ListenDay.
+///
+/// Testers share one password and so share one streak — there is no user to
+/// key it on (lib/auth.ts). Only the streak reads this: play counts, resume
+/// positions and the reciter tallies stay the owner's, which is why a
+/// tester's report writes nothing else (app/api/plays/route.ts).
+model TesterListenDay {
+  date            String @id
+  playCount       Int    @default(0)
+  secondsListened Int    @default(0)
+  goalSeconds     Int?
+}
+
+/// Per-sign-in settings. Keyed by role ("admin" or "listener"), the only
+/// identity there is.
+model AccountSetting {
+  account          String @id
+  /// Minutes of listening that keep the streak alive today, in seconds.
+  dailyGoalSeconds Int    @default(300)
 }
 
 // One row per (day, reciter) something of theirs was played. Parallel to

@@ -67,11 +67,13 @@ export async function proxy(req: NextRequest) {
  * a permission — the request can be made without the page. Every write is
  * refused except signing out, with two quiet exceptions:
  *
- * - `POST /api/plays` is answered as though it worked and does nothing. Plays
- *   move the library's play counts, the resume position Home offers and the
- *   streak, all of which are one person's and global. A tester's listening
- *   must not move the owner's "continue where you left off". Answered 200
- *   rather than 403 so the player has nothing to retry or report.
+ * - `POST /api/plays` goes through. The route records a tester's listening
+ *   for their own streak only and leaves the owner's play counts, resume
+ *   position and reciter tallies alone (app/api/plays/route.ts). Until Nov
+ *   2026 it was answered 200 here and dropped, which kept those safe but
+ *   gave testers no streak.
+ * - `POST /api/streak/goal` goes through: the daily goal is per sign-in, and
+ *   a tester's is theirs to set.
  * - Pages under /admin redirect home rather than showing an error a tester
  *   can do nothing about.
  */
@@ -87,7 +89,7 @@ function listenerGate(req: NextRequest) {
   }
   if (method === "GET" || method === "HEAD") return NextResponse.next();
   if (pathname === "/api/auth/logout") return NextResponse.next();
-  if (pathname === "/api/plays") return NextResponse.json({ ok: true, ignored: true });
+  if (pathname === "/api/plays" || pathname === "/api/streak/goal") return NextResponse.next();
   return NextResponse.json({ error: "Not available to listeners" }, { status: 403 });
 }
 

@@ -5,7 +5,7 @@ import ReciterList from "@/components/reciter-list";
 import MostListenedReciters from "@/components/most-listened-reciters";
 import TrackList from "@/components/track-list";
 import ContinueListening from "@/components/continue-listening";
-import ListeningStats from "@/components/listening-stats";
+import StreakCard from "@/components/streak-card";
 import ShuffleLibraryButton from "@/components/shuffle-library-button";
 import SuggestionBox from "@/components/suggestion-sheet";
 import { SUGGESTIONS_ENABLED } from "@/lib/suggestions";
@@ -57,11 +57,16 @@ export default async function HomePage() {
         <h1 className="sr-only">Layl</h1>
         {/* The account, top left, where Spotify's Home has it. */}
         <AccountAvatar />
-        <div className="min-w-0 flex-1">
-          <ListeningStats />
-        </div>
+        <div className="min-w-0 flex-1" />
         <ShuffleLibraryButton />
       </header>
+
+      {/* The streak as a moon that fills in — see components/streak-card.tsx.
+          Above "pick up where you left off" because it changes every day you
+          listen and is the one thing here that is about you, not the library. */}
+      <div className="mb-8">
+        <StreakCard />
+      </div>
 
       {continueListening.length > 0 && (
         <section className="mb-8 md:mb-10">

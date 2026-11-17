@@ -496,6 +496,17 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   before Nov 2026, which kept their tags. Use it for "already in your
   library" anywhere — an exact `sourceUrl` match lets a re-share through.
   `pnpm test:source-url`.
+- **The streak is a moon, counted per sign-in, and the rules are one pure
+  file.** `lib/streak.ts` decides: a day counts once its goal is met (5 min
+  by default, 5/10/15/30 in Settings, stored on each day so raising it never
+  un-meets a past day), one missed day in any seven is a grace day, today is
+  never a miss, days end at midnight on the phone's clock. Words are *days*,
+  never "nights" or "in a row" — the user listens at any hour. The owner's
+  days are `ListenDay`, testers' `TesterListenDay` (`lib/listen-days.ts`).
+  `components/streak-celebration.tsx` is the full-screen moment when the
+  goal is met, recitation playing on underneath; earned with the phone
+  locked it waits for the next time the app is on screen that day, once.
+  `pnpm test:streak` holds the rules, the user's real week among them.
 - **"Add to queue" is a flag on the one queue, not a second list.**
   `lib/play-queue.ts` marks an added entry `queued`; the ones still to play
   always sit together straight after the current one, which is what lets the
@@ -718,9 +729,12 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
 - **Testers sign in with `LISTENER_PASSWORD` and can only read and play.**
   The role is inside the signed cookie (`<expiry>.l.<hmac>`; the admin shape
   is unchanged so no phone was signed out). `proxy.ts` enforces it: no
-  `/admin`, no `/api/admin`, no writes — except `POST /api/plays`, which is
-  answered 200 and dropped, because play counts, the resume position and the
-  streak are the owner's and global. `components/role-provider.tsx` only
+  `/admin`, no `/api/admin`, no writes — except `POST /api/plays` and
+  `POST /api/streak/goal`. A tester's play report keeps *their own* streak
+  (`TesterListenDay`) and writes nothing else: play counts, the resume
+  position and the reciter tallies stay the owner's. Until Nov 2026 the proxy
+  dropped those reports whole, which kept the owner's data safe and gave
+  testers no streak. `components/role-provider.tsx` only
   hides what the proxy would refuse; never treat it as the check. Favorites,
   playlists and stats are still shared and visible to a tester.
 - **The database is backed up nightly by `.github/workflows/backup-db.yml`**,

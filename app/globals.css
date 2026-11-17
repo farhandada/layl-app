@@ -345,3 +345,26 @@ input[type="range"]:active::-moz-range-thumb {
   .login-copy > :nth-child(2) { animation-delay: 0.05s; }
   .login-copy > :nth-child(3) { animation-delay: 0.1s; }
 }
+
+/* ---- Streak moment (components/streak-celebration.tsx) ----
+   The moon rises out of the water, the light on the water shimmers, the
+   stars come out and the count settles in. All of it only with motion
+   allowed; under Reduce Motion the scene simply stands. */
+@keyframes streak-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes streak-rise {
+  from { transform: translateY(46dvh) scale(0.9); }
+  to { transform: translateY(0) scale(1); }
+}
+@keyframes streak-copy-up {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes streak-glade { 0%, 100% { opacity: 0.25; } 50% { opacity: 0.45; } }
+@keyframes streak-twinkle { from { opacity: 0; } }
+@media (prefers-reduced-motion: no-preference) {
+  .streak-moment { animation: streak-fade 0.35s ease-out both; }
+  .streak-rise { animation: streak-rise 0.9s cubic-bezier(0.16, 1, 0.3, 1) 0.1s both; }
+  .streak-copy { animation: streak-copy-up 0.6s cubic-bezier(0.16, 1, 0.3, 1) 0.8s both; }
+  .streak-glade { animation: streak-glade 3s ease-in-out 1s infinite; }
+  .streak-star { animation: streak-twinkle 1.6s ease-out both; }
+}

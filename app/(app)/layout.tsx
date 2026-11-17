@@ -1,7 +1,7 @@
 import PlayerProvider from "@/components/player-provider";
 import PlayerBar from "@/components/player-bar";
 import ToastProvider from "@/components/toast-provider";
-import StreakToast from "@/components/streak-toast";
+import StreakCelebration from "@/components/streak-celebration";
 import RefreshOnOpen from "@/components/refresh-on-open";
 import KeyboardWatch from "@/components/keyboard-watch";
 import { BottomNav, Sidebar } from "@/components/nav";
@@ -20,7 +20,7 @@ export default async function AppLayout({
       {/* Inside the player provider so a toast can sit above the player bar. */}
       <ToastProvider>
         {/* Inside the toast provider so it can raise one; see streak-toast.tsx. */}
-        <StreakToast />
+        <StreakCelebration />
 
         {/* Here rather than per page: every screen in this group is served
             from the worker's cache on a cold open, so every one of them wants

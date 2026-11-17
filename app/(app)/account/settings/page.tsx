@@ -1,6 +1,6 @@
 import BackButton from "@/components/back-button";
 import SignOutButton from "@/components/sign-out-button";
-import { ClearSavedPages } from "@/components/account-client";
+import { ClearSavedPages, DailyGoalPicker } from "@/components/account-client";
 import { getRole, getSessionExpiry } from "@/lib/session-role";
 
 export const dynamic = "force-dynamic";
@@ -24,6 +24,10 @@ export default async function SettingsPage() {
     <div data-page className="page-push mx-auto max-w-2xl px-4 pt-1 md:px-8 md:pt-10">
       <BackButton fallback="/account" />
       <h1 className="mt-2 mb-6 text-2xl font-bold tracking-tight">Settings</h1>
+
+      <Section title="Listening">
+        <DailyGoalPicker className={row} />
+      </Section>
 
       <Section title="Account">
         <div className={row}>

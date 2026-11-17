@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { getListeningStats, STREAK_THRESHOLD_SECONDS } from "@/lib/queries";
+import { addListening, getStreak } from "@/lib/listen-days";
+import { getRole } from "@/lib/session-role";
 
 /**
  * How often listening position is reported to the server, mirrored from
@@ -59,6 +60,7 @@ export async function POST(req: Request) {
 
   const { trackId, event, positionSeconds, durationSeconds, localDate, elapsedSeconds } =
     parsed.data;
+  const role = await getRole();
 
   const track = await prisma.track.findUnique({
     where: { id: trackId },
@@ -95,24 +97,12 @@ export async function POST(req: Request) {
       ? Math.round(Math.min(elapsedSeconds, MAX_ELAPSED_SECONDS))
       : 0;
 
-    const [day] = await Promise.all([
-      prisma.listenDay.upsert({
-        where: { date: localDate },
-        create: {
-          date: localDate,
-          playCount: event === "start" ? 1 : 0,
-          secondsListened: seconds,
-        },
-        update: {
-          ...(event === "start" ? { playCount: { increment: 1 } } : {}),
-          ...(seconds > 0 ? { secondsListened: { increment: seconds } } : {}),
-        },
-      }),
-      // Per-reciter breakdown of the same figure — drives the reciter
-      // profile's monthly total and the home page's most-listened tier list.
-      // Skipped when there's nothing to add so a bare "start" report (no
-      // elapsed time yet) doesn't create a zero row for every reciter played.
-      seconds > 0
+    const [{ crossed }] = await Promise.all([
+      addListening(role, localDate, seconds, event === "start"),
+      // Per-reciter breakdown — drives the reciter profile's monthly total
+      // and Home's most-listened list, which are the owner's. Skipped when
+      // there's nothing to add, so a bare "start" doesn't create a zero row.
+      role === "admin" && seconds > 0
         ? prisma.reciterListenDay.upsert({
             where: { date_reciterId: { date: localDate, reciterId: track.reciterId } },
             create: { date: localDate, reciterId: track.reciterId, secondsListened: seconds },
@@ -120,17 +110,11 @@ export async function POST(req: Request) {
           })
         : null,
     ]);
-
-    const before = day.secondsListened - seconds;
-    const crossed =
-      before < STREAK_THRESHOLD_SECONDS &&
-      day.secondsListened >= STREAK_THRESHOLD_SECONDS;
     if (!crossed) return null;
 
-    // Only walked on the one report per day that crosses, so the full-table
-    // read this does costs nothing on the common path.
-    const { streakDays } = await getListeningStats(localDate);
-    return streakDays;
+    // Only walked on the one report per day that meets the goal, so the
+    // full read this does costs nothing on the common path.
+    return (await getStreak(role, localDate)).streakDays;
   };
 
   // "start" counts a play; the other two record where playback got to, with
@@ -143,11 +127,16 @@ export async function POST(req: Request) {
             event === "ended" ? null : Math.round(positionSeconds ?? 0),
         };
 
+  // A tester's report keeps their own streak and nothing else: play counts,
+  // the resume position and "last played" are the owner's (proxy.ts used to
+  // drop these reports whole, which left testers no streak at all).
   const [, streakDays] = await Promise.all([
-    prisma.track.update({
-      where: { id: trackId },
-      data: { ...progress, lastPlayedAt: new Date(), ...backfill },
-    }),
+    role === "admin"
+      ? prisma.track.update({
+          where: { id: trackId },
+          data: { ...progress, lastPlayedAt: new Date(), ...backfill },
+        })
+      : null,
     bumpListenDay(),
   ]);
 
