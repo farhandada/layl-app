@@ -51,10 +51,12 @@ export default function ReciterAvatar({
   }
 
   return (
+    // Hidden from VoiceOver, like the photo above with its empty alt: every
+    // place this is drawn prints the name beside it, so labelling the picture
+    // too had the name read out twice.
     <svg
       viewBox="0 0 100 100"
-      role="img"
-      aria-label={name}
+      aria-hidden="true"
       className={className}
       // Guards against a parent flex container squashing it.
       preserveAspectRatio="xMidYMid slice"

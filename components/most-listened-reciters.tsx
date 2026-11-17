@@ -4,8 +4,8 @@ import type { MostListenedReciter } from "@/lib/queries";
 
 /**
  * Ranked 1-4 by minutes listened this month — a personal "most played" tier
- * list, distinct from Featured reciters (which ranks by library completeness,
- * not by what you actually listen to). Resets each month rather than locking
+ * list, distinct from Featured reciters (a random pick from the rest of the
+ * library, not a ranking). Resets each month rather than locking
  * in whoever you binged once.
  */
 export default function MostListenedReciters({

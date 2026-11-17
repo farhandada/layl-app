@@ -47,6 +47,17 @@ export default async function AppLayout({
         </div>
 
         {/*
+          The other half of the status-bar trade above: at rest the inset is
+          paid back by `pt-safe`, but scrolled, a page's titles ran on up under
+          the clock and the Dynamic Island in the home-screen app (Impeccable's
+          critique of Home, Nov 2026). A strip the height of the inset, fading
+          out downward like the one over the tab bar. Zero tall in a Safari tab,
+          where the status bar isn't drawn over the page. Below the sheets
+          (z-50 and up), which cover the whole screen and bring their own.
+        */}
+        <div className="pointer-events-none fixed inset-x-0 top-0 z-30 h-[calc(env(safe-area-inset-top)*1.6)] bg-gradient-to-b from-bg from-60% to-bg/0" />
+
+        {/*
           The background belongs to this wrapper rather than to the two bars
           inside it. `pb-safe` adds the home-indicator strip to the stack, and
           when the bars carried their own background that strip was left

@@ -92,8 +92,9 @@ export default async function HomePage() {
         Most listened answers "who do I actually listen to"; Featured below
         answers "who else is in the library" — a random pick, not a ranking,
         since the point is turning up someone new rather than confirming who
-        you already play. Most listened is hidden until there's a month of
-        plays behind it rather than padded out with zero-minute reciters.
+        you already play. Most listened shows only reciters actually played
+        this month, and is hidden when there are none, rather than padded out
+        with zero-minute reciters.
       */}
       {mostListened.length > 0 && (
         <section className="mb-8 md:mb-10">
