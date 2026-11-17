@@ -92,7 +92,7 @@ export default async function AccountPage() {
       </header>
 
       {topReciters.length > 0 && (
-        <Block title="Top reciters this month" sub="By minutes listened">
+        <Block title="Top reciters this month">
           <ReciterCircles
             reciters={topReciters.map((r) => ({
               id: r.id,
@@ -130,7 +130,7 @@ export default async function AccountPage() {
 
       {plays === 0 && (
         <p className="my-10 text-center text-sm text-muted">
-          Nothing played yet. What you listen to will show up here.
+          Nothing played yet.
         </p>
       )}
 

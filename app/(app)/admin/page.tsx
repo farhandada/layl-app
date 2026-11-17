@@ -26,19 +26,15 @@ export default async function AdminPage({ searchParams }: Props) {
 
   return (
     <div className="mx-auto max-w-2xl px-4 pt-4 md:px-8 md:pt-10">
-      <h1 className="mb-1 text-2xl font-semibold tracking-tight">
+            <h1 className={`${seeded ? "mb-1" : "mb-6"} text-2xl font-semibold tracking-tight`}>
         Add a recitation
       </h1>
-      <p className="mb-6 text-sm text-muted">
-        {seeded ? (
-          <>
-            For <span className="text-text">{seeded.name}</span>
-            {" — change the reciter below if that’s wrong."}
-          </>
-        ) : (
-          "Import from a link, or upload an audio file you already have."
-        )}
-      </p>
+      {/* The tabs say link or file; a subtitle saying it too was noise. */}
+      {seeded && (
+        <p className="mb-6 text-sm text-muted">
+          For <span className="text-text">{seeded.name}</span>
+        </p>
+      )}
 
       <AdminClient
         reciters={reciters}

@@ -40,7 +40,7 @@ export default function StorageLine({
       </div>
       {nearlyFull && (
         <p className="mt-1.5 text-xs text-amber-400">
-          Nearly full — new recitations are refused once this runs out.
+          Nearly full.
         </p>
       )}
     </div>

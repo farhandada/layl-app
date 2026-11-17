@@ -30,22 +30,16 @@ export default async function SettingsPage() {
       </Section>
 
       <Section title="Account">
+        {/* Label and value, the way a phone's own settings read: the row
+            says what it is, not what it means. */}
         <div className={row}>
-          <span className="min-w-0 flex-1">
-            <span className="block text-sm">Account type</span>
-            <span className="block text-xs text-muted">
-              {isOwner
-                ? "Owner — can add, edit and delete recitations"
-                : "Listener — can browse and play, not change anything"}
-            </span>
-          </span>
+          <span className="flex-1 text-sm">Account</span>
+          <span className="text-sm text-muted">{isOwner ? "Owner" : "Listener"}</span>
         </div>
         {expiresAt && (
           <div className={row}>
-            <span className="min-w-0 flex-1">
-              <span className="block text-sm">Signed in on this phone</span>
-              <span className="block text-xs text-muted">Until {formatDay(expiresAt)}</span>
-            </span>
+            <span className="flex-1 text-sm">Signed in until</span>
+            <span className="text-sm text-muted">{formatDay(expiresAt)}</span>
           </div>
         )}
         {/* Spotify's "Switch account": the other role is the other password,

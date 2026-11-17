@@ -162,7 +162,7 @@ export default function PlaylistAddTracks({
 
       {!searching && !query.trim() && (
         <p className="px-2 py-3 text-sm text-muted">
-          Search by surah, reciter or number to find something to add.
+          Search by surah, reciter or number.
         </p>
       )}
 

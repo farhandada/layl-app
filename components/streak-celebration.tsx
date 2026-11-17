@@ -150,18 +150,23 @@ function Moment({ days, onClose }: { days: number; onClose: () => void }) {
   }, [days, from, to, onClose]);
 
   const big = isMilestone(days);
+  // A beat, not a caption. The number and the moon are the message; this is
+  // only ever said on the days that are worth naming, and never explains.
+  const toFull = FULL_MOON_DAYS - days;
   const line =
     days === 1
-      ? "The moon starts here. It grows a little each day you listen."
+      ? "Day one"
       : days === 7
-        ? "A whole week of listening."
+        ? "One week"
         : days === FULL_MOON_DAYS
-          ? "Full moon. Two weeks of listening."
+          ? "Full moon"
           : days % 30 === 0
-            ? `A lunar month of listening${days > 30 ? `, ${days / 30} times over` : ""}.`
+            ? days === 30
+              ? "A whole month"
+              : `${days / 30} months`
             : days < FULL_MOON_DAYS
-              ? `The moon grows a little each day you listen. Full at ${FULL_MOON_DAYS} days.`
-              : "Full moon, and still going.";
+              ? `Full moon in ${toFull} ${toFull === 1 ? "day" : "days"}`
+              : null;
 
   return (
     <div
@@ -192,7 +197,7 @@ function Moment({ days, onClose }: { days: number; onClose: () => void }) {
           {count}
         </p>
         <p className="mt-1 text-xl font-bold">day streak</p>
-        <p className="mt-2.5 text-sm leading-relaxed text-[#d1fae5]/85">{line}</p>
+        {line && <p className="mt-2.5 text-sm leading-relaxed text-[#d1fae5]/85">{line}</p>}
       </div>
 
       <div className="absolute inset-x-6 bottom-[calc(1.25rem+env(safe-area-inset-bottom))] space-y-3">

@@ -85,7 +85,7 @@ export function AyahField({
         />
       </div>
       <span className="mt-1 block text-xs text-muted">
-        Leave both blank for a full surah. Fill just one for a single ayah.
+        Blank for the whole surah.
       </span>
     </Field>
   );

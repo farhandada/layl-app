@@ -136,7 +136,7 @@ export default function ReciterPhotoUpload({
           <SheetRow
             icon={<Trash2 size={18} />}
             label="Remove photo"
-            hint="Their initials show instead. You can add a photo again."
+            
             danger
             onClick={remove}
           />

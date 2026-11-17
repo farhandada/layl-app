@@ -92,7 +92,7 @@ export default async function PlaylistPage({ params }: Props) {
         tracks={playlist.tracks}
         showReciter
         playlistId={playlist.id}
-        emptyMessage="Nothing here yet — search above to add your first recitation."
+        emptyMessage="Nothing here yet."
       />
     </div>
   );

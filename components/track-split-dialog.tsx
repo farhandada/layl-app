@@ -213,8 +213,7 @@ export default function TrackSplitDialog({
           </button>
         </div>
         <p className="mb-4 text-xs text-muted">
-          Play through to where one surah ends, then cut. Each piece becomes its
-          own track.
+          Cut where each surah ends. Each piece becomes a track.
         </p>
 
         {/* Seeing the pause you're cutting at beats guessing from a timestamp. */}

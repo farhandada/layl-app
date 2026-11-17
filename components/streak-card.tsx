@@ -112,12 +112,15 @@ function StreakSheet({ view, onClose }: { view: StreakView; onClose: () => void 
   const goalMin = Math.round(view.goalSeconds / 60);
   const doneToday = view.todaySeconds >= view.goalSeconds;
   const toFull = FULL_MOON_DAYS - days;
+  // One line, or none: the ring beside it already says how far today is, and
+  // the moon is the explanation of the moon.
   const line =
     days === 0
-      ? `Listen ${goalMin} minutes to start. The moon grows a little each day you listen.`
+      ? null
       : days >= FULL_MOON_DAYS
-        ? "Full moon. Keep it going."
-        : `Full moon in ${toFull} ${toFull === 1 ? "day" : "days"}.`;
+        ? "Full moon"
+        : `Full moon in ${toFull} ${toFull === 1 ? "day" : "days"}`;
+  const hasGrace = view.week.some((d) => d.status === "grace");
 
   return (
     <BottomSheet title="Streak" onClose={onClose}>
@@ -136,7 +139,7 @@ function StreakSheet({ view, onClose }: { view: StreakView; onClose: () => void 
                 {days === 1 ? "day" : "days"}
               </span>
             </p>
-            <p className="mt-1.5 text-[13px] leading-snug text-muted">{line}</p>
+            {line && <p className="mt-1.5 text-[13px] leading-snug text-muted">{line}</p>}
           </div>
           <ProgressRing
             progress={Math.min(1, view.todaySeconds / view.goalSeconds)}
@@ -159,9 +162,8 @@ function StreakSheet({ view, onClose }: { view: StreakView; onClose: () => void 
             </li>
           ))}
         </ol>
-        <p className="mt-2 text-xs text-muted">
-          A cloud is a grace day: miss one day in a week and the streak carries on.
-        </p>
+        {/* Only when a cloud is on screen to explain. */}
+        {hasGrace && <p className="mt-2 text-xs text-muted">Cloud: a missed day the streak forgave.</p>}
       </div>
       <DailyGoalPicker className="flex w-full items-center gap-3 border-t border-border/60 px-5 pt-4 pb-2" />
     </BottomSheet>

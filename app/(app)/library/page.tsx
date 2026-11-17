@@ -125,8 +125,7 @@ export default async function LibraryPage() {
             Seen in the Simulator signed in as a tester, Nov 2026. */}
         {!canEdit && favorites.length === 0 && playlists.length === 0 && (
           <p className="px-2 py-6 text-sm text-muted">
-            Nothing saved here yet. Favorites and playlists will show up here once
-            they&apos;re made.
+            No favorites or playlists yet.
           </p>
         )}
       </section>

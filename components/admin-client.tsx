@@ -390,7 +390,7 @@ function useAyahDetection(form: {
           setNote(
             detected.error
               ? `Couldn't listen to the recitation: ${detected.error}`
-              : "Couldn't listen to the recitation, so the ayah range is blank.",
+              : "Couldn't detect the ayah range.",
           );
           return;
         }
@@ -401,15 +401,14 @@ function useAyahDetection(form: {
         // "fill it in by hand" here contradicted the option directly below it,
         // which promises to work the range out in the background.
         if (detected.deferred) {
-          setNote(
-            "The ayah range is worked out after this is added, not now — leave it blank unless you already know it.",
-          );
+          // Nothing to say: blank already means "worked out after adding".
+          setNote(null);
           return;
         }
 
         if (detected.unavailable) {
           setNote(
-            "Couldn't read the recitation on the server, so the ayah range is blank — fill it in by hand.",
+            "Couldn't detect the ayah range.",
           );
           return;
         }
@@ -439,8 +438,8 @@ function useAyahDetection(form: {
           // renders from, so with none there is nothing below to point at.
           setNote(
             found.length > 0
-              ? "This covers more than one surah — pick the one you're adding."
-              : "This sounds like more than one surah, but the sections weren't clear enough to choose from.",
+              ? "More than one surah — pick one below."
+              : "Sounds like more than one surah.",
           );
           return;
         }
@@ -472,7 +471,7 @@ function useAyahDetection(form: {
         ) {
           setAyahEnd(String(detected.ayahEnd));
           setNote(
-            `The title said ayah ${detected.ayahStart}, but the recitation carries on to ${detected.ayahEnd} — range extended.`,
+            `Extended to ayah ${detected.ayahEnd} from the audio.`,
           );
           return;
         }
@@ -491,7 +490,7 @@ function useAyahDetection(form: {
           setSurahNumber(String(detected.surahNumber));
         } else if (Number(chosen) !== detected.surahNumber) {
           setNote(
-            `The recitation sounds like ${detected.surahName}, so the ayah range was left blank.`,
+            `Sounds like ${detected.surahName} — range left blank.`,
           );
           return;
         }
@@ -500,10 +499,10 @@ function useAyahDetection(form: {
         setAyahEnd(detected.ayahEnd === null ? "" : String(detected.ayahEnd));
         setNote(
           detected.rangeDropped
-            ? "Couldn't pin down the ayah range from the audio, so it's been left blank."
+            ? "Couldn't detect the ayah range."
             : detected.ayahStart === null
               ? "Heard the whole surah, so no range is needed."
-              : `Read ayah ${detected.ayahStart}–${detected.ayahEnd} off the recitation.`,
+              : `Ayat ${detected.ayahStart}–${detected.ayahEnd}, from the audio.`,
         );
       } catch {
         // Reaching here means the request never came back at all — the phone
@@ -538,7 +537,7 @@ function useAyahDetection(form: {
       setNote(
         section.ayahStart === null
           ? `${section.surahName} — heard end to end, so no range is needed.${combined}`
-          : `${section.surahName} — ayah ${section.ayahStart}–${section.ayahEnd} off the recitation.${combined}`,
+          : `${section.surahName}, ayat ${section.ayahStart}–${section.ayahEnd}.${combined}`,
       );
     },
     [setSurahNumber, setAyahStart, setAyahEnd],
@@ -600,7 +599,7 @@ function SectionPicker({
             .
           </p>
           <p className="mt-1 text-xs text-muted">
-            Not certain enough to fill it in — tap to use it, ayah range and all.
+            Not certain — tap to use it.
           </p>
         </>
       ) : (
@@ -609,9 +608,7 @@ function SectionPicker({
             Heard {sections.length} pieces in this recording.
           </p>
           <p className="mt-1 text-xs text-muted">
-            Pick the one this entry is for — its ayah range fills in too. Check
-            &ldquo;Split it into separate tracks&rdquo; above to get every piece
-            as its own track instead of just this one.
+            Pick one, or tick Split above to keep them all.
           </p>
         </>
       )}
@@ -699,7 +696,7 @@ function CandidatePicker({
   return (
     <div className="rounded-xl bg-surface-2/50 p-3">
       <p className="text-xs text-muted">
-        Pick the one this entry is for — its ayah range comes with it.
+        Pick one.
       </p>
       <div className="mt-2.5 flex flex-wrap gap-2">
         {candidates.map((candidate) => {
@@ -936,7 +933,7 @@ function putWithProgress(
 
 /** What the form shows for an upload that stopped moving. */
 const STALLED_MESSAGE =
-  "The upload stopped moving for a minute, so it was stopped. Check your signal and try again.";
+  "The upload stalled. Check your signal and try again.";
 
 /**
  * Asks the server to queue a file already in storage, a few times over.
@@ -975,8 +972,7 @@ async function queueStaged(
     status: 0,
     data: {
       error:
-        "The file is uploaded but the queue couldn't be reached. Check your signal — " +
-        "if it doesn't appear in the list below, add it again." +
+        "Uploaded, but couldn't add it to the queue. If it's not in the list below, try again." +
         (typeof lastError === "string" ? ` (${lastError})` : ""),
     },
   };
@@ -1092,12 +1088,10 @@ function AudioFilePicker({
       ) : (
         <span className="text-sm">
           Choose an audio or video file
+          {/* The one tip that saves a dead end: Voice Memos aren't in Files
+              until they're saved there. */}
           <span className="block text-xs text-muted">
-            A voice memo, a recording someone sent you, a screen recording of
-            something that only plays elsewhere — anything already on this
-            phone. In Voice Memos, share the recording and pick Save to Files
-            first — then it shows up here under Browse. From a video, only the
-            audio is kept.
+            From Voice Memos: Share, then Save to Files.
           </span>
         </span>
       )}
@@ -1132,9 +1126,9 @@ function ExcludeFatihah({
           : "Exclude Surah Al-Fatihah opening"}
         <span className="block text-xs text-muted">
           {ranges.length > 1
-            ? "Trims out every Fatihah recitation heard in this recording, not just the first."
-            : "Trims out the Fatihah recitation, keeping only the selected surah."}{" "}
-          Heard at {heard}, and undoable from the editor.
+            ? "Every one in the recording"
+            : "Keeps just the surah"}{" "}
+          · {heard}
         </span>
       </span>
     </label>
@@ -1650,12 +1644,10 @@ function LinkImport({
           // the minutes it takes — which mobile data drops long before the work
           // finishes. Queueing is the choice that makes it arrive at all.
           title.trim()
-            ? `Queued “${title.trim()}” — the recitation is added shortly, once ` +
-              `the worker has been through it.`
+            ? `Queued “${title.trim()}”. It shows below when it's ready.`
             : // Nothing to name it by yet, so the message says what will
               // happen instead of quoting an empty title.
-              `Queued the recitation — the worker names it from the audio and ` +
-              `adds it shortly.`,
+              `Queued. It shows below when it's ready.`,
         );
         onQueued();
         setProbed(null);
@@ -1793,7 +1785,7 @@ function LinkImport({
         return;
       }
 
-      setSuccess("Queued — it shows below while the worker runs, and when it's added.");
+      setSuccess("Queued. It shows below when it's ready.");
       setQueueOffer(null);
       setUrl("");
       setTitle("");
@@ -1917,12 +1909,7 @@ function LinkImport({
           <div className="text-sm">
             <p className="font-medium">YouTube won&rsquo;t serve this to the server.</p>
             <p className="mt-1 text-muted">
-              It blocks automated requests from this address — nothing to do
-              with the video. The import worker will fetch it from a home
-              connection.{" "}
-              {queueOffer.preview
-                ? "Everything below rides along with it, so it comes back labelled the way you left it."
-                : "Nothing could be read about this link, so fill in what you know — anything left blank, the worker works out itself."}
+              It&rsquo;ll be fetched from home instead.
             </p>
           </div>
 
@@ -1960,7 +1947,7 @@ function LinkImport({
                 setTitleTouched(true);
                 setTitle(e.target.value);
               }}
-              placeholder="Left blank, the worker names it from the surah"
+              placeholder="Named from the surah"
               autoCorrect="off"
               autoCapitalize="off"
               spellCheck={false}
@@ -2020,9 +2007,7 @@ function LinkImport({
                 <span className="text-xs">
                   Split it into separate tracks
                   <span className="block text-muted">
-                    The worker listens for where each surah starts and cuts
-                    there, working out every field below per piece. Leave it off
-                    to get one track, and pick the surah yourself.
+                    One track per surah, each labelled for you.
                   </span>
                 </span>
               </label>
@@ -2071,10 +2056,10 @@ function LinkImport({
               />
               <p className="text-xs text-muted">
                 {!surahNumber
-                  ? "Left blank, the worker listens to the recitation and flags whatever it isn't sure of."
+                  ? "Blank: detected from the audio."
                   : surahTouched || ayahTouched
-                    ? "These go with the job as you set them — the worker won't second-guess you."
-                    : "Read off the caption. The worker listens too, and goes with the recitation if the two disagree."}
+                    ? "Kept as you set it."
+                    : "From the caption. The audio wins if they disagree."}
               </p>
             </>
           )}
@@ -2089,7 +2074,7 @@ function LinkImport({
             className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 text-sm font-semibold text-black transition disabled:opacity-40"
           >
             {queueing && <Loader2 size={16} className="animate-spin" />}
-            {queueing ? "Queueing…" : "Queue for the worker"}
+            {queueing ? "Queueing…" : "Fetch from home"}
           </button>
         </form>
       )}
@@ -2185,13 +2170,9 @@ function LinkImport({
                 <span className="text-xs">
                   Split it into separate tracks
                   <span className="block text-muted">
-                    Listens to the recitation to find where each surah starts,
-                    then cuts there. Adds a minute or so to the import — every
-                    other field below is worked out per piece.
+                    One track per surah, each labelled for you.
                     {detection.unsureCount > 0 &&
-                      ` It also heard ${detection.unsureCount} stretch${
-                        detection.unsureCount === 1 ? "" : "es"
-                      } it couldn't confidently match to a surah — those come in as their own untitled tracks flagged for review, rather than being dropped or guessed at.`}
+                      ` · ${detection.unsureCount} unclear ${detection.unsureCount === 1 ? "part" : "parts"} flagged for review`}
                   </span>
                 </span>
               </label>
@@ -2207,9 +2188,7 @@ function LinkImport({
                   <span className="text-xs">
                     Keep each rakah separate
                     <span className="block text-muted">
-                      A surah picked back up in a later rakah is combined into
-                      one track by default. Check this to get one track per
-                      rakah instead.
+                      Instead of one track per surah.
                     </span>
                   </span>
                 </label>
@@ -2291,15 +2270,12 @@ function LinkImport({
               <span className="block text-xs text-muted">
                 {analyzeAudio ? (
                   <>
-                    Works out the ayah range and finds a spoken intro. Runs in
-                    the background and takes{" "}
-                    {analysisEstimate(probed.durationSeconds)} — the recitation
-                    is added straight away either way.
+                    Finds the ayah range and any spoken intro ·{" "}
+                    {analysisEstimate(probed.durationSeconds)}
                   </>
                 ) : (
                   <>
-                    Off, so the import is quick. Fill the ayah range in yourself
-                    above; leaving it blank files this as the whole surah.
+                    Off: a blank range means the whole surah.
                   </>
                 )}
               </span>
@@ -2321,8 +2297,8 @@ function LinkImport({
                       scan, which reads the waveform and can't hear talking —
                       so promising a spoken intro would be a lie. */}
                   {analyzeAudio
-                    ? "Starts playback at the recitation. Trims a spoken intro too, not just dead air."
-                    : "Starts playback at the recitation. Dead air only — hearing a spoken intro needs the option above."}
+                    ? "Also trims a spoken intro."
+                    : "Silence only."}
                 </span>
               </span>
             </label>
@@ -2335,8 +2311,7 @@ function LinkImport({
           {detection.notRecitation && (
             <Banner tone="error">
               This doesn&rsquo;t sound like Qur&rsquo;an recitation, so it
-              can&rsquo;t be added. Only Qur&rsquo;an recitation goes in the
-              library.
+              can&rsquo;t be added.
             </Banner>
           )}
 
@@ -2542,8 +2517,8 @@ function ImportQueue({ version }: { version: number }) {
                             ? "Added — part was cut out. Check it."
                             : "Added."
                       : job.uploadName
-                        ? "Uploaded — waiting for the worker."
-                        : "Queued — waiting for the worker."}
+                        ? "Uploaded — waiting in line."
+                        : "Queued — waiting in line."}
               </p>
               {rowError?.id === job.id && (
                 <p className="mt-0.5 text-xs text-red-400">{rowError.message}</p>
@@ -2898,10 +2873,8 @@ function FileUpload({
           //
           // Never quotes an empty title: with none typed, the worker names it.
           title.trim()
-            ? `Uploaded “${title.trim()}” — it's being listened to and filed. ` +
-              `You can leave this screen; it shows below when it's added.`
-            : `Uploaded — it's being listened to and named from the recitation. ` +
-              `You can leave this screen; it shows below when it's added.`,
+            ? `Uploaded “${title.trim()}”. It shows below when it's ready.`
+            : `Uploaded. It shows below when it's ready.`,
         );
         onQueued();
         setFile(null);
@@ -3157,14 +3130,7 @@ function FileUpload({
           spellCheck={false}
           className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm placeholder:text-muted focus:border-accent focus:outline-none"
         />
-        {/* Said here rather than only in the success message: leaving a field
-            blank is only an obvious thing to do when the form says what blank
-            means. */}
-        <p className="mt-1.5 text-xs text-muted">
-          Leave it blank and the surah is read off the recitation once it&rsquo;s
-          been listened to. Anything it can&rsquo;t name goes to Needs tagging
-          rather than being guessed at.
-        </p>
+        
       </Field>
 
       {!queueMode && (
@@ -3196,13 +3162,9 @@ function FileUpload({
             <span className="text-xs">
               Split it into separate tracks
               <span className="block text-muted">
-                Listens to the recitation to find where each surah starts, then
-                cuts there. Adds a minute or so — every other field below is
-                worked out per piece.
+                One track per surah, each labelled for you.
                 {detection.unsureCount > 0 &&
-                  ` It also heard ${detection.unsureCount} stretch${
-                    detection.unsureCount === 1 ? "" : "es"
-                  } it couldn't confidently match to a surah — those come in as their own untitled tracks flagged for review, rather than being dropped or guessed at.`}
+                  ` · ${detection.unsureCount} unclear ${detection.unsureCount === 1 ? "part" : "parts"} flagged for review`}
               </span>
             </span>
           </label>
@@ -3218,9 +3180,7 @@ function FileUpload({
               <span className="text-xs">
                 Keep each rakah separate
                 <span className="block text-muted">
-                  A surah picked back up in a later rakah is combined into one
-                  track by default. Check this to get one track per rakah
-                  instead.
+                  Instead of one track per surah.
                 </span>
               </span>
             </label>
@@ -3307,14 +3267,12 @@ function FileUpload({
           <span className="block text-xs text-muted">
             {analyzeAudio ? (
               <>
-                Works out the ayah range and finds a spoken intro. Runs in the
-                background and takes {analysisEstimate(pickedSeconds ?? 0)} — the
-                recitation is added straight away either way.
+                Finds the ayah range and any spoken intro ·{" "}
+                {analysisEstimate(pickedSeconds ?? 0)}
               </>
             ) : (
               <>
-                Off, so the upload is quick. Fill the ayah range in yourself
-                above; leaving it blank files this as the whole surah.
+                Off: a blank range means the whole surah.
               </>
             )}
           </span>
@@ -3334,8 +3292,8 @@ function FileUpload({
             Skip the silent lead-in
             <span className="block text-xs text-muted">
               {analyzeAudio
-                ? "Starts playback at the recitation. Trims a spoken intro too, not just dead air."
-                : "Starts playback at the recitation. Dead air only — hearing a spoken intro needs the option above."}
+                ? "Also trims a spoken intro."
+                : "Silence only."}
             </span>
           </span>
         </label>
@@ -3348,8 +3306,8 @@ function FileUpload({
       {tooLong && <Banner tone="error">{tooLong}</Banner>}
       {detection.notRecitation && (
         <Banner tone="error">
-          This doesn&rsquo;t sound like Qur&rsquo;an recitation, so it can&rsquo;t
-          be added. Only Qur&rsquo;an recitation goes in the library.
+          This doesn&rsquo;t sound like Qur&rsquo;an recitation, so it
+              can&rsquo;t be added.
         </Banner>
       )}
       {error && <Banner tone="error">{error}</Banner>}

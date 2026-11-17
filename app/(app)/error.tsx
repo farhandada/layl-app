@@ -18,7 +18,7 @@ export default function Error({ error, reset }: { error: Error; reset: () => voi
     <div className="mx-auto flex min-h-[60dvh] max-w-md flex-col items-center justify-center gap-3 px-6 text-center">
       <h1 className="text-2xl font-bold tracking-tight">Couldn&rsquo;t load this</h1>
       <p className="text-sm text-muted">
-        Something went wrong on the way. It usually works on a second try.
+        It usually works on a second try.
       </p>
       <div className="mt-3 flex gap-3">
         <button

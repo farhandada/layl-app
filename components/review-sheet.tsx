@@ -728,10 +728,10 @@ function TuneSheet({
         </button>
         <p className="mt-2 text-center text-xs text-muted">
           {before && after
-            ? "Plays the 3 seconds before the cut, then straight on from after it — what you'll hear."
+            ? "3 seconds either side of the cut."
             : before
-              ? "Plays the last 3 seconds before the cut — where the recording will now end."
-              : "Plays the first 3 seconds after the cut — where the recording will now start."}
+              ? "The last 3 seconds before the cut."
+              : "The first 3 seconds after the cut."}
         </p>
         <button
           onClick={() => audio.toggle("cut", [[piece.start, piece.end]])}

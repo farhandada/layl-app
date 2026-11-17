@@ -50,12 +50,7 @@ export function ClearSavedPages({ className }: { className: string }) {
         });
       }}
     >
-      <span className="min-w-0 flex-1">
-        <span className="block text-sm">Clear saved pages</span>
-        <span className="block text-xs text-muted">
-          Screens kept for opening offline. Recitations stay.
-        </span>
-      </span>
+      <span className="min-w-0 flex-1 text-sm">Clear saved pages</span>
       <span className="text-xs text-muted">{pending ? "Clearing…" : ""}</span>
     </button>
   );
@@ -102,7 +97,6 @@ export function DailyGoalPicker({ className }: { className: string }) {
     <div className={className}>
       <span className="min-w-0 flex-1">
         <span className="block text-sm">Daily goal</span>
-        <span className="block text-xs text-muted">Listening that keeps your streak going each day</span>
         <span role="radiogroup" aria-label="Daily goal in minutes" className="mt-2.5 flex gap-2">
           {GOAL_MINUTES.map((m) => (
             <button
@@ -137,13 +131,10 @@ export function DownloadsRow({ className }: { className: string }) {
   const count = saved.size;
   return (
     <div className={className}>
-      <span className="min-w-0 flex-1">
-        <span className="block text-sm">Downloads</span>
-        <span className="block text-xs text-muted">
-          {count === 0
-            ? "Nothing saved. Use ⋮ → Download on a recitation to listen offline."
-            : `${count} ${count === 1 ? "recitation" : "recitations"} · ${formatBytes(bytes)} on this phone`}
-        </span>
+      <span className="flex-1 text-sm">Downloads</span>
+      {/* The value on the right, like every other row here. */}
+      <span className="text-sm text-muted">
+        {count === 0 ? "None" : `${count} · ${formatBytes(bytes)}`}
       </span>
       {count > 0 && (
         <button
