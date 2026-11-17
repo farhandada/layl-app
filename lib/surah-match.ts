@@ -74,6 +74,9 @@ const ALIASES: Record<string, number> = {
   juma: 62,
   tabarak: 67,
   dahr: 76,
+  // "Al-Lail" is how a real YouTube title spelled Al-Layl, Nov 2026; folding
+  // turns ay into ai nowhere, so it needs saying.
+  lail: 92,
   dhuha: 93,
   inshirah: 94,
   iqra: 96,
@@ -484,6 +487,22 @@ export function findAllSurahsInText(
     if (words[i].length >= 2) {
       const single = matchSurahName(words[i], options);
       if (single) record(single, i, i, false);
+    }
+  }
+
+  // A name that continues a list begun by an announced one is announced too:
+  // "Surah Abasa, Ghashiyah, Al-Fajr, … and Adh-Dhuha" announces all seven.
+  // Only plain list separators may sit between them — a comma, "and", "&",
+  // "+", "/" — so "Surah Ar-Rahman by Sheikh Ibrahim" still leaves Ibrahim a
+  // reciter. Found on a real YouTube title in Nov 2026 that was read as Abasa
+  // alone, which kept the import from knowing it held several surahs.
+  for (let k = 1; k < found.length; k++) {
+    const prev = found[k - 1];
+    const cur = found[k];
+    if (cur.anchored || !prev.anchored) continue;
+    const between = text.slice(prev.endIndex, cur.charIndex);
+    if (/^[\s,&+/]*(?:and[\s,]*)?$/i.test(between) && /[,&+/]|\band\b/i.test(between)) {
+      found[k] = { ...cur, anchored: true };
     }
   }
 

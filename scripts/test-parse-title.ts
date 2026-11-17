@@ -12,6 +12,18 @@ type Case = {
 };
 
 const CASES: Case[] = [
+  // --- a list after one "Surah". A real YouTube title, Nov 2026, read as
+  // Abasa alone — so the import didn't know it held seven surahs.
+  {
+    title: 'Mohamed Ahmed Hasan | Surah Abasa, Ghashiyah, Al-Fajr, Al-Balad, Ash-Shams, Al-Lail, and Adh-Dhuha"',
+    expect: "candidates: Abasa ---, Al-Ghashiyah ---, Al-Fajr ---, Al-Balad ---, Ash-Shams ---, Al-Layl ---, Ad-Duha ---",
+    why: "every name in a comma list after Surah is announced",
+  },
+  {
+    title: "Surah Ar-Rahman by Sheikh Ibrahim",
+    expect: "Ar-Rahman:-",
+    why: "a name after 'by Sheikh' is a person, not the next item of a list",
+  },
   // --- Arabic captions. "سورة السجدة" came in on a real reel in Nov 2026 and
   // was read as nothing; the audio had to name it.
   { title: "سورة السجدة", expect: "As-Sajdah:-", why: "the reel caption that went unread" },
