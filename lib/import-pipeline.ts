@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { findTrackFromSource } from "@/lib/source-lookup";
 import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -216,10 +217,8 @@ export async function runImportPipeline(
 
   // findFirst, not findUnique: a source that was split has one row per surah,
   // all sharing this URL. Any of them means the link is already imported.
-  const existing = await prisma.track.findFirst({
-    where: { sourceUrl },
-    select: { id: true },
-  });
+  // However the link was spelled when it was first added — see lib/source-lookup.ts.
+  const existing = await findTrackFromSource(sourceUrl);
   if (existing) {
     throw new ImportRejectedError("That link is already in your library.", 409);
   }

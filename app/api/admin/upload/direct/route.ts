@@ -18,6 +18,7 @@ import {
 } from "@/lib/upload-limits";
 import { readUploadOptions } from "@/lib/upload-options";
 import { queueStagedUpload, UploadQueueError } from "@/lib/upload-queue";
+import { prisma } from "@/lib/prisma";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -115,6 +116,13 @@ async function queue(body: Record<string, unknown>) {
   if (!STAGED_KEY.test(key)) {
     return NextResponse.json({ error: "Invalid upload" }, { status: 400 });
   }
+
+  // Asked again for a file already queued: the phone retries this step when
+  // the first answer is lost to a dropped connection, and the first may well
+  // have landed. Answer with that job rather than reserving the bytes twice
+  // and filing the recitation twice.
+  const already = await prisma.importJob.findFirst({ where: { uploadKey: key } });
+  if (already) return NextResponse.json({ queued: true, job: already }, { status: 202 });
 
   const options = (body.options ?? {}) as Record<string, unknown>;
   const read = readUploadOptions((k) => options[k]);

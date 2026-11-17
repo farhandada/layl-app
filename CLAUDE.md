@@ -478,6 +478,13 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   `components/keyboard-watch.tsx` sets `<html data-keyboard>` from the visual
   viewport's height. It was keyed on `:focus` for one deploy, and the search
   box focuses itself on arrival with no keyboard, which hid the tab bar.
+- **A link is stored canonical and matched by video, not by string.**
+  `lib/source-url.ts` strips the share tags the phone's apps add (`?stkn=`,
+  `?igsh=`, `?si=`, `?is=`, `?_t=`) and spells each video one way;
+  `findTrackFromSource` (`lib/source-lookup.ts`) also finds links stored
+  before Nov 2026, which kept their tags. Use it for "already in your
+  library" anywhere — an exact `sourceUrl` match lets a re-share through.
+  `pnpm test:source-url`.
 - **"Add to queue" is a flag on the one queue, not a second list.**
   `lib/play-queue.ts` marks an added entry `queued`; the ones still to play
   always sit together straight after the current one, which is what lets the

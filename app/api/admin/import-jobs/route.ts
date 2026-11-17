@@ -4,6 +4,7 @@ import { queueImport } from "@/lib/import-queue";
 import { prisma } from "@/lib/prisma";
 import { deleteObject, getObject } from "@/lib/storage";
 import { kickWorker } from "@/lib/kick-worker";
+import { failAbandoned } from "@/lib/abandoned-jobs";
 import { clientKey, rateLimit } from "@/lib/rate-limit";
 
 /**
@@ -61,6 +62,14 @@ export async function POST(req: Request) {
 const DONE_SHOWN_FOR_MS = 24 * 60 * 60 * 1000;
 
 export async function GET() {
+  // The phone's poll is what notices a dead claim now, not only the next
+  // worker run — see lib/abandoned-jobs.ts. If one died with others queued
+  // behind it, a fresh run is started for them.
+  if ((await failAbandoned()) > 0) {
+    const waiting = await prisma.importJob.count({ where: { status: "queued" } });
+    if (waiting > 0) await kickWorker();
+  }
+
   const jobs = await prisma.importJob.findMany({
     where: {
       OR: [

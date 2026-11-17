@@ -5,6 +5,7 @@
  * shell string — so a hostile URL cannot inject commands.
  */
 import { execFile } from "node:child_process";
+import { canonicalSourceUrl } from "@/lib/source-url";
 import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -222,7 +223,8 @@ export function validateSourceUrl(raw: string): string {
     );
   }
 
-  return url.toString();
+  // Tracking tags stripped, one spelling per video — see lib/source-url.ts.
+  return canonicalSourceUrl(url.toString());
 }
 
 /** The site a validated URL belongs to. Used to tailor error messages. */

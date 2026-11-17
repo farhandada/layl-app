@@ -41,18 +41,10 @@ import { deleteObject, getObject, sweepUnaccountedStaging } from "@/lib/storage"
 import { AudioExtractionError, extractAudioTrack } from "@/lib/video-audio";
 import { probe } from "@/lib/extract";
 import { prisma } from "@/lib/prisma";
+import { failAbandoned } from "@/lib/abandoned-jobs";
 
 const POLL_INTERVAL_MS = 20_000;
-// A worker that died mid-job leaves its claim behind; after this long treat
-// it as abandoned rather than let one crash wedge the queue forever.
-//
-// Longer than the Actions drainer's own 45-minute `timeout-minutes`. At 30 it
-// was shorter, so a job still legitimately running on Actions could be taken
-// by the Mac's drainer. And a stale claim used to be re-run, so a job that
-// always outlived its timeout was claimed and killed forever, showing
-// "Fetching now…" with no Remove button. Now a stale claim is failed with a
-// reason instead (`failAbandoned`), and Retry on the phone re-queues it.
-const STALE_CLAIM_MINUTES = 60;
+// A worker that died mid-job leaves its claim behind; see lib/abandoned-jobs.ts.
 
 const ONCE = process.argv.includes("--once");
 const DRAIN = process.argv.includes("--drain");
@@ -63,18 +55,8 @@ const DRAIN = process.argv.includes("--drain");
  * restart case (an old worker's stale claim) than for real concurrency, since
  * this is a single-admin app, but it's the same cost either way.
  */
-async function failAbandoned() {
-  const staleCutoff = new Date(Date.now() - STALE_CLAIM_MINUTES * 60_000);
-  const { count } = await prisma.importJob.updateMany({
-    where: { status: "claimed", claimedAt: { lt: staleCutoff } },
-    data: {
-      status: "failed",
-      error:
-        `A worker started this but stopped without finishing (over ${STALE_CLAIM_MINUTES} ` +
-        "minutes with no result) — usually a very long recording or the machine going to " +
-        "sleep. Retry to queue it again.",
-    },
-  });
+async function failAbandonedJobs() {
+  const count = await failAbandoned();
   if (count > 0) console.log(`[worker] marked ${count} abandoned job(s) failed`);
 }
 
@@ -94,7 +76,7 @@ async function sweepStaging() {
 }
 
 async function claimNext() {
-  await failAbandoned();
+  await failAbandonedJobs();
 
   const candidate = await prisma.importJob.findFirst({
     where: { status: "queued" },
@@ -328,6 +310,10 @@ async function runUploadJob(job: Job): Promise<void> {
     );
 
     if ("error" in result) {
+      // 503 is "couldn't check", which says nothing about the audio: keep the
+      // file so Retry works. It used to be deleted with every refusal, so the
+      // row offered Retry and Retry answered "upload it again".
+      if (result.status === 503) deleteStaged = false;
       await fail(result.error);
       return;
     }

@@ -412,9 +412,9 @@ function useAyahDetection(form: {
         // server sends no sections, no surah and no range with it.
         if (detected.notRecitation) {
           setNotRecitation(true);
-          setNote(
-            "This doesn't sound like Qur'an recitation. Only Qur'an can be added.",
-          );
+          // No note as well: both forms put up their own red refusal for
+          // this, and the two together said the same thing twice.
+          setNote(null);
           return;
         }
 
@@ -807,6 +807,41 @@ function KeepOnlySurah({
  * locked screen and a phone call; the job here is only to take its file.
  */
 /**
+ * How long an upload may go without a byte moving before it is given up on.
+ *
+ * Neither XHR here had a timeout, so a connection that stalled without
+ * erroring — a lift, a tunnel, the phone handing off between towers — left
+ * the button on "Uploading 43%" and the form busy until the page was
+ * reloaded. A minute is long past any honest pause on a phone.
+ */
+const UPLOAD_STALL_MS = 60_000;
+
+/**
+ * Aborts `xhr` once no upload progress has been seen for UPLOAD_STALL_MS.
+ * `moved` resets the clock; `stop` ends the watch for good, once the bytes
+ * are all up and what remains is the server's own work.
+ */
+function watchForStall(xhr: XMLHttpRequest) {
+  let timer: number | undefined;
+  const arm = () => {
+    window.clearTimeout(timer);
+    timer = window.setTimeout(() => {
+      stalled = true;
+      xhr.abort();
+    }, UPLOAD_STALL_MS);
+  };
+  let stalled = false;
+  arm();
+  return {
+    moved: arm,
+    stop: () => window.clearTimeout(timer),
+    get stalled() {
+      return stalled;
+    },
+  };
+}
+
+/**
  * POSTs a form and reports how much of it has gone up.
  *
  * XMLHttpRequest rather than fetch, for the one thing fetch still cannot do:
@@ -823,15 +858,22 @@ function postWithProgress(
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("POST", url);
+    const watch = watchForStall(xhr);
 
     xhr.upload.onprogress = (e) => {
+      watch.moved();
       if (e.lengthComputable) onProgress(e.loaded / e.total);
     };
     // The bytes are up; what's left is the server transcoding and checking,
-    // which has no progress to report and is where the time actually goes.
-    xhr.upload.onload = () => onProgress(1);
+    // which has no progress to report and is where the time actually goes —
+    // so the stall watch ends here, or a long check would be cut off.
+    xhr.upload.onload = () => {
+      watch.stop();
+      onProgress(1);
+    };
 
     xhr.onload = () => {
+      watch.stop();
       let data: Record<string, unknown> = {};
       try {
         data = JSON.parse(xhr.responseText) as Record<string, unknown>;
@@ -841,7 +883,11 @@ function postWithProgress(
       }
       resolve({ ok: xhr.status >= 200 && xhr.status < 300, status: xhr.status, data });
     };
-    xhr.onerror = () => reject(new Error("network"));
+    xhr.onerror = () => {
+      watch.stop();
+      reject(new Error("network"));
+    };
+    xhr.onabort = () => reject(new Error(watch.stalled ? "stalled" : "aborted"));
     xhr.send(body);
   });
 }
@@ -849,10 +895,10 @@ function postWithProgress(
 /**
  * PUTs a file straight to a presigned storage URL, reporting progress.
  *
- * Resolves with whether storage took it. Rejects only on a network-level
- * failure — which is also what a bucket with no CORS rule for this origin
- * looks like from here, and is the caller's cue to fall back to sending the
- * file through the server instead.
+ * Resolves with whether storage took it. Rejects on a network-level failure —
+ * which is also what a bucket with no CORS rule for this origin looks like
+ * from here, and is the caller's cue to fall back to sending the file through
+ * the server instead — and with "stalled" when the bytes stopped moving.
  */
 function putWithProgress(
   url: string,
@@ -864,13 +910,67 @@ function putWithProgress(
     const xhr = new XMLHttpRequest();
     xhr.open("PUT", url);
     xhr.setRequestHeader("Content-Type", contentType);
+    const watch = watchForStall(xhr);
     xhr.upload.onprogress = (e) => {
+      watch.moved();
       if (e.lengthComputable) onProgress(e.loaded / e.total);
     };
-    xhr.onload = () => resolve(xhr.status >= 200 && xhr.status < 300);
-    xhr.onerror = () => reject(new Error("network"));
+    xhr.onload = () => {
+      watch.stop();
+      resolve(xhr.status >= 200 && xhr.status < 300);
+    };
+    xhr.onerror = () => {
+      watch.stop();
+      reject(new Error("network"));
+    };
+    xhr.onabort = () => reject(new Error(watch.stalled ? "stalled" : "aborted"));
     xhr.send(file);
   });
+}
+
+/** What the form shows for an upload that stopped moving. */
+const STALLED_MESSAGE =
+  "The upload stopped moving for a minute, so it was stopped. Check your signal and try again.";
+
+/**
+ * Asks the server to queue a file already in storage, a few times over.
+ *
+ * Once the PUT has landed, the file must never be sent again: the queue step
+ * is retried instead, and it is safe to retry because the server answers a
+ * repeat for the same file with the job it already made. Until Nov 2026 a
+ * dropped connection here fell through to the multipart route and sent the
+ * whole recording a second time, through the VM, and could file it twice.
+ */
+async function queueStaged(
+  body: Record<string, unknown>,
+): Promise<{ ok: boolean; status: number; data: Record<string, unknown> }> {
+  let lastError: unknown = null;
+  for (const wait of [0, 2000, 5000, 10000]) {
+    if (wait) await new Promise((r) => setTimeout(r, wait));
+    try {
+      const res = await fetch("/api/admin/upload/direct", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+      // A server answer, good or bad, is final; only a lost one is retried.
+      if (res.status < 500) return { ok: res.ok, status: res.status, data };
+      lastError = data.error;
+    } catch (err) {
+      lastError = err;
+    }
+  }
+  return {
+    ok: false,
+    status: 0,
+    data: {
+      error:
+        "The file is uploaded but the queue couldn't be reached. Check your signal — " +
+        "if it doesn't appear in the list below, add it again." +
+        (typeof lastError === "string" ? ` (${lastError})` : ""),
+    },
+  };
 }
 
 /**
@@ -878,51 +978,58 @@ function putWithProgress(
  *
  * Phone → R2 directly where it can (see app/api/admin/upload/direct), so the
  * bytes never pass through the 1GB VM; the multipart route otherwise. The
- * fallback is taken on any failure of the direct PUT — a missing CORS rule
- * and a dropped connection look the same from a browser, and the old route
- * is known to work, so a second attempt through it costs a re-send at worst.
+ * fallback is taken when the direct PUT fails at the network level — a
+ * missing CORS rule and a dropped connection look the same from a browser,
+ * and the old route is known to work. Not when the PUT stalled (the network
+ * is the problem, and a second attempt would stall the same way) and never
+ * once the PUT has landed (see queueStaged).
  */
 async function sendUpload(
   file: File,
   fields: Record<string, string>,
   onProgress: (fraction: number) => void,
 ): Promise<{ ok: boolean; status: number; data: Record<string, unknown> }> {
+  let signed: Record<string, unknown> = {};
   try {
     const signRes = await fetch("/api/admin/upload/direct", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ step: "sign", name: file.name, size: file.size }),
     });
-    const signed = (await signRes.json().catch(() => ({}))) as Record<string, unknown>;
+    signed = (await signRes.json().catch(() => ({}))) as Record<string, unknown>;
     if (!signRes.ok) return { ok: false, status: signRes.status, data: signed };
-
-    if (signed.direct) {
-      const put = await putWithProgress(
-        String(signed.url),
-        file,
-        String(signed.contentType),
-        onProgress,
-      ).catch(() => false);
-      if (put) {
-        onProgress(1);
-        const queueRes = await fetch("/api/admin/upload/direct", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ step: "queue", key: signed.key, name: file.name, options: fields }),
-        });
-        const data = (await queueRes.json().catch(() => ({}))) as Record<string, unknown>;
-        return { ok: queueRes.ok, status: queueRes.status, data };
-      }
-      onProgress(0);
-    }
   } catch {
     // Signing failed outright; the multipart route below is the fallback.
+    signed = {};
+  }
+
+  if (signed.direct) {
+    let put = false;
+    try {
+      put = await putWithProgress(String(signed.url), file, String(signed.contentType), onProgress);
+    } catch (err) {
+      if ((err as Error).message === "stalled") {
+        return { ok: false, status: 0, data: { error: STALLED_MESSAGE } };
+      }
+    }
+    if (put) {
+      onProgress(1);
+      return queueStaged({ step: "queue", key: signed.key, name: file.name, options: fields });
+    }
+    onProgress(0);
   }
 
   const form = new FormData();
   form.set("file", file);
   for (const [k, v] of Object.entries(fields)) form.set(k, v);
-  return postWithProgress("/api/admin/upload", form, onProgress);
+  try {
+    return await postWithProgress("/api/admin/upload", form, onProgress);
+  } catch (err) {
+    if ((err as Error).message === "stalled") {
+      return { ok: false, status: 0, data: { error: STALLED_MESSAGE } };
+    }
+    throw err;
+  }
 }
 
 function AudioFilePicker({
@@ -966,7 +1073,9 @@ function AudioFilePicker({
         <span className="min-w-0 text-sm">
           <span className="block truncate font-medium">{file.name}</span>
           <span className="block text-xs text-muted">
-            {seconds === null ? "reading length…" : formatDuration(seconds)} ·{" "}
+            {/* Clock time, not "2m": the rounded form is for limits like "over 3h"
+                and called a 15-second clip "0m". */}
+            {seconds === null ? "reading length…" : formatTime(seconds)} ·{" "}
             {(file.size / 1024 / 1024).toFixed(1)} MB · tap to choose a different
             one
           </span>
@@ -1090,6 +1199,62 @@ function FetchOnArrival({ enabled, fetch }: { enabled: boolean; fetch: () => voi
   return null;
 }
 
+type AlreadyHave = {
+  id: string;
+  title: string;
+  ayahStart: number | null;
+  ayahEnd: number | null;
+  durationSeconds: number;
+};
+
+/**
+ * What the library already has of this passage from this reciter, asked once
+ * the form knows both and only ever mentioned. Shared by the link and upload
+ * forms: until Nov 2026 only the link form asked, so the same Al-Isra 9-12
+ * uploaded as a screen recording went in beside the reel of it unremarked.
+ */
+function useAlreadyHave(
+  reciterId: string,
+  surahNumber: string | number | null | undefined,
+  ayahStart: string | number | null | undefined,
+  ayahEnd: string | number | null | undefined,
+): AlreadyHave[] {
+  const [found, setFound] = useState<{ key: string; tracks: AlreadyHave[] } | null>(null);
+  const key =
+    reciterId && surahNumber
+      ? `reciterId=${encodeURIComponent(reciterId)}&surah=${surahNumber}` +
+        (ayahStart ? `&from=${ayahStart}` : "") +
+        (ayahEnd ? `&to=${ayahEnd}` : "")
+      : null;
+  useEffect(() => {
+    if (!key) return;
+    let cancelled = false;
+    fetch(`/api/admin/duplicates?${key}`)
+      .then((res) => (res.ok ? res.json() : { tracks: [] }))
+      .catch(() => ({ tracks: [] }))
+      .then((data) => {
+        if (!cancelled) setFound({ key, tracks: data.tracks ?? [] });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [key]);
+  // Derived rather than cleared in the effect: an answer for another passage
+  // simply doesn't apply.
+  return key && found?.key === key ? found.tracks : [];
+}
+
+function AlreadyHaveNotice({ tracks }: { tracks: AlreadyHave[] }) {
+  if (tracks.length === 0) return null;
+  return (
+    <p role="status" className="rounded-xl bg-amber-400/10 px-4 py-3 text-sm text-amber-400">
+      Already in your library from this reciter:{" "}
+      {tracks.map((t) => `${trackDisplayTitle(t)} (${formatTime(t.durationSeconds)})`).join(", ")}
+      . Adding this keeps both.
+    </p>
+  );
+}
+
 function LinkImport({
   reciters,
   initialReciterId,
@@ -1207,31 +1372,12 @@ function LinkImport({
    */
   // What the library already has of this passage from this reciter — asked
   // once the form knows both, and only ever mentioned. See lib/duplicates.ts.
-  const [alreadyHave, setAlreadyHave] = useState<
-    { id: string; title: string; ayahStart: number | null; ayahEnd: number | null; durationSeconds: number }[]
-  >([]);
-  const duplicateKey =
-    probed && reciterId && reciterId !== NEW_RECITER && surahNumber
-      ? `reciterId=${encodeURIComponent(reciterId)}&surah=${surahNumber}` +
-        (ayahStart ? `&from=${ayahStart}` : "") +
-        (ayahEnd ? `&to=${ayahEnd}` : "")
-      : null;
-  useEffect(() => {
-    let cancelled = false;
-    // Always through the promise, including the "nothing to ask" case, so the
-    // list is never set synchronously from the effect body.
-    (duplicateKey
-      ? fetch(`/api/admin/duplicates?${duplicateKey}`)
-          .then((res) => (res.ok ? res.json() : { tracks: [] }))
-          .catch(() => ({ tracks: [] }))
-      : Promise.resolve({ tracks: [] })
-    ).then((data) => {
-      if (!cancelled) setAlreadyHave(data.tracks ?? []);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [duplicateKey]);
+  const alreadyHave = useAlreadyHave(
+    probed && reciterId !== NEW_RECITER ? reciterId : "",
+    surahNumber,
+    ayahStart,
+    ayahEnd,
+  );
 
   // A title is only demanded when nothing else will supply one: with
   // listening on, the recitation is named after the surah it is identified as.
@@ -1717,7 +1863,10 @@ function LinkImport({
         <input
           value={url}
           onChange={(e) => setUrl(e.target.value)}
-          placeholder="Paste a YouTube, TikTok or Instagram link"
+          // Short enough to fit beside Fetch on a phone: the long form ran out
+          // of room at "…or Instagran".
+          placeholder="Paste a link"
+          aria-label="YouTube, TikTok or Instagram link"
           autoCorrect="off"
           autoCapitalize="off"
           spellCheck={false}
@@ -1727,7 +1876,11 @@ function LinkImport({
         <button
           type="submit"
           disabled={probing || !url.trim()}
-          className="flex shrink-0 items-center gap-2 rounded-xl bg-surface-2 px-4 py-3 text-sm font-medium transition hover:bg-surface-2/70 disabled:opacity-40"
+          // The page's one action once a link is in, so it looks it; grey
+          // either way, it read as disabled while it was the thing to press.
+          className={`flex shrink-0 items-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold transition disabled:opacity-40 ${
+            url.trim() && !probing ? "bg-accent text-black" : "bg-surface-2 text-text"
+          }`}
         >
           {probing && <Loader2 size={16} className="animate-spin" />}
           {probing ? "Reading…" : "Fetch"}
@@ -2172,15 +2325,7 @@ function LinkImport({
             </Banner>
           )}
 
-          {alreadyHave.length > 0 && (
-            <p role="status" className="rounded-xl bg-amber-400/10 px-4 py-3 text-sm text-amber-400">
-              Already in your library from this reciter:{" "}
-              {alreadyHave
-                .map((t) => `${trackDisplayTitle(t)} (${formatTime(t.durationSeconds)})`)
-                .join(", ")}
-              . Adding this keeps both.
-            </p>
-          )}
+          <AlreadyHaveNotice tracks={alreadyHave} />
 
           <button
             type="submit"
@@ -2344,7 +2489,7 @@ function ImportQueue({ version }: { version: number }) {
               {job.status !== "done" && (job.previewChannel || job.previewDurationSeconds) && (
                 <p className="mt-0.5 truncate text-xs text-muted">
                   {[job.previewChannel, job.previewDurationSeconds
-                    ? formatDuration(job.previewDurationSeconds)
+                    ? formatTime(job.previewDurationSeconds)
                     : null]
                     .filter(Boolean)
                     .join(" · ")}
@@ -2499,6 +2644,13 @@ function FileUpload({
   const [pickedSeconds, setPickedSeconds] = useState<number | null>(null);
   /** 0–1 while the file is going up. Null when nothing is in flight. */
   const [sent, setSent] = useState<number | null>(null);
+  // Same check as the link form; see useAlreadyHave.
+  const alreadyHave = useAlreadyHave(
+    file && reciterId !== NEW_RECITER ? reciterId : "",
+    surahNumber,
+    ayahStart,
+    ayahEnd,
+  );
 
   const detection = useAyahDetection({
     surahNumber,
@@ -2724,6 +2876,10 @@ function FileUpload({
             setCombineContinuations(true);
             setTooLong(null);
             setError(null);
+            // The last upload's "Added …" belongs to that file. Left up, it sat
+            // under the next file's refusal and read as if this one had gone in.
+            setSuccess(null);
+            setAddedTrack(null);
             setPickedSeconds(null);
             if (!picked) return;
 
@@ -3030,6 +3186,8 @@ function FileUpload({
           </span>
         </label>
       )}
+
+      <AlreadyHaveNotice tracks={alreadyHave} />
 
       {/* Both of these are refusals rather than notes, so they read as errors
           and the button below goes with them. */}

@@ -21,6 +21,7 @@ import { reciterIsResolvable } from "@/lib/reciter-resolve";
 import { formatDuration } from "@/lib/upload-limits";
 import { youtubePreview } from "@/lib/youtube-api";
 import { kickWorker } from "@/lib/kick-worker";
+import { findTrackFromSource } from "@/lib/source-lookup";
 
 export type QueueResult =
   | { ok: true; job: ImportJob }
@@ -40,10 +41,7 @@ export async function queueImport(body: QueuedImportBody): Promise<QueueResult> 
     };
   }
 
-  const existingTrack = await prisma.track.findFirst({
-    where: { sourceUrl },
-    select: { id: true },
-  });
+  const existingTrack = await findTrackFromSource(sourceUrl);
   if (existingTrack) {
     return { ok: false, error: "That link is already in your library.", status: 409 };
   }

@@ -119,7 +119,16 @@ export async function DELETE(_req: Request, ctx: Ctx) {
 
   // originalAudioUrl must be included, or undoing a trim leaves the untrimmed
   // copy behind on every delete.
-  for (const url of [track.audioUrl, track.originalAudioUrl, track.coverUrl]) {
+  // The cover only if nothing else shows it: every piece of a split shares
+  // the original's, so deleting one piece took the others' artwork with it.
+  const coverStillUsed =
+    track.coverUrl !== null &&
+    (await prisma.track.count({ where: { coverUrl: track.coverUrl } })) > 0;
+  for (const url of [
+    track.audioUrl,
+    track.originalAudioUrl,
+    coverStillUsed ? null : track.coverUrl,
+  ]) {
     const key = storageKeyFor(url);
     if (!key) continue;
     await deleteObject(key).catch((err) => {

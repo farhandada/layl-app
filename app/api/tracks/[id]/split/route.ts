@@ -188,6 +188,11 @@ export async function POST(req: Request, ctx: Ctx) {
                 segment.endSeconds === null
                   ? track.sourceEndSeconds
                   : track.sourceStartSeconds + segment.endSeconds,
+              // Published if what was split was. Left out until Nov 2026, so
+              // every piece of a split landed as a draft and the recitation
+              // vanished from Home, Search and its reciter's page into
+              // "Waiting for you" — Gebril's Al-Qasas and Al-Alaq in production.
+              publishedAt: track.publishedAt,
               // The cuts and labels were chosen by hand.
               detectionMethod: "manual",
               // An unlabelled piece belongs in the tagging queue, same as any

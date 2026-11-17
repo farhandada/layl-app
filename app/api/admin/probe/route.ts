@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { ExtractError, probe, validateSourceUrl } from "@/lib/extract";
+import { findTrackFromSource } from "@/lib/source-lookup";
 import { extractReciter } from "@/lib/extract-reciter";
 import {
   hasQuranicContext,
@@ -63,11 +64,7 @@ async function describeSource(source: {
   const [existing, knownReciters] = await Promise.all([
     // Tell the user up front if this link is already in the library. A split
     // source has several rows, so this finds the first rather than the one.
-    prisma.track.findFirst({
-      where: { sourceUrl: source.sourceUrl },
-      select: { id: true, title: true },
-      orderBy: { sourceStartSeconds: "asc" },
-    }),
+    findTrackFromSource(source.sourceUrl),
     // The honorific rides along so a detected title can be compared against
     // the one already stored, without a second query once a name matches.
     prisma.reciter.findMany({
