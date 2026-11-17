@@ -28,6 +28,14 @@ export const metadata: Metadata = {
       { url: `/splash/${splashName(402, 874, 3)}` },
     ],
   },
+  other: {
+    // Next 16 writes only the standard `mobile-web-app-capable` for
+    // `appleWebApp.capable`, and iOS ties its launch images to the Apple
+    // spelling: without it a home-screen launch opened on black, then white,
+    // then the page, with none of public/splash shown (recorded in the iOS
+    // Simulator, Nov 2026).
+    "apple-mobile-web-app-capable": "yes",
+  },
   icons: {
     icon: "/icons/icon-192.png",
     // iOS reads only this one when you Add to Home Screen.
