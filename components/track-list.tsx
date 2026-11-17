@@ -34,6 +34,13 @@ export default function TrackList({
    * often as not, and "next up" being the same surah again is never wanted.
    */
   queueFor,
+  /**
+   * The surah-number column. On by default, where a list is one reciter's
+   * surahs and the number is the order they come in. Home turns it off: its
+   * Recently added sits directly under the ranked Most listened, and "26, 2,
+   * 36, 1" in the same column as "1, 2" read as a broken ranking.
+   */
+  showNumber = true,
 }: {
   tracks: PlayerTrack[];
   showReciter?: boolean;
@@ -41,6 +48,7 @@ export default function TrackList({
   playlistId?: string;
   onPlay?: (track: PlayerTrack) => void;
   queueFor?: (track: PlayerTrack, tracks: PlayerTrack[]) => PlayerTrack[];
+  showNumber?: boolean;
 }) {
   const { playTrack, current, isPlaying } = usePlayer();
 
@@ -99,14 +107,16 @@ export default function TrackList({
                 isCurrent ? "bg-surface-2/60" : "hover:bg-surface-2/40"
               }`}
             >
-              <span
-                aria-hidden
-                className={`w-5 shrink-0 text-right font-mono text-xs ${
-                  isCurrent ? "text-accent" : "text-muted"
-                }`}
-              >
-                {track.surahNumber ?? i + 1}
-              </span>
+              {showNumber && (
+                <span
+                  aria-hidden
+                  className={`w-5 shrink-0 text-right font-mono text-xs ${
+                    isCurrent ? "text-accent" : "text-muted"
+                  }`}
+                >
+                  {track.surahNumber ?? i + 1}
+                </span>
+              )}
 
               {/* Always drawn, never on hover: this app is used from a phone, and
                 a hover-only play button is a control that never appears there. */}

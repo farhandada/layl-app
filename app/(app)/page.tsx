@@ -111,11 +111,11 @@ export default async function HomePage() {
           only covers the import you're still standing in front of. */}
       {recent.length > 0 && (
         <section className="mb-8 md:mb-10">
-          <h2 className="mb-3 flex items-center gap-2 text-sm font-medium tracking-wide text-muted uppercase">
-            <History size={15} />
+          <h2 className="mb-3 flex items-center gap-2 text-lg font-semibold">
+            <History size={18} className="text-accent" />
             Recently added
           </h2>
-          <TrackList tracks={recent} showReciter />
+          <TrackList tracks={recent} showReciter showNumber={false} />
         </section>
       )}
 
