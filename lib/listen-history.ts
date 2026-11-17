@@ -145,10 +145,16 @@ export function recentlyPlayed(list: ListenEntry[], limit = 5): PlayerTrack[] {
  * longer serves (deleted, or a draft again). Only on a response that arrived:
  * offline, every snapshot stands — the rule hydrateRecentSearches keeps too.
  */
-export function hydrateListenHistory(list: ListenEntry[], fresh: PlayerTrack[]): ListenEntry[] {
+export function hydrateListenHistory(
+  list: ListenEntry[],
+  fresh: PlayerTrack[],
+  /** The ids that were asked about; anything else is kept as it is. */
+  asked: Set<string>,
+): ListenEntry[] {
   const byId = new Map(fresh.map((t) => [t.id, t]));
   return list.flatMap((e) => {
     const track = byId.get(e.track.id);
-    return track ? [{ ...e, track }] : [];
+    if (track) return [{ ...e, track }];
+    return asked.has(e.track.id) ? [] : [e];
   });
 }

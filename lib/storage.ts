@@ -7,6 +7,7 @@
  * Both drivers implement the same interface, so deploying is a one-env-var change.
  * Node runtime only (uses fs + streams) — never import this from middleware.
  */
+import { createHash } from "node:crypto";
 import { createReadStream, promises as fs } from "node:fs";
 import path from "node:path";
 import { Readable } from "node:stream";
@@ -334,8 +335,24 @@ export async function putObject(
   return publicUrl(key);
 }
 
+/**
+ * Where /api/artwork keeps the lock-screen square drawn from a picture.
+ * Here so the route and deleteObject derive it one way.
+ */
+export function artworkSquareKey(pictureKey: string): string {
+  return `artwork/${createHash("sha1").update(pictureKey).digest("hex")}.jpg`;
+}
+
 export async function deleteObject(key: string): Promise<void> {
   assertSafeKey(key);
+
+  // A picture takes its lock-screen square with it. Nothing else ever deleted
+  // artwork/, so every replaced photo, removed cover or deleted reciter left
+  // one behind, counted against the quota and still served at its old
+  // signed address. A key with no square costs one lookup.
+  if (/\.(jpe?g|png|webp|gif|heic|avif)$/i.test(key) && !key.startsWith("artwork/")) {
+    await deleteObject(artworkSquareKey(key)).catch(() => {});
+  }
 
   if (driver === "r2") {
     // Asked before the delete, since afterwards there is nothing left to

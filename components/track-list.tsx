@@ -2,6 +2,7 @@
 
 import SurahArabic from "@/components/surah-arabic";
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Heart, ListPlus, Pause, Play } from "lucide-react";
 import { usePlayer } from "@/components/player-provider";
 import { formatTime, trackDisplayTitle, type PlayerTrack } from "@/lib/types";
@@ -58,6 +59,7 @@ export default function TrackList({
   showNumber?: boolean;
 }) {
   const { playTrack, current, isPlaying, addToQueue } = usePlayer();
+  const router = useRouter();
   const toast = useToast();
   const downloads = useDownloads();
   // Hearts set elsewhere (the player, another list) for a recitation here.
@@ -103,7 +105,11 @@ export default function TrackList({
     if (!res || !res.ok) {
       setFavorites((f) => ({ ...f, [trackId]: !nextValue }));
       emitFavoriteChanged(trackId, !nextValue);
+      return;
     }
+    // Drops the router's kept copies of other screens (staleTimes): Back to
+    // Favorites, or Library within 30s, drew the hearts from before.
+    router.refresh();
   }
 
   if (tracks.length === 0) {

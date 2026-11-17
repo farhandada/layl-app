@@ -4,6 +4,7 @@ import ToastProvider from "@/components/toast-provider";
 import StreakCelebration from "@/components/streak-celebration";
 import RefreshOnOpen from "@/components/refresh-on-open";
 import KeyboardWatch from "@/components/keyboard-watch";
+import TimeZoneCookie from "@/components/time-zone-cookie";
 import { BottomNav, Sidebar } from "@/components/nav";
 import { RoleProvider } from "@/components/role-provider";
 import { getRole } from "@/lib/session-role";
@@ -27,6 +28,7 @@ export default async function AppLayout({
             the data behind it brought up to date. */}
         <RefreshOnOpen />
         <KeyboardWatch />
+        <TimeZoneCookie />
 
         <div className="flex min-h-dvh">
           <Sidebar />

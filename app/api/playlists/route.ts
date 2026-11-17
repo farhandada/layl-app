@@ -8,7 +8,9 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   const playlists = await prisma.playlist.findMany({
     orderBy: { createdAt: "desc" },
-    include: { _count: { select: { tracks: true } } },
+    // Published only, the count Library and the playlist page give: this one
+    // (the Add to playlist sheet) said 3 where they said 2.
+    include: { _count: { select: { tracks: { where: { track: { publishedAt: { not: null } } } } } } },
   });
 
   return NextResponse.json({

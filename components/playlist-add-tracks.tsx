@@ -33,7 +33,12 @@ export default function PlaylistAddTracks({
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<PlayerTrack[]>([]);
   const [searching, setSearching] = useState(false);
-  const [added, setAdded] = useState<string[]>([]);
+  // Added since the page last told us what's in the playlist. Kept against
+  // that list rather than forever: a recitation added here and then removed
+  // with ⋮ stayed ticked and disabled until the page was left.
+  const base = existingTrackIds.join(",");
+  const [addedSince, setAddedSince] = useState<{ base: string; ids: string[] }>({ base, ids: [] });
+  const added = addedSince.base === base ? addedSince.ids : [];
   const [busyId, setBusyId] = useState<string | null>(null);
 
   const inPlaylist = new Set([...existingTrackIds, ...added]);
@@ -81,7 +86,7 @@ export default function PlaylistAddTracks({
 
     // Marked locally so the row updates immediately; the refresh brings the
     // real list along behind it.
-    setAdded((a) => [...a, track.id]);
+    setAddedSince((a) => ({ base, ids: [...(a.base === base ? a.ids : []), track.id] }));
     toast(`Added to ${playlistName}`);
     router.refresh();
   }

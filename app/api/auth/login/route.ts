@@ -63,7 +63,7 @@ export async function POST(req: Request) {
   // goes out to testers now.
   if (!rateLimit(`login:${clientKey(req)}`, 10, 600).ok) {
     return fromForm
-      ? seeOther(`/login?next=${encodeURIComponent(next)}&error=1`)
+      ? seeOther(`/login?next=${encodeURIComponent(next)}&error=limited`)
       : NextResponse.json({ error: "Too many tries. Wait a few minutes." }, { status: 429 });
   }
 

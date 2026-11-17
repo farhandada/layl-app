@@ -154,5 +154,8 @@ export async function DELETE(req: Request, ctx: Ctx) {
     name: reciter.name,
     trackIds,
     trackCount: trackIds.length,
+    // For the phone to drop its saved copies: a download is keyed by address,
+    // and nothing else will ever reach these again.
+    audioUrls: reciter.tracks.map((t) => t.audioUrl),
   });
 }

@@ -25,6 +25,18 @@ export default function SignOutButton({
     setPending(true);
     await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
     await forgetCachedPages();
+    // What this phone remembers for whoever was signed in: the player's
+    // queue and position, recent searches and a tester's own history. Left,
+    // Switch account handed the owner's queue to the tester, a draft from
+    // "Waiting for you" included and playable. Downloads stay: they are files
+    // the phone holds, and either account may play them.
+    for (const key of ["recitations:player", "recitations:recent-searches", "recitations:listen-history"]) {
+      try {
+        window.localStorage.removeItem(key);
+      } catch {
+        // Private browsing: nothing was kept to forget.
+      }
+    }
     window.location.replace("/login");
   }
 

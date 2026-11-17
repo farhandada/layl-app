@@ -3,11 +3,21 @@ import { juzSurahs, nameOf, queryTokens, scoreName, scoreTrack, worthShowing } f
 import { SURAH_NAMES_ARABIC } from "@/lib/surahs";
 import "server-only";
 import { prisma } from "@/lib/prisma";
+import { cookies } from "next/headers";
 import { localDateKey } from "@/lib/local-date";
+import { dateKeyIn, TIME_ZONE_COOKIE } from "@/lib/time-zone";
 import { shuffled } from "@/lib/shuffle";
 import type { PlayerTrack, ReciterSummary } from "@/lib/types";
 
 /** Everything a track row needs to become a PlayerTrack. */
+/**
+ * Left out of every list query. A timeline is the whole recitation's ayah
+ * times (~5MB of JSON across the library) and nothing built from these rows
+ * reads it — /ayat and the aligner select it themselves. A library shuffle
+ * pulled all of it from Neon and parsed it on the 1GB VM, per tap.
+ */
+const TRACK_OMIT = { ayahTimings: true } as const;
+
 const TRACK_INCLUDE = {
   reciter: { select: { id: true, name: true, photoUrl: true } },
   favorite: { select: { trackId: true } },
@@ -127,6 +137,7 @@ export async function getReciterTracks(reciterId: string): Promise<PlayerTrack[]
   const rows = await prisma.track.findMany({
     where: { reciterId, ...publishedWhere() },
     include: TRACK_INCLUDE,
+    omit: TRACK_OMIT,
     orderBy: [...TRACK_ORDER],
   });
   return rows.map(toPlayerTrack);
@@ -136,6 +147,7 @@ export async function getRecentTracks(limit = 12): Promise<PlayerTrack[]> {
   const rows = await prisma.track.findMany({
     where: publishedWhere(),
     include: TRACK_INCLUDE,
+    omit: TRACK_OMIT,
     orderBy: { createdAt: "desc" },
     take: limit,
   });
@@ -158,6 +170,7 @@ export async function getShuffleTracks(limit = 300): Promise<PlayerTrack[]> {
   const rows = await prisma.track.findMany({
     where: publishedWhere(),
     include: TRACK_INCLUDE,
+    omit: TRACK_OMIT,
   });
   return shuffled(rows).slice(0, limit).map(toPlayerTrack);
 }
@@ -166,6 +179,7 @@ export async function getFavorites(): Promise<PlayerTrack[]> {
   const rows = await prisma.track.findMany({
     where: { favorite: { isNot: null }, ...publishedWhere() },
     include: TRACK_INCLUDE,
+    omit: TRACK_OMIT,
     orderBy: [...TRACK_ORDER],
   });
   return rows.map(toPlayerTrack);
@@ -197,6 +211,7 @@ export async function searchTracks(query: string): Promise<PlayerTrack[]> {
     const rows = await prisma.track.findMany({
       where: { ...publishedWhere(), surahNumber: { gte: juz[0], lte: juz[1] } },
       include: TRACK_INCLUDE,
+      omit: TRACK_OMIT,
       orderBy: [{ surahNumber: "asc" }, { playCount: "desc" }],
       take: MAX_SEARCH_TRACKS,
     });
@@ -249,6 +264,7 @@ export async function searchTracks(query: string): Promise<PlayerTrack[]> {
   const rows = await prisma.track.findMany({
     where: { id: { in: ranked.map((r) => r.t.id) } },
     include: TRACK_INCLUDE,
+    omit: TRACK_OMIT,
   });
   const byId = new Map(rows.map((row) => [row.id, row]));
 
@@ -300,6 +316,7 @@ export async function getTracksByIds(
   const rows = await prisma.track.findMany({
     where: { id: { in: ids }, ...(includeDrafts ? {} : publishedWhere()) },
     include: TRACK_INCLUDE,
+    omit: TRACK_OMIT,
   });
   return rows.map(toPlayerTrack);
 }
@@ -309,7 +326,10 @@ export async function getRecitersByIds(ids: string[]): Promise<ReciterSummary[]>
   if (ids.length === 0) return [];
 
   const rows = await prisma.reciter.findMany({
-    where: { id: { in: ids } },
+    // Only reciters with something to play: recents hydrate through here, and
+    // a profile kept for its photo (4fe01dd) or with only drafts opened onto
+    // an empty page from the search screen.
+    where: { id: { in: ids }, tracks: { some: { publishedAt: { not: null } } } },
     include: { _count: { select: { tracks: { where: { publishedAt: { not: null } } } } } },
   });
 
@@ -349,6 +369,7 @@ export async function getContinueListening(limit = 6): Promise<PlayerTrack[]> {
   const rows = await prisma.track.findMany({
     where: { resumePositionSeconds: { gte: MIN_RESUME_SECONDS }, ...publishedWhere() },
     include: TRACK_INCLUDE,
+    omit: TRACK_OMIT,
     orderBy: { lastPlayedAt: "desc" },
     take: limit * 4,
   });
@@ -410,6 +431,7 @@ export async function getTracksNeedingReview(limit = 50): Promise<PlayerTrack[]>
   const rows = await prisma.track.findMany({
     where: needsReviewWhere(),
     include: TRACK_INCLUDE,
+    omit: TRACK_OMIT,
     orderBy: { createdAt: "desc" },
     take: limit,
   });
@@ -420,15 +442,27 @@ export async function countTracksNeedingReview(): Promise<number> {
   return prisma.track.count({ where: needsReviewWhere() });
 }
 
-/** The current calendar month, as the YYYY-MM prefix ReciterListenDay rows are keyed by. */
-function currentMonthPrefix(): string {
-  return localDateKey().slice(0, 7);
+/**
+ * The current calendar month on the phone's clock, as the YYYY-MM prefix
+ * ReciterListenDay rows are keyed by. The server runs in UTC, which is a
+ * different month for hours at every month's end — see
+ * components/time-zone-cookie.tsx. Falls back to the server's clock outside a
+ * request or before the phone has said where it is.
+ */
+async function currentMonthPrefix(): Promise<string> {
+  let zone: string | undefined;
+  try {
+    zone = (await cookies()).get(TIME_ZONE_COOKIE)?.value;
+  } catch {
+    // Not in a request (a script): the server's clock.
+  }
+  return (dateKeyIn(zone) ?? localDateKey()).slice(0, 7);
 }
 
 /** Minutes you've listened to this reciter so far this month. */
 export async function getReciterMinutesThisMonth(reciterId: string): Promise<number> {
   const { _sum } = await prisma.reciterListenDay.aggregate({
-    where: { reciterId, date: { startsWith: currentMonthPrefix() } },
+    where: { reciterId, date: { startsWith: await currentMonthPrefix() } },
     _sum: { secondsListened: true },
   });
   return Math.round((_sum.secondsListened ?? 0) / 60);
@@ -440,7 +474,7 @@ export type MostListenedReciter = ReciterSummary & { minutesListened: number };
 export async function getMostListenedReciters(limit = 4): Promise<MostListenedReciter[]> {
   const grouped = await prisma.reciterListenDay.groupBy({
     by: ["reciterId"],
-    where: { date: { startsWith: currentMonthPrefix() } },
+    where: { date: { startsWith: await currentMonthPrefix() } },
     _sum: { secondsListened: true },
     orderBy: { _sum: { secondsListened: "desc" } },
     take: limit,
@@ -484,6 +518,7 @@ export async function getMostPlayedTracks(limit = 5): Promise<PlayerTrack[]> {
   const rows = await prisma.track.findMany({
     where: { ...publishedWhere(), playCount: { gt: 0 } },
     include: TRACK_INCLUDE,
+    omit: TRACK_OMIT,
     orderBy: [{ playCount: "desc" }, { lastPlayedAt: "desc" }],
     take: limit,
   });
@@ -495,6 +530,7 @@ export async function getRecentlyPlayedTracks(limit = 6): Promise<PlayerTrack[]>
   const rows = await prisma.track.findMany({
     where: { ...publishedWhere(), lastPlayedAt: { not: null } },
     include: TRACK_INCLUDE,
+    omit: TRACK_OMIT,
     orderBy: { lastPlayedAt: "desc" },
     take: limit,
   });
@@ -649,7 +685,7 @@ export async function getPlaylist(id: string) {
       tracks: {
         where: { track: { publishedAt: { not: null } } },
         orderBy: { position: "asc" },
-        include: { track: { include: TRACK_INCLUDE } },
+        include: { track: { include: TRACK_INCLUDE, omit: TRACK_OMIT } },
       },
     },
   });

@@ -34,7 +34,7 @@ export async function PATCH(req: Request, ctx: Ctx) {
 
   const existing = await prisma.track.findUnique({
     where: { id },
-    select: { id: true, publishedAt: true },
+    select: { id: true, publishedAt: true, reciterId: true },
   });
   if (!existing) {
     return NextResponse.json({ error: "Track not found" }, { status: 404 });
@@ -89,6 +89,14 @@ export async function PATCH(req: Request, ctx: Ctx) {
   }
 
   const track = await prisma.track.update({ where: { id }, data });
+  // Moving a reciter's last recitation to the right reciter leaves the wrong
+  // one empty; only delete used to prune, so the bare profile stayed in the
+  // Add form and Edit details pickers. Never fatal — see DELETE below.
+  if (existing.reciterId !== track.reciterId) {
+    await pruneReciterIfOrphaned(existing.reciterId).catch((err) => {
+      console.error(`failed to prune reciter ${existing.reciterId}`, err);
+    });
+  }
   return NextResponse.json({ ok: true, track });
 }
 

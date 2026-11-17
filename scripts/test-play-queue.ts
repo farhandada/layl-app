@@ -16,6 +16,7 @@ import {
   jumpTo,
   removeTrack,
   settle,
+  withoutAdded,
   type QueueEntry,
 } from "../lib/play-queue";
 import type { PlayerTrack } from "../lib/types";
@@ -99,6 +100,14 @@ check("can't drag something already played", show(moveWithin(q("ABCD"), 2, 0, 3)
   check("jumping back is a plain move", show(r4.queue, r4.index), "A* B C");
 }
 check("settle clears the flag on what plays", show(settle(q("Ax"), 1), 1), "A X*");
+{
+  // Repeat all goes round without what was added — even after it played,
+  // when settle has cleared `queued` (found by review, Nov 2026: the add
+  // repeated forever).
+  let queue = addToQueue(q("AB"), 0, t("Q"));
+  queue = settle(queue, 1);
+  check("an add that played is still left out of the next lap", withoutAdded(queue).map((e) => e.id).join(""), "AB");
+}
 
 // ---- removing every copy keeps the index on the same entry
 {

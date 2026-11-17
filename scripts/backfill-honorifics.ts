@@ -64,7 +64,14 @@ async function main() {
 
   for (const reciter of reciters) {
     const { name, stripped } = splitHonorific(reciter.name);
-    const honorific = SHEIKH[name] ? "Sheikh" : DEFAULT_HONORIFIC;
+    // Only ever raises a default to Sheikh for the names in the table. Run
+    // again (it says it is idempotent) it used to set every other reciter
+    // back to Qari — a title chosen in the app, an "Other…" one, or one an
+    // import read off a caption. A title someone gave is never written over.
+    const honorific =
+      SHEIKH[name] && (!reciter.honorific || reciter.honorific === DEFAULT_HONORIFIC)
+        ? "Sheikh"
+        : (reciter.honorific ?? DEFAULT_HONORIFIC);
 
     const renaming = name !== reciter.name;
     const retitling = honorific !== reciter.honorific;

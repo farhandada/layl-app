@@ -108,7 +108,12 @@ async function settle(
   data: { status: "done" | "failed"; trackId?: string; error: string | null },
 ): Promise<boolean> {
   const { count } = await prisma.importJob.updateMany({
-    where: { id: job.id, status: "claimed", claimedAt: job.claimedAt },
+    // "failed" too: the Add screen fails a claim that looks abandoned (a Mac
+    // that slept through it), and a run that wakes and finishes should still
+    // record the track it made — or Retry files it again. A Retry clears
+    // claimedAt and a new claim sets a new one, so this time alone tells a
+    // superseded run apart.
+    where: { id: job.id, status: { in: ["claimed", "failed"] }, claimedAt: job.claimedAt },
     data,
   });
   if (count === 0) {

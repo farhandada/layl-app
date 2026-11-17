@@ -1,8 +1,7 @@
-import { createHash } from "node:crypto";
 import type { NextRequest } from "next/server";
 import { squareArtwork } from "@/lib/image-shrink";
 import { verifiedArtworkKey } from "@/lib/artwork-url";
-import { getObject, objectSize, putObject } from "@/lib/storage";
+import { artworkSquareKey, getObject, objectSize, putObject } from "@/lib/storage";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -36,7 +35,7 @@ export async function GET(req: NextRequest) {
   // 404, not 401: an unsigned request should learn nothing about what exists.
   if (!key) return new Response("Not found", { status: 404 });
 
-  const squareKey = `artwork/${createHash("sha1").update(key).digest("hex")}.jpg`;
+  const squareKey = artworkSquareKey(key);
 
   try {
     if ((await objectSize(squareKey)) === null) {

@@ -3242,7 +3242,14 @@ function FileUpload({
         />
       )}
 
-      <SurahField value={surahNumber} onChange={setSurahNumber} />
+      <SurahField
+        value={surahNumber}
+        onChange={(value) => {
+          // Picked by hand: the next file's filename doesn't clear it.
+          seededRef.current.surah = false;
+          setSurahNumber(value);
+        }}
+      />
 
       <AyahField
         start={ayahStart}

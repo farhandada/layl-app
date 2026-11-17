@@ -8,6 +8,9 @@
  *   pnpm ayat:align --all --force    re-align even what is already current
  *   pnpm ayat:align --played --refine  keep the ayat already found, re-measure when
  *   pnpm ayat:align --all --dry-run  say what would be done, write nothing
+ *   pnpm ayat:align --all --force --include-published
+ *                                    ...replacing mp3quran's own timings too
+ *                                    (left alone otherwise, whatever their version)
  *
  * Run it at home, and mind what "at home" is worth. Transcribing a recording
  * end to end measured between 0.14x and 0.44x realtime on an M4, so the 260
@@ -120,9 +123,21 @@ async function main() {
     ],
   };
 
+  // Published timelines are mp3quran's own and stay out of every run unless
+  // asked for by name — see AlignOptions.overwritePublished. Two clauses for
+  // the same SQL NULL reason as above: a bare NOT on the path would drop the
+  // never-aligned rows too.
+  const includePublished = flags.has("--include-published");
+  const notPublished = {
+    OR: [
+      { ayahTimings: { equals: Prisma.DbNull } },
+      { NOT: { ayahTimings: { path: ["method"], equals: "published" } } },
+    ],
+  };
+
   const where = {
     surahNumber: { not: null },
-    ...(force ? {} : stale),
+    AND: [force ? {} : stale, includePublished ? {} : notPublished],
     ...(flags.has("--played") ? { playCount: { gt: 0 } } : {}),
     ...(underMinutes ? { durationSeconds: { lte: underMinutes * 60 } } : {}),
     ...(ids.length > 0 ? { id: { in: ids } } : {}),
@@ -204,7 +219,7 @@ async function main() {
     // written stays written, so the cost of carrying on is nothing.
     let result: Awaited<ReturnType<typeof alignTrack>>;
     try {
-      result = await alignTrack(track.id, { refineOnly });
+      result = await alignTrack(track.id, { refineOnly, overwritePublished: includePublished });
     } catch (err) {
       failed++;
       const why = String(err).split("\n")[0].slice(0, 120);

@@ -65,14 +65,22 @@ export function onStreakEarned(handler: (detail: StreakEarned) => void): () => v
 
 const PLAY_ERROR_EVENT = "layl:play-error";
 
-/** A recitation couldn't be played; the player has moved on. */
-export function emitPlayError(trackId: string | null): void {
-  window.dispatchEvent(new CustomEvent(PLAY_ERROR_EVENT, { detail: { trackId } }));
+/**
+ * A recitation couldn't be played. `skipped`: the player moved on to the
+ * next; `offline`: no signal, so it stayed put; `stopped`: several failed in
+ * a row, so it stopped rather than run through the queue.
+ */
+export type PlayErrorKind = "skipped" | "offline" | "stopped";
+
+export function emitPlayError(trackId: string | null, kind: PlayErrorKind = "skipped"): void {
+  window.dispatchEvent(new CustomEvent(PLAY_ERROR_EVENT, { detail: { trackId, kind } }));
 }
 
-export function onPlayError(handler: () => void): () => void {
-  window.addEventListener(PLAY_ERROR_EVENT, handler);
-  return () => window.removeEventListener(PLAY_ERROR_EVENT, handler);
+export function onPlayError(handler: (kind: PlayErrorKind) => void): () => void {
+  const listener = (e: Event) =>
+    handler((e as CustomEvent<{ kind?: PlayErrorKind }>).detail?.kind ?? "skipped");
+  window.addEventListener(PLAY_ERROR_EVENT, listener);
+  return () => window.removeEventListener(PLAY_ERROR_EVENT, listener);
 }
 
 const LIBRARY_EVENT = "layl:library-changed";

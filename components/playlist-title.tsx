@@ -89,7 +89,7 @@ export default function PlaylistTitle({
       </span>
       <Pencil
         size={15}
-        className="shrink-0 text-muted opacity-0 transition group-hover:opacity-100"
+        className="shrink-0 text-muted opacity-60 transition group-hover:opacity-100"
       />
     </button>
   );

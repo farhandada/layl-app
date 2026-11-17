@@ -236,7 +236,16 @@ export default async function LoginPage({
           <br />
           One place.
         </h1>
-        <LoginForm next={target} initialError={error ? "Incorrect password" : null} />
+        <LoginForm
+          next={target}
+          initialError={
+            error === "limited"
+              ? "Too many tries. Wait a few minutes."
+              : error
+                ? "Incorrect password"
+                : null
+          }
+        />
       </div>
     </main>
   );

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   BookOpenText,
   ChevronDown,
@@ -41,6 +42,7 @@ export default function NowPlayingSheet({
   onClose: () => void;
 }) {
   const canEdit = useCanEdit();
+  const router = useRouter();
   const {
     queue,
     index,
@@ -165,9 +167,15 @@ export default function NowPlayingSheet({
       body: JSON.stringify({ trackId: id, favorite: value }),
     })
       .then((res) => {
-        if (!res.ok) setFavorite({ id, value: !value });
+        if (!res.ok) throw new Error(String(res.status));
+        router.refresh();
       })
-      .catch(() => setFavorite({ id, value: !value }));
+      .catch(() => {
+        // Everywhere the tap reached, not only this sheet: the lists and the
+        // queue's copy stayed hearted after a failed tap offline.
+        setFavorite({ id, value: !value });
+        emitFavoriteChanged(id, !value);
+      });
   }
 
   // The card's ayah: the one being recited, or — between ayat, where nothing

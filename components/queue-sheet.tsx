@@ -160,7 +160,7 @@ function Section({
 }: {
   items: { entry: QueueEntry; position: number }[];
   onPlay: (position: number) => void;
-  onRemove: (position: number) => void;
+  onRemove: (position: number, expectedId?: string) => void;
   onMove: (from: number, to: number) => void;
 }) {
   const { dragging: draggingIndex, rowStyle, handleProps } = useDragReorder(
@@ -188,13 +188,13 @@ function Section({
                   Remove
                 </>
               }
-              onCommit={() => onRemove(position)}
+              onCommit={() => onRemove(position, entry.id)}
               className={dragging ? "rounded-lg bg-surface-2 shadow-2xl" : ""}
             >
               {/* VoiceOver can't swipe a row or drag a handle, so the same
                   three actions are buttons it can reach. Hidden on screen. */}
               <span className="sr-only">
-                <button type="button" onClick={() => onRemove(position)}>
+                <button type="button" onClick={() => onRemove(position, entry.id)}>
                   Remove {entry.title} from the queue
                 </button>
                 {i > 0 && (

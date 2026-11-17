@@ -268,6 +268,14 @@ export type AlignOptions = {
    * rather than rewriting the row with nothing new in it.
    */
   refineOnly?: boolean;
+  /**
+   * Replace a timeline mp3quran published for its own recording. Off by
+   * default: published timings are the reciter's own and better than anything
+   * measured here, and a version bump or a --force run used to put all 1,009
+   * of them back in scope and rewrite them as forced — or as whisper where
+   * forced alignment wasn't available.
+   */
+  overwritePublished?: boolean;
 };
 
 type Located = {
@@ -341,6 +349,10 @@ export async function alignTrack(
     }),
   );
   if (!track) return { ok: false, reason: "no such track" };
+  const storedMethod = (track.ayahTimings as { method?: unknown } | null)?.method;
+  if (storedMethod === "published" && !options.overwritePublished) {
+    return { ok: false, reason: "published timeline kept (pass --include-published to replace it)" };
+  }
   if (!track.surahNumber) {
     // Alignment is only safe *because* the surah is given: it turns "which
     // passage is this" into "how far into this surah are we", and that is the

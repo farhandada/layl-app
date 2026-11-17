@@ -32,8 +32,9 @@ function useListenHistory() {
     const stored = getListenHistory();
     if (stored.length === 0) return;
     const controller = new AbortController();
+    const asked = new Set(stored.map((e) => e.track.id));
     const params = new URLSearchParams({
-      tracks: stored.map((e) => e.track.id).join(","),
+      tracks: [...asked].join(","),
       reciters: "",
     });
     fetch(`/api/search/recent?${params}`, { signal: controller.signal })
@@ -41,7 +42,7 @@ function useListenHistory() {
       .then((fresh: { tracks?: PlayerTrack[] } | null) => {
         if (!fresh) return;
         // Against what is stored *now*: a report may have landed meanwhile.
-        setListenHistory(hydrateListenHistory(getListenHistory(), fresh.tracks ?? []));
+        setListenHistory(hydrateListenHistory(getListenHistory(), fresh.tracks ?? [], asked));
       })
       .catch(() => {});
     return () => controller.abort();

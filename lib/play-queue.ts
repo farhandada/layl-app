@@ -16,7 +16,16 @@ import type { PlayerTrack } from "@/lib/types";
  * queue" be a slice rather than a search, and what makes a new play, a
  * shuffle or a clear able to lift them out and put them back whole.
  */
-export type QueueEntry = PlayerTrack & { queued?: boolean };
+export type QueueEntry = PlayerTrack & {
+  queued?: boolean;
+  /**
+   * Came in through Add to queue, ever — unlike `queued`, which `settle`
+   * clears once it plays. Repeat all goes round without these, and by the
+   * time a lap ends every add has played, so filtering on `queued` there
+   * removed nothing and an add repeated forever.
+   */
+  added?: boolean;
+};
 
 /** How many queued entries follow `index`. */
 export function queuedCount(queue: QueueEntry[], index: number): number {
@@ -36,7 +45,7 @@ export function pendingQueued(queue: QueueEntry[], index: number): QueueEntry[] 
  */
 export function addToQueue(queue: QueueEntry[], index: number, track: PlayerTrack): QueueEntry[] {
   const at = index + 1 + queuedCount(queue, index);
-  return [...queue.slice(0, at), { ...track, queued: true }, ...queue.slice(at)];
+  return [...queue.slice(0, at), { ...track, queued: true, added: true }, ...queue.slice(at)];
 }
 
 /**
@@ -54,6 +63,11 @@ export function carryQueued(list: QueueEntry[], at: number, pending: QueueEntry[
 /** Everything queued taken out, so it can be put back where it belongs. */
 export function withoutQueued(queue: QueueEntry[]): QueueEntry[] {
   return queue.filter((t) => !t.queued);
+}
+
+/** What goes round again under Repeat all: the list, without any add. */
+export function withoutAdded(queue: QueueEntry[]): QueueEntry[] {
+  return queue.filter((t) => !t.added && !t.queued);
 }
 
 /** "Clear queue": drops what is waiting in Next in queue, nothing else. */

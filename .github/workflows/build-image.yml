@@ -21,6 +21,15 @@ on:
         type: boolean
         default: false
 
+# One build at a time, the newest winning. Two pushes a few minutes apart used
+# to build side by side, and whichever finished last owned :latest — which is
+# what deploy.sh and the workers pull — so the site could run the older commit
+# with main ahead of it and nothing to say so. The newer push contains the
+# older one, so cancelling the older build loses nothing.
+concurrency:
+  group: build-image
+  cancel-in-progress: true
+
 env:
   REGISTRY: ghcr.io
   IMAGE: ${{ github.repository }}

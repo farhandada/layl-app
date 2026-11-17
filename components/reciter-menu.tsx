@@ -6,6 +6,7 @@ import { Loader2, MoreVertical, Trash2 } from "lucide-react";
 import BottomSheet, { SheetRow } from "@/components/bottom-sheet";
 import { usePlayer } from "@/components/player-provider";
 import { useToast } from "@/components/toast-provider";
+import { removeDownload } from "@/lib/downloads";
 
 /**
  * Actions on the reciter themselves, kept away from anything on a track.
@@ -68,6 +69,9 @@ export default function ReciterMenu({
 
     // The queue holds tracks by id, and every one of these is now a dead URL.
     for (const id of data.trackIds ?? []) removeFromQueue(id);
+    // Their downloads too, or Settings went on counting space no screen can
+    // reach any more; only "Remove all" cleared it.
+    for (const url of (data.audioUrls ?? []) as string[]) void removeDownload(url).catch(() => {});
 
     // Before navigating, not after: the toast belongs to the provider up in the
     // layout, but queuing it behind a route change means setting state while

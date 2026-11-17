@@ -38,6 +38,8 @@ export default function NewPlaylistButton() {
     // Straight into it, the way Spotify does: the new playlist is the thing you
     // wanted, so land on it rather than back on a list.
     router.push(`/library/${playlist.id}`);
+    // And drop the router's kept Library, or Back drew it without this one.
+    router.refresh();
   }
 
   return (

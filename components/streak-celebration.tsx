@@ -57,7 +57,16 @@ export default function StreakCelebration() {
   // Lives here because this sits inside the toast provider and the player
   // can't reach it: a recitation that wouldn't load used to fail silently.
   useEffect(
-    () => onPlayError(() => toast("Couldn't play that recitation — moved on to the next.")),
+    () =>
+      onPlayError((kind) =>
+        toast(
+          kind === "offline"
+            ? "No signal, and that recitation isn't downloaded."
+            : kind === "stopped"
+              ? "Couldn't play these recitations — stopped. Check your connection."
+              : "Couldn't play that recitation — moved on to the next.",
+        ),
+      ),
     [toast],
   );
 

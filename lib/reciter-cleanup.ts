@@ -21,7 +21,14 @@ import { deleteObject, storageKeyFor } from "@/lib/storage";
 
 async function removeReciter(id: string, photoUrl: string | null): Promise<void> {
   // deleteMany, so a reciter another request already removed is not an error.
-  const { count } = await prisma.reciter.deleteMany({ where: { id } });
+  // The conditions are in the delete itself, not only in the check before it:
+  // an import resolves its reciter minutes before it creates the track, and a
+  // prune in between used to delete the reciter out from under it (failing
+  // the import), or — with a track landing between check and delete — take
+  // that track with it through the cascade.
+  const { count } = await prisma.reciter.deleteMany({
+    where: { id, tracks: { none: {} }, photoUrl: null },
+  });
   if (count === 0) return;
 
   // Only clean up an uploaded photo; a file dropped into public/reciters/ is
