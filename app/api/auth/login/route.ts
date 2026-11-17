@@ -6,6 +6,7 @@ import {
   checkPassword,
   createSessionToken,
 } from "@/lib/auth";
+import { clientKey, rateLimit } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 
@@ -24,7 +25,14 @@ const Body = z.object({ password: z.string().min(1) });
 /** Same-site paths only, so a crafted `next` can't bounce anywhere else. */
 function safeNext(value: unknown): string {
   const next = typeof value === "string" ? value : "";
-  return next.startsWith("/") && !next.startsWith("//") && !next.includes("\\") ? next : "/";
+  // Control characters too: browsers drop tabs and newlines from a URL, so
+  // "/\t/evil.com" is "//evil.com" by the time it is followed.
+  return next.startsWith("/") &&
+    !next.startsWith("//") &&
+    !next.includes("\\") &&
+    !/[\u0000-\u001f\u007f]/.test(next)
+    ? next
+    : "/";
 }
 
 export async function POST(req: Request) {
@@ -46,6 +54,17 @@ export async function POST(req: Request) {
     return fromForm
       ? seeOther(`/login?next=${encodeURIComponent(next)}&error=1`)
       : NextResponse.json({ error: "Password required" }, { status: 400 });
+  }
+
+  // Every attempt per address, refused before the password is even looked
+  // at: limiting only wrong ones would still let a right guess through, so
+  // it would stop nothing. Ten in ten minutes is far past any typo, and the
+  // sleep below does nothing against guesses sent in parallel. The address
+  // goes out to testers now.
+  if (!rateLimit(`login:${clientKey(req)}`, 10, 600).ok) {
+    return fromForm
+      ? seeOther(`/login?next=${encodeURIComponent(next)}&error=1`)
+      : NextResponse.json({ error: "Too many tries. Wait a few minutes." }, { status: 429 });
   }
 
   const role = checkPassword(parsed.data.password);

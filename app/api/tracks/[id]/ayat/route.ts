@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getRole } from "@/lib/session-role";
 import { isNoOp, keepRanges, parseEditMap, toEditedTime } from "@/lib/edit-map";
 import { parseAyahTimeline } from "@/lib/ayah-timeline";
 import { prisma } from "@/lib/prisma";
@@ -33,9 +34,11 @@ export async function GET(_req: Request, ctx: Ctx) {
       editMap: true,
       durationSeconds: true,
       surahName: true,
+      publishedAt: true,
     },
   });
-  if (!track) {
+  // A tester gets nothing for a draft, the same answer /map gives.
+  if (!track || (track.publishedAt === null && (await getRole()) !== "admin")) {
     return NextResponse.json({ error: "Track not found" }, { status: 404 });
   }
 

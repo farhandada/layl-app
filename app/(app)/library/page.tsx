@@ -3,6 +3,7 @@ import { getRole } from "@/lib/session-role";
 import { AlertCircle, Heart, History, ListMusic, Users } from "lucide-react";
 import ReciterCircles from "@/components/reciter-circles";
 import TrackList from "@/components/track-list";
+import { TesterRecentlyPlayed } from "@/components/tester-history";
 import NewPlaylistForm from "@/components/new-playlist-form";
 import AccountAvatar from "@/components/account-avatar";
 import {
@@ -23,7 +24,8 @@ export default async function LibraryPage() {
     getPlaylists(),
     getTracksNeedingReview(),
     getReciters(),
-    getRecentlyPlayedTracks(5),
+    // The owner's "last played"; a tester's own is on their phone.
+    canEdit ? getRecentlyPlayedTracks(5) : [],
   ]);
 
   return (
@@ -157,6 +159,7 @@ export default async function LibraryPage() {
         </section>
       )}
 
+      {!canEdit && <TesterRecentlyPlayed />}
       {recent.length > 0 && (
         <section className="mt-10 mb-6">
           <h2 className="mb-2 flex items-center gap-2 text-lg font-semibold">

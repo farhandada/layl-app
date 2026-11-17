@@ -604,11 +604,14 @@ export async function getPlaylists() {
   const rows = await prisma.playlist.findMany({
     orderBy: { createdAt: "desc" },
     include: {
-      _count: { select: { tracks: true } },
+      // Published only, like everything a browse screen shows: a draft added
+      // from "Waiting for you" is a guessed label, and testers see playlists.
+      _count: { select: { tracks: { where: { track: { publishedAt: { not: null } } } } } },
       // The first track's picture, for the tile in Library — the same choice
       // the playlist's own page makes (cover, else reciter photo), so the two
       // never disagree. One row per playlist, not the whole list.
       tracks: {
+        where: { track: { publishedAt: { not: null } } },
         orderBy: { position: "asc" },
         take: 1,
         select: {
@@ -627,7 +630,11 @@ export async function getPlaylist(id: string) {
   const playlist = await prisma.playlist.findUnique({
     where: { id },
     include: {
+      // A draft stays in the playlist and appears once it's published; until
+      // then it's a guessed label, which no browse screen shows (and testers
+      // can open playlists). The reorder route keeps unlisted ones in place.
       tracks: {
+        where: { track: { publishedAt: { not: null } } },
         orderBy: { position: "asc" },
         include: { track: { include: TRACK_INCLUDE } },
       },

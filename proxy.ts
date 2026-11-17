@@ -104,19 +104,35 @@ export async function proxy(req: NextRequest) {
  *   can do nothing about.
  */
 function listenerGate(req: NextRequest) {
-  const { pathname } = req.nextUrl;
+  const refuse = () =>
+    NextResponse.json({ error: "Not available to listeners" }, { status: 403 });
   const method = req.method.toUpperCase();
+
+  // Checked decoded as well as raw. Next routes on the raw path today — a
+  // tester's /api/%61dmin/import-jobs was measured answering 404, in dev and
+  // from `next start` — but a gate that only holds because of how the router
+  // happens to treat escapes is one router change from not holding.
+  let pathname: string;
+  try {
+    pathname = decodeURIComponent(req.nextUrl.pathname);
+  } catch {
+    return refuse();
+  }
 
   if (pathname === "/admin" || pathname.startsWith("/admin/")) {
     return NextResponse.redirect(new URL("/", req.url));
   }
-  if (pathname.startsWith("/api/admin/")) {
-    return NextResponse.json({ error: "Not available to listeners" }, { status: 403 });
-  }
+  if (pathname.startsWith("/api/admin/")) return refuse();
+  // The editing tools' reads. Only the owner's trim and review screens call
+  // these, and they are not cheap: sections transcribes the whole recording
+  // with whisper (~440MB on a 1GB VM) and the other two decode all of it with
+  // ffmpeg, so a loop of GETs from a tester could take the app down.
+  if (/^\/api\/tracks\/[^/]+\/(sections|silences|peaks)$/.test(pathname)) return refuse();
   if (method === "GET" || method === "HEAD") return NextResponse.next();
+  if (method !== "POST") return refuse();
   if (pathname === "/api/auth/logout") return NextResponse.next();
   if (pathname === "/api/plays" || pathname === "/api/streak/goal") return NextResponse.next();
-  return NextResponse.json({ error: "Not available to listeners" }, { status: 403 });
+  return refuse();
 }
 
 export const config = {

@@ -5,6 +5,8 @@ import ReciterList from "@/components/reciter-list";
 import MostListenedReciters from "@/components/most-listened-reciters";
 import TrackList from "@/components/track-list";
 import ContinueListening from "@/components/continue-listening";
+import { TesterContinueListening } from "@/components/tester-history";
+import { getRole } from "@/lib/session-role";
 import StreakCard from "@/components/streak-card";
 import ShuffleLibraryButton from "@/components/shuffle-library-button";
 import SuggestionBox from "@/components/suggestion-sheet";
@@ -20,11 +22,13 @@ import {
 export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
+  const isTester = (await getRole()) === "listener";
   const [reciters, recent, continueListening, mostListened] = await Promise.all([
     getReciters(),
     // Deliberately few: this used to dominate the page.
     getRecentTracks(4),
-    getContinueListening(6),
+    // The resume columns are the owner's; a tester's are on their phone.
+    isTester ? [] : getContinueListening(6),
     getMostListenedReciters(4),
   ]);
 
@@ -72,6 +76,7 @@ export default async function HomePage() {
         <StreakCard />
       </div>
 
+      {isTester && <TesterContinueListening />}
       {continueListening.length > 0 && (
         <section className="mb-8 md:mb-10">
           <h2 className="mb-3 flex items-center gap-2 text-lg font-semibold">

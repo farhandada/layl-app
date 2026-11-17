@@ -11,6 +11,8 @@ import {
 } from "react";
 import { playbackVolumeFor } from "@/lib/loudness";
 import { localDateKey } from "@/lib/local-date";
+import { recordListen } from "@/lib/listen-history";
+import { useRole } from "@/components/role-provider";
 import { emitStreakEarned, type StreakEarned } from "@/lib/streak-event";
 import { shuffled, shuffledFrom } from "@/lib/shuffle";
 import { trackDisplayTitle, type PlayerTrack } from "@/lib/types";
@@ -137,7 +139,15 @@ export default function PlayerProvider({
   children: React.ReactNode;
 }) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const role = useRole();
+  const roleRef = useRef(role);
   const [queue, setQueue] = useState<QueueEntry[]>([]);
+  // What `report` looks a track up in, for a tester's history below.
+  const reportQueueRef = useRef<QueueEntry[]>([]);
+  useEffect(() => {
+    roleRef.current = role;
+    reportQueueRef.current = queue;
+  }, [role, queue]);
   const [index, setIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -223,6 +233,17 @@ export default function PlayerProvider({
       positionSeconds?: number,
     ) => {
       if (!trackId) return;
+
+      // A tester's resume positions and recent plays are kept on their phone:
+      // the server keeps those for the owner only. See lib/listen-history.ts.
+      if (roleRef.current === "listener") {
+        const entry = reportQueueRef.current.find((t) => t.id === trackId);
+        if (entry) {
+          const { queued: _queued, ...track } = entry;
+          void _queued;
+          recordListen(track, event, positionSeconds);
+        }
+      }
 
       const now = Date.now();
       const elapsedSeconds =

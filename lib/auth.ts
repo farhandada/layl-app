@@ -43,7 +43,12 @@ async function hmac(payload: string): Promise<string> {
     .join("");
 }
 
-/** Length-independent comparison, so we never leak a match via timing. */
+/**
+ * Constant-time over equal lengths, so a near miss isn't timed out of us. A
+ * length mismatch returns early, which says only the length — HMACs here are
+ * always 64 characters, and a password's length is not worth a network-side
+ * timing attack.
+ */
 function safeEqual(a: string, b: string): boolean {
   if (a.length !== b.length) return false;
   let diff = 0;
@@ -53,9 +58,27 @@ function safeEqual(a: string, b: string): boolean {
 
 export type Role = "admin" | "listener";
 
+/**
+ * What a listener's signature covers besides its expiry: the listener
+ * password itself. Changing LISTENER_PASSWORD then signs every tester out,
+ * which is the only way to take access back from people sharing one
+ * password — and the renewal in proxy.ts would otherwise keep a tester who
+ * never stops using the app signed in for good. The owner is unaffected:
+ * their cookie shape and signature are unchanged. No listener password, no
+ * listener sessions.
+ */
+function listenerPayload(expiry: string): string | null {
+  const password = process.env.LISTENER_PASSWORD;
+  return password ? `${expiry}.l.${password}` : null;
+}
+
 export async function createSessionToken(role: Role = "admin"): Promise<string> {
   const expiry = String(Date.now() + SESSION_MAX_AGE * 1000);
-  if (role === "listener") return `${expiry}.l.${await hmac(`${expiry}.l`)}`;
+  if (role === "listener") {
+    const payload = listenerPayload(expiry);
+    if (!payload) throw new Error("LISTENER_PASSWORD is not set.");
+    return `${expiry}.l.${await hmac(payload)}`;
+  }
   return `${expiry}.${await hmac(expiry)}`;
 }
 
@@ -71,7 +94,8 @@ export async function sessionRole(token: string | undefined | null): Promise<Rol
     return safeEqual(parts[1], await hmac(expiry)) ? "admin" : null;
   }
   if (parts.length === 3 && parts[1] === "l") {
-    return safeEqual(parts[2], await hmac(`${expiry}.l`)) ? "listener" : null;
+    const payload = listenerPayload(expiry);
+    return payload && safeEqual(parts[2], await hmac(payload)) ? "listener" : null;
   }
   return null;
 }

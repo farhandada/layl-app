@@ -116,7 +116,14 @@ export default async function LoginPage({
   // Only allow same-site redirects, so a crafted ?next= can't bounce elsewhere.
   // A backslash counts too: browsers read "/\evil.com" as "//evil.com".
   const target =
-    next && next.startsWith("/") && !next.startsWith("//") && !next.includes("\\") ? next : "/";
+    next &&
+    next.startsWith("/") &&
+    !next.startsWith("//") &&
+    !next.includes("\\") &&
+    // Browsers drop tabs and newlines, so "/\t/evil.com" leaves the site.
+    !/[\u0000-\u001f\u007f]/.test(next)
+      ? next
+      : "/";
 
   return (
     <main className="flex min-h-dvh flex-col bg-bg">
