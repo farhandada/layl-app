@@ -35,7 +35,7 @@ export async function POST(req: Request) {
   let next = "/";
   if (fromForm) {
     const form = await req.formData().catch(() => null);
-    body = { password: String(form?.get("password") ?? "") };
+    body = { password: String(form?.get("key") ?? form?.get("password") ?? "") };
     next = safeNext(form?.get("next"));
   } else {
     body = await req.json().catch(() => null);
