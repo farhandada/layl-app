@@ -428,7 +428,10 @@ export async function getMostListenedReciters(limit = 4): Promise<MostListenedRe
 
   return grouped.flatMap((g) => {
     const reciter = byId.get(g.reciterId);
-    if (!reciter) return [];
+    // Under a minute rounds to "0 min", which in a ranked list reads as a
+    // bug — Hani Arrifai at #3 with "0 min" on Home and the account page.
+    // A reciter has to have been listened to for a minute to be ranked.
+    if (!reciter || (g._sum.secondsListened ?? 0) < 60) return [];
     return [
       {
         id: reciter.id,
