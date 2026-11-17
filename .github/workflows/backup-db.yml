@@ -69,9 +69,14 @@ jobs:
           openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt \
             -pass env:BACKUP_PASSPHRASE -in dump.sql.gz -out dump.sql.gz.enc
           # Round-trip before uploading: an encrypted file nobody can open is
-          # not a backup.
-          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 \
-            -pass env:BACKUP_PASSPHRASE -in dump.sql.gz.enc | gunzip | head -c 64 >/dev/null
+          # not a backup. Read to the end and compared by size — `| head`
+          # closed the pipe early, and with pipefail that failed the first run
+          # ("error writing output file") on a perfectly good dump.
+          restored=$(openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 \
+            -pass env:BACKUP_PASSPHRASE -in dump.sql.gz.enc | gunzip | wc -c)
+          original=$(gunzip -c dump.sql.gz | wc -c)
+          echo "round trip: $restored of $original bytes"
+          [ "$restored" -eq "$original" ] || { echo "decrypted dump differs"; exit 1; }
           ls -l dump.sql.gz.enc
 
       - name: Upload and keep the newest ${{ env.KEEP }}
