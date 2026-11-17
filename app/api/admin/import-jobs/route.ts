@@ -85,7 +85,14 @@ export async function GET() {
   const tracks = trackIds.length
     ? await prisma.track.findMany({
         where: { id: { in: trackIds } },
-        select: { id: true, title: true, reciterId: true, publishedAt: true, needsReview: true },
+        select: {
+          id: true,
+          title: true,
+          reciterId: true,
+          publishedAt: true,
+          needsReview: true,
+          originalAudioUrl: true,
+        },
       })
     : [];
   const byId = new Map(tracks.map((t) => [t.id, t]));
@@ -101,6 +108,9 @@ export async function GET() {
               reciterId: track.reciterId,
               draft: track.publishedAt === null,
               needsReview: track.needsReview,
+              // An original is kept only once something was cut, by the
+              // import's own cleanup or by hand — worth a look either way.
+              cut: track.originalAudioUrl !== null,
             }
           : null,
       };

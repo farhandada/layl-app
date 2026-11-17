@@ -10,6 +10,7 @@ import {
   MoreVertical,
   Pencil,
   Scissors,
+  ListChecks,
   Trash2,
   User,
 } from "lucide-react";
@@ -37,6 +38,7 @@ const AddToPlaylistSheet = lazy(() => import("@/components/add-to-playlist-sheet
 const TrackEditDialog = lazy(() => import("@/components/track-edit-dialog"));
 const TrackTrimSheet = lazy(() => import("@/components/track-trim-sheet"));
 const TrackSplitDialog = lazy(() => import("@/components/track-split-dialog"));
+const ReviewSheet = lazy(() => import("@/components/review-sheet"));
 
 /**
  * Warms all four while the menu itself is on screen. Fire-and-forget: a
@@ -48,6 +50,7 @@ function openPanels() {
   void import("@/components/track-edit-dialog");
   void import("@/components/track-trim-sheet");
   void import("@/components/track-split-dialog");
+  void import("@/components/review-sheet");
 }
 
 /** Which panel is open. Only ever one at a time. */
@@ -58,6 +61,7 @@ type Panel =
   | "details"
   | "trim"
   | "split"
+  | "review"
   | "confirmDelete";
 
 /**
@@ -189,10 +193,19 @@ export default function TrackMenu({
 
           {canEditAudio && (
             <>
+              {/* First of the audio rows: what it was heard as, what's in it,
+                  and what's cut, each piece playable. Trim is still here for
+                  anything the review can't express. */}
+              <SheetRow
+                icon={<ListChecks size={18} />}
+                label="Review & cut"
+                hint="Check what it heard, cut what isn't the surah"
+                onClick={() => setPanel("review")}
+              />
               <SheetRow
                 icon={<AudioLines size={18} />}
-                label="Trim"
-                hint="Set where it starts and ends"
+                label="Cut by hand"
+                hint="Set where it starts and ends on the waveform"
                 onClick={() => setPanel("trim")}
               />
               <SheetRow
@@ -273,6 +286,23 @@ export default function TrackMenu({
                 // queued copy of this track is stale.
                 removeFromQueue(trackId);
                 toast("Trim applied");
+                router.refresh();
+              }
+            }}
+          />
+        )}
+
+        {panel === "review" && (
+          <ReviewSheet
+            track={track}
+            onCutByHand={() => setPanel("trim")}
+            onFixLabel={() => setPanel("details")}
+            onClose={(changed) => {
+              setPanel(null);
+              if (changed) {
+                // Same as a trim: a new render, so a queued copy is stale.
+                removeFromQueue(trackId);
+                toast("Saved");
                 router.refresh();
               }
             }}

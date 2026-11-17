@@ -478,6 +478,17 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   `components/keyboard-watch.tsx` sets `<html data-keyboard>` from the visual
   viewport's height. It was keyed on `:focus` for one deploy, and the search
   box focuses itself on arrival with no keyboard, which hid the tab bar.
+- **Review reads the stored ayah map; it never transcribes.**
+  `components/review-sheet.tsx` (⋮ → Review & cut, and the Review button on
+  a finished upload) draws a recording as pieces from `lib/recording-map.ts`:
+  stretches the measured ayat cover, the gaps no ayah accounts for, and cuts
+  already saved — which keep their own edges, since they were placed on
+  measured pauses and the timeline's gap can disagree by seconds. Every piece
+  has a play button and the cut sheet has "Hear the join", because the user
+  said plainly they couldn't trust the output; trust here is heard, not
+  shown. Gaps arrive ticked only when measured and 20s or longer. The old
+  trim sheet transcribed the whole file on every open — minutes on the
+  e2-micro — and stays as "Cut by hand". `pnpm test:recording-map`.
 - **A link is stored canonical and matched by video, not by string.**
   `lib/source-url.ts` strips the share tags the phone's apps add (`?stkn=`,
   `?igsh=`, `?si=`, `?is=`, `?_t=`) and spells each video one way;

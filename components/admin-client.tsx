@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { ArrowRight, Link2, Loader2, Upload } from "lucide-react";
 import { FATIHAH_SURAH_NUMBER, SURAH_NAMES } from "@/lib/surahs";
 import { extractReciter } from "@/lib/extract-reciter";
@@ -10,7 +10,7 @@ import { addressOf } from "@/lib/honorifics";
 import { parseTitle } from "@/lib/parse-title";
 import { formatDuration, MAX_UPLOAD_SECONDS, tooLongMessage } from "@/lib/upload-limits";
 import { AyahField, Field, SurahField } from "@/components/metadata-fields";
-import { formatTime, trackDisplayTitle, type ReciterSummary } from "@/lib/types";
+import { formatTime, trackDisplayTitle, type PlayerTrack, type ReciterSummary } from "@/lib/types";
 
 /** The fields of a stored track the success message reads. */
 type PlayerTrackLabel = {
@@ -2373,7 +2373,13 @@ type ImportJob = {
   previewThumbnailUrl: string | null;
   previewDurationSeconds: number | null;
   /** What a finished job made. See the GET in app/api/admin/import-jobs. */
-  track: { title: string; reciterId: string; draft: boolean; needsReview: boolean } | null;
+  track: {
+    title: string;
+    reciterId: string;
+    draft: boolean;
+    needsReview: boolean;
+    cut?: boolean;
+  } | null;
 };
 
 const QUEUE_POLL_MS = 15_000;
@@ -2399,6 +2405,8 @@ function ImportQueue({ version }: { version: number }) {
   const [jobs, setJobs] = useState<ImportJob[]>([]);
   const [acting, setActing] = useState<string | null>(null);
   const [rowError, setRowError] = useState<{ id: string; message: string } | null>(null);
+  /** Bumped when a review saves, so the row's "part was cut" catches up. */
+  const [refreshAfterReview, setRefreshAfterReview] = useState(0);
 
   // Returns the rows rather than setting them, so the effect below can set
   // state from a .then() callback — setState directly in an effect body is an
@@ -2420,7 +2428,7 @@ function ImportQueue({ version }: { version: number }) {
     load().then((rows) => {
       if (rows) setJobs(rows);
     });
-  }, [load, version]);
+  }, [load, version, refreshAfterReview]);
 
   // Only while something is actually outstanding. A finished queue has no
   // reason to keep waking the phone's radio up.
@@ -2514,8 +2522,10 @@ function ImportQueue({ version }: { version: number }) {
                         : job.track.draft
                         ? "Added as a draft — waiting for you in Library."
                         : job.track.needsReview
-                          ? "Added — it's in Needs tagging."
-                          : "Added."
+                          ? "Added — not sure of the surah. Check it."
+                          : job.track.cut
+                            ? "Added — part was cut out. Check it."
+                            : "Added."
                       : job.uploadName
                         ? "Uploaded — waiting for the worker."
                         : "Queued — waiting for the worker."}
@@ -2525,18 +2535,15 @@ function ImportQueue({ version }: { version: number }) {
               )}
             </div>
             <div className="flex shrink-0 items-center">
-              {job.status === "done" && job.track && (
-                <Link
-                  href={
-                    job.track.draft
-                      ? "/library"
-                      : `/reciter/${job.track.reciterId}#track-${job.trackId}`
-                  }
-                  className="flex min-h-12 items-center gap-1 px-2 text-sm text-accent"
-                >
-                  {job.track.draft ? "Review" : "View"}
-                  <ArrowRight size={14} />
-                </Link>
+              {/* Straight into Review: what it was heard as and what was
+                  cut, each piece playable. Amber when there is something to
+                  check, which is the case the user said they couldn't trust. */}
+              {job.status === "done" && job.track && job.trackId && (
+                <ReviewButton
+                  trackId={job.trackId}
+                  attention={job.track.draft || job.track.needsReview || Boolean(job.track.cut)}
+                  onSaved={() => setRefreshAfterReview((n) => n + 1)}
+                />
               )}
               {job.status === "failed" && (
                 <button
@@ -2565,6 +2572,84 @@ function ImportQueue({ version }: { version: number }) {
         ))}
       </ul>
     </div>
+  );
+}
+
+// ------------------------------------------------------------ review button
+
+const ReviewSheet = lazy(() => import("@/components/review-sheet"));
+const TrackTrimSheet = lazy(() => import("@/components/track-trim-sheet"));
+const TrackEditDialog = lazy(() => import("@/components/track-edit-dialog"));
+
+/**
+ * A finished upload's way into Review, from the row it finished on. Amber
+ * "Review" when there's something to check — a draft, a label the detector
+ * wasn't sure of, a cut it made — and a quiet "Looks right" otherwise, which
+ * still opens it: trust is checked, not assumed.
+ *
+ * The row only holds a summary of the track, so the full one is fetched on
+ * the tap, from the same route the player refreshes its queue through.
+ */
+function ReviewButton({
+  trackId,
+  attention,
+  onSaved,
+}: {
+  trackId: string;
+  attention: boolean;
+  onSaved: () => void;
+}) {
+  const router = useRouter();
+  const [track, setTrack] = useState<PlayerTrack | null>(null);
+  const [panel, setPanel] = useState<"review" | "trim" | "details" | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  async function open() {
+    if (loading) return;
+    setLoading(true);
+    void import("@/components/review-sheet");
+    const res = await fetch(`/api/tracks/refresh?ids=${encodeURIComponent(trackId)}`).catch(() => null);
+    const data = res?.ok ? await res.json().catch(() => null) : null;
+    setLoading(false);
+    const found = (data?.tracks as PlayerTrack[] | undefined)?.[0];
+    if (!found) return;
+    setTrack(found);
+    setPanel("review");
+  }
+
+  const done = (changed: boolean) => {
+    setPanel(null);
+    if (changed) {
+      onSaved();
+      router.refresh();
+    }
+  };
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => void open()}
+        className={`flex min-h-10 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold transition active:scale-95 ${
+          attention ? "bg-amber-500 text-amber-950" : "bg-accent/15 text-accent"
+        }`}
+      >
+        {loading && <Loader2 size={14} className="animate-spin" />}
+        {attention ? "Review" : "Looks right"}
+      </button>
+      <Suspense fallback={null}>
+        {track && panel === "review" && (
+          <ReviewSheet
+            track={track}
+            onClose={done}
+            onCutByHand={() => setPanel("trim")}
+            onFixLabel={() => setPanel("details")}
+          />
+        )}
+        {track && panel === "trim" && <TrackTrimSheet track={track} onClose={done} />}
+        {track && panel === "details" && <TrackEditDialog track={track} onClose={done} />}
+      </Suspense>
+    </>
   );
 }
 
@@ -3427,13 +3512,20 @@ type AddedTrack = { trackId: string; reciterId: string; multiple: boolean };
  */
 function ViewAddedTrackLink({ added }: { added: AddedTrack }) {
   return (
-    <Link
+    <div className="flex items-center gap-2">
+      {/* Check it before anything else: the one place the label and any cut
+          can be heard and fixed. Not for a split, which made several. */}
+      {!added.multiple && (
+        <ReviewButton trackId={added.trackId} attention onSaved={() => {}} />
+      )}
+      <Link
       href={`/reciter/${added.reciterId}${added.multiple ? "" : `#track-${added.trackId}`}`}
-      className="flex min-h-12 items-center justify-center gap-2 rounded-xl border border-border px-4 py-3 text-sm font-medium text-accent transition hover:bg-surface-2"
+      className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl border border-border px-4 py-3 text-sm font-medium text-accent transition hover:bg-surface-2"
     >
       {added.multiple ? "View recitations" : "View recitation"}
       <ArrowRight size={16} />
     </Link>
+    </div>
   );
 }
 
