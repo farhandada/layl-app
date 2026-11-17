@@ -14,7 +14,7 @@
  */
 import { alignAyat, withMeasuredTimes } from "../lib/ayah-align";
 import { activeAyahIndex } from "../lib/ayah-timeline";
-import { loadBySurah } from "../lib/quran-corpus";
+import { ayahOwnText, loadBySurah } from "../lib/quran-corpus";
 import type { TranscriptSegment } from "../lib/detect-audio";
 
 let failures = 0;
@@ -244,6 +244,65 @@ function line(
     withMeasuredTimes(seeds, measured).find((t) => t.ayah === 10)!.endSeconds,
     234.9,
   );
+}
+
+// ---------------------------------------------------------------------------
+/** As `line`, but each ayah's own words: no Basmala run into ayah 1. */
+function own(surah: number, from: number, to: number, startSeconds: number, endSeconds: number): TranscriptSegment {
+  const text = loadBySurah().get(surah)!
+    .filter((a) => a.ayah >= from && a.ayah <= to)
+    .map((a) => ayahOwnText(surah, a.ayah, a.text))
+    .join(" ");
+  return { startSeconds, endSeconds, text };
+}
+
+// ---------------------------------------------------------------------------
+// N. A reciter going back. Youssef Gebril's Al-Alaq is ayat 1-5, then 1-5
+//    again, then on to the end; with every word of an ayah pooled, the second
+//    recitation lit nothing (48s dark). Each recitation is now its own pass,
+//    and an ayah heard twice is lit twice. Two lines per ayah run, as fine
+//    transcripts give.
+// ---------------------------------------------------------------------------
+{
+  const aligned = alignAyat(
+    [
+      own(96, 1, 2, 3, 12),
+      own(96, 3, 3, 12, 20),
+      own(96, 4, 5, 20, 38),
+      own(96, 1, 2, 40, 50),
+      own(96, 3, 3, 50, 58),
+      own(96, 4, 5, 58, 76),
+      own(96, 6, 7, 78, 92),
+      own(96, 8, 9, 92, 104),
+    ],
+    96,
+  )!;
+  const order = aligned.timings.map((t) => t.ayah);
+  check("ayat gone back over appear once per recitation, in recited order",
+    order, [1, 2, 3, 4, 5, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  check("the second recitation of ayah 1 is lit while it is recited",
+    aligned.timings[activeAyahIndex(aligned.timings, 41)].ayah, 1);
+  check("and ayah 3 again on its second time",
+    aligned.timings[activeAyahIndex(aligned.timings, 53)].ayah, 3);
+  check("the range is still 1-9, all heard", [aligned.firstAyah, aligned.lastAyah, aligned.coverage], [1, 9, 1]);
+  check("starts never go backwards in time",
+    aligned.timings.every((t, i, a) => i === 0 || t.startSeconds >= a[i - 1].startSeconds), true);
+
+  // One misheard line that happens to match earlier text is not a repeat: it
+  // is folded back, and the timeline is what it was before passes existed.
+  const stray = alignAyat(
+    [
+      own(96, 1, 2, 3, 12),
+      own(96, 3, 3, 12, 20),
+      own(96, 4, 5, 20, 38),
+      own(96, 1, 1, 40, 44),
+      own(96, 6, 7, 44, 58),
+      own(96, 8, 9, 58, 70),
+    ],
+    96,
+  )!;
+  check("a single stray line back does not start a repeat",
+    stray.timings.map((t) => t.ayah), [1, 2, 3, 4, 5, 6, 7, 8, 9]);
 }
 
 console.log(failures === 0 ? "\nall good" : `\n${failures} failure(s)`);

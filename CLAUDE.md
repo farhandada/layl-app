@@ -305,6 +305,24 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   whether as well as where** (`openingFormula`): whisper stretched Maher Al
   Meaqli's Basmala over its whole 12s window, the length bound threw the
   answer away, and his Al-Fatihah lost ayah 1.
+- **A reciter who goes back is timed going back.** `alignAyat` keeps the
+  recitation as passes: a line that jumps back to an earlier ayah, matched
+  solidly, starts a new one, and it stands only once it has matched eight
+  words *inside* the ayat it went back over (`REPEAT_CONFIRM_WORDS`) and does
+  not overlap the pass before it in time. So a timeline can hold an ayah more
+  than once, in recited order; `parseAyahTimeline` sorts by time, forced
+  alignment reports by line (`byLine`), and the view lists each ayah once and
+  lights it on every recitation. Gebril's Al-Alaq (1-5, 1-5, on) went from
+  48s dark to 9; Al-Ajmy's Al-Ma'arij gained 17 repeats, each probed on its
+  ayah. Measured on 20 real transcripts: 18 came out byte-identical to the
+  matcher before passes. Each guard was bought by a false repeat — the
+  opening re-read overlapping itself (Maher's Ibrahim, Al-Jinn), a phrase in
+  ayat 1 and 5 of Ibrahim, a pass interleaving with An-Najm 23-28.
+- **Ayah 1 is aligned on its own words.** The corpus prints the Basmala inside
+  ayah 1, and `scripts/forced_align.py` used to hand CTC that text after the
+  Basmala's own line, so ayah 1 lit mid-formula: At-Tur 1.2s against 4.0,
+  Al-Jinn 1.3 against 4.8, Gebril's Al-Alaq 3.1 against 14.1. Timelines
+  stored before Nov 17 2026 still carry it until re-aligned.
 - **A chunk never reaches behind the previous chunk's last measured end.**
   The backward padding that forgives a late seed also hands a chunk the tail
   of the ayah before it, and on Mishary Alafasy's Al-Fatihah the "مَٰ" of

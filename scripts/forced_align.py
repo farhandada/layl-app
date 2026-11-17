@@ -115,11 +115,24 @@ def main():
     # but At-Tawbah and not one of its numbered ayat — the app shows it as its
     # own line, so it is timed as its own line.
     lines = []
-    for item in spec["ayat"]:
+    # The corpus prints the Basmala inside ayah 1 of every surah but
+    # Al-Fatihah (where it *is* ayah 1) and At-Tawbah (which has none). Aligned
+    # as it stands, ayah 1 asked CTC for the Basmala a second time — after the
+    # Basmala's own line, when the formula was heard — so ayah 1 was laid over
+    # the formula: on Youssef Gebril's Al-Alaq it lit at 0:03.1, mid-Basmala,
+    # against "iqra" at 0:14.1. And a reciter going back to ayah 1 does not say
+    # the formula again, so the repeat lit in the pause before it. Ayah 1 is
+    # aligned on its own words; a formula with no line of its own goes to the
+    # star token in front, like any other sound that isn't the text.
+    basmala_prefix = corpus.get((1, 1), "")
+    for k, item in enumerate(spec["ayat"]):
         n = item["ayah"]
         text = spec.get("basmala") if n == 0 else corpus.get((surah, n))
+        if n == 1 and surah != 1 and text and basmala_prefix and text.startswith(basmala_prefix):
+            text = text[len(basmala_prefix):].strip()
         if text:
-            lines.append({"ayah": n, "text": text, "anchor": item.get("startSeconds")})
+            lines.append({"ayah": n, "text": text, "anchor": item.get("startSeconds"),
+                          "spec_index": k})
     if not lines:
         json.dump({}, open(out_path, "w"))
         return
@@ -256,6 +269,7 @@ def main():
           f"({degenerate} degenerate)", flush=True)
 
     results, ends = {}, {}
+    line_placed, line_ended = {}, {}
     for p in range(passes):
         chunks, cur = [], []
         for i, ln in enumerate(lines):
@@ -363,6 +377,8 @@ def main():
             lines[i]["t"] = t
         results = {str(lines[i]["ayah"]): round(t, 3) for i, t in placed.items()}
         ends = {str(lines[i]["ayah"]): round(t, 3) for i, t in ended.items()}
+        line_placed = {i: round(t, 3) for i, t in placed.items()}
+        line_ended = {i: round(t, 3) for i, t in ended.items()}
 
     # Monotonic by ayah order. A view that scrolls with the recitation cannot
     # follow a timeline that goes backwards.
@@ -390,7 +406,37 @@ def main():
             else:
                 del ends[a]
 
-    json.dump({"starts": results, "ends": ends}, open(out_path, "w"))
+    # The same, by line, in the order the lines were given. Keyed by ayah, two
+    # recitations of one ayah (a reciter going back over ayat 1-5) are one key
+    # and the later overwrites the earlier, so lib/ayah-align.ts's passes need
+    # this. `lines` here are the spec's own lines minus any whose ayah the
+    # corpus lacks, so index through `spec_index` to report against the spec.
+    n_spec = len(spec.get("ayat", []))
+    line_starts = [None] * n_spec
+    line_ends = [None] * n_spec
+    prev = None
+    for i in sorted(line_placed):
+        t = line_placed[i]
+        # Monotonic by line, for the same reason as by ayah above.
+        if prev is not None and t < prev:
+            t = prev
+        prev = t
+        line_starts[lines[i]["spec_index"]] = t
+        e = line_ended.get(i)
+        if e is not None and e >= t:
+            line_ends[lines[i]["spec_index"]] = e
+    for k in range(n_spec):
+        # An end past the next line's start, by more than two windows can
+        # disagree about one boundary, is not this line's (see above).
+        if line_ends[k] is None:
+            continue
+        nxt = next((line_starts[j] for j in range(k + 1, n_spec) if line_starts[j] is not None), None)
+        if nxt is not None and line_ends[k] > nxt:
+            line_ends[k] = nxt if line_ends[k] - nxt <= 1.0 else None
+
+    json.dump({"starts": results, "ends": ends,
+               "lineStarts": line_starts, "lineEnds": line_ends},
+              open(out_path, "w"))
     print(f"aligned {len(results)} of {len(lines)}", flush=True)
 
 

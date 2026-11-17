@@ -119,6 +119,12 @@ export default function FollowAlong({
 
   const active = activeAyahIndex(timeline.ayat, currentTime);
   const activeAyah = active >= 0 ? timeline.ayat[active].ayah : null;
+  // Each ayah once, at its first recitation. A reciter who goes back over
+  // ayat has them in the timeline once per recitation (lib/ayah-align.ts,
+  // passes); the page still shows the surah's text once, and the highlight
+  // goes back up to the ayah each time it is recited again — the user's pick
+  // over lighting only the first time. A tap plays the first recitation.
+  const lines = uniqueAyat(timeline.ayat);
 
   // Hands the view back to the recitation a few seconds after you stop
   // scrolling. Touch and wheel rather than the scroll event itself, because a
@@ -229,7 +235,7 @@ export default function FollowAlong({
         // scroller shrinking and pushed the play button below the screen.
       >
         <ul className="mx-auto w-full max-w-lg" style={{ paddingTop: "40vh", paddingBottom: "50vh" }}>
-          {timeline.ayat.map((ayah) => {
+          {lines.map((ayah) => {
             const isActive = ayah.ayah === activeAyah;
             return (
               <li key={ayah.ayah} data-ayah={ayah.ayah}>
@@ -287,4 +293,9 @@ export default function FollowAlong({
       </footer>
     </div>
   );
+}
+
+function uniqueAyat(ayat: TimedAyah[]): TimedAyah[] {
+  const seen = new Set<number>();
+  return ayat.filter((a) => (seen.has(a.ayah) ? false : (seen.add(a.ayah), true)));
 }

@@ -251,15 +251,22 @@ export function withMeasuredTimes(
   timings: AyahTiming[],
   measured: Map<number, { startSeconds: number; endSeconds: number | null }>,
   silences: { start: number; end: number | null }[] = [],
+  /**
+   * Measurements by position in `timings`, for a timeline that recites an
+   * ayah more than once — keyed by ayah, the two would be one entry. Where
+   * this has an entry it wins; elsewhere `measured` is read by ayah as ever.
+   */
+  byEntry?: ({ startSeconds: number; endSeconds: number | null } | undefined)[],
 ): AyahTiming[] {
-  const heardUntil = new Map<number, number>();
+  const heardUntil = new Map<AyahTiming, number>();
 
   const out = timings
-    .map((t) => {
-      const m = measured.get(t.ayah);
+    .map((t, i) => {
+      const m = byEntry?.[i] ?? (byEntry ? undefined : measured.get(t.ayah));
       if (m === undefined) return { ...t };
-      if (m.endSeconds !== null) heardUntil.set(t.ayah, m.endSeconds);
-      return { ...t, startSeconds: m.startSeconds, confidence: 1 };
+      const placed = { ...t, startSeconds: m.startSeconds, confidence: 1 };
+      if (m.endSeconds !== null) heardUntil.set(placed, m.endSeconds);
+      return placed;
     })
     .sort((a, b) => a.startSeconds - b.startSeconds || a.ayah - b.ayah);
 
@@ -277,7 +284,7 @@ export function withMeasuredTimes(
 
   for (let i = 0; i < out.length; i++) {
     const next = out[i + 1];
-    const last = heardUntil.get(out[i].ayah);
+    const last = heardUntil.get(out[i]);
 
     if (last === undefined || last < out[i].startSeconds) {
       // Not measured: the bound this had before there was anything better.
@@ -462,6 +469,26 @@ function timedWords(segment: TranscriptSegment): TimedWord[] {
  */
 const MIN_ANCHOR_RUN = 3;
 
+/**
+ * Words a line must match to start a new pass back over earlier ayat. Fine
+ * lines run to about forty characters, five to eight words, so this asks for
+ * most of a line, matched in place — not a phrase that recurs in the surah.
+ */
+const REPEAT_MIN_PAIRS = 4;
+
+/** How far two lines may overlap and still be one after the other: whisper's clock. */
+const LINE_OVERLAP_SECONDS = 1;
+
+/**
+ * Words a new pass must match *inside the ayat it went back over* before it
+ * stands as a repeat. Counted there, not anywhere: a misheard line followed by
+ * the recitation simply carrying on would otherwise be confirmed by the
+ * carrying on. A pass that never gets there is folded back into the one
+ * before, which is how every backward step was treated before passes existed.
+ * Two lines' worth: a genuine repeat goes on for at least an ayah.
+ */
+const REPEAT_CONFIRM_WORDS = 8;
+
 type LineMatch = {
   /** Index into the corpus stream where the line was found. */
   from: number;
@@ -600,13 +627,6 @@ export function alignAyat(
   const corpus = corpusWords(surahNumber);
   if (corpus.length === 0) return null;
 
-  // When each ayah began and when it was last heard.
-  const first = new Map<number, number>();
-  const last = new Map<number, number>();
-  // Every (word-of-the-ayah, time) pair, so the start can be estimated from
-  // the ayah's own first word rather than from whichever of its words
-  // happened to be heard earliest.
-  const seen = new Map<number, { offset: number; at: number }[]>();
   // Where each ayah's words start in the corpus stream.
   const ayahStartIndex = new Map<number, number>();
   corpus.forEach((w, i) => {
@@ -623,6 +643,48 @@ export function alignAyat(
   const floor = (options.startAyah && ayahStartIndex.get(options.startAyah)) || 0;
   let cursor = floor;
 
+  // The recitation as one or more passes over the text. A reciter who goes
+  // back — Youssef Gebril's Al-Alaq is ayat 1-5, then 1-5 again, then on —
+  // recites those ayat twice, and each time is a time the view should light
+  // them (the user's call, Nov 2026). Until then every word heard of an ayah
+  // was pooled, so an ayah heard twice kept only its first start and the
+  // second recitation lit nothing: 48 seconds dark on that recording.
+  //
+  // A new pass starts only on a jump that is plainly a repeat: a line whose
+  // first matched word lies in an earlier ayah than the pass has already
+  // reached, matched solidly (REPEAT_MIN_PAIRS). And it only stands if it
+  // goes on to be confirmed (REPEAT_CONFIRM_WORDS); a pass that never gets
+  // there is folded back into the one before it, which is exactly what
+  // happened to every backward step before passes existed. So a stray line
+  // can cost nothing a stray line didn't already cost.
+  type Pass = {
+    seen: Map<number, { offset: number; at: number }[]>;
+    last: Map<number, number>;
+    maxAyah: number;
+    /** The furthest ayah the pass before this one reached; 0 for the first. */
+    limit: number;
+    /**
+     * Words this pass matched in ayat *before* `limit` — inside the repeat
+     * itself. Strictly before: the ayah the reciter had reached is where he
+     * carries on from when nothing was repeated, and on Maher Al Meaqli's
+     * Ibrahim "مِنَ ٱلظُّلُمَٰتِ إِلَى ٱلنُّورِ", which is in ayah 1 and ayah 5,
+     * read as a jump back to 1 that ayah 5's own next words then "confirmed".
+     */
+    repeatWords: number;
+  };
+  const newPass = (limit = 0): Pass => ({
+    seen: new Map(), last: new Map(), maxAyah: 0, limit, repeatWords: 0,
+  });
+  const confirmed = (pass: Pass) => pass.limit === 0 || pass.repeatWords >= REPEAT_CONFIRM_WORDS;
+  const passes: Pass[] = [newPass()];
+  // When the last matched line ended. A repeat comes after what it repeats;
+  // a line that starts before the previous one ended is the transcript
+  // overlapping itself — the opening is re-read past the formula and spliced
+  // in (transcribeWithTimestamps), and on Maher Al Meaqli's Ibrahim and
+  // Al-Jinn the splice re-said a few words, which read as the reciter going
+  // back to ayah 2. Studio recordings, no repeat in them.
+  let lastLineEnd = -Infinity;
+
   for (const segment of segments) {
     const timed = timedWords(segment);
     if (timed.length < MIN_LINE_WORDS) continue;
@@ -630,6 +692,60 @@ export function alignAyat(
     const line = timed.map((t) => t.word);
     const match = bestPosition(line, corpus, cursor, floor);
     if (!match) continue;
+
+    let pass = passes[passes.length - 1];
+    const firstAyah = match.pairs.length > 0 ? corpus[match.pairs[0].corpus].ayah : null;
+
+    // A pass that has moved on past what it went back over without ever
+    // being confirmed was a misheard line, not a repeat: give it back.
+    if (firstAyah !== null && !confirmed(pass) && firstAyah > pass.limit) {
+      foldInto(passes[passes.length - 2], pass);
+      passes.pop();
+      pass = passes[passes.length - 1];
+    }
+
+    if (
+      firstAyah !== null &&
+      pass.maxAyah > 0 &&
+      firstAyah < pass.maxAyah &&
+      match.pairs.length >= REPEAT_MIN_PAIRS &&
+      segment.startSeconds >= lastLineEnd - LINE_OVERLAP_SECONDS
+    ) {
+      if (!confirmed(pass)) {
+        foldInto(passes[passes.length - 2], pass);
+        passes.pop();
+        pass = passes[passes.length - 1];
+      }
+
+      // A line can hold the end of one recitation and the start of the next:
+      // whisper's fine lines run to forty characters whatever the reciter
+      // does. The match is one contiguous stretch, the repeat, so the words in
+      // front of it were simply dropped — on Gebril's Al-Alaq that was all of
+      // ayah 5's first recitation, nine seconds dark, and forced alignment then
+      // laid the repeated ayah 1 across the pause before it, six seconds early.
+      // Read them as the end of the pass being left.
+      const lead = timed.slice(0, match.pairs[0].line);
+      const tail =
+        lead.length >= MIN_LINE_WORDS
+          ? bestPosition(lead.map((t) => t.word), corpus, cursor, floor)
+          : null;
+      if (tail) {
+        for (const pair of tail.pairs) {
+          const ayah = corpus[pair.corpus].ayah;
+          if (ayah < pass.maxAyah - 1) continue; // only where the pass had got to
+          const at = lead[pair.line].seconds;
+          const offset = pair.corpus - ayahStartIndex.get(ayah)!;
+          const list = pass.seen.get(ayah);
+          if (list) list.push({ offset, at });
+          else pass.seen.set(ayah, [{ offset, at }]);
+          if (!pass.last.has(ayah) || at > pass.last.get(ayah)!) pass.last.set(ayah, at);
+          if (ayah > pass.maxAyah) pass.maxAyah = ayah;
+        }
+      }
+
+      pass = newPass(pass.maxAyah);
+      passes.push(pass);
+    }
 
     // Each ayah is timed by the words of it that were actually heard, at the
     // moments they were heard. Corpus words the walk stepped over get no time
@@ -640,14 +756,35 @@ export function alignAyat(
       const at = timed[pair.line].seconds;
       const offset = pair.corpus - ayahStartIndex.get(ayah)!;
 
-      const list = seen.get(ayah);
+      const list = pass.seen.get(ayah);
       if (list) list.push({ offset, at });
-      else seen.set(ayah, [{ offset, at }]);
+      else pass.seen.set(ayah, [{ offset, at }]);
 
-      if (!last.has(ayah) || at > last.get(ayah)!) last.set(ayah, at);
+      if (!pass.last.has(ayah) || at > pass.last.get(ayah)!) pass.last.set(ayah, at);
+      if (ayah > pass.maxAyah) pass.maxAyah = ayah;
+      if (ayah < pass.limit) pass.repeatWords++;
     }
 
     cursor = match.to;
+    lastLineEnd = Math.max(lastLineEnd, segment.endSeconds);
+  }
+
+  if (!confirmed(passes[passes.length - 1])) {
+    foldInto(passes[passes.length - 2], passes.pop()!);
+  }
+
+  // And a pass must begin after the one before it was last heard. Two passes
+  // that overlap in time are one recitation the matcher split in two: on
+  // Al-Minshawi's An-Najm a pass back to ayah 23 interleaved with the ayat
+  // around it (…27, 23, 28, 24…), which no reciter does. Folded back, it is
+  // what it was before passes existed.
+  for (let i = passes.length - 1; i > 0; i--) {
+    const heardUntil = Math.max(...passes[i - 1].last.values());
+    const earliest = Math.min(...[...passes[i].seen.values()].flat().map((p) => p.at));
+    if (earliest < heardUntil - LINE_OVERLAP_SECONDS) {
+      foldInto(passes[i - 1], passes[i]);
+      passes.splice(i, 1);
+    }
   }
 
   // An ayah starts when its *first word* was said, which is not the same as
@@ -662,40 +799,88 @@ export function alignAyat(
   // walk back over however many of its words were missed at the local speaking
   // rate. When only one word matched there is no rate to measure and the
   // anchor is used as it stands.
-  for (const [ayah, pairs] of seen) {
-    pairs.sort((a, b) => a.offset - b.offset);
-    const anchor = pairs[0];
+  const startsOf = (pass: Pass) => {
+    const first = new Map<number, number>();
+    for (const [ayah, pairs] of pass.seen) {
+      pairs.sort((a, b) => a.offset - b.offset);
+      const anchor = pairs[0];
 
-    const spread = pairs[pairs.length - 1];
-    const rate =
-      spread.offset > anchor.offset
-        ? (spread.at - anchor.at) / (spread.offset - anchor.offset)
-        : 0;
+      const spread = pairs[pairs.length - 1];
+      const rate =
+        spread.offset > anchor.offset
+          ? (spread.at - anchor.at) / (spread.offset - anchor.offset)
+          : 0;
 
-    // Only ever pulls the start earlier, never later, and never by more than
-    // the ayah's own measured pace would account for.
-    first.set(ayah, Math.max(0, anchor.at - rate * anchor.offset));
+      // Only ever pulls the start earlier, never later, and never by more than
+      // the ayah's own measured pace would account for.
+      first.set(ayah, Math.max(0, anchor.at - rate * anchor.offset));
+    }
+    return first;
+  };
+
+  const allAyat = [...new Set(corpus.map((c) => c.ayah))].sort((a, b) => a - b);
+  const heardEver = new Set<number>();
+  const timings: AyahTiming[] = [];
+  const passOf = new Map<AyahTiming, number>();
+  for (const [p, pass] of passes.entries()) {
+    const first = startsOf(pass);
+    const heard = [...first.keys()].sort((a, b) => a - b);
+    if (heard.length === 0) continue;
+    heard.forEach((a) => heardEver.add(a));
+    // Only the span actually recited is timed. Filling out to the end of the
+    // surah would put times on ayat this recording never reaches.
+    const span = allAyat.filter((a) => a >= heard[0] && a <= heard[heard.length - 1]);
+    for (const t of fillGaps(span, first, pass.last)) {
+      passOf.set(t, p);
+      timings.push(t);
+    }
+  }
+  if (heardEver.size === 0) return null;
+
+  // In the order they were recited, which is the order the view needs; by
+  // ayah number it is the same order whenever nothing was repeated.
+  timings.sort((a, b) => a.startSeconds - b.startSeconds || a.ayah - b.ayah);
+  // Passes are timed apart, so where one hands over to the next an ayah of
+  // the earlier pass can run on past the later one's start. Close it there —
+  // and only there: within a pass, fillGaps' ends stand exactly as they did
+  // before passes existed, so a recording with no repeat comes out unchanged.
+  for (let i = 0; i + 1 < timings.length; i++) {
+    if (
+      passOf.get(timings[i]) !== passOf.get(timings[i + 1]) &&
+      timings[i].endSeconds > timings[i + 1].startSeconds
+    ) {
+      timings[i].endSeconds = Math.max(timings[i].startSeconds, timings[i + 1].startSeconds);
+    }
   }
 
-  const heard = [...first.keys()].sort((a, b) => a - b);
-  if (heard.length === 0) return null;
-
+  const heard = [...heardEver].sort((a, b) => a - b);
   const firstAyah = heard[0];
   const lastAyah = heard[heard.length - 1];
-
-  // Only the span actually recited is timed. Filling out to the end of the
-  // surah would put times on ayat this recording never reaches.
-  const ayat = [...new Set(corpus.map((c) => c.ayah))]
-    .filter((a) => a >= firstAyah && a <= lastAyah)
-    .sort((a, b) => a - b);
+  const ayat = allAyat.filter((a) => a >= firstAyah && a <= lastAyah);
 
   return {
     surahNumber,
-    timings: fillGaps(ayat, first, last),
+    timings,
     firstAyah,
     lastAyah,
     coverage: heard.length / ayat.length,
   };
+}
+
+/** A pass that was never confirmed, given back to the one it broke away from. */
+function foldInto(
+  into: { seen: Map<number, { offset: number; at: number }[]>; last: Map<number, number>; maxAyah: number },
+  from: { seen: Map<number, { offset: number; at: number }[]>; last: Map<number, number>; maxAyah: number },
+): void {
+  for (const [ayah, pairs] of from.seen) {
+    const list = into.seen.get(ayah);
+    if (list) list.push(...pairs);
+    else into.seen.set(ayah, [...pairs]);
+  }
+  for (const [ayah, at] of from.last) {
+    if (!into.last.has(ayah) || at > into.last.get(ayah)!) into.last.set(ayah, at);
+  }
+  into.maxAyah = Math.max(into.maxAyah, from.maxAyah);
 }
 
 /**

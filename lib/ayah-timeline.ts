@@ -120,7 +120,11 @@ export function parseAyahTimeline(value: unknown): AyahTimeline | null {
     }))
     // >= 0, not >= 1: zero is the Basmala.
     .filter((t) => t.ayah >= 0 && t.startSeconds >= 0 && t.endSeconds >= t.startSeconds)
-    .sort((a, b) => a.ayah - b.ayah);
+    // In the order they were recited, not by ayah number: since Nov 2026 an
+    // ayah the reciter went back to appears once per recitation, and
+    // activeAyahIndex searches by time. Without a repeat the two orders are
+    // the same, ties broken by ayah as before.
+    .sort((a, b) => a.startSeconds - b.startSeconds || a.ayah - b.ayah);
 
   if (timings.length === 0) return null;
 
@@ -130,7 +134,7 @@ export function parseAyahTimeline(value: unknown): AyahTimeline | null {
       raw.method === "forced" || raw.method === "published" ? raw.method : "whisper",
     surahNumber,
     firstAyah: finite(raw.firstAyah) ?? timings[0].ayah,
-    lastAyah: finite(raw.lastAyah) ?? timings[timings.length - 1].ayah,
+    lastAyah: finite(raw.lastAyah) ?? Math.max(...timings.map((t) => t.ayah)),
     coverage: finite(raw.coverage) ?? 0,
     timings,
   };

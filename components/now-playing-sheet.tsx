@@ -355,8 +355,10 @@ export default function NowPlayingSheet({
             <span className="min-w-0 flex-1">
               <span className="block text-sm font-medium">Follow along</span>
               <span className="block truncate text-xs text-muted">
-                {timeline.surahName ?? "Ayat"} {timeline.ayat[0].ayah}–
-                {timeline.ayat[timeline.ayat.length - 1].ayah}
+                {/* Lowest to highest rather than first to last: a reciter
+                    who goes back over ayat ends the list on a repeat. */}
+                {timeline.surahName ?? "Ayat"} {Math.min(...timeline.ayat.map((a) => a.ayah).filter((a) => a > 0))}–
+                {Math.max(...timeline.ayat.map((a) => a.ayah))}
               </span>
             </span>
           </button>

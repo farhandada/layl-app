@@ -79,6 +79,14 @@ export function forcedAlignAvailable(): boolean {
 export type MeasuredLine = { startSeconds: number; endSeconds: number | null };
 
 /**
+ * Per-line times keyed by ayah number, plus `byLine`: the same, by position in
+ * the spec's lines, for a timeline that recites an ayah more than once.
+ */
+export type ForcedAlignResult = Map<number, MeasuredLine> & {
+  byLine: (MeasuredLine | undefined)[];
+};
+
+/**
  * Per-line times in seconds, keyed by ayah number (0 is the Basmala), or null
  * when forced alignment could not run.
  *
@@ -90,7 +98,7 @@ export async function forcedAlign(
   audioPath: string,
   spec: ForcedAlignSpec,
   durationSeconds: number,
-): Promise<Map<number, MeasuredLine> | null> {
+): Promise<ForcedAlignResult | null> {
   if (!PYTHON) return null;
 
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "quran-fa-"));
@@ -115,6 +123,8 @@ export async function forcedAlign(
     const raw = JSON.parse(await fs.readFile(outPath, "utf8")) as {
       starts?: Record<string, number>;
       ends?: Record<string, number>;
+      lineStarts?: (number | null)[];
+      lineEnds?: (number | null)[];
     };
     const out = new Map<number, MeasuredLine>();
     for (const [k, v] of Object.entries(raw.starts ?? {})) {
@@ -126,7 +136,19 @@ export async function forcedAlign(
         endSeconds: typeof end === "number" && Number.isFinite(end) && end >= v ? end : null,
       });
     }
-    return out.size > 0 ? out : null;
+    if (out.size === 0) return null;
+    // The same measurements by position in `spec.lines`, which is the only way
+    // to tell apart two recitations of one ayah (lib/ayah-align.ts, passes).
+    const byLine: (MeasuredLine | undefined)[] = spec.lines.map((_, i) => {
+      const v = raw.lineStarts?.[i];
+      if (typeof v !== "number" || !Number.isFinite(v) || v < 0) return undefined;
+      const end = raw.lineEnds?.[i];
+      return {
+        startSeconds: v,
+        endSeconds: typeof end === "number" && Number.isFinite(end) && end >= v ? end : null,
+      };
+    });
+    return Object.assign(out, { byLine });
   } catch (err) {
     // Named, not swallowed silently: the whole point of this file is that the
     // timings get better, and "it quietly didn't run" is the failure that

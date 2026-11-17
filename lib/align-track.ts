@@ -544,10 +544,22 @@ export async function alignTrack(
         };
         const recovered = recover ? kept.flatMap(placeholder) : [];
         if (recovered.length > 0) openedAtAyah = recovered[0].ayah;
+        // A timeline that recites an ayah more than once (lib/ayah-align.ts,
+        // passes) is read back by line rather than by ayah. The lines that
+        // were whisper's timings are the last of the spec, after the Basmala
+        // and any recovered opening, so they are the tail of `byLine`.
+        const head = [...(basmala ? placeholder(0) : []), ...recovered];
+        const repeats = new Set(timings.map((t) => t.ayah)).size < timings.length;
         timings = withMeasuredTimes(
-          [...(basmala ? placeholder(0) : []), ...recovered, ...timings],
+          [...head, ...timings],
           measured,
           silences ?? [],
+          repeats
+            ? [
+                ...head.map((t) => measured.get(t.ayah)),
+                ...measured.byLine.slice(measured.byLine.length - timings.length),
+              ]
+            : undefined,
         );
         method = "forced";
       }
