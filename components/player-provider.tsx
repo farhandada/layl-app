@@ -940,14 +940,19 @@ export default function PlayerProvider({
       audio.currentTime = 0;
       return;
     }
-    setIndex((i) => {
-      if (i === 0) {
-        if (audio) audio.currentTime = 0;
-        return i;
-      }
-      autoPlayRef.current = true;
-      return i - 1;
-    });
+    // From the latest queue, as removeQueueAt does: a lock-screen Previous
+    // can land between a change and the render that carries it.
+    const { queue: q, index: i } = latestQueueRef.current;
+    if (i === 0) {
+      if (audio) audio.currentTime = 0;
+      return;
+    }
+    autoPlayRef.current = true;
+    // Through jumpTo, so what was added to the queue stays next.
+    const r = jumpTo(q, i, i - 1);
+    latestQueueRef.current = r;
+    setQueue(r.queue);
+    setIndex(r.index);
   }, []);
 
   const seek = useCallback((seconds: number) => {

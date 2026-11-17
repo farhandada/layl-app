@@ -155,6 +155,7 @@ export default function TrackEditDialog({
           <SurahField value={surahNumber} onChange={setSurahNumber} />
 
           <AyahField
+            surah={surahNumber}
             start={ayahStart}
             end={ayahEnd}
             onStart={setAyahStart}

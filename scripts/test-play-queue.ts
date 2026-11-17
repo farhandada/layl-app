@@ -98,6 +98,11 @@ check("can't drag something already played", show(moveWithin(q("ABCD"), 2, 0, 3)
   check("tap the 1st add: it plays, flag cleared", show(r3.queue, r3.index), "A X* B");
   const r4 = jumpTo(q("ABC"), 2, 0);
   check("jumping back is a plain move", show(r4.queue, r4.index), "A* B C");
+  // Previous with adds waiting (review, Nov 2026): they stay next.
+  const r5 = jumpTo(q("ABxyC"), 1, 0);
+  check("previous keeps adds next", show(r5.queue, r5.index), "A* x y B C");
+  const r6 = jumpTo(q("ABCxD"), 2, 0);
+  check("tap a played row keeps adds next", show(r6.queue, r6.index), "A* x B C D");
 }
 check("settle clears the flag on what plays", show(settle(q("Ax"), 1), 1), "A X*");
 {

@@ -16,6 +16,15 @@ const MOMENTUM_FRICTION = 0.92;
 /** px/frame below which the glide is imperceptible and can stop. */
 const MOMENTUM_MIN_VELOCITY = 0.5;
 
+/**
+ * Largest short edge kept after decoding. The saved square is OUTPUT_SIZE at
+ * up to MAX_ZOOM_MULTIPLIER over the cover scale, so no more than this many
+ * source pixels can ever reach it. A 48MP phone photo held at full size is
+ * ~190MB of bitmap — near what iOS Safari allows all canvases together — and
+ * was repainted from on every frame of a pan.
+ */
+const DECODE_SHORT_EDGE = OUTPUT_SIZE * MAX_ZOOM_MULTIPLIER;
+
 /** Cap the backing store at 3x — beyond that the memory cost buys nothing visible. */
 const MAX_PIXEL_RATIO = 3;
 
@@ -148,29 +157,47 @@ export default function ReciterPhotoCropper({
     let cancelled = false;
     let opened: ImageBitmap | null = null;
 
-    createImageBitmap(file, { imageOrientation: "from-image" }).then(
-      (next) => {
-        if (cancelled) {
-          next.close();
-          return;
-        }
-        opened = next;
+    createImageBitmap(file, { imageOrientation: "from-image" })
+      .then(async (full) => {
+        // Scaled from the decoded bitmap rather than with resize options on
+        // the file: its width and height are already after the EXIF rotation,
+        // which is the one set of dimensions this component trusts (above).
+        const short = Math.min(full.width, full.height);
+        if (cancelled || short <= DECODE_SHORT_EDGE) return full;
+        const k = DECODE_SHORT_EDGE / short;
+        const small = await createImageBitmap(full, {
+          resizeWidth: Math.round(full.width * k),
+          resizeHeight: Math.round(full.height * k),
+          resizeQuality: "high",
+        }).catch(() => null);
+        // A browser that can't resize keeps the full one: slower, not wrong.
+        if (!small) return full;
+        full.close();
+        return small;
+      })
+      .then(
+        (next) => {
+          if (cancelled) {
+            next.close();
+            return;
+          }
+          opened = next;
 
-        const initialScale = coverScaleFor({
-          naturalWidth: next.width,
-          naturalHeight: next.height,
-        });
-        setBitmap(next);
-        setScale(initialScale);
-        setOffset({
-          x: (VIEWPORT_SIZE - next.width * initialScale) / 2,
-          y: (VIEWPORT_SIZE - next.height * initialScale) / 2,
-        });
-      },
-      () => {
-        if (!cancelled) setFailed(true);
-      },
-    );
+          const initialScale = coverScaleFor({
+            naturalWidth: next.width,
+            naturalHeight: next.height,
+          });
+          setBitmap(next);
+          setScale(initialScale);
+          setOffset({
+            x: (VIEWPORT_SIZE - next.width * initialScale) / 2,
+            y: (VIEWPORT_SIZE - next.height * initialScale) / 2,
+          });
+        },
+        () => {
+          if (!cancelled) setFailed(true);
+        },
+      );
 
     return () => {
       cancelled = true;

@@ -111,12 +111,39 @@ async function sign(req: Request, body: Record<string, unknown>) {
   return NextResponse.json({ direct: true, key, url, contentType });
 }
 
+/**
+ * Queue calls still running, by staged key.
+ *
+ * The check for an existing job below covers a retry that arrives after the
+ * first call finished; this covers one that arrives while it is still running
+ * — both would pass the check, reserve the bytes twice and file the
+ * recitation twice. A unique index on `ImportJob.uploadKey` would be the
+ * database's answer, but its migration fails the container's start if
+ * production already holds a duplicate, and this app is one process on one
+ * VM, so waiting in memory for the first call is enough.
+ */
+const queuing = new Map<string, Promise<NextResponse>>();
+
 async function queue(body: Record<string, unknown>) {
   const key = String(body.key ?? "");
   if (!STAGED_KEY.test(key)) {
     return NextResponse.json({ error: "Invalid upload" }, { status: 400 });
   }
 
+  const prior = queuing.get(key);
+  const run = (async () => {
+    if (prior) await prior.catch(() => {});
+    return queueOnce(key, body);
+  })();
+  queuing.set(key, run);
+  try {
+    return await run;
+  } finally {
+    if (queuing.get(key) === run) queuing.delete(key);
+  }
+}
+
+async function queueOnce(key: string, body: Record<string, unknown>) {
   // Asked again for a file already queued: the phone retries this step when
   // the first answer is lost to a dropped connection, and the first may well
   // have landed. Answer with that job rather than reserving the bytes twice

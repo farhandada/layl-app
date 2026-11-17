@@ -38,6 +38,7 @@ import { runDetectionChain, type ChainOutcome } from "@/lib/detect-chain";
 import { needsReview } from "@/lib/needs-review";
 import { keepRanges, type EditMap } from "@/lib/edit-map";
 import { prisma } from "@/lib/prisma";
+import { rangeThatFits } from "@/lib/surahs";
 import { rejectionMessage } from "@/lib/recitation-check";
 import { resolveReciter } from "@/lib/reciter-resolve";
 import { splitRecording, type SplitPiece } from "@/lib/split-recording";
@@ -533,8 +534,12 @@ async function uploadPipeline(
         "Untitled recitation",
       surahName: body.surahName || detection?.surahName || null,
       surahNumber: body.surahNumber ?? detection?.surahNumber ?? null,
-      ayahStart: body.ayahStart ?? detection?.ayahStart ?? null,
-      ayahEnd: body.ayahEnd ?? detection?.ayahEnd ?? null,
+      // Dropped, not clamped, when the surah can't hold it: see `rangeThatFits`.
+      ...rangeThatFits(
+        body.surahNumber ?? detection?.surahNumber ?? null,
+        body.ayahStart ?? detection?.ayahStart ?? null,
+        body.ayahEnd ?? detection?.ayahEnd ?? null,
+      ),
       detectionMethod: detection?.method ?? null,
       detectionConfidence: detection?.confidence ?? null,
       // Only ever true for a label nobody typed: a low score, a structurally

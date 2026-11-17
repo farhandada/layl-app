@@ -149,6 +149,58 @@ export function surahName(number: number | null | undefined): string | null {
 }
 
 /**
+ * How many ayat each surah has. Index 0 is surah 1. Counted from the vendored
+ * corpus (data/quran-uthmani.txt, 6,236 ayat) and kept here as numbers because
+ * the corpus can't be imported in the browser, and the forms need it there.
+ */
+export const SURAH_AYAH_COUNTS: readonly number[] = [
+  7, 286, 200, 176, 120, 165, 206, 75, 129, 109, 123, 111, 43, 52, 99, 128, 111,
+  110, 98, 135, 112, 78, 118, 64, 77, 227, 93, 88, 69, 60, 34, 30, 73, 54, 45, 83,
+  182, 88, 75, 85, 54, 53, 89, 59, 37, 35, 38, 29, 18, 45, 60, 49, 62, 55, 78, 96,
+  29, 22, 24, 13, 14, 11, 11, 18, 12, 12, 30, 52, 52, 44, 28, 28, 20, 56, 40, 31,
+  50, 40, 46, 42, 29, 19, 36, 25, 22, 17, 19, 26, 30, 20, 15, 21, 11, 8, 8, 19, 5,
+  8, 8, 11, 11, 8, 3, 9, 5, 4, 7, 3, 6, 3, 5, 4, 5, 6,
+];
+
+export function ayahCount(surah: number | null | undefined): number | null {
+  if (!surah || surah < 1 || surah > SURAH_AYAH_COUNTS.length) return null;
+  return SURAH_AYAH_COUNTS[surah - 1];
+}
+
+/**
+ * What is wrong with an ayah range for this surah, or null when nothing is.
+ *
+ * Until Nov 2026 a range was only bounded by Al-Baqarah's 286, so "Al-Ikhlas
+ * 1-7" saved and was shown — a label claiming ayat that don't exist. A range
+ * with no surah has nothing to be checked against and passes.
+ */
+export function ayahRangeProblem(
+  surah: number | null | undefined,
+  start: number | null | undefined,
+  end: number | null | undefined,
+): string | null {
+  const count = ayahCount(surah);
+  if (count === null) return null;
+  const highest = Math.max(start ?? 0, end ?? 0);
+  if (highest <= count) return null;
+  return `${surahName(surah)} has ${count} ayat.`;
+}
+
+/**
+ * A range a pipeline arrived at, dropped if the surah can't hold it. Blank
+ * rather than clamped: "1-7" on a four-ayah surah says the caption meant
+ * something else, and a wrong label is worse than none.
+ */
+export function rangeThatFits(
+  surah: number | null | undefined,
+  start: number | null | undefined,
+  end: number | null | undefined,
+): { ayahStart: number | null; ayahEnd: number | null } {
+  if (ayahRangeProblem(surah, start, end)) return { ayahStart: null, ayahEnd: null };
+  return { ayahStart: start ?? null, ayahEnd: end ?? null };
+}
+
+/**
  * Al-Fatihah, which opens a Taraweeh recording (once per rakah) without being
  * its subject. Shared so detection, splitting and the Add form all agree on
  * which surah gets this treatment.

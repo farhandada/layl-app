@@ -316,6 +316,7 @@ export default function TrackSplitDialog({
                   onChange={(v) => chooseSurah(i, v)}
                 />
                 <AyahField
+                  surah={piece.surahNumber}
                   start={piece.ayahStart}
                   end={piece.ayahEnd}
                   onStart={(v) => update(i, { ayahStart: v })}

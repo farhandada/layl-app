@@ -5,7 +5,7 @@ import { useToast } from "@/components/toast-provider";
 import Link from "next/link";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { ArrowRight, Link2, Loader2, Upload } from "lucide-react";
-import { FATIHAH_SURAH_NUMBER, SURAH_NAMES } from "@/lib/surahs";
+import { FATIHAH_SURAH_NUMBER, SURAH_NAMES, ayahRangeProblem } from "@/lib/surahs";
 import { extractReciter } from "@/lib/extract-reciter";
 import { addressOf } from "@/lib/honorifics";
 import { parseTitle } from "@/lib/parse-title";
@@ -1390,7 +1390,11 @@ function LinkImport({
       ? "Pick a reciter first — the list is above."
       : reciterId === NEW_RECITER && !newReciter.trim()
         ? "Type the new reciter's name first."
-        : null;
+        : ayahRangeProblem(
+            surahNumber ? Number(surahNumber) : null,
+            ayahStart ? Number(ayahStart) : null,
+            ayahEnd ? Number(ayahEnd) : null,
+          );
   // The title's own parse can name several surahs even when the audio hasn't
   // been asked yet; the audio can find more than the title ever could. Either
   // is reason enough to offer splitting.
@@ -2043,6 +2047,7 @@ function LinkImport({
                 }}
               />
               <AyahField
+                surah={surahNumber}
                 start={ayahStart}
                 end={ayahEnd}
                 onStart={(v) => {
@@ -2219,6 +2224,7 @@ function LinkImport({
           />
 
           <AyahField
+            surah={surahNumber}
             start={ayahStart}
             end={ayahEnd}
             onStart={(v) => {
@@ -2805,7 +2811,11 @@ function FileUpload({
       ? "Pick a reciter first — the list is above."
       : reciterId === NEW_RECITER && !newReciter.trim()
         ? "Type the new reciter's name first."
-        : null;
+        : ayahRangeProblem(
+            surahNumber ? Number(surahNumber) : null,
+            ayahStart ? Number(ayahStart) : null,
+            ayahEnd ? Number(ayahEnd) : null,
+          );
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -3212,6 +3222,7 @@ function FileUpload({
       />
 
       <AyahField
+        surah={surahNumber}
         start={ayahStart}
         end={ayahEnd}
         onStart={(v) => {

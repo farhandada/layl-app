@@ -149,6 +149,11 @@ export function settle(queue: QueueEntry[], at: number): QueueEntry[] {
  * past behind it, never to play: tapping the third row of Next from dropped
  * the whole of Next in queue. They now follow the target, in order, as
  * Spotify keeps them.
+ *
+ * Going back keeps them next too. Previous (and a tap on a row already
+ * played) used to move the index alone, which left Next in queue behind the
+ * recitation just stepped back from: no longer drawn as queued, and played
+ * only after that one came round again.
  */
 export function jumpTo(
   queue: QueueEntry[],
@@ -156,8 +161,14 @@ export function jumpTo(
   target: number,
 ): { queue: QueueEntry[]; index: number } {
   if (target < 0 || target >= queue.length || target === index) return { queue, index };
-  if (target < index) return { queue: settle(queue, target), index: target };
   const n = queuedCount(queue, index);
+  if (target < index) {
+    if (n === 0) return { queue: settle(queue, target), index: target };
+    const pending = queue.slice(index + 1, index + 1 + n);
+    const without = [...queue.slice(0, index + 1), ...queue.slice(index + 1 + n)];
+    const rebuilt = [...without.slice(0, target + 1), ...pending, ...without.slice(target + 1)];
+    return { queue: settle(rebuilt, target), index: target };
+  }
   const skipped = queue
     .slice(index + 1, index + 1 + n)
     .map((e, i) => ({ e, at: index + 1 + i }))

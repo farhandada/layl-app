@@ -4,7 +4,7 @@ import { normalizeAyahRange } from "@/lib/parse-title";
 import { prisma } from "@/lib/prisma";
 import { pruneReciterIfOrphaned } from "@/lib/reciter-cleanup";
 import { deleteObject, storageKeyFor } from "@/lib/storage";
-import { surahName } from "@/lib/surahs";
+import { ayahRangeProblem, surahName } from "@/lib/surahs";
 
 export const runtime = "nodejs";
 
@@ -34,7 +34,14 @@ export async function PATCH(req: Request, ctx: Ctx) {
 
   const existing = await prisma.track.findUnique({
     where: { id },
-    select: { id: true, publishedAt: true, reciterId: true },
+    select: {
+      id: true,
+      publishedAt: true,
+      reciterId: true,
+      surahNumber: true,
+      ayahStart: true,
+      ayahEnd: true,
+    },
   });
   if (!existing) {
     return NextResponse.json({ error: "Track not found" }, { status: 404 });
@@ -83,6 +90,17 @@ export async function PATCH(req: Request, ctx: Ctx) {
     data.ayahStart = ayahStart;
     data.ayahEnd = ayahEnd;
   }
+
+  // Checked against what the row will hold, not only what was sent: changing
+  // the surah alone can strand a range the new one is too short for.
+  const problem = ayahRangeProblem(
+    (data.surahNumber as number | null | undefined) === undefined
+      ? existing.surahNumber
+      : (data.surahNumber as number | null),
+    "ayahStart" in data ? (data.ayahStart as number | null) : existing.ayahStart,
+    "ayahEnd" in data ? (data.ayahEnd as number | null) : existing.ayahEnd,
+  );
+  if (problem) return NextResponse.json({ error: problem }, { status: 400 });
 
   if (Object.keys(data).length === 0) {
     return NextResponse.json({ error: "Nothing to update" }, { status: 400 });

@@ -28,7 +28,7 @@ import {
   transcribeWithTimestamps,
   type TranscriptSegment,
 } from "@/lib/detect-audio";
-import { surahName } from "@/lib/surahs";
+import { rangeThatFits, surahName } from "@/lib/surahs";
 import { measuredFatihahCuts, mergeRanges } from "@/lib/auto-cleanup";
 import {
   SECTION_FLOOR_SECONDS,
@@ -598,6 +598,16 @@ async function importPipeline(
   // blanks included: a blank range there means the whole surah was heard, and
   // falling back to the caption's range would put the quoted ayah back.
   const labelFromChain = body.surahSource === "title" && detection.surahNumber !== null;
+  const finalSurah = labelFromChain
+    ? detection.surahNumber
+    : (body.surahNumber ?? detection.surahNumber);
+  // A caption's "1-7" on a four-ayah surah is dropped, not clamped: it says
+  // the caption meant something else. See `rangeThatFits`.
+  const finalRange = rangeThatFits(
+    finalSurah,
+    labelFromChain ? detection.ayahStart : (ayahStart ?? detection.ayahStart),
+    labelFromChain ? detection.ayahEnd : (ayahEnd ?? detection.ayahEnd),
+  );
 
   const track = await prisma.track.create({
     data: {
@@ -616,11 +626,9 @@ async function importPipeline(
         body.title ??
         "Untitled recitation",
       surahName: labelFromChain ? detection.surahName : (body.surahName ?? detection.surahName),
-      surahNumber: labelFromChain
-        ? detection.surahNumber
-        : (body.surahNumber ?? detection.surahNumber),
-      ayahStart: labelFromChain ? detection.ayahStart : (ayahStart ?? detection.ayahStart),
-      ayahEnd: labelFromChain ? detection.ayahEnd : (ayahEnd ?? detection.ayahEnd),
+      surahNumber: finalSurah,
+      ayahStart: finalRange.ayahStart,
+      ayahEnd: finalRange.ayahEnd,
       detectionMethod: detection.method,
       detectionConfidence: detection.confidence,
       needsReview: detection.needsReview || review.needsReview,

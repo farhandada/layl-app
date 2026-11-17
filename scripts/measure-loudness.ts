@@ -13,10 +13,13 @@
  *   pnpm loudness:measure --dry-run
  */
 import "dotenv/config";
+import { promises as fs } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { measureLoudness } from "@/lib/audio-loudness";
 import { gainDbFor, TARGET_LUFS } from "@/lib/loudness";
 import { prisma } from "@/lib/prisma";
+import { downloadToFile, storageKeyFor } from "@/lib/storage";
 
 const args = process.argv.slice(2);
 const flag = (name: string) => args.includes(`--${name}`);
@@ -34,84 +37,132 @@ const FILES_PREFIX = "/api/files/";
 
 /**
  * What to hand ffmpeg. A stored file is read straight off disk; anything else
- * is a URL ffmpeg can open itself.
- *
- * Local-disk only: with STORAGE_DRIVER=r2 the key would need downloading first,
- * which this script doesn't do, so it skips those rather than guessing a path.
+ * is a URL ffmpeg can open itself — except an old `/api/files/` address under
+ * R2, which only the app could serve, so that one is fetched by key into a
+ * temporary file first. It used to be skipped, and a skipped row stays null
+ * and comes back at the head of every run.
  */
-function inputFor(audioUrl: string): string | null {
+async function inputFor(audioUrl: string, tmp: string): Promise<string | null> {
   if (!audioUrl.startsWith(FILES_PREFIX)) return audioUrl;
-  if (process.env.STORAGE_DRIVER === "r2") return null;
-  return path.join(process.cwd(), "storage", audioUrl.slice(FILES_PREFIX.length));
+  if (process.env.STORAGE_DRIVER !== "r2") {
+    return path.join(
+      process.cwd(),
+      "storage",
+      audioUrl.slice(FILES_PREFIX.length),
+    );
+  }
+  const key = storageKeyFor(audioUrl);
+  if (!key) return null;
+  const file = path.join(tmp, path.basename(key));
+  return (await downloadToFile(key, file)) ? file : null;
 }
+
+/** Rows fetched at a time while looking for ones that will measure. */
+const PAGE = 50;
 
 async function main() {
   const remaining = await prisma.track.count({
     where: { OR: [{ loudnessLufs: null }, { truePeakDb: null }] },
   });
 
-  const tracks = await prisma.track.findMany({
-    where: {
-      // truePeakDb too: rows measured before the peak column existed can't be
-      // boosted safely, so they need another pass rather than being skipped.
-      OR: [{ loudnessLufs: null }, { truePeakDb: null }],
-      ...(LOCAL_ONLY ? { audioUrl: { startsWith: FILES_PREFIX } } : {}),
-    },
-    select: { id: true, title: true, audioUrl: true, reciter: { select: { name: true } } },
-    // Most-played first. A full pass downloads every recording once, so it may
-    // be run in batches over days — ordering by what actually gets listened to
-    // means the levelling is audible from the first batch instead of after the
-    // last one. Recently played breaks ties; insertion order is the fallback.
-    orderBy: [
-      { playCount: "desc" },
-      { lastPlayedAt: { sort: "desc", nulls: "last" } },
-      { createdAt: "asc" },
-    ],
-    take: LIMIT,
-  });
+  // A row that can't be measured stays null, and it is usually near the top
+  // of the order below — so taking exactly LIMIT rows meant that once LIMIT of
+  // them failed, every later run retried the same ones and measured nothing.
+  // Rows are paged instead, past whatever this run has already tried, until
+  // LIMIT have been measured or nothing is left.
+  const tried: string[] = [];
+  const nextPage = () =>
+    prisma.track.findMany({
+      where: {
+        // truePeakDb too: rows measured before the peak column existed can't be
+        // boosted safely, so they need another pass rather than being skipped.
+        OR: [{ loudnessLufs: null }, { truePeakDb: null }],
+        ...(LOCAL_ONLY ? { audioUrl: { startsWith: FILES_PREFIX } } : {}),
+        ...(tried.length > 0 ? { id: { notIn: tried } } : {}),
+      },
+      select: {
+        id: true,
+        title: true,
+        audioUrl: true,
+        reciter: { select: { name: true } },
+      },
+      // Most-played first. A full pass downloads every recording once, so it may
+      // be run in batches over days — ordering by what actually gets listened to
+      // means the levelling is audible from the first batch instead of after the
+      // last one. Recently played breaks ties; insertion order is the fallback.
+      orderBy: [
+        { playCount: "desc" },
+        { lastPlayedAt: { sort: "desc", nulls: "last" } },
+        { createdAt: "asc" },
+      ],
+      take: PAGE,
+    });
 
   console.log(
-    `${remaining} unmeasured in total; doing ${tracks.length} now (target ${TARGET_LUFS} LUFS)` +
+    `${remaining} unmeasured in total; measuring up to ${LIMIT} now (target ${TARGET_LUFS} LUFS)` +
       (DRY_RUN ? " — dry run, nothing will be written" : ""),
   );
 
   let measured = 0;
   let failed = 0;
   let skipped = 0;
+  let i = -1;
+  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "loudness-"));
 
-  for (const [i, track] of tracks.entries()) {
-    const label = `${track.reciter.name} — ${track.title}`.slice(0, 46).padEnd(46);
-    const input = inputFor(track.audioUrl);
+  try {
+    for (;;) {
+      const page = measured < LIMIT ? await nextPage() : [];
+      if (page.length === 0) break;
+      for (const track of page) {
+        if (measured >= LIMIT) break;
+        tried.push(track.id);
+        i++;
+        const label = `${track.reciter.name} — ${track.title}`
+          .slice(0, 46)
+          .padEnd(46);
+        const input = await inputFor(track.audioUrl, tmp).catch(() => null);
 
-    if (input === null) {
-      console.log(`${String(i + 1).padStart(4)}  ${label} skipped (R2 storage)`);
-      skipped++;
-      continue;
+        if (input === null) {
+          console.log(
+            `${String(i + 1).padStart(4)}  ${label} skipped (stored file missing)`,
+          );
+          skipped++;
+          continue;
+        }
+
+        const reading = await measureLoudness(input);
+        if (input.startsWith(tmp)) await fs.rm(input, { force: true });
+        if (reading === null) {
+          console.log(`${String(i + 1).padStart(4)}  ${label} FAILED`);
+          failed++;
+          continue;
+        }
+
+        const gain = gainDbFor(reading.lufs, reading.truePeakDb);
+        const wanted = gainDbFor(reading.lufs, -Infinity);
+        console.log(
+          `${String(i + 1).padStart(4)}  ${label} ${String(reading.lufs).padStart(7)} LUFS  ` +
+            `peak ${String(reading.truePeakDb ?? "?").padStart(6)} dBTP  ` +
+            `gain ${gain > 0 ? "+" : ""}${gain} dB` +
+            (wanted > gain + 0.01
+              ? `  (capped from ${wanted > 0 ? "+" : ""}${wanted})`
+              : ""),
+        );
+
+        if (!DRY_RUN) {
+          await prisma.track.update({
+            where: { id: track.id },
+            data: {
+              loudnessLufs: reading.lufs,
+              truePeakDb: reading.truePeakDb,
+            },
+          });
+        }
+        measured++;
+      }
     }
-
-    const reading = await measureLoudness(input);
-    if (reading === null) {
-      console.log(`${String(i + 1).padStart(4)}  ${label} FAILED`);
-      failed++;
-      continue;
-    }
-
-    const gain = gainDbFor(reading.lufs, reading.truePeakDb);
-    const wanted = gainDbFor(reading.lufs, -Infinity);
-    console.log(
-      `${String(i + 1).padStart(4)}  ${label} ${String(reading.lufs).padStart(7)} LUFS  ` +
-        `peak ${String(reading.truePeakDb ?? "?").padStart(6)} dBTP  ` +
-        `gain ${gain > 0 ? "+" : ""}${gain} dB` +
-        (wanted > gain + 0.01 ? `  (capped from ${wanted > 0 ? "+" : ""}${wanted})` : ""),
-    );
-
-    if (!DRY_RUN) {
-      await prisma.track.update({
-        where: { id: track.id },
-        data: { loudnessLufs: reading.lufs, truePeakDb: reading.truePeakDb },
-      });
-    }
-    measured++;
+  } finally {
+    await fs.rm(tmp, { recursive: true, force: true });
   }
 
   console.log(

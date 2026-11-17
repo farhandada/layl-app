@@ -1,6 +1,6 @@
 "use client";
 
-import { SURAH_NAMES } from "@/lib/surahs";
+import { SURAH_NAMES, ayahRangeProblem } from "@/lib/surahs";
 
 /**
  * Shared form controls for surah/ayah metadata.
@@ -56,12 +56,20 @@ export function AyahField({
   end,
   onStart,
   onEnd,
+  surah,
 }: {
   start: string;
   end: string;
   onStart: (v: string) => void;
   onEnd: (v: string) => void;
+  /** The surah picked beside it, as the form holds it; checks the range. */
+  surah?: string;
 }) {
+  const problem = ayahRangeProblem(
+    surah ? Number(surah) : null,
+    start ? Number(start) : null,
+    end ? Number(end) : null,
+  );
   const cls =
     "w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm placeholder:text-muted focus:border-accent focus:outline-none";
 
@@ -84,8 +92,8 @@ export function AyahField({
           className={cls}
         />
       </div>
-      <span className="mt-1 block text-xs text-muted">
-        Blank for the whole surah.
+      <span className={`mt-1 block text-xs ${problem ? "text-red-400" : "text-muted"}`}>
+        {problem ?? "Blank for the whole surah."}
       </span>
     </Field>
   );

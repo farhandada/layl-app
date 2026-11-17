@@ -1,5 +1,5 @@
 import {
-  editedDuration, excludeWhere, keepRanges, parseEditMap, splitAt, removeSplitAt,
+  editMapWithin, editedDuration, excludeWhere, isNoOp, keepRanges, parseEditMap, splitAt, removeSplitAt,
   splitPoints, toEditedTime, toOriginalTime, wholeTrack, type EditMap, type Segment,
 } from "../lib/edit-map";
 
@@ -119,6 +119,39 @@ check("split outside a segment ignored", splitPoints(splitAt(wholeTrack(D), 200)
 const allOff = wholeTrack(D).map((s) => ({ ...s, keep: false }));
 check("everything discarded", show(keepRanges(asMap(allOff), D)), "(nothing)");
 check("garbage map", show(keepRanges(parseEditMap({ nonsense: true }), D)), "0–100");
+
+console.log("\n=== a piece of a split ===");
+{
+  // 0-100 with 30-40 and 70-80 removed; render is 80s long. A cut at edited
+  // 50 is original 60, so the pieces are original 0-60 and 60-100.
+  const map = asMap([
+    { start: 0, end: 30, keep: true },
+    { start: 30, end: 40, keep: false },
+    { start: 40, end: 70, keep: true },
+    { start: 70, end: 80, keep: false },
+    { start: 80, end: 100, keep: true },
+  ]);
+  const ranges = keepRanges(map, D);
+  const cut = toOriginalTime(ranges, 50);
+  check("edited cut -> original", String(cut), "60");
+  const first = editMapWithin(map, D, 0, cut);
+  const second = editMapWithin(map, D, cut, D);
+  check("first piece keeps", show(keepRanges(first, cut)), "0–30  40–60");
+  check("second piece keeps", show(keepRanges(second, D - cut)), "0–10  20–40");
+  check("second piece re-based", String(second.sourceDurationSeconds), "40");
+  check(
+    "pieces add up to the render",
+    String(editedDuration(first, cut) + editedDuration(second, D - cut)),
+    String(editedDuration(map, D)),
+  );
+  // A cut exactly at a removed stretch's end hands the stretch to the piece
+  // before it, so neither piece opens on audio that was taken out.
+  const atGap = toOriginalTime(ranges, 30);
+  check("cut at a removed stretch", String(atGap), "40");
+  check("  -> earlier piece ends removed", show(keepRanges(editMapWithin(map, D, 0, atGap), atGap)), "0–30");
+  // An untouched track's piece is untouched.
+  check("untouched piece", String(isNoOp(editMapWithin(asMap([]), D, 20, 50))), "true");
+}
 
 console.log(fail === 0 ? "\nAll pass." : `\n${fail} FAILING`);
 // Non-zero on failure so this is usable as a real check, not just a printout.

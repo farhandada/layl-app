@@ -318,3 +318,38 @@ export function editedDuration(map: EditMap, durationSeconds: number): number {
     0,
   );
 }
+
+/**
+ * The part of an edit that falls inside `[start, end)` of the original,
+ * re-based so `start` becomes zero — the edit a piece carries when a recording
+ * is split.
+ *
+ * Splitting used to cut the *render* and delete the original, so a split track
+ * kept only what had survived its edits: for an upload, whose original exists
+ * nowhere else, every removed stretch was gone for good. Now each piece gets
+ * its own slice of the original and this map over it, so its cuts can still be
+ * widened or undone.
+ */
+export function editMapWithin(
+  map: EditMap,
+  durationSeconds: number,
+  start: number,
+  end: number,
+): EditMap {
+  const segments = normalizeSegments(
+    map.segments.length > 0 ? map.segments : wholeTrack(durationSeconds),
+    durationSeconds,
+  );
+  const length = Math.max(0, end - start);
+  const within = normalizeSegments(
+    segments
+      .filter((s) => s.end > start && s.start < end)
+      .map((s) => ({
+        start: Math.max(s.start, start) - start,
+        end: Math.min(s.end, end) - start,
+        keep: s.keep,
+      })),
+    length,
+  );
+  return { version: 2, segments: within, sourceDurationSeconds: length };
+}

@@ -166,6 +166,16 @@ async function alignImported(trackId: string, title: string) {
   }
 }
 
+/**
+ * Every track an import made, not only the first. A split recording comes back
+ * as several, and until Nov 2026 only `result.track` — the first piece — was
+ * aligned, so every other surah of a split import had no follow-along until
+ * someone ran the backfill by hand. One at a time: each is a whole whisper run.
+ */
+async function alignAll(tracks: { id: string; title: string }[]) {
+  for (const t of tracks) await alignImported(t.id, t.title);
+}
+
 async function runJob(job: Job): Promise<void> {
   // An uploaded file and a link are the same job to the queue and different
   // work to do: one is already bytes in storage, the other has to be fetched
@@ -241,7 +251,7 @@ async function runJob(job: Job): Promise<void> {
     });
     await settle(job, { status: "done", trackId: result.track.id, error: null });
     console.log(`[import] done — "${result.track.title}" (${result.track.id})`);
-    await alignImported(result.track.id, result.track.title);
+    await alignAll(result.tracks);
   } catch (err) {
     const message = isExpected(err) ? err.message : "Import failed";
     await settle(job, { status: "failed", error: message });
@@ -340,7 +350,7 @@ async function runUploadJob(job: Job): Promise<void> {
       deleteStaged = false;
     }
     console.log(`[upload] done — "${result.track.title}" (${result.track.id})`);
-    await alignImported(result.track.id, result.track.title);
+    await alignAll(result.tracks);
   } catch (err) {
     const expected = isExpected(err);
     deleteStaged = expected;

@@ -12,6 +12,14 @@ import {
   snapCuts,
 } from "@/lib/audio-split";
 import { probeDuration } from "@/lib/audio-trim";
+import {
+  editMapWithin,
+  isNoOp,
+  keepRanges,
+  parseEditMap,
+  toOriginalTime,
+  type EditMap,
+} from "@/lib/edit-map";
 import { normalizeAyahRange } from "@/lib/parse-title";
 import { prisma } from "@/lib/prisma";
 import {
@@ -20,7 +28,7 @@ import {
   putObject,
   storageKeyFor,
 } from "@/lib/storage";
-import { surahName } from "@/lib/surahs";
+import { ayahRangeProblem, surahName } from "@/lib/surahs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -64,6 +72,11 @@ export async function POST(req: Request, ctx: Ctx) {
     );
   }
   const body = parsed.data;
+
+  for (const s of body.segments) {
+    const problem = ayahRangeProblem(s.surahNumber, s.ayahStart, s.ayahEnd);
+    if (problem) return NextResponse.json({ error: problem }, { status: 400 });
+  }
 
   if (body.segments[0].startSeconds !== 0) {
     return NextResponse.json(
@@ -154,6 +167,8 @@ export async function POST(req: Request, ctx: Ctx) {
       })),
     );
 
+    const originals = await splitOriginal(track, plan, workDir);
+
     const created = await prisma.$transaction(async (tx) => {
       // The original goes first: it holds (sourceUrl, sourceStartSeconds = 0),
       // which is exactly what the first piece is about to claim.
@@ -166,6 +181,13 @@ export async function POST(req: Request, ctx: Ctx) {
           meta.ayahStart,
           meta.ayahEnd,
         );
+        const original = originals?.[i] ?? null;
+        // Source offsets are in the original's frame, like every other stored
+        // offset: an edited recording's render is shorter than its source.
+        const pieceStart = original ? original.start : segment.startSeconds;
+        const pieceEnd = original
+          ? (i === uploaded.length - 1 ? null : original.end)
+          : segment.endSeconds;
 
         rows.push(
           await tx.track.create({
@@ -177,17 +199,18 @@ export async function POST(req: Request, ctx: Ctx) {
               ayahStart,
               ayahEnd,
               audioUrl,
+              originalAudioUrl: original?.url ?? null,
+              editMap: original?.url ? original.map : undefined,
               coverUrl: track.coverUrl,
               durationSeconds: segment.durationSeconds,
               sourceUrl: track.sourceUrl,
               // Offsets are absolute within the original source, so splitting
               // a piece again still describes where it came from.
-              sourceStartSeconds:
-                track.sourceStartSeconds + segment.startSeconds,
+              sourceStartSeconds: track.sourceStartSeconds + pieceStart,
               sourceEndSeconds:
-                segment.endSeconds === null
+                pieceEnd === null
                   ? track.sourceEndSeconds
-                  : track.sourceStartSeconds + segment.endSeconds,
+                  : track.sourceStartSeconds + pieceEnd,
               // Published if what was split was. Left out until Nov 2026, so
               // every piece of a split landed as a draft and the recitation
               // vanished from Home, Search and its reciter's page into
@@ -245,4 +268,67 @@ export async function POST(req: Request, ctx: Ctx) {
   } finally {
     await fs.rm(workDir, { recursive: true, force: true }).catch(() => {});
   }
+}
+
+type OriginalPiece = {
+  /** Null when the edit leaves this piece alone: its render is its original. */
+  url: string | null;
+  start: number;
+  end: number;
+  map: EditMap;
+};
+
+/**
+ * Cuts an edited recording's original at the same places as its render, so
+ * every piece keeps its own untouched source and its share of the edit.
+ *
+ * Until Nov 2026 a split sliced the render and then deleted the original, so
+ * whatever an edit had removed was gone for good — and for an upload the
+ * original exists nowhere else. Null when there is nothing to keep (never
+ * edited) or the original can't be read, which is the old behaviour.
+ */
+async function splitOriginal(
+  track: Track,
+  plan: { startSeconds: number; endSeconds: number | null }[],
+  workDir: string,
+): Promise<OriginalPiece[] | null> {
+  const key = storageKeyFor(track.originalAudioUrl);
+  if (!key) return null;
+
+  const originalPath = path.join(workDir, "original.mp3");
+  if (!(await downloadToFile(key, originalPath))) {
+    console.error(`split: original ${key} is missing; pieces keep the render only`);
+    return null;
+  }
+  const duration = await probeDuration(originalPath);
+  if (duration <= 0) return null;
+
+  const edit = parseEditMap(track.editMap);
+  const ranges = keepRanges(edit, duration);
+  // The first piece takes everything before it, removed lead-in included, and
+  // the last runs to the end; each cut maps from the render into the original.
+  const bounds = plan.map((p, i) => ({
+    startSeconds: i === 0 ? 0 : toOriginalTime(ranges, p.startSeconds),
+    endSeconds: p.endSeconds === null ? null : toOriginalTime(ranges, p.endSeconds),
+  }));
+
+  const dir = path.join(workDir, "original");
+  await fs.mkdir(dir);
+  const sliced = await sliceSegments(originalPath, bounds, dir);
+
+  return Promise.all(
+    sliced.map(async (piece, i): Promise<OriginalPiece> => {
+      const start = bounds[i].startSeconds;
+      const end = bounds[i].endSeconds ?? duration;
+      const map = editMapWithin(edit, duration, start, end);
+      const url = isNoOp(map)
+        ? null
+        : await putObject(
+            `audio/${randomUUID()}.mp3`,
+            await fs.readFile(piece.filePath),
+            "audio/mpeg",
+          );
+      return { url, start, end, map };
+    }),
+  );
 }
