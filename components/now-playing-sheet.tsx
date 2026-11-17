@@ -288,7 +288,8 @@ export default function NowPlayingSheet({
           />
           <div className="mt-1.5 flex justify-between font-mono text-[11px] text-muted">
             <span>{formatTime(currentTime)}</span>
-            <span>-{formatTime(Math.max(0, max - currentTime))}</span>
+            {/* "--:--" until the length is known: "-0:00" read as finished. */}
+            <span>{max > 0 ? `-${formatTime(Math.max(0, max - currentTime))}` : "--:--"}</span>
           </div>
         </div>
 

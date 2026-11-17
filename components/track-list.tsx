@@ -78,11 +78,15 @@ export default function TrackList({
   );
 
   // Re-sync when the server sends a different set (e.g. after router.refresh).
+  // Keyed on what the server says, not on the array: Search builds a new
+  // array every render, and re-syncing on identity undid a heart just tapped.
+  const serverFavorites = tracks.map((t) => `${t.id}:${t.isFavorite ? 1 : 0}`).join(",");
   useEffect(() => {
     setFavorites(
       Object.fromEntries(tracks.map((t) => [t.id, Boolean(t.isFavorite)])),
     );
-  }, [tracks]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [serverFavorites]);
 
   async function toggleFavorite(trackId: string) {
     const nextValue = !favorites[trackId];

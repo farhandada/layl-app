@@ -83,7 +83,7 @@ const TRACK_ORDER = [
 export async function getReciters(): Promise<ReciterSummary[]> {
   const rows = await prisma.reciter.findMany({
     orderBy: { name: "asc" },
-    include: { _count: { select: { tracks: true } } },
+    include: { _count: { select: { tracks: { where: { publishedAt: { not: null } } } } } },
   });
 
   return rows.map((r) => ({
@@ -240,7 +240,7 @@ export async function searchReciters(query: string): Promise<ReciterSummary[]> {
 
   const rows = await prisma.reciter.findMany({
     orderBy: { name: "asc" },
-    include: { _count: { select: { tracks: true } } },
+    include: { _count: { select: { tracks: { where: { publishedAt: { not: null } } } } } },
   });
 
   const scored = rows
@@ -282,7 +282,7 @@ export async function getRecitersByIds(ids: string[]): Promise<ReciterSummary[]>
 
   const rows = await prisma.reciter.findMany({
     where: { id: { in: ids } },
-    include: { _count: { select: { tracks: true } } },
+    include: { _count: { select: { tracks: { where: { publishedAt: { not: null } } } } } },
   });
 
   return rows.map((r) => ({
@@ -422,7 +422,7 @@ export async function getMostListenedReciters(limit = 4): Promise<MostListenedRe
 
   const reciters = await prisma.reciter.findMany({
     where: { id: { in: grouped.map((g) => g.reciterId) } },
-    include: { _count: { select: { tracks: true } } },
+    include: { _count: { select: { tracks: { where: { publishedAt: { not: null } } } } } },
   });
   const byId = new Map(reciters.map((r) => [r.id, r]));
 

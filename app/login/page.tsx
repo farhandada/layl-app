@@ -114,7 +114,9 @@ export default async function LoginPage({
   const { next, error } = await searchParams;
 
   // Only allow same-site redirects, so a crafted ?next= can't bounce elsewhere.
-  const target = next && next.startsWith("/") && !next.startsWith("//") ? next : "/";
+  // A backslash counts too: browsers read "/\evil.com" as "//evil.com".
+  const target =
+    next && next.startsWith("/") && !next.startsWith("//") && !next.includes("\\") ? next : "/";
 
   return (
     <main className="flex min-h-dvh flex-col bg-bg">

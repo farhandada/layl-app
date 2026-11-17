@@ -16,6 +16,7 @@ import { shuffled, shuffledFrom } from "@/lib/shuffle";
 import { trackDisplayTitle, type PlayerTrack } from "@/lib/types";
 import { loopStep, type AyahLoop } from "@/lib/ayah-loop";
 import { downloadsKnown, downloadsReady, playableUrl } from "@/lib/downloads";
+import { emitPlayError, onFavoriteChanged } from "@/lib/streak-event";
 import {
   addToQueue as queueAdd,
   carryQueued,
@@ -113,6 +114,8 @@ type PlayerContextValue = {
   ayahLoop: AyahLoop | null;
   /** Starts, moves or (with null) stops repeating an ayah. */
   setAyahLoop: (loop: AyahLoop | null) => void;
+  /** Replaces the queue's copies of a track after it was edited. */
+  refreshTrack: (trackId: string) => void;
 };
 
 const PlayerContext = createContext<PlayerContextValue | null>(null);
@@ -328,7 +331,10 @@ export default function PlayerProvider({
       const state: PersistedState = {
         queue: queue.slice(0, MAX_PERSISTED_QUEUE),
         index: Math.min(index, MAX_PERSISTED_QUEUE - 1),
-        position: audioRef.current?.currentTime ?? 0,
+        // Until the restored position has been applied (on loadedmetadata),
+        // the element reads 0 — saving that wiped the resume point on every
+        // open that didn't press play.
+        position: pendingSeekRef.current ?? audioRef.current?.currentTime ?? 0,
         repeat,
         shuffle,
       };
@@ -422,6 +428,16 @@ export default function PlayerProvider({
       // was added to the queue, which was asked for once.
       const again = withoutQueued(queue);
       const base = again.length > 0 ? again : queue;
+      // One recitation round again: the queue and index don't change, so
+      // nothing would reload it — it just stopped. Start it over by hand.
+      if (base.length === 1 && index === 0 && base[0].id === queue[0]?.id) {
+        const audio = audioRef.current;
+        if (audio) {
+          audio.currentTime = 0;
+          audio.play().catch(() => setIsPlaying(false));
+        }
+        return;
+      }
       setQueue(shuffle && base.length > 1 ? shuffled(base) : base);
       setIndex(0);
       return;
@@ -511,6 +527,15 @@ export default function PlayerProvider({
     audio.addEventListener("play", onPlay);
     audio.addEventListener("pause", onPause);
     audio.addEventListener("ended", onEnded);
+    // A recitation that can't load (deleted, offline without a download,
+    // the host down) used to fail in silence. Say so, and move on.
+    const onError = () => {
+      if (!audio.src || audio.src === window.location.href) return;
+      setIsPlaying(false);
+      emitPlayError(currentIdRef.current);
+      advance();
+    };
+    audio.addEventListener("error", onError);
 
     return () => {
       audio.removeEventListener("timeupdate", onTime);
@@ -519,6 +544,7 @@ export default function PlayerProvider({
       audio.removeEventListener("play", onPlay);
       audio.removeEventListener("pause", onPause);
       audio.removeEventListener("ended", onEnded);
+      audio.removeEventListener("error", onError);
     };
   }, [advance, sleepAfterTrack, sleepEndsAt, report]);
 
@@ -724,6 +750,16 @@ export default function PlayerProvider({
       // once, as Spotify plays them once.
       const again = withoutQueued(queue);
       const base = again.length > 0 ? again : queue;
+      // One recitation round again: the queue and index don't change, so
+      // nothing would reload it — it just stopped. Start it over by hand.
+      if (base.length === 1 && index === 0 && base[0].id === queue[0]?.id) {
+        const audio = audioRef.current;
+        if (audio) {
+          audio.currentTime = 0;
+          audio.play().catch(() => setIsPlaying(false));
+        }
+        return;
+      }
       setQueue(shuffle && base.length > 1 ? shuffled(base) : base);
       setIndex(0);
     }
@@ -826,17 +862,49 @@ export default function PlayerProvider({
     setSleepAfterTrack(enabled);
   }, []);
 
-  const removeFromQueue = useCallback(
-    (trackId: string) => {
-      // Kept in step so switching shuffle off can't resurrect a deleted track.
-      setUnshuffled((u) => (u ? u.filter((t) => t.id !== trackId) : u));
-      const r = removeTrack(queue, index, trackId);
-      if (r.queue === queue) return;
-      setQueue(r.queue);
-      setIndex(r.index);
-    },
-    [queue, index],
-  );
+  // Several removals can come in one go (deleting a reciter removes each of
+  // their tracks), so each must see the queue the last one left, not the one
+  // from this render — otherwise only the last removal counted.
+  const latestQueueRef = useRef({ queue, index });
+  // Updated after each render rather than during it.
+  useEffect(() => {
+    latestQueueRef.current = { queue, index };
+  }, [queue, index]);
+  const removeFromQueue = useCallback((trackId: string) => {
+    // Kept in step so switching shuffle off can't resurrect a deleted track.
+    setUnshuffled((u) => (u ? u.filter((t) => t.id !== trackId) : u));
+    const { queue: q, index: i } = latestQueueRef.current;
+    const r = removeTrack(q, i, trackId);
+    if (r.queue === q) return;
+    latestQueueRef.current = r;
+    setQueue(r.queue);
+    setIndex(r.index);
+  }, []);
+
+  /**
+   * Replaces the queue's copies of a track with what the server now has —
+   * after Edit details, a trim or a Review save — instead of removing it,
+   * which threw the playing recitation out of the player. If it's the one
+   * playing and its audio was re-rendered, it reloads paused at the start:
+   * the old file is gone, and a position in it means nothing in the new one.
+   */
+  const refreshTrack = useCallback((trackId: string) => {
+    fetch(`/api/tracks/refresh?ids=${encodeURIComponent(trackId)}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { tracks?: PlayerTrack[] } | null) => {
+        const fresh = data?.tracks?.find((t) => t.id === trackId);
+        if (!fresh) return;
+        const { queue: q, index: i } = latestQueueRef.current;
+        if (q[i]?.id === trackId && q[i].audioUrl !== fresh.audioUrl) {
+          autoPlayRef.current = false;
+          pendingSeekRef.current = null;
+        }
+        setQueue((cur) =>
+          cur.map((t) => (t.id === trackId ? { ...fresh, ...(t.queued ? { queued: true } : {}) } : t)),
+        );
+      })
+      .catch(() => {});
+  }, []);
 
   const continueAfter = useCallback((trackId: string, tracks: PlayerTrack[]) => {
     if (tracks.length === 0) return;
@@ -893,6 +961,20 @@ export default function PlayerProvider({
   const clearAddedToQueue = useCallback(
     () => setQueue(clearQueued(queue, index)),
     [queue, index],
+  );
+
+  // Hearts set anywhere update the queue's own copies, so the player's heart
+  // is right after the sheet closes and reopens (it read the stale copy).
+  useEffect(
+    () =>
+      onFavoriteChanged(({ trackId, favorite }) =>
+        setQueue((q) =>
+          q.some((t) => t.id === trackId && Boolean(t.isFavorite) !== favorite)
+            ? q.map((t) => (t.id === trackId ? { ...t, isFavorite: favorite } : t))
+            : q,
+        ),
+      ),
+    [],
   );
 
   // ---- Media Session: lock screen / control centre -----------------------
@@ -1045,6 +1127,7 @@ export default function PlayerProvider({
       clearAddedToQueue,
       ayahLoop: ayahLoopState && ayahLoopState.trackId === current?.id ? ayahLoopState : null,
       setAyahLoop,
+      refreshTrack,
     }),
     [
       queue,
@@ -1078,6 +1161,7 @@ export default function PlayerProvider({
       clearAddedToQueue,
       ayahLoopState,
       setAyahLoop,
+      refreshTrack,
     ],
   );
 

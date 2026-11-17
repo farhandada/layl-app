@@ -1,5 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { SESSION_COOKIE, sessionRole } from "@/lib/auth";
+import {
+  SESSION_COOKIE,
+  SESSION_MAX_AGE,
+  createSessionToken,
+  sessionRole,
+  type Role,
+} from "@/lib/auth";
 import { SUGGESTIONS_ENABLED } from "@/lib/suggestions";
 
 /**
@@ -40,6 +46,26 @@ function isPublic(pathname: string): boolean {
   return pathname.startsWith("/icons/") || pathname.startsWith("/splash/");
 }
 
+/**
+ * Keeps a signed-in phone signed in while it's used. The cookie lasted
+ * SESSION_MAX_AGE from sign-in and was never renewed, so a month after
+ * signing in, cached screens still opened and audio still played from R2,
+ * but every play report was refused: the streak, listening time and resume
+ * position silently stopped. Past halfway, any request reissues it.
+ */
+async function renew(res: NextResponse, token: string, role: Role): Promise<NextResponse> {
+  const expiry = Number(token.split(".")[0]);
+  if (!Number.isFinite(expiry) || expiry - Date.now() > (SESSION_MAX_AGE * 1000) / 2) return res;
+  res.cookies.set(SESSION_COOKIE, await createSessionToken(role), {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: SESSION_MAX_AGE,
+  });
+  return res;
+}
+
 export async function proxy(req: NextRequest) {
   const { pathname, search } = req.nextUrl;
 
@@ -47,8 +73,8 @@ export async function proxy(req: NextRequest) {
 
   const token = req.cookies.get(SESSION_COOKIE)?.value;
   const role = await sessionRole(token);
-  if (role === "admin") return NextResponse.next();
-  if (role === "listener") return listenerGate(req);
+  if (role === "admin") return renew(NextResponse.next(), token!, role);
+  if (role === "listener") return renew(listenerGate(req), token!, role);
 
   // API callers get a status they can branch on; page loads get redirected.
   if (pathname.startsWith("/api/")) {

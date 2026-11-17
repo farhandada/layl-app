@@ -6,7 +6,8 @@ import StreakMoon from "@/components/streak-moon";
 import { usePlayer } from "@/components/player-provider";
 import { useRole } from "@/components/role-provider";
 import { localDateKey } from "@/lib/local-date";
-import { onStreakEarned } from "@/lib/streak-event";
+import { onPlayError, onStreakEarned } from "@/lib/streak-event";
+import { useToast } from "@/components/toast-provider";
 import { FULL_MOON_DAYS, isMilestone, moonFraction } from "@/lib/streak";
 import { trackDisplayTitle } from "@/lib/types";
 
@@ -52,6 +53,13 @@ export default function StreakCelebration() {
   // Per sign-in, like the streak itself: one phone signed in as the owner
   // and later as a tester must not have one's moment hide the other's.
   const role = useRole();
+  const toast = useToast();
+  // Lives here because this sits inside the toast provider and the player
+  // can't reach it: a recitation that wouldn't load used to fail silently.
+  useEffect(
+    () => onPlayError(() => toast("Couldn't play that recitation — moved on to the next.")),
+    [toast],
+  );
 
   useEffect(() => {
     const PENDING_KEY = `${PENDING_BASE}:${role}`;

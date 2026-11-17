@@ -62,3 +62,15 @@ export function onStreakEarned(handler: (detail: StreakEarned) => void): () => v
   window.addEventListener(EVENT, listener);
   return () => window.removeEventListener(EVENT, listener);
 }
+
+const PLAY_ERROR_EVENT = "layl:play-error";
+
+/** A recitation couldn't be played; the player has moved on. */
+export function emitPlayError(trackId: string | null): void {
+  window.dispatchEvent(new CustomEvent(PLAY_ERROR_EVENT, { detail: { trackId } }));
+}
+
+export function onPlayError(handler: () => void): () => void {
+  window.addEventListener(PLAY_ERROR_EVENT, handler);
+  return () => window.removeEventListener(PLAY_ERROR_EVENT, handler);
+}

@@ -24,7 +24,7 @@ const Body = z.object({ password: z.string().min(1) });
 /** Same-site paths only, so a crafted `next` can't bounce anywhere else. */
 function safeNext(value: unknown): string {
   const next = typeof value === "string" ? value : "";
-  return next.startsWith("/") && !next.startsWith("//") ? next : "/";
+  return next.startsWith("/") && !next.startsWith("//") && !next.includes("\\") ? next : "/";
 }
 
 export async function POST(req: Request) {

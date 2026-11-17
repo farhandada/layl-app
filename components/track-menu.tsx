@@ -85,7 +85,7 @@ export default function TrackMenu({
   playlistId?: string;
 }) {
   const router = useRouter();
-  const { removeFromQueue, addToQueue } = usePlayer();
+  const { removeFromQueue, addToQueue, refreshTrack } = usePlayer();
   const canEdit = useCanEdit();
   const offline = useDownloadState(track.audioUrl);
   const toast = useToast();
@@ -304,7 +304,11 @@ export default function TrackMenu({
             track={track}
             onClose={(saved) => {
               setPanel(null);
-              if (saved) router.refresh();
+              if (saved) {
+                // The mini player and lock screen show the new title too.
+                refreshTrack(trackId);
+                router.refresh();
+              }
             }}
           />
         )}
@@ -315,9 +319,9 @@ export default function TrackMenu({
             onClose={(changed) => {
               setPanel(null);
               if (changed) {
-                // The rendered file is a new URL and the duration moved, so a
-                // queued copy of this track is stale.
-                removeFromQueue(trackId);
+                // A new render: refresh the queue's copy rather than removing
+                // it, which threw a playing recitation out of the player.
+                refreshTrack(trackId);
                 toast("Trim applied");
                 router.refresh();
               }
@@ -333,8 +337,8 @@ export default function TrackMenu({
             onClose={(changed) => {
               setPanel(null);
               if (changed) {
-                // Same as a trim: a new render, so a queued copy is stale.
-                removeFromQueue(trackId);
+                // Same as a trim: refresh the queue's copy.
+                refreshTrack(trackId);
                 toast("Saved");
                 router.refresh();
               }
