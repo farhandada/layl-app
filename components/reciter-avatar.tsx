@@ -1,10 +1,13 @@
-import { avatarColor, initials } from "@/lib/avatar";
+import { initials } from "@/lib/avatar";
 
 /**
  * A reciter's picture, with an automatic fallback.
  *
- * When `src` is set it renders that image. Otherwise it draws a deterministic
- * initials avatar — same colour for the same name, every time. Pure, so this
+ * When `src` is set it renders that image. Otherwise it draws the reciter's
+ * initials in the app's green on a dark disc — the same treatment as the
+ * account picture. Until Nov 2026 each name got its own pastel (a baby-blue
+ * "AA" for Abdullah Abualnaja), the loudest thing on Home and Account and
+ * nothing to do with the night palette. Pure, so this
  * renders on the server without a hydration mismatch.
  *
  * Sizing and shape come from `className` (e.g. "h-11 w-11 rounded-full").
@@ -61,7 +64,9 @@ export default function ReciterAvatar({
       // Guards against a parent flex container squashing it.
       preserveAspectRatio="xMidYMid slice"
     >
-      <rect width="100" height="100" fill={avatarColor(name)} />
+      {/* No ring: this is drawn round and square (a tile in the queue and
+          Review), and the shape is the caller's. */}
+      <rect width="100" height="100" fill="var(--color-surface-2)" />
       <text
         x="50"
         y="50"
@@ -70,7 +75,7 @@ export default function ReciterAvatar({
         fontSize="40"
         fontWeight="600"
         letterSpacing="1"
-        fill="#09090b"
+        fill="var(--color-accent)"
         fontFamily="ui-sans-serif, system-ui, sans-serif"
       >
         {initials(name)}

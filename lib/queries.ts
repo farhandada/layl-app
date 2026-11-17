@@ -462,6 +462,17 @@ export async function getMostPlayedTracks(limit = 5): Promise<PlayerTrack[]> {
   return rows.map(toPlayerTrack);
 }
 
+/** The recitations played most recently, newest first, for Library. */
+export async function getRecentlyPlayedTracks(limit = 6): Promise<PlayerTrack[]> {
+  const rows = await prisma.track.findMany({
+    where: { ...publishedWhere(), lastPlayedAt: { not: null } },
+    include: TRACK_INCLUDE,
+    orderBy: { lastPlayedAt: "desc" },
+    take: limit,
+  });
+  return rows.map(toPlayerTrack);
+}
+
 export type RecentlyPlayedReciter = ReciterSummary & {
   /** Surahs of theirs played most recently, newest first. */
   surahs: string[];

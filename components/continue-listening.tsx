@@ -42,7 +42,12 @@ export default function ContinueListening({
         onPlay={() => play(first)}
       />
       {rest.length > 0 && (
-        <ResumeStrip tracks={rest} current={current} isPlaying={isPlaying} onPlay={play} />
+        <>
+          {/* Its own heading: straight under the big card, the strip read
+              as more of the same thing rather than other recitations. */}
+          <h3 className="mt-6 text-sm font-semibold text-muted">Also in progress</h3>
+          <ResumeStrip tracks={rest} current={current} isPlaying={isPlaying} onPlay={play} />
+        </>
       )}
     </>
   );
@@ -171,7 +176,7 @@ function ResumeStrip({
     // mandatory snap on load pulled the first card flush to the edge of the
     // screen and ate the inset, leaving it out of line with the heading above
     // it. Scroll padding is what moves the snap line in to meet it.
-    <ul className="-mx-4 mt-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-2 md:-mx-8 md:scroll-px-8 md:px-8">
+    <ul className="-mx-4 mt-3 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-2 md:-mx-8 md:scroll-px-8 md:px-8">
       {tracks.map((track, i) => {
         const { percent, label } = progressOf(track);
         const isCurrent = current?.id === track.id;

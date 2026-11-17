@@ -1,12 +1,15 @@
 import PrefetchLink from "@/components/prefetch-link";
 import { getRole } from "@/lib/session-role";
-import { AlertCircle, Heart, ListMusic } from "lucide-react";
+import { AlertCircle, Heart, History, ListMusic, Users } from "lucide-react";
+import ReciterCircles from "@/components/reciter-circles";
 import TrackList from "@/components/track-list";
 import NewPlaylistForm from "@/components/new-playlist-form";
 import AccountAvatar from "@/components/account-avatar";
 import {
   getFavorites,
   getPlaylists,
+  getRecentlyPlayedTracks,
+  getReciters,
   getTracksNeedingReview,
 } from "@/lib/queries";
 
@@ -15,10 +18,12 @@ export const metadata = { title: "Library · Layl" };
 
 export default async function LibraryPage() {
   const canEdit = (await getRole()) === "admin";
-  const [favorites, playlists, untagged] = await Promise.all([
+  const [favorites, playlists, untagged, reciters, recent] = await Promise.all([
     getFavorites(),
     getPlaylists(),
     getTracksNeedingReview(),
+    getReciters(),
+    getRecentlyPlayedTracks(5),
   ]);
 
   return (
@@ -123,6 +128,44 @@ export default async function LibraryPage() {
           </p>
         )}
       </section>
+
+      {/* Until Nov 2026 Library was a playlist button and Favorites, which
+          on a phone is a mostly empty screen behind a tab. These are what a
+          library is for after that: the people in it, and where you were. */}
+      {reciters.length > 0 && (
+        <section className="mt-10">
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <h2 className="flex items-center gap-2 text-lg font-semibold">
+              <Users size={18} className="text-muted" />
+              Reciters
+            </h2>
+            <PrefetchLink
+              href="/reciters"
+              className="-my-3 -mr-2 flex min-h-12 shrink-0 items-center px-2 text-sm text-muted hover:text-text"
+            >
+              See all →
+            </PrefetchLink>
+          </div>
+          <ReciterCircles
+            reciters={reciters.map((r) => ({
+              id: r.id,
+              name: r.name,
+              photoUrl: r.photoUrl,
+              caption: `${r.trackCount} ${r.trackCount === 1 ? "recitation" : "recitations"}`,
+            }))}
+          />
+        </section>
+      )}
+
+      {recent.length > 0 && (
+        <section className="mt-10 mb-6">
+          <h2 className="mb-2 flex items-center gap-2 text-lg font-semibold">
+            <History size={18} className="text-muted" />
+            Recently played
+          </h2>
+          <TrackList tracks={recent} showReciter showNumber={false} />
+        </section>
+      )}
     </div>
   );
 }

@@ -57,7 +57,11 @@ export default async function HomePage() {
         <h1 className="sr-only">Layl</h1>
         {/* The account, top left, where Spotify's Home has it. */}
         <AccountAvatar />
-        <div className="min-w-0 flex-1" />
+        {/* The name, small, where Spotify keeps its logo: spaced green
+            capitals, the same as on the sign-in screen. */}
+        <p aria-hidden className="min-w-0 flex-1 text-center text-[15px] font-bold tracking-[0.25em] text-accent">
+          LAYL
+        </p>
         <ShuffleLibraryButton />
       </header>
 
