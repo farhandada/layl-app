@@ -14,7 +14,10 @@ export const metadata = { title: "Sign in · Layl" };
  *
  * The moon is pale with a cratered surface rather than a flat green disc,
  * which on this scale read as a setting sun (see CRATERS); the water rolls
- * (see WAVES).
+ * (see WAVES). The home-screen icon deliberately stays the flat green moon
+ * over three bands: it was redrawn to match this scene once, unasked, and the
+ * user wanted the original back — simple and flat, the way Spotify's icon is.
+ * So the scene now echoes the icon's layout rather than copying it.
  *
  * It moves (app/globals.css, "Sign-in scene"): the moon rises out of the water
  * on arrival, its light shimmers on the bands, stars come out, and the copy
