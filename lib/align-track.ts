@@ -39,7 +39,7 @@ import {
   type TimingMethod,
 } from "@/lib/ayah-timeline";
 import {
-  openingFormulaSeconds,
+  openingFormula,
   transcribeWithTimestamps,
   whisperAvailable,
 } from "@/lib/detect-audio";
@@ -83,6 +83,155 @@ async function withRetry<T>(what: string, fn: () => Promise<T>): Promise<T> {
 const MAX_DROPPED_OPENING_WORDS = 3;
 /** How far ahead of ayah 2 a dropped opening is first looked for. */
 const OPENING_SEED_SECONDS = 6;
+
+/**
+ * Most opening ayat a run recovery will hand to forced alignment. Ya-Sin is
+ * the longest measured in the library (whisper started it at ayah 7, 30s in);
+ * eight leaves room past that without reaching a recording that genuinely
+ * starts partway into a surah, which the gap check would refuse anyway.
+ */
+const MAX_DROPPED_OPENING_AYAT = 8;
+/**
+ * How far the pace implied for a dropped run may stray from the recording's
+ * own, either way. Recitation pace varies within one recording — a held
+ * muqatta'at letter is far slower than the ayat after it — so the band is
+ * wide; what it is there to catch is text squeezed into a breath (absent
+ * text forced in) or spread across a minute of something else (a recording
+ * that starts mid-surah or with a talk).
+ */
+const MAX_PACE_RATIO = 4;
+
+/** Letters in an ayah's own text: the unit pace is measured in. */
+function ayahLetters(surah: number, ayah: number): number {
+  const a = loadBySurah().get(surah)?.find((x) => x.ayah === ayah);
+  return a ? arabicWords(ayahOwnText(surah, ayah, a.text)).join("").length : 0;
+}
+
+/** The recording's median pace, letters per second, over what was located. */
+function medianPace(surah: number, timings: AyahTiming[]): number | null {
+  const paces: number[] = [];
+  for (const t of timings) {
+    const seconds = t.endSeconds - t.startSeconds;
+    const letters = ayahLetters(surah, t.ayah);
+    if (t.ayah > 0 && seconds > 0.5 && letters > 0) paces.push(letters / seconds);
+  }
+  if (paces.length < 5) return null;
+  paces.sort((a, b) => a - b);
+  return paces[Math.floor(paces.length / 2)];
+}
+
+type DroppedRun = { ayat: number[]; seeds: { ayah: number; startSeconds: number }[]; pace: number };
+
+/**
+ * The opening ayat whisper dropped as a run, when the audio has room for them.
+ *
+ * The single-ayah rule (`MAX_DROPPED_OPENING_WORDS`) covers "alif laam meem"
+ * read as nothing. It does not cover the recordings where whisper's first
+ * decode window lost several ayat: measured in production, Nov 2026, eight
+ * forced timelines filed from the top of the surah started at ayah 3 to 7,
+ * each with 13 to 30 seconds before the first ayah that nothing accounted
+ * for — Ya-Sin from ayah 7, Ghafir, Fussilat and Ash-Shura after their
+ * "Ha Mim". Following along, those openings highlighted nothing.
+ *
+ * Handed over only when the unaccounted audio fits the missing text at a pace
+ * this reciter actually recites at (within MAX_PACE_RATIO of their median),
+ * so a recording that starts partway into the surah, or opens on a talk,
+ * doesn't get the surah's opening invented over it. Seeds spread the run
+ * across the gap by text length; forced alignment measures the rest.
+ */
+function droppedOpeningRun(
+  surah: number,
+  timings: AyahTiming[],
+  formulaEndsAt: number,
+): DroppedRun | null {
+  const first = timings.find((t) => t.ayah > 0);
+  if (!first || surah === 1 || first.ayah < 3 || first.ayah > 1 + MAX_DROPPED_OPENING_AYAT) {
+    return null;
+  }
+  const pace = medianPace(surah, timings);
+  if (!pace) return null;
+
+  const ayat = Array.from({ length: first.ayah - 1 }, (_, i) => i + 1);
+  const letters = ayat.map((a) => ayahLetters(surah, a));
+  const total = letters.reduce((a, b) => a + b, 0);
+  const from = formulaEndsAt;
+  const gap = first.startSeconds - from;
+  if (total === 0 || gap <= 0) return null;
+  const implied = total / gap;
+  if (implied > pace * MAX_PACE_RATIO || implied < pace / MAX_PACE_RATIO) return null;
+
+  let at = from;
+  const seeds = ayat.map((ayah, i) => {
+    const seed = { ayah, startSeconds: at };
+    at += (letters[i] / total) * gap;
+    return seed;
+  });
+  return { ayat, seeds, pace };
+}
+
+/**
+ * Shortest a letter of the muqatta'at can be recited in. They are said as
+ * letter *names* — "عسق" is "ain, seen, qaaf" — so even quick, each takes
+ * most of a second; measured on Maher Al Meaqli's openings, Ya-Sin's two
+ * letters took 4.7s and Ha Mim with Ain Sin Qaf 15s.
+ */
+const MIN_SECONDS_PER_OPENING_LETTER = 0.5;
+
+/**
+ * The ayat that are disjoint letters and nothing else (surah:ayah). Listed
+ * rather than detected: a one-word ayah like Al-Haqqah's "ٱلْحَآقَّةُ" is an
+ * ordinary word said at an ordinary pace, and the openings that run letters
+ * into words ("الٓر ۚ تِلْكَ…", "صٓ ۚ وَٱلْقُرْءَانِ…") are mostly words.
+ */
+const LETTER_AYAT = new Set([
+  "2:1", "3:1", "7:1", "19:1", "20:1", "26:1", "28:1", "29:1", "30:1", "31:1",
+  "32:1", "36:1", "40:1", "41:1", "42:1", "42:2", "43:1", "44:1", "45:1", "46:1",
+]);
+
+/**
+ * Which recovered ayat to keep, judged on what forced alignment measured:
+ * `all`, `none`, or the ayat after a bad stretch.
+ *
+ * Forced alignment must place every line it is given, so text that isn't in
+ * the recording still comes back with times — just impossible ones. An ayah
+ * measured faster than this reciter recites (MAX_PACE_RATIO) is text squeezed
+ * into audio that doesn't hold it, and slower is text stretched over
+ * something else; either means the run was a guess, and the whole of it is
+ * withdrawn.
+ *
+ * The muqatta'at are judged differently, because the CTC model reads Uthmani
+ * letters and the reciter says their names: slow is their nature, and the
+ * failure is the opposite one. On Ash-Shura, the one surah with two of them in
+ * a row, both "حم" and "عسق" were placed inside ayah 1 and ayah 2 was left a
+ * 0.6s scrap before ayah 3 — which itself landed exactly. So a letter-ayah
+ * measured too short drops itself and everything before it, keeping the ayat
+ * after it: highlighting nothing over the opening letters is a true answer,
+ * and highlighting ayah 1 through ayah 2 is a wrong label.
+ */
+function recoveredToKeep(
+  run: DroppedRun,
+  measured: Map<number, { startSeconds: number; endSeconds: number | null }>,
+  surah: number,
+): "all" | "none" | number[] {
+  let cutThrough = 0;
+  for (const ayah of run.ayat) {
+    const at = measured.get(ayah);
+    const next = measured.get(ayah + 1);
+    if (!at) return "none";
+    const end = next?.startSeconds ?? at.endSeconds;
+    if (end === undefined || end === null || end <= at.startSeconds) return "none";
+    const seconds = end - at.startSeconds;
+    const letters = ayahLetters(surah, ayah);
+    const pace = letters / seconds;
+    if (LETTER_AYAT.has(`${surah}:${ayah}`)) {
+      if (seconds < letters * MIN_SECONDS_PER_OPENING_LETTER) cutThrough = ayah;
+      continue;
+    }
+    if (pace > run.pace * MAX_PACE_RATIO || pace < run.pace / MAX_PACE_RATIO) return "none";
+  }
+  if (cutThrough === 0) return "all";
+  return run.ayat.filter((a) => a > cutThrough);
+}
 
 /** Words in a surah's first ayah, without the Basmala the edition prepends. */
 function openingAyahWords(surah: number): number {
@@ -290,8 +439,15 @@ export async function alignTrack(
       // toward emitting Qur'anic text and the Basmala is the one utterance it
       // reliably won't emit. Only worth asking where the recording opens on
       // the surah: a track starting at ayah 50 has no formula in front of it.
-      const formulaSeconds =
-        located.firstAyah <= 2 ? await openingFormulaSeconds(copy.filePath) : 0;
+      //
+      // Whether it was said, not where it ends: forced alignment measures
+      // where, and a Basmala whisper stretched to the end of its window is
+      // still one (see `openingFormula`).
+      const opening =
+        located.firstAyah <= 1 + MAX_DROPPED_OPENING_AYAT
+          ? await openingFormula(copy.filePath)
+          : { heard: false, endsAt: 0 };
+      const formulaHeard = opening.heard;
 
       // The opening ayah whisper never wrote down. `located` is whisper's
       // account of which ayat are here, and whisper drops a one-word opening
@@ -314,30 +470,70 @@ export async function alignTrack(
         first !== undefined &&
         first.ayah === 2 &&
         (located.surahNumber === 1
-          ? formulaSeconds > 0
+          ? formulaHeard
           : openingAyahWords(located.surahNumber) <= MAX_DROPPED_OPENING_WORDS);
-      const lines = droppedOpening
-        ? [
-            // Seeded just ahead of ayah 2: it is the last thing said before it.
-            { ayah: 1, startSeconds: Math.max(0, first.startSeconds - OPENING_SEED_SECONDS) },
-            ...timings.map((t) => ({ ayah: t.ayah, startSeconds: t.startSeconds })),
-          ]
-        : timings.map((t) => ({ ayah: t.ayah, startSeconds: t.startSeconds }));
+      // A longer run of opening ayat whisper never wrote down — see
+      // `droppedOpeningRun`. Tried only where the single-ayah rule above
+      // doesn't already answer.
+      const droppedRun =
+        !droppedOpening && filedFromTheTop && first !== undefined
+          ? droppedOpeningRun(located.surahNumber, timings, opening.endsAt)
+          : null;
 
-      const hasOpening =
-        (located.firstAyah === 1 || droppedOpening) &&
-        located.surahNumber !== 1 &&
-        formulaSeconds > 0;
-      const basmala = hasOpening ? basmalaText(located.surahNumber) : null;
-      const measured = await forcedAlign(
-        copy.filePath,
-        {
-          surahNumber: located.surahNumber,
-          basmala,
-          lines: [...(basmala ? [{ ayah: 0 }] : []), ...lines],
-        },
-        track.durationSeconds,
-      );
+      const recoveredAyat = droppedOpening ? [1] : droppedRun ? droppedRun.ayat : [];
+      const lineSeeds = timings.map((t) => ({ ayah: t.ayah, startSeconds: t.startSeconds }));
+      const linesFor = (recover: boolean) =>
+        !recover
+          ? lineSeeds
+          : droppedOpening
+            ? [
+                // Seeded just ahead of ayah 2: it is the last thing said before it.
+                { ayah: 1, startSeconds: Math.max(0, first.startSeconds - OPENING_SEED_SECONDS) },
+                ...lineSeeds,
+              ]
+            : [...droppedRun!.seeds, ...lineSeeds];
+
+      const align = (recover: boolean) => {
+        const hasOpening =
+          (located.firstAyah === 1 || (recover && recoveredAyat.length > 0)) &&
+          located.surahNumber !== 1 &&
+          formulaHeard;
+        const basmala = hasOpening ? basmalaText(located.surahNumber) : null;
+        return forcedAlign(
+          copy.filePath,
+          {
+            surahNumber: located.surahNumber,
+            basmala,
+            lines: [...(basmala ? [{ ayah: 0 }] : []), ...linesFor(recover)],
+          },
+          track.durationSeconds,
+        ).then((measured) => ({ measured, basmala }));
+      };
+
+      let recover = recoveredAyat.length > 0;
+      let kept = recoveredAyat;
+      let { measured, basmala } = await align(recover);
+      // A run handed over on the strength of the gap is checked against what
+      // was measured — see `recoveredToKeep`.
+      if (measured && droppedRun) {
+        const keep = recoveredToKeep(droppedRun, measured, located.surahNumber);
+        if (keep === "none") {
+          console.warn(
+            `  withdrew recovered ayat ${droppedRun.ayat.join(",")}: measured pace not this reciter's`,
+          );
+          recover = false;
+          kept = [];
+          ({ measured, basmala } = await align(false));
+        } else if (keep !== "all") {
+          console.warn(
+            `  kept recovered ayat ${keep.join(",") || "none"}: opening letters measured too short`,
+          );
+          kept = keep;
+          // Nothing before the first ayah kept is vouched for, the Basmala
+          // excepted: it was heard, and placed ahead of everything.
+          for (const ayah of droppedRun.ayat) if (!keep.includes(ayah)) measured.delete(ayah);
+        }
+      }
 
       if (measured) {
         const placeholder = (ayah: number) => {
@@ -346,8 +542,8 @@ export async function alignTrack(
             ? [{ ayah, startSeconds: at.startSeconds, endSeconds: at.startSeconds, confidence: 1 }]
             : [];
         };
-        const recovered = droppedOpening ? placeholder(1) : [];
-        if (recovered.length > 0) openedAtAyah = 1;
+        const recovered = recover ? kept.flatMap(placeholder) : [];
+        if (recovered.length > 0) openedAtAyah = recovered[0].ayah;
         timings = withMeasuredTimes(
           [...(basmala ? placeholder(0) : []), ...recovered, ...timings],
           measured,

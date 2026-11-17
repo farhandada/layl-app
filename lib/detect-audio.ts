@@ -560,7 +560,30 @@ function readsAsBasmala(text: string): boolean {
  * mode of this check is the bug it was written to fix, never a worse one.
  */
 export async function openingFormulaSeconds(audioPath: string): Promise<number> {
-  if (await whisperUnusableReason(VERIFY_MODEL)) return 0;
+  return (await openingFormula(audioPath)).endsAt;
+}
+
+/**
+ * What `openingFormulaSeconds` hears, with *whether* kept apart from *where*.
+ *
+ * The two are different questions with different evidence. Where the formula
+ * ends has to be right to skip past it, so a line that runs on past
+ * MAX_OPENING_FORMULA_SECONDS answers 0 there. Whether it was said at all is
+ * all forced alignment needs — it measures where for itself — and a Basmala
+ * line that whisper stretched is still a Basmala. Found on Maher Al Meaqli's
+ * Al-Fatihah (Nov 2026): the general `small` returned "بسم الله الرحمن الرحيم"
+ * as one line from 0 to 12s, the whole search window, when forced alignment
+ * puts ayah 2 at 4.46s; the old single answer was 0, so the Basmala — ayah 1
+ * of Al-Fatihah — was never timed and following along began a line late.
+ * `heard` is the first line reading as the Basmala and nothing else, the same
+ * "alone" test as before, so a recording that opens on anything else is
+ * unchanged.
+ */
+export async function openingFormula(
+  audioPath: string,
+): Promise<{ heard: boolean; endsAt: number }> {
+  const none = { heard: false, endsAt: 0 };
+  if (await whisperUnusableReason(VERIFY_MODEL)) return none;
 
   const workDir = await fs.mkdtemp(path.join(os.tmpdir(), "quran-lead-in-"));
   const wavPath = path.join(workDir, "head.wav");
@@ -626,12 +649,15 @@ export async function openingFormulaSeconds(audioPath: string): Promise<number> 
       endsAt = to / 1000;
     }
 
-    return endsAt > 0 && endsAt <= MAX_OPENING_FORMULA_SECONDS ? endsAt : 0;
+    return {
+      heard: endsAt > 0,
+      endsAt: endsAt > 0 && endsAt <= MAX_OPENING_FORMULA_SECONDS ? endsAt : 0,
+    };
   } catch (err) {
     // Best effort by design: the caller carries on without a lead-in, which is
     // how this ran before the check existed.
     console.error("opening-formula check failed", err);
-    return 0;
+    return none;
   } finally {
     await fs.rm(workDir, { recursive: true, force: true }).catch(() => {});
   }

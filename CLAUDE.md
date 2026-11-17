@@ -289,8 +289,22 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   ayah 2 was found and ayah 1 is three words or fewer (for Al-Fatihah: when
   the Basmala was heard). Measured on Ash-Shu'ara, where whisper found 2-104:
   ayah 1 placed at 0.0-7.4s, and the drift test still 11 of 11 on target.
-  **Timelines stored before Nov 16 2026 still start at 2** — re-align the
-  forced ones whose `firstAyah` is 2 from home; nothing does it on its own.
+  The fifteen stored timelines that started at 2 were re-measured on Nov 16;
+  only Al-Fatihahs with no Basmala heard still do, which is correct.
+  **A dropped *run* is handed over too** (`droppedOpeningRun`): eight
+  production timelines started at ayah 3 to 7 with 13-30s unaccounted for —
+  Ya-Sin from 7. The run goes to forced alignment only when the gap fits the
+  missing text at a pace within 4x of the recording's median, and comes back
+  out if what was measured is impossible (`recoveredToKeep`). The muqatta'at
+  are the exception both ways: said as letter *names*, they are slow by nature
+  and the CTC model can't place them — Ash-Shura's "حم" and "عسق" both landed in
+  ayah 1 — so a letter-ayah measured under 0.5s a letter drops itself and what
+  is before it, and the opening highlights nothing rather than the wrong ayah.
+  Checked by transcribing every recovered slice: Ya-Sin 1-6, the three Ha
+  Mims, Al-Haqqah, Maryam all on their own words. **The opening check answers
+  whether as well as where** (`openingFormula`): whisper stretched Maher Al
+  Meaqli's Basmala over its whole 12s window, the length bound threw the
+  answer away, and his Al-Fatihah lost ayah 1.
 - **A chunk never reaches behind the previous chunk's last measured end.**
   The backward padding that forgives a late seed also hands a chunk the tail
   of the ayah before it, and on Mishary Alafasy's Al-Fatihah the "مَٰ" of
