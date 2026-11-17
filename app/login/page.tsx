@@ -12,8 +12,9 @@ export const metadata = { title: "Sign in · Layl" };
  * 58), stretched; `xMidYMax slice` keeps the waterline and moon anchored at
  * the bottom of the band on any width and crops only sky.
  *
- * The moon is pale with a cratered surface rather than the icon's flat green
- * disc, which on this scale read as a setting sun (see CRATERS).
+ * The moon is pale with a cratered surface rather than a flat green disc,
+ * which on this scale read as a setting sun (see CRATERS); the water rolls
+ * (see WAVES).
  *
  * It moves (app/globals.css, "Sign-in scene"): the moon rises out of the water
  * on arrival, its light shimmers on the bands, stars come out, and the copy
@@ -48,6 +49,59 @@ const MARIA = [
   "M120 210C132 196 156 200 160 220C163 240 140 252 126 244C112 236 110 222 120 210Z",
   "M228 140C240 130 258 136 258 150C258 164 240 170 230 162C222 156 220 146 228 140Z",
 ];
+
+/**
+ * The water: four swells from the horizon (282) down, the old three bands'
+ * greens plus a fourth. Until Nov 2026 these were three flat bars; chosen from
+ * four drafts (moonlit sea, waves, dunes, skyline). Amplitude and wavelength
+ * grow toward the viewer, which is all the perspective there is. Each path runs
+ * one wavelength past both edges, so drifting it by exactly one wavelength
+ * (app/globals.css, login-wave) loops without a seam.
+ */
+const WAVES = [
+  { top: 282, amp: 3, len: 130, phase: 0.4, fill: "#0a4d38", drift: 26 },
+  { top: 330, amp: 6, len: 170, phase: 1.8, fill: "#0c6e50", drift: 21 },
+  { top: 382, amp: 9, len: 220, phase: 3.1, fill: "#0e9468", drift: 17 },
+  { top: 428, amp: 11, len: 260, phase: 0.9, fill: "#10a374", drift: 14 },
+].map((w) => ({ ...w, d: wavePath(w.top, w.amp, w.len, w.phase) }));
+
+function wavePath(top: number, amp: number, len: number, phase: number): string {
+  let d = `M${-len} 470`;
+  for (let x = -len; x <= 390 + len; x += 6) {
+    const y = top + Math.sin((x / len) * Math.PI * 2 + phase) * amp;
+    d += `L${x} ${y.toFixed(1)}`;
+  }
+  return `${d}L${390 + len} 470Z`;
+}
+
+/**
+ * The moon's light on the two furthest swells: broken strokes, wide at the
+ * horizon and narrowing toward the viewer, wobbling side to side. Every third
+ * row is split in two, the way a reflection breaks on moving water.
+ */
+const GLADE: [number, number, number, number][][] = [
+  glade(2, 288, 330, 140, 70),
+  glade(3, 342, 380, 90, 50),
+];
+
+function glade(seed: number, top: number, bottom: number, maxW: number, minW: number) {
+  const out: [number, number, number, number][] = [];
+  for (let y = top, i = 0; y < bottom; i++) {
+    const t = (y - top) / (bottom - top);
+    const w = maxW * (1 - t) + minW * t;
+    const mid = MOON.cx + Math.sin(i * 1.7 + seed) * 10 * (1 - t * 0.5);
+    const h = +(2.4 + t * 2).toFixed(1);
+    if (i % 3 === 0) {
+      const sw = w * 0.42;
+      out.push([mid - w / 2, y, sw, h], [mid + w / 2 - sw, y, sw, h]);
+    } else {
+      const sw = w * (0.6 + 0.4 * Math.abs(Math.sin(i * 2.3)));
+      out.push([mid - sw / 2, y, sw, h]);
+    }
+    y += 7 + t * 9;
+  }
+  return out.map((r) => r.map((n) => +n.toFixed(1)) as [number, number, number, number]);
+}
 
 export default async function LoginPage({
   searchParams,
@@ -134,17 +188,33 @@ export default async function LoginPage({
             })}
           </g>
         </g>
-        <rect y="282" width="390" height="188" fill="#0a4d38" />
-        <rect y="342" width="390" height="128" fill="#0c6e50" />
-        <rect y="402" width="390" height="68" fill="#0e9468" />
-        {/* The moon's light on the water: streaks under it, drifting. */}
-        <g className="login-shimmer" fill="#d1fae5">
-          <rect x="120" y="296" width="150" height="4" rx="2" />
-          <rect x="146" y="318" width="98" height="3" rx="1.5" style={{ animationDelay: "1.5s" }} />
-          <rect x="132" y="358" width="126" height="3.5" rx="1.75" style={{ animationDelay: "2.2s" }} />
-          <rect x="164" y="382" width="62" height="3" rx="1.5" style={{ animationDelay: "2.9s" }} />
-          <rect x="150" y="420" width="90" height="3" rx="1.5" style={{ animationDelay: "1s" }} />
-        </g>
+        {/* Swells rather than flat bands, each drifting sideways at its own
+            pace; the moon's light lies on the two furthest. */}
+        {WAVES.map((wave, i) => (
+          <g key={wave.fill}>
+            <path
+              d={wave.d}
+              fill={wave.fill}
+              className="login-wave"
+              style={{ "--wave-len": `${-wave.len}px`, animationDuration: `${wave.drift}s` } as React.CSSProperties}
+            />
+            {GLADE[i] && (
+              <g className="login-shimmer" fill="#d1fae5">
+                {GLADE[i].map(([x, y, w, h], j) => (
+                  <rect
+                    key={j}
+                    x={x}
+                    y={y}
+                    width={w}
+                    height={h}
+                    rx={h / 2}
+                    style={{ animationDelay: `${((i * 7 + j) * 0.37) % 3}s` }}
+                  />
+                ))}
+              </g>
+            )}
+          </g>
+        ))}
       </svg>
 
       <div className="login-copy mx-auto flex w-full max-w-md flex-1 flex-col justify-end px-7 pt-8 pb-[calc(2.5rem+env(safe-area-inset-bottom))]">

@@ -289,6 +289,12 @@ input[type="range"]:active::-moz-range-thumb {
   0%, 100% { opacity: 0.15; transform: translateX(-10px) scaleX(0.85); }
   50% { opacity: 0.55; transform: translateX(10px) scaleX(1.08); }
 }
+/* One wavelength sideways (--wave-len, set per swell in the page), which is
+   where the path repeats, so the loop has no seam. */
+@keyframes login-wave {
+  from { transform: translateX(0); }
+  to { transform: translateX(var(--wave-len)); }
+}
 @keyframes login-twinkle {
   0% { opacity: 0; }
   40% { opacity: 0.85; }
@@ -319,6 +325,9 @@ input[type="range"]:active::-moz-range-thumb {
     transform-box: fill-box;
     transform-origin: center;
     animation: login-shimmer 4.5s ease-in-out infinite;
+  }
+  .login-wave {
+    animation: login-wave linear infinite;
   }
   .login-stars circle {
     animation: login-twinkle 3.2s ease-out both;
