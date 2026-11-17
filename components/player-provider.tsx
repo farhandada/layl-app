@@ -14,6 +14,7 @@ import { localDateKey } from "@/lib/local-date";
 import { emitStreakEarned, type StreakEarned } from "@/lib/streak-event";
 import { shuffled, shuffledFrom } from "@/lib/shuffle";
 import { trackDisplayTitle, type PlayerTrack } from "@/lib/types";
+import { loopStep, type AyahLoop } from "@/lib/ayah-loop";
 import {
   addToQueue as queueAdd,
   carryQueued,
@@ -107,6 +108,10 @@ type PlayerContextValue = {
   moveInQueue: (from: number, to: number) => void;
   /** Empties Next in queue and nothing else. */
   clearAddedToQueue: () => void;
+  /** The ayah being repeated, if it belongs to what's playing. */
+  ayahLoop: AyahLoop | null;
+  /** Starts, moves or (with null) stops repeating an ayah. */
+  setAyahLoop: (loop: AyahLoop | null) => void;
 };
 
 const PlayerContext = createContext<PlayerContextValue | null>(null);
@@ -139,6 +144,14 @@ export default function PlayerProvider({
   const [unshuffled, setUnshuffled] = useState<QueueEntry[] | null>(null);
   const [sleepEndsAt, setSleepEndsAt] = useState<number | null>(null);
   const [sleepAfterTrack, setSleepAfterTrack] = useState(false);
+  // Repeat-ayah, mirrored in a ref so the audio listeners read it without
+  // being re-registered on every change of count. See lib/ayah-loop.ts.
+  const [ayahLoopState, setAyahLoopState] = useState<AyahLoop | null>(null);
+  const ayahLoopRef = useRef<AyahLoop | null>(null);
+  const setAyahLoop = useCallback((loop: AyahLoop | null) => {
+    ayahLoopRef.current = loop;
+    setAyahLoopState(loop);
+  }, []);
 
   // Whether the *next* src load should auto-play. Set only by user gestures,
   // so restoring a session on page load never trips iOS's autoplay blocker.
@@ -410,6 +423,20 @@ export default function PlayerProvider({
 
     const onTime = () => {
       setCurrentTime(audio.currentTime);
+
+      const loop = ayahLoopRef.current;
+      if (loop && loop.trackId === currentIdRef.current) {
+        const step = loopStep(loop, audio.currentTime);
+        if (step.action === "rewind") {
+          audio.currentTime = loop.start;
+          setCurrentTime(loop.start);
+          ayahLoopRef.current = step.loop;
+          setAyahLoopState(step.loop);
+        } else if (step.action === "done") {
+          ayahLoopRef.current = null;
+          setAyahLoopState(null);
+        }
+      }
 
       // Checked here as well as on a timer: background tabs throttle intervals,
       // but timeupdate keeps firing while audio actually plays.
@@ -990,6 +1017,8 @@ export default function PlayerProvider({
       removeQueueAt,
       moveInQueue,
       clearAddedToQueue,
+      ayahLoop: ayahLoopState && ayahLoopState.trackId === current?.id ? ayahLoopState : null,
+      setAyahLoop,
     }),
     [
       queue,
@@ -1021,6 +1050,8 @@ export default function PlayerProvider({
       removeQueueAt,
       moveInQueue,
       clearAddedToQueue,
+      ayahLoopState,
+      setAyahLoop,
     ],
   );
 

@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, Pause, Play } from "lucide-react";
+import { ChevronDown, Pause, Play, Repeat } from "lucide-react";
+import { usePlayer } from "@/components/player-provider";
+import { LOOP_CHOICES } from "@/lib/ayah-loop";
 import { activeAyahIndex } from "@/lib/ayah-timeline";
 import { scrollBehavior } from "@/lib/motion";
 import { useSwipeToClose } from "@/components/use-swipe-to-close";
@@ -107,6 +109,7 @@ export default function FollowAlong({
 }) {
   const listRef = useRef<HTMLDivElement>(null);
   const headerRef = useRef<HTMLElement>(null);
+  const { current, ayahLoop, setAyahLoop } = usePlayer();
   const [following, setFollowing] = useState(true);
   // From the header only: the list below is wherever the recitation has got
   // to, so a downward drag on it means "show me the ayat above", never "close".
@@ -181,6 +184,39 @@ export default function FollowAlong({
     onSeek(seconds);
   };
 
+  /** Repeats `entry` `times` over (null: until stopped), from a fresh count. */
+  const loopAyah = (entry: TimedAyah, times: number | null) => {
+    if (!current) return;
+    setAyahLoop({
+      trackId: current.id,
+      ayah: entry.ayah,
+      start: entry.startSeconds,
+      end: entry.endSeconds,
+      left: times,
+      times,
+    });
+  };
+
+  // The ayah a repeat would take: the one being recited, or between ayat the
+  // next one to come.
+  const loopTarget =
+    active >= 0
+      ? timeline.ayat[active]
+      : (timeline.ayat.find((a) => a.startSeconds > currentTime) ?? null);
+
+  /** The button cycles 3×, 5×, until stopped, off. */
+  const cycleLoop = () => {
+    if (!loopTarget) return;
+    const at = ayahLoop ? LOOP_CHOICES.indexOf(ayahLoop.times) : -1;
+    const next = at + 1 < LOOP_CHOICES.length ? LOOP_CHOICES[at + 1] : undefined;
+    if (next === undefined) {
+      setAyahLoop(null);
+      return;
+    }
+    loopAyah(ayahLoop ? (timeline.ayat.find((a) => a.ayah === ayahLoop.ayah) ?? loopTarget) : loopTarget, next);
+    if (!ayahLoop && !isPlaying) onToggle();
+  };
+
   // Keyed on the ayah number, not the index, so this fires once when the
   // recitation moves on rather than on every `currentTime` tick — the sheet
   // re-renders several times a second while playing.
@@ -240,13 +276,17 @@ export default function FollowAlong({
             return (
               <li key={ayah.ayah} data-ayah={ayah.ayah}>
                 <button
-                  onClick={() => seekTo(ayah.startSeconds)}
+                  onClick={() => {
+                    // While repeating, a tap moves the repeat to that ayah.
+                    if (ayahLoop) loopAyah(ayah, ayahLoop.times);
+                    seekTo(ayah.startSeconds);
+                  }}
                   // Right-aligned rather than centred: Arabic is read from the
                   // right, so a centred column makes every line start in a
                   // different place.
                   className={`w-full py-3 text-right transition-colors duration-300 ${
                     isActive ? "text-accent" : "text-muted/50"
-                  }`}
+                  } ${ayahLoop?.ayah === ayah.ayah ? "rounded-xl bg-accent/8" : ""}`}
                   dir="rtl"
                   lang="ar"
                 >
@@ -277,7 +317,35 @@ export default function FollowAlong({
           closing, pausing and opening again — found in the Simulator. In the
           footer rather than over the text, so it never sits on a line being
           read, and at the bottom, where a thumb already is. */}
-      <footer className="flex shrink-0 justify-center px-4 pt-2 pb-3">
+      <footer className="relative flex shrink-0 flex-col items-center border-t border-border/40 px-4 pt-2 pb-3">
+        {/* Its own line, never over the text: the ayah being repeated is
+            exactly the one someone is reading. */}
+        <p
+          aria-live="polite"
+          className={`mb-2 h-4 text-xs font-semibold text-accent ${ayahLoop ? "" : "invisible"}`}
+        >
+          {ayahLoop
+            ? `Repeating ayah ${ayahLoop.ayah}${ayahLoop.left === null ? " until you stop" : ` · ${ayahLoop.left} to go`}`
+            : " "}
+        </p>
+        <div className="relative flex w-full items-center justify-center">
+        <button
+          type="button"
+          onClick={cycleLoop}
+          disabled={!loopTarget && !ayahLoop}
+          aria-pressed={Boolean(ayahLoop)}
+          aria-label={
+            ayahLoop
+              ? `Repeating ayah ${ayahLoop.ayah} ${ayahLoop.times === null ? "until stopped" : `${ayahLoop.times} times`}. Tap to change.`
+              : "Repeat this ayah"
+          }
+          className={`absolute left-6 flex h-12 min-w-12 items-center justify-center gap-1 rounded-full px-3 text-sm font-bold transition active:scale-95 disabled:opacity-30 ${
+            ayahLoop ? "bg-accent text-black" : "bg-surface-2 text-text"
+          }`}
+        >
+          <Repeat size={18} />
+          {ayahLoop && <span>{ayahLoop.times === null ? "∞" : `${ayahLoop.times}×`}</span>}
+        </button>
         <button
           type="button"
           onClick={onToggle}
@@ -290,6 +358,7 @@ export default function FollowAlong({
             <Play size={22} fill="currentColor" className="ml-0.5" />
           )}
         </button>
+        </div>
       </footer>
     </div>
   );
