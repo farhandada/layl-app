@@ -7,7 +7,14 @@
  * delete rather than archive for the same reason: there's nothing in an
  * auto-created profile worth preserving, and re-importing recreates it.
  *
- * A curated photo is the one exception, so a profile that has one is kept.
+ * A photo is the one exception: someone picked and cropped it, which makes
+ * the profile curated rather than an artefact, so one with a photo is kept.
+ * The commonest reason to delete a last recitation is to re-import a better
+ * copy, and the re-import then lands on the kept profile — photo, honorific
+ * and bio intact — instead of a bare new one. Until Nov 2026 this comment
+ * promised the exception and the code didn't make it; the owner chose keeping.
+ * A kept profile with nothing published stays off the browse screens
+ * (getReciters' withRecitations) and is still offered by the Add form.
  */
 import { prisma } from "@/lib/prisma";
 import { deleteObject, storageKeyFor } from "@/lib/storage";
@@ -44,7 +51,7 @@ export async function pruneReciterIfOrphaned(
     },
   });
 
-  if (!reciter || reciter._count.tracks > 0) return null;
+  if (!reciter || reciter._count.tracks > 0 || reciter.photoUrl) return null;
 
   await removeReciter(reciter.id, reciter.photoUrl);
   return reciter.name;
@@ -53,7 +60,8 @@ export async function pruneReciterIfOrphaned(
 /** Every reciter with no recitations — for clearing out pre-existing ones. */
 export async function findOrphanedReciters() {
   return prisma.reciter.findMany({
-    where: { tracks: { none: {} } },
+    // A profile with a photo is kept — see the top of this file.
+    where: { tracks: { none: {} }, photoUrl: null },
     select: { id: true, name: true, photoUrl: true },
     orderBy: { name: "asc" },
   });

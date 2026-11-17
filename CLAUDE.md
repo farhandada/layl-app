@@ -528,7 +528,10 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   restore refresh dropped it once and an add came back under Next from.
   `pnpm test:play-queue` holds the rules.
 - **Deleting a track prunes its reciter** if that was their last one
-  (`lib/reciter-cleanup.ts`). Hard delete — these profiles are auto-created.
+  (`lib/reciter-cleanup.ts`). Hard delete — these profiles are auto-created —
+  except one with a photo, which someone curated: the owner's call, Nov 2026,
+  so a re-import of a better copy lands on the kept profile. It stays off the
+  browse screens while it has nothing published.
 - **Nothing but recitation is accepted, and the check is server-side.**
   `lib/recitation-check.ts` scores what fraction of a transcript's *distinct*
   word pairs are Qur'anic; `verifyRecitation` in `lib/detect-audio.ts` samples
