@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { Camera, Loader2, Trash2 } from "lucide-react";
+import BottomSheet, { SheetRow } from "@/components/bottom-sheet";
 import ReciterAvatar from "@/components/reciter-avatar";
 import ReciterPhotoCropper from "@/components/reciter-photo-cropper";
 
@@ -26,6 +27,7 @@ export default function ReciterPhotoUpload({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pickedFile, setPickedFile] = useState<File | null>(null);
+  const [confirmingRemove, setConfirmingRemove] = useState(false);
 
   async function upload(file: File) {
     setBusy(true);
@@ -50,6 +52,7 @@ export default function ReciterPhotoUpload({
   }
 
   async function remove() {
+    setConfirmingRemove(false);
     setBusy(true);
     setError(null);
 
@@ -112,14 +115,33 @@ export default function ReciterPhotoUpload({
         />
       )}
 
+      {/* Asked first: the photo was picked and cropped by hand, the delete
+          takes the file with it, and this sits right under the avatar a thumb
+          taps to replace it. 48px tall, where it was a 16px line of text. */}
       {photoUrl && !busy && (
         <button
-          onClick={remove}
-          className="mx-auto mt-2 flex items-center gap-1.5 text-xs text-muted transition hover:text-red-400"
+          onClick={() => setConfirmingRemove(true)}
+          className="mx-auto flex min-h-12 items-center gap-1.5 px-3 text-xs text-muted transition hover:text-red-400"
         >
           <Trash2 size={12} />
           Remove photo
         </button>
+      )}
+
+      {confirmingRemove && (
+        <BottomSheet
+          title={`Remove ${name}’s photo?`}
+          onClose={() => setConfirmingRemove(false)}
+        >
+          <SheetRow
+            icon={<Trash2 size={18} />}
+            label="Remove photo"
+            hint="Their initials show instead. You can add a photo again."
+            danger
+            onClick={remove}
+          />
+          <SheetRow label="Cancel" onClick={() => setConfirmingRemove(false)} />
+        </BottomSheet>
       )}
 
       {error && (

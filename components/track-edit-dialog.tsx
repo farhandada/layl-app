@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Loader2, X } from "lucide-react";
+import DiscardPrompt from "@/components/discard-prompt";
 import { AyahField, Field, SurahField } from "@/components/metadata-fields";
 import type { PlayerTrack } from "@/lib/types";
 
@@ -34,6 +35,14 @@ export default function TrackEditDialog({
   const [reciters, setReciters] = useState<ReciterOption[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [askDiscard, setAskDiscard] = useState(false);
+
+  const dirty =
+    title !== track.title ||
+    reciterId !== track.reciterId ||
+    surahNumber !== (track.surahNumber ? String(track.surahNumber) : "") ||
+    ayahStart !== (track.ayahStart ? String(track.ayahStart) : "") ||
+    ayahEnd !== (track.ayahEnd ? String(track.ayahEnd) : "");
 
   useEffect(() => {
     fetch("/api/reciters")
@@ -90,8 +99,9 @@ export default function TrackEditDialog({
   return (
     <div
       className="fixed inset-0 z-[60] flex items-end justify-center bg-black/60 p-0 backdrop-blur-sm sm:items-center sm:p-6"
-      // Clicking the backdrop dismisses; clicks inside must not bubble to it.
-      onClick={() => onClose(false)}
+      // Clicking the backdrop dismisses — unless something was changed, see
+      // DiscardPrompt. Clicks inside must not bubble to it.
+      onClick={() => (dirty && !busy ? setAskDiscard(true) : onClose(false))}
       role="presentation"
     >
       <div
@@ -101,6 +111,9 @@ export default function TrackEditDialog({
         aria-label={`Edit ${track.title}`}
         className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-t-2xl border border-border bg-surface p-5 pb-safe sm:rounded-2xl"
       >
+        {askDiscard && (
+          <DiscardPrompt onKeep={() => setAskDiscard(false)} onDiscard={() => onClose(false)} />
+        )}
         <div className="mb-4 flex items-center justify-between gap-3">
           <h2 className="text-lg font-semibold">Edit details</h2>
           <button

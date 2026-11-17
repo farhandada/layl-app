@@ -78,6 +78,11 @@ type PlayerContextValue = {
   playTrack: (track: PlayerTrack, queue?: PlayerTrack[]) => void;
   /** Turns shuffle on and starts the list from a random track. */
   shuffleQueue: (tracks: PlayerTrack[]) => void;
+  /**
+   * Call synchronously inside a tap that will start playback only after
+   * something async (a fetch). See the definition for why.
+   */
+  primePlayback: () => void;
   playAt: (index: number) => void;
   toggle: () => void;
   next: () => void;
@@ -169,6 +174,10 @@ export default function PlayerProvider({
   const loadedTrackRef = useRef<string | null>(null);
   // The track we've already counted a play for, so re-renders don't double-count.
   const countedStartRef = useRef<string | null>(null);
+  /** The element has played since this page loaded: iOS lets it play freely. */
+  const unlockedRef = useRef(false);
+  /** A primePlayback is in flight; its play and pause events aren't real. */
+  const primingRef = useRef(false);
   // Wall-clock time of the last report, for the elapsedSeconds sent alongside
   // it — every report (play, pause, interval tick, pagehide) resets this, so
   // time spent paused is never counted as listened.
@@ -496,6 +505,8 @@ export default function PlayerProvider({
     };
 
     const onPlay = () => {
+      if (primingRef.current) return;
+      unlockedRef.current = true;
       setIsPlaying(true);
       // Count a play once per track load, not on every resume from pause.
       const id = currentIdRef.current;
@@ -506,6 +517,7 @@ export default function PlayerProvider({
     };
 
     const onPause = () => {
+      if (primingRef.current) return;
       setIsPlaying(false);
       report(currentIdRef.current, "progress", audio.currentTime);
     };
@@ -677,6 +689,35 @@ export default function PlayerProvider({
     },
     [shuffle, current?.id, resumeCurrent, queue, index],
   );
+
+  /**
+   * Lets this element play later, from inside the tap that will want it to.
+   *
+   * iOS only starts audio from a user gesture, and it carries the gesture
+   * across async work for a few seconds at most: measured in the Simulator
+   * with the shuffle request held back, 2.5s still played and 8s didn't —
+   * the queue changed and sat paused. Shuffle library fetches before it can
+   * play, and a cold open on the e2-micro (plus a Neon wake-up) is that slow.
+   * WebKit lifts the restriction on an element for good once play() is called
+   * on it during a gesture, whether or not anything plays, so a play() that is
+   * paused straight away is enough — and its events are swallowed so it
+   * neither counts as a play nor flickers the button.
+   */
+  const primePlayback = useCallback(() => {
+    const audio = audioRef.current;
+    if (!audio || unlockedRef.current || !audio.paused) return;
+    primingRef.current = true;
+    const attempt = audio.play();
+    audio.pause();
+    // Settles after the pause event has been dispatched (the spec rejects the
+    // pending promise in the same task that fires it), so both events above
+    // see the flag. A play() with no source rejects too, the same way.
+    void Promise.resolve(attempt)
+      .catch(() => {})
+      .then(() => {
+        primingRef.current = false;
+      });
+  }, []);
 
   const shuffleQueue = useCallback(
     (tracks: PlayerTrack[]) => {
@@ -1109,6 +1150,7 @@ export default function PlayerProvider({
       playQueue,
       playTrack,
       shuffleQueue,
+      primePlayback,
       playAt,
       toggle,
       next,
@@ -1143,6 +1185,7 @@ export default function PlayerProvider({
       playQueue,
       playTrack,
       shuffleQueue,
+      primePlayback,
       playAt,
       toggle,
       next,

@@ -19,10 +19,13 @@ export default function ReciterMenu({
   reciterId,
   name,
   trackCount,
+  draftCount = 0,
 }: {
   reciterId: string;
   name: string;
+  /** Drafts included: they go with the reciter too. */
   trackCount: number;
+  draftCount?: number;
 }) {
   const router = useRouter();
   const toast = useToast();
@@ -80,7 +83,11 @@ export default function ReciterMenu({
     router.refresh();
   }
 
-  const countLabel = `${trackCount} ${trackCount === 1 ? "recitation" : "recitations"}`;
+  // Drafts are named because the page doesn't list them: "all 12" under a
+  // header that says 9 reads as a mistake unless the other 3 are accounted for.
+  const countLabel =
+    `${trackCount} ${trackCount === 1 ? "recitation" : "recitations"}` +
+    (draftCount > 0 ? ` (${draftCount} ${draftCount === 1 ? "draft" : "drafts"})` : "");
 
   return (
     <>

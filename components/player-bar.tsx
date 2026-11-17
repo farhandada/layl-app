@@ -142,10 +142,16 @@ export default function PlayerBar() {
               <SkipForward size={18} fill="currentColor" />
             </button>
 
+            {/* On a phone only while paused: a close button beside Next on a
+                playing bar is one slip from stopping the recitation, and a
+                paused bar is the one someone wants gone. It was desktop-only,
+                which left a phone no way to close the player at all. */}
             <button
               onClick={stop}
               aria-label="Close player"
-              className="hidden rounded-full p-2 text-muted transition hover:text-text sm:block"
+              className={`${
+                isPlaying ? "hidden sm:flex" : "flex"
+              } h-11 w-11 items-center justify-center rounded-full text-muted transition hover:text-text`}
             >
               <X size={18} />
             </button>

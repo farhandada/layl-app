@@ -99,6 +99,21 @@ export async function getReciter(id: string) {
   return prisma.reciter.findUnique({ where: { id } });
 }
 
+/**
+ * Every recitation a reciter holds, drafts included, for what deleting them
+ * takes. The page lists published ones only, so the delete sheet counting
+ * those said "all 9" over a delete that removed 12.
+ */
+export async function getReciterDeleteCount(
+  reciterId: string,
+): Promise<{ total: number; drafts: number }> {
+  const [total, drafts] = await Promise.all([
+    prisma.track.count({ where: { reciterId } }),
+    prisma.track.count({ where: { reciterId, publishedAt: null } }),
+  ]);
+  return { total, drafts };
+}
+
 export async function getReciterTracks(reciterId: string): Promise<PlayerTrack[]> {
   const rows = await prisma.track.findMany({
     where: { reciterId, ...publishedWhere() },

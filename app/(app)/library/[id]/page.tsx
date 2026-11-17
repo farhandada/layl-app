@@ -8,6 +8,7 @@ import ShuffleButton from "@/components/shuffle-button";
 import DownloadAllButton from "@/components/download-all-button";
 import DeletePlaylistButton from "@/components/delete-playlist-button";
 import PlaylistAddTracks from "@/components/playlist-add-tracks";
+import PlaylistReorder from "@/components/playlist-reorder";
 import PlaylistTitle from "@/components/playlist-title";
 import { getPlaylist } from "@/lib/queries";
 
@@ -71,6 +72,7 @@ export default async function PlaylistPage({ params }: Props) {
         <PlayAllButton tracks={playlist.tracks} />
         <ShuffleButton tracks={playlist.tracks} />
         <DownloadAllButton tracks={playlist.tracks} />
+        {canEdit && <PlaylistReorder playlistId={playlist.id} tracks={playlist.tracks} />}
         {canEdit && <DeletePlaylistButton playlistId={playlist.id} name={playlist.name} />}
       </div>
 

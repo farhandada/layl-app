@@ -19,13 +19,17 @@ import type { PlayerTrack } from "@/lib/types";
  * entire library.
  */
 export default function ShuffleLibraryButton() {
-  const { shuffleQueue } = usePlayer();
+  const { shuffleQueue, primePlayback } = usePlayer();
   const showToast = useToast();
   const [loading, setLoading] = useState(false);
 
   function start() {
     if (loading) return;
     setLoading(true);
+    // Before the fetch, while this is still the tap: on a slow open the list
+    // arrives after iOS has stopped treating the play as one the user asked
+    // for, and the shuffle came up paused. See primePlayback.
+    primePlayback();
 
     fetch("/api/tracks/shuffle")
       .then((res) => (res.ok ? res.json() : Promise.reject(new Error())))

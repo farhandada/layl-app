@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect } from "react";
 import { createPortal } from "react-dom";
 import { ChevronDown, GripVertical, Repeat, Repeat1, Shuffle, Trash2 } from "lucide-react";
 import { usePlayer } from "@/components/player-provider";
 import ReciterAvatar from "@/components/reciter-avatar";
 import SurahArabic from "@/components/surah-arabic";
 import SwipeRow from "@/components/swipe-row";
+import { useDragReorder } from "@/components/use-drag-reorder";
 import { queuedCount, queueSource, type QueueEntry } from "@/lib/play-queue";
 import { formatTime, trackDisplayTitle } from "@/lib/types";
 
@@ -162,36 +163,20 @@ function Section({
   onRemove: (position: number) => void;
   onMove: (from: number, to: number) => void;
 }) {
-  const [drag, setDrag] = useState<{ from: number; dy: number; h: number } | null>(null);
-  const startY = useRef(0);
-
-  const target = drag
-    ? Math.min(Math.max(drag.from + Math.round(drag.dy / drag.h), 0), items.length - 1)
-    : -1;
-
-  function offsetFor(i: number): number {
-    if (!drag || i === drag.from) return 0;
-    if (drag.from < i && i <= target) return -drag.h;
-    if (target <= i && i < drag.from) return drag.h;
-    return 0;
-  }
+  const { dragging: draggingIndex, rowStyle, handleProps } = useDragReorder(
+    items.length,
+    (from, to) => onMove(items[from].position, items[to].position),
+  );
 
   return (
     <ul>
       {items.map(({ entry, position }, i) => {
-        const dragging = drag?.from === i;
+        const dragging = draggingIndex === i;
         return (
           <li
             key={`${entry.id}-${position}`}
             className={`relative ${dragging ? "z-10" : ""}`}
-            style={{
-              transform: dragging
-                ? `translateY(${drag.dy}px)`
-                : offsetFor(i)
-                  ? `translateY(${offsetFor(i)}px)`
-                  : undefined,
-              transition: dragging || !drag ? undefined : "transform 150ms ease-out",
-            }}
+            style={rowStyle(i)}
           >
             <SwipeRow
               direction="left"
@@ -234,25 +219,7 @@ function Section({
                     // No scrolling or swiping from the handle: it is the one
                     // place a vertical drag means "move this".
                     className="flex h-12 w-12 shrink-0 cursor-grab touch-none items-center justify-center text-muted"
-                    onClick={(e) => e.stopPropagation()}
-                    onPointerDown={(e) => {
-                      e.stopPropagation();
-                      capture(e);
-                      startY.current = e.clientY;
-                      const row = e.currentTarget.closest("li");
-                      setDrag({ from: i, dy: 0, h: row?.getBoundingClientRect().height ?? 64 });
-                    }}
-                    onPointerMove={(e) => {
-                      if (!drag) return;
-                      setDrag({ ...drag, dy: e.clientY - startY.current });
-                    }}
-                    onPointerUp={() => {
-                      if (drag && target !== drag.from) {
-                        onMove(items[drag.from].position, items[target].position);
-                      }
-                      setDrag(null);
-                    }}
-                    onPointerCancel={() => setDrag(null)}
+                    {...handleProps(i)}
                   >
                     <GripVertical size={18} />
                   </span>
@@ -310,17 +277,4 @@ function Row({
       {handle ?? <span aria-hidden className="w-3 shrink-0" />}
     </div>
   );
-}
-
-/**
- * Keeps the pointer's moves coming here once the finger leaves the element.
- * Throws for a pointer the browser no longer counts as down, which a fast
- * lift can be; losing capture then is harmless, losing the gesture is not.
- */
-function capture(e: React.PointerEvent<Element>) {
-  try {
-    e.currentTarget.setPointerCapture(e.pointerId);
-  } catch {
-    /* the move handlers still run while the finger is over the element */
-  }
 }

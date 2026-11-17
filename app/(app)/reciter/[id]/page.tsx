@@ -16,6 +16,7 @@ import { addressOf } from "@/lib/honorifics";
 import {
   getReciter,
   getReciterCoverage,
+  getReciterDeleteCount,
   getReciterMinutesThisMonth,
   getReciterTracks,
 } from "@/lib/queries";
@@ -38,11 +39,13 @@ export default async function ReciterPage({ params }: Props) {
   const { id } = await params;
   const canEdit = (await getRole()) === "admin";
 
-  const [reciter, tracks, coverage, minutesThisMonth] = await Promise.all([
+  const [reciter, tracks, coverage, minutesThisMonth, deleteCount] = await Promise.all([
     getReciter(id),
     getReciterTracks(id),
     getReciterCoverage(id),
     getReciterMinutesThisMonth(id),
+    // Only the owner has the menu that needs it.
+    canEdit ? getReciterDeleteCount(id) : null,
   ]);
 
   if (!reciter) notFound();
@@ -93,7 +96,8 @@ export default async function ReciterPage({ params }: Props) {
               <ReciterMenu
                 reciterId={reciter.id}
                 name={reciter.name}
-                trackCount={tracks.length}
+                trackCount={deleteCount?.total ?? tracks.length}
+                draftCount={deleteCount?.drafts ?? 0}
               />
             )}
           </div>

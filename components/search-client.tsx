@@ -66,6 +66,9 @@ export default function SearchClient({
   const [tracks, setTracks] = useState<PlayerTrack[]>(remembered.tracks);
   const [reciters, setReciters] = useState<ReciterSummary[]>(remembered.reciters);
   const [loading, setLoading] = useState(false);
+  // The query whose search failed, rather than a flag, for the same reason as
+  // expandedFor below: typing again clears it with nothing to reset.
+  const [failedFor, setFailedFor] = useState<string | null>(null);
   // The query the full list was asked for, rather than a boolean: typing a
   // new search then collapses the list by itself, with nothing to reset in an
   // effect.
@@ -146,14 +149,19 @@ export default function SearchClient({
         const res = await fetch(`/api/search?q=${encodeURIComponent(q)}`, {
           signal: controller.signal,
         });
+        // A 500 or the login redirect is not "no results": saying "Nothing
+        // matched" for it told the user the recitation wasn't in the library.
+        if (!res.ok) throw new Error(`search answered ${res.status}`);
         const data = await res.json();
         setTracks(data.tracks ?? []);
         setReciters(data.reciters ?? []);
+        setFailedFor(null);
       } catch (err) {
         // An aborted request is the expected path when the user keeps typing.
         if ((err as Error).name !== "AbortError") {
           setTracks([]);
           setReciters([]);
+          setFailedFor(q);
         }
       } finally {
         setLoading(false);
@@ -167,8 +175,9 @@ export default function SearchClient({
   }, [query]);
 
   const hasQuery = query.trim().length > 0;
+  const failed = hasQuery && !loading && failedFor === query.trim();
   const noResults =
-    hasQuery && !loading && tracks.length === 0 && reciters.length === 0;
+    hasQuery && !loading && !failed && tracks.length === 0 && reciters.length === 0;
 
   // Split back out so each half can be drawn by the list component the
   // results already use. That costs strict interleaving — a reciter tapped
@@ -283,6 +292,12 @@ export default function SearchClient({
       {noResults && (
         <p className="px-1 text-sm text-muted">
           Nothing matched “{query.trim()}”.
+        </p>
+      )}
+
+      {failed && (
+        <p role="status" className="px-1 text-sm text-muted">
+          Couldn&rsquo;t search just now. Check your connection and try again.
         </p>
       )}
 

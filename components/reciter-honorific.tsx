@@ -2,10 +2,9 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Check, Loader2, Pencil, X } from "lucide-react";
+import { Check, Loader2, Pencil } from "lucide-react";
+import BottomSheet, { SheetRow } from "@/components/bottom-sheet";
 import { HONORIFIC_OPTIONS } from "@/lib/honorifics";
-
-const OTHER = "__other__";
 
 /**
  * The honorific shown above a reciter's name, and the way to change it.
@@ -24,24 +23,33 @@ export default function ReciterHonorific({
 }) {
   const router = useRouter();
 
+  const known = (HONORIFIC_OPTIONS as readonly string[]).includes(honorific);
+
   const [editing, setEditing] = useState(false);
-  const [choice, setChoice] = useState(() =>
-    (HONORIFIC_OPTIONS as readonly string[]).includes(honorific)
-      ? honorific
-      : OTHER,
-  );
-  const [custom, setCustom] = useState(
-    (HONORIFIC_OPTIONS as readonly string[]).includes(honorific) ? "" : honorific,
-  );
-  const [busy, setBusy] = useState(false);
+  // "Other…" opens a text field in the sheet; it starts open when the current
+  // honorific is one the list doesn't offer, so it can be corrected in place.
+  const [typing, setTyping] = useState(!known);
+  const [custom, setCustom] = useState(known ? "" : honorific);
+  const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const value = (choice === OTHER ? custom : choice).trim();
+  function close() {
+    if (busy) return;
+    setEditing(false);
+    setError(null);
+    setTyping(!known);
+    setCustom(known ? "" : honorific);
+  }
 
-  async function save() {
+  async function save(raw: string) {
+    const value = raw.trim();
     if (!value || busy) return;
+    if (value === honorific) {
+      close();
+      return;
+    }
 
-    setBusy(true);
+    setBusy(value);
     setError(null);
 
     const res = await fetch(`/api/reciters/${reciterId}`, {
@@ -50,7 +58,7 @@ export default function ReciterHonorific({
       body: JSON.stringify({ honorific: value }),
     }).catch(() => null);
 
-    setBusy(false);
+    setBusy(null);
 
     if (!res?.ok) {
       const data = await res?.json().catch(() => ({}));
@@ -62,80 +70,86 @@ export default function ReciterHonorific({
     router.refresh();
   }
 
-  if (!editing) {
-    return (
+  return (
+    <>
       <button
         type="button"
         onClick={() => setEditing(true)}
         aria-label={`Honorific: ${honorific}. Change it.`}
-        className="group inline-flex items-center gap-1.5 text-sm font-medium tracking-wide text-accent transition hover:text-accent/80"
+        className="group inline-flex min-h-11 items-center gap-1.5 px-2 text-sm font-medium tracking-wide text-accent transition hover:text-accent/80"
       >
         {honorific}
-        <Pencil
-          size={11}
-          className="opacity-0 transition group-hover:opacity-60"
-        />
+        <Pencil size={11} className="opacity-60" />
       </button>
-    );
-  }
 
-  return (
-    <div className="flex flex-col items-center gap-2 sm:items-start">
-      <div className="flex items-center gap-2">
-        <select
-          value={choice}
-          onChange={(e) => setChoice(e.target.value)}
-          aria-label="Honorific"
-          className="rounded-lg border border-border bg-surface-2 px-2.5 py-1.5 text-sm focus:border-accent focus:outline-none"
-        >
+      {/* A sheet of 48px rows, where this was a native select beside two
+          28px icon buttons — the one dropdown left on a page used by thumb.
+          A tap on a title saves it; there is nothing else to confirm. */}
+      {editing && (
+        <BottomSheet title="How they're addressed" onClose={close}>
           {HONORIFIC_OPTIONS.map((option) => (
-            <option key={option} value={option}>
-              {option}
-            </option>
+            <SheetRow
+              key={option}
+              label={option}
+              disabled={busy !== null}
+              onClick={() => save(option)}
+              trailing={
+                busy === option ? (
+                  <Loader2 size={18} className="animate-spin text-muted" />
+                ) : option === honorific ? (
+                  <Check size={18} className="text-accent" />
+                ) : undefined
+              }
+            />
           ))}
-          <option value={OTHER}>Other…</option>
-        </select>
 
-        {choice === OTHER && (
-          <input
-            value={custom}
-            onChange={(e) => setCustom(e.target.value)}
-            placeholder="Honorific"
-            autoCorrect="off"
-            autoCapitalize="off"
-            spellCheck={false}
-            autoFocus
-            className="w-32 rounded-lg border border-border bg-surface-2 px-2.5 py-1.5 text-sm focus:border-accent focus:outline-none"
-          />
-        )}
-
-        <button
-          type="button"
-          onClick={save}
-          disabled={busy || !value}
-          aria-label="Save honorific"
-          className="rounded-lg bg-accent p-1.5 text-black transition hover:brightness-110 disabled:opacity-40"
-        >
-          {busy ? (
-            <Loader2 size={14} className="animate-spin" />
+          {typing ? (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                save(custom);
+              }}
+              className="flex items-center gap-2 px-5 py-2"
+            >
+              <input
+                value={custom}
+                onChange={(e) => setCustom(e.target.value)}
+                placeholder="Another title"
+                aria-label="Another honorific"
+                autoCorrect="off"
+                autoCapitalize="words"
+                spellCheck={false}
+                autoFocus={known}
+                className="min-h-12 min-w-0 flex-1 rounded-lg border border-border bg-surface-2 px-3 text-base focus:border-accent focus:outline-none"
+              />
+              <button
+                type="submit"
+                disabled={busy !== null || !custom.trim()}
+                className="flex min-h-12 shrink-0 items-center rounded-lg bg-accent px-4 text-sm font-medium text-black transition hover:brightness-110 disabled:opacity-40"
+              >
+                {busy !== null && busy === custom.trim() ? (
+                  <Loader2 size={16} className="animate-spin" />
+                ) : (
+                  "Save"
+                )}
+              </button>
+            </form>
           ) : (
-            <Check size={14} />
+            <SheetRow
+              label="Other…"
+              hint="Type a different title"
+              disabled={busy !== null}
+              onClick={() => setTyping(true)}
+            />
           )}
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            setEditing(false);
-            setError(null);
-          }}
-          aria-label="Cancel"
-          className="rounded-lg p-1.5 text-muted transition hover:text-text"
-        >
-          <X size={14} />
-        </button>
-      </div>
 
-      {error && <p className="text-xs text-red-400">{error}</p>}
-    </div>
+          {error && (
+            <p role="status" className="px-5 pb-2 text-xs text-red-400">
+              {error}
+            </p>
+          )}
+        </BottomSheet>
+      )}
+    </>
   );
 }

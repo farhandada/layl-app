@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Loader2, Pause, Play, Scissors, Trash2, X } from "lucide-react";
+import DiscardPrompt from "@/components/discard-prompt";
 import { AyahField, Field, SurahField } from "@/components/metadata-fields";
 import Waveform, { type WaveformHandle } from "@/components/waveform";
 import { SURAH_NAMES } from "@/lib/surahs";
@@ -64,6 +65,16 @@ export default function TrackSplitDialog({
   const [playing, setPlaying] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [askDiscard, setAskDiscard] = useState(false);
+
+  // A cut placed, or the one piece's labels touched. Scrubbing alone isn't a
+  // change worth asking about.
+  const dirty =
+    pieces.length > 1 ||
+    pieces[0].title !== track.title ||
+    pieces[0].surahNumber !== (track.surahNumber ? String(track.surahNumber) : "") ||
+    pieces[0].ayahStart !== (track.ayahStart ? String(track.ayahStart) : "") ||
+    pieces[0].ayahEnd !== (track.ayahEnd ? String(track.ayahEnd) : "");
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -177,7 +188,8 @@ export default function TrackSplitDialog({
   return (
     <div
       className="fixed inset-0 z-[60] flex items-end justify-center bg-black/60 p-0 backdrop-blur-sm sm:items-center sm:p-6"
-      onClick={() => onClose(false)}
+      // An outside tap with cuts placed asks first — see DiscardPrompt.
+      onClick={() => (dirty && !busy ? setAskDiscard(true) : onClose(false))}
       role="presentation"
     >
       <div
@@ -187,6 +199,9 @@ export default function TrackSplitDialog({
         aria-label={`Split ${track.title}`}
         className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-t-2xl border border-border bg-surface p-5 pb-safe sm:rounded-2xl"
       >
+        {askDiscard && (
+          <DiscardPrompt onKeep={() => setAskDiscard(false)} onDiscard={() => onClose(false)} />
+        )}
         <div className="mb-1 flex items-center justify-between gap-3">
           <h2 className="text-lg font-semibold">Split into separate tracks</h2>
           <button
