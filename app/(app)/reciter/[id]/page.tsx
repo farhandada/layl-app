@@ -150,6 +150,7 @@ export default async function ReciterPage({ params }: Props) {
 
       <ScrollToHash />
       <TrackList
+        showNumber
         tracks={tracks}
         emptyMessage="No recitations for this reciter yet."
       />

@@ -13,7 +13,16 @@ export async function getGoalSeconds(account: Role): Promise<number> {
   return row?.dailyGoalSeconds ?? DEFAULT_GOAL_SECONDS;
 }
 
-export async function setGoalMinutes(account: Role, minutes: number): Promise<number> {
+/**
+ * Sets the goal from today on. Today's row takes it at once — the screen
+ * shows today's stored goal, so updating only the setting left Home and the
+ * picker on the old one until the next play report.
+ */
+export async function setGoalMinutes(
+  account: Role,
+  minutes: number,
+  today?: string,
+): Promise<number> {
   if (!(GOAL_MINUTES as readonly number[]).includes(minutes)) {
     throw new Error("Not an offered goal");
   }
@@ -23,6 +32,12 @@ export async function setGoalMinutes(account: Role, minutes: number): Promise<nu
     create: { account, dailyGoalSeconds },
     update: { dailyGoalSeconds },
   });
+  if (today) {
+    const where = { date: today };
+    const data = { goalSeconds: dailyGoalSeconds };
+    if (account === "admin") await prisma.listenDay.updateMany({ where, data });
+    else await prisma.testerListenDay.updateMany({ where, data });
+  }
   return dailyGoalSeconds;
 }
 

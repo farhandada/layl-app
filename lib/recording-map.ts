@@ -176,7 +176,9 @@ export function buildRecordingMap(input: MapInput): Piece[] {
   for (const p of raw) {
     const prev = out[out.length - 1];
     const tiny = p.end - p.start < JOIN_GAP_SECONDS && p.kind !== "surah";
-    if (prev && tiny && prev.kind !== "surah") {
+    // Never fold a cut into a piece that is kept: it would show as not cut,
+    // and saving any other change would put the audio back.
+    if (prev && tiny && prev.kind !== "surah" && !(p.cut && !prev.cut)) {
       prev.end = p.end;
       continue;
     }

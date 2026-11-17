@@ -50,6 +50,11 @@ export default function SwipeRow({
 
   function onPointerDown(e: React.PointerEvent<HTMLDivElement>) {
     if (e.pointerType === "mouse" && e.button !== 0) return;
+    // Sheets opened from this row (its menu, Edit, Trim, Review) render
+    // inside it or bubble through it as React children, so a sideways drag
+    // in one of them used to swipe the row underneath and queue the track.
+    const target = e.target as Element;
+    if (!e.currentTarget.contains(target) || target.closest('[role="dialog"]')) return;
     start.current = { x: e.clientX, y: e.clientY, id: e.pointerId };
     swiping.current = false;
     swallowClick.current = false;

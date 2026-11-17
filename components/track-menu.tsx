@@ -90,8 +90,12 @@ export default function TrackMenu({
   // Seeded tracks stream from mp3quran.net, so there's no file of ours to cut.
   // A zero duration means the length was never probed, and the editors need it
   // to place their handles.
+  // Ours is anything not streamed from mp3quran: local files in development
+  // and R2 addresses in production. Checking for "/api/files/" only (until
+  // Nov 2026) hid Review, Cut by hand and Split for every recording in
+  // production, all eleven of which are served straight from R2.
   const canEditAudio =
-    track.audioUrl.startsWith("/api/files/") && track.durationSeconds > 0;
+    !/mp3quran\.net/i.test(track.audioUrl) && track.durationSeconds > 0;
 
   const [panel, setPanel] = useState<Panel>(null);
   const [busy, setBusy] = useState(false);

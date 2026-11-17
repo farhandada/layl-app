@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { usePlayer } from "@/components/player-provider";
 import { localDateKey } from "@/lib/local-date";
-import { onStreakEarned } from "@/lib/streak-event";
+import { onGoalChanged, onStreakEarned } from "@/lib/streak-event";
 import type { StreakView } from "@/lib/streak";
 
 /** How often today's ring is refreshed while something is playing. */
@@ -33,6 +33,7 @@ export function useStreak(): [StreakView | null, () => void] {
 
   useEffect(load, [load]);
   useEffect(() => onStreakEarned(load), [load]);
+  useEffect(() => onGoalChanged(load), [load]);
   useEffect(() => {
     const onShow = () => {
       if (document.visibilityState === "visible") load();

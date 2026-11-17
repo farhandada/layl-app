@@ -5,6 +5,7 @@ import { localDateKey } from "@/lib/local-date";
 import { forgetCachedPages } from "@/lib/forget-pages";
 import { useToast } from "@/components/toast-provider";
 import { GOAL_MINUTES } from "@/lib/streak";
+import { emitGoalChanged } from "@/lib/streak-event";
 
 /**
  * The streak, which only the phone can work out: it is anchored on the
@@ -83,11 +84,12 @@ export function DailyGoalPicker({ className }: { className: string }) {
     fetch("/api/streak/goal", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ minutes }),
+      body: JSON.stringify({ minutes, localDate: localDateKey() }),
     })
       .then((res) => {
         if (!res.ok) throw new Error();
         setGoal(minutes);
+        emitGoalChanged();
         toast(`Daily goal: ${minutes} minutes`);
       })
       .catch(() => toast("Couldn't change the goal. Try again."))
@@ -107,7 +109,7 @@ export function DailyGoalPicker({ className }: { className: string }) {
               role="radio"
               aria-checked={goal === m}
               onClick={() => pick(m)}
-              className={`min-h-11 flex-1 rounded-full text-sm font-semibold transition active:scale-95 ${
+              className={`min-h-12 flex-1 rounded-full text-sm font-semibold transition active:scale-95 ${
                 goal === m ? "bg-accent text-black" : "bg-surface-2 text-text"
               } ${saving === m ? "opacity-60" : ""}`}
             >

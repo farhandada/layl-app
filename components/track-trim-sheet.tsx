@@ -114,7 +114,10 @@ export default function TrackTrimSheet({
   onClose: (changed: boolean) => void;
 }) {
   const waveRef = useRef<WaveformHandle | null>(null);
-  const { isPlaying: appIsPlaying, stop: stopAppPlayback } = usePlayer();
+  // Paused, never stopped: stop() empties the queue and the saved resume
+  // position, and from Now Playing that unmounted the menu this was opened
+  // from, closing it the moment it opened.
+  const { isPlaying: appIsPlaying, toggle: toggleAppPlayback } = usePlayer();
 
   const [duration, setDuration] = useState(0);
   const [{ segments, history }, dispatch] = useReducer(editReducer, {
@@ -174,7 +177,7 @@ export default function TrackTrimSheet({
    * the moment this opens. The editor has its own audio element.
    */
   useEffect(() => {
-    if (appIsPlaying) stopAppPlayback();
+    if (appIsPlaying) toggleAppPlayback();
     // Deliberately mount-only: stopping again later would fight the user if
     // they resumed the main player behind the sheet.
     // eslint-disable-next-line react-hooks/exhaustive-deps

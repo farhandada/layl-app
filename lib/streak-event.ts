@@ -24,6 +24,18 @@ export function emitStreakEarned(detail: StreakEarned): void {
   window.dispatchEvent(new CustomEvent<StreakEarned>(EVENT, { detail }));
 }
 
+const GOAL_EVENT = "layl:goal-changed";
+
+/** The daily goal changed, so anything drawing today's progress re-reads it. */
+export function emitGoalChanged(): void {
+  window.dispatchEvent(new Event(GOAL_EVENT));
+}
+
+export function onGoalChanged(handler: () => void): () => void {
+  window.addEventListener(GOAL_EVENT, handler);
+  return () => window.removeEventListener(GOAL_EVENT, handler);
+}
+
 /** Returns an unsubscribe function, shaped for an effect cleanup. */
 export function onStreakEarned(handler: (detail: StreakEarned) => void): () => void {
   const listener = (e: Event) => handler((e as CustomEvent<StreakEarned>).detail);

@@ -154,6 +154,22 @@ check(
   "0.0–40.0 surah 1-4 | 40.0–50.0 cut✂ 5-5 | 50.0–100.0 surah 6-10",
 );
 
+// A short saved cut right after an unticked gap stays a cut.
+{
+  const pieces = buildRecordingMap(
+    base({
+      durationSeconds: 200,
+      timings: [...ayat(1, 5, 0, 80), ...ayat(6, 10, 91, 200)],
+      segments: [
+        { start: 0, end: 86, keep: true },
+        { start: 86, end: 90, keep: false },
+        { start: 90, end: 200, keep: true },
+      ],
+    }),
+  );
+  check("a 4s saved cut after a 10s gap is not folded away", String(pieces.some((p) => p.cut && p.end - p.start < 6)), "true");
+}
+
 // Fine-tuning an edge
 {
   const pieces = buildRecordingMap(

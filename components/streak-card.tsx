@@ -1,67 +1,153 @@
 "use client";
 
+import { useState } from "react";
 import { Check } from "lucide-react";
+import BottomSheet from "@/components/bottom-sheet";
 import StreakMoon from "@/components/streak-moon";
+import { DailyGoalPicker } from "@/components/account-client";
 import { useStreak } from "@/components/use-streak";
-import { FULL_MOON_DAYS, moonFraction, type DayStatus } from "@/lib/streak";
+import { FULL_MOON_DAYS, moonFraction, type DayStatus, type StreakView } from "@/lib/streak";
 
 /**
- * Home's streak: the moon at its phase, the count, today's progress toward
- * the goal as a ring, and the last seven days as small moons — lit where the
- * goal was met, clouded on a grace day, an empty ring where nothing kept it.
- * Replaces the "🔥 1-day streak" line that sat in the header until Nov 2026.
+ * Home's streak, as one line: the moon at its phase with today's progress as
+ * a ring around it, the count, and the last seven days as dots. Tapping it
+ * opens the full view (StreakSheet).
  *
- * Its shape is drawn before the numbers arrive, so Home doesn't jump when
- * they do; the numbers themselves stay blank until known.
+ * One line because Home's job is "what do I play next": the card this
+ * replaced (Nov 2026, same day it shipped) took a third of the first screen
+ * and pushed "Pick up where you left off" below the middle. The full-screen
+ * moment does the celebrating; this only has to say where you are.
  */
 export default function StreakCard() {
   const [view] = useStreak();
+  const [open, setOpen] = useState(false);
 
   const days = view?.streakDays ?? 0;
-  const goalMin = Math.round((view?.goalSeconds ?? 300) / 60);
-  const today = view?.todaySeconds ?? 0;
   const goal = view?.goalSeconds ?? 300;
+  const today = view?.todaySeconds ?? 0;
   const doneToday = today >= goal;
-  const progress = Math.min(1, today / goal);
   const left = Math.max(1, Math.ceil((goal - today) / 60));
 
-  const line = !view
-    ? " "
-    : doneToday
-      ? days >= FULL_MOON_DAYS
-        ? "Done for today. Full moon."
-        : `Done for today · full moon in ${FULL_MOON_DAYS - days} ${FULL_MOON_DAYS - days === 1 ? "day" : "days"}`
-      : days === 0
-        ? `Listen ${left} ${left === 1 ? "minute" : "minutes"} to start`
-        : `${left} more ${left === 1 ? "minute" : "min"} today to keep it`;
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        aria-label={
+          view
+            ? `${days}-day streak${doneToday ? ", today's goal met" : `, ${left} minutes to go today`}. Open streak.`
+            : "Streak"
+        }
+        className="flex h-14 w-full items-center gap-3 rounded-2xl border border-[#1c2b3a] bg-[#0e1822] px-3.5 text-left transition active:scale-[0.99]"
+      >
+        <MoonWithRing days={days} progress={Math.min(1, today / goal)} size={34} />
+        <span className={`min-w-0 flex-1 truncate ${view ? "" : "invisible"}`}>
+          <span className="text-[17px] font-extrabold tracking-tight">
+            {days === 0 ? "Start a streak" : `${days}-day streak`}
+          </span>
+          {!doneToday && view && (
+            <span className="ml-2 text-[13px] text-muted">
+              {left} min to go
+            </span>
+          )}
+        </span>
+        {/* Inline styles, not arbitrary classes: in the iOS Simulator's
+            Safari the dots drew nothing at all while Chrome drew them. */}
+        <span aria-hidden className="flex shrink-0 items-center" style={{ gap: 5 }}>
+          {(view?.week ?? []).map((d) => {
+            const today = d.status === "today";
+            return (
+              <span
+                key={d.date}
+                style={{
+                  display: "block",
+                  width: today ? 9 : 7,
+                  height: today ? 9 : 7,
+                  borderRadius: 9999,
+                  boxSizing: "border-box",
+                  background:
+                    d.status === "met" ? "#bfe9d6" : d.status === "grace" ? "#5b6774" : today ? "transparent" : "#24323f",
+                  border: today ? "2px solid var(--color-accent)" : undefined,
+                }}
+              />
+            );
+          })}
+        </span>
+      </button>
+      {open && view && <StreakSheet view={view} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
+/** The small moon with today's progress drawn as a ring around it. */
+function MoonWithRing({ days, progress, size }: { days: number; progress: number; size: number }) {
+  const r = 47;
+  const length = 2 * Math.PI * r;
+  return (
+    <span className="relative shrink-0" style={{ width: size, height: size }}>
+      <StreakMoon fraction={moonFraction(days)} size={size} />
+      <svg aria-hidden width={size} height={size} viewBox="0 0 100 100" className="absolute inset-0">
+        <circle cx="50" cy="50" r={r} fill="none" stroke="#1c2b3a" strokeWidth="6" />
+        <circle
+          cx="50"
+          cy="50"
+          r={r}
+          fill="none"
+          stroke="var(--color-accent)"
+          strokeWidth="6"
+          strokeLinecap="round"
+          strokeDasharray={length}
+          strokeDashoffset={length * (1 - progress)}
+          transform="rotate(-90 50 50)"
+          className="transition-[stroke-dashoffset] duration-700"
+        />
+      </svg>
+    </span>
+  );
+}
+
+/** The full view, from a tap on the line: moon, week with day names, goal. */
+function StreakSheet({ view, onClose }: { view: StreakView; onClose: () => void }) {
+  const days = view.streakDays;
+  const goalMin = Math.round(view.goalSeconds / 60);
+  const doneToday = view.todaySeconds >= view.goalSeconds;
+  const toFull = FULL_MOON_DAYS - days;
+  const line =
+    days === 0
+      ? `Listen ${goalMin} minutes to start. The moon grows a little each day you listen.`
+      : days >= FULL_MOON_DAYS
+        ? "Full moon. Keep it going."
+        : `Full moon in ${toFull} ${toFull === 1 ? "day" : "days"}.`;
 
   return (
-    <section
-      aria-label="Listening streak"
-      className="relative overflow-hidden rounded-[22px] border border-[#1c2b3a] bg-[radial-gradient(120%_90%_at_85%_0%,#14324a_0%,#0c1622_55%,#0b131c_100%)] p-4"
-    >
-      <div className="flex items-center gap-3.5">
-        <StreakMoon
-          fraction={moonFraction(days)}
-          size={64}
-          glow={Math.min(1, Math.max(0, (days - FULL_MOON_DAYS) / 30))}
-          rings={Math.floor(days / 30)}
-        />
-        <div className="min-w-0 flex-1">
-          <p className={`text-[34px] leading-none font-black tracking-[-0.04em] ${view ? "" : "invisible"}`}>
-            {days}
-            <span className="ml-1 text-[15px] font-semibold tracking-normal text-muted">
-              {days === 1 ? "day" : "days"}
-            </span>
-          </p>
-          <p className="mt-1.5 text-[13px] leading-snug text-[#9fb3c4]">{line}</p>
+    <BottomSheet title="Streak" onClose={onClose}>
+      <div className="px-5 pb-2">
+        <div className="flex items-center gap-4">
+          <StreakMoon
+            fraction={moonFraction(days)}
+            size={72}
+            glow={Math.min(1, Math.max(0, (days - FULL_MOON_DAYS) / 30))}
+            rings={Math.floor(days / 30)}
+          />
+          <div className="min-w-0 flex-1">
+            <p className="text-[34px] leading-none font-black tracking-[-0.04em]">
+              {days}
+              <span className="ml-1 text-[15px] font-semibold tracking-normal text-muted">
+                {days === 1 ? "day" : "days"}
+              </span>
+            </p>
+            <p className="mt-1.5 text-[13px] leading-snug text-muted">{line}</p>
+          </div>
+          <ProgressRing
+            progress={Math.min(1, view.todaySeconds / view.goalSeconds)}
+            done={doneToday}
+            label={formatMinSec(view.todaySeconds)}
+            goalMin={goalMin}
+          />
         </div>
-        <ProgressRing progress={progress} done={doneToday} label={view ? formatMinSec(today) : ""} goalMin={goalMin} />
-      </div>
 
-      <ol className="mt-4 flex justify-between border-t border-[#1c2b3a] pt-3.5">
-        {(view?.week ?? Array.from({ length: 7 }, (_, i) => ({ date: String(i), status: "missed" as DayStatus }))).map(
-          (d, i) => (
+        <ol className="mt-5 flex justify-between rounded-2xl bg-bg/60 px-2 py-3">
+          {view.week.map((d, i) => (
             <li
               key={d.date}
               className={`flex w-10 flex-col items-center gap-1.5 text-[10px] ${
@@ -69,12 +155,16 @@ export default function StreakCard() {
               }`}
             >
               <DayMark status={d.status} />
-              <span>{i === 6 ? "Today" : view ? weekday(d.date) : " "}</span>
+              <span>{i === 6 ? "Today" : weekday(d.date)}</span>
             </li>
-          ),
-        )}
-      </ol>
-    </section>
+          ))}
+        </ol>
+        <p className="mt-2 text-xs text-muted">
+          A cloud is a grace day: miss one day in a week and the streak carries on.
+        </p>
+      </div>
+      <DailyGoalPicker className="flex w-full items-center gap-3 border-t border-border/60 px-5 pt-4 pb-2" />
+    </BottomSheet>
   );
 }
 

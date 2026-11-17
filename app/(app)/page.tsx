@@ -68,7 +68,7 @@ export default async function HomePage() {
       {/* The streak as a moon that fills in — see components/streak-card.tsx.
           Above "pick up where you left off" because it changes every day you
           listen and is the one thing here that is about you, not the library. */}
-      <div className="mb-8">
+      <div className="mb-7">
         <StreakCard />
       </div>
 

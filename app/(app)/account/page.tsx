@@ -35,16 +35,25 @@ export const metadata = { title: "Account · Layl" };
  * lifted from a photo, just the app's own green fading into the page.
  */
 export default async function AccountPage() {
-  const [role, totals, firstDay, favorites, playlists, topReciters, mostPlayed, recent] =
+  const role = await getRole();
+  const isOwner = role === "admin";
+  // Each sign-in's own days: a tester's header showed the owner's plays and
+  // hours beside the tester's own streak, under the tester's name.
+  const [totals, firstDay, favorites, playlists, topReciters, mostPlayed, recent] =
     await Promise.all([
-      getRole(),
-      prisma.listenDay.aggregate({ _sum: { secondsListened: true, playCount: true } }),
-      prisma.listenDay.findFirst({ orderBy: { date: "asc" }, select: { date: true } }),
+      isOwner
+        ? prisma.listenDay.aggregate({ _sum: { secondsListened: true, playCount: true } })
+        : prisma.testerListenDay.aggregate({ _sum: { secondsListened: true, playCount: true } }),
+      isOwner
+        ? prisma.listenDay.findFirst({ orderBy: { date: "asc" }, select: { date: true } })
+        : prisma.testerListenDay.findFirst({ orderBy: { date: "asc" }, select: { date: true } }),
       prisma.favorite.count(),
       getPlaylists(),
-      getMostListenedReciters(10),
-      getMostPlayedTracks(5),
-      getRecentlyPlayedReciters(8),
+      // The lists below are the owner's listening (play counts and reciter
+      // tallies aren't kept per tester), so a tester isn't shown them as theirs.
+      isOwner ? getMostListenedReciters(10) : [],
+      isOwner ? getMostPlayedTracks(5) : [],
+      isOwner ? getRecentlyPlayedReciters(8) : [],
     ]);
   const who = ACCOUNT_IDENTITY[role];
   const seconds = totals._sum.secondsListened ?? 0;

@@ -128,7 +128,9 @@ export default function LoginForm({
           >
             {value ? (
               <span className="tracking-[0.12em] text-text">
-                {"•".repeat(value.length)}
+                {/* The end of a long password, as a real field scrolls to it:
+                    past ~22 the dots ran off the right edge with the caret. */}
+                {value.length > 22 ? "…" + "•".repeat(22) : "•".repeat(value.length)}
               </span>
             ) : (
               <span className="text-muted">Password</span>

@@ -38,12 +38,13 @@ export default function TrackList({
    */
   queueFor,
   /**
-   * The surah-number column. On by default, where a list is one reciter's
-   * surahs and the number is the order they come in. Home turns it off: its
+   * The surah-number column. Off by default since Nov 2026, and on only on
+   * a reciter's own page, where the number is the order their surahs come
+   * in; elsewhere ("18, 67, 67" in Search's recents) it read as a ranking. Home turns it off: its
    * Recently added sits directly under the ranked Most listened, and "26, 2,
    * 36, 1" in the same column as "1, 2" read as a broken ranking.
    */
-  showNumber = true,
+  showNumber = false,
 }: {
   tracks: PlayerTrack[];
   showReciter?: boolean;

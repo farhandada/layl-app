@@ -13,6 +13,9 @@ import {
   pendingQueued,
   queueSource,
   removeAt,
+  jumpTo,
+  removeTrack,
+  settle,
   type QueueEntry,
 } from "../lib/play-queue";
 import type { PlayerTrack } from "../lib/types";
@@ -82,6 +85,30 @@ check("can't drag something already played", show(moveWithin(q("ABCD"), 2, 0, 3)
   check("one reciter's list is named, adds ignored", queueSource(one)?.reciterName ?? "null", "maher");
   check("a mixed list is not named", queueSource([t("A", "a"), t("B", "b")])?.reciterName ?? "null", "null");
   check("a single recitation is not a source", queueSource([t("A", "a")])?.reciterName ?? "null", "null");
+}
+
+// ---- jumping keeps what was added
+{
+  const r = jumpTo(q("AxyBCD"), 0, 4);
+  check("tap a Next-from row: adds follow it", show(r.queue, r.index), "A B C* x y D");
+  const r2 = jumpTo(q("AxyzB"), 0, 3);
+  check("tap the 3rd add: the other two follow it", show(r2.queue, r2.index), "A Z* x y B");
+  const r3 = jumpTo(q("AxB"), 0, 1);
+  check("tap the 1st add: it plays, flag cleared", show(r3.queue, r3.index), "A X* B");
+  const r4 = jumpTo(q("ABC"), 2, 0);
+  check("jumping back is a plain move", show(r4.queue, r4.index), "A* B C");
+}
+check("settle clears the flag on what plays", show(settle(q("Ax"), 1), 1), "A X*");
+
+// ---- removing every copy keeps the index on the same entry
+{
+  const dup: QueueEntry[] = [t("B"), t("A"), t("B"), t("C"), t("D")];
+  const r = removeTrack(dup, 3, "B");
+  check("two copies before the current: index moves back two", show(r.queue, r.index), "A C* D");
+  const r2 = removeTrack(q("ABC"), 1, "B");
+  check("removing the one playing: next one plays", show(r2.queue, r2.index), "A C*");
+  const r3 = removeTrack(q("AB"), 1, "B");
+  check("removing the last, playing: index stays in range", show(r3.queue, r3.index), "A*");
 }
 
 console.log(fail ? `\n${fail} failed` : "\nall passed");

@@ -79,7 +79,10 @@ export default function ReviewSheet({
   onCutByHand: () => void;
   onFixLabel: () => void;
 }) {
-  const { isPlaying: appIsPlaying, stop: stopAppPlayback } = usePlayer();
+  // Paused, never stopped: stop() empties the queue and the saved resume
+  // position, and from Now Playing that unmounted the menu this was opened
+  // from, closing it the moment it opened.
+  const { isPlaying: appIsPlaying, toggle: toggleAppPlayback } = usePlayer();
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [failed, setFailed] = useState(false);
   const [pieces, setPieces] = useState<Piece[] | null>(null);
@@ -91,7 +94,7 @@ export default function ReviewSheet({
 
   // Two players at once is noise; the review has its own.
   useEffect(() => {
-    if (appIsPlaying) stopAppPlayback();
+    if (appIsPlaying) toggleAppPlayback();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

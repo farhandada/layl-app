@@ -18,9 +18,12 @@ import {
   addToQueue as queueAdd,
   carryQueued,
   clearQueued,
+  jumpTo,
   moveWithin,
   pendingQueued,
   removeAt as queueRemoveAt,
+  removeTrack,
+  settle,
   withoutQueued,
   type QueueEntry,
 } from "@/lib/play-queue";
@@ -379,6 +382,7 @@ export default function PlayerProvider({
 
     if (index + 1 < queue.length) {
       autoPlayRef.current = true;
+      setQueue((q) => settle(q, index + 1));
       setIndex(index + 1);
       return;
     }
@@ -386,8 +390,11 @@ export default function PlayerProvider({
     if (repeat === "all" && queue.length > 0) {
       autoPlayRef.current = true;
       // A fresh permutation each lap, so repeat-all under shuffle doesn't
-      // settle into replaying one running order forever.
-      if (shuffle && queue.length > 1) setQueue(shuffled(queue));
+      // settle into replaying one running order forever — and without what
+      // was added to the queue, which was asked for once.
+      const again = withoutQueued(queue);
+      const base = again.length > 0 ? again : queue;
+      setQueue(shuffle && base.length > 1 ? shuffled(base) : base);
       setIndex(0);
       return;
     }
@@ -654,14 +661,18 @@ export default function PlayerProvider({
       }
       autoPlayRef.current = true;
       pendingSeekRef.current = null;
-      setIndex(target);
+      // Jumping forward keeps what was added to the queue — see jumpTo.
+      const r = jumpTo(queue, index, target);
+      setQueue(r.queue);
+      setIndex(r.index);
     },
-    [queue.length, index, toggle],
+    [queue, index, toggle],
   );
 
   const next = useCallback(() => {
     if (index + 1 < queue.length) {
       autoPlayRef.current = true;
+      setQueue((q) => settle(q, index + 1));
       setIndex(index + 1);
       return;
     }
@@ -737,14 +748,19 @@ export default function PlayerProvider({
     if (shuffle) {
       setShuffle(false);
       if (unshuffled) {
-        const at = playing
-          ? Math.max(
-              unshuffled.findIndex((t) => t.id === playing.id),
-              0,
-            )
-          : 0;
-        setQueue(carryQueued(unshuffled, at, pending));
-        setIndex(at);
+        const at = playing ? unshuffled.findIndex((t) => t.id === playing.id) : -1;
+        if (at !== -1 && !playing?.queued) {
+          setQueue(carryQueued(unshuffled, at, pending));
+          setIndex(at);
+        } else {
+          // What's playing came from Add to queue, so it isn't in the list's
+          // own order. Keep it playing and carry on from the last list entry
+          // that played; jumping to the list's start (as before) swapped the
+          // audio out from under the listener.
+          const lastFromList = [...queue.slice(0, index)].reverse().find((t) => !t.queued);
+          const from = lastFromList ? unshuffled.findIndex((t) => t.id === lastFromList.id) : -1;
+          setQueue([...queue.slice(0, index + 1), ...pending, ...unshuffled.slice(from + 1)]);
+        }
         setUnshuffled(null);
       }
       return;
@@ -768,23 +784,17 @@ export default function PlayerProvider({
     setSleepAfterTrack(enabled);
   }, []);
 
-  const removeFromQueue = useCallback((trackId: string) => {
-    // Kept in step so switching shuffle off can't resurrect a deleted track.
-    setUnshuffled((u) => (u ? u.filter((t) => t.id !== trackId) : u));
-    setQueue((q) => {
-      const at = q.findIndex((t) => t.id === trackId);
-      if (at === -1) return q;
-
-      const nextQueue = q.filter((t) => t.id !== trackId);
-      setIndex((i) => {
-        if (nextQueue.length === 0) return 0;
-        // Keep pointing at the same track when one earlier in the queue goes.
-        if (at < i) return i - 1;
-        return Math.min(i, nextQueue.length - 1);
-      });
-      return nextQueue;
-    });
-  }, []);
+  const removeFromQueue = useCallback(
+    (trackId: string) => {
+      // Kept in step so switching shuffle off can't resurrect a deleted track.
+      setUnshuffled((u) => (u ? u.filter((t) => t.id !== trackId) : u));
+      const r = removeTrack(queue, index, trackId);
+      if (r.queue === queue) return;
+      setQueue(r.queue);
+      setIndex(r.index);
+    },
+    [queue, index],
+  );
 
   const continueAfter = useCallback((trackId: string, tracks: PlayerTrack[]) => {
     if (tracks.length === 0) return;

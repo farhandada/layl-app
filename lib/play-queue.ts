@@ -113,3 +113,69 @@ export function queueSource(queue: QueueEntry[]): { reciterId: string; reciterNa
     ? { reciterId: first.reciterId, reciterName: first.reciterName }
     : null;
 }
+
+/**
+ * The entry at `at` stops being "added": it is playing, or has played. Left
+ * flagged, a played add sat after the current one again on Previous and drew
+ * under Next in queue as though it were still to come.
+ */
+export function settle(queue: QueueEntry[], at: number): QueueEntry[] {
+  if (!queue[at]?.queued) return queue;
+  const next = [...queue];
+  const { queued: _queued, ...track } = next[at];
+  void _queued;
+  next[at] = track;
+  return next;
+}
+
+/**
+ * Plays the entry at `target`, keeping what was added to the queue.
+ *
+ * Moving the index alone (until Nov 2026) left every added entry it jumped
+ * past behind it, never to play: tapping the third row of Next from dropped
+ * the whole of Next in queue. They now follow the target, in order, as
+ * Spotify keeps them.
+ */
+export function jumpTo(
+  queue: QueueEntry[],
+  index: number,
+  target: number,
+): { queue: QueueEntry[]; index: number } {
+  if (target < 0 || target >= queue.length || target === index) return { queue, index };
+  if (target < index) return { queue: settle(queue, target), index: target };
+  const n = queuedCount(queue, index);
+  const skipped = queue
+    .slice(index + 1, index + 1 + n)
+    .map((e, i) => ({ e, at: index + 1 + i }))
+    .filter(({ at }) => at !== target)
+    .map(({ e }) => e);
+  if (skipped.length === 0) return { queue: settle(queue, target), index: target };
+  const without = queue.filter((_, i) => !(i > index && i <= index + n && i !== target));
+  const newTarget = target - (target > index + n ? skipped.length : target - (index + 1));
+  const rebuilt = [
+    ...without.slice(0, newTarget + 1),
+    ...skipped,
+    ...without.slice(newTarget + 1),
+  ];
+  return { queue: settle(rebuilt, newTarget), index: newTarget };
+}
+
+/**
+ * Takes every copy of a track out (it was deleted, or re-rendered by an
+ * edit) and keeps the index on the same entry. Counting only one removal
+ * before the current entry moved playback when a track sat in the queue
+ * twice — which Add to queue makes ordinary.
+ */
+export function removeTrack(
+  queue: QueueEntry[],
+  index: number,
+  trackId: string,
+): { queue: QueueEntry[]; index: number } {
+  if (!queue.some((t) => t.id === trackId)) return { queue, index };
+  const before = queue.slice(0, index).filter((t) => t.id === trackId).length;
+  const next = queue.filter((t) => t.id !== trackId);
+  if (next.length === 0) return { queue: next, index: 0 };
+  const removedCurrent = queue[index]?.id === trackId;
+  const at = index - before;
+  return { queue: next, index: Math.min(removedCurrent ? at : at, next.length - 1) };
+}
