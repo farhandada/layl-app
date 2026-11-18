@@ -97,8 +97,9 @@ export function DailyGoalPicker({ className }: { className: string }) {
         if (!res.ok) throw new Error();
         const data = (await res.json()) as { startsTomorrow?: boolean; streakEarned?: StreakEarned };
         emitGoalChanged();
-        // Today already met stays met; the new goal starts tomorrow.
-        toast(data.startsTomorrow ? `${minutes} min from tomorrow` : `Daily goal: ${minutes} min`);
+        // The lit pill already says what the goal is; only the one thing it
+        // can't show is worth a toast — that today, already met, keeps its own.
+        if (data.startsTomorrow) toast(`${minutes} min from tomorrow`);
         if (data.streakEarned) emitStreakEarned(data.streakEarned);
       })
       .catch(() => {
