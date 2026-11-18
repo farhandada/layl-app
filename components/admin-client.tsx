@@ -1070,7 +1070,13 @@ function AudioFilePicker({
       <input
         type="file"
         accept={accept}
-        onChange={(e) => onPick(e.target.files?.[0] ?? null)}
+        onChange={(e) => {
+          onPick(e.target.files?.[0] ?? null);
+          // Emptied once read: the file lives in state from here, and an
+          // input still holding it fires no change when the same file is
+          // chosen again — after an upload, or after taking it out.
+          e.target.value = "";
+        }}
         className="sr-only"
       />
       <Upload className="h-5 w-5 shrink-0 text-muted" aria-hidden />
@@ -3003,6 +3009,9 @@ function FileUpload({
       setAyahStart("");
       setAyahEnd("");
       setFile(null);
+      // The last file's "Ayat 1–9, from the audio." went on showing under an
+      // empty form, as if it described the next one (Nov 2026).
+      detection.cancel();
       setSplitOnUpload(false);
       setCombineContinuations(true);
       router.refresh();

@@ -127,8 +127,16 @@ export default function TrackMenu({
       void removeDownload(track.audioUrl).catch(() => {});
       setPanel(null);
       toast(`Deleted “${trackTitle}”`);
-      router.refresh();
+      // Deleting a reciter's last recitation removes the reciter too, and on
+      // their own page that left a "Not found" where you had just been
+      // (Nov 2026). Leave the page that's gone; anywhere else, stay.
+      const { removedReciter } = (await res.json().catch(() => ({}))) as { removedReciter?: string | null };
       emitLibraryChanged();
+      if (removedReciter && window.location.pathname === `/reciter/${track.reciterId}`) {
+        router.replace("/library");
+        return;
+      }
+      router.refresh();
     }
   }
 
