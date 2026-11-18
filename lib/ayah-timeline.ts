@@ -27,17 +27,21 @@
  * late to exactly its opening words and Ash-Shu'ara 31 from its fourth word to
  * its second. Version 5 measures where an ayah *ends* — the last ayah before
  * a rukuh used to stay lit for thirty seconds of dhikr — and records which
- * method wrote the row, see `method` below. An older row is still read and
+ * method wrote the row, see `method` below. Version 6 keeps a reciter who
+ * goes back as passes, so an ayah can be timed more than once (Gebril's
+ * Al-Alaq 1-5, 1-5), and aligns ayah 1 on its own words rather than after the
+ * Basmala's line; neither shows in a row's shape, which is why the Nov 2026
+ * re-time needed the number. An older row is still read and
  * still followed; it is simply stale, and re-aligning is what makes it current.
  *
  * Bump it only while no backfill is in flight. A run already going loaded
  * lib/align-track.ts at startup and would go on writing the number it read
  * then, which a later run would take for stale work and redo.
  */
-export const AYAH_TIMELINE_VERSION = 5;
+export const AYAH_TIMELINE_VERSION = 6;
 
 /** Versions the reader understands. Older ones are stale, not unreadable. */
-const READABLE_VERSIONS = [1, 2, 3, 4, 5];
+const READABLE_VERSIONS = [1, 2, 3, 4, 5, 6];
 
 export type AyahTiming = {
   /**
