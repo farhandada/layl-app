@@ -1,12 +1,15 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { requestAccount } from "@/lib/account";
 import { prisma } from "@/lib/prisma";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(req: Request) {
+  const { accountId } = await requestAccount(req);
   const playlists = await prisma.playlist.findMany({
+    where: { accountId },
     orderBy: { createdAt: "desc" },
     // Published only, the count Library and the playlist page give: this one
     // (the Add to playlist sheet) said 3 where they said 2.
@@ -37,9 +40,9 @@ const DEFAULT_PREFIX = "My Playlist #";
  * deleting #2 of three doesn't hand out a name already in use. Done here rather
  * than in the browser so two quick taps can't both decide they're #3.
  */
-async function nextDefaultName(): Promise<string> {
+async function nextDefaultName(accountId: string): Promise<string> {
   const existing = await prisma.playlist.findMany({
-    where: { name: { startsWith: DEFAULT_PREFIX } },
+    where: { accountId, name: { startsWith: DEFAULT_PREFIX } },
     select: { name: true },
   });
 
@@ -58,8 +61,9 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Invalid name" }, { status: 400 });
   }
 
+  const { accountId } = await requestAccount(req);
   const playlist = await prisma.playlist.create({
-    data: { name: parsed.data.name ?? (await nextDefaultName()) },
+    data: { accountId, name: parsed.data.name ?? (await nextDefaultName(accountId)) },
   });
 
   return NextResponse.json({

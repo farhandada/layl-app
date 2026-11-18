@@ -25,7 +25,6 @@ import ReciterAvatar from "@/components/reciter-avatar";
 import QueueSheet from "@/components/queue-sheet";
 import SurahArabic from "@/components/surah-arabic";
 import TrackMenu from "@/components/track-menu";
-import { useCanEdit } from "@/components/role-provider";
 import { formatTime, trackDisplayTitle } from "@/lib/types";
 import { activeAyahIndex } from "@/lib/ayah-timeline";
 import { queueSource } from "@/lib/play-queue";
@@ -41,7 +40,6 @@ export default function NowPlayingSheet({
   open: boolean;
   onClose: () => void;
 }) {
-  const canEdit = useCanEdit();
   const router = useRouter();
   const {
     queue,
@@ -266,10 +264,9 @@ export default function NowPlayingSheet({
             {current.reciterName}
           </Link>
           </div>
-          {/* Favourite what's playing without leaving the player. A write to
-              the library, so the owner's only (proxy.ts refuses a listener). */}
-          {canEdit && (
-            <button
+          {/* Favourite what's playing without leaving the player. Each
+              account's own hearts, testers included. */}
+          <button
               onClick={toggleFavorite}
               aria-label={isFavorite ? "Remove from favorites" : "Add to favorites"}
               aria-pressed={isFavorite}
@@ -281,7 +278,6 @@ export default function NowPlayingSheet({
                 fill={isFavorite ? "currentColor" : "none"}
               />
             </button>
-          )}
         </div>
 
         {/* ---- scrubber ---- */}

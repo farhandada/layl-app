@@ -5,8 +5,8 @@ import ReciterCircles from "@/components/reciter-circles";
 import TrackList from "@/components/track-list";
 import { AccountPicture } from "@/components/account-avatar";
 import { StreakFigure } from "@/components/account-client";
-import { ACCOUNT_IDENTITY } from "@/lib/account-identity";
-import { getRole } from "@/lib/session-role";
+import { identityFor } from "@/lib/account-identity";
+import { currentProfile } from "@/lib/account";
 import {
   getMostListenedReciters,
   getMostPlayedTracks,
@@ -25,37 +25,33 @@ export const metadata = { title: "Account · Layl" };
  * "Test account" over three figure tiles and a column of settings, which is
  * all now on /account/settings.
  *
- * **Every figure is real**: ListenDay for the totals, ReciterListenDay for
- * the month, Track.playCount and lastPlayedAt for the lists. The name is a
- * property of the sign-in (lib/account-identity.ts), since there are two
- * passwords and no users. Play history is global, so a tester sees the
- * owner's listening here — the same as Home already shows them.
+ * **Every figure is real, and the signed-in account's own**: ListenDay for
+ * the totals, ReciterListenDay for the month, TrackState for the lists — each
+ * keyed by account, so a tester sees their listening and never the owner's.
  *
  * Laid out the way Spotify's profile is, not drawn the way it is: no colour
  * lifted from a photo, just the app's own green fading into the page.
  */
 export default async function AccountPage() {
-  const role = await getRole();
-  const isOwner = role === "admin";
-  // Each sign-in's own days: a tester's header showed the owner's plays and
-  // hours beside the tester's own streak, under the tester's name.
+  const { role, accountId, name } = await currentProfile();
   const [totals, firstDay, favorites, playlists, topReciters, mostPlayed, recent] =
     await Promise.all([
-      isOwner
-        ? prisma.listenDay.aggregate({ _sum: { secondsListened: true, playCount: true } })
-        : prisma.testerListenDay.aggregate({ _sum: { secondsListened: true, playCount: true } }),
-      isOwner
-        ? prisma.listenDay.findFirst({ orderBy: { date: "asc" }, select: { date: true } })
-        : prisma.testerListenDay.findFirst({ orderBy: { date: "asc" }, select: { date: true } }),
-      prisma.favorite.count({ where: { track: { publishedAt: { not: null } } } }),
+      prisma.listenDay.aggregate({
+        where: { accountId },
+        _sum: { secondsListened: true, playCount: true },
+      }),
+      prisma.listenDay.findFirst({
+        where: { accountId },
+        orderBy: { date: "asc" },
+        select: { date: true },
+      }),
+      prisma.favorite.count({ where: { accountId, track: { publishedAt: { not: null } } } }),
       getPlaylists(),
-      // The lists below are the owner's listening (play counts and reciter
-      // tallies aren't kept per tester), so a tester isn't shown them as theirs.
-      isOwner ? getMostListenedReciters(10) : [],
-      isOwner ? getMostPlayedTracks(5) : [],
-      isOwner ? getRecentlyPlayedReciters(8) : [],
+      getMostListenedReciters(10),
+      getMostPlayedTracks(5),
+      getRecentlyPlayedReciters(8),
     ]);
-  const who = ACCOUNT_IDENTITY[role];
+  const who = identityFor(role, name);
   const seconds = totals._sum.secondsListened ?? 0;
   const plays = totals._sum.playCount ?? 0;
 
@@ -68,7 +64,7 @@ export default async function AccountPage() {
       <header className="-mx-4 bg-linear-to-b from-accent-soft via-accent-soft/45 to-transparent px-4 pt-1 pb-6 md:-mx-8 md:px-8 md:pt-10">
         <BackButton fallback="/" />
         <div className="mt-3 flex items-end gap-4">
-          <AccountPicture size={112} role={role} />
+          <AccountPicture size={112} role={role} name={name} />
           <div className="min-w-0 pb-1">
             <h1 className="truncate text-[40px] leading-none font-black tracking-[-0.045em]">
               {who.name}

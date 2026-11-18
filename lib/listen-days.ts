@@ -1,15 +1,18 @@
 import { prisma } from "@/lib/prisma";
-import type { Role } from "@/lib/auth";
 import { computeStreak, DEFAULT_GOAL_SECONDS, GOAL_MINUTES, type StreakView } from "@/lib/streak";
 
 /**
- * Each sign-in's own listening days and goal: the owner's in ListenDay, as
- * always, and testers' in TesterListenDay, so neither fills or breaks the
- * other's streak. The rules themselves are lib/streak.ts.
+ * Each account's listening days and goal, all in ListenDay keyed by account,
+ * so nobody fills or breaks anyone else's streak. Until Nov 2026 testers had a
+ * parallel table and the goal lived in a per-role one; there is now one shape
+ * for everyone. The rules themselves are lib/streak.ts.
  */
 
-export async function getGoalSeconds(account: Role): Promise<number> {
-  const row = await prisma.accountSetting.findUnique({ where: { account } });
+export async function getGoalSeconds(accountId: string): Promise<number> {
+  const row = await prisma.account.findUnique({
+    where: { id: accountId },
+    select: { dailyGoalSeconds: true },
+  });
   return row?.dailyGoalSeconds ?? DEFAULT_GOAL_SECONDS;
 }
 
@@ -19,7 +22,7 @@ export async function getGoalSeconds(account: Role): Promise<number> {
  * picker on the old one until the next play report.
  */
 export async function setGoalMinutes(
-  account: Role,
+  accountId: string,
   minutes: number,
   today?: string,
 ): Promise<number> {
@@ -27,16 +30,12 @@ export async function setGoalMinutes(
     throw new Error("Not an offered goal");
   }
   const dailyGoalSeconds = minutes * 60;
-  await prisma.accountSetting.upsert({
-    where: { account },
-    create: { account, dailyGoalSeconds },
-    update: { dailyGoalSeconds },
-  });
+  await prisma.account.update({ where: { id: accountId }, data: { dailyGoalSeconds } });
   if (today) {
-    const where = { date: today };
-    const data = { goalSeconds: dailyGoalSeconds };
-    if (account === "admin") await prisma.listenDay.updateMany({ where, data });
-    else await prisma.testerListenDay.updateMany({ where, data });
+    await prisma.listenDay.updateMany({
+      where: { accountId, date: today },
+      data: { goalSeconds: dailyGoalSeconds },
+    });
   }
   return dailyGoalSeconds;
 }
@@ -48,46 +47,46 @@ export async function setGoalMinutes(
  * devices reporting at once can't both see the crossing and both celebrate.
  */
 export async function addListening(
-  account: Role,
+  accountId: string,
   date: string,
   seconds: number,
   started: boolean,
 ): Promise<{ crossed: boolean }> {
-  const goalSeconds = await getGoalSeconds(account);
-  const create = {
-    date,
-    playCount: started ? 1 : 0,
-    secondsListened: seconds,
-    goalSeconds,
-  };
+  const goalSeconds = await getGoalSeconds(accountId);
   // The goal is written on every report, so today's row always carries the
   // one in force; past rows keep theirs (see lib/streak.ts).
-  const update = {
-    ...(started ? { playCount: { increment: 1 } } : {}),
-    ...(seconds > 0 ? { secondsListened: { increment: seconds } } : {}),
-    goalSeconds,
-  };
-  const day =
-    account === "admin"
-      ? await prisma.listenDay.upsert({ where: { date }, create, update })
-      : await prisma.testerListenDay.upsert({ where: { date }, create, update });
+  const day = await prisma.listenDay.upsert({
+    where: { accountId_date: { accountId, date } },
+    create: {
+      accountId,
+      date,
+      playCount: started ? 1 : 0,
+      secondsListened: seconds,
+      goalSeconds,
+    },
+    update: {
+      ...(started ? { playCount: { increment: 1 } } : {}),
+      ...(seconds > 0 ? { secondsListened: { increment: seconds } } : {}),
+      goalSeconds,
+    },
+  });
 
   const before = day.secondsListened - seconds;
   return { crossed: before < goalSeconds && day.secondsListened >= goalSeconds };
 }
 
 /**
- * The streak as the phone draws it. Reads every row — one per day the app
- * has been used, small enough to take whole rather than guess how far back a
- * streak reaches.
+ * The streak as the phone draws it. Reads every row of this account — one per
+ * day the app has been used, small enough to take whole rather than guess how
+ * far back a streak reaches.
  */
-export async function getStreak(account: Role, today: string): Promise<StreakView> {
-  const select = { date: true, secondsListened: true, goalSeconds: true } as const;
+export async function getStreak(accountId: string, today: string): Promise<StreakView> {
   const [days, goal] = await Promise.all([
-    account === "admin"
-      ? prisma.listenDay.findMany({ select })
-      : prisma.testerListenDay.findMany({ select }),
-    getGoalSeconds(account),
+    prisma.listenDay.findMany({
+      where: { accountId },
+      select: { date: true, secondsListened: true, goalSeconds: true },
+    }),
+    getGoalSeconds(accountId),
   ]);
   return computeStreak(days, today, goal);
 }

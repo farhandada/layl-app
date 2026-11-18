@@ -1,0 +1,269 @@
+/**
+ * Proves what a tester can reach, and that nobody reaches anyone else's lists.
+ *
+ *   pnpm test:accounts
+ *
+ * Two halves, both against the local database and the real code:
+ *
+ * 1. **Every API route, through the real proxy**, as the owner, an active
+ *    tester, a switched-off tester, a forged tester cookie, the old shared
+ *    tester cookie and nobody. The routes are found by walking app/api, not
+ *    listed here, so a route added later is checked the day it exists: a
+ *    write a tester can reach that isn't in PERSONAL_WRITES below fails this,
+ *    and so does an /api/admin read.
+ * 2. **Per-account scoping, through the real handlers**: tester A's playlist
+ *    can't be renamed, filled, reordered, emptied or deleted by tester B and
+ *    isn't listed for the owner; hearts, plays, resume points and the streak
+ *    land on the account that made them; a play still counts toward the
+ *    recitation's popularity; a code signs in only while switched on.
+ *
+ * Makes two throwaway testers and deletes them (their rows cascade) whether
+ * it passes or not, and puts back the one track's counters it moves.
+ */
+import "dotenv/config";
+
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import path from "node:path";
+import { NextRequest } from "next/server";
+import { proxy } from "../proxy";
+import { createSessionToken, SESSION_COOKIE } from "@/lib/auth";
+import { forgetTester } from "@/lib/account-access";
+import { prisma } from "@/lib/prisma";
+import { createTester } from "@/lib/testers";
+import { formatInviteCode } from "@/lib/invite-code";
+
+import * as playlists from "../app/api/playlists/route";
+import * as playlist from "../app/api/playlists/[id]/route";
+import * as playlistTracks from "../app/api/playlists/[id]/tracks/route";
+import * as favorites from "../app/api/favorites/route";
+import * as plays from "../app/api/plays/route";
+import * as login from "../app/api/auth/login/route";
+
+let failures = 0;
+function check(label: string, ok: boolean, detail = "") {
+  if (ok) console.log(`ok    ${label}`);
+  else {
+    failures++;
+    console.error(`FAIL  ${label}${detail ? ` — ${detail}` : ""}`);
+  }
+}
+
+// ---- the routes, as files ------------------------------------------------
+
+type Route = { path: string; methods: string[] };
+
+function routes(dir = path.join(process.cwd(), "app/api")): Route[] {
+  const out: Route[] = [];
+  for (const name of readdirSync(dir)) {
+    const full = path.join(dir, name);
+    if (statSync(full).isDirectory()) out.push(...routes(full));
+    else if (name === "route.ts") {
+      const src = readFileSync(full, "utf8");
+      const methods = [
+        ...src.matchAll(/export\s+(?:async\s+)?(?:function|const)\s+(GET|POST|PUT|PATCH|DELETE|HEAD)\b/g),
+      ].map((m) => m[1]);
+      const rel = path.relative(path.join(process.cwd(), "app"), path.dirname(full));
+      // A dynamic segment becomes a plausible id; a catch-all one segment.
+      const url = "/" + rel.split(path.sep).map((s) => (s.startsWith("[") ? "x1" : s)).join("/");
+      out.push({ path: url, methods });
+    }
+  }
+  return out;
+}
+
+/**
+ * The writes a tester may make, stated here on its own rather than read from
+ * proxy.ts: a test that took its expectations from the code under test would
+ * agree with whatever the code said. (It did, the first time — letting testers
+ * edit recordings passed.) A new personal route goes in both lists, on
+ * purpose.
+ */
+const PERSONAL_WRITES: Record<string, string[]> = {
+  "/api/auth/logout": ["POST"],
+  "/api/plays": ["POST"],
+  "/api/streak/goal": ["POST"],
+  "/api/favorites": ["POST"],
+  "/api/playlists": ["POST"],
+  "/api/playlists/x1": ["PATCH", "DELETE"],
+  "/api/playlists/x1/tracks": ["POST", "PATCH", "DELETE"],
+};
+
+// What proxy.ts lets through before asking who you are.
+const PUBLIC = new Set(["/api/auth/login", "/api/artwork"]);
+const HEAVY = /^\/api\/tracks\/[^/]+\/(sections|silences|peaks)$/;
+
+/** What a switched-on tester should get: through, or refused. */
+function testerExpected(p: string, method: string): "next" | "refused" {
+  if (PUBLIC.has(p)) return "next";
+  if (p.startsWith("/api/admin/")) return "refused";
+  if (HEAVY.test(p)) return "refused";
+  if (method === "GET" || method === "HEAD") return "next";
+  return PERSONAL_WRITES[p]?.includes(method) ? "next" : "refused";
+}
+
+async function through(p: string, method: string, token: string | null) {
+  const req = new NextRequest(`http://localhost:3000${p}`, {
+    method,
+    headers: token ? { cookie: `${SESSION_COOKIE}=${token}` } : {},
+  });
+  const res = await proxy(req);
+  return {
+    next: res.headers.get("x-middleware-next") === "1",
+    status: res.status,
+    cleared: (res.headers.get("set-cookie") ?? "").includes(`${SESSION_COOKIE}=;`),
+  };
+}
+
+// ---- handlers called directly --------------------------------------------
+
+function req(url: string, method: string, token: string, body?: unknown) {
+  return new Request(`http://localhost:3000${url}`, {
+    method,
+    headers: { cookie: `${SESSION_COOKIE}=${token}`, "content-type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+}
+const ctx = (id: string) => ({ params: Promise.resolve({ id }) });
+
+async function main() {
+  const a = await createTester("test-accounts A");
+  const b = await createTester("test-accounts B");
+  const track = await prisma.track.findFirst({
+    where: { publishedAt: { not: null } },
+    select: { id: true, playCount: true, lastPlayedAt: true },
+  });
+  if (!track) throw new Error("No published track in the local database to test with");
+
+  const owner = await createSessionToken("admin");
+  const ta = await createSessionToken("listener", a.id);
+  const tb = await createSessionToken("listener", b.id);
+  // A's signature on B's id: the payload no longer matches what was signed.
+  const forged = ta.replace(`.t.${a.id}.`, `.t.${b.id}.`);
+  // The shared-password shape testers used before Nov 2026.
+  const oldShape = `${Date.now() + 86_400_000}.l.${"0".repeat(64)}`;
+
+  try {
+    console.log("\n=== every API route, through proxy.ts ===");
+    const all = routes();
+    let checked = 0;
+    for (const r of all) {
+      for (const method of r.methods) {
+        checked++;
+        const asOwner = await through(r.path, method, owner);
+        if (!asOwner.next) check(`owner ${method} ${r.path}`, false, `status ${asOwner.status}`);
+
+        const want = testerExpected(r.path, method);
+        const asTester = await through(r.path, method, ta);
+        if ((want === "next") !== asTester.next) {
+          check(`tester ${method} ${r.path}`, false, `expected ${want}, got ${asTester.next ? "next" : asTester.status}`);
+        }
+
+        if (!PUBLIC.has(r.path)) {
+          for (const [who, token] of [["nobody", null], ["forged", forged], ["old shared", oldShape]] as const) {
+            const res = await through(r.path, method, token);
+            if (res.next || res.status !== 401) {
+              check(`${who} ${method} ${r.path}`, false, `status ${res.status}${res.next ? " (let through)" : ""}`);
+            }
+          }
+        }
+      }
+    }
+    check(`${checked} route methods: owner through, tester as listed, strangers 401`, failures === 0);
+
+    const adminPage = await through("/admin", "GET", ta);
+    check("tester opening /admin is sent home", adminPage.status === 307 || adminPage.status === 308);
+
+    await prisma.account.update({ where: { id: b.id }, data: { disabledAt: new Date() } });
+    forgetTester(b.id);
+    const off = await through("/api/playlists", "GET", tb);
+    check("switched-off tester: 401 and the cookie cleared", !off.next && off.status === 401 && off.cleared);
+    const offPage = await through("/", "GET", tb);
+    check("switched-off tester opening Home goes to sign-in", offPage.status === 307);
+    await prisma.account.update({ where: { id: b.id }, data: { disabledAt: null } });
+    forgetTester(b.id);
+    check("switched back on: through again", (await through("/api/playlists", "GET", tb)).next);
+
+    console.log("\n=== each account's own ===");
+    const made = await (await playlists.POST(req("/api/playlists", "POST", ta, { name: "A's" }))).json();
+    const pid: string = made.playlist.id;
+    const listB = await (await playlists.GET(req("/api/playlists", "GET", tb))).json();
+    const listOwner = await (await playlists.GET(req("/api/playlists", "GET", owner))).json();
+    const listA = await (await playlists.GET(req("/api/playlists", "GET", ta))).json();
+    check("A's playlist is listed for A", listA.playlists.some((p: { id: string }) => p.id === pid));
+    check("…and not for B or the owner",
+      !listB.playlists.some((p: { id: string }) => p.id === pid) &&
+      !listOwner.playlists.some((p: { id: string }) => p.id === pid));
+
+    const rename = await playlist.PATCH(req(`/api/playlists/${pid}`, "PATCH", tb, { name: "B was here" }), ctx(pid));
+    const add = await playlistTracks.POST(req(`/api/playlists/${pid}/tracks`, "POST", tb, { trackId: track.id }), ctx(pid));
+    const order = await playlistTracks.PATCH(req(`/api/playlists/${pid}/tracks`, "PATCH", tb, { trackIds: [] }), ctx(pid));
+    const empty = await playlistTracks.DELETE(req(`/api/playlists/${pid}/tracks?trackId=${track.id}`, "DELETE", tb), ctx(pid));
+    const del = await playlist.DELETE(req(`/api/playlists/${pid}`, "DELETE", tb), ctx(pid));
+    check("B can't rename, fill, reorder, empty or delete A's playlist",
+      [rename, add, order, empty, del].every((r) => r.status === 404),
+      [rename, add, order, empty, del].map((r) => r.status).join(","));
+    const still = await prisma.playlist.findUnique({ where: { id: pid } });
+    check("…and it is untouched", still?.name === "A's");
+    const addOwn = await playlistTracks.POST(req(`/api/playlists/${pid}/tracks`, "POST", ta, { trackId: track.id }), ctx(pid));
+    check("A can fill their own", addOwn.status === 200);
+
+    await favorites.POST(req("/api/favorites", "POST", ta, { trackId: track.id, favorite: true }));
+    const hearts = await prisma.favorite.findMany({ where: { trackId: track.id, accountId: { in: [a.id, b.id] } } });
+    check("A's heart is A's alone", hearts.length === 1 && hearts[0].accountId === a.id);
+
+    const ownerStateBefore = await prisma.trackState.findUnique({
+      where: { accountId_trackId: { accountId: "owner", trackId: track.id } },
+    });
+    const today = "2099-01-01";
+    await plays.POST(req("/api/plays", "POST", ta, { trackId: track.id, event: "start", localDate: today }));
+    await plays.POST(req("/api/plays", "POST", ta, {
+      trackId: track.id, event: "progress", positionSeconds: 95, localDate: today, elapsedSeconds: 20,
+    }));
+    const stateA = await prisma.trackState.findUnique({
+      where: { accountId_trackId: { accountId: a.id, trackId: track.id } },
+    });
+    const ownerStateAfter = await prisma.trackState.findUnique({
+      where: { accountId_trackId: { accountId: "owner", trackId: track.id } },
+    });
+    const after = await prisma.track.findUnique({ where: { id: track.id }, select: { playCount: true } });
+    check("A's play: A's resume point and play count", stateA?.resumePositionSeconds === 95 && stateA.playCount === 1);
+    check("…the owner's place in it untouched",
+      JSON.stringify(ownerStateBefore) === JSON.stringify(ownerStateAfter));
+    check("…and it counts toward the recitation's popularity", after?.playCount === track.playCount + 1);
+    const daysA = await prisma.listenDay.findMany({ where: { accountId: a.id, date: today } });
+    const daysOwner = await prisma.listenDay.findMany({ where: { accountId: "owner", date: today } });
+    check("…on A's streak, not the owner's", daysA.length === 1 && daysA[0].secondsListened === 20 && daysOwner.length === 0);
+
+    console.log("\n=== signing in with a code ===");
+    const typed = formatInviteCode(a.inviteCode!).toLowerCase().replace("-", " ");
+    const signIn = await login.POST(new Request("http://localhost:3000/api/auth/login", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-forwarded-for": "10.9.9.1" },
+      body: JSON.stringify({ password: typed }),
+    }));
+    const cookie = signIn.headers.get("set-cookie") ?? "";
+    check("A's code, typed loosely, signs in as A", signIn.status === 200 && cookie.includes(`.t.${a.id}.`));
+    await prisma.account.update({ where: { id: a.id }, data: { disabledAt: new Date() } });
+    const refused = await login.POST(new Request("http://localhost:3000/api/auth/login", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-forwarded-for": "10.9.9.2" },
+      body: JSON.stringify({ password: a.inviteCode }),
+    }));
+    check("switched off, the code no longer signs in", refused.status === 401);
+  } finally {
+    await prisma.account.deleteMany({ where: { id: { in: [a.id, b.id] } } });
+    await prisma.track.update({
+      where: { id: track.id },
+      data: { playCount: track.playCount, lastPlayedAt: track.lastPlayedAt },
+    });
+    const left = await prisma.account.count({ where: { name: { startsWith: "test-accounts" } } });
+    const orphans = await prisma.listenDay.count({ where: { date: "2099-01-01" } });
+    check("cleanup: no test accounts or days left", left === 0 && orphans === 0);
+    await prisma.$disconnect();
+  }
+
+  console.log(failures === 0 ? "\nall account checks passed" : `\n${failures} FAILING`);
+  process.exitCode = failures === 0 ? 0 : 1;
+}
+
+main();

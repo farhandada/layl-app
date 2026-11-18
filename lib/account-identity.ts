@@ -6,14 +6,17 @@ import type { Role } from "@/lib/auth";
  * There are no user rows (lib/auth.ts): one password for the owner, one for
  * testers. So a name is a property of the role, chosen by the user in Nov 2026
  * rather than read from anywhere — the owner is Farhan, whose app this is, and
- * a tester is "Musafir", a traveller passing through, which is what a tester
- * is. Until then the screen said "Test account" with "Not a real account yet"
+ * a tester was "Musafir", a traveller passing through (still the fallback when
+ * a tester has no name). Until then the screen said "Test account" with "Not a real account yet"
  * beside it, and the picture was a generic silhouette the user said looked
  * generated.
  *
  * The initial is drawn in Arabic, in the face the surah names already use, and
  * each role keeps its own colour so a glance says which one this phone is on.
- * When real accounts arrive this is the one file that becomes a lookup.
+ * Testers became real accounts in Nov 2026, each named by the owner when the
+ * invite is made, so a tester's identity is built from that name by
+ * `identityFor`: the listener's colours, the name, and its own first letter.
+ * The owner's stays as chosen.
  */
 export type AccountIdentity = {
   name: string;
@@ -51,3 +54,14 @@ export const ACCOUNT_IDENTITY: Record<Role, AccountIdentity> = {
     lift: 0.286,
   },
 };
+
+/**
+ * Who this sign-in is. A tester's name is theirs; the initial is its first
+ * letter as typed, since there is no Arabic spelling of a name the owner
+ * typed in Latin to take one from.
+ */
+export function identityFor(role: Role, name?: string | null): AccountIdentity {
+  if (role === "admin" || !name) return ACCOUNT_IDENTITY[role];
+  const initial = [...name.trim()][0]?.toLocaleUpperCase() ?? "?";
+  return { ...ACCOUNT_IDENTITY.listener, name: name.trim(), initial, lift: 0.05 };
+}

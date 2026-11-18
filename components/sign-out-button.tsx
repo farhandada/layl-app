@@ -30,6 +30,8 @@ export default function SignOutButton({
     // Switch account handed the owner's queue to the tester, a draft from
     // "Waiting for you" included and playable. Downloads stay: they are files
     // the phone holds, and either account may play them.
+    // "listen-history" was a tester's phone-only history before Nov 2026;
+    // still cleared so a phone that had one doesn't keep it forever.
     for (const key of ["recitations:player", "recitations:recent-searches", "recitations:listen-history"]) {
       try {
         window.localStorage.removeItem(key);

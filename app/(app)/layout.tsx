@@ -7,16 +7,16 @@ import KeyboardWatch from "@/components/keyboard-watch";
 import TimeZoneCookie from "@/components/time-zone-cookie";
 import { BottomNav, Sidebar } from "@/components/nav";
 import { RoleProvider } from "@/components/role-provider";
-import { getRole } from "@/lib/session-role";
+import { currentProfile } from "@/lib/account";
 
 export default async function AppLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const role = await getRole();
+  const { role, name, accountId } = await currentProfile();
   return (
-    <RoleProvider role={role}>
+    <RoleProvider role={role} name={name} accountId={accountId}>
     <PlayerProvider>
       {/* Inside the player provider so a toast can sit above the player bar. */}
       <ToastProvider>

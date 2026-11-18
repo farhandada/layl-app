@@ -242,7 +242,9 @@ export default async function LoginPage({
             error === "limited"
               ? "Too many tries. Wait a few minutes."
               : error
-                ? "Incorrect password"
+                ? error === "invite"
+                  ? "That invite isn't active"
+                  : "Incorrect password or code"
                 : null
           }
         />

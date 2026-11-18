@@ -7,6 +7,7 @@ import {
   createSessionToken,
 } from "@/lib/auth";
 import { clientKey, rateLimit } from "@/lib/rate-limit";
+import { findTesterByCode } from "@/lib/testers";
 
 export const runtime = "nodejs";
 
@@ -67,20 +68,30 @@ export async function POST(req: Request) {
       : NextResponse.json({ error: "Too many tries. Wait a few minutes." }, { status: 429 });
   }
 
-  const role = checkPassword(parsed.data.password);
-  if (!role) {
+  // The owner's password, else a tester's invite code typed in the same box:
+  // the installed app on an iPhone doesn't share Safari's sign-in, so a tester
+  // who opened their link in Safari still meets this screen there.
+  const tester = checkPassword(parsed.data.password)
+    ? null
+    : await findTesterByCode(parsed.data.password);
+  const session = checkPassword(parsed.data.password)
+    ? ({ role: "admin", accountId: "owner" } as const)
+    : tester
+      ? ({ role: "listener", accountId: tester.id } as const)
+      : null;
+  if (!session) {
     // Blunt throttle: makes a brute-force attempt over the network impractical
     // without any extra state to keep.
     await new Promise((r) => setTimeout(r, 600));
     return fromForm
       ? seeOther(`/login?next=${encodeURIComponent(next)}&error=1`)
-      : NextResponse.json({ error: "Incorrect password" }, { status: 401 });
+      : NextResponse.json({ error: "Incorrect password or code" }, { status: 401 });
   }
 
   const res = fromForm
     ? seeOther(next)
-    : NextResponse.json({ ok: true, role });
-  res.cookies.set(SESSION_COOKIE, await createSessionToken(role), {
+    : NextResponse.json({ ok: true, role: session.role });
+  res.cookies.set(SESSION_COOKIE, await createSessionToken(session.role, session.accountId), {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",

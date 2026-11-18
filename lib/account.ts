@@ -1,0 +1,61 @@
+/**
+ * Who is asking, for anything that reads or writes one person's data.
+ *
+ * This is the seam that makes a feature per-person by default: a route or a
+ * query takes the account from here and filters on it, and the owner and
+ * every tester get their own hearts, playlists, streak, resume points and
+ * stats with no second code path. Whether a tester may make the request at
+ * all is proxy.ts's job, and is already settled by the time this runs.
+ *
+ * Read from the signed cookie alone — no database — since proxy.ts has
+ * already checked a tester is switched on. `currentAccount()` is for server
+ * components; route handlers pass their request to `requestAccount()`, which
+ * is also what lets `pnpm test:accounts` call a handler directly.
+ */
+import { cache } from "react";
+import { cookies } from "next/headers";
+import { prisma } from "@/lib/prisma";
+import { OWNER_ACCOUNT_ID, SESSION_COOKIE, sessionFrom, type Session } from "@/lib/auth";
+
+export { OWNER_ACCOUNT_ID };
+export type { Session };
+
+/** Signed out reads as nobody's: a query filtered on it finds nothing. */
+const NOBODY: Session = { role: "listener", accountId: "-" };
+
+export async function currentAccount(): Promise<Session> {
+  let token: string | undefined;
+  try {
+    token = (await cookies()).get(SESSION_COOKIE)?.value;
+  } catch {
+    // Not in a request: a script run from the owner's machine (pnpm
+    // test:drafts and the like), which reads the library as its owner. In the
+    // app every call is inside a request, so this branch is never a visitor.
+    return { role: "admin", accountId: OWNER_ACCOUNT_ID };
+  }
+  return (await sessionFrom(token)) ?? NOBODY;
+}
+
+export async function requestAccount(req: Request): Promise<Session> {
+  const header = req.headers.get("cookie") ?? "";
+  const match = header
+    .split(/;\s*/)
+    .find((c) => c.startsWith(`${SESSION_COOKIE}=`));
+  const token = match ? decodeURIComponent(match.slice(SESSION_COOKIE.length + 1)) : null;
+  return (await sessionFrom(token)) ?? NOBODY;
+}
+
+/**
+ * The account with its name, for drawing who you are. One lookup per request
+ * (React's cache), and only for a tester: the owner's identity is fixed.
+ */
+export const currentProfile = cache(
+  async (): Promise<Session & { name: string | null }> => {
+    const session = await currentAccount();
+    if (session.role === "admin") return { ...session, name: null };
+    const row = await prisma.account
+      .findUnique({ where: { id: session.accountId }, select: { name: true } })
+      .catch(() => null);
+    return { ...session, name: row?.name ?? null };
+  },
+);

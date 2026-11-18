@@ -183,10 +183,10 @@ export async function POST(req: Request, ctx: Ctx) {
         // Display only; the map is what actually decides. With segments, "how
         // much came off the front" is where the first kept stretch begins.
         trimOffsetSeconds: rendered.ranges[0]?.start || null,
-        // Timings changed underneath it.
-        resumePositionSeconds: null,
       },
     });
+    // Timings changed underneath everyone's place in it.
+    await clearResumePoints(id);
 
     if (supersededKey) {
       await deleteObject(supersededKey).catch((err) => {
@@ -250,10 +250,10 @@ export async function DELETE(_req: Request, ctx: Ctx) {
       // as the JSON value `null` rather than clearing the field.
       editMap: Prisma.DbNull,
       trimOffsetSeconds: null,
-      resumePositionSeconds: null,
       ...(durationSeconds > 0 ? { durationSeconds } : {}),
     },
   });
+  await clearResumePoints(id);
 
   // Only after the row points back at the original.
   if (renderedKey) {
@@ -263,4 +263,12 @@ export async function DELETE(_req: Request, ctx: Ctx) {
   }
 
   return NextResponse.json({ ok: true, track: updated });
+}
+
+/** Every account's place in this recitation: an edit moves the audio under it. */
+async function clearResumePoints(trackId: string) {
+  await prisma.trackState.updateMany({
+    where: { trackId },
+    data: { resumePositionSeconds: null },
+  });
 }

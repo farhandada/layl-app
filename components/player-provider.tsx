@@ -11,8 +11,7 @@ import {
 } from "react";
 import { playbackVolumeFor } from "@/lib/loudness";
 import { localDateKey } from "@/lib/local-date";
-import { recordListen } from "@/lib/listen-history";
-import { useRole } from "@/components/role-provider";
+import { useAccountId, useRole } from "@/components/role-provider";
 import { emitStreakEarned, type StreakEarned } from "@/lib/streak-event";
 import { shuffled, shuffledFrom } from "@/lib/shuffle";
 import { trackDisplayTitle, type PlayerTrack } from "@/lib/types";
@@ -58,6 +57,15 @@ const REPORT_INTERVAL_MS = 15_000;
 const MAX_ELAPSED_SECONDS = 30;
 
 type PersistedState = {
+  /**
+   * Whose queue this is. A browser signed in as someone else without signing
+   * out — opening a tester's invite link on the owner's phone, or the dev
+   * switch — restored the last person's queue and then reported its position
+   * as the new person's: a tester got a resume point 121s into a recitation
+   * they had never played. Missing on state saved before accounts, which was
+   * the owner's.
+   */
+  account?: string;
   queue: QueueEntry[];
   index: number;
   position: number;
@@ -157,14 +165,12 @@ export default function PlayerProvider({
 }) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const role = useRole();
+  const accountId = useAccountId();
   const roleRef = useRef(role);
   const [queue, setQueue] = useState<QueueEntry[]>([]);
-  // What `report` looks a track up in, for a tester's history below.
-  const reportQueueRef = useRef<QueueEntry[]>([]);
   useEffect(() => {
     roleRef.current = role;
-    reportQueueRef.current = queue;
-  }, [role, queue]);
+  }, [role]);
   const [index, setIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -271,17 +277,6 @@ export default function PlayerProvider({
     ) => {
       if (!trackId) return;
 
-      // A tester's resume positions and recent plays are kept on their phone:
-      // the server keeps those for the owner only. See lib/listen-history.ts.
-      if (roleRef.current === "listener") {
-        const entry = reportQueueRef.current.find((t) => t.id === trackId);
-        if (entry) {
-          const { queued: _queued, ...track } = entry;
-          void _queued;
-          recordListen(track, event, positionSeconds);
-        }
-      }
-
       if (event === "progress" && positionSeconds !== undefined) {
         positionsRef.current.set(trackId, Math.round(positionSeconds));
       } else if (event === "ended") {
@@ -342,6 +337,10 @@ export default function PlayerProvider({
       if (!raw) return;
 
       const saved = JSON.parse(raw) as Partial<PersistedState>;
+      if ((saved.account ?? "owner") !== accountId) {
+        window.localStorage.removeItem(STORAGE_KEY);
+        return;
+      }
       if (!Array.isArray(saved.queue) || saved.queue.length === 0) return;
 
       autoPlayRef.current = false;
@@ -404,7 +403,8 @@ export default function PlayerProvider({
     } catch {
       // Corrupt or unavailable storage is not worth surfacing.
     }
-  }, []);
+    // Runs once (hydratedRef); accountId is fixed for the life of the page.
+  }, [accountId]);
 
   // ---- persist -----------------------------------------------------------
   const save = useCallback(() => {
@@ -421,6 +421,7 @@ export default function PlayerProvider({
         Math.min(index - 50, queue.length - MAX_PERSISTED_QUEUE),
       );
       const state: PersistedState = {
+        account: accountId,
         // A window around what's playing, not the first 300: past the 300th
         // recitation of a library shuffle, a cold open restored the 300th
         // with the playing one's position.
@@ -437,7 +438,7 @@ export default function PlayerProvider({
     } catch {
       // Quota errors are survivable — resume is a convenience, not a guarantee.
     }
-  }, [queue, index, repeat, shuffle]);
+  }, [queue, index, repeat, shuffle, accountId]);
 
   // Save on meaningful changes, on a timer while playing, and before unload.
   useEffect(() => {

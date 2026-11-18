@@ -99,7 +99,7 @@ export default function LoginForm({
           autoCorrect="off"
           autoCapitalize="none"
           spellCheck={false}
-          placeholder={hydrated ? undefined : "Password"}
+          placeholder={hydrated ? undefined : "Password or code"}
           value={value}
           onChange={(e) => setValue(e.target.value)}
           onFocus={() => setFocused(true)}
@@ -133,7 +133,7 @@ export default function LoginForm({
                 {value.length > 22 ? "…" + "•".repeat(22) : "•".repeat(value.length)}
               </span>
             ) : (
-              <span className="text-muted">Password</span>
+              <span className="text-muted">Password or code</span>
             )}
             {focused && (
               <span className="ml-px h-[1.2em] w-0.5 rounded-full bg-accent motion-safe:animate-pulse" />

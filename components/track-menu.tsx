@@ -204,8 +204,7 @@ export default function TrackMenu({
             }}
           />
 
-          {canEdit && (
-          <>
+          {/* Playlists are each account's own, so these are everyone's. */}
           <div className="my-1 h-px bg-border/60" />
           <SheetRow
             icon={<ListPlus size={18} />}
@@ -222,6 +221,8 @@ export default function TrackMenu({
             />
           )}
 
+          {canEdit && (
+          <>
           <SheetRow
             icon={<Pencil size={18} />}
             label="Edit details"

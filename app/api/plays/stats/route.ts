@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getStreak } from "@/lib/listen-days";
-import { getRole } from "@/lib/session-role";
+import { requestAccount } from "@/lib/account";
 
 export const runtime = "nodejs";
 
@@ -15,5 +15,5 @@ export async function GET(req: Request) {
   if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
     return NextResponse.json({ error: "Invalid or missing date" }, { status: 400 });
   }
-  return NextResponse.json(await getStreak(await getRole(), date));
+  return NextResponse.json(await getStreak((await requestAccount(req)).accountId, date));
 }

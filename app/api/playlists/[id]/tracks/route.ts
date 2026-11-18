@@ -1,6 +1,16 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { requestAccount } from "@/lib/account";
 import { prisma } from "@/lib/prisma";
+
+/**
+ * The playlist, if it is the caller's. Someone else's answers like one that
+ * doesn't exist, so a tester can't add to, reorder or empty the owner's.
+ */
+async function ownPlaylist(req: Request, playlistId: string) {
+  const { accountId } = await requestAccount(req);
+  return prisma.playlist.findFirst({ where: { id: playlistId, accountId }, select: { id: true } });
+}
 
 export const runtime = "nodejs";
 
@@ -17,7 +27,7 @@ export async function POST(req: Request, ctx: Ctx) {
   const { trackId } = parsed.data;
 
   const [playlist, track] = await Promise.all([
-    prisma.playlist.findUnique({ where: { id: playlistId }, select: { id: true } }),
+    ownPlaylist(req, playlistId),
     prisma.track.findUnique({ where: { id: trackId }, select: { id: true } }),
   ]);
   if (!playlist) {
@@ -60,20 +70,14 @@ export async function PATCH(req: Request, ctx: Ctx) {
     return NextResponse.json({ error: "trackIds is required" }, { status: 400 });
   }
 
+  if (!(await ownPlaylist(req, playlistId))) {
+    return NextResponse.json({ error: "Playlist not found" }, { status: 404 });
+  }
   const rows = await prisma.playlistTrack.findMany({
     where: { playlistId },
     orderBy: { position: "asc" },
     select: { trackId: true },
   });
-  if (rows.length === 0) {
-    const exists = await prisma.playlist.findUnique({
-      where: { id: playlistId },
-      select: { id: true },
-    });
-    if (!exists) {
-      return NextResponse.json({ error: "Playlist not found" }, { status: 404 });
-    }
-  }
 
   const inPlaylist = new Set(rows.map((r) => r.trackId));
   const sent = [...new Set(parsed.data.trackIds)].filter((id) => inPlaylist.has(id));
@@ -99,6 +103,9 @@ export async function DELETE(req: Request, ctx: Ctx) {
     return NextResponse.json({ error: "trackId is required" }, { status: 400 });
   }
 
+  if (!(await ownPlaylist(req, playlistId))) {
+    return NextResponse.json({ error: "Playlist not found" }, { status: 404 });
+  }
   await prisma.playlistTrack.deleteMany({ where: { playlistId, trackId } });
   return NextResponse.json({ ok: true });
 }

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { requestAccount } from "@/lib/account";
 import { prisma } from "@/lib/prisma";
 
 export const runtime = "nodejs";
@@ -13,16 +14,20 @@ export async function POST(req: Request) {
   }
 
   const { trackId, favorite } = parsed.data;
+  // Each account's own hearts: a tester's never show in the owner's library.
+  const { accountId } = await requestAccount(req);
 
   if (favorite) {
+    const track = await prisma.track.findUnique({ where: { id: trackId }, select: { id: true } });
+    if (!track) return NextResponse.json({ error: "Track not found" }, { status: 404 });
     // Idempotent: re-favoriting an already-favorited track is a no-op.
     await prisma.favorite.upsert({
-      where: { trackId },
-      create: { trackId },
+      where: { accountId_trackId: { accountId, trackId } },
+      create: { accountId, trackId },
       update: {},
     });
   } else {
-    await prisma.favorite.deleteMany({ where: { trackId } });
+    await prisma.favorite.deleteMany({ where: { accountId, trackId } });
   }
 
   return NextResponse.json({ ok: true, favorite });

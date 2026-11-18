@@ -1,18 +1,22 @@
 /**
- * Two shared passwords — no accounts, no OAuth.
+ * Sign-in: one password for the owner, a personal code for each tester.
  *
- * ADMIN_PASSWORD signs in the owner. LISTENER_PASSWORD, when set, signs in a
- * tester who can browse and play and nothing else (see `proxy.ts`, which is
- * where that is enforced, and components/role-provider.tsx, which only hides
- * what the server would refuse anyway).
+ * ADMIN_PASSWORD signs in the owner. A tester signs in with the code on their
+ * invite (Settings → Testers), which names their Account row; what they may
+ * do is enforced in `proxy.ts`, and components/role-provider.tsx only hides
+ * what the server would refuse anyway.
  *
- * The admin cookie is `<expiryMs>.<hmac>`, unchanged from when there was one
- * role, so every phone already signed in stays signed in as the owner. A
- * listener's is `<expiryMs>.l.<hmac>` with the role inside what is signed, so
- * it can't be edited into the admin shape: dropping the `l` changes the
- * payload the signature has to match.
+ * The owner's cookie is `<expiryMs>.<hmac>`, unchanged from when there was one
+ * role, so every phone already signed in stays signed in. A tester's is
+ * `<expiryMs>.t.<accountId>.<hmac>` with the account inside what is signed, so
+ * it can't be edited into another tester's or into the owner's shape. Whether
+ * that tester is still switched on is the database's answer, asked in
+ * proxy.ts (lib/account-access.ts), since a signature can't be taken back.
+ * Until Nov 2026 testers shared one LISTENER_PASSWORD and one identity
+ * (`<expiryMs>.l.<hmac>`); those cookies no longer verify.
+ *
  * Uses Web Crypto rather than node:crypto so this module works unchanged in
- * Edge middleware and in Node route handlers.
+ * any runtime.
  */
 
 export const SESSION_COOKIE = "quran_session";
@@ -58,32 +62,30 @@ function safeEqual(a: string, b: string): boolean {
 
 export type Role = "admin" | "listener";
 
-/**
- * What a listener's signature covers besides its expiry: the listener
- * password itself. Changing LISTENER_PASSWORD then signs every tester out,
- * which is the only way to take access back from people sharing one
- * password — and the renewal in proxy.ts would otherwise keep a tester who
- * never stops using the app signed in for good. The owner is unaffected:
- * their cookie shape and signature are unchanged. No listener password, no
- * listener sessions.
- */
-function listenerPayload(expiry: string): string | null {
-  const password = process.env.LISTENER_PASSWORD;
-  return password ? `${expiry}.l.${password}` : null;
-}
+/** The owner's Account id. Testers' are cuids. */
+export const OWNER_ACCOUNT_ID = "owner";
 
-export async function createSessionToken(role: Role = "admin"): Promise<string> {
+/** Who a valid session cookie belongs to. */
+export type Session = { role: Role; accountId: string };
+
+/** Account ids are cuids (or "owner"); nothing else is let into a payload. */
+const ACCOUNT_ID = /^[a-z0-9]{1,40}$/;
+
+export async function createSessionToken(
+  role: Role = "admin",
+  accountId: string = OWNER_ACCOUNT_ID,
+): Promise<string> {
   const expiry = String(Date.now() + SESSION_MAX_AGE * 1000);
   if (role === "listener") {
-    const payload = listenerPayload(expiry);
-    if (!payload) throw new Error("LISTENER_PASSWORD is not set.");
-    return `${expiry}.l.${await hmac(payload)}`;
+    if (!ACCOUNT_ID.test(accountId)) throw new Error("Not an account id");
+    const payload = `${expiry}.t.${accountId}`;
+    return `${payload}.${await hmac(payload)}`;
   }
   return `${expiry}.${await hmac(expiry)}`;
 }
 
 /** Who a session cookie belongs to, or null when it isn't a valid one. */
-export async function sessionRole(token: string | undefined | null): Promise<Role | null> {
+export async function sessionFrom(token: string | undefined | null): Promise<Session | null> {
   if (!token) return null;
   const parts = token.split(".");
   const expiry = parts[0];
@@ -91,36 +93,28 @@ export async function sessionRole(token: string | undefined | null): Promise<Rol
   if (Number(expiry) < Date.now()) return null;
 
   if (parts.length === 2) {
-    return safeEqual(parts[1], await hmac(expiry)) ? "admin" : null;
+    return safeEqual(parts[1], await hmac(expiry))
+      ? { role: "admin", accountId: OWNER_ACCOUNT_ID }
+      : null;
   }
-  if (parts.length === 3 && parts[1] === "l") {
-    const payload = listenerPayload(expiry);
-    return payload && safeEqual(parts[2], await hmac(payload)) ? "listener" : null;
+  if (parts.length === 4 && parts[1] === "t" && ACCOUNT_ID.test(parts[2])) {
+    const payload = `${expiry}.t.${parts[2]}`;
+    return safeEqual(parts[3], await hmac(payload))
+      ? { role: "listener", accountId: parts[2] }
+      : null;
   }
   return null;
 }
 
-export async function verifySessionToken(
-  token: string | undefined | null,
-): Promise<boolean> {
-  return (await sessionRole(token)) !== null;
+export async function sessionRole(token: string | undefined | null): Promise<Role | null> {
+  return (await sessionFrom(token))?.role ?? null;
 }
 
-/**
- * Which role a password signs in as, or null for neither.
- *
- * Both are always compared, so the time taken doesn't say which one was
- * close. A LISTENER_PASSWORD equal to the admin one would make every tester
- * the owner, so that configuration signs in nobody as a listener.
- */
-export function checkPassword(candidate: string): Role | null {
+/** Whether a password is the owner's. Testers sign in with a code instead. */
+export function checkPassword(candidate: string): boolean {
   const admin = process.env.ADMIN_PASSWORD;
   if (!admin) throw new Error("ADMIN_PASSWORD is not set. See .env.example.");
-  const listener = process.env.LISTENER_PASSWORD;
-
-  const isAdmin = safeEqual(candidate, admin);
-  const isListener = Boolean(listener) && listener !== admin && safeEqual(candidate, listener!);
-  return isAdmin ? "admin" : isListener ? "listener" : null;
+  return safeEqual(candidate, admin);
 }
 
 /**

@@ -1,8 +1,8 @@
 "use client";
 
 import PrefetchLink from "@/components/prefetch-link";
-import { useRole } from "@/components/role-provider";
-import { ACCOUNT_IDENTITY } from "@/lib/account-identity";
+import { useAccountName, useRole } from "@/components/role-provider";
+import { identityFor } from "@/lib/account-identity";
 import type { Role } from "@/lib/auth";
 
 /**
@@ -17,9 +17,18 @@ import type { Role } from "@/lib/auth";
  * `role` is passed by the account screen, a server component; everywhere
  * else reads it from the provider.
  */
-export function AccountPicture({ size, role }: { size: number; role?: Role }) {
+export function AccountPicture({
+  size,
+  role,
+  name,
+}: {
+  size: number;
+  role?: Role;
+  name?: string | null;
+}) {
   const fromContext = useRole();
-  const who = ACCOUNT_IDENTITY[role ?? fromContext];
+  const nameFromContext = useAccountName();
+  const who = identityFor(role ?? fromContext, name ?? nameFromContext);
   return (
     <span
       aria-hidden

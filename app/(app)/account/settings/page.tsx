@@ -1,7 +1,11 @@
+import { ChevronRight } from "lucide-react";
 import BackButton from "@/components/back-button";
+import PrefetchLink from "@/components/prefetch-link";
 import SignOutButton from "@/components/sign-out-button";
 import { ClearSavedPages, DailyGoalPicker, DownloadsRow } from "@/components/account-client";
-import { getRole, getSessionExpiry } from "@/lib/session-role";
+import { getSessionExpiry } from "@/lib/session-role";
+import { currentProfile } from "@/lib/account";
+import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Settings · Layl" };
@@ -14,8 +18,11 @@ export const metadata = { title: "Settings · Layl" };
  * Moved in Nov 2026 when the account screen became about listening.
  */
 export default async function SettingsPage() {
-  const [role, expiresAt] = await Promise.all([getRole(), getSessionExpiry()]);
+  const [{ role, name }, expiresAt] = await Promise.all([currentProfile(), getSessionExpiry()]);
   const isOwner = role === "admin";
+  const testerCount = isOwner
+    ? await prisma.account.count({ where: { role: "listener", disabledAt: null } })
+    : 0;
 
   const row =
     "flex min-h-14 w-full items-center gap-3 px-1 py-3 text-left transition hover:bg-surface-2/40 disabled:opacity-50";
@@ -34,16 +41,23 @@ export default async function SettingsPage() {
             says what it is, not what it means. */}
         <div className={row}>
           <span className="flex-1 text-sm">Account</span>
-          <span className="text-sm text-muted">{isOwner ? "Owner" : "Listener"}</span>
+          <span className="text-sm text-muted">{isOwner ? "Owner" : (name ?? "Listener")}</span>
         </div>
+        {isOwner && (
+          <PrefetchLink href="/account/testers" className={row}>
+            <span className="flex-1 text-sm">Testers</span>
+            <span className="text-sm text-muted">{testerCount === 0 ? "None" : testerCount}</span>
+            <ChevronRight size={18} className="text-muted" />
+          </PrefetchLink>
+        )}
         {expiresAt && (
           <div className={row}>
             <span className="flex-1 text-sm">Signed in until</span>
             <span className="text-sm text-muted">{formatDay(expiresAt)}</span>
           </div>
         )}
-        {/* Spotify's "Switch account": the other role is the other password,
-            so switching is signing out and back in as it. */}
+        {/* Spotify's "Switch account": signing out and back in as someone
+            else — the owner's password or a tester's code. */}
         <SignOutButton label="Switch account" className={`${row} text-sm`} />
       </Section>
 

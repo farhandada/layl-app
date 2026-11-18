@@ -7,7 +7,6 @@ import { Heart, ListPlus, Pause, Play } from "lucide-react";
 import { usePlayer } from "@/components/player-provider";
 import { formatTime, trackDisplayTitle, type PlayerTrack } from "@/lib/types";
 import TrackMenu from "@/components/track-menu";
-import { useCanEdit } from "@/components/role-provider";
 import SwipeRow from "@/components/swipe-row";
 import { useToast } from "@/components/toast-provider";
 import { useDownloads } from "@/components/use-downloads";
@@ -74,7 +73,6 @@ export default function TrackList({
     typeof window !== "undefined" && downloads.saved.has(new URL(url, window.location.origin).href);
 
   // Favorite state is optimistic so the heart responds instantly.
-  const canEdit = useCanEdit();
   const [favorites, setFavorites] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(tracks.map((t) => [t.id, Boolean(t.isFavorite)])),
   );
@@ -259,7 +257,6 @@ export default function TrackList({
                 />
               )}
 
-              {canEdit && (
               <button
                 onClick={() => toggleFavorite(track.id)}
                 aria-label={
@@ -274,7 +271,6 @@ export default function TrackList({
                   fill={isFavorite ? "currentColor" : "none"}
                 />
               </button>
-              )}
 
               {/* The menu is everyone's now that it holds Add to queue; the
                   rows in it that write to the library stay the owner's

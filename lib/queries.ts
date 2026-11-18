@@ -4,6 +4,7 @@ import { SURAH_NAMES_ARABIC } from "@/lib/surahs";
 import "server-only";
 import { prisma } from "@/lib/prisma";
 import { cookies } from "next/headers";
+import { currentAccount } from "@/lib/account";
 import { localDateKey } from "@/lib/local-date";
 import { dateKeyIn, TIME_ZONE_COOKIE } from "@/lib/time-zone";
 import { shuffled } from "@/lib/shuffle";
@@ -18,10 +19,23 @@ import type { PlayerTrack, ReciterSummary } from "@/lib/types";
  */
 const TRACK_OMIT = { ayahTimings: true } as const;
 
-const TRACK_INCLUDE = {
-  reciter: { select: { id: true, name: true, photoUrl: true } },
-  favorite: { select: { trackId: true } },
-} as const;
+/**
+ * What a track row carries for the person asking: their heart and where they
+ * got to. Every list goes through this, so a new screen is per-person without
+ * thinking about it — the owner and each tester see their own, never each
+ * other's.
+ */
+function trackIncludeFor(accountId: string) {
+  return {
+    reciter: { select: { id: true, name: true, photoUrl: true } },
+    favorites: { where: { accountId }, select: { trackId: true } },
+    trackStates: { where: { accountId }, select: { resumePositionSeconds: true } },
+  } as const;
+}
+
+async function trackInclude() {
+  return trackIncludeFor((await currentAccount()).accountId);
+}
 
 type TrackRow = {
   id: string;
@@ -38,14 +52,14 @@ type TrackRow = {
   truePeakDb: number | null;
   originalAudioUrl: string | null;
   editMap: unknown;
-  resumePositionSeconds: number | null;
   /** Optional: a row selected without it is taken as published. */
   publishedAt?: Date | null;
   detectionMethod: "title" | "audio" | "ocr" | "manual" | null;
   detectionConfidence: number | null;
   needsReview: boolean;
   reciter: { id: string; name: string; photoUrl: string | null };
-  favorite: { trackId: string } | null;
+  favorites: { trackId: string }[];
+  trackStates: { resumePositionSeconds: number | null }[];
 };
 
 function toPlayerTrack(row: TrackRow): PlayerTrack {
@@ -76,11 +90,11 @@ function toPlayerTrack(row: TrackRow): PlayerTrack {
     // Carried raw; the editor parses it so reopening a track shows the edits
     // already on it instead of a blank slate.
     editMap: row.editMap ?? null,
-    resumePositionSeconds: row.resumePositionSeconds,
+    resumePositionSeconds: row.trackStates[0]?.resumePositionSeconds ?? null,
     detectionMethod: row.detectionMethod,
     detectionConfidence: row.detectionConfidence,
     needsReview: row.needsReview,
-    isFavorite: row.favorite !== null,
+    isFavorite: row.favorites.length > 0,
   };
 }
 
@@ -136,7 +150,7 @@ export async function getReciterDeleteCount(
 export async function getReciterTracks(reciterId: string): Promise<PlayerTrack[]> {
   const rows = await prisma.track.findMany({
     where: { reciterId, ...publishedWhere() },
-    include: TRACK_INCLUDE,
+    include: await trackInclude(),
     omit: TRACK_OMIT,
     orderBy: [...TRACK_ORDER],
   });
@@ -146,7 +160,7 @@ export async function getReciterTracks(reciterId: string): Promise<PlayerTrack[]
 export async function getRecentTracks(limit = 12): Promise<PlayerTrack[]> {
   const rows = await prisma.track.findMany({
     where: publishedWhere(),
-    include: TRACK_INCLUDE,
+    include: await trackInclude(),
     omit: TRACK_OMIT,
     orderBy: { createdAt: "desc" },
     take: limit,
@@ -169,16 +183,17 @@ export async function getRecentTracks(limit = 12): Promise<PlayerTrack[]> {
 export async function getShuffleTracks(limit = 300): Promise<PlayerTrack[]> {
   const rows = await prisma.track.findMany({
     where: publishedWhere(),
-    include: TRACK_INCLUDE,
+    include: await trackInclude(),
     omit: TRACK_OMIT,
   });
   return shuffled(rows).slice(0, limit).map(toPlayerTrack);
 }
 
 export async function getFavorites(): Promise<PlayerTrack[]> {
+  const { accountId } = await currentAccount();
   const rows = await prisma.track.findMany({
-    where: { favorite: { isNot: null }, ...publishedWhere() },
-    include: TRACK_INCLUDE,
+    where: { favorites: { some: { accountId } }, ...publishedWhere() },
+    include: trackIncludeFor(accountId),
     omit: TRACK_OMIT,
     orderBy: [...TRACK_ORDER],
   });
@@ -210,7 +225,7 @@ export async function searchTracks(query: string): Promise<PlayerTrack[]> {
   if (juz) {
     const rows = await prisma.track.findMany({
       where: { ...publishedWhere(), surahNumber: { gte: juz[0], lte: juz[1] } },
-      include: TRACK_INCLUDE,
+      include: await trackInclude(),
       omit: TRACK_OMIT,
       orderBy: [{ surahNumber: "asc" }, { playCount: "desc" }],
       take: MAX_SEARCH_TRACKS,
@@ -263,7 +278,7 @@ export async function searchTracks(query: string): Promise<PlayerTrack[]> {
 
   const rows = await prisma.track.findMany({
     where: { id: { in: ranked.map((r) => r.t.id) } },
-    include: TRACK_INCLUDE,
+    include: await trackInclude(),
     omit: TRACK_OMIT,
   });
   const byId = new Map(rows.map((row) => [row.id, row]));
@@ -315,7 +330,7 @@ export async function getTracksByIds(
 
   const rows = await prisma.track.findMany({
     where: { id: { in: ids }, ...(includeDrafts ? {} : publishedWhere()) },
-    include: TRACK_INCLUDE,
+    include: await trackInclude(),
     omit: TRACK_OMIT,
   });
   return rows.map(toPlayerTrack);
@@ -366,19 +381,24 @@ const FINISHED_WITHIN_APPLIES_FROM = 0.85;
  * is tiny — only tracks with a saved position qualify at all.
  */
 export async function getContinueListening(limit = 6): Promise<PlayerTrack[]> {
-  const rows = await prisma.track.findMany({
-    where: { resumePositionSeconds: { gte: MIN_RESUME_SECONDS }, ...publishedWhere() },
-    include: TRACK_INCLUDE,
-    omit: TRACK_OMIT,
+  const { accountId } = await currentAccount();
+  const states = await prisma.trackState.findMany({
+    where: {
+      accountId,
+      resumePositionSeconds: { gte: MIN_RESUME_SECONDS },
+      track: publishedWhere(),
+    },
     orderBy: { lastPlayedAt: "desc" },
     take: limit * 4,
+    include: { track: { include: trackIncludeFor(accountId), omit: TRACK_OMIT } },
   });
+  const rows = states.map((s) => s.track);
 
   return rows
     .filter((r) => {
       // Duration 0 means unknown, so there's no percentage to judge by.
       if (!r.durationSeconds) return true;
-      const at = r.resumePositionSeconds ?? 0;
+      const at = r.trackStates[0]?.resumePositionSeconds ?? 0;
       const heard = at / r.durationSeconds;
       const finished =
         heard >= NEARLY_FINISHED ||
@@ -430,7 +450,7 @@ function publishedWhere() {
 export async function getTracksNeedingReview(limit = 50): Promise<PlayerTrack[]> {
   const rows = await prisma.track.findMany({
     where: needsReviewWhere(),
-    include: TRACK_INCLUDE,
+    include: await trackInclude(),
     omit: TRACK_OMIT,
     orderBy: { createdAt: "desc" },
     take: limit,
@@ -461,8 +481,9 @@ async function currentMonthPrefix(): Promise<string> {
 
 /** Minutes you've listened to this reciter so far this month. */
 export async function getReciterMinutesThisMonth(reciterId: string): Promise<number> {
+  const { accountId } = await currentAccount();
   const { _sum } = await prisma.reciterListenDay.aggregate({
-    where: { reciterId, date: { startsWith: await currentMonthPrefix() } },
+    where: { accountId, reciterId, date: { startsWith: await currentMonthPrefix() } },
     _sum: { secondsListened: true },
   });
   return Math.round((_sum.secondsListened ?? 0) / 60);
@@ -472,9 +493,10 @@ export type MostListenedReciter = ReciterSummary & { minutesListened: number };
 
 /** Reciters ranked by how many minutes you've listened to them this month. */
 export async function getMostListenedReciters(limit = 4): Promise<MostListenedReciter[]> {
+  const { accountId } = await currentAccount();
   const grouped = await prisma.reciterListenDay.groupBy({
     by: ["reciterId"],
-    where: { date: { startsWith: await currentMonthPrefix() } },
+    where: { accountId, date: { startsWith: await currentMonthPrefix() } },
     _sum: { secondsListened: true },
     orderBy: { _sum: { secondsListened: "desc" } },
     take: limit,
@@ -508,33 +530,34 @@ export async function getMostListenedReciters(limit = 4): Promise<MostListenedRe
 }
 
 /**
- * The recitations played most, all-time, for the account screen.
+ * The recitations this person played most, all-time, for the account screen.
  *
- * All-time because that is what is recorded: Track.playCount is a running
+ * All-time because that is what is recorded: TrackState.playCount is a running
  * total with no per-month split, so this can't honestly be "this month" the
  * way Spotify's is, and the screen says "Since" the first listening day.
+ * Their own count, not Track.playCount, which is everyone's.
  */
 export async function getMostPlayedTracks(limit = 5): Promise<PlayerTrack[]> {
-  const rows = await prisma.track.findMany({
-    where: { ...publishedWhere(), playCount: { gt: 0 } },
-    include: TRACK_INCLUDE,
-    omit: TRACK_OMIT,
+  const { accountId } = await currentAccount();
+  const states = await prisma.trackState.findMany({
+    where: { accountId, playCount: { gt: 0 }, track: publishedWhere() },
     orderBy: [{ playCount: "desc" }, { lastPlayedAt: "desc" }],
     take: limit,
+    include: { track: { include: trackIncludeFor(accountId), omit: TRACK_OMIT } },
   });
-  return rows.map(toPlayerTrack);
+  return states.map((s) => toPlayerTrack(s.track));
 }
 
-/** The recitations played most recently, newest first, for Library. */
+/** What this person played most recently, newest first, for Library. */
 export async function getRecentlyPlayedTracks(limit = 6): Promise<PlayerTrack[]> {
-  const rows = await prisma.track.findMany({
-    where: { ...publishedWhere(), lastPlayedAt: { not: null } },
-    include: TRACK_INCLUDE,
-    omit: TRACK_OMIT,
+  const { accountId } = await currentAccount();
+  const states = await prisma.trackState.findMany({
+    where: { accountId, lastPlayedAt: { not: null }, track: publishedWhere() },
     orderBy: { lastPlayedAt: "desc" },
     take: limit,
+    include: { track: { include: trackIncludeFor(accountId), omit: TRACK_OMIT } },
   });
-  return rows.map(toPlayerTrack);
+  return states.map((s) => toPlayerTrack(s.track));
 }
 
 export type RecentlyPlayedReciter = ReciterSummary & {
@@ -544,20 +567,26 @@ export type RecentlyPlayedReciter = ReciterSummary & {
 
 /**
  * Reciters in the order you last played them, each with what of theirs you
- * played. Read off Track.lastPlayedAt rather than a history table, which
+ * played. Read off TrackState.lastPlayedAt rather than a history table, which
  * doesn't exist: the sixty most recent plays are plenty to find six people.
  */
 export async function getRecentlyPlayedReciters(limit = 6): Promise<RecentlyPlayedReciter[]> {
-  const rows = await prisma.track.findMany({
-    where: { ...publishedWhere(), lastPlayedAt: { not: null } },
+  const { accountId } = await currentAccount();
+  const states = await prisma.trackState.findMany({
+    where: { accountId, lastPlayedAt: { not: null }, track: publishedWhere() },
     orderBy: { lastPlayedAt: "desc" },
     take: 60,
     select: {
-      surahName: true,
-      title: true,
-      reciter: { include: { _count: { select: { tracks: true } } } },
+      track: {
+        select: {
+          surahName: true,
+          title: true,
+          reciter: { include: { _count: { select: { tracks: true } } } },
+        },
+      },
     },
   });
+  const rows = states.map((s) => s.track);
 
   const byReciter = new Map<string, RecentlyPlayedReciter>();
   for (const row of rows) {
@@ -650,7 +679,9 @@ export async function getReciterCoverage(
 }
 
 export async function getPlaylists() {
+  const { accountId } = await currentAccount();
   const rows = await prisma.playlist.findMany({
+    where: { accountId },
     orderBy: { createdAt: "desc" },
     include: {
       // Published only, like everything a browse screen shows: a draft added
@@ -676,8 +707,10 @@ export async function getPlaylists() {
 }
 
 export async function getPlaylist(id: string) {
-  const playlist = await prisma.playlist.findUnique({
-    where: { id },
+  const { accountId } = await currentAccount();
+  // Someone else's playlist reads as one that doesn't exist.
+  const playlist = await prisma.playlist.findFirst({
+    where: { id, accountId },
     include: {
       // A draft stays in the playlist and appears once it's published; until
       // then it's a guessed label, which no browse screen shows (and testers
@@ -685,7 +718,7 @@ export async function getPlaylist(id: string) {
       tracks: {
         where: { track: { publishedAt: { not: null } } },
         orderBy: { position: "asc" },
-        include: { track: { include: TRACK_INCLUDE, omit: TRACK_OMIT } },
+        include: { track: { include: trackIncludeFor(accountId), omit: TRACK_OMIT } },
       },
     },
   });

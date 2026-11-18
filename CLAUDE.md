@@ -512,8 +512,8 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   by default, 5/10/15/30 in Settings, stored on each day so raising it never
   un-meets a past day), one missed day in any seven is a grace day, today is
   never a miss, days end at midnight on the phone's clock. Words are *days*,
-  never "nights" or "in a row" — the user listens at any hour. The owner's
-  days are `ListenDay`, testers' `TesterListenDay` (`lib/listen-days.ts`).
+  never "nights" or "in a row" — the user listens at any hour. Every
+  account's days are `ListenDay`, keyed by account (`lib/listen-days.ts`).
   `components/streak-celebration.tsx` is the full-screen moment when the
   goal is met, recitation playing on underneath; earned with the phone
   locked it waits for the next time the app is on screen that day, once.
@@ -740,17 +740,29 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   never set `WHISPER_MODEL`, so the Mac's drainer labelled with general
   `base` while production's labelled with the Qur'an fine-tune. The default
   now prefers `ggml-quran-base.bin` when it exists.
-- **Testers sign in with `LISTENER_PASSWORD` and can only read and play.**
-  The role is inside the signed cookie (`<expiry>.l.<hmac>`; the admin shape
-  is unchanged so no phone was signed out). `proxy.ts` enforces it: no
-  `/admin`, no `/api/admin`, no writes — except `POST /api/plays` and
-  `POST /api/streak/goal`. A tester's play report keeps *their own* streak
-  (`TesterListenDay`) and writes nothing else: play counts, the resume
-  position and the reciter tallies stay the owner's. Until Nov 2026 the proxy
-  dropped those reports whole, which kept the owner's data safe and gave
-  testers no streak. `components/role-provider.tsx` only
-  hides what the proxy would refuse; never treat it as the check. Favorites,
-  playlists and stats are still shared and visible to a tester.
+- **Everyone is an `Account`; a tester is the owner with fewer writes.**
+  The owner is the row with id `owner`; each tester is a row made from
+  Settings → Testers, with an invite link (`/join/<code>`) and the same code
+  to type on the sign-in screen — the installed app on an iPhone doesn't
+  share Safari's sign-in. Every per-person row carries `accountId`: hearts
+  (`Favorite`), playlists, `ListenDay`, `ReciterListenDay`, and `TrackState`
+  (resume point, last played, own play count). **So build per-person data on
+  `lib/account.ts`** — `requestAccount(req)` in a route, `currentAccount()`
+  in a server component, `trackInclude()` in `lib/queries.ts` — and a feature
+  is the owner's and each tester's at once, never shared between them.
+  `Track.playCount` stays everyone's: popularity counts testers, the owner's
+  pick, Nov 2026. What a tester may *do* is `proxy.ts` and nothing else: no
+  `/admin`, no `/api/admin`, no writes but `TESTER_WRITES` (their listening,
+  goal, hearts, playlists, sign-out). Proxy runs on Node in Next 16 and asks
+  `lib/account-access.ts` whether a tester is still switched on, cached for a
+  minute; switching off signs them out everywhere and keeps their data.
+  `components/role-provider.tsx` only hides what the proxy would refuse.
+  `pnpm test:accounts` walks every route in `app/api` as each kind of
+  sign-in and proves one tester can't touch another's lists; a new personal
+  route goes in both `TESTER_WRITES` and that test's own list, on purpose.
+  **To check both views while building**: `localhost:3000/api/dev/as?role=tester`
+  (or `role=owner`) signs this browser in with no password — dev server only,
+  localhost only, same in the Simulator's Safari.
 - **The database is backed up nightly by `.github/workflows/backup-db.yml`**,
   encrypted, into R2 under a random name, newest 14 kept — the bucket is
   public through r2.dev, so a plain dump at a dated key would be readable by
@@ -831,8 +843,8 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   JavaScript from the dev server, so it shows the no-script page, which is
   useful for exactly that and useless for anything else; and its Safari keeps
   service workers from old production builds on `localhost`, so a page that
-  ignores your change may be a cached one. `LISTENER_PASSWORD` in the local
-  `.env` is a test value for signing in as a tester.
+  ignores your change may be a cached one. To be a tester there, open
+  `localhost:3000/api/dev/as?role=tester` rather than typing anything.
 - **Scripts run against production by overriding dotenv**, since `.env` is
   the local database and `.env.worker` is not shell-sourceable:
   `set -a; . ./.env; set +a; DOTENV_CONFIG_PATH=.env.worker

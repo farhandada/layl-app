@@ -3,17 +3,18 @@ import {
   SESSION_COOKIE,
   SESSION_MAX_AGE,
   createSessionToken,
-  sessionRole,
-  type Role,
+  sessionFrom,
+  type Session,
 } from "@/lib/auth";
+import { testerIsActive } from "@/lib/account-access";
 import { SUGGESTIONS_ENABLED } from "@/lib/suggestions";
 
 /**
- * Password-gates the whole app. This is Next 16's `proxy` convention — the
- * former `middleware.ts`. It runs on the Edge runtime, so it may only import
- * lib/auth (Web Crypto) — never Prisma or the storage adapter. lib/suggestions
- * is safe on the same terms: it is constants and nothing else, which is the
- * reason that file exists apart from the route that writes them.
+ * Gates the whole app, and is the one place that decides what a tester may
+ * do. This is Next 16's `proxy` convention — the former `middleware.ts` — and
+ * in Next 16 it runs on Node, which is what lets it ask the database whether
+ * a tester has been switched off (lib/account-access.ts, cached for a minute).
+ * It used to be written for the Edge runtime, which could not.
  */
 
 // Paths reachable without a session. The PWA files must stay public or iOS
@@ -41,6 +42,11 @@ const PUBLIC_PATHS = [
 
 function isPublic(pathname: string): boolean {
   if (PUBLIC_PATHS.includes(pathname)) return true;
+  // A tester's invite link signs them in, so it can't sit behind sign-in.
+  if (pathname.startsWith("/join/")) return true;
+  // Owner/tester switch for building (app/api/dev/as). The route itself also
+  // refuses outside development and from anywhere but this machine.
+  if (process.env.NODE_ENV === "development" && pathname === "/api/dev/as") return true;
   // Launch screens, for the same reason as the icons: iOS reads them when the
   // app is added to the home screen, which can happen signed out.
   return pathname.startsWith("/icons/") || pathname.startsWith("/splash/");
@@ -53,10 +59,10 @@ function isPublic(pathname: string): boolean {
  * but every play report was refused: the streak, listening time and resume
  * position silently stopped. Past halfway, any request reissues it.
  */
-async function renew(res: NextResponse, token: string, role: Role): Promise<NextResponse> {
+async function renew(res: NextResponse, token: string, session: Session): Promise<NextResponse> {
   const expiry = Number(token.split(".")[0]);
   if (!Number.isFinite(expiry) || expiry - Date.now() > (SESSION_MAX_AGE * 1000) / 2) return res;
-  res.cookies.set(SESSION_COOKIE, await createSessionToken(role), {
+  res.cookies.set(SESSION_COOKIE, await createSessionToken(session.role, session.accountId), {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
@@ -72,10 +78,22 @@ export async function proxy(req: NextRequest) {
   if (isPublic(pathname)) return NextResponse.next();
 
   const token = req.cookies.get(SESSION_COOKIE)?.value;
-  const role = await sessionRole(token);
-  if (role === "admin") return renew(NextResponse.next(), token!, role);
-  if (role === "listener") return renew(listenerGate(req), token!, role);
+  const session = await sessionFrom(token);
+  if (session?.role === "admin") return renew(NextResponse.next(), token!, session);
+  if (session?.role === "listener") {
+    if (await testerIsActive(session.accountId)) {
+      return renew(listenerGate(req), token!, session);
+    }
+    // Switched off or deleted: the cookie still verifies, so it is cleared
+    // here rather than refused on every request until it expires.
+    const out = signedOut(req, pathname, search);
+    out.cookies.delete(SESSION_COOKIE);
+    return out;
+  }
+  return signedOut(req, pathname, search);
+}
 
+function signedOut(req: NextRequest, pathname: string, search: string) {
   // API callers get a status they can branch on; page loads get redirected.
   if (pathname.startsWith("/api/")) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -87,21 +105,30 @@ export async function proxy(req: NextRequest) {
 }
 
 /**
- * What a tester signed in with LISTENER_PASSWORD may do: read and play.
+ * Writes a tester may make: their own listening, goal, hearts and playlists,
+ * and signing out. Each of those routes files what it writes under the
+ * caller's account (lib/account.ts), so this list is "what is personal", not
+ * "what a tester may touch of the owner's". Anything else that writes is
+ * refused — a route added later is refused for testers until it is put here,
+ * which `pnpm test:accounts` checks against every route in app/api.
+ */
+export const TESTER_WRITES: readonly RegExp[] = [
+  /^\/api\/auth\/logout$/,
+  /^\/api\/plays$/,
+  /^\/api\/streak\/goal$/,
+  /^\/api\/favorites$/,
+  /^\/api\/playlists$/,
+  /^\/api\/playlists\/[^/]+$/,
+  /^\/api\/playlists\/[^/]+\/tracks$/,
+];
+
+/**
+ * What a tester may do: read, play, and keep their own lists.
  *
  * Enforced here rather than by hiding buttons, because a hidden button is not
  * a permission — the request can be made without the page. Every write is
- * refused except signing out, with two quiet exceptions:
- *
- * - `POST /api/plays` goes through. The route records a tester's listening
- *   for their own streak only and leaves the owner's play counts, resume
- *   position and reciter tallies alone (app/api/plays/route.ts). Until Nov
- *   2026 it was answered 200 here and dropped, which kept those safe but
- *   gave testers no streak.
- * - `POST /api/streak/goal` goes through: the daily goal is per sign-in, and
- *   a tester's is theirs to set.
- * - Pages under /admin redirect home rather than showing an error a tester
- *   can do nothing about.
+ * refused except the personal ones in TESTER_WRITES. Pages under /admin
+ * redirect home rather than showing an error a tester can do nothing about.
  */
 function listenerGate(req: NextRequest) {
   const refuse = () =>
@@ -129,9 +156,7 @@ function listenerGate(req: NextRequest) {
   // ffmpeg, so a loop of GETs from a tester could take the app down.
   if (/^\/api\/tracks\/[^/]+\/(sections|silences|peaks)$/.test(pathname)) return refuse();
   if (method === "GET" || method === "HEAD") return NextResponse.next();
-  if (method !== "POST") return refuse();
-  if (pathname === "/api/auth/logout") return NextResponse.next();
-  if (pathname === "/api/plays" || pathname === "/api/streak/goal") return NextResponse.next();
+  if (TESTER_WRITES.some((r) => r.test(pathname))) return NextResponse.next();
   return refuse();
 }
 

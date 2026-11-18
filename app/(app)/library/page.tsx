@@ -3,7 +3,6 @@ import { getRole } from "@/lib/session-role";
 import { AlertCircle, Heart, History, ListMusic, Users } from "lucide-react";
 import ReciterCircles from "@/components/reciter-circles";
 import TrackList from "@/components/track-list";
-import { TesterRecentlyPlayed } from "@/components/tester-history";
 import NewPlaylistForm from "@/components/new-playlist-form";
 import AccountAvatar from "@/components/account-avatar";
 import {
@@ -22,10 +21,11 @@ export default async function LibraryPage() {
   const [favorites, playlists, untagged, reciters, recent] = await Promise.all([
     getFavorites(),
     getPlaylists(),
-    getTracksNeedingReview(),
+    // Drafts are the owner's to confirm; a tester never sees them.
+    canEdit ? getTracksNeedingReview() : [],
     getReciters({ withRecitations: true }),
-    // The owner's "last played"; a tester's own is on their phone.
-    canEdit ? getRecentlyPlayedTracks(5) : [],
+    // Each account's own "last played" (TrackState).
+    getRecentlyPlayedTracks(5),
   ]);
 
   return (
@@ -69,12 +69,10 @@ export default async function LibraryPage() {
           </h2>
         </div>
 
-        {canEdit && <NewPlaylistForm />}
+        {/* Everyone's own: a tester's playlists and hearts are theirs. */}
+        <NewPlaylistForm />
 
         <ul className="mt-4 divide-y divide-border/60">
-          {/* A listener can't heart anything, so an empty Favorites is a
-              dead end for them: shown only when it has something to play. */}
-          {(canEdit || favorites.length > 0) && (
           <li>
             <PrefetchLink
               href="/library/favorites"
@@ -92,7 +90,6 @@ export default async function LibraryPage() {
               </div>
             </PrefetchLink>
           </li>
-          )}
 
           {playlists.map((playlist) => (
             <li key={playlist.id}>
@@ -120,14 +117,6 @@ export default async function LibraryPage() {
           ))}
         </ul>
 
-        {/* A listener with nothing to open saw this section's heading over
-            nothing at all, which reads as a screen that failed to load.
-            Seen in the Simulator signed in as a tester, Nov 2026. */}
-        {!canEdit && favorites.length === 0 && playlists.length === 0 && (
-          <p className="px-2 py-6 text-sm text-muted">
-            No favorites or playlists yet.
-          </p>
-        )}
       </section>
 
       {/* Until Nov 2026 Library was a playlist button and Favorites, which
@@ -158,7 +147,6 @@ export default async function LibraryPage() {
         </section>
       )}
 
-      {!canEdit && <TesterRecentlyPlayed />}
       {recent.length > 0 && (
         <section className="mt-10 mb-6">
           <h2 className="mb-2 flex items-center gap-2 text-lg font-semibold">

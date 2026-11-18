@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { addListening, getStreak } from "@/lib/listen-days";
-import { getRole } from "@/lib/session-role";
+import { requestAccount } from "@/lib/account";
 
 /**
  * How often listening position is reported to the server, mirrored from
@@ -60,7 +60,7 @@ export async function POST(req: Request) {
 
   const { trackId, event, positionSeconds, durationSeconds, localDate, elapsedSeconds } =
     parsed.data;
-  const role = await getRole();
+  const { accountId } = await requestAccount(req);
 
   const track = await prisma.track.findUnique({
     where: { id: trackId },
@@ -98,14 +98,21 @@ export async function POST(req: Request) {
       : 0;
 
     const [{ crossed }] = await Promise.all([
-      addListening(role, localDate, seconds, event === "start"),
+      addListening(accountId, localDate, seconds, event === "start"),
       // Per-reciter breakdown — drives the reciter profile's monthly total
-      // and Home's most-listened list, which are the owner's. Skipped when
+      // and Home's most-listened list, each the listener's own. Skipped when
       // there's nothing to add, so a bare "start" doesn't create a zero row.
-      role === "admin" && seconds > 0
+      seconds > 0
         ? prisma.reciterListenDay.upsert({
-            where: { date_reciterId: { date: localDate, reciterId: track.reciterId } },
-            create: { date: localDate, reciterId: track.reciterId, secondsListened: seconds },
+            where: {
+              accountId_date_reciterId: { accountId, date: localDate, reciterId: track.reciterId },
+            },
+            create: {
+              accountId,
+              date: localDate,
+              reciterId: track.reciterId,
+              secondsListened: seconds,
+            },
             update: { secondsListened: { increment: seconds } },
           })
         : null,
@@ -114,29 +121,45 @@ export async function POST(req: Request) {
 
     // Only walked on the one report per day that meets the goal, so the
     // full read this does costs nothing on the common path.
-    return (await getStreak(role, localDate)).streakDays;
+    return (await getStreak(accountId, localDate)).streakDays;
   };
 
-  // "start" counts a play; the other two record where playback got to, with
-  // "ended" clearing it so a finished track isn't offered for resuming.
-  const progress =
+  const now = new Date();
+  // Where this listener got to, with "ended" clearing it so a finished track
+  // isn't offered for resuming. A "start" leaves a stored position alone: it
+  // is the same report a resume makes.
+  const position =
     event === "start"
-      ? { playCount: { increment: 1 } }
-      : {
-          resumePositionSeconds:
-            event === "ended" ? null : Math.round(positionSeconds ?? 0),
-        };
+      ? {}
+      : { resumePositionSeconds: event === "ended" ? null : Math.round(positionSeconds ?? 0) };
 
-  // A tester's report keeps their own streak and nothing else: play counts,
-  // the resume position and "last played" are the owner's (proxy.ts used to
-  // drop these reports whole, which left testers no streak at all).
-  const [, streakDays] = await Promise.all([
-    role === "admin"
-      ? prisma.track.update({
-          where: { id: trackId },
-          data: { ...progress, lastPlayedAt: new Date(), ...backfill },
-        })
-      : null,
+  // Popularity is everyone's (the owner's pick, Nov 2026): every account's
+  // "start" counts a play and moves Track.lastPlayedAt. Where each person got
+  // to and what they played last are theirs, in TrackState.
+  const [, , streakDays] = await Promise.all([
+    prisma.track.update({
+      where: { id: trackId },
+      data: {
+        ...(event === "start" ? { playCount: { increment: 1 } } : {}),
+        lastPlayedAt: now,
+        ...backfill,
+      },
+    }),
+    prisma.trackState.upsert({
+      where: { accountId_trackId: { accountId, trackId } },
+      create: {
+        accountId,
+        trackId,
+        lastPlayedAt: now,
+        playCount: event === "start" ? 1 : 0,
+        ...position,
+      },
+      update: {
+        lastPlayedAt: now,
+        ...(event === "start" ? { playCount: { increment: 1 } } : {}),
+        ...position,
+      },
+    }),
     bumpListenDay(),
   ]);
 

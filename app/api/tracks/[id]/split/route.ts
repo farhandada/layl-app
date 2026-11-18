@@ -101,12 +101,12 @@ export async function POST(req: Request, ctx: Ctx) {
     );
   }
 
-  // Playlist membership and the favourite flag are read now and rebuilt onto
-  // the first piece: deleting the original cascades them away, and losing a
-  // playlist entry silently because you tidied up a track would be miserable.
-  const [memberships, favourite] = await Promise.all([
+  // Playlist memberships and hearts — everyone's — are read now and rebuilt
+  // onto the first piece: deleting the original cascades them away, and losing
+  // a playlist entry silently because you tidied up a track would be miserable.
+  const [memberships, favourites] = await Promise.all([
     prisma.playlistTrack.findMany({ where: { trackId: id } }),
-    prisma.favorite.findUnique({ where: { trackId: id } }),
+    prisma.favorite.findMany({ where: { trackId: id } }),
   ]);
 
   const workDir = await fs.mkdtemp(path.join(os.tmpdir(), "quran-split-"));
@@ -236,9 +236,13 @@ export async function POST(req: Request, ctx: Ctx) {
           })),
         });
       }
-      if (favourite) {
-        await tx.favorite.create({
-          data: { trackId: rows[0].id, createdAt: favourite.createdAt },
+      if (favourites.length > 0) {
+        await tx.favorite.createMany({
+          data: favourites.map((f) => ({
+            accountId: f.accountId,
+            trackId: rows[0].id,
+            createdAt: f.createdAt,
+          })),
         });
       }
 

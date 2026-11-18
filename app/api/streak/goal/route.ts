@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { setGoalMinutes } from "@/lib/listen-days";
-import { getRole } from "@/lib/session-role";
+import { requestAccount } from "@/lib/account";
 import { GOAL_MINUTES } from "@/lib/streak";
 
 export const runtime = "nodejs";
@@ -19,7 +19,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: `Pick one of ${GOAL_MINUTES.join(", ")} minutes.` }, { status: 400 });
   }
   const goalSeconds = await setGoalMinutes(
-    await getRole(),
+    (await requestAccount(req)).accountId,
     parsed.data.minutes,
     parsed.data.localDate,
   );

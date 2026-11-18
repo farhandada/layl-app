@@ -49,10 +49,8 @@ async function main() {
     surahNumber: 1,
     surahName: "Al-Fatihah",
     durationSeconds: 60,
-    // Both are "resumable" and favourited below, so continue-listening and
-    // favourites are actually exercised rather than trivially empty.
-    resumePositionSeconds: 30,
-    lastPlayedAt: new Date(),
+    // Both are made "resumable" and favourited below, so continue-listening
+    // and favourites are actually exercised rather than trivially empty.
   };
 
   const draft = await prisma.track.create({
@@ -74,8 +72,18 @@ async function main() {
     },
   });
 
+  // The owner's, since a script reads the library as its owner (lib/account.ts).
   await prisma.favorite.createMany({
     data: [{ trackId: draft.id }, { trackId: live.id }],
+  });
+  await prisma.trackState.createMany({
+    data: [draft, live].map((t) => ({
+      accountId: "owner",
+      trackId: t.id,
+      resumePositionSeconds: 30,
+      lastPlayedAt: new Date(),
+      playCount: 1,
+    })),
   });
 
   let failures = 0;

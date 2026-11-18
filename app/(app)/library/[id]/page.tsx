@@ -1,5 +1,4 @@
 import BackButton from "@/components/back-button";
-import { getRole } from "@/lib/session-role";
 import { notFound } from "next/navigation";
 import { ListMusic } from "lucide-react";
 import TrackList from "@/components/track-list";
@@ -24,8 +23,9 @@ export async function generateMetadata({ params }: Props) {
 
 export default async function PlaylistPage({ params }: Props) {
   const { id } = await params;
-  const [playlist, role] = await Promise.all([getPlaylist(id), getRole()]);
-  const canEdit = role === "admin";
+  // Only ever the signed-in account's own (getPlaylist), so whoever sees it
+  // may rename, reorder, fill and delete it — testers included.
+  const playlist = await getPlaylist(id);
   if (!playlist) notFound();
 
   // Borrowed from the first track's picture, so a filled playlist stops
@@ -54,13 +54,7 @@ export default async function PlaylistPage({ params }: Props) {
           <p className="text-xs font-medium tracking-wide text-muted uppercase">
             Playlist
           </p>
-          {canEdit ? (
-            <PlaylistTitle playlistId={playlist.id} name={playlist.name} />
-          ) : (
-            <h1 className="truncate text-3xl font-bold tracking-tight sm:text-4xl">
-              {playlist.name}
-            </h1>
-          )}
+          <PlaylistTitle playlistId={playlist.id} name={playlist.name} />
           <p className="mt-2 text-sm text-muted">
             {playlist.tracks.length}{" "}
             {playlist.tracks.length === 1 ? "track" : "tracks"}
@@ -72,13 +66,12 @@ export default async function PlaylistPage({ params }: Props) {
         <PlayAllButton tracks={playlist.tracks} />
         <ShuffleButton tracks={playlist.tracks} />
         <DownloadAllButton tracks={playlist.tracks} />
-        {canEdit && <PlaylistReorder playlistId={playlist.id} tracks={playlist.tracks} />}
-        {canEdit && <DeletePlaylistButton playlistId={playlist.id} name={playlist.name} />}
+        <PlaylistReorder playlistId={playlist.id} tracks={playlist.tracks} />
+        <DeletePlaylistButton playlistId={playlist.id} name={playlist.name} />
       </div>
 
       {/* Opens itself when the playlist is empty, since there's nothing else to
           do on the page at that point. */}
-      {canEdit && (
       <div className="mb-5">
         <PlaylistAddTracks
           playlistId={playlist.id}
@@ -86,7 +79,6 @@ export default async function PlaylistPage({ params }: Props) {
           existingTrackIds={playlist.tracks.map((t) => t.id)}
         />
       </div>
-      )}
 
       <TrackList
         tracks={playlist.tracks}

@@ -136,16 +136,21 @@ model Track {
   /// clears needsReview, so confirming a draft is one step, not two.
   publishedAt         DateTime?
 
-  // Listening history, used for the home page recommendations.
+  // How popular a recitation is, counted over everyone's plays — testers'
+  // included, the owner's pick (Nov 2026). Where a person got to and what they
+  // played last are theirs, in TrackState.
   playCount             Int       @default(0)
   lastPlayedAt          DateTime?
-  // Where playback stopped, so a long surah can be picked back up.
-  // Cleared once the track finishes.
+  /// Deprecated: superseded by TrackState.resumePositionSeconds in Nov 2026
+  /// and no longer read or written. Kept one release so a worker still
+  /// running the old client (it selects every column) doesn't fail against
+  /// the migrated database; drop it in a later migration.
   resumePositionSeconds Int?
 
   reciter        Reciter         @relation(fields: [reciterId], references: [id], onDelete: Cascade)
   playlistTracks PlaylistTrack[]
-  favorite       Favorite?
+  favorites      Favorite[]
+  trackStates    TrackState[]
 
   // A given stretch of a given source can only be imported once. Rows with a
   // null sourceUrl (seeded tracks) are unconstrained, which is what we want.
@@ -165,10 +170,14 @@ model Track {
 
 model Playlist {
   id        String   @id @default(cuid())
+  accountId String   @default("owner")
   name      String
   createdAt DateTime @default(now())
 
-  tracks PlaylistTrack[]
+  account Account         @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  tracks  PlaylistTrack[]
+
+  @@index([accountId])
 }
 
 // Join table. `position` keeps playlist ordering stable and reorderable.
@@ -186,19 +195,78 @@ model PlaylistTrack {
 }
 
 model Favorite {
-  trackId   String   @id
+  accountId String   @default("owner")
+  trackId   String
   createdAt DateTime @default(now())
 
-  track Track @relation(fields: [trackId], references: [id], onDelete: Cascade)
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  track   Track   @relation(fields: [trackId], references: [id], onDelete: Cascade)
+
+  @@id([accountId, trackId])
+  @@index([trackId])
+}
+
+/// Who is listening: the owner, whose row is always id "owner", and each
+/// tester, made from Settings → Testers.
+///
+/// Until Nov 2026 there were no rows — one password for the owner, one shared
+/// by every tester — so everything a person does was either the owner's
+/// (hearts, playlists, resume, stats) or, for testers, a parallel copy
+/// (TesterListenDay, a phone-only history). Every per-person row now carries
+/// an account, so a feature written for the owner works for a tester too, and
+/// what a tester may *do* is decided in one place: proxy.ts.
+model Account {
+  id               String    @id @default(cuid())
+  name             String
+  /// "admin" for the owner, "listener" for a tester: the Role in lib/auth.ts.
+  role             String    @default("listener")
+  /// What a tester types, or what their invite link carries. Null for the owner,
+  /// who signs in with ADMIN_PASSWORD.
+  inviteCode       String?   @unique
+  /// Switched off: signed out everywhere within a minute (proxy.ts), and kept
+  /// so switching back on restores their streak, hearts and playlists.
+  disabledAt       DateTime?
+  /// The owner's view of a tester: whether the link worked and is used.
+  lastSeenAt       DateTime?
+  /// Minutes of listening that keep the streak alive today, in seconds.
+  dailyGoalSeconds Int       @default(300)
+  createdAt        DateTime  @default(now())
+
+  favorites         Favorite[]
+  playlists         Playlist[]
+  listenDays        ListenDay[]
+  reciterListenDays ReciterListenDay[]
+  trackStates       TrackState[]
+}
+
+/// Where one person got to in one recitation, and when they last played it:
+/// "Pick up where you left off" and "Recently played". Moved off Track in
+/// Nov 2026, when testers stopped sharing the owner's.
+model TrackState {
+  accountId             String
+  trackId               String
+  lastPlayedAt          DateTime?
+  /// Cleared once the recitation finishes.
+  resumePositionSeconds Int?
+  /// This person's plays, for their own "most played". Track.playCount is
+  /// everyone's, which orders search; the account screen is one person's.
+  playCount             Int       @default(0)
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  track   Track   @relation(fields: [trackId], references: [id], onDelete: Cascade)
+
+  @@id([accountId, trackId])
+  @@index([accountId, lastPlayedAt])
 }
 
 // One row per calendar day something was played. Drives the streak and
 // weekly-total stats on the home page.
 model ListenDay {
+  accountId String @default("owner")
   /// The listener's own device date (YYYY-MM-DD), not UTC. A UTC boundary
   /// falls mid-evening in most timezones and would split or merge a single
   /// evening's listening across two rows, breaking the streak count.
-  date String @id
+  date      String
 
   /// Tracks started this day. Mirrors Track.playCount's rule: a resume from
   /// pause doesn't recount, only a fresh play.
@@ -213,27 +281,10 @@ model ListenDay {
   /// raising the goal later never un-meets a day already kept. Null on rows
   /// from before goals existed, which were judged against five minutes.
   goalSeconds Int?
-}
 
-/// A tester's listening, kept apart from the owner's ListenDay.
-///
-/// Testers share one password and so share one streak — there is no user to
-/// key it on (lib/auth.ts). Only the streak reads this: play counts, resume
-/// positions and the reciter tallies stay the owner's, which is why a
-/// tester's report writes nothing else (app/api/plays/route.ts).
-model TesterListenDay {
-  date            String @id
-  playCount       Int    @default(0)
-  secondsListened Int    @default(0)
-  goalSeconds     Int?
-}
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
 
-/// Per-sign-in settings. Keyed by role ("admin" or "listener"), the only
-/// identity there is.
-model AccountSetting {
-  account          String @id
-  /// Minutes of listening that keep the streak alive today, in seconds.
-  dailyGoalSeconds Int    @default(300)
+  @@id([accountId, date])
 }
 
 // One row per (day, reciter) something of theirs was played. Parallel to
@@ -242,15 +293,17 @@ model AccountSetting {
 // Same device-local date convention as ListenDay, for the same reason: a UTC
 // boundary would split an evening's listening across two rows.
 model ReciterListenDay {
+  accountId String @default("owner")
   date      String
   reciterId String
 
   /// Same wall-clock-seconds-while-playing accounting as ListenDay.secondsListened.
   secondsListened Int @default(0)
 
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
   reciter Reciter @relation(fields: [reciterId], references: [id], onDelete: Cascade)
 
-  @@id([date, reciterId])
+  @@id([accountId, date, reciterId])
   // Drives the reciter profile's monthly total.
   @@index([reciterId])
 }

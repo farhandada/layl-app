@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { requestAccount } from "@/lib/account";
 import { prisma } from "@/lib/prisma";
 
 export const runtime = "nodejs";
@@ -15,9 +16,13 @@ export async function PATCH(req: Request, ctx: Ctx) {
     return NextResponse.json({ error: "Name is required" }, { status: 400 });
   }
 
-  const playlist = await prisma.playlist
-    .update({ where: { id }, data: { name: parsed.data.name } })
-    .catch(() => null);
+  // Someone else's playlist is one that doesn't exist, as far as this says.
+  const { accountId } = await requestAccount(req);
+  const { count } = await prisma.playlist.updateMany({
+    where: { id, accountId },
+    data: { name: parsed.data.name },
+  });
+  const playlist = count ? await prisma.playlist.findUnique({ where: { id } }) : null;
 
   if (!playlist) {
     return NextResponse.json({ error: "Playlist not found" }, { status: 404 });
@@ -25,10 +30,11 @@ export async function PATCH(req: Request, ctx: Ctx) {
   return NextResponse.json({ ok: true, playlist });
 }
 
-export async function DELETE(_req: Request, ctx: Ctx) {
+export async function DELETE(req: Request, ctx: Ctx) {
   const { id } = await ctx.params;
+  const { accountId } = await requestAccount(req);
   // PlaylistTrack rows cascade via the schema relation.
-  const deleted = await prisma.playlist.deleteMany({ where: { id } });
+  const deleted = await prisma.playlist.deleteMany({ where: { id, accountId } });
   if (deleted.count === 0) {
     return NextResponse.json({ error: "Playlist not found" }, { status: 404 });
   }

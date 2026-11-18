@@ -1,0 +1,44 @@
+import { NextResponse } from "next/server";
+import { SESSION_COOKIE, SESSION_MAX_AGE, createSessionToken } from "@/lib/auth";
+import { clientKey, rateLimit } from "@/lib/rate-limit";
+import { findTesterByCode } from "@/lib/testers";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+type Ctx = { params: Promise<{ code: string }> };
+
+/** Relative, for the reason the sign-in route gives: see its `seeOther`. */
+function seeOther(path: string) {
+  return new NextResponse(null, { status: 303, headers: { Location: path } });
+}
+
+/**
+ * A tester's invite link: opening it signs them in as themselves and lands on
+ * Home. Works on every device they open it on, until the owner switches them
+ * off — then it lands on sign-in saying so, and the code typed there fails
+ * the same way.
+ *
+ * Counted against the same limit as typed sign-ins, since a link is a code in
+ * a different place.
+ */
+export async function GET(req: Request, ctx: Ctx) {
+  if (!rateLimit(`login:${clientKey(req)}`, 10, 600).ok) {
+    return seeOther("/login?error=limited");
+  }
+  const { code } = await ctx.params;
+  const tester = await findTesterByCode(decodeURIComponent(code));
+  if (!tester) {
+    await new Promise((r) => setTimeout(r, 600));
+    return seeOther("/login?error=invite");
+  }
+  const res = seeOther("/");
+  res.cookies.set(SESSION_COOKIE, await createSessionToken("listener", tester.id), {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: SESSION_MAX_AGE,
+  });
+  return res;
+}

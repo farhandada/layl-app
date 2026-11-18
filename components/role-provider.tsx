@@ -4,24 +4,52 @@ import { createContext, useContext } from "react";
 import type { Role } from "@/lib/auth";
 
 /**
- * Whether the person holding this phone can change the library.
+ * Who is holding this phone: the owner, or a tester and their name.
  *
- * Read by the controls that write — the heart, the ⋮ menus, Add, playlists —
- * so a tester signed in with LISTENER_PASSWORD isn't shown buttons the server
- * refuses (proxy.ts). Defaults to admin so a component rendered outside the
+ * Read by the controls that change the library — the ⋮ menus, Add, editing —
+ * so a tester isn't shown buttons the server refuses (proxy.ts). Hearts and
+ * playlists are not among them: those are each account's own, and a tester
+ * keeps theirs. Defaults to admin so a component rendered outside the
  * provider behaves as it always did.
  */
-const RoleContext = createContext<Role>("admin");
+type Who = { role: Role; name: string | null; accountId: string };
+const RoleContext = createContext<Who>({ role: "admin", name: null, accountId: "owner" });
 
-export function RoleProvider({ role, children }: { role: Role; children: React.ReactNode }) {
-  return <RoleContext.Provider value={role}>{children}</RoleContext.Provider>;
+export function RoleProvider({
+  role,
+  name = null,
+  accountId,
+  children,
+}: {
+  role: Role;
+  name?: string | null;
+  accountId: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <RoleContext.Provider value={{ role, name, accountId }}>{children}</RoleContext.Provider>
+  );
+}
+
+/**
+ * Whose this phone's saved state is — for stamping what's kept in the
+ * browser (the player's queue) so it is never restored under someone else.
+ */
+export function useAccountId(): string {
+  return useContext(RoleContext).accountId;
 }
 
 /** Which sign-in this is — for drawing who you are, not for deciding what you may do. */
 export function useRole(): Role {
-  return useContext(RoleContext);
+  return useContext(RoleContext).role;
 }
 
+/** A tester's own name; null for the owner, whose identity is fixed. */
+export function useAccountName(): string | null {
+  return useContext(RoleContext).name;
+}
+
+/** Whether this sign-in may change the library itself (not just its own lists). */
 export function useCanEdit(): boolean {
-  return useContext(RoleContext) === "admin";
+  return useContext(RoleContext).role === "admin";
 }
