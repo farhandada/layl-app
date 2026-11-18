@@ -28,10 +28,7 @@ export default async function FavoritesPage() {
           <Heart size={48} fill="currentColor" />
         </div>
         <div className="min-w-0 flex-1">
-          <p className="text-xs font-medium tracking-wide text-muted uppercase">
-            Collection
-          </p>
-          <h1 className="mt-0.5 text-3xl font-bold tracking-tight sm:text-4xl">
+          <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
             Favorites
           </h1>
           <p className="mt-2 text-sm text-muted">

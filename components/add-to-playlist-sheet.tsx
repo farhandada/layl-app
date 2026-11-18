@@ -129,7 +129,7 @@ export default function AddToPlaylistSheet({
           key={playlist.id}
           icon={<ListMusic size={18} />}
           label={playlist.name}
-          hint={`${playlist.trackCount} ${playlist.trackCount === 1 ? "track" : "tracks"}`}
+          hint={`${playlist.trackCount} ${playlist.trackCount === 1 ? "recitation" : "recitations"}`}
           disabled={busyId !== null}
           trailing={
             busyId === playlist.id ? (

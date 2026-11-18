@@ -99,7 +99,7 @@ export default function PlaylistAddTracks({
         className="flex min-h-12 items-center gap-2 rounded-xl bg-surface-2 px-4 text-sm font-medium transition hover:bg-surface-2/70"
       >
         <Plus size={16} />
-        Add tracks
+        Add recitations
       </button>
     );
   }

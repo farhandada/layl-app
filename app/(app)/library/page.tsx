@@ -111,7 +111,7 @@ export default async function LibraryPage() {
                   <p className="truncate text-sm font-medium">{playlist.name}</p>
                   <p className="text-xs text-muted">
                     {playlist._count.tracks}{" "}
-                    {playlist._count.tracks === 1 ? "track" : "tracks"}
+                    {playlist._count.tracks === 1 ? "recitation" : "recitations"}
                   </p>
                 </div>
               </PrefetchLink>

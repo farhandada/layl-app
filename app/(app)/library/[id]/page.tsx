@@ -51,13 +51,13 @@ export default async function PlaylistPage({ params }: Props) {
           )}
         </div>
         <div className="min-w-0 flex-1">
-          <p className="text-xs font-medium tracking-wide text-muted uppercase">
-            Playlist
-          </p>
+          {/* A heading, so VoiceOver can find it: the title is a rename
+              button, and without this the page had no h1 at all. */}
+          <h1 className="sr-only">{playlist.name}</h1>
           <PlaylistTitle playlistId={playlist.id} name={playlist.name} />
           <p className="mt-2 text-sm text-muted">
             {playlist.tracks.length}{" "}
-            {playlist.tracks.length === 1 ? "track" : "tracks"}
+            {playlist.tracks.length === 1 ? "recitation" : "recitations"}
           </p>
         </div>
       </header>
