@@ -17,27 +17,49 @@ export async function getGoalSeconds(accountId: string): Promise<number> {
 }
 
 /**
- * Sets the goal from today on. Today's row takes it at once — the screen
- * shows today's stored goal, so updating only the setting left Home and the
- * picker on the old one until the next play report.
+ * Sets the goal, and says when it starts.
+ *
+ * **A day already met stays met.** Raising the goal after hitting today's
+ * used to rewrite today's row, so the day you'd just been celebrated for went
+ * back to "25 min to go" and the streak dropped by one (Nov 2026). Now a met
+ * day keeps the goal it was met under and the new one starts tomorrow; a day
+ * not yet met takes the new goal at once — and if lowering it means today is
+ * now met, `newlyMet` says so, so the celebration can play there and then
+ * rather than never (it only fires on a play report's crossing).
  */
 export async function setGoalMinutes(
   accountId: string,
   minutes: number,
   today?: string,
-): Promise<number> {
+): Promise<{ goalSeconds: number; startsTomorrow: boolean; newlyMet: boolean }> {
   if (!(GOAL_MINUTES as readonly number[]).includes(minutes)) {
     throw new Error("Not an offered goal");
   }
   const dailyGoalSeconds = minutes * 60;
+  const [previousGoal, row] = await Promise.all([
+    getGoalSeconds(accountId),
+    today
+      ? prisma.listenDay.findUnique({
+          where: { accountId_date: { accountId, date: today } },
+          select: { secondsListened: true, goalSeconds: true },
+        })
+      : null,
+  ]);
   await prisma.account.update({ where: { id: accountId }, data: { dailyGoalSeconds } });
-  if (today) {
-    await prisma.listenDay.updateMany({
-      where: { accountId, date: today },
-      data: { goalSeconds: dailyGoalSeconds },
-    });
-  }
-  return dailyGoalSeconds;
+  if (!today || !row) return { goalSeconds: dailyGoalSeconds, startsTomorrow: false, newlyMet: false };
+
+  const metAlready = row.secondsListened >= (row.goalSeconds ?? previousGoal);
+  if (metAlready) return { goalSeconds: dailyGoalSeconds, startsTomorrow: true, newlyMet: false };
+
+  await prisma.listenDay.update({
+    where: { accountId_date: { accountId, date: today } },
+    data: { goalSeconds: dailyGoalSeconds },
+  });
+  return {
+    goalSeconds: dailyGoalSeconds,
+    startsTomorrow: false,
+    newlyMet: row.secondsListened >= dailyGoalSeconds,
+  };
 }
 
 /**
@@ -52,9 +74,20 @@ export async function addListening(
   seconds: number,
   started: boolean,
 ): Promise<{ crossed: boolean }> {
-  const goalSeconds = await getGoalSeconds(accountId);
-  // The goal is written on every report, so today's row always carries the
-  // one in force; past rows keep theirs (see lib/streak.ts).
+  const [accountGoal, existing] = await Promise.all([
+    getGoalSeconds(accountId),
+    prisma.listenDay.findUnique({
+      where: { accountId_date: { accountId, date } },
+      select: { secondsListened: true, goalSeconds: true },
+    }),
+  ]);
+  // The goal is written on every report, so today's row carries the one in
+  // force — except once today is met: a met day keeps the goal it was met
+  // under (see setGoalMinutes), or a goal raised after the celebration would
+  // be written back over it by the next report. Past rows keep theirs.
+  const metAlready =
+    existing !== null && existing.secondsListened >= (existing.goalSeconds ?? accountGoal);
+  const goalSeconds = metAlready ? (existing.goalSeconds ?? accountGoal) : accountGoal;
   const day = await prisma.listenDay.upsert({
     where: { accountId_date: { accountId, date } },
     create: {

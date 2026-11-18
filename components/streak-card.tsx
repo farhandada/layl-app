@@ -121,7 +121,6 @@ function StreakSheet({ view, onClose }: { view: StreakView; onClose: () => void 
       : days >= FULL_MOON_DAYS
         ? "Full moon"
         : `Full moon in ${toFull} ${toFull === 1 ? "day" : "days"}`;
-  const hasGrace = view.week.some((d) => d.status === "grace");
 
   return (
     <BottomSheet title="Streak" onClose={onClose}>
@@ -154,8 +153,6 @@ function StreakSheet({ view, onClose }: { view: StreakView; onClose: () => void 
         </div>
 
         <StreakWeek week={view.week} streakDays={days} className="mt-5 rounded-2xl bg-bg/60 px-2 py-3" />
-        {/* Only when a cloud is on screen to explain. */}
-        {hasGrace && <p className="mt-2 text-xs text-muted">Cloud: a missed day the streak forgave.</p>}
       </div>
       <DailyGoalPicker className="flex w-full items-center gap-3 border-t border-border/60 px-5 pt-4 pb-2" />
     </BottomSheet>

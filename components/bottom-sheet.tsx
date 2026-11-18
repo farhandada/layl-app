@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useSwipeToClose } from "@/components/use-swipe-to-close";
 
 /**
  * A sheet that slides up from the bottom edge.
@@ -22,9 +23,22 @@ export default function BottomSheet({
   onClose: () => void;
   children: React.ReactNode;
 }) {
+  // It used to appear and vanish in a single frame, and the grab handle
+  // promised a drag that did nothing (Nov 2026). Now it rises, follows a
+  // finger down, and slides away — the same hook the player's sheet uses —
+  // with the backdrop fading in step.
+  const [leaving, setLeaving] = useState(false);
+  const scroller = useRef<HTMLDivElement>(null);
+  const handle = useRef<HTMLButtonElement>(null);
+  const { ref, dismiss } = useSwipeToClose({ enabled: true, onClose, scroller, handle });
+  const close = useCallback(() => {
+    setLeaving(true);
+    dismiss();
+  }, [dismiss]);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") close();
     };
     document.addEventListener("keydown", onKey);
 
@@ -35,35 +49,41 @@ export default function BottomSheet({
       document.removeEventListener("keydown", onKey);
       document.body.style.overflow = previous;
     };
-  }, [onClose]);
+  }, [close]);
 
   return (
     <div
-      className="fixed inset-0 z-[70] flex items-end justify-center bg-black/60 backdrop-blur-sm sm:items-center sm:p-6"
-      onClick={onClose}
+      className={`fixed inset-0 z-[70] flex items-end justify-center sm:items-center sm:p-6 ${
+        leaving ? "sheet-backdrop-out" : "sheet-backdrop-in"
+      } bg-black/65`}
+      onClick={close}
       role="presentation"
     >
       <div
+        ref={ref}
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="max-h-[85dvh] w-full overflow-y-auto rounded-t-2xl border-t border-border bg-surface pb-safe sm:max-w-md sm:rounded-2xl sm:border"
+        className="sheet-rise w-full rounded-t-2xl border-t border-border bg-surface pb-safe sm:max-w-md sm:rounded-2xl sm:border"
       >
         {/* The grab handle is the universal "this drags down to dismiss" mark,
             and doubles as somewhere to tap to close. */}
         <button
+          ref={handle}
           type="button"
-          onClick={onClose}
+          onClick={close}
           aria-label="Close"
-          className="flex w-full justify-center pt-3 pb-1"
+          className="flex w-full justify-center pt-3 pb-2"
         >
           <span className="h-1 w-9 rounded-full bg-border" />
         </button>
 
-        <h2 className="px-5 pt-1 pb-2 text-sm font-medium text-muted">{title}</h2>
+        <div ref={scroller} className="max-h-[80dvh] overflow-y-auto overscroll-contain">
+          <h2 className="px-5 pt-1 pb-2 text-sm font-medium text-muted">{title}</h2>
 
-        <div className="pb-2">{children}</div>
+          <div className="pb-2">{children}</div>
+        </div>
       </div>
     </div>
   );

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { setGoalMinutes } from "@/lib/listen-days";
+import { getStreak, setGoalMinutes } from "@/lib/listen-days";
 import { requestAccount } from "@/lib/account";
 import { GOAL_MINUTES } from "@/lib/streak";
 
@@ -18,10 +18,18 @@ export async function POST(req: Request) {
   if (!parsed.success || !(GOAL_MINUTES as readonly number[]).includes(parsed.data.minutes)) {
     return NextResponse.json({ error: `Pick one of ${GOAL_MINUTES.join(", ")} minutes.` }, { status: 400 });
   }
-  const goalSeconds = await setGoalMinutes(
-    (await requestAccount(req)).accountId,
-    parsed.data.minutes,
-    parsed.data.localDate,
-  );
-  return NextResponse.json({ ok: true, goalSeconds });
+  const { accountId } = await requestAccount(req);
+  const result = await setGoalMinutes(accountId, parsed.data.minutes, parsed.data.localDate);
+  // Lowering the goal can meet today on the spot: the celebration plays now,
+  // the way a play report that crosses the goal would have it.
+  const streakEarned =
+    result.newlyMet && parsed.data.localDate
+      ? { streakDays: (await getStreak(accountId, parsed.data.localDate)).streakDays }
+      : undefined;
+  return NextResponse.json({
+    ok: true,
+    goalSeconds: result.goalSeconds,
+    startsTomorrow: result.startsTomorrow,
+    ...(streakEarned ? { streakEarned } : {}),
+  });
 }

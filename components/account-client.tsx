@@ -5,7 +5,7 @@ import { localDateKey } from "@/lib/local-date";
 import { forgetCachedPages } from "@/lib/forget-pages";
 import { useToast } from "@/components/toast-provider";
 import { GOAL_MINUTES } from "@/lib/streak";
-import { emitGoalChanged } from "@/lib/streak-event";
+import { emitGoalChanged, emitStreakEarned, type StreakEarned } from "@/lib/streak-event";
 import { useDownloads } from "@/components/use-downloads";
 import { formatBytes, removeAllDownloads } from "@/lib/downloads";
 
@@ -71,7 +71,6 @@ export function ClearSavedPages({ className }: { className: string }) {
 export function DailyGoalPicker({ className }: { className: string }) {
   const toast = useToast();
   const [goal, setGoal] = useState<number | null>(null);
-  const [saving, setSaving] = useState<number | null>(null);
 
   useEffect(() => {
     fetch(`/api/plays/stats?date=${localDateKey()}`)
@@ -82,22 +81,30 @@ export function DailyGoalPicker({ className }: { className: string }) {
       .catch(() => {});
   }, []);
 
+  // Selected on the tap, saved behind it: the pill used to wait for the
+  // server before lighting, which on the VM read as a button that hadn't
+  // taken the press (Nov 2026). A failed save puts the old one back.
   function pick(minutes: number) {
-    if (saving !== null || minutes === goal) return;
-    setSaving(minutes);
+    if (minutes === goal) return;
+    const previous = goal;
+    setGoal(minutes);
     fetch("/api/streak/goal", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ minutes, localDate: localDateKey() }),
     })
-      .then((res) => {
+      .then(async (res) => {
         if (!res.ok) throw new Error();
-        setGoal(minutes);
+        const data = (await res.json()) as { startsTomorrow?: boolean; streakEarned?: StreakEarned };
         emitGoalChanged();
-        toast(`Daily goal: ${minutes} minutes`);
+        // Today already met stays met; the new goal starts tomorrow.
+        toast(data.startsTomorrow ? `${minutes} min from tomorrow` : `Daily goal: ${minutes} min`);
+        if (data.streakEarned) emitStreakEarned(data.streakEarned);
       })
-      .catch(() => toast("Couldn't change the goal. Try again."))
-      .finally(() => setSaving(null));
+      .catch(() => {
+        setGoal(previous);
+        toast("Couldn't change the goal. Try again.");
+      });
   }
 
   return (
@@ -112,9 +119,9 @@ export function DailyGoalPicker({ className }: { className: string }) {
               role="radio"
               aria-checked={goal === m}
               onClick={() => pick(m)}
-              className={`min-h-12 flex-1 rounded-full text-sm font-semibold transition active:scale-95 ${
+              className={`min-h-12 flex-1 rounded-full text-sm font-semibold transition-[transform,background-color,color] duration-150 active:scale-95 ${
                 goal === m ? "bg-accent text-black" : "bg-surface-2 text-text"
-              } ${saving === m ? "opacity-60" : ""}`}
+              }`}
             >
               {m} min
             </button>
