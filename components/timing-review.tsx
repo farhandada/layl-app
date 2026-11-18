@@ -9,10 +9,13 @@ import { trackDisplayTitle, type PlayerTrack } from "@/lib/types";
 type Ayah = { ayah: number; text: string; startSeconds: number; endSeconds: number };
 type Timeline = { method: string; ayat: Ayah[] };
 
+/** How much comes before the ayah when it plays. */
+const RUN_IN_SECONDS = 2;
+
 const VERDICTS = [
   { key: "right", label: "Right" },
-  { key: "early", label: "Early" },
-  { key: "late", label: "Late" },
+  { key: "early", label: "Lit early" },
+  { key: "late", label: "Lit late" },
   { key: "cut", label: "Cut off" },
   { key: "wrong", label: "Wrong ayah" },
 ] as const;
@@ -59,6 +62,15 @@ function TrackTimings({ track, onBack }: { track: PlayerTrack; onBack: () => voi
   const [timeline, setTimeline] = useState<Timeline | null | "none">(null);
   const [verdicts, setVerdicts] = useState<Record<number, string>>({});
   const [playing, setPlaying] = useState<number | null>(null);
+  // The ayah lit right now: what Follow along would be highlighting.
+  const [lit, setLit] = useState<number | null>(null);
+  const rafRef = useRef<number | null>(null);
+  useEffect(
+    () => () => {
+      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+    },
+    [],
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -77,19 +89,42 @@ function TrackTimings({ track, onBack }: { track: PlayerTrack; onBack: () => voi
     };
   }, [track.id]);
 
+  /**
+   * From two seconds before the ayah, lighting it at its stored start. Not
+   * from the start itself: on AirPods the first moment after a play is lost
+   * while the link wakes, so "the first thing I hear" judged the Bluetooth,
+   * not the timing (Al-Isra 10, Nov 2026). With a run-in, the judgement is
+   * the one Follow along asks for — does the light come on with the "wa".
+   * Polled every frame, not on timeupdate, whose quarter-second steps are
+   * coarser than what's being judged.
+   */
   function play(a: Ayah) {
     const audio = audioRef.current;
     if (!audio) return;
+    if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
     if (playing === a.ayah) {
       audio.pause();
       setPlaying(null);
+      setLit(null);
       return;
     }
     if (player.isPlaying) player.toggle();
     stopAtRef.current = a.endSeconds;
-    audio.currentTime = a.startSeconds;
+    audio.currentTime = Math.max(0, a.startSeconds - RUN_IN_SECONDS);
     void audio.play().catch(() => setPlaying(null));
     setPlaying(a.ayah);
+    setLit(null);
+    const tick = () => {
+      const t = audio.currentTime;
+      if (audio.paused) {
+        setLit(null);
+        rafRef.current = null;
+        return;
+      }
+      setLit(t >= a.startSeconds ? a.ayah : null);
+      rafRef.current = requestAnimationFrame(tick);
+    };
+    rafRef.current = requestAnimationFrame(tick);
   }
 
   function judge(a: Ayah, verdict: string) {
@@ -160,7 +195,13 @@ function TrackTimings({ track, onBack }: { track: PlayerTrack; onBack: () => voi
                   {a.ayah === 0 ? "Basmala" : `Ayah ${a.ayah}`} · {fmt(a.startSeconds)}–{fmt(a.endSeconds)}
                   {verdicts[a.ayah] === "right" && <Check size={13} className="ml-1 inline text-accent" />}
                 </p>
-                <p lang="ar" dir="rtl" className="font-arabic mt-1 text-lg leading-loose">
+                <p
+                  lang="ar"
+                  dir="rtl"
+                  className={`font-arabic mt-1 text-lg leading-loose transition-colors duration-75 ${
+                    lit === a.ayah ? "text-accent" : playing === a.ayah ? "text-muted" : ""
+                  }`}
+                >
                   {a.text}
                 </p>
               </div>
