@@ -70,13 +70,15 @@ export default async function AccountPage() {
               {who.name}
             </h1>
             <p className="mt-2 text-[13px] text-text/75">
-              <b className="font-semibold text-text tabular-nums">{plays.toLocaleString("en-GB")}</b>{" "}
-              {plays === 1 ? "play" : "plays"} ·{" "}
-              <b className="font-semibold text-text">{formatListened(seconds)}</b> listened ·{" "}
-              <b className="font-semibold text-text tabular-nums">
-                <StreakFigure />
-              </b>
-              -day streak
+              <span className="whitespace-nowrap">
+                <b className="font-semibold text-text tabular-nums">{plays.toLocaleString("en-GB")}</b>{" "}
+                {plays === 1 ? "play" : "plays"}
+              </span>{" "}
+              ·{" "}
+              <span className="whitespace-nowrap">
+                <b className="font-semibold text-text">{formatListened(seconds)}</b> listened
+              </span>{" "}
+              · <StreakFigure />
             </p>
           </div>
         </div>

@@ -24,7 +24,14 @@ export function StreakFigure() {
       .catch(() => {});
   }, []);
 
-  return <span className={days === null ? "invisible" : undefined}>{days ?? 0}</span>;
+  // The figure and its words appear together: with only the number held back,
+  // the line read "· -day streak" until the fetch came in, and wrapped between
+  // "2-day" and "streak".
+  return (
+    <span className={`whitespace-nowrap ${days === null ? "invisible" : ""}`}>
+      <b className="font-semibold text-text tabular-nums">{days ?? 0}</b>-day streak
+    </span>
+  );
 }
 
 /**
