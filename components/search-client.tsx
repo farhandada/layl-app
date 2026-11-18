@@ -58,11 +58,8 @@ function searchQueue(track: PlayerTrack, tracks: PlayerTrack[]): PlayerTrack[] {
 }
 
 export default function SearchClient({
-  exampleReciter = null,
   browse = null,
 }: {
-  /** A reciter in this library, for the hint. Null shows surah examples only. */
-  exampleReciter?: string | null;
   /** What the empty screen offers below the recents: the surah grid. */
   browse?: React.ReactNode;
 }) {
@@ -240,13 +237,6 @@ export default function SearchClient({
         />
       </div>
 
-      {!hasQuery && recents.length === 0 && (
-        <p className="px-1 text-sm text-muted">
-          {exampleReciter
-            ? `Try “${exampleReciter.split(" ")[0]}”, “Al-Mulk”, “الملك”, or a surah number like “36”.`
-            : "Try “Al-Mulk”, “الملك”, or a surah number like “36”."}
-        </p>
-      )}
 
       {/* The empty search screen is the recents screen, as in Spotify: what
           was reached for last is the likeliest thing being reached for now,

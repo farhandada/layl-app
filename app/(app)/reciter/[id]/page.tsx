@@ -102,7 +102,7 @@ export default async function ReciterPage({ params }: Props) {
             )}
           </div>
           {reciter.bio && (
-            <p className="mt-2 max-w-prose text-sm text-muted">{reciter.bio}</p>
+            <p className="mt-2 max-w-prose text-sm text-muted">{readableBio(reciter.bio)}</p>
           )}
           <p className="mt-2 flex flex-wrap items-center justify-center gap-x-1.5 gap-y-1 text-sm text-muted sm:justify-start">
             <span>
@@ -163,3 +163,16 @@ export default async function ReciterPage({ params }: Props) {
     </div>
   );
 }
+
+/**
+ * mp3quran's description of every read it serves is the same transliterated
+ * string, "Rewayat Hafs A'n Assem - Murattal", seeded as the bio of the ten
+ * reciters streamed from it — read aloud as a raw catalogue field (design
+ * review, Nov 2026). Said the way a reader would: the riwayah, then the style.
+ * Anything else written as a bio stands as written.
+ */
+function readableBio(bio: string): string {
+  const m = /^Rewayat\s+Hafs\s+A'?n\s+Assem\s*-\s*(\w+)$/i.exec(bio.trim());
+  return m ? `Hafs ʿan ʿĀṣim · ${m[1][0].toUpperCase()}${m[1].slice(1).toLowerCase()}` : bio;
+}
+
