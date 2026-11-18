@@ -15,11 +15,18 @@ export async function POST(req: Request) {
 
   const { trackId, favorite } = parsed.data;
   // Each account's own hearts: a tester's never show in the owner's library.
-  const { accountId } = await requestAccount(req);
+  const { accountId, role } = await requestAccount(req);
 
   if (favorite) {
-    const track = await prisma.track.findUnique({ where: { id: trackId }, select: { id: true } });
-    if (!track) return NextResponse.json({ error: "Track not found" }, { status: 404 });
+    const track = await prisma.track.findUnique({
+      where: { id: trackId },
+      select: { id: true, publishedAt: true },
+    });
+    // A tester never sees a draft, so one hearted by id is a request for
+    // something that, to them, doesn't exist.
+    if (!track || (role !== "admin" && track.publishedAt === null)) {
+      return NextResponse.json({ error: "Track not found" }, { status: 404 });
+    }
     // Idempotent: re-favoriting an already-favorited track is a no-op.
     await prisma.favorite.upsert({
       where: { accountId_trackId: { accountId, trackId } },

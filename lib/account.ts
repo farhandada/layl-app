@@ -27,10 +27,14 @@ export async function currentAccount(): Promise<Session> {
   let token: string | undefined;
   try {
     token = (await cookies()).get(SESSION_COOKIE)?.value;
-  } catch {
-    // Not in a request: a script run from the owner's machine (pnpm
-    // test:drafts and the like), which reads the library as its owner. In the
-    // app every call is inside a request, so this branch is never a visitor.
+  } catch (err) {
+    // Inside Next, whatever cookies() throws is Next's to handle — while
+    // prerendering it throws to mark the page dynamic, and swallowed here a
+    // page that isn't force-dynamic would be rendered once, as the owner, and
+    // that copy served to everyone. Next sets NEXT_RUNTIME in every server
+    // bundle; a script run with tsx (pnpm test:drafts and the like) has none,
+    // and is the owner reading their own library.
+    if (process.env.NEXT_RUNTIME) throw err;
     return { role: "admin", accountId: OWNER_ACCOUNT_ID };
   }
   return (await sessionFrom(token)) ?? NOBODY;

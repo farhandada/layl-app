@@ -211,6 +211,26 @@ async function main() {
     const hearts = await prisma.favorite.findMany({ where: { trackId: track.id, accountId: { in: [a.id, b.id] } } });
     check("A's heart is A's alone", hearts.length === 1 && hearts[0].accountId === a.id);
 
+    // A tester never sees drafts, so can't heart one by id either.
+    const source = await prisma.track.findUnique({ where: { id: track.id }, select: { reciterId: true } });
+    const draft = await prisma.track.create({
+      data: {
+        reciterId: source!.reciterId,
+        title: "test-accounts draft",
+        audioUrl: "https://example.test/test-accounts-draft.mp3",
+        sourceUrl: "https://example.test/test-accounts-draft",
+        durationSeconds: 60,
+        publishedAt: null,
+      },
+    });
+    try {
+      const asTester = await favorites.POST(req("/api/favorites", "POST", ta, { trackId: draft.id, favorite: true }));
+      const asOwner = await favorites.POST(req("/api/favorites", "POST", owner, { trackId: draft.id, favorite: true }));
+      check("a tester can't heart a draft; the owner can", asTester.status === 404 && asOwner.status === 200);
+    } finally {
+      await prisma.track.delete({ where: { id: draft.id } });
+    }
+
     const ownerStateBefore = await prisma.trackState.findUnique({
       where: { accountId_trackId: { accountId: "owner", trackId: track.id } },
     });

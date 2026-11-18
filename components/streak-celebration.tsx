@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import StreakMoon from "@/components/streak-moon";
 import { usePlayer } from "@/components/player-provider";
-import { useRole } from "@/components/role-provider";
+import { useAccountId, useRole } from "@/components/role-provider";
 import { localDateKey } from "@/lib/local-date";
 import { onPlayError, onStreakEarned } from "@/lib/streak-event";
 import { useToast } from "@/components/toast-provider";
@@ -50,9 +50,12 @@ function write(key: string, value: unknown) {
 
 export default function StreakCelebration() {
   const [showing, setShowing] = useState<number | null>(null);
-  // Per sign-in, like the streak itself: one phone signed in as the owner
-  // and later as a tester must not have one's moment hide the other's.
+  // Per account, like the streak itself: one phone signed in as the owner
+  // and later as a tester — or as two testers — must not have one's moment
+  // hide the other's. The owner keeps the "admin" key it was stored under.
   const role = useRole();
+  const accountId = useAccountId();
+  const who = role === "admin" ? "admin" : accountId;
   const toast = useToast();
   // Lives here because this sits inside the toast provider and the player
   // can't reach it: a recitation that wouldn't load used to fail silently.
@@ -71,8 +74,8 @@ export default function StreakCelebration() {
   );
 
   useEffect(() => {
-    const PENDING_KEY = `${PENDING_BASE}:${role}`;
-    const SHOWN_KEY = `${SHOWN_BASE}:${role}`;
+    const PENDING_KEY = `${PENDING_BASE}:${who}`;
+    const SHOWN_KEY = `${SHOWN_BASE}:${who}`;
     // Shown at most once a day, however many tabs or reloads.
     const show = (streakDays: number) => {
       const today = localDateKey();
@@ -100,7 +103,7 @@ export default function StreakCelebration() {
       stop();
       document.removeEventListener("visibilitychange", showPending);
     };
-  }, [role]);
+  }, [who]);
 
   if (showing === null) return null;
   return createPortal(<Moment days={showing} onClose={() => setShowing(null)} />, document.body);
