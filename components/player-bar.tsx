@@ -145,13 +145,19 @@ export default function PlayerBar() {
             {/* On a phone only while paused: a close button beside Next on a
                 playing bar is one slip from stopping the recitation, and a
                 paused bar is the one someone wants gone. It was desktop-only,
-                which left a phone no way to close the player at all. */}
+                which left a phone no way to close the player at all.
+                Its room is kept while it's hidden (invisible, not removed):
+                appearing used to push Play and Next left, so the spot Next
+                held while playing became Close once paused — a thumb going
+                for "skip" stopped the recitation instead (design review,
+                Nov 2026). Nothing moves now; Close only ever fills its own
+                place. */}
             <button
               onClick={stop}
               aria-label="Close player"
               className={`${
-                isPlaying ? "hidden sm:flex" : "flex"
-              } h-11 w-11 items-center justify-center rounded-full text-muted transition hover:text-text`}
+                isPlaying ? "pointer-events-none invisible sm:pointer-events-auto sm:visible" : ""
+              } flex h-11 w-11 items-center justify-center rounded-full text-muted transition hover:text-text`}
             >
               <X size={18} />
             </button>

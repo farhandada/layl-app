@@ -28,6 +28,11 @@ export default function ReciterPhotoUpload({
   const [error, setError] = useState<string | null>(null);
   const [pickedFile, setPickedFile] = useState<File | null>(null);
   const [confirmingRemove, setConfirmingRemove] = useState(false);
+  // Replace and Remove behind a tap on the photo, rather than a "Remove
+  // photo" link under it on a page meant for listening (design review,
+  // Nov 2026). With no photo there's nothing to choose between, so a tap
+  // still goes straight to picking one.
+  const [choosing, setChoosing] = useState(false);
 
   async function upload(file: File) {
     setBusy(true);
@@ -75,7 +80,7 @@ export default function ReciterPhotoUpload({
         />
 
         <button
-          onClick={() => inputRef.current?.click()}
+          onClick={() => (photoUrl ? setChoosing(true) : inputRef.current?.click())}
           disabled={busy}
           aria-label={photoUrl ? "Replace photo" : "Add a photo"}
           className="absolute inset-0 flex items-center justify-center rounded-full bg-black/60 opacity-0 transition group-hover:opacity-100 focus-visible:opacity-100 disabled:cursor-not-allowed"
@@ -118,14 +123,26 @@ export default function ReciterPhotoUpload({
       {/* Asked first: the photo was picked and cropped by hand, the delete
           takes the file with it, and this sits right under the avatar a thumb
           taps to replace it. 48px tall, where it was a 16px line of text. */}
-      {photoUrl && !busy && (
-        <button
-          onClick={() => setConfirmingRemove(true)}
-          className="mx-auto flex min-h-12 items-center gap-1.5 px-3 text-xs text-muted transition hover:text-red-400"
-        >
-          <Trash2 size={12} />
-          Remove photo
-        </button>
+      {choosing && (
+        <BottomSheet title={`${name}’s photo`} onClose={() => setChoosing(false)}>
+          <SheetRow
+            icon={<Camera size={18} />}
+            label="Replace photo"
+            onClick={() => {
+              setChoosing(false);
+              inputRef.current?.click();
+            }}
+          />
+          <SheetRow
+            icon={<Trash2 size={18} />}
+            label="Remove photo"
+            danger
+            onClick={() => {
+              setChoosing(false);
+              setConfirmingRemove(true);
+            }}
+          />
+        </BottomSheet>
       )}
 
       {confirmingRemove && (
