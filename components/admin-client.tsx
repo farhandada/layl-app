@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useToast } from "@/components/toast-provider";
 import Link from "next/link";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
-import { ArrowRight, Link2, Loader2, Upload } from "lucide-react";
+import { ArrowRight, ClipboardPaste, Link2, Loader2, Upload, X } from "lucide-react";
 import { FATIHAH_SURAH_NUMBER, SURAH_NAMES, ayahRangeProblem } from "@/lib/surahs";
 import { extractReciter } from "@/lib/extract-reciter";
 import { addressOf } from "@/lib/honorifics";
@@ -1484,9 +1484,16 @@ function LinkImport({
     }
   }
 
-  async function onProbe(e?: React.FormEvent) {
+  const urlInputRef = useRef<HTMLInputElement>(null);
+
+  /**
+   * `link` is for the Paste button, which reads the clipboard and fetches in
+   * the same tap: the state it has just set isn't readable until the next
+   * render, so it hands the link over directly.
+   */
+  async function onProbe(e?: React.FormEvent, link: string = url) {
     e?.preventDefault();
-    if (!url.trim() || probing) return;
+    if (!link.trim() || probing) return;
 
     setProbing(true);
     setError(null);
@@ -1524,7 +1531,7 @@ function LinkImport({
       const res = await fetch("/api/admin/probe", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url }),
+        body: JSON.stringify({ url: link }),
       });
       const data = await res.json();
 
@@ -1539,7 +1546,7 @@ function LinkImport({
           // front of you — rather than being left to a worker that will be
           // guessing from the audio at 3am with nobody watching.
           setQueueOffer({
-            url: url.trim(),
+            url: link.trim(),
             preview: data.preview ?? null,
             detected: data.detected ?? null,
             suggestedTitle: data.suggestedTitle ?? null,
@@ -1871,31 +1878,73 @@ function LinkImport({
     <div className="space-y-5">
       <FetchOnArrival enabled={Boolean(initialUrl)} fetch={() => onProbe()} />
       <form onSubmit={onProbe} className="flex gap-2">
-        <input
-          value={url}
-          onChange={(e) => setUrl(e.target.value)}
-          // Short enough to fit beside Fetch on a phone: the long form ran out
-          // of room at "…or Instagran".
-          placeholder="Paste a link"
-          aria-label="YouTube, TikTok or Instagram link"
-          autoCorrect="off"
-          autoCapitalize="off"
-          spellCheck={false}
-          inputMode="url"
-          className="min-w-0 flex-1 rounded-xl border border-border bg-surface px-4 py-3 text-sm placeholder:text-muted focus:border-accent focus:outline-none"
-        />
-        <button
-          type="submit"
-          disabled={probing || !url.trim()}
-          // The page's one action once a link is in, so it looks it; grey
-          // either way, it read as disabled while it was the thing to press.
-          className={`flex shrink-0 items-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold transition disabled:opacity-40 ${
-            url.trim() && !probing ? "bg-accent text-black" : "bg-surface-2 text-text"
-          }`}
-        >
-          {probing && <Loader2 size={16} className="animate-spin" />}
-          {probing ? "Reading…" : "Fetch"}
-        </button>
+        <div className="relative min-w-0 flex-1">
+          <input
+            ref={urlInputRef}
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+            // Short enough to fit beside Fetch on a phone: the long form ran out
+            // of room at "…or Instagran".
+            placeholder="Paste a link"
+            aria-label="YouTube, TikTok or Instagram link"
+            autoCorrect="off"
+            autoCapitalize="off"
+            spellCheck={false}
+            inputMode="url"
+            className="w-full rounded-xl border border-border bg-surface py-3 pr-11 pl-4 text-sm placeholder:text-muted focus:border-accent focus:outline-none"
+          />
+          {/* Clears the box for the next link, which brings Paste back. */}
+          {url && !probing && (
+            <button
+              type="button"
+              aria-label="Clear link"
+              onClick={() => {
+                setUrl("");
+                urlInputRef.current?.focus();
+              }}
+              className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-muted"
+            >
+              <X size={16} />
+            </button>
+          )}
+        </div>
+        {url.trim() || probing ? (
+          <button
+            type="submit"
+            disabled={probing || !url.trim()}
+            // The page's one action once a link is in, so it looks it; grey
+            // either way, it read as disabled while it was the thing to press.
+            className={`flex shrink-0 items-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold transition disabled:opacity-40 ${
+              url.trim() && !probing ? "bg-accent text-black" : "bg-surface-2 text-text"
+            }`}
+          >
+            {probing && <Loader2 size={16} className="animate-spin" />}
+            {probing ? "Reading…" : "Fetch"}
+          </button>
+        ) : (
+          // Empty box: Paste, which fetches as well. Adding a recitation was
+          // long-press the box, Paste, then Fetch — three aims on a phone for
+          // what is always the same thing. iOS still shows its own Paste
+          // bubble for permission, so it's two taps, and a refusal or a
+          // clipboard holding something else just puts the cursor in the box.
+          <button
+            type="button"
+            onClick={async () => {
+              const text = (await navigator.clipboard?.readText().catch(() => "")) ?? "";
+              const link = text.trim().match(/https?:\/\/\S+/)?.[0];
+              if (link) {
+                setUrl(link);
+                void onProbe(undefined, link);
+              } else {
+                urlInputRef.current?.focus();
+              }
+            }}
+            className="flex shrink-0 items-center gap-2 rounded-xl bg-accent px-4 py-3 text-sm font-semibold text-black transition"
+          >
+            <ClipboardPaste size={16} />
+            Paste
+          </button>
+        )}
       </form>
 
       {error && <Banner tone="error">{error}</Banner>}
