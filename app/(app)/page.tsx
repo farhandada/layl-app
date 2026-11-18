@@ -136,7 +136,7 @@ export default async function HomePage() {
           every navigation, since the segment cache above is what stops that. */}
       {featured.length > 0 && (
         <section className="mb-8 md:mb-10">
-          <div className="mb-1 flex items-center justify-between gap-3">
+          <div className="mb-3 flex items-center justify-between gap-3">
             <h2 className="flex items-center gap-2 text-lg font-semibold">
               <Sparkles size={18} className="text-accent" />
               Featured reciters
@@ -149,9 +149,6 @@ export default async function HomePage() {
               See all →
             </PrefetchLink>
           </div>
-          <p className="mb-4 text-sm text-muted">
-            Tap anyone to hear what they&apos;ve recorded.
-          </p>
           <ReciterList reciters={featured} variant="card" />
         </section>
       )}

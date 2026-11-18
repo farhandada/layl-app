@@ -1,5 +1,6 @@
 "use client";
 
+import CoverArt from "@/components/cover-art";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
@@ -231,11 +232,10 @@ export default function NowPlayingSheet({
         {/* ---- artwork ---- */}
         <div className="mx-auto w-full max-w-sm shrink-0">
           {current.coverUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
+            <CoverArt
               src={current.coverUrl}
-              alt=""
-              className="aspect-square w-full rounded-2xl object-cover shadow-2xl"
+              eager
+              className="aspect-square w-full rounded-2xl shadow-2xl"
             />
           ) : (
             <ReciterAvatar

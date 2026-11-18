@@ -46,3 +46,26 @@ function isPage(url: URL): boolean {
   // Anything with an extension is a file, not a screen.
   return !/\.[a-z0-9]+$/i.test(path);
 }
+
+/**
+ * What this phone remembers for whoever was signed in: the player's queue and
+ * position, recent searches and a tester's own history. Left, Switch account
+ * handed the owner's queue to the tester, a draft from "Waiting for you"
+ * included and playable. Downloads stay: they are files the phone holds, and
+ * either account may play them. "listen-history" was a tester's phone-only
+ * history before Nov 2026; still cleared so a phone that had one doesn't keep
+ * it forever.
+ */
+const PERSONAL_KEYS = ["recitations:player", "recitations:recent-searches", "recitations:listen-history"];
+
+/** Everything the phone holds for the last person: cached pages and keys. */
+export async function forgetLastPerson(): Promise<void> {
+  await forgetCachedPages();
+  for (const key of PERSONAL_KEYS) {
+    try {
+      window.localStorage.removeItem(key);
+    } catch {
+      // Private browsing: nothing was kept to forget.
+    }
+  }
+}

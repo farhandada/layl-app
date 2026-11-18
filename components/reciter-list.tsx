@@ -98,8 +98,12 @@ export default function ReciterList({
                 className="aspect-square w-full rounded-full shadow-lg"
               />
               <div className="w-full text-center">
-                <p className="truncate text-sm font-medium">{reciter.name}</p>
-                <p className="text-xs text-muted">
+                {/* Two lines, not one with an ellipsis: at three across,
+                    "Mohammed Siddiq Al-Minshawi" came out "Mohammed …", and
+                    a first name is exactly the part that doesn't tell
+                    reciters apart. */}
+                <p className="line-clamp-2 text-sm leading-tight font-medium break-words">{reciter.name}</p>
+                <p className="mt-0.5 text-xs text-muted">
                   {reciter.trackCount}{" "}
                   {reciter.trackCount === 1 ? "recitation" : "recitations"}
                 </p>

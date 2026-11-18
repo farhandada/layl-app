@@ -32,7 +32,12 @@ export async function GET(req: Request, ctx: Ctx) {
     await new Promise((r) => setTimeout(r, 600));
     return seeOther("/login?error=invite");
   }
-  const res = seeOther("/");
+  // Not straight to Home: this phone may hold someone else's screens and
+  // queue, and a redirect can't clear them. Home was then served from the
+  // worker's cache as the owner had last seen it, and the player restored the
+  // owner's queue and went on to report its position under the tester's
+  // cookie. /joined clears what sign-in and sign-out clear, then goes home.
+  const res = seeOther("/joined");
   res.cookies.set(SESSION_COOKIE, await createSessionToken("listener", tester.id), {
     httpOnly: true,
     sameSite: "lax",

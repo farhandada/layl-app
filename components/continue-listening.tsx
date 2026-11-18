@@ -1,5 +1,6 @@
 "use client";
 
+import CoverArt from "@/components/cover-art";
 import { Pause, Play } from "lucide-react";
 import { usePlayer } from "@/components/player-provider";
 import ReciterAvatar from "@/components/reciter-avatar";
@@ -140,20 +141,13 @@ function ResumeHero({
 
 function Cover({ track, eager, className }: { track: PlayerTrack; eager: boolean; className: string }) {
   return track.coverUrl ? (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
-      src={track.coverUrl}
-      alt=""
-      /*
-       * The top of home, so these are the one set of pictures on the page
-       * worth fetching eagerly — see the `priority` note in
-       * components/reciter-avatar.tsx. The hero and the first of the strip
-       * are in view on a phone; the rest is scrolled to.
-       */
-      loading={eager ? "eager" : "lazy"}
-      decoding="async"
-      className={`${className} object-cover`}
-    />
+    /*
+     * The top of home, so these are the one set of pictures on the page
+     * worth fetching eagerly — see the `priority` note in
+     * components/reciter-avatar.tsx. The hero and the first of the strip
+     * are in view on a phone; the rest is scrolled to.
+     */
+    <CoverArt src={track.coverUrl} eager={eager} small className={className} />
   ) : (
     <ReciterAvatar name={track.reciterName} src={track.reciterPhotoUrl} priority={eager} className={className} />
   );

@@ -372,6 +372,13 @@ const NEARLY_FINISHED = 0.95;
  */
 const FINISHED_WITHIN_SECONDS = 30;
 const FINISHED_WITHIN_APPLIES_FROM = 0.85;
+/**
+ * And with this little left, finished whatever else is true. A 48-second
+ * Al-Fatihah stopped at 0:40 is 84% heard — under the bar above — and was the
+ * hero of Home as "0:08 left": resuming it plays the aameen. Nothing a
+ * recitation can still say fits in ten seconds that's worth a card.
+ */
+const FINISHED_ANYWAY_WITHIN_SECONDS = 10;
 
 /**
  * Recitations left partway through, most recent first.
@@ -401,6 +408,7 @@ export async function getContinueListening(limit = 6): Promise<PlayerTrack[]> {
       const at = r.trackStates[0]?.resumePositionSeconds ?? 0;
       const heard = at / r.durationSeconds;
       const finished =
+        r.durationSeconds - at <= FINISHED_ANYWAY_WITHIN_SECONDS ||
         heard >= NEARLY_FINISHED ||
         (heard >= FINISHED_WITHIN_APPLIES_FROM &&
           r.durationSeconds - at <= FINISHED_WITHIN_SECONDS);
