@@ -527,6 +527,22 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   them. Anything that rebuilds the queue must carry the flag across — the
   restore refresh dropped it once and an add came back under Next from.
   `pnpm test:play-queue` holds the rules.
+- **Skip gaps jumps over what no ayah accounts for, by the measured
+  timeline, and only where nothing can be missing.** `lib/gap-skip.ts` is the
+  rule (`pnpm test:gap-skip`); the player's `timeupdate` applies it, for the
+  sleep timer's reason — it fires with the phone locked. A gap is skipped
+  only at 10s or more, and only where the ayat either side follow on (n, n+1,
+  or going back): a gap is also what a dropped ayah looks like. Never before
+  an opening that isn't ayah 0/1, never after a last ayah that isn't the
+  surah's. Measured on the six-rakah Al-Baqarah: four rakah breaks of 51-60s
+  skipped, nothing else; Ash-Shu'ara's one 16.6s gap was transcribed first
+  and held a Fatihah's tail and aameen, no ayah 48. `components/gap-skip-
+  loader.tsx` fetches the timeline itself — importing follow-along's hook
+  into the layout left every play button inert in development, no error.
+- **Browse by surah.** The empty Search screen lists all 114 (`SurahGrid`,
+  counts from `getSurahCounts`); `/surah/[n]` lists every reciter's recording,
+  whole ones first, titled by reciter (`TrackList byReciter`).
+  `getSurahTracks` is in `pnpm test:drafts`.
 - **Deleting a track prunes its reciter** if that was their last one
   (`lib/reciter-cleanup.ts`). Hard delete — these profiles are auto-created —
   except one with a photo, which someone curated: the owner's call, Nov 2026,

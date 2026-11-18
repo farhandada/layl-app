@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation";
 import {
   BookOpenText,
   ChevronDown,
+  ChevronsRight,
   Heart,
   ListMusic,
   Moon,
@@ -28,6 +29,8 @@ import SurahArabic from "@/components/surah-arabic";
 import TrackMenu from "@/components/track-menu";
 import { formatTime, trackDisplayTitle } from "@/lib/types";
 import { activeAyahIndex } from "@/lib/ayah-timeline";
+import { setSkipGaps, useSkipGaps } from "@/lib/gap-skip-state";
+import { useToast } from "@/components/toast-provider";
 import { queueSource } from "@/lib/play-queue";
 import { emitFavoriteChanged, onFavoriteChanged } from "@/lib/streak-event";
 import { scrollBehavior } from "@/lib/motion";
@@ -63,6 +66,8 @@ export default function NowPlayingSheet({
     setSleepAfterTrack,
   } = usePlayer();
 
+  const skipGaps = useSkipGaps();
+  const toast = useToast();
   const [panel, setPanel] = useState<"none" | "sleep">("none");
   const [queueOpen, setQueueOpen] = useState(false);
   // The heart's own answer for the track it was pressed on, ahead of the
@@ -364,6 +369,24 @@ export default function NowPlayingSheet({
             <Moon size={20} />
             <SleepLabel endsAt={sleepEndsAt} afterTrack={sleepAfterTrack} />
           </button>
+          {/* Skip gaps — over dhikr and long silence (lib/gap-skip.ts).
+              Offered only where there's a measured timeline to skip by, the
+              same condition Follow along has. */}
+          {timeline && (
+            <button
+              onClick={() => {
+                setSkipGaps(!skipGaps);
+                toast(skipGaps ? "Skip gaps off" : "Skipping dhikr and silence");
+              }}
+              aria-pressed={skipGaps}
+              className={`flex min-h-12 items-center gap-1.5 rounded-full px-2 text-[13px] transition ${
+                skipGaps ? "text-accent" : "text-muted hover:text-text"
+              }`}
+            >
+              <ChevronsRight size={20} />
+              Skip gaps
+            </button>
+          )}
           <button
             onClick={() => setQueueOpen(true)}
             aria-label="Queue"

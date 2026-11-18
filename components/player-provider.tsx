@@ -16,6 +16,8 @@ import { emitStreakEarned, type StreakEarned } from "@/lib/streak-event";
 import { shuffled, shuffledFrom } from "@/lib/shuffle";
 import { trackDisplayTitle, type PlayerTrack } from "@/lib/types";
 import { loopStep, type AyahLoop } from "@/lib/ayah-loop";
+import { gapSkipTarget } from "@/lib/gap-skip";
+import { gapTimelineFor, skipGapsEnabled } from "@/lib/gap-skip-state";
 import {
   download,
   downloadsKnown,
@@ -571,6 +573,24 @@ export default function PlayerProvider({
         } else if (step.action === "done") {
           ayahLoopRef.current = null;
           setAyahLoopState(null);
+        }
+      }
+
+      // Skip gaps (lib/gap-skip.ts): over dhikr and long silence, by the
+      // measured ayah timeline. Here, in timeupdate, for the reason the sleep
+      // timer below is — it keeps firing with the phone locked. A repeat
+      // being played is left alone: it is jumping on purpose.
+      if (!ayahLoopRef.current && skipGapsEnabled()) {
+        const gaps = gapTimelineFor(currentIdRef.current);
+        const to = gaps
+          ? gapSkipTarget(gaps.ayat, audio.currentTime, gaps.surahAyat, audio.duration)
+          : null;
+        if (to !== null) {
+          // To the end means letting it end: just short of it, so the
+          // element's own `ended` moves the queue on as it always does.
+          const at = to >= audio.duration ? Math.max(0, audio.duration - 0.1) : to;
+          audio.currentTime = at;
+          setCurrentTime(at);
         }
       }
 
