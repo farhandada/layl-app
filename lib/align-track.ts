@@ -276,6 +276,17 @@ export type AlignOptions = {
    * forced alignment wasn't available.
    */
   overwritePublished?: boolean;
+  /**
+   * Store the new timeline only if it holds an ayah more than once — a reciter
+   * going back — and otherwise leave the row as it is.
+   *
+   * For mp3quran's published timelines, which list each ayah once: they are
+   * the better timing wherever there is nothing to repeat, and the one thing
+   * measured here adds is lighting an ayah each time it is recited. Asked for
+   * Ahmad Al-Ajmy in Nov 2026, whose recitations go back over ayat (his
+   * Al-Ma'arij measured 17 repeats).
+   */
+  onlyIfRepeats?: boolean;
 };
 
 type Located = {
@@ -582,6 +593,18 @@ export async function alignTrack(
     // skip it for good.
     if (reusable && method !== "forced") {
       return { ok: false, reason: "forced alignment didn't run — see the log above" };
+    }
+
+    if (options.onlyIfRepeats) {
+      const said = timings.filter((t) => t.ayah > 0).map((t) => t.ayah);
+      if (new Set(said).size === said.length) {
+        return { ok: false, reason: "no ayah repeated; the stored timeline stands" };
+      }
+      // A repeat measured only by whisper's times is not worth giving up a
+      // published timeline for.
+      if (method !== "forced") {
+        return { ok: false, reason: "repeats found but not measured; the stored timeline stands" };
+      }
     }
 
     await withRetry("storing the timings", () =>

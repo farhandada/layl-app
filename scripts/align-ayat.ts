@@ -11,6 +11,9 @@
  *   pnpm ayat:align --all --force --include-published
  *                                    ...replacing mp3quran's own timings too
  *                                    (left alone otherwise, whatever their version)
+ *   pnpm ayat:align <ids…> --include-published --only-repeats
+ *                                    ...but only where the reciter goes back
+ *                                    over ayat, which published timings can't show
  *
  * Run it at home, and mind what "at home" is worth. Transcribing a recording
  * end to end measured between 0.14x and 0.44x realtime on an M4, so the 260
@@ -219,7 +222,11 @@ async function main() {
     // written stays written, so the cost of carrying on is nothing.
     let result: Awaited<ReturnType<typeof alignTrack>>;
     try {
-      result = await alignTrack(track.id, { refineOnly, overwritePublished: includePublished });
+      result = await alignTrack(track.id, {
+        refineOnly,
+        overwritePublished: includePublished,
+        onlyIfRepeats: flags.has("--only-repeats"),
+      });
     } catch (err) {
       failed++;
       const why = String(err).split("\n")[0].slice(0, 120);
