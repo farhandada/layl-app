@@ -64,7 +64,7 @@ export default function ContinueListening({
  * server, which orders a surah's parts by title, and "(100-" sorts before
  * "(54-". A track with no surah has no "next", so nothing follows it.
  */
-function followingSurahs(track: PlayerTrack, tracks: PlayerTrack[]): PlayerTrack[] {
+export function followingSurahs(track: PlayerTrack, tracks: PlayerTrack[]): PlayerTrack[] {
   const surah = track.surahNumber;
   if (!surah) return [];
   const end = track.ayahEnd ?? Infinity;

@@ -1,6 +1,6 @@
 import BackButton from "@/components/back-button";
 import { notFound } from "next/navigation";
-import TrackList from "@/components/track-list";
+import SurahTrackList from "@/components/surah-track-list";
 import ShuffleButton from "@/components/shuffle-button";
 import { getSurahTracks } from "@/lib/queries";
 import { SURAH_AYAH_COUNTS, SURAH_NAMES, SURAH_NAMES_ARABIC } from "@/lib/surahs";
@@ -62,7 +62,7 @@ export default async function SurahPage({ params }: Props) {
               <ShuffleButton tracks={tracks} />
             </div>
           )}
-          <TrackList tracks={tracks} byReciter />
+          <SurahTrackList tracks={tracks} />
         </>
       ) : (
         <p className="py-10 text-center text-sm text-muted">No recitations yet</p>
