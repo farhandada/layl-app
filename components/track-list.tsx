@@ -199,13 +199,22 @@ export default function TrackList({
                   <span className="truncate">{trackDisplayTitle(track)}</span>
                   <SurahArabic number={track.surahNumber} className="text-base text-muted" />
                 </p>
-                <p className="truncate text-xs text-muted">
+                {/* The length lives on this line, not in a column of its own:
+                    at phone width that column took the room the title needed,
+                    and "Aal-E-Imran" came out "Aal-E-I…" on every reciter's
+                    page — where this line was otherwise empty. Still on every
+                    row at every width, since it's the one place a recitation's
+                    length shows before you commit to playing it; an unknown
+                    one is left out rather than shown as 0:00, which would read
+                    as a broken recording. */}
+                <p className="truncate text-xs text-muted tabular-nums">
                   {[
                     showReciter ? track.reciterName : null,
                     // Seeded tracks use the surah name as their title; don't repeat it.
                     track.surahName && !track.title.includes(track.surahName)
                       ? track.surahName
                       : null,
+                    track.durationSeconds > 0 ? formatTime(track.durationSeconds) : null,
                   ]
                     .filter(Boolean)
                     .join(" · ") || " "}
@@ -235,25 +244,12 @@ export default function TrackList({
                 )}
               </button>
 
-              {/* Shown at every width — on a phone this is the only place the
-                length of a recitation appears before you commit to playing it.
-                An unknown duration keeps the column and says so: a dash is
-                honest, and 0:00 would read as a broken recording. */}
-              <span
-                className={`shrink-0 font-mono text-xs tabular-nums ${
-                  track.durationSeconds > 0 ? "text-muted" : "text-muted/50"
-                }`}
-              >
-                {track.durationSeconds > 0
-                  ? formatTime(track.durationSeconds)
-                  : "—"}
-              </span>
               {/* Saved on this phone (lib/downloads.ts). */}
               {isSaved(track.audioUrl) && (
                 <ArrowDownToLine
                   size={14}
                   aria-label="Downloaded"
-                  className="-ml-1 shrink-0 text-accent"
+                  className="shrink-0 text-accent"
                 />
               )}
 
