@@ -463,7 +463,19 @@ export type ExtractedAudio = {
 };
 
 /**
- * LAME's VBR level for what gets stored. 2 is its "transparent" preset.
+ * Constant bitrate, not VBR — because an iPhone seeks a VBR mp3 through its
+ * 100-point Xing table and lands up to a few tenths of a second off, then
+ * stays that far off until the next seek. On Al-Isra (Nov 2026) that put the
+ * follow-along highlight after the reciter's "wa" on every play that began
+ * with a seek — resume, tapping an ayah — which is nearly every play. CBR
+ * seeks exactly, and is what every mp3quran file already is. The owner
+ * re-checked Al-Isra 10 on a CBR copy and the highlight landed on the "wa";
+ * the eleven files stored before this were converted by
+ * scripts/cbr-convert.ts. 160k: the highest per-recording average the VBR
+ * level below produced (163kbps), so stereo recordings lose nothing to it.
+ *
+ * What follows is the history of the VBR level this replaced — level 2, LAME's
+ * "transparent" preset:
  *
  * It was 0, the highest there is, and that was spending storage on nothing:
  * the stream a site serves is itself lossy at around 128kbps, and an mp3
@@ -489,7 +501,7 @@ export type ExtractedAudio = {
  * a smaller mp3 is a second lossy generation, which the `-c copy` rule in
  * CLAUDE.md exists to prevent.
  */
-const STORED_MP3_QUALITY = "2";
+const STORED_MP3_BITRATE = "160k";
 
 /**
  * Downloads the best audio stream, transcodes it to mp3 ourselves, and
@@ -528,8 +540,8 @@ export async function extractAudio(
           "-vn",
           "-c:a",
           "libmp3lame",
-          "-q:a",
-          STORED_MP3_QUALITY,
+          "-b:a",
+          STORED_MP3_BITRATE,
           filePath,
         ],
         { timeout: DOWNLOAD_TIMEOUT_MS, maxBuffer: 32 * 1024 * 1024 },

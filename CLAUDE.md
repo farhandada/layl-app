@@ -180,6 +180,14 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   the playhead on the waveform, and it's the thing to preserve when changing
   either file. `pnpm test:edit-map` covers the round trip.
 - **All audio cuts use `-c copy`.** Never re-encode: this is an archive.
+  One exception was made, with the owner's OK, Nov 2026: stored files are
+  constant-bitrate MP3, because iOS seeks a VBR file through its Xing table
+  and lands tenths of a second off — the follow-along highlight came on after
+  the reciter's "wa" on every play that began with a seek. Imports encode at
+  160k CBR (`lib/extract.ts`); the eleven older VBR files were converted by
+  `scripts/cbr-convert.ts`, which proves 0 ms offset before uploading and
+  keeps the old objects. Check a new stored file's header says `Info`, not
+  `Xing`.
 - **Waveform peaks are computed server-side** (`lib/audio-peaks.ts`). Decoding a
   37-minute recitation in the browser is ~800 MB as Float32 and will crash mobile
   Safari. The waveform is hand-drawn on a canvas so zoom, scroll and overlays stay
