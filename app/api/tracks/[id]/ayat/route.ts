@@ -107,6 +107,16 @@ export async function GET(_req: Request, ctx: Ctx) {
     // reach, and scroll past it.
     .filter((a) => a.endSeconds - a.startSeconds > 0.05);
 
+  // Measured starts sit a beat late, never early: CTC marks a letter where
+  // it peaks, not where it begins, so a tap on an ayah clipped its opening
+  // "wa" or "ya". Measured against the sound's own onset on the owner's two
+  // most-played clips (Nov 2026): 30-80 ms late where the dip between ayat
+  // is clear, and the owner heard the clip from 40 ms. Served earlier rather
+  // than stored earlier, so it reaches every aligned track at once without a
+  // re-align. mp3quran's published timings are their own and left alone. The
+  // larger misses (0.4-0.7s) want snapping to the onset at alignment time.
+  if (timeline.method !== "published") leadStarts(ayat);
+
   if (ayat.length === 0) {
     return NextResponse.json(
       { error: "The aligned ayat were all edited out of this track." },
@@ -124,3 +134,23 @@ export async function GET(_req: Request, ctx: Ctx) {
     ayat,
   });
 }
+
+/** How much earlier an aligner-made start is served. See its call site. */
+const ONSET_LEAD_SECONDS = 0.12;
+
+/**
+ * Moves each start back by ONSET_LEAD_SECONDS, never behind the ayah before
+ * it, and trims that ayah's end to meet it so no two ever overlap. In time
+ * order, as the timeline is.
+ */
+function leadStarts(ayat: { startSeconds: number; endSeconds: number }[]) {
+  for (let i = 0; i < ayat.length; i++) {
+    const prev = ayat[i - 1];
+    const floor = prev ? prev.startSeconds + 0.05 : 0;
+    const start = Math.max(floor, ayat[i].startSeconds - ONSET_LEAD_SECONDS);
+    if (start >= ayat[i].startSeconds) continue;
+    ayat[i].startSeconds = start;
+    if (prev && prev.endSeconds > start) prev.endSeconds = start;
+  }
+}
+
