@@ -27,7 +27,10 @@ export default function ReciterCircles({ reciters }: { reciters: ReciterCircle[]
               src={r.photoUrl}
               className="aspect-square w-26 rounded-full"
             />
-            <p className="mt-2 truncate text-[13px] font-semibold">{r.name}</p>
+            {/* Two lines rather than an ellipsis: "Abdulbasit Abd…" and "Abu Bakr
+                Al Sh…" cut off exactly the family names that tell reciters
+                apart. Same rule as the cards in reciter-list.tsx. */}
+            <p className="mt-2 line-clamp-2 text-[13px] leading-tight font-semibold break-words">{r.name}</p>
             <p className="truncate text-xs text-muted">{r.caption}</p>
           </PrefetchLink>
         </li>
