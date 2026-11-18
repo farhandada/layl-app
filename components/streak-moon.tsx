@@ -8,6 +8,10 @@ import { useId } from "react";
  *
  * Past full, `glow` grows its halo, and each thirty days adds a ring: a
  * lunar month kept.
+ *
+ * The whole disc is always outlined. Without it the dark side was the sky's
+ * own colour and a 3-day moon read as a "C", not as a moon three fourteenths
+ * of the way to full — the owner didn't notice it filling at all (Nov 2026).
  */
 export default function StreakMoon({
   fraction,
@@ -15,6 +19,8 @@ export default function StreakMoon({
   glow = 0,
   rings = 0,
   dark = "#16222c",
+  from,
+  highlight = 0,
   className,
 }: {
   /** 0 (new moon) to 1 (full). */
@@ -24,22 +30,22 @@ export default function StreakMoon({
   glow?: number;
   rings?: number;
   dark?: string;
+  /**
+   * The phase before today's: the slice between it and `fraction` is painted
+   * in the accent at `highlight` strength, so the day's growth is the thing
+   * you see rather than a 1/14 change in a crescent.
+   */
+  from?: number;
+  /** 0 to 1, how bright the new slice is. */
+  highlight?: number;
   className?: string;
 }) {
   const id = useId().replace(/:/g, "");
   const r = 40;
   const c = 50;
-  const f = Math.max(0, Math.min(1, fraction));
-  // The terminator is half an ellipse whose width runs from the full radius
-  // (new and full) to nothing (half), bulging into the dark side before half
-  // and into the lit side after.
-  const rx = Math.abs(1 - 2 * f) * r;
-  const lit =
-    f <= 0
-      ? null
-      : f >= 1
-        ? `M${c} ${c - r} A${r} ${r} 0 1 1 ${c} ${c + r} A${r} ${r} 0 1 1 ${c} ${c - r}Z`
-        : `M${c} ${c - r} A${r} ${r} 0 0 1 ${c} ${c + r} A${rx} ${r} 0 0 ${f < 0.5 ? 0 : 1} ${c} ${c - r}Z`;
+  const f = clamp(fraction);
+  const lit = litPath(f, c, r);
+  const before = from === undefined ? null : litPath(clamp(Math.min(from, f)), c, r);
   const showCraters = f > 0.25;
 
   return (
@@ -76,7 +82,18 @@ export default function StreakMoon({
         />
       ))}
       <circle cx={c} cy={c} r={r} fill={dark} />
-      {lit && <path d={lit} fill={`url(#${id}-lit)`} />}
+      {lit &&
+        (before !== null && highlight > 0 ? (
+          <>
+            {/* Today's slice: the whole lit shape in the accent, then the
+                part that was already lit drawn over it in moonlight. */}
+            <path d={lit} fill={`url(#${id}-lit)`} />
+            <path d={lit} fill="#34d399" opacity={highlight} />
+            {before && <path d={before} fill={`url(#${id}-lit)`} />}
+          </>
+        ) : (
+          <path d={lit} fill={`url(#${id}-lit)`} />
+        ))}
       {showCraters && (
         <g clipPath={`url(#${id}-lit-clip)`} fill="#86b8a1" opacity={0.55}>
           <circle cx={64} cy={36} r={6} />
@@ -87,6 +104,73 @@ export default function StreakMoon({
           <circle cx={52} cy={24} r={2.5} />
         </g>
       )}
+      <circle cx={c} cy={c} r={r} fill="none" stroke="#d1fae5" strokeOpacity={0.28} strokeWidth={1.6} />
     </svg>
   );
+}
+
+/**
+ * The fourteen nights to a full moon, as beads round it: lit up to
+ * yesterday, and today's pops in green when the slice lights. The count of
+ * what's left made visible, rather than only said underneath.
+ */
+export function MoonBeads({
+  days,
+  filled = true,
+  accent = true,
+  still = false,
+  size,
+}: {
+  days: number;
+  /** Whether today's bead is lit yet; the celebration lights it on its beat. */
+  filled?: boolean;
+  /** The newest bead in the accent — today's, once today's goal is met. */
+  accent?: boolean;
+  /** No pop: the sheet's beads sit still. */
+  still?: boolean;
+  size: number;
+}) {
+  const n = 14;
+  return (
+    <svg
+      aria-hidden
+      viewBox="0 0 100 100"
+      className="absolute"
+      style={{ width: size * 1.36, height: size * 1.36, left: -size * 0.18, top: -size * 0.18 }}
+    >
+      {Array.from({ length: n }, (_, i) => {
+        const a = (-90 + (i * 360) / n) * (Math.PI / 180);
+        const x = 50 + 47 * Math.cos(a);
+        const y = 50 + 47 * Math.sin(a);
+        const isToday = i === days - 1;
+        const lit = i < days - 1 || (isToday && filled);
+        return (
+          <circle
+            key={i}
+            cx={x}
+            cy={y}
+            r={isToday && filled && accent ? 2.9 : 2.3}
+            fill={isToday && filled && accent ? "#34d399" : lit ? "#d1fae5" : "#24323f"}
+            className={isToday && filled && accent && !still ? "streak-bead-pop" : undefined}
+          />
+        );
+      })}
+    </svg>
+  );
+}
+
+function clamp(n: number) {
+  return Math.max(0, Math.min(1, n));
+}
+
+/**
+ * The lit part of a waxing moon. The terminator is half an ellipse whose
+ * width runs from the full radius (new and full) to nothing (half), bulging
+ * into the dark side before half and into the lit side after.
+ */
+function litPath(f: number, c: number, r: number): string | null {
+  if (f <= 0) return null;
+  if (f >= 1) return `M${c} ${c - r} A${r} ${r} 0 1 1 ${c} ${c + r} A${r} ${r} 0 1 1 ${c} ${c - r}Z`;
+  const rx = Math.abs(1 - 2 * f) * r;
+  return `M${c} ${c - r} A${r} ${r} 0 0 1 ${c} ${c + r} A${rx} ${r} 0 0 ${f < 0.5 ? 0 : 1} ${c} ${c - r}Z`;
 }

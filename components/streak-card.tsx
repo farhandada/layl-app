@@ -3,10 +3,11 @@
 import { useState } from "react";
 import { Check } from "lucide-react";
 import BottomSheet from "@/components/bottom-sheet";
-import StreakMoon from "@/components/streak-moon";
+import StreakMoon, { MoonBeads } from "@/components/streak-moon";
+import StreakWeek from "@/components/streak-week";
 import { DailyGoalPicker } from "@/components/account-client";
 import { useStreak } from "@/components/use-streak";
-import { FULL_MOON_DAYS, moonFraction, type DayStatus, type StreakView } from "@/lib/streak";
+import { FULL_MOON_DAYS, moonFraction, type StreakView } from "@/lib/streak";
 
 /**
  * Home's streak, as one line: the moon at its phase with today's progress as
@@ -125,13 +126,16 @@ function StreakSheet({ view, onClose }: { view: StreakView; onClose: () => void 
   return (
     <BottomSheet title="Streak" onClose={onClose}>
       <div className="px-5 pb-2">
-        <div className="flex items-center gap-4">
-          <StreakMoon
-            fraction={moonFraction(days)}
-            size={72}
-            glow={Math.min(1, Math.max(0, (days - FULL_MOON_DAYS) / 30))}
-            rings={Math.floor(days / 30)}
-          />
+        <div className="mt-4 flex items-center gap-6 pl-2">
+          <span className="relative shrink-0" style={{ width: 72, height: 72 }}>
+            {days > 0 && days <= FULL_MOON_DAYS && <MoonBeads days={days} size={72} accent={doneToday} still />}
+            <StreakMoon
+              fraction={moonFraction(days)}
+              size={72}
+              glow={Math.min(1, Math.max(0, (days - FULL_MOON_DAYS) / 30))}
+              rings={Math.floor(days / 30)}
+            />
+          </span>
           <div className="min-w-0 flex-1">
             <p className="text-[34px] leading-none font-black tracking-[-0.04em]">
               {days}
@@ -149,19 +153,7 @@ function StreakSheet({ view, onClose }: { view: StreakView; onClose: () => void 
           />
         </div>
 
-        <ol className="mt-5 flex justify-between rounded-2xl bg-bg/60 px-2 py-3">
-          {view.week.map((d, i) => (
-            <li
-              key={d.date}
-              className={`flex w-10 flex-col items-center gap-1.5 text-[10px] ${
-                i === 6 ? "font-bold text-text" : "text-muted"
-              }`}
-            >
-              <DayMark status={d.status} />
-              <span>{i === 6 ? "Today" : weekday(d.date)}</span>
-            </li>
-          ))}
-        </ol>
+        <StreakWeek week={view.week} streakDays={days} className="mt-5 rounded-2xl bg-bg/60 px-2 py-3" />
         {/* Only when a cloud is on screen to explain. */}
         {hasGrace && <p className="mt-2 text-xs text-muted">Cloud: a missed day the streak forgave.</p>}
       </div>
@@ -213,34 +205,6 @@ function ProgressRing({
       </span>
     </div>
   );
-}
-
-function DayMark({ status }: { status: DayStatus }) {
-  if (status === "met") return <StreakMoon fraction={0.6} size={26} />;
-  if (status === "grace") {
-    return (
-      <svg width="26" height="26" viewBox="0 0 100 100" aria-label="Grace day">
-        <circle cx="50" cy="50" r="38" fill="#1a2733" />
-        <path d="M22 62 Q22 46 38 46 Q42 32 58 34 Q74 34 76 50 Q90 52 88 64 Q86 74 72 74 L30 74 Q20 72 22 62Z" fill="#5b6774" />
-      </svg>
-    );
-  }
-  if (status === "today") {
-    return (
-      <svg width="26" height="26" viewBox="0 0 100 100" aria-hidden>
-        <circle cx="50" cy="50" r="38" fill="none" stroke="var(--color-accent)" strokeWidth="6" strokeDasharray="6 9" />
-      </svg>
-    );
-  }
-  return (
-    <svg width="26" height="26" viewBox="0 0 100 100" aria-hidden>
-      <circle cx="50" cy="50" r="38" fill="none" stroke="#24323f" strokeWidth="6" />
-    </svg>
-  );
-}
-
-function weekday(date: string): string {
-  return new Date(`${date}T12:00:00`).toLocaleDateString("en-GB", { weekday: "short" });
 }
 
 function formatMinSec(seconds: number): string {
