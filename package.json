@@ -48,6 +48,7 @@
     "loudness:measure": "tsx scripts/measure-loudness.ts",
     "ayat:align": "tsx scripts/align-ayat.ts",
     "ayat:published": "tsx scripts/published-timings.ts",
+    "timings:feedback": "tsx scripts/timing-feedback.ts",
     "measurements:export": "tsx scripts/sync-measurements.ts",
     "measurements:apply": "tsx scripts/sync-measurements.ts",
     "durations:backfill": "tsx scripts/backfill-durations.ts",

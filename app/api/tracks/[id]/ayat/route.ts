@@ -118,6 +118,9 @@ export async function GET(_req: Request, ctx: Ctx) {
     surahNumber: timeline.surahNumber,
     surahName: track.surahName,
     coverage: timeline.coverage,
+    // How these times were made — forced, published or whisper. Check
+    // timings records it beside each verdict.
+    method: timeline.method,
     ayat,
   });
 }

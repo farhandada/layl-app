@@ -166,6 +166,7 @@ model Track {
   @@index([needsReview])
   // Drives the drafts list: everything awaiting a first human look.
   @@index([publishedAt])
+  timingFeedback TimingFeedback[]
 }
 
 model Playlist {
@@ -477,3 +478,25 @@ model ImportJob {
 
   @@index([status, createdAt])
 }
+
+/// The owner's verdict on one ayah's timing, from Settings → Check timings:
+/// whether the highlight starts where the reciter does. Read by whoever fixes
+/// the aligner, so a complaint about follow-along arrives as an ayah and a
+/// direction rather than a feeling. Times are what was played, in the
+/// render's own (edited) offsets.
+model TimingFeedback {
+  trackId      String
+  ayah         Int
+  /// "right", "early", "late", "wrong" or "cut".
+  verdict      String
+  startSeconds Float
+  endSeconds   Float
+  /// The timeline's method when judged: forced, published or whisper.
+  method       String
+  updatedAt    DateTime @updatedAt
+
+  track Track @relation(fields: [trackId], references: [id], onDelete: Cascade)
+
+  @@id([trackId, ayah])
+}
+

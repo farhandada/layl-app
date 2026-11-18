@@ -46,6 +46,12 @@ export default async function SettingsPage() {
           <span className="text-sm text-muted">{isOwner ? "Owner" : (name ?? "Listener")}</span>
         </div>
         {isOwner && (
+          <PrefetchLink href="/account/timings" className={row}>
+            <span className="flex-1 text-sm">Check timings</span>
+            <ChevronRight size={18} className="text-muted" />
+          </PrefetchLink>
+        )}
+        {isOwner && (
           <PrefetchLink href="/account/testers" className={row}>
             <span className="flex-1 text-sm">Testers</span>
             <span className="text-sm text-muted">{testerCount === 0 ? "None" : testerCount}</span>

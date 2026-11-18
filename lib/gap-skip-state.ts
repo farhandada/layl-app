@@ -22,7 +22,9 @@ let enabled: boolean | null = null;
 function read(): boolean {
   if (enabled === null) {
     try {
-      enabled = window.localStorage.getItem(KEY) === "1";
+      // On unless switched off: the owner's pick, Nov 2026. Stored as "0"
+      // when off, so a phone that never touched it gets the default.
+      enabled = window.localStorage.getItem(KEY) !== "0";
     } catch {
       enabled = false;
     }
@@ -37,8 +39,8 @@ export function skipGapsEnabled(): boolean {
 export function setSkipGaps(on: boolean) {
   enabled = on;
   try {
-    if (on) window.localStorage.setItem(KEY, "1");
-    else window.localStorage.removeItem(KEY);
+    if (on) window.localStorage.removeItem(KEY);
+    else window.localStorage.setItem(KEY, "0");
   } catch {
     // Private browsing: on for this visit only.
   }

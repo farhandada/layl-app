@@ -531,7 +531,8 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   timeline, and only where nothing can be missing.** `lib/gap-skip.ts` is the
   rule (`pnpm test:gap-skip`); the player's `timeupdate` applies it, for the
   sleep timer's reason — it fires with the phone locked. A gap is skipped
-  only at 10s or more, and only where the ayat either side follow on (n, n+1,
+  on by default (the owner's pick; `"0"` in localStorage is off), and only
+  at 10s or more, and only where the ayat either side follow on (n, n+1,
   or going back): a gap is also what a dropped ayah looks like. Never before
   an opening that isn't ayah 0/1, never after a last ayah that isn't the
   surah's. Measured on the six-rakah Al-Baqarah: four rakah breaks of 51-60s
@@ -549,6 +550,11 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   the image without secrets. iOS delivers web push only to the Home Screen
   app. Proven against a stand-in push service over HTTPS: one encrypted,
   VAPID-signed send, none on the second pass, a 410 deletes the row.
+- **Check timings is how follow-along complaints arrive.** Settings → Check
+  timings (owner only) plays each ayah exactly as the stored timeline cuts it
+  and records Right / Early / Late / Cut off / Wrong ayah in `TimingFeedback`.
+  `pnpm timings:feedback` prints them (against production with the usual
+  dotenv override). Fix from those, not from a description of a feeling.
 - **Browse by surah.** The empty Search screen lists all 114 (`SurahGrid`,
   counts from `getSurahCounts`); `/surah/[n]` lists every reciter's recording,
   whole ones first, titled by reciter (`TrackList byReciter`).
