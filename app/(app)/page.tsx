@@ -1,6 +1,7 @@
 import PrefetchLink from "@/components/prefetch-link";
 import AccountAvatar from "@/components/account-avatar";
-import { Clock, Headphones, History, Sparkles } from "lucide-react";
+import { Clock, Headphones, History, Repeat, Sparkles } from "lucide-react";
+import OnRepeat from "@/components/on-repeat";
 import ReciterList from "@/components/reciter-list";
 import MostListenedReciters from "@/components/most-listened-reciters";
 import TrackList from "@/components/track-list";
@@ -13,6 +14,7 @@ import { shuffled } from "@/lib/shuffle";
 import {
   getContinueListening,
   getMostListenedReciters,
+  getMostPlayedTracks,
   getRecentTracks,
   getReciters,
 } from "@/lib/queries";
@@ -20,13 +22,16 @@ import {
 export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
-  const [reciters, recent, continueListening, mostListened] = await Promise.all([
+  const [reciters, recent, continueListening, mostListened, onRepeat] = await Promise.all([
     getReciters({ withRecitations: true }),
     // Deliberately few: this used to dominate the page.
     getRecentTracks(4),
     // The signed-in account's own (TrackState), tester or owner.
     getContinueListening(6),
     getMostListenedReciters(4),
+    // Six: three rows of the grid, enough for "the usual" without becoming
+    // a second library on Home.
+    getMostPlayedTracks(6),
   ]);
 
   // Random, and excluding whoever's already in Most listened: ranking by
@@ -80,6 +85,16 @@ export default async function HomePage() {
             Pick up where you left off
           </h2>
           <ContinueListening tracks={continueListening} />
+        </section>
+      )}
+
+      {onRepeat.length >= 2 && (
+        <section className="mb-8 md:mb-10">
+          <h2 className="mb-3 flex items-center gap-2 text-lg font-semibold">
+            <Repeat size={18} className="text-accent" />
+            On repeat
+          </h2>
+          <OnRepeat tracks={onRepeat} />
         </section>
       )}
 
