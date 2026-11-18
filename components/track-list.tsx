@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Heart, ListPlus, Pause, Play } from "lucide-react";
 import { usePlayer } from "@/components/player-provider";
 import { formatTime, trackDisplayTitle, type PlayerTrack } from "@/lib/types";
+import { ayahCount } from "@/lib/surahs";
 import TrackMenu from "@/components/track-menu";
 import SwipeRow from "@/components/swipe-row";
 import { useToast } from "@/components/toast-provider";
@@ -48,6 +49,12 @@ export default function TrackList({
    * 36, 1" in the same column as "1, 2" read as a broken ranking.
    */
   showNumber = false,
+  /**
+   * Title each row with its reciter instead of its surah — on a surah's own
+   * page, where every row was "Al-Kahf الكهف" and only the small grey line
+   * under it told them apart.
+   */
+  byReciter = false,
 }: {
   tracks: PlayerTrack[];
   showReciter?: boolean;
@@ -56,6 +63,7 @@ export default function TrackList({
   onPlay?: (track: PlayerTrack) => void;
   queueFor?: (track: PlayerTrack, tracks: PlayerTrack[]) => PlayerTrack[];
   showNumber?: boolean;
+  byReciter?: boolean;
 }) {
   const { playTrack, current, isPlaying, addToQueue } = usePlayer();
   const router = useRouter();
@@ -196,8 +204,14 @@ export default function TrackList({
                     isCurrent ? "font-medium text-accent" : "text-text"
                   }`}
                 >
-                  <span className="truncate">{trackDisplayTitle(track)}</span>
-                  <SurahArabic number={track.surahNumber} className="text-base text-muted" />
+                  {byReciter ? (
+                    <span className="truncate">{track.reciterName}</span>
+                  ) : (
+                    <>
+                      <span className="truncate">{trackDisplayTitle(track)}</span>
+                      <SurahArabic number={track.surahNumber} className="text-base text-muted" />
+                    </>
+                  )}
                 </p>
                 {/* The length lives on this line, not in a column of its own:
                     at phone width that column took the room the title needed,
@@ -209,9 +223,10 @@ export default function TrackList({
                     as a broken recording. */}
                 <p className="truncate text-xs text-muted tabular-nums">
                   {[
-                    showReciter ? track.reciterName : null,
+                    byReciter ? ayatOf(track) : null,
+                    showReciter && !byReciter ? track.reciterName : null,
                     // Seeded tracks use the surah name as their title; don't repeat it.
-                    track.surahName && !track.title.includes(track.surahName)
+                    !byReciter && track.surahName && !track.title.includes(track.surahName)
                       ? track.surahName
                       : null,
                     track.durationSeconds > 0 ? formatTime(track.durationSeconds) : null,
@@ -280,4 +295,14 @@ export default function TrackList({
 
     </>
   );
+}
+
+/** "Ayat 1-10" for an excerpt; nothing for a whole surah or an untagged one. */
+function ayatOf(track: PlayerTrack): string | null {
+  const start = track.ayahStart ?? track.ayahEnd;
+  const end = track.ayahEnd ?? track.ayahStart;
+  if (start === null || end === null) return null;
+  const total = ayahCount(track.surahNumber);
+  if (start <= 1 && total && end >= total) return null;
+  return start === end ? `Ayah ${start}` : `Ayat ${start}-${end}`;
 }

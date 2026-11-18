@@ -29,6 +29,7 @@ import {
   getRecentTracks,
   getReciterCoverage,
   getReciterTracks,
+  getSurahTracks,
   getTracksNeedingReview,
   searchTracks,
 } from "@/lib/queries";
@@ -109,6 +110,8 @@ async function main() {
     check("getFavorites", (await getFavorites()).map((t) => t.id));
     check("searchTracks", (await searchTracks(MARKER)).map((t) => t.id));
     check("getReciterTracks", (await getReciterTracks(reciter.id)).map((t) => t.id));
+    // Both test tracks are filed as Al-Fatihah.
+    check("getSurahTracks", (await getSurahTracks(1)).map((t) => t.id));
     check(
       "getContinueListening",
       (await getContinueListening(200)).map((t) => t.id),

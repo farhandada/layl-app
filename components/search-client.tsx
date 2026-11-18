@@ -59,9 +59,12 @@ function searchQueue(track: PlayerTrack, tracks: PlayerTrack[]): PlayerTrack[] {
 
 export default function SearchClient({
   exampleReciter = null,
+  browse = null,
 }: {
   /** A reciter in this library, for the hint. Null shows surah examples only. */
   exampleReciter?: string | null;
+  /** What the empty screen offers below the recents: the surah grid. */
+  browse?: React.ReactNode;
 }) {
   const [query, setQuery] = useState(remembered.query);
   const [tracks, setTracks] = useState<PlayerTrack[]>(remembered.tracks);
@@ -293,6 +296,8 @@ export default function SearchClient({
           )}
         </section>
       )}
+
+      {!hasQuery && browse && <div className="pt-2">{browse}</div>}
 
       {noResults && (
         <p className="px-1 text-sm text-muted">

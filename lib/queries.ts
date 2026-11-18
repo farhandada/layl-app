@@ -1,6 +1,6 @@
 import { artworkUrlFor } from "@/lib/artwork-url";
 import { juzSurahs, nameOf, queryTokens, scoreName, scoreTrack, worthShowing } from "@/lib/search-match";
-import { SURAH_NAMES_ARABIC } from "@/lib/surahs";
+import { SURAH_AYAH_COUNTS, SURAH_NAMES_ARABIC } from "@/lib/surahs";
 import "server-only";
 import { prisma } from "@/lib/prisma";
 import { cookies } from "next/headers";
@@ -154,6 +154,49 @@ export async function getReciterTracks(reciterId: string): Promise<PlayerTrack[]
     omit: TRACK_OMIT,
     orderBy: [...TRACK_ORDER],
   });
+  return rows.map(toPlayerTrack);
+}
+
+/**
+ * How many recitations the library holds of each surah, for the Browse grid
+ * on Search: index 0 is Al-Fatihah. A surah nobody has recorded reads 0 and
+ * is still listed — the grid is the Qur'an's order, not the library's.
+ */
+export async function getSurahCounts(): Promise<number[]> {
+  const rows = await prisma.track.groupBy({
+    by: ["surahNumber"],
+    where: { ...publishedWhere(), surahNumber: { not: null } },
+    _count: { _all: true },
+  });
+  const counts = Array.from({ length: 114 }, () => 0);
+  for (const r of rows) {
+    if (r.surahNumber && r.surahNumber >= 1 && r.surahNumber <= 114) {
+      counts[r.surahNumber - 1] = r._count._all;
+    }
+  }
+  return counts;
+}
+
+/**
+ * Every recitation of one surah, whole ones first: someone choosing between
+ * reciters for Al-Kahf wants the complete recordings before a clip of ayat
+ * 1-10. Then by reciter, and excerpts in the order of their ayat.
+ */
+export async function getSurahTracks(surahNumber: number): Promise<PlayerTrack[]> {
+  const rows = await prisma.track.findMany({
+    where: { surahNumber, ...publishedWhere() },
+    include: await trackInclude(),
+    omit: TRACK_OMIT,
+  });
+  const total = SURAH_AYAH_COUNTS[surahNumber - 1] ?? 0;
+  const whole = (r: (typeof rows)[number]) =>
+    (r.ayahStart ?? 1) <= 1 && (r.ayahEnd == null || r.ayahEnd >= total);
+  rows.sort(
+    (a, b) =>
+      Number(whole(b)) - Number(whole(a)) ||
+      a.reciter.name.localeCompare(b.reciter.name) ||
+      (a.ayahStart ?? 0) - (b.ayahStart ?? 0),
+  );
   return rows.map(toPlayerTrack);
 }
 

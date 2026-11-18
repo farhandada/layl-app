@@ -2,20 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { lazy, Suspense, useState } from "react";
-import {
-  ArrowDownToLine,
-  AudioLines,
-  CircleCheck,
-  ListEnd,
-  ListMinus,
-  ListPlus,
-  MoreVertical,
-  Pencil,
-  Scissors,
-  ListChecks,
-  Trash2,
-  User,
-} from "lucide-react";
+import { ArrowDownToLine, AudioLines, BookOpen, CircleCheck, ListChecks, ListEnd, ListMinus, ListPlus, MoreVertical, Pencil, Scissors, Trash2, User } from "lucide-react";
 import { useCanEdit } from "@/components/role-provider";
 import { useDownloadState } from "@/components/use-downloads";
 import { download, removeDownload } from "@/lib/downloads";
@@ -203,6 +190,17 @@ export default function TrackMenu({
               router.push(`/reciter/${track.reciterId}#track-${track.id}`);
             }}
           />
+          {/* Every reciter's recording of this surah (app/(app)/surah). */}
+          {track.surahNumber && (
+            <SheetRow
+              icon={<BookOpen size={18} />}
+              label="Go to surah"
+              onClick={() => {
+                setPanel(null);
+                router.push(`/surah/${track.surahNumber}`);
+              }}
+            />
+          )}
 
           {/* Playlists are each account's own, so these are everyone's. */}
           <div className="my-1 h-px bg-border/60" />
