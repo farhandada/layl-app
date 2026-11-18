@@ -3,6 +3,7 @@ import BackButton from "@/components/back-button";
 import PrefetchLink from "@/components/prefetch-link";
 import SignOutButton from "@/components/sign-out-button";
 import { ClearSavedPages, DailyGoalPicker, DownloadsRow } from "@/components/account-client";
+import { DailyReminderPicker } from "@/components/daily-reminder";
 import { getSessionExpiry } from "@/lib/session-role";
 import { currentProfile } from "@/lib/account";
 import { prisma } from "@/lib/prisma";
@@ -34,6 +35,7 @@ export default async function SettingsPage() {
 
       <Section title="Listening">
         <DailyGoalPicker className={row} />
+        <DailyReminderPicker className={row} />
       </Section>
 
       <Section title="Account">

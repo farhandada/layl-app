@@ -15,6 +15,7 @@
     "test:edit-map": "tsx scripts/test-edit-map.ts",
     "test:play-queue": "tsx scripts/test-play-queue.ts",
     "test:gap-skip": "tsx scripts/test-gap-skip.ts",
+    "test:push": "tsx scripts/test-push.ts",
     "test:source-url": "tsx scripts/test-source-url.ts",
     "test:recording-map": "tsx scripts/test-recording-map.ts",
     "test:streak": "tsx scripts/test-streak.ts",
@@ -75,6 +76,7 @@
     "react": "19.2.4",
     "react-dom": "19.2.4",
     "server-only": "^0.0.1",
+    "web-push": "3.6.7",
     "zod": "^4.4.3"
   },
   "devDependencies": {
@@ -83,6 +85,7 @@
     "@types/nodemailer": "^8.0.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@types/web-push": "3.6.4",
     "dotenv": "^17.4.2",
     "eslint": "^9",
     "eslint-config-next": "16.2.12",

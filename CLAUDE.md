@@ -539,6 +539,16 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   and held a Fatihah's tail and aameen, no ayah 48. `components/gap-skip-
   loader.tsx` fetches the timeline itself — importing follow-along's hook
   into the layout left every play button inert in development, no error.
+- **The daily reminder is web push, sent from inside the app server.**
+  `lib/push.ts` sends; `lib/push-rules.ts` decides (`pnpm test:push`): from
+  the phone's chosen time until midnight, once a day, never once the goal is
+  met. `instrumentation.ts` runs a pass every five minutes in the Next
+  process — the one thing always up on the VM — and only in production with
+  `VAPID_PRIVATE_KEY` set (`PUSH_IN_DEV` to try it locally). The public key
+  is served by `GET /api/push/subscription`, not built in, since CI builds
+  the image without secrets. iOS delivers web push only to the Home Screen
+  app. Proven against a stand-in push service over HTTPS: one encrypted,
+  VAPID-signed send, none on the second pass, a 410 deletes the row.
 - **Browse by surah.** The empty Search screen lists all 114 (`SurahGrid`,
   counts from `getSurahCounts`); `/surah/[n]` lists every reciter's recording,
   whole ones first, titled by reciter (`TrackList byReciter`).

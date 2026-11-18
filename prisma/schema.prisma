@@ -237,6 +237,29 @@ model Account {
   listenDays        ListenDay[]
   reciterListenDays ReciterListenDay[]
   trackStates       TrackState[]
+  pushSubscriptions PushSubscription[]
+}
+
+/// A phone that asked to be reminded to keep its streak (lib/push.ts). One
+/// row per browser push endpoint, so a person with the app on two phones is
+/// reminded on both and turning it off on one leaves the other.
+model PushSubscription {
+  id         String   @id @default(cuid())
+  accountId  String
+  endpoint   String   @unique
+  p256dh     String
+  auth       String
+  /// Minutes after the phone's own midnight: 21 * 60 for 9 PM.
+  remindAt   Int
+  /// The phone's IANA zone, so 9 PM is the phone's 9 PM.
+  timeZone   String
+  /// The phone's date the last reminder went out on — at most one a day.
+  lastSentOn String?
+  createdAt  DateTime @default(now())
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([accountId])
 }
 
 /// Where one person got to in one recitation, and when they last played it:

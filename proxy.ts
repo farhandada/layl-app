@@ -116,6 +116,8 @@ export const TESTER_WRITES: readonly RegExp[] = [
   /^\/api\/auth\/logout$/,
   /^\/api\/plays$/,
   /^\/api\/streak\/goal$/,
+  // The daily reminder for their own streak (lib/push.ts).
+  /^\/api\/push\/subscription$/,
   /^\/api\/favorites$/,
   /^\/api\/playlists$/,
   /^\/api\/playlists\/[^/]+$/,

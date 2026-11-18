@@ -417,3 +417,42 @@ self.addEventListener("fetch", (event) => {
     );
   }
 });
+
+// The daily reminder (lib/push.ts). The server sends a title, a body and where
+// to open; nothing here decides whether to remind — a push that arrives is
+// shown, since iOS revokes push from a worker that receives one and shows
+// nothing.
+self.addEventListener("push", (event) => {
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch {
+    data = {};
+  }
+  event.waitUntil(
+    self.registration.showNotification(data.title || "Layl", {
+      body: data.body || "",
+      icon: "/icons/icon-192.png",
+      badge: "/icons/icon-192.png",
+      tag: "daily-reminder",
+      data: { url: data.url || "/" },
+    }),
+  );
+});
+
+// Tapping it opens the app, or brings it forward if it's already open.
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const url = (event.notification.data && event.notification.data.url) || "/";
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((windows) => {
+      for (const w of windows) {
+        if ("focus" in w) {
+          w.navigate(url).catch(() => {});
+          return w.focus();
+        }
+      }
+      return self.clients.openWindow(url);
+    }),
+  );
+});
