@@ -28,7 +28,7 @@ export default function DownloadAllButton({ tracks }: { tracks: PlayerTrack[] })
     let failed = 0;
     for (let i = 0; i < todo.length; i++) {
       try {
-        await download(todo[i].audioUrl);
+        await download(todo[i].audioUrl, todo[i]);
       } catch {
         failed++;
       }

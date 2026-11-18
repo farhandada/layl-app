@@ -1,5 +1,7 @@
 "use client";
 
+import type { PlayerTrack } from "@/lib/types";
+
 /**
  * Recitations saved on the phone for listening without a signal.
  *
@@ -119,9 +121,10 @@ export function playableUrl(url: string): string {
  * Saves a recitation. Streams straight into the cache, counting bytes on the
  * way past for progress, so a two-hour file is never held in memory whole.
  */
-export async function download(url: string): Promise<void> {
+export async function download(url: string, track?: PlayerTrack): Promise<void> {
   if (!supported()) throw new Error("This browser can't save recitations.");
   const key = absolute(url);
+  if (track) rememberTrack(key, track);
   if (state.saved.has(key) || state.progress.has(key)) return;
 
   // Asked once, on the first download: without it iOS may clear the cache
@@ -195,13 +198,59 @@ export async function removeDownload(url: string): Promise<void> {
   if (!supported()) return;
   const cache = await caches.open(DOWNLOAD_CACHE);
   await cache.delete(absolute(url));
+  forgetTrack(absolute(url));
   await refreshDownloads();
 }
 
 export async function removeAllDownloads(): Promise<void> {
   if (!supported()) return;
   await caches.delete(DOWNLOAD_CACHE);
+  writeMeta({});
   emit({ saved: new Set(), bytes: 0 });
+}
+
+/*
+ * What each download *is* — title, reciter, cover — kept beside the file so
+ * Library's Downloaded can list them with no signal, which is when it's
+ * wanted. The cache knows only addresses. localStorage, keyed by the same
+ * absolute address; a download made before this existed has no entry and is
+ * looked up from the server instead (lib/queries getTracksByAudioUrls).
+ */
+const META_KEY = "layl:download-tracks";
+
+function readMeta(): Record<string, PlayerTrack> {
+  try {
+    return JSON.parse(window.localStorage.getItem(META_KEY) ?? "{}") as Record<string, PlayerTrack>;
+  } catch {
+    return {};
+  }
+}
+
+function writeMeta(meta: Record<string, PlayerTrack>) {
+  try {
+    window.localStorage.setItem(META_KEY, JSON.stringify(meta));
+  } catch {
+    // Full or private: Downloaded falls back to the server for these.
+  }
+}
+
+export function rememberTrack(key: string, track: PlayerTrack) {
+  const meta = readMeta();
+  meta[key] = track;
+  writeMeta(meta);
+}
+
+function forgetTrack(key: string) {
+  const meta = readMeta();
+  if (!(key in meta)) return;
+  delete meta[key];
+  writeMeta(meta);
+}
+
+/** The saved recitations this phone knows the details of, by address. */
+export function downloadedTrackMeta(): Record<string, PlayerTrack> {
+  if (typeof window === "undefined") return {};
+  return readMeta();
 }
 
 export function formatBytes(bytes: number): string {

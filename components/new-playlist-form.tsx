@@ -12,7 +12,7 @@ import { Loader2, Plus } from "lucide-react";
  * page is editable in place, so naming happens whenever it becomes obvious what
  * the thing actually is.
  */
-export default function NewPlaylistButton() {
+export default function NewPlaylistButton({ compact = false }: { compact?: boolean }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -40,6 +40,25 @@ export default function NewPlaylistButton() {
     router.push(`/library/${playlist.id}`);
     // And drop the router's kept Library, or Back drew it without this one.
     router.refresh();
+  }
+
+  if (compact) {
+    // Library's header, top right, where Spotify keeps its +: a full-width
+    // "New playlist" bar was the biggest thing on the screen (design review,
+    // Nov 2026) for something done once a month.
+    return (
+      <button
+        type="button"
+        onClick={create}
+        disabled={busy}
+        aria-label={error ?? "New playlist"}
+        className={`flex h-12 w-12 items-center justify-center rounded-full transition active:scale-95 disabled:opacity-50 ${
+          error ? "text-red-400" : "text-text"
+        }`}
+      >
+        {busy ? <Loader2 size={22} className="animate-spin" /> : <Plus size={24} />}
+      </button>
+    );
   }
 
   return (

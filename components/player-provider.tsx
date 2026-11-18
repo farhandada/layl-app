@@ -1121,7 +1121,7 @@ export default function PlayerProvider({
         if (previousAudioUrl && fresh.audioUrl !== previousAudioUrl && isDownloaded(previousAudioUrl)) {
           // New copy first, then the old one goes: deleting first lost the
           // offline copy outright whenever the new download failed.
-          void download(fresh.audioUrl)
+          void download(fresh.audioUrl, fresh)
             .then(() => removeDownload(previousAudioUrl))
             .catch(() => {});
         }

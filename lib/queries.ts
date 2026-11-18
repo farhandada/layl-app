@@ -379,6 +379,35 @@ export async function getTracksByIds(
   return rows.map(toPlayerTrack);
 }
 
+/**
+ * Tracks by audio address, for Library's Downloaded: the phone's saved files
+ * are keyed by address, and a download made before their details were kept
+ * beside them has only that. Matched both as given and as this site's
+ * /api/files/ path, since older tracks store that and newer ones a full R2
+ * address.
+ */
+export async function getTracksByAudioUrls(urls: string[]): Promise<PlayerTrack[]> {
+  if (urls.length === 0) return [];
+  const forms = new Set<string>();
+  for (const u of urls) {
+    forms.add(u);
+    try {
+      // By path, not by origin: behind the proxy this server sees its own
+      // address, not the one the phone saved the file under.
+      const parsed = new URL(u);
+      if (parsed.pathname.startsWith("/api/files/")) forms.add(parsed.pathname + parsed.search);
+    } catch {
+      // Not a URL: matched as given only.
+    }
+  }
+  const rows = await prisma.track.findMany({
+    where: { audioUrl: { in: [...forms] }, ...publishedWhere() },
+    include: await trackInclude(),
+    omit: TRACK_OMIT,
+  });
+  return rows.map(toPlayerTrack);
+}
+
 /** The reciter half of getTracksByIds. */
 export async function getRecitersByIds(ids: string[]): Promise<ReciterSummary[]> {
   if (ids.length === 0) return [];

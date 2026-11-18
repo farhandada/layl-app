@@ -177,7 +177,7 @@ export default function TrackMenu({
                 return;
               }
               toast("Downloading…");
-              download(track.audioUrl)
+              download(track.audioUrl, track)
                 .then(() => toast(`Downloaded “${trackTitle}”`))
                 .catch((err: Error) => toast(err.message));
             }}

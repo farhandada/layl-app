@@ -5,6 +5,7 @@ import ReciterCircles from "@/components/reciter-circles";
 import TrackList from "@/components/track-list";
 import NewPlaylistForm from "@/components/new-playlist-form";
 import AccountAvatar from "@/components/account-avatar";
+import DownloadedRow from "@/components/downloaded-row";
 import {
   getFavorites,
   getPlaylists,
@@ -32,7 +33,9 @@ export default async function LibraryPage() {
     <div className="mx-auto max-w-5xl px-4 pt-4 md:px-8 md:pt-10">
       <div className="mb-8 flex items-center gap-3">
         <AccountAvatar />
-        <h1 className="text-2xl font-semibold tracking-tight">Library</h1>
+        <h1 className="flex-1 text-2xl font-semibold tracking-tight">Library</h1>
+        {/* Everyone's own: a tester's playlists and hearts are theirs. */}
+        <NewPlaylistForm compact />
       </div>
 
       {/* Drafts are unconfirmed guesses — exactly what a listener must not
@@ -69,10 +72,7 @@ export default async function LibraryPage() {
           </h2>
         </div>
 
-        {/* Everyone's own: a tester's playlists and hearts are theirs. */}
-        <NewPlaylistForm />
-
-        <ul className="mt-4 divide-y divide-border/60">
+        <ul className="divide-y divide-border/60">
           <li>
             <PrefetchLink
               href="/library/favorites"
@@ -90,6 +90,8 @@ export default async function LibraryPage() {
               </div>
             </PrefetchLink>
           </li>
+
+          <DownloadedRow />
 
           {playlists.map((playlist) => (
             <li key={playlist.id}>
