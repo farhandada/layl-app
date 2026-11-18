@@ -26,36 +26,98 @@ const VERDICTS = [
  * the timing and nothing else. Its own element rather than the player's: a
  * clip shouldn't replace what's queued or move its resume point.
  */
-export default function TimingReview({ tracks }: { tracks: PlayerTrack[] }) {
-  const [trackId, setTrackId] = useState<string | null>(null);
-  const track = tracks.find((t) => t.id === trackId) ?? null;
+export default function TimingReview({
+  tracks,
+  toCheck,
+}: {
+  tracks: PlayerTrack[];
+  /** Ayat a machine check flagged for a person to hear, by recitation. */
+  toCheck: { track: PlayerTrack; ayat: number[] }[];
+}) {
+  const [open, setOpen] = useState<{ track: PlayerTrack; only: number[] | null } | null>(null);
 
-  if (!track) {
+  if (open) {
     return (
-      <ul className="divide-y divide-border">
-        {tracks.map((t) => (
-          <li key={t.id}>
-            <button
-              onClick={() => setTrackId(t.id)}
-              className="flex min-h-14 w-full items-center gap-3 px-1 py-3 text-left transition active:bg-surface-2"
-            >
-              <span className="min-w-0 flex-1">
-                <span className="flex items-baseline gap-2 text-sm">
-                  <span className="truncate">{trackDisplayTitle(t)}</span>
-                  <SurahArabic number={t.surahNumber} className="text-base text-muted" />
-                </span>
-                <span className="block truncate text-xs text-muted">{t.reciterName}</span>
-              </span>
-            </button>
-          </li>
-        ))}
-      </ul>
+      <TrackTimings
+        key={open.track.id}
+        track={open.track}
+        only={open.only}
+        onBack={() => setOpen(null)}
+      />
     );
   }
-  return <TrackTimings key={track.id} track={track} onBack={() => setTrackId(null)} />;
+
+  return (
+    <div className="space-y-8">
+      {toCheck.length > 0 && (
+        <section>
+          <h2 className="mb-2 px-1 text-sm font-medium tracking-wide text-muted uppercase">To check</h2>
+          <ul className="divide-y divide-border">
+            {toCheck.map(({ track: t, ayat }) => (
+              <li key={t.id}>
+                <button
+                  onClick={() => setOpen({ track: t, only: ayat })}
+                  className="flex min-h-14 w-full items-center gap-3 px-1 py-3 text-left transition active:bg-surface-2"
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-baseline gap-2 text-sm">
+                      <span className="truncate">{trackDisplayTitle(t)}</span>
+                      <SurahArabic number={t.surahNumber} className="text-base text-muted" />
+                    </span>
+                    <span className="block truncate text-xs text-muted">{t.reciterName}</span>
+                  </span>
+                  <span className="shrink-0 rounded-full bg-amber-400 px-2.5 py-1 text-xs font-semibold text-black tabular-nums">
+                    {ayat.length}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      <section>
+        {toCheck.length > 0 && (
+          <h2 className="mb-2 px-1 text-sm font-medium tracking-wide text-muted uppercase">Most played</h2>
+        )}
+        <TrackPicker tracks={tracks} onPick={(t) => setOpen({ track: t, only: null })} />
+      </section>
+    </div>
+  );
 }
 
-function TrackTimings({ track, onBack }: { track: PlayerTrack; onBack: () => void }) {
+function TrackPicker({ tracks, onPick }: { tracks: PlayerTrack[]; onPick: (t: PlayerTrack) => void }) {
+  return (
+    <ul className="divide-y divide-border">
+      {tracks.map((t) => (
+        <li key={t.id}>
+          <button
+            onClick={() => onPick(t)}
+            className="flex min-h-14 w-full items-center gap-3 px-1 py-3 text-left transition active:bg-surface-2"
+          >
+            <span className="min-w-0 flex-1">
+              <span className="flex items-baseline gap-2 text-sm">
+                <span className="truncate">{trackDisplayTitle(t)}</span>
+                <SurahArabic number={t.surahNumber} className="text-base text-muted" />
+              </span>
+              <span className="block truncate text-xs text-muted">{t.reciterName}</span>
+            </span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function TrackTimings({
+  track,
+  only,
+  onBack,
+}: {
+  track: PlayerTrack;
+  /** Just these ayat — the flagged ones — or every ayah when null. */
+  only: number[] | null;
+  onBack: () => void;
+}) {
   const player = usePlayer();
   const audioRef = useRef<HTMLAudioElement>(null);
   const stopAtRef = useRef<number | null>(null);
@@ -143,8 +205,9 @@ function TrackTimings({ track, onBack }: { track: PlayerTrack; onBack: () => voi
     });
   }
 
-  const ayat = timeline && timeline !== "none" ? timeline.ayat : [];
-  const judged = ayat.filter((a) => verdicts[a.ayah]).length;
+  const all = timeline && timeline !== "none" ? timeline.ayat : [];
+  const ayat = only ? all.filter((a) => only.includes(a.ayah)) : all;
+  const judged = ayat.filter((a) => verdicts[a.ayah] && verdicts[a.ayah] !== "check").length;
 
   return (
     <div>
