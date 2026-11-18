@@ -57,4 +57,17 @@ else
   remote="$PRUNE; cd $APP_DIR && git pull origin main && $COMPOSE pull && $COMPOSE up -d && ($COMPOSE exec -T caddy caddy reload --config /etc/caddy/Caddyfile || true) && $COMPOSE ps"
 fi
 
+# Port 22 is refused by some networks (a work guest wifi in Nov 2026, and
+# again the morning after): ssh exits 255 before reaching the VM. IAP's tunnel
+# goes over HTTPS and gets through, so a 255 is retried that way rather than
+# leaving a pushed fix undeployed until someone is home. Only 255: any other
+# exit is the remote command's own, and running that twice is not safe.
+set +e
 gcloud compute ssh "$VM_USER@$INSTANCE" --zone "$ZONE" --quiet --command "$remote"
+status=$?
+if [[ $status -eq 255 ]]; then
+  echo "ssh could not connect; retrying through IAP" >&2
+  gcloud compute ssh "$VM_USER@$INSTANCE" --zone "$ZONE" --quiet --tunnel-through-iap --command "$remote"
+  status=$?
+fi
+exit $status
