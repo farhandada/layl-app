@@ -10,7 +10,11 @@ import { prisma } from "@/lib/prisma";
  * "Fetching now…" with no Remove button. Now it is failed with a reason, and
  * Retry on the phone re-queues it.
  */
-export const STALE_CLAIM_MINUTES = 60;
+/**
+ * Past the worker's own 100-minute timeout (.github/workflows/import-worker.yml),
+ * so a job still being worked on is never called abandoned under it.
+ */
+export const STALE_CLAIM_MINUTES = 110;
 
 /**
  * Fails every claim older than STALE_CLAIM_MINUTES, saying why.
@@ -29,8 +33,7 @@ export async function failAbandoned(): Promise<number> {
       status: "failed",
       error:
         `A worker started this but stopped without finishing (over ${STALE_CLAIM_MINUTES} ` +
-        "minutes with no result) — usually a very long recording or the machine going to " +
-        "sleep. Retry to queue it again.",
+        "minutes with no result) — usually the machine going to sleep. Retry to queue it again.",
     },
   });
   return count;

@@ -38,8 +38,13 @@ jobs:
   drain:
     runs-on: ubuntu-latest
     # A long recitation is minutes of transcription even on fast hardware, and
-    # --drain clears everything queued rather than one job.
-    timeout-minutes: 45
+    # --drain clears everything queued rather than one job. 100, not 45: an
+    # untitled upload is transcribed whole to name it, measured at 0.22x its
+    # length on the Mac (test:untitled-upload) and roughly twice that here, so
+    # a two-hour Taraweeh ran ~55 minutes — killed at 45, then killed again on
+    # Retry. Free minutes are only spent when a job is that long; an empty run
+    # still ends in one. lib/abandoned-jobs.ts waits longer than this.
+    timeout-minutes: 100
     permissions:
       contents: read
       packages: read

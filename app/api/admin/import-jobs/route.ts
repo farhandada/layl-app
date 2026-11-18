@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { QueuedImportBody } from "@/lib/import-pipeline";
 import { queueImport } from "@/lib/import-queue";
 import { prisma } from "@/lib/prisma";
-import { deleteObject, getObject } from "@/lib/storage";
+import { deleteObject, getObject, objectSize } from "@/lib/storage";
 import { kickWorker } from "@/lib/kick-worker";
 import { failAbandoned } from "@/lib/abandoned-jobs";
 import { clientKey, rateLimit } from "@/lib/rate-limit";
@@ -97,11 +97,25 @@ export async function GET() {
     : [];
   const byId = new Map(tracks.map((t) => [t.id, t]));
 
+  // Whether Retry can do anything. A link always can; an upload only while
+  // its staged file is kept — the worker deletes it after a refusal (not
+  // recitation, too long, unreadable), and offering Retry there led straight
+  // to "upload it again". One HEAD per failed upload, of which there are few.
+  const retryable = new Map<string, boolean>();
+  await Promise.all(
+    jobs
+      .filter((j) => j.status === "failed")
+      .map(async (j) => {
+        retryable.set(j.id, j.uploadKey ? (await objectSize(j.uploadKey).catch(() => null)) !== null : true);
+      }),
+  );
+
   return NextResponse.json({
     jobs: jobs.map((j) => {
       const track = j.trackId ? byId.get(j.trackId) : undefined;
       return {
         ...j,
+        retryable: retryable.get(j.id) ?? false,
         track: track
           ? {
               title: track.title,

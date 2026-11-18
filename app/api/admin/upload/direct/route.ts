@@ -93,7 +93,7 @@ async function sign(req: Request, body: Record<string, unknown>) {
   const size = Number(body.size);
   const ext = path.extname(name).toLowerCase();
   if (!ALLOWED.has(ext)) {
-    return NextResponse.json({ error: `Unsupported file type "${ext || "unknown"}".` }, { status: 400 });
+    return NextResponse.json({ error: `Can't take a ${ext ? ext.slice(1).toUpperCase() : "file with no extension"} file. Use MP3, M4A, AAC, OGG, OPUS or WAV, or a MOV or MP4 video. From Voice Memos, Share then Save to Files gives an M4A.` }, { status: 400 });
   }
   if (!Number.isInteger(size) || size <= 0) {
     return NextResponse.json({ error: "Choose an audio file" }, { status: 400 });
@@ -151,19 +151,22 @@ async function queueOnce(key: string, body: Record<string, unknown>) {
   const already = await prisma.importJob.findFirst({ where: { uploadKey: key } });
   if (already) return NextResponse.json({ queued: true, job: already }, { status: 202 });
 
-  const options = (body.options ?? {}) as Record<string, unknown>;
-  const read = readUploadOptions((k) => options[k]);
-  if (!read.ok) {
-    await deleteObject(key).catch(() => {});
-    return NextResponse.json({ error: read.error }, { status: 400 });
-  }
-
+  // Counted before anything can turn it away: deleteObject releases the
+  // bytes it removes, and releasing bytes never reserved — a refusal over
+  // the options came first — drifted the quota low.
   const size = await accountForStagedObject(key);
   if (size === null) {
     return NextResponse.json(
       { error: "The file didn't finish uploading — try again." },
       { status: 400 },
     );
+  }
+
+  const options = (body.options ?? {}) as Record<string, unknown>;
+  const read = readUploadOptions((k) => options[k]);
+  if (!read.ok) {
+    await deleteObject(key).catch(() => {});
+    return NextResponse.json({ error: read.error }, { status: 400 });
   }
 
   const job = await queueStagedUpload(key, String(body.name ?? "") || path.basename(key), {

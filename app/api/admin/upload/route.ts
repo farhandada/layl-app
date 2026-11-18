@@ -67,7 +67,7 @@ async function handleUpload(req: Request) {
   const isVideo = ALLOWED_VIDEO_EXT.has(incomingExt);
   if (!ALLOWED_EXT.has(incomingExt) && !isVideo) {
     return NextResponse.json(
-      { error: `Unsupported file type "${incomingExt || "unknown"}".` },
+      { error: `Can't take a ${incomingExt ? incomingExt.slice(1).toUpperCase() : "file with no extension"} file. Use MP3, M4A, AAC, OGG, OPUS or WAV, or a MOV or MP4 video. From Voice Memos, Share then Save to Files gives an M4A.` },
       { status: 400 },
     );
   }

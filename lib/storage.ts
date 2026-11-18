@@ -151,8 +151,8 @@ export class StorageQuotaExceededError extends Error {
   constructor(usedBytes: number, limitBytes: number) {
     super(
       `Storage quota reached (${(usedBytes / 1024 / 1024).toFixed(0)}MB of ` +
-        `${(limitBytes / 1024 / 1024).toFixed(0)}MB used). Delete something or ` +
-        `raise STORAGE_QUOTA_BYTES.`,
+        `${(limitBytes / 1024 / 1024).toFixed(0)}MB used). Delete a recitation ` +
+        `you don't need and try again.`,
     );
     this.name = "StorageQuotaExceededError";
   }

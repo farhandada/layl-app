@@ -44,18 +44,29 @@ export async function extractAudioTrack(video: Buffer): Promise<Buffer> {
 
   try {
     await fs.writeFile(sourcePath, video);
-    try {
-      await execFileAsync(
+    const run = (codec: string[]) =>
+      execFileAsync(
         FFMPEG,
-        ["-hide_banner", "-nostats", "-y", "-i", sourcePath, "-vn", "-acodec", "copy", outputPath],
+        ["-hide_banner", "-nostats", "-y", "-i", sourcePath, "-vn", ...codec, outputPath],
         { timeout: EXTRACT_TIMEOUT_MS, maxBuffer: 32 * 1024 * 1024 },
       );
-    } catch (err) {
-      throw new AudioExtractionError(
-        `Couldn't read the audio out of that video: ${
-          err instanceof Error ? err.message : String(err)
-        }`,
-      );
+    try {
+      // The track as it is, when it's AAC already — a phone's camera always.
+      await run(["-acodec", "copy"]);
+    } catch {
+      try {
+        // A screen recording or an export can carry raw PCM or another codec
+        // an m4a can't hold as is; those were refused outright. Encoded once,
+        // here, because there is no other copy of this audio to keep.
+        await run(["-c:a", "aac", "-b:a", "160k"]);
+      } catch (err) {
+        console.error("[video-audio] extraction failed", err);
+        // What ffmpeg said stays in the log: a command line and its stderr
+        // read as a crash to the person who uploaded a video.
+        throw new AudioExtractionError(
+          "Couldn't find any sound in that video. If it has sound, try saving it again or sending just the audio.",
+        );
+      }
     }
     return await fs.readFile(outputPath);
   } finally {

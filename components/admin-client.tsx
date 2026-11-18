@@ -334,7 +334,44 @@ function useAyahDetection(form: {
   // Bumped by every new request, so an older one can tell it's been overtaken.
   const token = useRef(0);
 
-  const { setSurahNumber, setAyahStart, setAyahEnd } = form;
+  // What this hook last wrote into the form, so a new file or link can take
+  // back exactly that and nothing typed by hand. Picking a second file used
+  // to keep the first one's detected surah and range — and a range already
+  // there skipped detection, so the second file went in under the first
+  // one's label (Nov 2026).
+  const wrote = useRef<{ surah?: string; start?: string; end?: string }>({});
+  const { setSurahNumber: rawSurah, setAyahStart: rawStart, setAyahEnd: rawEnd } = form;
+  const setSurahNumber = useCallback((v: string) => {
+    wrote.current.surah = v;
+    rawSurah(v);
+  }, [rawSurah]);
+  const setAyahStart = useCallback((v: string) => {
+    wrote.current.start = v;
+    rawStart(v);
+  }, [rawStart]);
+  const setAyahEnd = useCallback((v: string) => {
+    wrote.current.end = v;
+    rawEnd(v);
+  }, [rawEnd]);
+  /** Clears whatever detection filled in that's still as it left it. */
+  const forget = useCallback(
+    (now: { surah: string; start: string; end: string }) => {
+      const w = wrote.current;
+      const cleared = { surah: false, range: false };
+      if (w.surah !== undefined && w.surah === now.surah) {
+        rawSurah("");
+        cleared.surah = true;
+      }
+      if ((w.start !== undefined || w.end !== undefined) && (w.start ?? "") === now.start && (w.end ?? "") === now.end) {
+        rawStart("");
+        rawEnd("");
+        cleared.range = true;
+      }
+      wrote.current = {};
+      return cleared;
+    },
+    [rawSurah, rawStart, rawEnd],
+  );
 
   const cancel = useCallback(() => {
     token.current++;
@@ -556,6 +593,7 @@ function useAyahDetection(form: {
     run,
     cancel,
     choose,
+    forget,
   };
 }
 
@@ -2416,6 +2454,8 @@ type ImportJob = {
   uploadName: string | null;
   status: "queued" | "claimed" | "done" | "failed";
   error: string | null;
+  /** False when Retry can't work: a refused upload's file is already gone. */
+  retryable?: boolean;
   trackId: string | null;
   /// Filled at queue time from the YouTube Data API — see the ImportJob model.
   /// Absent for non-YouTube links, or when no key is configured.
@@ -2596,7 +2636,7 @@ function ImportQueue({ version }: { version: number }) {
                   onSaved={() => setRefreshAfterReview((n) => n + 1)}
                 />
               )}
-              {job.status === "failed" && (
+              {job.status === "failed" && job.retryable !== false && (
                 <button
                   type="button"
                   disabled={acting === job.id}
@@ -2732,10 +2772,21 @@ function readDuration(file: File): Promise<number | null> {
       resolve(seconds);
     };
 
+    // Safari reads neither event for some files it can't decode (ogg/opus),
+    // and the form sat on "reading length…" for good. After this long the
+    // length is simply unknown and the server checks it instead.
+    let done = false;
+    const once = (seconds: number | null) => {
+      if (done) return;
+      done = true;
+      window.clearTimeout(timer);
+      finish(seconds);
+    };
+    const timer = window.setTimeout(() => once(null), 8000);
     audio.preload = "metadata";
     audio.onloadedmetadata = () =>
-      finish(Number.isFinite(audio.duration) ? audio.duration : null);
-    audio.onerror = () => finish(null);
+      once(Number.isFinite(audio.duration) ? audio.duration : null);
+    audio.onerror = () => once(null);
     audio.src = url;
   });
 }
@@ -3048,8 +3099,12 @@ function FileUpload({
             const seeded = seededRef.current;
             const clearTitle = seeded.title && !titleTouched;
             const clearRange = seeded.range && !ayahTouched;
+            // What the last file's detection filled in goes with that file.
+            const fromDetection = ayahTouched
+              ? { surah: false, range: false }
+              : detection.forget({ surah: surahNumber, start: ayahStart, end: ayahEnd });
             const titleNow = clearTitle ? "" : title;
-            const rangeNow = clearRange ? "" : ayahStart || ayahEnd;
+            const rangeNow = clearRange || fromDetection.range ? "" : ayahStart || ayahEnd;
             if (clearTitle) setTitle("");
             if (seeded.surah) setSurahNumber("");
             if (clearRange) {
@@ -3406,7 +3461,9 @@ function FileUpload({
           ? "Add to library"
           : sent !== null && sent < 1
             ? `Uploading ${Math.round(sent * 100)}%`
-            : "Checking the recitation…"}
+            : queueMode
+              ? "Adding to the list…"
+              : "Checking the recitation…"}
       </button>
 
       {!busy && !tooLong && !detection.notRecitation && blockedReason && (
