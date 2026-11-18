@@ -17,8 +17,19 @@ const TTL_MS = 60_000;
 const SEEN_EVERY_MS = 10 * 60_000;
 
 type Entry = { active: boolean; checkedAt: number };
-const cache = new Map<string, Entry>();
-const lastTouched = new Map<string, number>();
+
+/**
+ * On globalThis, not module scope. Next bundles proxy.ts apart from the route
+ * handlers, so each gets its own copy of this module in the same process —
+ * and the Testers route clearing *its* copy left the proxy's answer standing:
+ * on the live site a tester switched off went on browsing for up to the full
+ * minute. The process is one, so its global object is the one shared place.
+ */
+const shared = globalThis as typeof globalThis & {
+  __laylTesterAccess?: { cache: Map<string, Entry>; lastTouched: Map<string, number> };
+};
+shared.__laylTesterAccess ??= { cache: new Map(), lastTouched: new Map() };
+const { cache, lastTouched } = shared.__laylTesterAccess;
 
 export async function testerIsActive(accountId: string): Promise<boolean> {
   const now = Date.now();
