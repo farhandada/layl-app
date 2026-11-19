@@ -21,6 +21,7 @@
     "test:streak": "tsx scripts/test-streak.ts",
     "test:ayah-loop": "tsx scripts/test-ayah-loop.ts",
     "test:phone": "tsx scripts/test-phone.ts",
+    "timings:bench": "tsx scripts/timing-bench.ts",
     "test:recent-searches": "tsx scripts/test-recent-searches.ts",
     "test:untitled-upload": "tsx --conditions=react-server scripts/test-untitled-upload.ts",
     "test:storage-key": "tsx scripts/test-storage-key.ts",
