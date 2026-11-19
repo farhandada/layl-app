@@ -8,6 +8,8 @@ import { currentAccount } from "@/lib/account";
 import { localDateKey } from "@/lib/local-date";
 import { dateKeyIn, TIME_ZONE_COOKIE } from "@/lib/time-zone";
 import { shuffled } from "@/lib/shuffle";
+import { getStreak } from "@/lib/listen-days";
+import type { StreakView } from "@/lib/streak";
 import type { PlayerTrack, ReciterSummary } from "@/lib/types";
 
 /** Everything a track row needs to become a PlayerTrack. */
@@ -557,6 +559,28 @@ async function currentMonthPrefix(): Promise<string> {
     // Not in a request (a script): the server's clock.
   }
   return (dateKeyIn(zone) ?? localDateKey()).slice(0, 7);
+}
+
+/**
+ * Home's streak, drawn with the page rather than fetched after it. It was a
+ * client fetch alone, so on every open the rest of Home arrived painted and
+ * the streak line sat blank until a second round trip came back — the one
+ * piece of the screen that visibly loaded late. The phone's date comes from
+ * the time-zone cookie; before the phone has set one (the very first open)
+ * this answers null and the card fetches as it always did. Either way
+ * `useStreak` re-reads on mount, so a page served from cache corrects itself.
+ */
+export async function getHomeStreak(): Promise<StreakView | null> {
+  let zone: string | undefined;
+  try {
+    zone = (await cookies()).get(TIME_ZONE_COOKIE)?.value;
+  } catch {
+    return null;
+  }
+  const today = dateKeyIn(zone);
+  if (!today) return null;
+  const { accountId } = await currentAccount();
+  return getStreak(accountId, today);
 }
 
 /** Minutes you've listened to this reciter so far this month. */

@@ -15,6 +15,7 @@ import {
   getContinueListening,
   getMostListenedReciters,
   getMostPlayedTracks,
+  getHomeStreak,
   getRecentTracks,
   getReciters,
 } from "@/lib/queries";
@@ -22,7 +23,7 @@ import {
 export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
-  const [reciters, recent, continueListening, mostListened, onRepeat] = await Promise.all([
+  const [reciters, recent, continueListening, mostListened, onRepeat, streak] = await Promise.all([
     getReciters({ withRecitations: true }),
     // Deliberately few: this used to dominate the page.
     getRecentTracks(4),
@@ -32,6 +33,7 @@ export default async function HomePage() {
     // Six: three rows of the grid, enough for "the usual" without becoming
     // a second library on Home.
     getMostPlayedTracks(6),
+    getHomeStreak(),
   ]);
 
   // Random, and excluding whoever's already in Most listened: ranking by
@@ -75,7 +77,7 @@ export default async function HomePage() {
           Above "pick up where you left off" because it changes every day you
           listen and is the one thing here that is about you, not the library. */}
       <div className="mb-7">
-        <StreakCard />
+        <StreakCard initial={streak} />
       </div>
 
       {continueListening.length > 0 && (

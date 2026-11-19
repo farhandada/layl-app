@@ -15,12 +15,14 @@ const LIVE_REFRESH_MS = 30_000;
  * recitation plays — the ring is today's minutes, and a figure read once on
  * load would sit still while it fills.
  *
- * Null until the first answer arrives. An unknown streak is drawn blank,
- * never as zero: "0 days" on a day with a streak of one was seen offline.
+ * Starts from `initial` when the server already worked it out (Home does,
+ * so the line paints with the page), else null until the first answer
+ * arrives. An unknown streak is drawn blank, never as zero: "0 days" on a
+ * day with a streak of one was seen offline.
  */
-export function useStreak(): [StreakView | null, () => void] {
+export function useStreak(initial: StreakView | null = null): [StreakView | null, () => void] {
   const { isPlaying } = usePlayer();
-  const [view, setView] = useState<StreakView | null>(null);
+  const [view, setView] = useState<StreakView | null>(initial);
 
   const load = useCallback(() => {
     fetch(`/api/plays/stats?date=${localDateKey()}`)

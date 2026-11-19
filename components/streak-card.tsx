@@ -19,8 +19,8 @@ import { FULL_MOON_DAYS, moonFraction, type StreakView } from "@/lib/streak";
  * and pushed "Pick up where you left off" below the middle. The full-screen
  * moment does the celebrating; this only has to say where you are.
  */
-export default function StreakCard() {
-  const [view] = useStreak();
+export default function StreakCard({ initial = null }: { initial?: StreakView | null }) {
+  const [view] = useStreak(initial);
   const [open, setOpen] = useState(false);
 
   const days = view?.streakDays ?? 0;
