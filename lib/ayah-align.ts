@@ -136,12 +136,18 @@ const ANCHOR_WORDS = 6;
  *
  * The default answer to "where is the reciter" is "a little past where they
  * were", and that prior is strong: recitation is sequential and continuous.
- * So candidates are considered nearest-first and an earlier one is only
- * displaced by a later one that is *clearly* better, not marginally. Without
+ * So candidates are considered nearest-first and a nearer one is only
+ * displaced by a further one that is *clearly* better, not marginally. Without
  * this the aligner picks the arithmetic maximum, which on a surah that quotes
  * itself is a coin toss between the right place and a phrase that recurs.
  */
 const JUMP_MARGIN = 0.25;
+
+/** How much further a candidate ahead of the cursor counts as being — see bestPosition. */
+const AHEAD_DISTANCE_WEIGHT = 1.5;
+
+/** Seeds this close together are one position, so no margin between them — see bestPosition. */
+const SAME_PLACE_WORDS = 3;
 
 /**
  * Longest gap that may be filled by interpolating between two matched ayat.
@@ -604,17 +610,64 @@ function bestPosition(
     }
   }
 
-  // Nearest first, so the margin below is applied in the right direction. The
-  // seeds arrive in anchor order rather than position order, so this sort is
-  // load-bearing and not tidiness.
-  const ordered = [...seeds].sort((a, b) => a - b);
+  // Nearest the cursor first, so the margin below is applied in the right
+  // direction. The seeds arrive in anchor order rather than position order, so
+  // this sort is load-bearing and not tidiness.
+  //
+  // Nearest by distance, behind or ahead, not lowest position. It sorted by
+  // position until Nov 2026, which was nearest-first only until the window
+  // reached behind the cursor: from then on the *furthest-back* copy of a
+  // phrase was tried first and a refrain always matched the copy before it.
+  // Ash-Shu'ara's exact text, read once straight through, came back with 126
+  // repeats the reciter never made ("إن في ذلك لآية" closes eight stories in
+  // the same words), and the passes that came of them put ayah 100 of Saud
+  // Al-Shuraim's recording at 5:45 against 11:30 and later for every reciter
+  // mp3quran times. A real repeat still goes back: its text is found behind
+  // the cursor and nowhere near ahead of it.
+  //
+  // Distance ahead counts for more than distance behind, because the two
+  // jumps are not equally likely: reciters go back, and they do not leap
+  // forward a story. It decides only the case where the right copy is *not*
+  // at the cursor and two copies sit about equally far either side — a repeat
+  // that opens on the refrain. On Ash-Shu'ara 95-112 then 103-112 again, equal
+  // weights took the refrain at 103 for the one at 121 and timed 113-122
+  // twice. 1.5 and 2 scored the same on every damaged transcript tried.
+  const distance = (p: number) => (p >= cursor ? (p - cursor) * AHEAD_DISTANCE_WEIGHT : cursor - p);
+  const ordered = [...seeds].sort((a, b) => distance(a) - distance(b) || a - b);
 
   let best: LineMatch | null = null;
+  const passing: LineMatch[] = [];
   for (const seed of ordered) {
     const candidate = walk(line, corpus, seed);
     if (candidate.score < MIN_LINE_SCORE) continue;
     if (candidate.run < MIN_ANCHOR_RUN) continue;
-    if (!best || candidate.score > best.score + JUMP_MARGIN) best = candidate;
+    passing.push(candidate);
+    // The margin is for a different place in the surah. Two seeds a word or
+    // two apart are one place read two ways, and the better reading wins
+    // outright: nearest-first had Gebril's "الذي خلق" of the repeated ayah 1
+    // read from its "خلق" alone, which dated the repeat 7s late.
+    const margin = best && Math.abs(candidate.from - best.from) <= SAME_PLACE_WORDS ? 0 : JUMP_MARGIN;
+    if (!best || candidate.score > best.score + margin) best = candidate;
+  }
+
+  // A line can end one recitation and begin the next: Youssef Gebril's
+  // "لم يعلم اقرأ باسم ربك" is the close of ayah 5 and the repeat of ayah 1,
+  // three words each. Nearest-first gives it to ayah 5 on the tie, and the
+  // repeat was then dated from the next line, 7s late. So where the chosen
+  // match leaves a quotation's worth of the line's end unexplained and those
+  // words alone are found in an earlier ayah, that is the jump back — and
+  // alignAyat reads the words in front of it as the end of the pass being
+  // left. Only behind the cursor's ayah: a tail that reads ahead is the
+  // ordinary next line.
+  if (best && best.pairs.length > 0) {
+    const end = best.pairs[best.pairs.length - 1].line;
+    if (line.length - 1 - end >= MIN_ANCHOR_RUN) {
+      const here = corpus[Math.min(cursor, corpus.length - 1)].ayah;
+      const back = passing.find(
+        (c) => c.pairs.length > 0 && c.pairs[0].line > end && corpus[c.pairs[0].corpus].ayah < here,
+      );
+      if (back) return back;
+    }
   }
 
   return best;

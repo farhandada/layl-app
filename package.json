@@ -69,6 +69,8 @@
     "postinstall": "prisma generate",
     "test:align-fetch": "tsx --conditions=react-server scripts/test-align-fetch.ts",
     "r2:cors": "tsx scripts/r2-cors.ts",
+    "test:repeats": "tsx --conditions=react-server scripts/test-repeats.ts",
+    "repeats:probe": "tsx --conditions=react-server scripts/repeat-probe.ts",
     "timings:identity": "tsx --conditions=react-server scripts/timing-identity.ts"
   },
   "dependencies": {
