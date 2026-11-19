@@ -12,6 +12,7 @@ import { onPlayError, onStreakEarned } from "@/lib/streak-event";
 import { useToast } from "@/components/toast-provider";
 import { FULL_MOON_DAYS, isMilestone, moonFraction } from "@/lib/streak";
 import { trackDisplayTitle } from "@/lib/types";
+import { glade, wavePath } from "@/lib/moon-water";
 
 /**
  * The moment the day's goal is met: the screen goes to the night sky, the
@@ -258,12 +259,17 @@ function Moment({ days, onClose }: { days: number; onClose: () => void }) {
           </div>
         </div>
       </div>
-      {/* The water, in front of the moon so it rises out of it. */}
-      <div className="absolute inset-x-0 top-[44dvh] bottom-0 bg-[linear-gradient(#0c6e50_0,#0a4d38_60px,#073a2b_180px,#05261d_440px)]">
-        <div className="streak-glade absolute top-1.5 left-1/2 h-14 w-24 [mask-image:linear-gradient(#000,transparent)] -translate-x-1/2 opacity-35 [clip-path:polygon(15%_0,85%_0,65%_100%,35%_100%)] bg-[repeating-linear-gradient(#d1fae5_0_3px,transparent_3px_11px)]" />
+      {/* The water, in front of the moon so it rises out of it: two swells
+          at the horizon with the moon's light broken across them, then the
+          deep water the copy sits on. */}
+      <div className="absolute inset-x-0 top-[44dvh] bottom-0 flex flex-col">
+        <Sea />
+        <div className="-mt-px flex-1 bg-[linear-gradient(#0a4d38_0,#073a2b_120px,#05261d_380px)]" />
       </div>
 
-      <div className="streak-copy absolute inset-x-0 top-[48dvh] px-6 text-center">
+      {/* 50dvh, not 48: the number used to start where the light on the
+          water did, and the reflection ran into the top of it. */}
+      <div className="streak-copy absolute inset-x-0 top-[50dvh] px-6 text-center">
         <div className="relative mx-auto h-[84px] overflow-hidden" aria-live="polite">
           {!rolled ? (
             <p className="absolute inset-x-0 text-[84px] leading-none font-black tracking-[-0.05em] tabular-nums">
@@ -313,6 +319,63 @@ function Moment({ days, onClose }: { days: number; onClose: () => void }) {
         )}
       </div>
     </div>
+  );
+}
+
+/**
+ * The horizon: the sign-in screen's sea (lib/moon-water.ts), cut to the strip
+ * nearest the sky. Until Nov 2026 the light here was a funnel of evenly
+ * spaced bars running into the count — read as an icon, and the owner said it
+ * looked out of place. Broken strokes that shimmer one at a time are what
+ * moonlight on moving water looks like, and what the sign-in screen already
+ * draws, so the app has one sea.
+ *
+ * Kept to the top ~45 units (about 47px on a phone) so the count below has
+ * clear water. The swells' fills meet the deep water's first colour at the
+ * bottom edge, so there is no seam.
+ */
+const SEA_H = 60;
+const SEA = [
+  { top: 5, amp: 2.5, len: 130, phase: 0.4, from: "#0c6e50", to: "#0b6249", drift: 26 },
+  { top: 27, amp: 4, len: 170, phase: 1.8, from: "#0b5c44", to: "#0a4d38", drift: 21 },
+].map((w) => ({ ...w, d: wavePath(w.top, w.amp, w.len, w.phase, 390, SEA_H) }));
+const SEA_LIGHT = [glade(2, 9, 25, 116, 76, 195), glade(3, 31, 46, 76, 40, 195)];
+
+function Sea() {
+  return (
+    <svg viewBox={`0 0 390 ${SEA_H}`} className="block w-full shrink-0" aria-hidden>
+      <defs>
+        {SEA.map((w, i) => (
+          <linearGradient key={i} id={`streak-sea-${i}`} x1="0" y1={w.top} x2="0" y2={SEA_H} gradientUnits="userSpaceOnUse">
+            <stop offset="0" stopColor={w.from} />
+            <stop offset="1" stopColor={w.to} />
+          </linearGradient>
+        ))}
+      </defs>
+      {SEA.map((w, i) => (
+        <g key={i}>
+          <path
+            d={w.d}
+            fill={`url(#streak-sea-${i})`}
+            className="login-wave"
+            style={{ "--wave-len": `${-w.len}px`, animationDuration: `${w.drift}s` } as React.CSSProperties}
+          />
+          <g className="login-shimmer" fill="#d1fae5">
+            {SEA_LIGHT[i].map(([x, y, width, height], j) => (
+              <rect
+                key={j}
+                x={x}
+                y={y}
+                width={width}
+                height={height}
+                rx={height / 2}
+                style={{ animationDelay: `${((i * 7 + j) * 0.37) % 3}s` }}
+              />
+            ))}
+          </g>
+        </g>
+      ))}
+    </svg>
   );
 }
 

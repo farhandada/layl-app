@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { ChevronDown, Pause, Play, Repeat } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { ChevronDown, Languages, Pause, Play, Repeat } from "lucide-react";
 import { usePlayer } from "@/components/player-provider";
 import { LOOP_CHOICES } from "@/lib/ayah-loop";
 import { activeAyahIndex } from "@/lib/ayah-timeline";
@@ -165,6 +165,47 @@ export default function FollowAlong({
   // over lighting only the first time. A tap plays the first recitation.
   const lines = uniqueAyat(timeline.ayat);
 
+  // Turning English on or off keeps the ayah you are reading where it is on
+  // screen. Every line above it grows or shrinks by its translation, so
+  // without this the line being read was shoved down (or up) by however much
+  // English sat above it — in the middle of a surah, off the screen. The
+  // anchor is the lit ayah when it is in view, else whichever is nearest the
+  // middle, which is where this view keeps the eye.
+  const meaningAnchor = useRef<{ ayah: string; top: number } | null>(null);
+  const toggleMeaning = () => {
+    const list = listRef.current;
+    if (list) {
+      const view = list.getBoundingClientRect();
+      const items = Array.from(list.querySelectorAll<HTMLElement>("[data-ayah]"));
+      const inView = (el: HTMLElement) => {
+        const r = el.getBoundingClientRect();
+        return r.bottom > view.top && r.top < view.bottom;
+      };
+      const lit = activeAyah === null ? null : items.find((el) => el.dataset.ayah === String(activeAyah));
+      const middle = view.top + view.height / 2;
+      const anchor =
+        lit && inView(lit)
+          ? lit
+          : items.reduce<HTMLElement | null>((best, el) => {
+              const d = Math.abs(el.getBoundingClientRect().top - middle);
+              return !best || d < Math.abs(best.getBoundingClientRect().top - middle) ? el : best;
+            }, null);
+      meaningAnchor.current = anchor
+        ? { ayah: anchor.dataset.ayah ?? "", top: anchor.getBoundingClientRect().top }
+        : null;
+    }
+    setShowMeaning(!showMeaning);
+  };
+  // Before paint, so the jump is never seen.
+  useLayoutEffect(() => {
+    const anchor = meaningAnchor.current;
+    const list = listRef.current;
+    meaningAnchor.current = null;
+    if (!anchor || !list) return;
+    const el = list.querySelector<HTMLElement>(`[data-ayah="${anchor.ayah}"]`);
+    if (el) list.scrollTop += el.getBoundingClientRect().top - anchor.top;
+  }, [showMeaning]);
+
   // Hands the view back to the recitation a few seconds after you stop
   // scrolling. Touch and wheel rather than the scroll event itself, because a
   // scroll event can't say whether it came from a finger or from the
@@ -298,18 +339,8 @@ export default function FollowAlong({
         <p className="text-xs font-medium tracking-wide text-muted uppercase">
           {timeline.surahName ?? "Follow along"}
         </p>
-        {/* English under each ayah, off by default; remembered on this phone. */}
-        <button
-          type="button"
-          onClick={() => setShowMeaning(!showMeaning)}
-          aria-pressed={showMeaning}
-          aria-label={showMeaning ? "Hide English meaning" : "Show English meaning"}
-          className={`-mr-1 flex h-10 min-w-12 items-center justify-center rounded-full px-3 text-xs font-bold tracking-wide transition ${
-            showMeaning ? "bg-accent text-black" : "bg-surface-2 text-muted"
-          }`}
-        >
-          EN
-        </button>
+        {/* The width of the close button, so the title stays centred. */}
+        <span aria-hidden className="w-[38px]" />
       </header>
 
       <div
@@ -366,7 +397,7 @@ export default function FollowAlong({
                     <span
                       dir="ltr"
                       lang="en"
-                      className={`mt-1 block text-left text-[15px] leading-relaxed ${
+                      className={`meaning-in mt-1 block text-left text-[15px] leading-relaxed ${
                         isActive ? "text-text/85" : "text-muted/45"
                       }`}
                     >
@@ -425,6 +456,22 @@ export default function FollowAlong({
           ) : (
             <Play size={22} fill="currentColor" className="ml-0.5" />
           )}
+        </button>
+        {/* English under each ayah, off by default; remembered on this
+            phone. Opposite Repeat and drawn like it, as the translate mark
+            Safari and Apple Music's lyrics use: it was "EN" in the top
+            corner, which read as a language setting and sat out of a
+            thumb's reach (Nov 2026). */}
+        <button
+          type="button"
+          onClick={toggleMeaning}
+          aria-pressed={showMeaning}
+          aria-label={showMeaning ? "Hide English meaning" : "Show English meaning"}
+          className={`absolute right-6 flex h-12 min-w-12 items-center justify-center rounded-full px-3 transition active:scale-95 ${
+            showMeaning ? "bg-accent text-black" : "bg-surface-2 text-text"
+          }`}
+        >
+          <Languages size={18} />
         </button>
         </div>
       </footer>

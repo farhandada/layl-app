@@ -1,4 +1,5 @@
 import LoginForm from "@/components/login-form";
+import { glade, wavePath } from "@/lib/moon-water";
 
 export const metadata = { title: "Sign in · Layl" };
 
@@ -68,43 +69,13 @@ const WAVES = [
   { top: 428, amp: 11, len: 260, phase: 0.9, fill: "#10a374", drift: 14 },
 ].map((w) => ({ ...w, d: wavePath(w.top, w.amp, w.len, w.phase) }));
 
-function wavePath(top: number, amp: number, len: number, phase: number): string {
-  let d = `M${-len} 470`;
-  for (let x = -len; x <= 390 + len; x += 6) {
-    const y = top + Math.sin((x / len) * Math.PI * 2 + phase) * amp;
-    d += `L${x} ${y.toFixed(1)}`;
-  }
-  return `${d}L${390 + len} 470Z`;
-}
-
 /**
- * The moon's light on the two furthest swells: broken strokes, wide at the
- * horizon and narrowing toward the viewer, wobbling side to side. Every third
- * row is split in two, the way a reflection breaks on moving water.
+ * The moon's light on the two furthest swells (lib/moon-water.ts).
  */
 const GLADE: [number, number, number, number][][] = [
-  glade(2, 288, 330, 140, 70),
-  glade(3, 342, 380, 90, 50),
+  glade(2, 288, 330, 140, 70, MOON.cx),
+  glade(3, 342, 380, 90, 50, MOON.cx),
 ];
-
-function glade(seed: number, top: number, bottom: number, maxW: number, minW: number) {
-  const out: [number, number, number, number][] = [];
-  for (let y = top, i = 0; y < bottom; i++) {
-    const t = (y - top) / (bottom - top);
-    const w = maxW * (1 - t) + minW * t;
-    const mid = MOON.cx + Math.sin(i * 1.7 + seed) * 10 * (1 - t * 0.5);
-    const h = +(2.4 + t * 2).toFixed(1);
-    if (i % 3 === 0) {
-      const sw = w * 0.42;
-      out.push([mid - w / 2, y, sw, h], [mid + w / 2 - sw, y, sw, h]);
-    } else {
-      const sw = w * (0.6 + 0.4 * Math.abs(Math.sin(i * 2.3)));
-      out.push([mid - sw / 2, y, sw, h]);
-    }
-    y += 7 + t * 9;
-  }
-  return out.map((r) => r.map((n) => +n.toFixed(1)) as [number, number, number, number]);
-}
 
 export default async function LoginPage({
   searchParams,
