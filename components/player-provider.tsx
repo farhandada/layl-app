@@ -1274,9 +1274,10 @@ export default function PlayerProvider({
     // stored photograph (any shape, behind the password gate) nor anything
     // built here: the server hands each track a signed /api/artwork address
     // that returns a 512px square JPEG and needs no session — see
-    // lib/artwork-url.ts. A recitation with no picture, or a queue saved
-    // before these addresses existed, gets the app's own icon instead of the
-    // grey placeholder iOS would otherwise draw.
+    // lib/artwork-url.ts. A recitation with no picture is handed its
+    // reciter's initials the same way. Only a queue saved before these
+    // addresses existed, or initials the server can't draw, gets the app's
+    // own icon instead of the grey placeholder iOS would otherwise draw.
     //
     // Absolute URLs, and a `type` that is true: iOS silently falls back to
     // its generic icon for a relative src or a type the bytes don't match.

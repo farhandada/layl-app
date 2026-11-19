@@ -1,4 +1,4 @@
-import { artworkUrlFor } from "@/lib/artwork-url";
+import { artworkUrlFor, initialsArtworkUrlFor } from "@/lib/artwork-url";
 import { juzSurahs, nameOf, queryTokens, scoreName, scoreTrack, worthShowing } from "@/lib/search-match";
 import { SURAH_AYAH_COUNTS, SURAH_NAMES_ARABIC } from "@/lib/surahs";
 import "server-only";
@@ -71,8 +71,9 @@ function toPlayerTrack(row: TrackRow): PlayerTrack {
     audioUrl: row.audioUrl,
     coverUrl: row.coverUrl,
     // The same fallback the player draws: a track's own cover, else its
-    // reciter's photo.
-    artworkUrl: artworkUrlFor(row.coverUrl ?? row.reciter.photoUrl),
+    // reciter's photo, else the reciter's initials.
+    artworkUrl:
+      artworkUrlFor(row.coverUrl ?? row.reciter.photoUrl) ?? initialsArtworkUrlFor(row.reciter.name),
     durationSeconds: row.durationSeconds,
     surahName: row.surahName,
     surahNumber: row.surahNumber,

@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 import { squareArtwork } from "@/lib/image-shrink";
-import { verifiedArtworkKey } from "@/lib/artwork-url";
+import { verifiedArtworkInitials, verifiedArtworkKey } from "@/lib/artwork-url";
+import { initialsArtworkPng } from "@/lib/artwork-initials";
 import { artworkSquareKey, getObject, objectSize, putObject } from "@/lib/storage";
 
 export const runtime = "nodejs";
@@ -10,6 +11,7 @@ export const dynamic = "force-dynamic";
  * The lock screen's picture for a recitation: always a 512px square JPEG.
  *
  *   /api/artwork?k=<storage key>&s=<signature>      see lib/artwork-url.ts
+ *   /api/artwork?i=<initials>&s=<signature>         a recitation with no picture
  *
  * Public in proxy.ts, deliberately, because iOS fetches lock-screen artwork
  * with no cookies — and answerable only for a signed address, which is what
@@ -28,22 +30,30 @@ export const dynamic = "force-dynamic";
  *
  */
 export async function GET(req: NextRequest) {
-  const key = verifiedArtworkKey(
-    req.nextUrl.searchParams.get("k"),
-    req.nextUrl.searchParams.get("s"),
-  );
+  const sig = req.nextUrl.searchParams.get("s");
+  const text = verifiedArtworkInitials(req.nextUrl.searchParams.get("i"), sig);
+  const key = text ? null : verifiedArtworkKey(req.nextUrl.searchParams.get("k"), sig);
   // 404, not 401: an unsigned request should learn nothing about what exists.
-  if (!key) return new Response("Not found", { status: 404 });
+  if (!text && !key) return new Response("Not found", { status: 404 });
 
-  const squareKey = artworkSquareKey(key);
+  // Initials are stored like any other square, under a key no picture can
+  // have, so each pair of letters is drawn once for the whole library.
+  const squareKey = artworkSquareKey(text ? `initials/${text}` : key!);
 
   try {
     if ((await objectSize(squareKey)) === null) {
-      const original = await getObject(key);
-      if (!original) return new Response("Not found", { status: 404 });
-
-      const input = Buffer.from(await new Response(original.stream).arrayBuffer());
-      const square = await squareArtwork(input, key.split(".").pop());
+      let input: Buffer;
+      let ext: string | undefined;
+      if (text) {
+        input = await initialsArtworkPng(text);
+        ext = "png";
+      } else {
+        const original = await getObject(key!);
+        if (!original) return new Response("Not found", { status: 404 });
+        input = Buffer.from(await new Response(original.stream).arrayBuffer());
+        ext = key!.split(".").pop();
+      }
+      const square = await squareArtwork(input, ext);
       if (!square.ok) {
         return new Response(`Couldn't draw the artwork: ${square.reason}`, { status: 500 });
       }

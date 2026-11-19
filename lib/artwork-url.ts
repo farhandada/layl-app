@@ -21,6 +21,7 @@
  */
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { storageKeyFor } from "@/lib/storage";
+import { initials } from "@/lib/avatar";
 
 /** The only pictures a recitation can show, and so the only ones signed. */
 const SIGNABLE = /^(reciters|covers)\/[A-Za-z0-9._-]+$/;
@@ -45,4 +46,37 @@ export function verifiedArtworkKey(key: string | null, sig: string | null): stri
   const want = sign(key);
   if (!want || want.length !== sig.length) return null;
   return timingSafeEqual(Buffer.from(want), Buffer.from(sig)) ? key : null;
+}
+
+/**
+ * Initials the lock screen can draw. The picture is rendered with the font
+ * next/og bundles (Geist), which has Latin letters and digits and not much
+ * else — a name whose initials fall outside that keeps the app icon rather
+ * than drawing empty boxes.
+ */
+const DRAWABLE_INITIALS = /^[A-Z0-9]{1,2}$/;
+
+/**
+ * The lock-screen address for a recitation with no picture: the reciter's
+ * initials, as the player draws them in the app. Until Nov 2026 such a
+ * recitation showed the app icon on the lock screen while the app itself
+ * showed "ME" — the owner asked for the two to match.
+ *
+ * Signed for the same reason as a photo: the route renders an image on a
+ * 1GB VM, and an unsigned address would let anyone ask it to, endlessly.
+ */
+export function initialsArtworkUrlFor(name: string | null | undefined): string | null {
+  if (!name) return null;
+  const text = initials(name);
+  if (!DRAWABLE_INITIALS.test(text)) return null;
+  const sig = sign(`initials/${text}`);
+  return sig ? `/api/artwork?i=${text}&s=${sig}` : null;
+}
+
+/** The initials an address names, if its signature is ours. */
+export function verifiedArtworkInitials(text: string | null, sig: string | null): string | null {
+  if (!text || !sig || !DRAWABLE_INITIALS.test(text)) return null;
+  const want = sign(`initials/${text}`);
+  if (!want || want.length !== sig.length) return null;
+  return timingSafeEqual(Buffer.from(want), Buffer.from(sig)) ? text : null;
 }
