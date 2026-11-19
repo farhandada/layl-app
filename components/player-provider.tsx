@@ -15,7 +15,7 @@ import { useAccountId, useRole } from "@/components/role-provider";
 import { emitStreakEarned, type StreakEarned } from "@/lib/streak-event";
 import { shuffled, shuffledFrom } from "@/lib/shuffle";
 import { trackDisplayTitle, type PlayerTrack } from "@/lib/types";
-import { loopStep, type AyahLoop } from "@/lib/ayah-loop";
+import { loopStep, msUntilLoopJump, type AyahLoop } from "@/lib/ayah-loop";
 import { gapSkipTarget } from "@/lib/gap-skip";
 import { gapTimelineFor, skipGapsEnabled } from "@/lib/gap-skip-state";
 import {
@@ -212,6 +212,44 @@ export default function PlayerProvider({
   const hydratedRef = useRef(false);
   // Read inside audio event handlers, which don't re-bind when the track changes.
   const currentIdRef = useRef<string | null>(null);
+
+  // The repeat's one check (lib/ayah-loop.ts), run from timeupdate, from a
+  // timer set for the jump, and every frame while the screen is on — any of
+  // them may land it, and whichever does first moves the count, since it
+  // reads the position back from the element.
+  const loopTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const applyLoop = useCallback(() => {
+    const audio = audioRef.current;
+    const loop = ayahLoopRef.current;
+    if (!audio || !loop || loop.trackId !== currentIdRef.current) return;
+    const step = loopStep(loop, audio.currentTime);
+    if (step.action === "rewind") {
+      audio.currentTime = loop.start;
+      setCurrentTime(loop.start);
+      ayahLoopRef.current = step.loop;
+      setAyahLoopState(step.loop);
+    } else if (step.action === "done") {
+      ayahLoopRef.current = null;
+      setAyahLoopState(null);
+    }
+  }, []);
+  // Every frame while a repeat plays and the screen is on: 16ms against the
+  // 60ms margin. Frames stop with the phone locked, which is what the timer
+  // set from timeupdate is for.
+  const looping = ayahLoopState !== null && isPlaying;
+  useEffect(() => {
+    if (!looping) return;
+    let raf = 0;
+    const tick = () => {
+      applyLoop();
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => {
+      cancelAnimationFrame(raf);
+      clearTimeout(loopTimerRef.current);
+    };
+  }, [looping, applyLoop]);
   /** The recitation the element was last loaded with — see the load effect. */
   const loadedTrackRef = useRef<string | null>(null);
   // The track we've already counted a play for, so re-renders don't double-count.
@@ -569,18 +607,16 @@ export default function PlayerProvider({
     const onTime = () => {
       setCurrentTime(audio.currentTime);
 
+      applyLoop();
+      // Safari's timeupdate comes about every quarter second, too coarse for
+      // the repeat's margin: when the jump is near, set a timer for the exact
+      // moment. The frame loop below covers it while the screen is on; this
+      // is what can still land it with the phone locked.
       const loop = ayahLoopRef.current;
-      if (loop && loop.trackId === currentIdRef.current) {
-        const step = loopStep(loop, audio.currentTime);
-        if (step.action === "rewind") {
-          audio.currentTime = loop.start;
-          setCurrentTime(loop.start);
-          ayahLoopRef.current = step.loop;
-          setAyahLoopState(step.loop);
-        } else if (step.action === "done") {
-          ayahLoopRef.current = null;
-          setAyahLoopState(null);
-        }
+      clearTimeout(loopTimerRef.current);
+      if (loop && loop.trackId === currentIdRef.current && !audio.paused) {
+        const ms = msUntilLoopJump(loop, audio.currentTime, audio.playbackRate);
+        if (ms < 400) loopTimerRef.current = setTimeout(applyLoop, ms);
       }
 
       // Skip gaps (lib/gap-skip.ts): over dhikr and long silence, by the
@@ -708,7 +744,7 @@ export default function PlayerProvider({
       audio.removeEventListener("ended", onEnded);
       audio.removeEventListener("error", onError);
     };
-  }, [advance, sleepAfterTrack, sleepEndsAt, report, repeat]);
+  }, [advance, sleepAfterTrack, sleepEndsAt, report, repeat, applyLoop]);
 
   /**
    * How often `currentTime` is refreshed while playing and the tab is in the

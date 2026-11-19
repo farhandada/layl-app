@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ChevronDown, Languages, Pause, Play, Repeat } from "lucide-react";
 import { usePlayer } from "@/components/player-provider";
-import { LOOP_CHOICES } from "@/lib/ayah-loop";
+import { LOOP_CHOICES, loopHolds } from "@/lib/ayah-loop";
 import { activeAyahIndex } from "@/lib/ayah-timeline";
 import { scrollBehavior } from "@/lib/motion";
 import { useSwipeToClose } from "@/components/use-swipe-to-close";
@@ -155,8 +155,17 @@ export default function FollowAlong({
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
   }, [open, isPlaying, timeline.ayat, readTime]);
-  const active =
+  const heard =
     isPlaying && live && live.ayat === timeline.ayat ? live.index : activeAyahIndex(timeline.ayat, currentTime);
+  // A repeat holds its ayah lit through the jump back (loopHolds), so the
+  // instant the playhead reads as the next ayah never lights it or scrolls
+  // the page down to it. The entry is the stretch being repeated, so a
+  // second recitation of the ayah stays the one lit.
+  const looped =
+    ayahLoop && loopHolds(ayahLoop, isPlaying ? readTime() : currentTime)
+      ? timeline.ayat.findIndex((a) => a.ayah === ayahLoop.ayah && Math.abs(a.startSeconds - ayahLoop.start) < 0.01)
+      : -1;
+  const active = looped >= 0 ? looped : heard;
   const activeAyah = active >= 0 ? timeline.ayat[active].ayah : null;
   // Each ayah once, at its first recitation. A reciter who goes back over
   // ayat has them in the timeline once per recitation (lib/ayah-align.ts,

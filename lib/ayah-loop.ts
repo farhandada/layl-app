@@ -20,6 +20,38 @@ export type AyahLoop = {
   times: number | null;
 };
 
+/**
+ * How far ahead of the ayah's stored end the jump back is made.
+ *
+ * The end sits 0.12s before the next ayah's first sound (ONSET_LEAD_SECONDS
+ * in app/api/tracks/[id]/ayat), and a seek on iOS takes tens of
+ * milliseconds to land, with the old position still coming out until it
+ * does. Jumping at the end itself let the start of the next ayah through on
+ * every pass — the owner heard it as the repeat going "a little bit into the
+ * next ayah and then back" (Nov 2026). Inside that 0.12s, so nothing of the
+ * ayah being repeated is cut.
+ */
+export const LOOP_EARLY_SECONDS = 0.06;
+
+/**
+ * Milliseconds until the jump is due, at playback `rate`. Safari fires
+ * `timeupdate` only every quarter second or so, which is twice the margin
+ * above, so the player sets a timer for the exact moment when it is near.
+ */
+export function msUntilLoopJump(loop: AyahLoop, time: number, rate = 1): number {
+  return Math.max(0, ((loop.end - LOOP_EARLY_SECONDS - time) / (rate || 1)) * 1000);
+}
+
+/**
+ * Whether follow-along keeps the repeated ayah lit at `time`: from just
+ * before its start to just past its end. Between an overshoot and the jump
+ * landing, the time reads as the next ayah, and the view lit it and
+ * scrolled down to it, then back — the page shifting on every pass.
+ */
+export function loopHolds(loop: AyahLoop, time: number): boolean {
+  return time >= loop.start - 0.25 && time < loop.end + 0.6;
+}
+
 /** The repeat counts the button cycles through, then off. */
 export const LOOP_CHOICES: (number | null)[] = [3, 5, null];
 
@@ -31,7 +63,7 @@ export function loopStep(
   loop: AyahLoop,
   time: number,
 ): { action: "none" } | { action: "rewind"; loop: AyahLoop } | { action: "done" } {
-  if (time < loop.end) return { action: "none" };
+  if (time < loop.end - LOOP_EARLY_SECONDS) return { action: "none" };
   if (loop.left === null) return { action: "rewind", loop };
   if (loop.left > 1) return { action: "rewind", loop: { ...loop, left: loop.left - 1 } };
   return { action: "done" };
