@@ -885,6 +885,28 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   service workers from old production builds on `localhost`, so a page that
   ignores your change may be a cached one. To be a tester there, open
   `localhost:3000/api/dev/as?role=tester` rather than typing anything.
+  Two more, Nov 19: **the simulator plays no audio on this Mac** — iOS loads
+  a recitation, the element says it is playing, and the clock never moves
+  (its log repeats "Failed to allocate AVSystemController"; no Simulator.app
+  is installed, only the panel's stream, and a reboot didn't help) — so
+  anything that depends on playback is checked with `pnpm test:phone`
+  instead. And **the control tool's screenshots can lag** by several actions,
+  which reads as taps being ignored; `xcrun simctl io booted screenshot`
+  shows the real screen. Remote Automation is switched on inside the
+  simulator (`com.apple.webinspectord`), but `safaridriver` still can't reach
+  it until `safaridriver --enable` is run on the Mac, which is the owner's to
+  do, and audio would still be missing.
+- **`pnpm test:phone` is the app in WebKit at iPhone size, checked by
+  script** (`scripts/test-phone.ts`, Playwright's WebKit, muted). It is where
+  playback behaviour is proven: Safari's quarter-second `timeupdate` pace,
+  every frame watched. It checks the streak is in the first paint with
+  JavaScript off, that English keeps the ayah in place, and that repeat 3×
+  jumps back before the next ayah with the page still — and it was shown to
+  fail on each of those bugs with the fix reverted, which is the bar for a
+  new check here. Dev server only (it signs in through `/api/dev/as`);
+  `PHONE_SURAH` picks a surah with a timeline in the local library; add a
+  check for each phone bug fixed. Not iOS: a locked phone, the lock screen
+  and the home-screen app stay on the owner's iPhone.
 - **Scripts run against production by overriding dotenv**, since `.env` is
   the local database and `.env.worker` is not shell-sourceable:
   `set -a; . ./.env; set +a; DOTENV_CONFIG_PATH=.env.worker
