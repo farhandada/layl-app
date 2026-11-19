@@ -326,6 +326,16 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   matcher before passes. Each guard was bought by a false repeat — the
   opening re-read overlapping itself (Maher's Ibrahim, Al-Jinn), a phrase in
   ayat 1 and 5 of Ibrahim, a pass interleaving with An-Najm 23-28.
+  **A refrain is not a repeat** (`pnpm test:repeats`). `bestPosition` tried
+  candidates by corpus position, so once its window reached behind the
+  cursor the copy of a phrase *before* the reciter was tried first: every
+  forced Ash-Shu'ara held 124-186 fake repeat entries ("إن في ذلك لآية" closes
+  eight stories in the same words), Ar-Rahman up to 86, and on Saud
+  Al-Shuraim's Ash-Shu'ara 15 of 226 taps landed on the ayah tapped. Fixed
+  Nov 19 2026 by sorting nearest the cursor, ahead counting 1.5x; real
+  repeats (Gebril's Al-Alaq, Al-Ajmy's Al-Ma'arij, the bench's Al-Mulk) came
+  out the same or closer. `pnpm repeats:probe` caches real transcripts in
+  `~/.cache/layl-repeats` and diffs the matcher's output in seconds.
 - **Ayah 1 is aligned on its own words.** The corpus prints the Basmala inside
   ayah 1, and `scripts/forced_align.py` used to hand CTC that text after the
   Basmala's own line, so ayah 1 lit mid-formula: At-Tur 1.2s against 4.0,
@@ -1064,6 +1074,10 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   in the list hands the player a URL that 404s — which reads as a broken
   recording, not a stale row. It stubs `localStorage` (including one that
   throws, as private browsing does) and loads the real module.
+- **`pnpm test:repeats` covers false and real repeats in `alignAyat`** from
+  corpus text, damaged like a transcript at four levels. A repeat invented in
+  a straight recitation fails at any damage; a real one must be exact on
+  clean text. With the Nov 19 sort reverted it fails 13 cases.
 - **`pnpm test:edit-map` covers `lib/edit-map.ts`** — every v1 record shape plus
   the v2 segments model and its guards, exiting non-zero on failure. It is the
   cheapest way to know a change to the edit model didn't break back-compat with
