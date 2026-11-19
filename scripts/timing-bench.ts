@@ -8,6 +8,7 @@
  *   pnpm timings:bench run [ids…]     align each on a throwaway track, score, save
  *   pnpm timings:bench score [file]   re-score a saved run (default: the latest)
  *   pnpm timings:bench judge [file]   how timings:flag's audio-only check agrees with the truth
+ *   pnpm timings:bench whatif [file]  the score if starts were moved onto the measured voice onset
  *   pnpm timings:bench self-test      prove the scorer catches known errors
  *   pnpm timings:bench all            fetch, build, run
  *
@@ -44,6 +45,15 @@ import { existsSync } from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import {
+  backgroundLevel,
+  loudnessEnvelope,
+  onsetNear,
+  snapStartsToVoice,
+  sustainedOnset,
+  voiceLevel,
+  voiceOnsetNear,
+} from "../lib/audio-onset";
 
 const run = promisify(execFile);
 const FFMPEG = process.env.FFMPEG_PATH || "ffmpeg";
@@ -168,48 +178,26 @@ function envelope(pcm: Float32Array): Float64Array {
 }
 
 /**
- * Where the voice starts and stops inside one ayah's own file: the first and
- * last frames within 18 dB of the reciter's own level (the median of the
- * file's louder half). Nothing comes before the ayah in its file but the
- * lead-in, so this is its first syllable — not the breath before it, which
- * an ear doesn't count as the ayah.
+ * Where the voice starts and stops inside one ayah's own file. Nothing comes
+ * before the ayah in its file but the lead-in, so the first syllable found
+ * from the file's start is the ayah's.
  *
- * Relative to the voice, not the silence, by measurement over every sixth
- * file of all six reciters: a threshold just above the silence caught breaths
- * and the hall (the live mujawwad recordings moved by seconds), and one fixed
- * under the peak sat inside the voice for fast reciters whose file is voice
- * end to end — Maher's Al-Ikhlas 1 is 1.9s with 50 ms of lead-in. At 18 dB
- * under the voice the start held within 30 ms when the line was moved 6 dB
- * lower for 87-97% of ayat (Husary's live mujawwad 67%).
- *
- * Certain only when that holds, and when the file doesn't open already at
- * the voice, where the cut may have gone through the first syllable and the
- * true start is before the file. An uncertain start is scored for which ayah
- * it is, never for early or late.
+ * Certain only when the file doesn't open already inside that syllable (the
+ * cut may have gone through it, putting the true start before the file), and
+ * when the start holds with the line drawn 6 dB lower. An uncertain start is
+ * scored for which ayah it is, never for early or late.
  */
 function voiceSpan(env: Float64Array): { onset: number; end: number; certain: boolean } {
-  const sorted = Array.from(env).sort((a, b) => a - b);
-  const louder = sorted.slice(Math.floor(sorted.length / 2));
-  const voice = louder[Math.floor(louder.length / 2)];
-  const firstAbove = (th: number) => {
-    let k = 0;
-    while (k < env.length && env[k] < th) k++;
-    return k;
-  };
-  // Never under the file's own background: Al-Ajmy's files carry a steady
-  // hiss at about -30 dB, 13-16 dB under his voice, and a line beneath it
-  // put every start at the file's first frame.
-  const background = sorted[0];
-  const threshold = Math.max(voice - 18, background + 6);
-  const first = firstAbove(threshold);
+  const voice = voiceLevel(env);
+  const background = backgroundLevel(env);
+  const first = sustainedOnset(env, 0, env.length, voice, background);
+  if (first === null) return { onset: 0, end: env.length / 100, certain: false };
+  const line = Math.max(voice - 18, background + 8);
   let last = env.length - 1;
-  while (last > first && env[last] < threshold) last--;
-  const lower = firstAbove(Math.max(threshold - 6, background + 3));
-  // Opening already at the voice means the cut went through the first
-  // syllable. Opening quiet and rising within 20 ms is just a tight cut —
-  // Maher's files are digital silence, then his voice 20-30 ms in.
-  const openedInVoice = env.length > 0 && env[0] >= threshold;
-  return { onset: first / 100, end: (last + 1) / 100, certain: first - lower <= 3 && !openedInVoice };
+  while (last > first && env[last] < line) last--;
+  const lower = sustainedOnset(env, 0, env.length, voice, background - 6);
+  const certain = first > 0 && lower !== null && Math.abs(first - lower) <= 3;
+  return { onset: first / 100, end: (last + 1) / 100, certain };
 }
 
 type TruthAyah = {
@@ -424,18 +412,10 @@ async function scoreRun(file: string) {
 
 // ---- judge ---------------------------------------------------------------
 
-/**
- * How well the check that runs on real recordings — `timings:flag`, which has
- * no truth, only the audio — agrees with the truth here. Its rule is applied
- * as it stands (onsetNear around the stored start; flagged when lit more than
- * a set time after that onset, or 0.35 s before it), and the late line is
- * swept so the number that catches what the owner hears with the fewest false
- * alarms is measured rather than guessed.
- */
 async function judgeRun(file: string) {
-  const { loudnessEnvelope, onsetNear } = await import("../lib/audio-onset");
   const runData = JSON.parse(await fs.readFile(file, "utf8")) as RunFile;
-  type Row = { truth: Verdict; flagLate: number | null; reciter: string };
+  type Row = { truth: Verdict; flagLate: number | null; voiceLate: number | null; reciter: string };
+
   const rows: Row[] = [];
   for (const rec of runData.recordings) {
     if (!rec.stored) continue;
@@ -444,7 +424,13 @@ async function judgeRun(file: string) {
     for (const sc of scoreRecording(truth, rec.stored).ayat) {
       if (sc.ayah === 0 || sc.start === undefined || sc.verdict === "unsure" || sc.verdict === "missing") continue;
       const onset = onsetNear(env, sc.start);
-      rows.push({ truth: sc.verdict, flagLate: onset === null ? null : sc.start - SERVED_LEAD - onset, reciter: truth.reciter });
+      const vo = voiceOnsetNear(env, sc.start);
+      rows.push({
+        truth: sc.verdict,
+        flagLate: onset === null ? null : sc.start - SERVED_LEAD - onset,
+        voiceLate: vo === null ? null : sc.start - SERVED_LEAD - vo,
+        reciter: truth.reciter,
+      });
     }
   }
   const truthLate = rows.filter((r) => r.truth === "late").length;
@@ -461,9 +447,64 @@ async function judgeRun(file: string) {
         (line === 0.1 ? "   <- timings:flag today" : ""),
     );
   }
+  console.log("\nthe same sweep with voiceOnsetNear (lib/audio-onset.ts), what timings:flag now uses");
+  console.log("late line   catches late   false alarms on right   catches early   flags in all");
+  const truthEarly = rows.filter((r) => r.truth === "early").length;
+  for (const line of [0.0, 0.02, 0.03, 0.05, 0.07, 0.1]) {
+    const flagged = (r: Row) => r.voiceLate !== null && (r.voiceLate > line || -r.voiceLate > EARLY_SECONDS);
+    const caught = rows.filter((r) => r.truth === "late" && flagged(r)).length;
+    const fa = rows.filter((r) => r.truth === "right" && flagged(r)).length;
+    const ce = rows.filter((r) => r.truth === "early" && flagged(r)).length;
+    console.log(
+      `  ${(line * 1000).toFixed(0).padStart(4)} ms     ${String(caught).padStart(4)}/${truthLate}          ${String(fa).padStart(4)}/${truthRight}             ${String(ce).padStart(4)}/${truthEarly}        ${rows.filter(flagged).length}`,
+    );
+  }
+  {
+    const flaggedOld = (r: Row) => r.flagLate !== null && (r.flagLate > 0.1 || -r.flagLate > EARLY_SECONDS);
+    console.log(`  (timings:flag today catches early ${rows.filter((r) => r.truth === "early" && flaggedOld(r)).length}/${truthEarly})`);
+    const errs = rows.filter((r) => r.voiceLate !== null && r.truth !== "wrong").map((r) => r.voiceLate!);
+    const errsOld = rows.filter((r) => r.flagLate !== null && r.truth !== "wrong").map((r) => r.flagLate!);
+    console.log(`  rows measured: voice rule ${errs.length}, old rule ${errsOld.length}`);
+  }
   const wrong = rows.filter((r) => r.truth === "wrong");
   const wrongFlagged = wrong.filter((r) => r.flagLate === null || r.flagLate > 0.1 || -r.flagLate > EARLY_SECONDS).length;
   console.log(`\nwrong ayat the onset check notices at all: ${wrongFlagged}/${wrong.length} (wrong ayat are timings:identity's job)`);
+}
+
+
+/**
+ * What the score would be if every stored start were moved onto its voice
+ * by snapStartsToVoice (lib/audio-onset.ts) — the check used as the fix, and
+ * the same function timings:snap applies.
+ */
+async function whatIfRun(file: string) {
+  const runData = JSON.parse(await fs.readFile(file, "utf8")) as RunFile;
+  const before: Scored[] = [];
+  const after: Scored[] = [];
+  let moved = 0;
+  for (const rec of runData.recordings) {
+    if (!rec.stored) continue;
+    const truth = JSON.parse(await fs.readFile(path.join(BUILT, `${rec.id}.json`), "utf8")) as Truth;
+    const env = await loudnessEnvelope(path.join(BUILT, `${rec.id}.mp3`));
+    const snapped = snapStartsToVoice(rec.stored, env);
+    const fixed = snapped.timings;
+    moved += snapped.moved;
+    const b = scoreRecording(truth, rec.stored).ayat;
+    const a = scoreRecording(truth, fixed).ayat;
+    if (process.env.BENCH_DEBUG) {
+      a.forEach((x, i) => {
+        if (x.verdict === "late" && b[i].verdict !== "late") {
+          const t = truth.ayat[i];
+          console.log(`  made late: ${rec.id} ayah ${x.ayah}: truth ${t.onset.toFixed(2)} was ${b[i].start?.toFixed(2)} (${b[i].verdict}) now ${x.start?.toFixed(2)}`);
+        }
+      });
+    }
+    before.push(...b);
+    after.push(...a);
+  }
+  console.log(`${moved} starts moved\n`);
+  summarize("as aligned", before);
+  summarize("starts moved to the voice onset", after);
 }
 
 // ---- self-test -----------------------------------------------------------
@@ -606,6 +647,7 @@ async function main() {
   else if (cmd === "run") await runAll(rest);
   else if (cmd === "score") await scoreRun(rest[0] ?? (await latestRun()));
   else if (cmd === "judge") await judgeRun(rest[0] ?? (await latestRun()));
+  else if (cmd === "whatif") await whatIfRun(rest[0] ?? (await latestRun()));
   else if (cmd === "self-test") process.exit(selfTest() ? 1 : 0);
   else if (cmd === "all") {
     if (selfTest()) process.exit(1);
@@ -613,7 +655,7 @@ async function main() {
     await buildAll();
     await runAll(rest);
   } else {
-    console.error("usage: pnpm timings:bench fetch|build|run [ids…]|score [file]|judge [file]|self-test|all");
+    console.error("usage: pnpm timings:bench fetch|build|run [ids…]|score [file]|judge [file]|whatif [file]|self-test|all");
     process.exit(2);
   }
 }

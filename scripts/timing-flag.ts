@@ -4,14 +4,18 @@
  *
  * The owner hears what probes miss — a 40 ms clipped "wa" — but has no time
  * for ayah-by-ayah sweeps (Nov 2026: "u bring me what i need to test"). So a
- * machine narrows it: each ayah's own onset is measured on the audio (10 ms
- * RMS frames; the quietest frame in the 0.8 s before the start, then the
- * first frame 8 dB above it) and compared with where the app lights it — the
- * stored start less the route's ONSET_LEAD. An ayah lit more than
- * LATE_FLAG_SECONDS after its own sound began is flagged; so is one lit more
- * than EARLY_FLAG_SECONDS before it, which would show an ayah before it's
- * recited. Measured on the first two the owner judged: 30 ms late read as
- * fine, 40-80 ms as clipped — before the lead, which covers those.
+ * machine narrows it: each ayah's voice onset is measured on the audio
+ * (voiceOnsetNear: the first sustained syllable after the pause before the
+ * stored start) and compared with where the app lights it — the stored start
+ * less the route's lead. Lit more than LATE_FLAG_SECONDS after the voice is
+ * flagged (the owner's first verdicts: 30 ms late was fine, 40-80 ms
+ * clipped); so is lit more than EARLY_LIT_SECONDS before it.
+ *
+ * The measure was chosen against exact truth (`pnpm timings:bench judge`):
+ * the onsetNear rule this used until Nov 2026 caught 3 of 7 late starts and
+ * 29 of 110 early ones while raising 87 false alarms in 858 right ones — most
+ * of To check was noise, and most real lateness never reached it. This one
+ * caught 7, 109 and raised 13.
  *
  * Only aligner-made timelines (forced, whisper): mp3quran's published ones
  * are theirs. Never replaces a verdict the owner gave.
@@ -21,12 +25,14 @@
 import "dotenv/config";
 import { prisma } from "@/lib/prisma";
 import { parseAyahTimeline } from "@/lib/ayah-timeline";
-import { loudnessEnvelopeOfStored as envelope, onsetNear } from "@/lib/audio-onset";
+import {
+  EARLY_LIT_SECONDS,
+  SERVED_LEAD_SECONDS,
+  loudnessEnvelopeOfStored as envelope,
+  voiceOnsetNear,
+} from "@/lib/audio-onset";
 
-/** Mirrors ONSET_LEAD_SECONDS in app/api/tracks/[id]/ayat/route.ts. */
-const SERVED_LEAD = 0.12;
-const LATE_FLAG_SECONDS = 0.1;
-const EARLY_FLAG_SECONDS = 0.35;
+const LATE_FLAG_SECONDS = 0.03;
 
 async function main() {
   const args = process.argv.slice(2);
@@ -61,12 +67,12 @@ async function main() {
     const out: string[] = [];
     for (const x of tl.timings) {
       if (x.ayah === 0) continue;
-      const onset = onsetNear(env, x.startSeconds);
+      const onset = voiceOnsetNear(env, x.startSeconds);
       if (onset === null) continue;
-      const lit = x.startSeconds - SERVED_LEAD;
+      const lit = x.startSeconds - SERVED_LEAD_SECONDS;
       const late = lit - onset;
       const why = late > LATE_FLAG_SECONDS ? `lit ${late.toFixed(2)}s after it starts`
-        : -late > EARLY_FLAG_SECONDS ? `lit ${(-late).toFixed(2)}s before it starts` : null;
+        : -late > EARLY_LIT_SECONDS ? `lit ${(-late).toFixed(2)}s before it starts` : null;
       if (!why) continue;
       const prior = verdicts.get(x.ayah);
       if (prior && prior !== "check") continue;

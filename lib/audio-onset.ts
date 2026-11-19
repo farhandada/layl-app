@@ -151,3 +151,172 @@ export function snapStoredStarts<T extends { ayah: number; startSeconds: number;
   }
   return { timings: out, moved };
 }
+
+/**
+ * The reciter's level in these frames: the median of their louder half.
+ */
+export function voiceLevel(frames: ArrayLike<number>): number {
+  const sorted = Array.from(frames).sort((x, y) => x - y);
+  const louder = sorted.slice(Math.floor(sorted.length / 2));
+  return louder[Math.floor(louder.length / 2)] ?? -100;
+}
+
+/** The quietest 50 ms in these frames: the floor a syllable rises from. */
+export function backgroundLevel(frames: ArrayLike<number>): number {
+  let best = Infinity;
+  for (let k = 0; k + 5 <= frames.length; k++) {
+    let sum = 0;
+    for (let j = k; j < k + 5; j++) sum += frames[j];
+    best = Math.min(best, sum / 5);
+  }
+  return Number.isFinite(best) ? best : -100;
+}
+
+/**
+ * The first syllable at or after frame `from` (searched up to `to`): the first
+ * 150 ms of sustained voice — every frame above the line, the median within
+ * 12 dB of the reciter's level — traced back to where that sound rose, never
+ * across a dip, never onto the background. Returns a frame index.
+ *
+ * Built and measured with `pnpm timings:bench`, Nov 2026, where "the first
+ * frame some dB above the floor" (onsetNear, above) was shown to take
+ * breaths, the hall, hiss and the previous ayah's tail for a start. See
+ * voiceOnsetNear for what it scores.
+ */
+export function sustainedOnset(
+  env: ArrayLike<number>,
+  from: number,
+  to: number,
+  voice: number,
+  background: number,
+): number | null {
+  const RUN = 15;
+  const line = Math.max(voice - 18, background + 8);
+  for (let k = Math.max(0, from); k + RUN <= Math.min(env.length, to + RUN); k++) {
+    if (env[k] < voice - 12) continue;
+    const run = Array.from({ length: RUN }, (_, j) => env[k + j]).sort((x, y) => x - y);
+    if (run[0] < line || run[Math.floor(RUN / 2)] < voice - 12) continue;
+    let j = k;
+    while (j - 1 >= Math.max(0, from) && env[j - 1] >= line) j--;
+    return j;
+  }
+  return null;
+}
+
+/**
+ * Where the voice of something stored at `start` really begins: from the
+ * quietest 50 ms in the 1.2 s before it (the pause), the first sustained
+ * syllable up to 0.8 s after it. Null when there is none to find.
+ *
+ * Scored against exact truth (`pnpm timings:bench judge`: six reciters,
+ * 1,068 ayat with known starts): it caught 7 of 7 starts lit late and 109 of
+ * 110 lit early, with 13 false alarms in 858 right ones. onsetNear, which
+ * `timings:flag` used, caught 3, 29, and raised 87.
+ */
+export function voiceOnsetNear(env: Float64Array, start: number): number | null {
+  return measureVoiceOnset(env, start)?.onset ?? null;
+}
+
+/** voiceOnsetNear, with the line it drew — what counts as voice there. */
+function measureVoiceOnset(env: Float64Array, start: number): { onset: number; line: number } | null {
+  const f = Math.round(start * ENVELOPE_RATE);
+  const lo = Math.max(0, f - 120);
+  let pause = -1;
+  let quiet = Infinity;
+  for (let k = lo; k + 5 <= Math.min(env.length, f + 10); k++) {
+    let sum = 0;
+    for (let j = k; j < k + 5; j++) sum += env[j];
+    if (sum / 5 < quiet) [quiet, pause] = [sum / 5, k];
+  }
+  if (pause < 0) return null;
+  const voice = voiceLevel(env.slice(f, Math.min(env.length, f + 300)));
+  const k = sustainedOnset(env, pause, f + 80, voice, quiet);
+  return k === null ? null : { onset: k / ENVELOPE_RATE, line: Math.max(voice - 18, quiet + 8) };
+}
+
+/**
+ * The longest silence between two times, in seconds: the longest run of
+ * frames under `line`.
+ */
+function longestSilence(env: Float64Array, from: number, to: number, line: number): number {
+  let best = 0;
+  let run = 0;
+  for (let k = Math.round(from * ENVELOPE_RATE); k < Math.min(env.length, Math.round(to * ENVELOPE_RATE)); k++) {
+    run = env[k] < line ? run + 1 : 0;
+    best = Math.max(best, run);
+  }
+  return best / ENVELOPE_RATE;
+}
+
+/**
+ * The most silence a start may be moved back across. Moving earlier is right
+ * when the aligner caught the first word late and the voice began inside the
+ * same sound; with a real pause between, the voice found is the ayah before.
+ * A glottal stop inside a word is about 30 ms (Maher's "wa…asirru" in Al-Mulk
+ * 13); a pause between ayat is far longer. Without this, Al-Ajmy's Ad-Duha 4,
+ * right at 10.16 s, was pulled to 9.25 s and on a second pass to 8.49 s, onto
+ * the last syllable of ayah 3 through his hiss.
+ */
+const MAX_SILENCE_CROSSED_SECONDS = 0.12;
+
+/**
+ * How early is "early": lit more than this before the voice reads as the
+ * ayah arriving before it's recited. timings:flag's margin, and the owner's
+ * one "early" verdict (Maher's Al-Kahf 24) was past it.
+ */
+export const EARLY_LIT_SECONDS = 0.35;
+/** Mirrors ONSET_LEAD_SECONDS in app/api/tracks/[id]/ayat/route.ts. */
+export const SERVED_LEAD_SECONDS = 0.12;
+/**
+ * A start moved later lands this far short of the measured onset, which can
+ * sit 0.1-0.3 s into a soft first consonant: moved all the way, Alafasy's
+ * Al-Mulk 8 lit 40 ms late.
+ */
+const LATER_SHORT_SECONDS = 0.15;
+
+/**
+ * A stored start moved onto its voice, by the rule the benchmark proved:
+ * earlier whenever the voice began before it (a late start clips the first
+ * sound, and moving earlier never made a start late); later only when it is
+ * clearly early, and then short of the onset. Never to or behind `floor`.
+ *
+ * Measured with `pnpm timings:bench whatif` over the aligner's own output:
+ * right 85% -> 96%, late 7 -> 3, early 124 -> 16, the 90th-percentile error
+ * 403 -> 271 ms. Moving later freely instead made 11 right starts late.
+ */
+export function startAtVoice(env: Float64Array, start: number, floor: number): number {
+  const m = measureVoiceOnset(env, start);
+  if (!m) return start;
+  const { onset, line } = m;
+  if (onset < floor || Math.abs(onset - start) < 0.02) return start;
+  if (onset < start) {
+    return longestSilence(env, onset, start, line) > MAX_SILENCE_CROSSED_SECONDS ? start : onset;
+  }
+  if (onset - start <= EARLY_LIT_SECONDS - SERVED_LEAD_SECONDS) return start;
+  return Math.max(start, onset - LATER_SHORT_SECONDS);
+}
+
+/**
+ * A stored timeline's starts moved onto their voice (startAtVoice), in time
+ * order, each kept 50 ms after the moved start before it; an end that met a
+ * moved start is moved with it, so nothing overlaps.
+ */
+export function snapStartsToVoice<T extends { ayah: number; startSeconds: number; endSeconds: number }>(
+  timings: T[],
+  env: Float64Array,
+): { timings: T[]; moved: number } {
+  const out = timings.map((t) => ({ ...t })).sort((a, b) => a.startSeconds - b.startSeconds);
+  let moved = 0;
+  for (let i = 0; i < out.length; i++) {
+    if (out[i].ayah === 0) continue;
+    const prev = out[i - 1];
+    const floor = prev ? prev.startSeconds + 0.05 : 0;
+    const old = out[i].startSeconds;
+    const to = startAtVoice(env, old, floor);
+    if (to === old) continue;
+    out[i].startSeconds = to;
+    if (prev && (Math.abs(prev.endSeconds - old) < 0.01 || prev.endSeconds > to)) prev.endSeconds = to;
+    moved++;
+  }
+  return { timings: out, moved };
+}
