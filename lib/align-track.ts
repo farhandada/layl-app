@@ -32,7 +32,7 @@ import { forcedAlign, forcedAlignAvailable } from "@/lib/forced-align";
 import { ayahOwnText, basmalaText, loadBySurah } from "@/lib/quran-corpus";
 import { arabicWords } from "@/lib/arabic";
 import { findSilences } from "@/lib/audio-trim";
-import { loudnessEnvelope, startAtOnset } from "@/lib/audio-onset";
+import { loudnessEnvelope, snapStartsToVoice, startAtOnset } from "@/lib/audio-onset";
 import {
   AYAH_TIMELINE_VERSION,
   parseAyahTimeline,
@@ -588,6 +588,13 @@ export async function alignTrack(
             : undefined,
           env ? (start, notBefore) => startAtOnset(env, start, notBefore) : undefined,
         );
+        // Then onto the voice, both ways (snapStartsToVoice in
+        // lib/audio-onset.ts). startAtOnset above only ever moves a start
+        // earlier, by a rule `pnpm timings:bench` showed taking breaths and
+        // the previous ayah's tail for a start; on this function's own output
+        // the benchmark measured this step at right 85% -> 96%, early 124 ->
+        // 16, late 7 -> 3. Applied to that output, which is what was measured.
+        if (env) timings = snapStartsToVoice(timings, env).timings;
         method = "forced";
       }
     }
