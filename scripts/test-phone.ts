@@ -1,0 +1,226 @@
+/**
+ * The phone checks: the app driven in WebKit — Safari's engine — at iPhone
+ * size, touch and all, by script, with every answer measured off the page.
+ *
+ *   pnpm test:phone                 every check, headless
+ *   pnpm test:phone repeat english  only those
+ *   pnpm test:phone --headed        watch it
+ *   PHONE_SURAH=26 PHONE_BASE_URL=http://localhost:3000 pnpm test:phone
+ *
+ * Why this exists (Nov 2026): phone behaviour was being checked by tapping
+ * the iOS Simulator and asking the owner to listen, and the Simulator on this
+ * Mac plays no audio at all — iOS loads a recitation and its audio service
+ * fails ("Failed to allocate AVSystemController"), so nothing that depends on
+ * playback could be seen there. WebKit here plays (muted), its timeupdate
+ * comes at Safari's quarter-second pace, and a script can watch every frame,
+ * which no pair of eyes can.
+ *
+ * What it cannot stand in for: iOS itself — a locked phone, the lock screen,
+ * the installed home-screen app, real network. Those stay on the iPhone.
+ *
+ * Needs the dev server (it signs in through /api/dev/as, which exists only
+ * there) and a surah in the local library with an ayah timeline. Writes
+ * nothing: it plays, reads and toggles, and the only state it leaves is the
+ * English preference in its own throwaway browser profile.
+ */
+import { devices, webkit, type Browser, type Page } from "playwright";
+
+const BASE = process.env.PHONE_BASE_URL ?? "http://localhost:3000";
+const SURAH = Number(process.env.PHONE_SURAH ?? 26);
+const args = process.argv.slice(2);
+const headed = args.includes("--headed");
+const only = args.filter((a) => !a.startsWith("--"));
+const DEVICE = devices["iPhone 15"];
+
+type Ayah = { ayah: number; startSeconds: number; endSeconds: number };
+
+let failed = 0;
+function check(label: string, ok: boolean, detail: string) {
+  if (!ok) failed++;
+  console.log(`${ok ? "ok  " : "FAIL"}  ${label.padEnd(52)} ${detail}`);
+}
+
+async function signedInPage(browser: Browser, opts: { js?: boolean } = {}): Promise<Page> {
+  const context = await browser.newContext({ ...DEVICE, javaScriptEnabled: opts.js ?? true });
+  // The phone's time zone, as components/time-zone-cookie.tsx sets it.
+  await context.addCookies([{ name: "tz", value: encodeURIComponent("America/Chicago"), url: BASE }]);
+  // tsx compiles this file with esbuild's keepNames, which wraps named
+  // functions in a `__name` helper — and functions handed to page.evaluate
+  // carry that call into the page, where nothing defines it.
+  await context.addInitScript({ content: "window.__name = (f) => f;" });
+  const page = await context.newPage();
+  const res = await page.request.get(`${BASE}/api/dev/as?role=owner`, { maxRedirects: 0 });
+  if (res.status() >= 400) throw new Error(`Couldn't sign in through /api/dev/as (${res.status()}) — is this the dev server?`);
+  // The request context's cookie lands in the page's context.
+  return page;
+}
+
+/** Home, with JavaScript off: what the first paint can show before any fetch. */
+async function checkStreakFirstPaint(browser: Browser) {
+  const page = await signedInPage(browser, { js: false });
+  await page.goto(`${BASE}/`);
+  const label = await page.locator('button[aria-label$="Open streak."]').first().getAttribute("aria-label").catch(() => null);
+  check("streak is in the first paint, before any script", Boolean(label), label ?? "only the blank card");
+  await page.context().close();
+}
+
+/**
+ * Plays the first recitation on the surah page that has a timeline, and
+ * opens Follow along. Not every recording has one (a stream with no
+ * published or measured timings), and those draw no Follow along card.
+ */
+async function openFollowAlong(page: Page): Promise<{ trackId: string; ayat: Ayah[] }> {
+  await page.goto(`${BASE}/surah/${SURAH}`);
+  const buttons = page.locator('button[aria-label^="Play "]');
+  const count = await buttons.count();
+  for (let i = 0; i < count; i++) {
+    const ayatResponse = page
+      .waitForResponse((r) => /\/api\/tracks\/[^/]+\/ayat/.test(r.url()), { timeout: 15_000 })
+      .catch(() => null);
+    await buttons.nth(i).tap();
+    const res = await ayatResponse;
+    if (!res || !res.ok()) continue;
+    const body = await res.json().catch(() => null);
+    const ayat: Ayah[] = (body?.ayat ?? body?.timeline?.ayat ?? []).filter((a: Ayah) => a.ayah > 0);
+    if (ayat.length < 10) continue;
+    const trackId = res.url().match(/\/api\/tracks\/([^/]+)\/ayat/)![1];
+    await page.waitForFunction(() => {
+      const a = document.querySelector("audio");
+      return a && !a.paused && a.currentTime > 0.2;
+    }, null, { timeout: 30_000 });
+    await page.evaluate(() => {
+      document.querySelector("audio")!.muted = true;
+    });
+    await page.locator('button[aria-label="Open now playing"]').tap();
+    await page.getByText("Follow along", { exact: true }).tap();
+    await page.locator("[data-ayah]").first().waitFor();
+    return { trackId, ayat };
+  }
+  throw new Error(`No recitation of surah ${SURAH} in this library has a timeline; set PHONE_SURAH.`);
+}
+
+/** The ayah at index i of the list, tapped — which seeks there. */
+async function goToAyah(page: Page, ayah: number) {
+  await page.locator(`[data-ayah="${ayah}"] button`).tap();
+  await page.waitForTimeout(400);
+}
+
+/**
+ * Turning English on or off keeps the ayah being read where it is. The
+ * control is the scroll the list had to absorb: without it the same text
+ * would have moved by that much.
+ */
+async function checkEnglishKeepsPlace(page: Page, ayat: Ayah[]) {
+  const target = ayat[Math.min(12, ayat.length - 1)].ayah;
+  await goToAyah(page, target);
+  await page.evaluate(() => document.querySelector("audio")!.pause());
+  await page.waitForTimeout(300);
+  const toggle = page.locator('button[aria-label$="English meaning"]');
+  for (let pass = 0; pass < 2; pass++) {
+    const before = await page.evaluate((n) => {
+      const li = document.querySelector<HTMLElement>(`[data-ayah="${n}"]`)!;
+      const list = li.closest<HTMLElement>(".overflow-y-auto")!;
+      return { top: li.getBoundingClientRect().top, scroll: list.scrollTop };
+    }, target);
+    const label = await toggle.getAttribute("aria-label");
+    await toggle.tap();
+    await page.waitForTimeout(400);
+    const after = await page.evaluate((n) => {
+      const li = document.querySelector<HTMLElement>(`[data-ayah="${n}"]`)!;
+      const list = li.closest<HTMLElement>(".overflow-y-auto")!;
+      return { top: li.getBoundingClientRect().top, scroll: list.scrollTop };
+    }, target);
+    const moved = Math.abs(after.top - before.top);
+    const absorbed = Math.abs(after.scroll - before.scroll);
+    check(
+      `${label === "Show English meaning" ? "English on" : "English off"}: ayah ${target} keeps its place`,
+      moved <= 2 && absorbed > 100,
+      `moved ${moved.toFixed(1)}px; ${absorbed}px of text above it absorbed`,
+    );
+  }
+}
+
+/**
+ * Repeat 3x: every jump back lands before the ayah's end (which is 0.12s
+ * before the next ayah's first sound), the repeated ayah is lit on every
+ * frame, the page never scrolls, and it is three passes.
+ */
+async function checkRepeat(page: Page, ayat: Ayah[]) {
+  // A short ayah mid-surah, so three passes take seconds, not minutes.
+  const pick =
+    ayat.slice(4).find((a) => a.endSeconds - a.startSeconds >= 3 && a.endSeconds - a.startSeconds <= 9) ?? ayat[4];
+  const length = pick.endSeconds - pick.startSeconds;
+  await goToAyah(page, pick.ayah);
+  await page.evaluate(() => document.querySelector("audio")!.play());
+  await page.waitForTimeout(300);
+
+  await page.evaluate(() => {
+    const w = window as unknown as { __rec: [number, string | undefined, number][]; __tu: number[] };
+    const a = document.querySelector("audio")!;
+    const list = document.querySelector("[data-ayah]")!.closest<HTMLElement>(".overflow-y-auto")!;
+    w.__rec = [];
+    w.__tu = [];
+    a.addEventListener("timeupdate", () => w.__tu.push(performance.now()));
+    const tick = () => {
+      const lit = Array.from(document.querySelectorAll<HTMLElement>("[data-ayah]")).find((li) =>
+        li.querySelector("button.text-accent"),
+      )?.dataset.ayah;
+      w.__rec.push([a.currentTime, lit, list.scrollTop]);
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  await page.locator('button[aria-label="Repeat this ayah"]').tap();
+  await page.waitForTimeout((length * 3 + 2.5) * 1000);
+
+  const { rec, tu } = await page.evaluate(() => {
+    const w = window as unknown as { __rec: [number, string | undefined, number][]; __tu: number[] };
+    return { rec: w.__rec, tu: w.__tu };
+  });
+  await page.evaluate(() => document.querySelector("audio")!.pause());
+
+  const jumps: number[] = [];
+  for (let i = 1; i < rec.length; i++) if (rec[i][0] < rec[i - 1][0] - 0.5) jumps.push(i);
+  const pastEnd = jumps.map((i) => Math.round((rec[i - 1][0] - pick.endSeconds) * 1000));
+  const lastJump = jumps.at(-1) ?? 0;
+  const during = rec.slice(rec.findIndex((r) => r[0] >= pick.startSeconds), lastJump + 1);
+  const wrongLit = during.filter((r) => r[0] >= pick.startSeconds && r[1] !== String(pick.ayah)).length;
+  const scrolls = new Set(during.map((r) => Math.round(r[2])));
+  const gaps = tu.slice(1).map((t, i) => t - tu[i]).filter((g) => g > 0 && g < 1000).sort((x, y) => x - y);
+  const cadence = gaps.length ? Math.round(gaps[Math.floor(gaps.length / 2)]) : NaN;
+
+  console.log(`      ayah ${pick.ayah}, ${pick.startSeconds.toFixed(2)}-${pick.endSeconds.toFixed(2)}s; timeupdate every ${cadence}ms`);
+  check("repeat 3x plays three passes", jumps.length === 2, `${jumps.length + 1} passes`);
+  check(
+    "every jump back lands before the next ayah",
+    pastEnd.length > 0 && pastEnd.every((ms) => ms <= 0),
+    pastEnd.map((ms) => `${ms > 0 ? "+" : ""}${ms}ms`).join(", ") + " against the ayah's end",
+  );
+  check("the repeated ayah is lit on every frame", wrongLit === 0, `${wrongLit} of ${during.length} frames lit another`);
+  check("the page does not scroll during the repeat", scrolls.size === 1, `${scrolls.size} scroll positions`);
+}
+
+async function main() {
+  const browser = await webkit.launch({ headless: !headed });
+  const want = (name: string) => only.length === 0 || only.includes(name);
+  try {
+    console.log(`WebKit ${browser.version()} as ${DEVICE.viewport.width}x${DEVICE.viewport.height}, ${BASE}, surah ${SURAH}\n`);
+    if (want("streak")) await checkStreakFirstPaint(browser);
+    if (want("english") || want("repeat")) {
+      const page = await signedInPage(browser);
+      const { trackId, ayat } = await openFollowAlong(page);
+      console.log(`      track ${trackId}, ${ayat.length} ayat`);
+      if (want("english")) await checkEnglishKeepsPlace(page, ayat);
+      if (want("repeat")) await checkRepeat(page, ayat);
+    }
+  } finally {
+    await browser.close();
+  }
+  console.log(failed ? `\n${failed} failed` : "\nall passed");
+  process.exit(failed ? 1 : 0);
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});
