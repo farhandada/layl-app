@@ -32,6 +32,7 @@ import { forcedAlign, forcedAlignAvailable } from "@/lib/forced-align";
 import { ayahOwnText, basmalaText, loadBySurah } from "@/lib/quran-corpus";
 import { arabicWords } from "@/lib/arabic";
 import { findSilences } from "@/lib/audio-trim";
+import { loudnessEnvelope, startAtOnset } from "@/lib/audio-onset";
 import {
   AYAH_TIMELINE_VERSION,
   parseAyahTimeline,
@@ -573,6 +574,8 @@ export async function alignTrack(
         // and any recovered opening, so they are the tail of `byLine`.
         const head = [...(basmala ? placeholder(0) : []), ...recovered];
         const repeats = new Set(timings.map((t) => t.ayah)).size < timings.length;
+        // Best effort: a decode that fails leaves the model's starts as they were.
+        const env = await loudnessEnvelope(copy.filePath).catch(() => null);
         timings = withMeasuredTimes(
           [...head, ...timings],
           measured,
@@ -583,6 +586,7 @@ export async function alignTrack(
                 ...measured.byLine.slice(measured.byLine.length - timings.length),
               ]
             : undefined,
+          env ? (start, notBefore) => startAtOnset(env, start, notBefore) : undefined,
         );
         method = "forced";
       }

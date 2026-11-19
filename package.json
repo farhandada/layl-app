@@ -47,6 +47,7 @@
     "test:proxy": "tsx scripts/test-proxy.ts",
     "loudness:measure": "tsx scripts/measure-loudness.ts",
     "ayat:align": "tsx scripts/align-ayat.ts",
+    "timings:snap": "tsx scripts/snap-onsets.ts",
     "ayat:published": "tsx scripts/published-timings.ts",
     "timings:feedback": "tsx scripts/timing-feedback.ts",
     "timings:flag": "tsx --conditions=react-server scripts/timing-flag.ts",

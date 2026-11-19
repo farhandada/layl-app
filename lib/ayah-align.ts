@@ -257,8 +257,15 @@ export function withMeasuredTimes(
    * this has an entry it wins; elsewhere `measured` is read by ayah as ever.
    */
   byEntry?: ({ startSeconds: number; endSeconds: number | null } | undefined)[],
+  /**
+   * Moves a measured start onto where its sound really begins, given the
+   * last measured sound before it — `startAtOnset` in lib/audio-onset.ts,
+   * passed in so this stays free of audio. CTC starts run late; see there.
+   */
+  moveStart?: (start: number, notBefore: number) => number,
 ): AyahTiming[] {
   const heardUntil = new Map<AyahTiming, number>();
+  const placedSet = new Set<AyahTiming>();
 
   const out = timings
     .map((t, i) => {
@@ -266,9 +273,22 @@ export function withMeasuredTimes(
       if (m === undefined) return { ...t };
       const placed = { ...t, startSeconds: m.startSeconds, confidence: 1 };
       if (m.endSeconds !== null) heardUntil.set(placed, m.endSeconds);
+      placedSet.add(placed);
       return placed;
     })
     .sort((a, b) => a.startSeconds - b.startSeconds || a.ayah - b.ayah);
+
+  // Before ends are worked out, since a joined ayah ends where the next one
+  // starts. The floor is the previous line's last measured sound, not its
+  // displayed end — that is this start whenever the two join.
+  if (moveStart) {
+    let lastSound = 0;
+    for (const t of out) {
+      if (placedSet.has(t)) t.startSeconds = moveStart(t.startSeconds, lastSound);
+      const heard = heardUntil.get(t);
+      lastSound = Math.max(lastSound, heard ?? t.startSeconds);
+    }
+  }
 
   const pauses = silences.map((s) => s.start).sort((a, b) => a - b);
 

@@ -19,48 +19,14 @@
  *   pnpm timings:flag [trackId…] [--top N] [--apply]
  */
 import "dotenv/config";
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
 import { prisma } from "@/lib/prisma";
 import { parseAyahTimeline } from "@/lib/ayah-timeline";
+import { loudnessEnvelopeOfStored as envelope, onsetNear } from "@/lib/audio-onset";
 
-const exec = promisify(execFile);
-const FFMPEG = process.env.FFMPEG_PATH || "ffmpeg";
 /** Mirrors ONSET_LEAD_SECONDS in app/api/tracks/[id]/ayat/route.ts. */
 const SERVED_LEAD = 0.12;
 const LATE_FLAG_SECONDS = 0.1;
 const EARLY_FLAG_SECONDS = 0.35;
-
-async function envelope(url: string): Promise<Float64Array> {
-  const { stdout } = await exec(FFMPEG, ["-loglevel", "error", "-i", url, "-ac", "1", "-ar", "16000",
-    "-f", "s16le", "-"], { encoding: "buffer", maxBuffer: 1 << 30, timeout: 600_000 });
-  const buf = stdout as unknown as Buffer;
-  const n = Math.floor(buf.length / 320);
-  const out = new Float64Array(n);
-  for (let f = 0; f < n; f++) {
-    let s = 0;
-    for (let j = 0; j < 160; j++) {
-      const v = buf.readInt16LE((f * 160 + j) * 2) / 32768;
-      s += v * v;
-    }
-    out[f] = 10 * Math.log10(s / 160 + 1e-10);
-  }
-  return out;
-}
-
-/** Where the sound of an ayah stored at `start` begins, or null with no clear dip. */
-function onsetNear(env: Float64Array, start: number): number | null {
-  const f = Math.round(start * 100);
-  let mi = -1, mv = Infinity;
-  for (let k = Math.max(0, f - 80); k <= Math.min(env.length - 1, f + 10); k++) {
-    if (env[k] < mv) { mv = env[k]; mi = k; }
-  }
-  if (mi < 0) return null;
-  for (let k = mi; k <= Math.min(env.length - 1, f + 30); k++) {
-    if (env[k] > mv + 8) return k / 100;
-  }
-  return null;
-}
 
 async function main() {
   const args = process.argv.slice(2);
