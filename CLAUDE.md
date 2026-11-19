@@ -573,35 +573,40 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   and records Right / Early / Late / Cut off / Wrong ayah in `TimingFeedback`.
   `pnpm timings:feedback` prints them (against production with the usual
   dotenv override). Fix from those, not from a description of a feeling.
-- **Timing changes are measured against exact truth, not listened to.**
-  `pnpm timings:bench` joins everyayah.com's per-ayah recordings of six
-  reciters back into 48 recordings (Basmala, muqatta'at openings, a Taraweeh
-  shape, a reciter going back), so every ayah's start is known, runs the real
-  aligner on throwaway drafts and scores it as the owner judges: lit >30 ms
-  after the voice late, >350 ms before early, a second out wrong, plus
-  missing, cut off, lit over a Fatihah. Truth is each ayah's first sustained
-  syllable inside its own file (`sustainedOnset`); a start that can't be
-  placed exactly is scored only for which ayah it is (1,036 of 1,068 can).
-  Cached in `~/.cache/layl-bench`; `run` takes ~2h, `score`/`judge`/`whatif`
-  re-read a saved run in minutes. Nov 2026 baseline: aligner 85% right,
-  misses mostly *early* (124, mostly mujawwad), late 7. Why it exists: two
-  verdicts in production in days, and mp3quran's published timings measured
-  100-300 ms ahead of the voice, so neither could be the yardstick. **Run it
-  before and after any change to alignment, and fix what it shows before
-  asking the owner to listen.**
-- **The machine ear is `voiceOnsetNear`** (`lib/audio-onset.ts`): from the
-  pause before a stored start, the first sustained syllable traced back to
-  where it rose. Against the truth it caught 7/7 late and 109/110 early with
-  13 false alarms in 858; the `onsetNear` rule that filled To check caught
-  3, 29 and raised 87, so most of that list was noise. `timings:flag` judges
-  with it (30 ms late line), and `snapStartsToVoice` fixes with it: earlier
-  when the voice began inside the same sound (never back across >120 ms of
-  silence, which pulled Al-Ajmy's Ad-Duha 4 into ayah 3), later only when
-  clearly early and then 0.15 s short (moving later freely made 11 right
-  starts late). Benchmark 85% -> 96%; on the 12 most-played forced timelines
-  in production, flags 16 -> 2 with 18 starts moved. `timings:snap` applies
-  it and backs up every timeline it changes first. The owner listens only to
-  what's left after the fix.
+- **`pnpm timings:bench` measures alignment against built truth — and the
+  truth is a definition, not the owner's ear.** It joins everyayah.com's
+  per-ayah recordings of six reciters back into 48 recordings (Basmala,
+  muqatta'at openings, a Taraweeh shape, a reciter going back), runs the real
+  aligner on throwaway drafts and scores lit >30 ms after the voice late,
+  >350 ms before early, a second out wrong, plus missing, cut off, lit over a
+  Fatihah. It is exact about *which* ayah and about anything a second out.
+  About milliseconds it is only as right as its definition of a start (the
+  first sustained syllable in the ayah's own file, `sustainedOnset`), and on
+  Nov 19 the owner's own verdicts showed that definition sits *later* than
+  their ear: of 15 verdicts, `voiceOnsetNear` (the same measure in context)
+  agreed with 5, and six ayat they heard as late were lit 80-311 ms before
+  the voice it finds. So the bench's "early" (124 of 1,068 at baseline) may
+  be right to the owner, and a change that scores better by moving starts
+  later is suspect. Cached in `~/.cache/layl-bench`; `run` ~2h,
+  `score`/`judge`/`whatif` minutes. Use it for wrong/missing ayat, Fatihah
+  handling, repeats and regressions; calibrate any millisecond rule against
+  `TimingFeedback` verdicts before trusting it.
+- **`voiceOnsetNear` (`lib/audio-onset.ts`) is the machine ear, and only
+  moves starts earlier.** From the pause before a stored start, the first
+  sustained syllable traced back to where it rose. `snapStartsToVoice`
+  (applied by `alignTrack` and `timings:snap`) moves a start back onto it
+  when the voice began inside the same sound, never across >120 ms of
+  silence (which pulled Al-Ajmy's Ad-Duha 4 into ayah 3), stepping until it
+  stays put. It moved clearly-early starts later too, for a day: 439 such
+  moves were made in production on Nov 19 and undone the same day from
+  `~/.cache/forced-align/backups/` once the owner's verdicts disagreed.
+  `timings:flag` judges with it at a 30 ms late line, which under-flags by
+  the owner's ear; `timings:confirm` then hears three seconds from the found
+  voice and from the stored start and lets the ayah's opening words decide
+  (on Maher's continuous recitation the onset often lands on the previous
+  ayah's last word — 62 of 68 flags were that). The general whisper model
+  drops a partial tail word, which once read as the opening; the Qur'an
+  model keeps it ("فيرا" before Ta-Ha 34), so confirm uses the Qur'an model.
 - **Browse by surah.** The empty Search screen lists all 114 (`SurahGrid`,
   counts from `getSurahCounts`); `/surah/[n]` lists every reciter's recording,
   whole ones first, titled by reciter (`TrackList byReciter`).
