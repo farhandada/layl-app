@@ -150,6 +150,13 @@ type PlayerContextValue = {
    * than a page's server-rendered resumePositionSeconds whenever it exists.
    */
   lastPositionOf: (trackId: string) => number | undefined;
+  /**
+   * The element's position right now, unthrottled. `currentTime` above is
+   * refreshed every FOREGROUND_POLL_MS so the whole tree doesn't re-render
+   * each frame; anything that must change on the beat itself (the
+   * follow-along highlight) reads this from its own animation frame.
+   */
+  readTime: () => number;
 };
 
 const PlayerContext = createContext<PlayerContextValue | null>(null);
@@ -1155,6 +1162,8 @@ export default function PlayerProvider({
       .catch(() => {});
   }, []);
 
+  const readTime = useCallback(() => audioRef.current?.currentTime ?? 0, []);
+
   const lastPositionOf = useCallback(
     (trackId: string) => positionsRef.current.get(trackId),
     [],
@@ -1412,6 +1421,7 @@ export default function PlayerProvider({
       setAyahLoop,
       refreshTrack,
       lastPositionOf,
+      readTime,
     }),
     [
       queue,
@@ -1448,6 +1458,7 @@ export default function PlayerProvider({
       setAyahLoop,
       refreshTrack,
       lastPositionOf,
+      readTime,
     ],
   );
 

@@ -12,6 +12,17 @@ type Timeline = { method: string; ayat: Ayah[] };
 /** How much comes before the ayah when it plays. */
 const RUN_IN_SECONDS = 2;
 
+/**
+ * How much earlier than its served start the light may be put, to find by
+ * ear where it stops sounding late. Nov 2026: on Maher's Al-Kahf 2-10 the
+ * owner heard "half the first letter" go by before the light, while the
+ * audio put every start within 20ms of the voice and the served start 0.12s
+ * before it — so what's left is the phone (Bluetooth, the display) or the
+ * soft front of a letter, and a sweep says how much, where a guess would
+ * not. A verdict records the moment that was actually lit.
+ */
+const EARLY_STEPS = [0, 0.1, 0.2, 0.3];
+
 const VERDICTS = [
   { key: "right", label: "Right" },
   { key: "early", label: "Lit early" },
@@ -35,6 +46,7 @@ export default function TimingReview({
   toCheck: { track: PlayerTrack; ayat: number[] }[];
 }) {
   const [open, setOpen] = useState<{ track: PlayerTrack; only: number[] | null } | null>(null);
+  const [early, setEarly] = useState(0);
 
   if (open) {
     return (
@@ -43,6 +55,8 @@ export default function TimingReview({
         track={open.track}
         only={open.only}
         onBack={() => setOpen(null)}
+        early={early}
+        setEarly={setEarly}
       />
     );
   }
@@ -112,11 +126,16 @@ function TrackTimings({
   track,
   only,
   onBack,
+  early,
+  setEarly,
 }: {
   track: PlayerTrack;
   /** Just these ayat — the flagged ones — or every ayah when null. */
   only: number[] | null;
   onBack: () => void;
+  /** Held by the parent so a step chosen on one recitation holds on the next. */
+  early: number;
+  setEarly: (step: number) => void;
 }) {
   const player = usePlayer();
   const audioRef = useRef<HTMLAudioElement>(null);
@@ -161,6 +180,7 @@ function TrackTimings({
    * coarser than what's being judged.
    */
   function play(a: Ayah) {
+    const lightAt = a.startSeconds - early;
     const audio = audioRef.current;
     if (!audio) return;
     if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
@@ -183,7 +203,7 @@ function TrackTimings({
         rafRef.current = null;
         return;
       }
-      setLit(t >= a.startSeconds ? a.ayah : null);
+      setLit(t >= lightAt ? a.ayah : null);
       rafRef.current = requestAnimationFrame(tick);
     };
     rafRef.current = requestAnimationFrame(tick);
@@ -198,7 +218,7 @@ function TrackTimings({
         trackId: track.id,
         ayah: a.ayah,
         verdict,
-        startSeconds: a.startSeconds,
+        startSeconds: a.startSeconds - early,
         endSeconds: a.endSeconds,
         method: timeline && timeline !== "none" ? timeline.method : "unknown",
       }),
@@ -242,6 +262,26 @@ function TrackTimings({
       {timeline === null && <Loader2 className="mx-auto animate-spin text-muted" />}
       {timeline === "none" && <p className="text-sm text-muted">No timeline</p>}
 
+      {ayat.length > 0 && (
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <span className="text-sm text-muted">Light early</span>
+          <div className="flex gap-1.5">
+            {EARLY_STEPS.map((step) => (
+              <button
+                key={step}
+                onClick={() => setEarly(step)}
+                aria-pressed={early === step}
+                className={`min-h-11 min-w-12 rounded-full px-2 text-xs font-semibold tabular-nums transition active:scale-95 ${
+                  early === step ? "bg-accent text-black" : "bg-surface-2 text-text"
+                }`}
+              >
+                {step === 0 ? "0" : `${step}s`}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       <ul className="space-y-3">
         {ayat.map((a) => (
           <li key={a.ayah} className="rounded-xl bg-surface p-3">
@@ -261,7 +301,9 @@ function TrackTimings({
                 <p
                   lang="ar"
                   dir="rtl"
-                  className={`font-arabic mt-1 text-lg leading-loose transition-colors duration-75 ${
+                  className={`font-arabic mt-1 text-lg leading-loose ${
+                    // On at once: any fade-in is lateness the ear will blame
+                    // on the timing.
                     lit === a.ayah ? "text-accent" : playing === a.ayah ? "text-muted" : ""
                   }`}
                 >

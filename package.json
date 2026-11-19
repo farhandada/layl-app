@@ -66,7 +66,8 @@
     "storage:reconcile": "tsx scripts/reconcile-storage-usage.ts",
     "postinstall": "prisma generate",
     "test:align-fetch": "tsx --conditions=react-server scripts/test-align-fetch.ts",
-    "r2:cors": "tsx scripts/r2-cors.ts"
+    "r2:cors": "tsx scripts/r2-cors.ts",
+    "timings:identity": "tsx --conditions=react-server scripts/timing-identity.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1095.0",

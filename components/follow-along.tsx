@@ -122,7 +122,7 @@ export default function FollowAlong({
 }) {
   const listRef = useRef<HTMLDivElement>(null);
   const headerRef = useRef<HTMLElement>(null);
-  const { current, ayahLoop, setAyahLoop } = usePlayer();
+  const { current, ayahLoop, setAyahLoop, readTime } = usePlayer();
   const [showMeaning, setShowMeaning] = useMeaningPreference();
   const [following, setFollowing] = useState(true);
   // From the header only: the list below is wherever the recitation has got
@@ -134,7 +134,29 @@ export default function FollowAlong({
     bodyDrag: false,
   });
 
-  const active = activeAyahIndex(timeline.ayat, currentTime);
+  // Which ayah is lit is decided on every animation frame while playing, from
+  // the element itself. `currentTime` arrives every 150ms, which put the
+  // highlight 75ms behind the voice on average and up to 150 — on top of a
+  // 300ms fade-in, all of it eating the 0.12s the route serves starts early
+  // by. The owner heard that as "half the first letter is cut" on Maher's
+  // Al-Kahf 2-10 (Nov 2026) while the audio put every one of those starts
+  // within 20ms of the voice. State changes only when the ayah does, so this
+  // costs one comparison a frame, not a render. Paused, `currentTime` is
+  // exact and is used as it stands.
+  const [live, setLive] = useState<{ ayat: AyahTimelineData["ayat"]; index: number } | null>(null);
+  useEffect(() => {
+    if (!open || !isPlaying) return;
+    let raf = 0;
+    const tick = () => {
+      const index = activeAyahIndex(timeline.ayat, readTime());
+      setLive((prev) => (prev && prev.ayat === timeline.ayat && prev.index === index ? prev : { ayat: timeline.ayat, index }));
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [open, isPlaying, timeline.ayat, readTime]);
+  const active =
+    isPlaying && live && live.ayat === timeline.ayat ? live.index : activeAyahIndex(timeline.ayat, currentTime);
   const activeAyah = active >= 0 ? timeline.ayat[active].ayah : null;
   // Each ayah once, at its first recitation. A reciter who goes back over
   // ayat has them in the timeline once per recitation (lib/ayah-align.ts,
@@ -317,8 +339,10 @@ export default function FollowAlong({
                   // Right-aligned rather than centred: Arabic is read from the
                   // right, so a centred column makes every line start in a
                   // different place.
-                  className={`w-full py-3 text-right transition-colors duration-300 ${
-                    isActive ? "text-accent" : "text-muted/50"
+                  className={`w-full py-3 text-right ${
+                    // On at once, off with a fade: a fade-in is a delay the
+                    // eye reads as the light arriving late.
+                    isActive ? "text-accent" : "text-muted/50 transition-colors duration-300"
                   } ${ayahLoop?.ayah === ayah.ayah ? "rounded-xl bg-accent/8" : ""}`}
                   dir="rtl"
                   lang="ar"
