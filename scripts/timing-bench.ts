@@ -7,6 +7,7 @@
  *   pnpm timings:bench build          join them into recordings + truth (cached)
  *   pnpm timings:bench run [ids…]     align each on a throwaway track, score, save
  *   pnpm timings:bench score [file]   re-score a saved run (default: the latest)
+ *   pnpm timings:bench judge [file]   how timings:flag's audio-only check agrees with the truth
  *   pnpm timings:bench self-test      prove the scorer catches known errors
  *   pnpm timings:bench all            fetch, build, run
  *
@@ -327,6 +328,8 @@ type Scored = {
   /** Lit time less the voice's first sound, seconds: + is late. */
   litError: number | null;
   cutOff: boolean;
+  /** The stored start it was matched to. */
+  start?: number;
 };
 
 /**
@@ -354,7 +357,7 @@ function scoreRecording(truth: Truth, stored: Stored[], lead = SERVED_LEAD) {
     else if (err < -EARLY_SECONDS) verdict = "early";
     // Off while the reciter is still on it: the highlight leaves early.
     const cutOff = verdict !== "wrong" && cand.endSeconds < t.voiceEnd - 0.15;
-    out.push({ ayah: t.ayah, verdict, litError: err, cutOff });
+    out.push({ ayah: t.ayah, verdict, litError: err, cutOff, start: cand.startSeconds });
   }
   // Lit over what isn't the surah for more than a second.
   const overForeign = stored.filter((s) =>
@@ -417,6 +420,50 @@ async function scoreRun(file: string) {
   for (const [k, v] of byReciter) summarize(`  ${k}`, v);
   console.log("");
   return summarize("ALL", all, foreignTotal);
+}
+
+// ---- judge ---------------------------------------------------------------
+
+/**
+ * How well the check that runs on real recordings — `timings:flag`, which has
+ * no truth, only the audio — agrees with the truth here. Its rule is applied
+ * as it stands (onsetNear around the stored start; flagged when lit more than
+ * a set time after that onset, or 0.35 s before it), and the late line is
+ * swept so the number that catches what the owner hears with the fewest false
+ * alarms is measured rather than guessed.
+ */
+async function judgeRun(file: string) {
+  const { loudnessEnvelope, onsetNear } = await import("../lib/audio-onset");
+  const runData = JSON.parse(await fs.readFile(file, "utf8")) as RunFile;
+  type Row = { truth: Verdict; flagLate: number | null; reciter: string };
+  const rows: Row[] = [];
+  for (const rec of runData.recordings) {
+    if (!rec.stored) continue;
+    const truth = JSON.parse(await fs.readFile(path.join(BUILT, `${rec.id}.json`), "utf8")) as Truth;
+    const env = await loudnessEnvelope(path.join(BUILT, `${rec.id}.mp3`));
+    for (const sc of scoreRecording(truth, rec.stored).ayat) {
+      if (sc.ayah === 0 || sc.start === undefined || sc.verdict === "unsure" || sc.verdict === "missing") continue;
+      const onset = onsetNear(env, sc.start);
+      rows.push({ truth: sc.verdict, flagLate: onset === null ? null : sc.start - SERVED_LEAD - onset, reciter: truth.reciter });
+    }
+  }
+  const truthLate = rows.filter((r) => r.truth === "late").length;
+  const truthRight = rows.filter((r) => r.truth === "right").length;
+  console.log(`${rows.length} ayat with a certain truth: ${truthLate} late, ${truthRight} right, ${rows.filter((r) => r.truth === "early").length} early, ${rows.filter((r) => r.truth === "wrong").length} wrong`);
+  console.log(`no onset found by the check (it stays silent on these): ${rows.filter((r) => r.flagLate === null).length}\n`);
+  console.log("late line   catches late   false alarms on right   flags in all");
+  for (const line of [0.0, 0.02, 0.03, 0.05, 0.07, 0.1, 0.15]) {
+    const flagged = (r: Row) => r.flagLate !== null && (r.flagLate > line || -r.flagLate > EARLY_SECONDS);
+    const caught = rows.filter((r) => r.truth === "late" && flagged(r)).length;
+    const fa = rows.filter((r) => r.truth === "right" && flagged(r)).length;
+    console.log(
+      `  ${(line * 1000).toFixed(0).padStart(4)} ms     ${String(caught).padStart(4)}/${truthLate}          ${String(fa).padStart(4)}/${truthRight}               ${rows.filter(flagged).length}` +
+        (line === 0.1 ? "   <- timings:flag today" : ""),
+    );
+  }
+  const wrong = rows.filter((r) => r.truth === "wrong");
+  const wrongFlagged = wrong.filter((r) => r.flagLate === null || r.flagLate > 0.1 || -r.flagLate > EARLY_SECONDS).length;
+  console.log(`\nwrong ayat the onset check notices at all: ${wrongFlagged}/${wrong.length} (wrong ayat are timings:identity's job)`);
 }
 
 // ---- self-test -----------------------------------------------------------
@@ -558,6 +605,7 @@ async function main() {
   else if (cmd === "build") await buildAll();
   else if (cmd === "run") await runAll(rest);
   else if (cmd === "score") await scoreRun(rest[0] ?? (await latestRun()));
+  else if (cmd === "judge") await judgeRun(rest[0] ?? (await latestRun()));
   else if (cmd === "self-test") process.exit(selfTest() ? 1 : 0);
   else if (cmd === "all") {
     if (selfTest()) process.exit(1);
@@ -565,7 +613,7 @@ async function main() {
     await buildAll();
     await runAll(rest);
   } else {
-    console.error("usage: pnpm timings:bench fetch|build|run [ids…]|score [file]|self-test|all");
+    console.error("usage: pnpm timings:bench fetch|build|run [ids…]|score [file]|judge [file]|self-test|all");
     process.exit(2);
   }
 }
