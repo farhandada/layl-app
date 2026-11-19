@@ -268,32 +268,31 @@ export const EARLY_LIT_SECONDS = 0.35;
 /** Mirrors ONSET_LEAD_SECONDS in app/api/tracks/[id]/ayat/route.ts. */
 export const SERVED_LEAD_SECONDS = 0.12;
 /**
- * A start moved later lands this far short of the measured onset, which can
- * sit 0.1-0.3 s into a soft first consonant: moved all the way, Alafasy's
- * Al-Mulk 8 lit 40 ms late.
- */
-const LATER_SHORT_SECONDS = 0.15;
-
-/**
- * A stored start moved onto its voice, by the rule the benchmark proved:
- * earlier whenever the voice began before it (a late start clips the first
- * sound, and moving earlier never made a start late); later only when it is
- * clearly early, and then short of the onset. Never to or behind `floor`.
+ * A stored start moved back onto its voice: earlier whenever the voice began
+ * inside the same sound before it (a late start clips the first sound), never
+ * back across a pause, never later, never to or behind `floor`.
  *
- * Measured with `pnpm timings:bench whatif` over the aligner's own output:
- * right 85% -> 96%, late 7 -> 3, early 124 -> 16, the 90th-percentile error
- * 403 -> 271 ms. Moving later freely instead made 11 right starts late.
+ * It used to move clearly-early starts later as well, which the benchmark
+ * scored at right 85% -> 97%; the owner's verdicts then showed the benchmark's
+ * idea of a start sits later than their ear's (see the comment inside), so
+ * only the earlier half stands.
  */
 export function startAtVoice(env: Float64Array, start: number, floor: number): number {
   const m = measureVoiceOnset(env, start);
   if (!m) return start;
   const { onset, line } = m;
   if (onset < floor || Math.abs(onset - start) < 0.02) return start;
-  if (onset < start) {
-    return longestSilence(env, onset, start, line) > MAX_SILENCE_CROSSED_SECONDS ? start : onset;
+  if (onset >= start) {
+    // Never later. The benchmark scored moving clearly-early starts later as
+    // its biggest win, but its truth is this same measure, and the owner's
+    // own verdicts (Nov 19) disagreed with it 10 times in 15 — six ayat they
+    // heard as LATE were lit 80-311 ms before the voice this finds. Their ear
+    // puts an ayah's start earlier than voiceOnsetNear does, so a start moved
+    // later toward it moves toward what they hear as late. Earlier is the
+    // direction both agree on.
+    return start;
   }
-  if (onset - start <= EARLY_LIT_SECONDS - SERVED_LEAD_SECONDS) return start;
-  return Math.max(start, onset - LATER_SHORT_SECONDS);
+  return longestSilence(env, onset, start, line) > MAX_SILENCE_CROSSED_SECONDS ? start : onset;
 }
 
 /**
