@@ -312,7 +312,19 @@ export function snapStartsToVoice<T extends { ayah: number; startSeconds: number
     const prev = out[i - 1];
     const floor = prev ? prev.startSeconds + 0.05 : 0;
     const old = out[i].startSeconds;
-    const to = startAtVoice(env, old, floor);
+    // Stepped until it stays put, at most three times: the pause is looked
+    // for in the 1.2 s before a start, so a start further out than that
+    // finds a dip inside the ayah first and reaches the real pause on the
+    // next step. An-Nur 34 (Mahmoud Elmalah) went 108.82 -> 108.17 on one
+    // step and needed a second to reach 107.48, where his voice rises out of
+    // the pause after ayah 33. Every second step seen on the benchmark moved
+    // toward the truth.
+    let to = startAtVoice(env, old, floor);
+    for (let step = 0; step < 2 && to !== old; step++) {
+      const next = startAtVoice(env, to, floor);
+      if (next === to) break;
+      to = next;
+    }
     if (to === old) continue;
     out[i].startSeconds = to;
     if (prev && (Math.abs(prev.endSeconds - old) < 0.01 || prev.endSeconds > to)) prev.endSeconds = to;
