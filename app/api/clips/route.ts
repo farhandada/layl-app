@@ -9,11 +9,13 @@ export const runtime = "nodejs";
 /**
  * More of Discover's feed. `seen` is the recitations the phone has been
  * shown, comma-separated, so the next page is not the last one again.
+ * `only=following` is the Following tab: reciters the account follows.
  */
 export async function GET(req: Request) {
   const url = new URL(req.url);
   const seen = (url.searchParams.get("seen") ?? "").split(",").filter(Boolean).slice(0, 200);
-  return NextResponse.json({ clips: await getClipFeed({ seen }) });
+  const following = url.searchParams.get("only") === "following";
+  return NextResponse.json({ clips: await getClipFeed({ seen, following }) });
 }
 
 const Body = z.object({ trackId: z.string().min(1), kind: z.enum(["heard", "skipped"]) });

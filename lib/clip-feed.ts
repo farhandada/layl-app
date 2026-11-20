@@ -51,15 +51,19 @@ const SPARE = 2;
  * Only measured timelines (forced or published). Whisper's are right about
  * which ayat and loose about when, and a clip's whole promise is its edges.
  *
+ * `following` narrows all of it to reciters the account follows.
  * `seen` is what the phone has been shown lately, left out while there is
  * anything else.
  */
 export async function getClipFeed({
   count = 8,
   seen = [],
+  following = false,
 }: {
   count?: number;
   seen?: string[];
+  /** Only reciters this account follows: the feed's Following tab. */
+  following?: boolean;
 } = {}): Promise<FeedClip[]> {
   const { accountId } = await currentAccount();
   const [candidates, follows, listened, tastes] = await Promise.all([
@@ -71,7 +75,9 @@ export async function getClipFeed({
     prisma.reciterListenDay.groupBy({ by: ["reciterId"], where: { accountId } }),
     prisma.clipTaste.findMany({ where: { accountId }, select: { reciterId: true, heard: true, skipped: true } }),
   ]);
-  if (candidates.length === 0) return [];
+  const followedIds = new Set(follows.map((f) => f.reciterId));
+  const eligible = following ? candidates.filter((c) => followedIds.has(c.reciterId)) : candidates;
+  if (eligible.length === 0) return [];
 
   const taste = new Map(tastes.map((t) => [t.reciterId, t]));
   const familiar = new Set([
@@ -81,9 +87,9 @@ export async function getClipFeed({
   ]);
 
   const seenTracks = new Set(seen);
-  const fresh = candidates.filter((c) => !seenTracks.has(c.id));
+  const fresh = eligible.filter((c) => !seenTracks.has(c.id));
   // Everything seen: start over rather than show nothing.
-  const pool = fresh.length >= count ? fresh : candidates;
+  const pool = fresh.length >= count ? fresh : eligible;
 
   const byReciter = new Map<string, string[]>();
   for (const c of pool) byReciter.set(c.reciterId, [...(byReciter.get(c.reciterId) ?? []), c.id]);
@@ -147,7 +153,6 @@ export async function getClipFeed({
   ]);
   const timingOf = new Map(timings.map((t) => [t.id, t]));
   const trackOf = new Map(tracks.map((t) => [t.id, t]));
-  const followed = new Set(follows.map((f) => f.reciterId));
 
   const feed: FeedClip[] = [];
   for (const id of ids) {
@@ -185,7 +190,7 @@ export async function getClipFeed({
         startSeconds: a.startSeconds,
         endSeconds: a.endSeconds,
       })),
-      following: followed.has(track.reciterId),
+      following: followedIds.has(track.reciterId),
     });
   }
   return feed;

@@ -255,7 +255,7 @@ async function checkDiscover(browser: Browser) {
     return !!a && a.currentTime > 0 && a.readyState >= 3;
   }, undefined, { timeout: 8000, polling: 20 }).then(() => Date.now() - tappedAt, () => -1);
   check("sound starts with the tab's tap", soundAfter >= 0 && soundAfter < 700, soundAfter < 0 ? "never started" : `${soundAfter}ms after the tap`);
-  await page.waitForSelector("section[data-index='0'] [data-line]");
+  await page.waitForSelector("section[data-index='0'] [data-meaning]");
   const edges = (i: number) =>
     page.evaluate((i) => {
       const el = document.querySelector<HTMLElement>(`section[data-index='${i}']`)!;
@@ -266,7 +266,14 @@ async function checkDiscover(browser: Browser) {
       const a = document.querySelector<HTMLAudioElement>("audio[data-clip-active]");
       // In the recitation's time: a passage cut by bytes has its own clock.
       return a
-        ? { paused: a.paused, t: a.currentTime + Number(a.dataset.offset ?? 0), clip: a.dataset.clip ?? "", cut: a.currentSrc.startsWith("blob:") }
+        ? {
+            paused: a.paused,
+            t: a.currentTime + Number(a.dataset.offset ?? 0),
+            clip: a.dataset.clip ?? "",
+            // A cut, or a file this dev library keeps as VBR, which is
+            // rightly refused and sought instead (lib/clip-bytes.ts).
+            cut: a.currentSrc.startsWith("blob:") || a.currentSrc.includes("/api/files/"),
+          }
         : { paused: true, t: 0, clip: "", cut: false };
     });
   const playingNow = () =>
@@ -301,7 +308,7 @@ async function checkDiscover(browser: Browser) {
         }),
       ms,
     );
-  check("the passage is its own small file", (await audio()).cut, (await audio()).cut ? "cut by bytes" : "seeking the whole recitation (slower)");
+  check("the passage is its own small file", (await audio()).cut, (await audio()).cut ? "cut by bytes, or a local VBR file rightly sought" : "seeking a file that could have been cut");
   const frames = await watch(3000);
   const outside = frames.filter((f) => f.t < first.start - 0.3 || f.t > first.end + 0.3);
   check("a passage plays inside its own edges", outside.length === 0 && frames.length > 30,
@@ -391,6 +398,35 @@ async function checkDiscover(browser: Browser) {
   await page.touchscreen.tap(150, 300);
   await page.waitForTimeout(700);
   check("one tap pauses", (await audio()).paused, "paused after the tap");
+
+  // Following: follow this passage's reciter, and the other tab is only them.
+  const follow = page.locator("section[data-index='1'] button[aria-pressed]", { hasText: /^Follow(ing)?$/ });
+  const wasFollowing = (await follow.textContent())?.trim() === "Following";
+  if (!wasFollowing) { await follow.tap(); await page.waitForTimeout(500); }
+  const reciter = (await page.locator("section[data-index='1']").getAttribute("aria-label"))!.split(", ").pop()!;
+  // The tab, not the pill on a slide that now says the same word.
+  await page.locator("[data-feed-tab='following']").tap();
+  await page.waitForSelector("section[data-index='0'] [data-lit], section[data-index='0'] [data-meaning]", { timeout: 15000 }).catch(() => {});
+  await page.waitForTimeout(1500);
+  const labels = await page.locator("section[data-index]").evaluateAll((els) => els.map((e) => e.getAttribute("aria-label") ?? ""));
+  const followedOnly = await page.evaluate(async () => {
+    const res = await fetch("/api/clips?only=following");
+    const { clips } = (await res.json()) as { clips: { following: boolean }[] };
+    return clips.length > 0 && clips.every((c) => c.following);
+  });
+  check("Following holds only followed reciters", labels.length > 0 && labels.some((l) => l.endsWith(reciter)) && followedOnly,
+    `${labels.length} passages, ${labels.filter((l) => l.endsWith(reciter)).length} by ${reciter}; others: ${[...new Set(labels.filter((l) => !l.endsWith(reciter)).map((l) => l.split(", ").pop()))].join(" | ") || "none"}`);
+  const playsThere = await playingNow();
+  check("switching tabs plays without another tap", playsThere, playsThere ? "playing" : "not playing");
+  // Put the library back as it was.
+  if (!wasFollowing) {
+    await page.evaluate(async (name) => {
+      const res = await fetch("/api/clips?only=following");
+      const { clips } = (await res.json()) as { clips: { track: { reciterId: string; reciterName: string } }[] };
+      const id = clips.find((c) => c.track.reciterName === name)?.track.reciterId;
+      if (id) await fetch("/api/follows", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reciterId: id, follow: false }) });
+    }, reciter);
+  }
   await page.close();
 }
 

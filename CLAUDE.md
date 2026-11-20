@@ -694,14 +694,20 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   never unlike. Paused dims the whole slide. A line breathes along the
   bottom while audio is on its way. "Continue full surah" starts the real
   player from the clip's position and the clip keeps sounding until the
-  player is. The rail at the right is the reciter, follow under the picture,
-  the heart; the caption at the bottom left is the reciter, the meaning of
-  the one ayah being recited (the owner tried a meaning under every line for
-  an afternoon and preferred this), and Continue. The lit ayah is kept with
-  its passage's id: one index shared by all slides lit a new passage at the
-  old one's ayah after a swipe and scrolled its opening away, which the
-  owner saw as the first ayah cut off; so was a fade that began inside the
-  first line.
+  player is. **The frame is a reel's** (from a screenshot the owner sent, Nov
+  20): two tabs at the top, "For you" and "Following" (`?only=following`:
+  only reciters the account follows; each tab keeps its own list and place,
+  and a follow made in one empties the other's so it is drawn again); a
+  column at the right with the heart and a bookmark that opens Add to
+  playlist; bottom left the reciter's picture, name and a Follow pill, then
+  the surah and ayat, then Continue. No counts and no share, by their pick,
+  until a stranger can open a link. **One ayah at a time**, large and
+  centred with its meaning under it, picked by me after "you pick" over the
+  whole passage with one ayah lit — nothing scrolls, which is what cut the
+  first ayah off twice (a lit index shared across slides, and a fade that
+  began inside the first line). Behind it a glow in the surah's own hue
+  (`hueOf`), not the blurred reciter photo it started with, which was muddy
+  behind half the library.
   Leaving the app pauses it and it stays paused until a tap (resuming by
   itself shipped for an hour and the owner turned it down).
   The mini player is hidden on Discover unless the player is sounding

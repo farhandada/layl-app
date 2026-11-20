@@ -38,11 +38,36 @@ type Source = {
   blob: boolean;
 };
 
-/** What the feed remembers while the tab is closed, so coming back is where you left. */
-export const feed: { clips: FeedClip[]; position: number } = { clips: [], position: 0 };
+export type FeedMode = "forYou" | "following";
+type Held = { clips: FeedClip[]; position: number; loading: Promise<FeedClip[]> | null };
+
+/**
+ * What the feed remembers while its screen is closed, so coming back is
+ * where you left: one list and one place for each of its two tabs, and
+ * which tab was open.
+ */
+const held: Record<FeedMode, Held> = {
+  forYou: { clips: [], position: 0, loading: null },
+  following: { clips: [], position: 0, loading: null },
+};
+export const feedState: { mode: FeedMode } = { mode: "forYou" };
+
+/** Which tab is open. */
+export function setFeedMode(mode: FeedMode): void {
+  feedState.mode = mode;
+}
+
+/** The open tab's passages and place. */
+export function feed(): Held {
+  return held[feedState.mode];
+}
+
+/** Empties a tab's list, so it is fetched again: after a follow or unfollow. */
+export function forget(mode: FeedMode): void {
+  held[mode] = { clips: [], position: 0, loading: null };
+}
 
 let pair: [HTMLAudioElement, HTMLAudioElement] | null = null;
-let loading: Promise<FeedClip[]> | null = null;
 const heads = new Map<string, Promise<Mp3Head | null>>();
 const sources = new Map<string, Promise<Source>>();
 
@@ -79,37 +104,39 @@ export function seekTrack(el: HTMLAudioElement, seconds: number): void {
 
 // ---- the passages --------------------------------------------------------
 
-async function fetchClips(seen: string[]): Promise<FeedClip[]> {
-  const res = await fetch(`/api/clips?seen=${seen.join(",")}`);
+async function fetchClips(mode: FeedMode, seen: string[]): Promise<FeedClip[]> {
+  const only = mode === "following" ? "&only=following" : "";
+  const res = await fetch(`/api/clips?seen=${seen.join(",")}${only}`);
   if (!res.ok) throw new Error(`clips answered ${res.status}`);
   return ((await res.json()) as { clips: FeedClip[] }).clips;
 }
 
-function append(clips: FeedClip[]): FeedClip[] {
-  const have = new Set(feed.clips.map((c) => c.id));
-  feed.clips = [...feed.clips, ...clips.filter((c) => !have.has(c.id))];
-  return feed.clips;
+function fetchInto(mode: FeedMode, seen: string[]): Promise<FeedClip[]> {
+  const into = held[mode];
+  into.loading ??= fetchClips(mode, seen)
+    .then((clips) => {
+      // Forgotten while it was being fetched: this answer is for a list
+      // that no longer exists.
+      if (held[mode] !== into) return held[mode].clips;
+      const have = new Set(into.clips.map((c) => c.id));
+      into.clips = [...into.clips, ...clips.filter((c) => !have.has(c.id))];
+      return into.clips;
+    })
+    .finally(() => {
+      into.loading = null;
+    });
+  return into.loading;
 }
 
-/** The feed's first page, fetched once however many ask. */
+/** The open tab's first page, fetched once however many ask. */
 export function loadFeed(): Promise<FeedClip[]> {
-  if (feed.clips.length > 0) return Promise.resolve(feed.clips);
-  loading ??= fetchClips([])
-    .then(append)
-    .finally(() => {
-      loading = null;
-    });
-  return loading;
+  const now = feed();
+  return now.clips.length > 0 ? Promise.resolve(now.clips) : fetchInto(feedState.mode, []);
 }
 
-/** The next page, after everything already shown. */
+/** Its next page, after everything already shown. */
 export function moreFeed(): Promise<FeedClip[]> {
-  loading ??= fetchClips([...new Set(feed.clips.map((c) => c.track.id))].slice(-150))
-    .then(append)
-    .finally(() => {
-      loading = null;
-    });
-  return loading;
+  return fetchInto(feedState.mode, [...new Set(feed().clips.map((c) => c.track.id))].slice(-150));
 }
 
 // ---- their audio -----------------------------------------------------------
@@ -230,8 +257,8 @@ export function warm(): void {
       // One passage and no more: this runs on every open of the app,
       // whether or not Discover is ever tapped, so it is kept to a few
       // hundred KB. The next one is fetched when the feed is on screen.
-      const now = clips[feed.position];
-      const el = elementFor(feed.position);
+      const now = clips[feed().position];
+      const el = elementFor(feed().position);
       if (now && el && el.paused) await assign(el, now);
     })
     .catch(() => {});
@@ -246,8 +273,8 @@ export function warm(): void {
 export function startFromTap(): boolean {
   const els = clipAudio();
   if (!els) return false;
-  const current = elementFor(feed.position)!;
-  const clip = feed.clips[feed.position];
+  const current = elementFor(feed().position)!;
+  const clip = feed().clips[feed().position];
   // A recitation already sounding is handed over by the feed itself once it
   // is on screen; starting here as well would be two voices at once.
   const player = document.querySelector<HTMLAudioElement>("audio:not([data-clip-audio])");

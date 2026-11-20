@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Check, Heart, Play, Plus } from "lucide-react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Bookmark, Heart, Play } from "lucide-react";
 import PrefetchLink from "@/components/prefetch-link";
 import ReciterAvatar from "@/components/reciter-avatar";
 import SurahArabic from "@/components/surah-arabic";
@@ -13,19 +13,22 @@ import {
   clipAudio,
   elementFor,
   feed,
+  feedState,
+  forget,
   loadFeed,
   moreFeed,
   release,
   seekTrack,
+  setFeedMode,
   sourceFor,
   trackTime,
   unlock,
+  type FeedMode,
 } from "@/lib/clip-audio";
 import type { FeedClip } from "@/lib/clip-feed";
 import { followingSurahs } from "@/lib/following-surahs";
 import { localDateKey } from "@/lib/local-date";
 import { emitStreakEarned, type StreakEarned } from "@/lib/streak-event";
-import { surahArtUrl } from "@/lib/surah-art";
 import type { PlayerTrack } from "@/lib/types";
 
 /** Same pace the player reports at; /api/plays caps a report at 30s. */
@@ -38,8 +41,9 @@ const FETCH_WHEN_LEFT = 3;
 const DOUBLE_TAP_MS = 250;
 /** Slides this far either side of the one on screen are drawn in full. */
 const DRAWN_AROUND = 1;
-/** Space above the first line and below the last, clear of the fades. */
-const TEXT_PAD = 28;
+
+/** Only fetched when the bookmark is tapped. */
+const AddToPlaylistSheet = lazy(() => import("@/components/add-to-playlist-sheet"));
 
 const post = (url: string, body: object) =>
   fetch(url, {
@@ -83,13 +87,60 @@ type Rest = "user" | "blocked" | "handed" | null;
  * and the levelling are `currentTime` and `volume` on the element.
  */
 export default function DiscoverFeed() {
-  const [clips, setClips] = useState<FeedClip[]>(() => feed.clips);
+  const [mode, setMode] = useState<FeedMode>(() => feedState.mode);
+  const pick = (next: FeedMode) => {
+    if (next === mode) return;
+    // Inside the tap, so whatever the other tab plays first may start.
+    for (const el of clipAudio() ?? []) {
+      el.pause();
+      unlock(el);
+    }
+    setFeedMode(next);
+    setMode(next);
+  };
+  return (
+    <>
+      {/* Keyed on the tab: each is its own feed with its own place, and
+          switching is leaving one and arriving at the other. */}
+      <Feed key={mode} mode={mode} />
+      {/* The two tabs, where a reel app keeps them (the owner's pick, Nov
+          2026): everything, or only the reciters you follow. Over the feed
+          and above the layout's status-bar fade. */}
+      <div className="pointer-events-none fixed inset-x-0 top-0 z-[35] flex items-center gap-1 px-3 pt-[calc(env(safe-area-inset-top)+0.25rem)] md:left-[14rem]">
+        {(
+          [
+            ["forYou", "For you"],
+            ["following", "Following"],
+          ] as const
+        ).map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            onClick={() => pick(value)}
+            aria-pressed={mode === value}
+            data-feed-tab={value}
+            className={`pointer-events-auto flex min-h-12 items-center px-2 text-[19px] font-bold tracking-tight [text-shadow:0_1px_8px_rgb(0_0_0/0.5)] ${
+              mode === value ? "text-white" : "text-white/50"
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+    </>
+  );
+}
+
+function Feed({ mode }: { mode: FeedMode }) {
+  const [clips, setClips] = useState<FeedClip[]>(() => feed().clips);
   // Where you left it: the feed is the same feed when you come back.
-  const [active, setActive] = useState(() => Math.min(feed.position, Math.max(0, feed.clips.length - 1)));
+  const [active, setActive] = useState(() => Math.min(feed().position, Math.max(0, feed().clips.length - 1)));
   const [failed, setFailed] = useState(false);
+  /** Asked and answered with nothing: Following, with nobody followed. */
+  const [empty, setEmpty] = useState(false);
   // The tab's tap may have started it already.
   const [playing, setPlaying] = useState(() => {
-    const el = elementFor(feed.position);
+    const el = elementFor(feed().position);
     return !!el && !el.paused && !el.dataset.priming;
   });
   const [rest, setRest] = useState<Rest>(null);
@@ -99,6 +150,8 @@ export default function DiscoverFeed() {
   const [follows, setFollows] = useState<Record<string, boolean>>({});
   /** Bumped by a double tap, to draw the heart again each time. */
   const [burst, setBurst] = useState(0);
+  /** The recitation being saved to a playlist, while its sheet is open. */
+  const [saving, setSaving] = useState<string | null>(null);
 
   const player = usePlayer();
   const playerRef = useRef(player);
@@ -127,20 +180,21 @@ export default function DiscoverFeed() {
     loadFeed().then(
       (all) => {
         setFailed(false);
+        setEmpty(all.length === 0);
         setClips(all);
       },
       () => setFailed(true),
     );
   }, []);
   useEffect(() => {
-    if (feed.clips.length === 0) fetchFirst();
+    if (feed().clips.length === 0) fetchFirst();
   }, [fetchFirst]);
 
   // Back on the passage you left, before anything is painted.
   const hasClips = clips.length > 0;
   useLayoutEffect(() => {
     const root = scrollerRef.current;
-    if (root && feed.position > 0) root.scrollTop = feed.position * root.clientHeight;
+    if (root && feed().position > 0) root.scrollTop = feed().position * root.clientHeight;
   }, [hasClips]);
 
   // ---- the page under the bottom stack ---------------------------------
@@ -208,7 +262,7 @@ export default function DiscoverFeed() {
   useEffect(() => {
     const clip = clips[active];
     if (!clip) return;
-    feed.position = active;
+    feed().position = active;
     const previous = previousRef.current;
     if (previous?.id !== clip.id) {
       if (previous) {
@@ -369,7 +423,7 @@ export default function DiscoverFeed() {
     window.addEventListener("pagehide", onHide);
     // Already sounding when the screen arrived: its play event has been and
     // gone, so pick it up from here.
-    const now = elementFor(feed.position);
+    const now = elementFor(feed().position);
     if (now && !now.paused && !now.dataset.priming) begin();
     return () => {
       cancelAnimationFrame(frame);
@@ -412,6 +466,8 @@ export default function DiscoverFeed() {
     const id = c.track.reciterId;
     const next = !followed(c);
     setFollows((f) => ({ ...f, [id]: next }));
+    // The other tab's list was drawn from who was followed then.
+    if (mode === "forYou") forget("following");
     post("/api/follows", { reciterId: id, follow: next })
       .then((res) => {
         if (!res.ok) throw new Error();
@@ -497,6 +553,20 @@ export default function DiscoverFeed() {
           >
             Try again
           </button>
+        ) : empty ? (
+          <div className="flex flex-col items-center gap-4 px-10 text-center">
+            <p className="text-sm text-muted">
+              {mode === "following" ? "No followed reciters yet" : "Nothing to discover yet"}
+            </p>
+            {mode === "following" && (
+              <PrefetchLink
+                href="/reciters"
+                className="flex min-h-12 items-center rounded-full border border-border px-5 text-sm font-semibold"
+              >
+                Browse reciters
+              </PrefetchLink>
+            )}
+          </div>
         ) : (
           <span aria-busy="true" className="h-10 w-10 animate-pulse rounded-full bg-surface-2" />
         )}
@@ -540,6 +610,7 @@ export default function DiscoverFeed() {
                 onTap={onTap}
                 onHeart={() => setHeart(clip.track, !hearted(clip.track))}
                 onFollow={() => setFollow(clip)}
+                onSave={() => setSaving(clip.track.id)}
                 onContinue={() => continueSurah(clip)}
               />
             )}
@@ -560,16 +631,31 @@ export default function DiscoverFeed() {
           style={{ width: "0%" }}
         />
       </span>
+      {saving && (
+        <Suspense fallback={null}>
+          <AddToPlaylistSheet trackIds={[saving]} onClose={() => setSaving(null)} />
+        </Suspense>
+      )}
     </div>
   );
 }
 
-/** Arabic sized to the passage: a short one large, a long one still fitting. */
-function sizeFor(clip: FeedClip): string {
-  const letters = clip.ayat.reduce((n, a) => n + a.text.length, 0);
-  if (letters < 160) return "text-[30px] leading-[2.05]";
-  if (letters < 320) return "text-[26px] leading-[2.05]";
-  return "text-[23px] leading-[2.05]";
+/**
+ * A surah's own colour, for the glow behind its words: the same surah is the
+ * same colour every time, and neighbours in the feed differ. The golden
+ * angle spreads 114 of them round the wheel without two alike in a row.
+ */
+function hueOf(surahNumber: number | null): number {
+  return ((surahNumber ?? 1) * 137.5) % 360;
+}
+
+/** One ayah large and centred: sized so the longest still fits the screen. */
+function oneSize(text: string): string {
+  if (text.length <= 70) return "text-[34px] leading-[1.95]";
+  if (text.length <= 150) return "text-[29px] leading-[1.95]";
+  if (text.length <= 280) return "text-[25px] leading-[1.95]";
+  if (text.length <= 480) return "text-[21px] leading-[1.9]";
+  return "text-[18px] leading-[1.85]";
 }
 
 function Slide({
@@ -583,6 +669,7 @@ function Slide({
   onTap,
   onHeart,
   onFollow,
+  onSave,
   onContinue,
 }: {
   clip: FeedClip;
@@ -595,46 +682,33 @@ function Slide({
   onTap: () => void;
   onHeart: () => void;
   onFollow: () => void;
+  onSave: () => void;
   onContinue: () => void;
 }) {
   const { track } = clip;
-  const textRef = useRef<HTMLDivElement>(null);
-  // A recitation with no picture shows its surah, as everywhere else.
-  const photo = track.reciterPhotoUrl ?? track.coverUrl ?? surahArtUrl(track.surahNumber);
   const range = clip.ayahFrom === clip.ayahTo ? `${clip.ayahFrom}` : `${clip.ayahFrom}–${clip.ayahTo}`;
-  // Before anything is lit, the passage's first meaning: the caption is
-  // never empty under a passage you can already read.
+  // Before anything is lit, the passage's first ayah: the screen is never
+  // empty over a passage that is about to be recited.
   const shown = Math.max(0, lit);
-  const meaning = clip.ayat[shown]?.translation ?? null;
-
-  // Keep the lit ayah in view. Set on the box itself, not scrollIntoView,
-  // which would scroll the feed along with it. Centred when it fits; when an
-  // ayah is taller than the box its first line is what's kept, not its
-  // middle — you read from the top.
-  useEffect(() => {
-    const box = textRef.current;
-    if (!box) return;
-    const line = lit >= 0 ? box.querySelector<HTMLElement>(`[data-line="${lit}"]`) : null;
-    const top = line
-      ? Math.min(line.offsetTop - TEXT_PAD, line.offsetTop - (box.clientHeight - line.offsetHeight) / 2)
-      : 0;
-    box.scrollTo({ top: Math.max(0, top), behavior: lit > 0 ? "smooth" : "auto" });
-  }, [lit]);
+  const ayah = clip.ayat[shown];
+  const hue = hueOf(track.surahNumber);
 
   return (
     <>
-      {/* The reciter behind the words, dimmed until it is atmosphere: the
-          Arabic is what's being read, and a sharp face under it fights it. */}
-      {photo && (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={photo}
-          alt=""
-          decoding="async"
-          className="absolute inset-0 h-full w-full scale-110 object-cover opacity-25 blur-md"
-        />
-      )}
-      <div className="absolute inset-0 bg-gradient-to-b from-bg/70 via-bg/55 to-bg" />
+      {/* A glow in the surah's own colour, no photograph (the owner left
+          the choice to "whichever is more appealing", Nov 2026). A blurred
+          reciter photo sat here first: it was only as good as the photo,
+          muddy behind half the library, and the face is in the corner
+          anyway. Two soft lights over the app's night blue, drawn once and
+          still — nothing here repaints while the words change. */}
+      <div
+        aria-hidden
+        className="absolute inset-0"
+        style={{
+          background: `radial-gradient(120% 70% at 85% 8%, hsl(${hue} 55% 34% / 0.55), transparent 60%), radial-gradient(110% 60% at 5% 78%, hsl(${(hue + 40) % 360} 50% 26% / 0.5), transparent 62%), linear-gradient(180deg, #0b1220 0%, #070b14 100%)`,
+        }}
+      />
+      <div aria-hidden className="absolute inset-x-0 bottom-0 h-2/5 bg-gradient-to-t from-black/55 to-transparent" />
 
       {/* Everything but the buttons is one target: tap to pause or play,
           twice to like. */}
@@ -642,129 +716,116 @@ function Slide({
         type="button"
         onClick={onTap}
         aria-label={playing ? "Pause" : "Play"}
-        className="absolute inset-0 flex touch-manipulation flex-col overflow-clip px-5 pt-[calc(env(safe-area-inset-top)+0.75rem)] pb-[12.25rem] text-left"
+        className="absolute inset-0 flex touch-manipulation flex-col overflow-clip px-5 pt-[calc(env(safe-area-inset-top)+3.75rem)] pb-[10.5rem] text-left"
       >
-        <span className="flex items-baseline justify-between gap-3">
-          <span className="min-w-0">
-            <span className="block truncate text-[17px] font-semibold">{track.surahName ?? track.title}</span>
-            <span className="block text-[13px] text-muted">
-              {clip.ayahFrom === clip.ayahTo ? "Ayah" : "Ayat"} {range}
-            </span>
-          </span>
-          <SurahArabic number={track.surahNumber} className="text-2xl text-text/80" />
-        </span>
-
-        {/* The fade is a fixed 20px and the text starts below it. Both were
-            percentages at first, one of the box's height and one of its
-            width, so the first line began inside the fade and read as cut
-            off (the owner, on a phone). */}
-        <span
-          ref={textRef}
-          dir="rtl"
-          lang="ar"
-          className="font-arabic mt-3 block min-h-0 flex-1 overflow-hidden text-right [mask-image:linear-gradient(to_bottom,transparent,black_20px,black_calc(100%-28px),transparent)]"
-        >
-          {/* A short passage sits in the middle of its space, not at the
-              top of it with a blank half-screen underneath. */}
-          <span
-            className="flex min-h-full flex-col justify-center"
-            style={{ paddingTop: TEXT_PAD, paddingBottom: TEXT_PAD + 8 }}
-          >
-            {clip.ayat.map((a, n) => (
-              <span
-                key={`${a.ayah}-${a.startSeconds}`}
-                data-line={n}
-                data-lit={n === lit ? a.ayah : undefined}
-                className={`block py-1 ${sizeFor(clip)} ${
-                  // On at once, off with a fade, as in follow-along. Before
-                  // anything plays the passage is simply legible.
-                  n === lit ? "text-text" : lit < 0 ? "text-text/70" : "text-text/35 transition-colors duration-300"
-                }`}
-              >
-                {a.text}
-                <span className="ms-2 align-middle font-sans text-xs text-muted/70">{a.ayah}</span>
+        {/* One ayah at a time, as a reel shows one line: the ayah being
+            recited, large and centred, with its meaning under it (picked
+            over the whole passage with one ayah lit, which the owner saw
+            side by side, Nov 2026). The meaning belongs to the words it is
+            under, and nothing has to scroll, which is what cut the first
+            ayah off twice. Keyed on the ayah so each arrives with the same
+            short fade. */}
+        <span className="flex min-h-0 flex-1 flex-col items-center justify-center overflow-hidden text-center">
+          {ayah && (
+            <span key={shown} className="meaning-in block w-full" data-lit={lit >= 0 ? ayah.ayah : undefined}>
+              <span dir="rtl" lang="ar" className={`font-arabic block text-text ${oneSize(ayah.text)}`}>
+                {ayah.text}
+                <span className="ms-2 align-middle font-sans text-xs text-text/50">{ayah.ayah}</span>
               </span>
-            ))}
-          </span>
+              {ayah.translation && (
+                <span
+                  lang="en"
+                  data-meaning
+                  className="mx-auto mt-4 line-clamp-6 block max-w-[34ch] text-[15px] leading-snug text-text/75"
+                >
+                  {ayah.translation}
+                </span>
+              )}
+            </span>
+          )}
         </span>
 
-        {/* Paused: the screen dims and the glyph sits in the middle, so the
-            state is the whole screen's and not a small icon's. */}
+        {/* Paused: a dark disc with the play mark, where a reel puts it. */}
         {paused && (
-          <span className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/30">
-            <span className="glyph-in flex h-[72px] w-[72px] items-center justify-center rounded-full bg-white/15 backdrop-blur-md">
-              <Play size={30} fill="currentColor" className="ml-1 text-white" />
+          <span className="pointer-events-none absolute inset-0 flex items-center justify-center">
+            <span className="glyph-in flex h-[68px] w-[68px] items-center justify-center rounded-full bg-black/60 shadow-lg">
+              <Play size={28} fill="currentColor" className="ml-1 text-white" />
             </span>
           </span>
         )}
         {burst > 0 && (
           <span key={burst} className="pointer-events-none absolute inset-0 flex items-center justify-center">
-            <Heart size={110} fill="currentColor" className="heart-pop text-accent drop-shadow-lg" />
+            <Heart size={110} fill="currentColor" className="heart-pop text-white drop-shadow-lg" />
           </span>
         )}
       </button>
 
-      {/* The rail, where a reel keeps it: the reciter, follow under the
-          picture, the heart. Right side, low, under the thumb. */}
-      <div className="absolute right-3 bottom-4 flex w-12 flex-col items-center">
-        <PrefetchLink
-          href={`/reciter/${track.reciterId}`}
-          aria-label={track.reciterName}
-          className="block rounded-full ring-2 ring-white/70 active:opacity-80"
-        >
-          <ReciterAvatar name={track.reciterName} src={track.reciterPhotoUrl} className="h-12 w-12 rounded-full" />
-        </PrefetchLink>
-        {/* A small mark on a 48px-wide target, tucked under the picture. */}
-        <button
-          type="button"
-          onClick={onFollow}
-          aria-pressed={following}
-          aria-label={following ? `Unfollow ${track.reciterName}` : `Follow ${track.reciterName}`}
-          className="-mt-3 flex h-9 w-12 items-start justify-center active:scale-90"
-        >
-          <span
-            className={`flex h-6 w-6 items-center justify-center rounded-full ${
-              following ? "bg-surface-2 text-accent" : "bg-accent text-black"
-            }`}
-          >
-            {following ? <Check size={15} strokeWidth={3} /> : <Plus size={16} strokeWidth={3} />}
-          </span>
-        </button>
+      {/* The column of actions at the right, low, under the thumb: like,
+          and save to a playlist. No counts (the owner's pick: with a handful
+          of listeners they would read 0 and 1), and no share until there is
+          a page a stranger can open. */}
+      <div className="absolute right-2 bottom-6 flex w-12 flex-col items-center gap-3">
         <button
           type="button"
           onClick={onHeart}
           aria-pressed={hearted}
           aria-label={hearted ? "Remove from Favorites" : "Add to Favorites"}
-          className="mt-2 flex h-12 w-12 items-center justify-center active:scale-90"
+          className="flex h-12 w-12 items-center justify-center active:scale-90"
         >
-          <Heart size={30} className={hearted ? "text-accent" : "text-text"} fill={hearted ? "currentColor" : "none"} />
+          <Heart size={30} className={hearted ? "text-accent" : "text-white"} fill={hearted ? "currentColor" : "none"} />
+        </button>
+        <button
+          type="button"
+          onClick={onSave}
+          aria-label="Add to playlist"
+          className="flex h-12 w-12 items-center justify-center active:scale-90"
+        >
+          <Bookmark size={29} className="text-white" />
         </button>
       </div>
 
-      {/* Who, what is being said, and the way on into the whole recitation:
-          a reel's caption. The meaning is the one ayah being recited (the
-          owner's pick over a meaning under every line, which they tried for
-          an afternoon), and keeps its three lines' height when it is short
-          so nothing above or below it moves as it changes. */}
-      <div className="pointer-events-none absolute right-20 bottom-4 left-4">
-        <PrefetchLink
-          href={`/reciter/${track.reciterId}`}
-          className="pointer-events-auto block truncate text-[15px] font-semibold"
-        >
-          {track.reciterName}
-        </PrefetchLink>
-        <p
-          key={shown}
-          lang="en"
-          data-meaning
-          className="meaning-in mt-1.5 line-clamp-4 min-h-[3lh] text-[14px] leading-snug text-text/85"
-        >
-          {meaning}
+      {/* Bottom left, as on a reel: who it is with Follow beside the name,
+          then which passage, then the way on into the whole recitation. */}
+      <div className="pointer-events-none absolute right-16 bottom-4 left-4">
+        <div className="flex items-center gap-2.5">
+          <PrefetchLink
+            href={`/reciter/${track.reciterId}`}
+            className="pointer-events-auto flex min-h-12 min-w-0 items-center gap-2.5 active:opacity-80"
+          >
+            <ReciterAvatar
+              name={track.reciterName}
+              src={track.reciterPhotoUrl}
+              className="h-10 w-10 shrink-0 rounded-full ring-2 ring-white/60"
+            />
+            <span className="truncate text-[15px] font-semibold">{track.reciterName}</span>
+          </PrefetchLink>
+          {/* A 32px pill inside a 48px target. */}
+          <button
+            type="button"
+            onClick={onFollow}
+            aria-pressed={following}
+            className="pointer-events-auto flex h-12 shrink-0 items-center active:scale-95"
+          >
+            <span
+              className={`flex h-8 items-center rounded-lg border px-3 text-[13px] font-semibold ${
+                following ? "border-white/25 text-text/70" : "border-white/70 text-white"
+              }`}
+            >
+              {following ? "Following" : "Follow"}
+            </span>
+          </button>
+        </div>
+        {/* Which passage, where a reel has its caption. */}
+        <p className="mt-0.5 flex items-baseline gap-2 text-[14px] text-text/85">
+          <span className="truncate">
+            {track.surahName ?? track.title} · {range}
+          </span>
+          <SurahArabic number={track.surahNumber} className="text-[17px] text-text/70" />
         </p>
         <button
           type="button"
           onClick={onContinue}
-          className="pointer-events-auto mt-2.5 flex min-h-12 max-w-full items-center gap-2 rounded-full bg-white/12 px-4 text-[13px] font-semibold text-text backdrop-blur-md active:scale-95"
+          className="pointer-events-auto mt-1.5 flex min-h-12 max-w-full items-center gap-2 rounded-full bg-white/12 px-4 text-[13px] font-semibold text-text backdrop-blur-md active:scale-95"
         >
           <Play size={14} fill="currentColor" className="shrink-0" />
           <span className="truncate">Continue full surah</span>
