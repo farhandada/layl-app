@@ -699,6 +699,16 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   on this Mac and the owner's iPhone still said "slow, lagging": nothing
   here is that phone. Ask for the panel before the next fix to Discover's
   speed, not after.
+  **The panel's first catch: a Range lost in a redirect.** mp3quran began
+  answering `serverN.mp3quran.net` with a 301 to `cdn.mp3quran.net`, and the
+  owner's iPhone drops the Range header across it, so the CDN sent the whole
+  file (200) and every mp3quran passage was "not cuttable": played by seeking
+  the whole recitation, the page stalled ~0.7s on each swipe that changed
+  element (stream to stream was 220 ms in the same session). The Simulator
+  and Playwright's WebKit keep the header. `lib/clip-fetch.ts` now remembers
+  where a redirect led and asks there (`moved`); `pnpm test:clip-redirect`
+  stands in for the phone. The Simulator's user agent also says "18_7" on
+  iOS 27.2, so the panel's iOS version is not to be believed.
   **A clip's audio is cut by bytes** (`lib/clip-bytes.ts`).
   The first version pointed an `<audio>` at the whole recitation and sought:
   a connection, the head, then a second request at the seek point, all after

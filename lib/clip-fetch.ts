@@ -16,9 +16,36 @@ export async function rangeOf(url: string, from: number, to: number, signal?: Ab
   return res ? new Uint8Array(await res.arrayBuffer()) : null;
 }
 
+/**
+ * Where a file really is, once asking for it has been redirected. Later
+ * requests go straight there.
+ *
+ * Not an economy. mp3quran began answering serverN.mp3quran.net with a 301
+ * to cdn.mp3quran.net in Nov 2026, and the owner's iPhone does not carry a
+ * Range header across a redirect to another host: the CDN was asked for the
+ * whole recitation and sent it (200), so every mp3quran passage — most of
+ * the library — was "not cuttable" and played by seeking the whole file,
+ * with the page stalled ~0.7s on each swipe that changed element. The iOS
+ * Simulator and Playwright's WebKit keep the header, so only the phone's own
+ * panel showed it ("range refused: 200 after a redirect"). Asked directly,
+ * the address a redirect led to gives the range. `pnpm test:clip-redirect`.
+ */
+const moved = new Map<string, string>();
+
 /** The same, as a response still arriving, for reading as it comes. */
 export async function rangeResponse(url: string, from: number, to: number, signal?: AbortSignal): Promise<Response | null> {
-  const res = await fetch(url, { headers: { Range: `bytes=${from}-${to - 1}` }, signal });
+  const ask = (at: string) => fetch(at, { headers: { Range: `bytes=${from}-${to - 1}` }, signal });
+  let res = await ask(moved.get(url) ?? url);
+  if (res.redirected && res.url && !moved.has(url)) {
+    moved.set(url, res.url);
+    if (res.status === 200) {
+      // The range was lost on the way: not read (it is the whole
+      // recitation), and asked again where it ended up.
+      void res.body?.cancel();
+      note(`  range lost in a redirect, asking ${short(res.url)}`);
+      res = await ask(res.url);
+    }
+  }
   // 200 is a host ignoring the Range and sending the whole recitation: not
   // read, or a "small" clip would cost a hundred megabytes.
   if (res.status !== 206) {
