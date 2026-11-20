@@ -645,6 +645,10 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   it doubles as "what I was listening to". Follow is `ReciterFollow` per
   account, `POST /api/follows` (in `TESTER_WRITES` and `pnpm test:accounts`),
   a button on the reciter's page.
+- **Listening history is on Account** (`/account/history`,
+  `getListeningHistory`), Spotify's place for it: everything played, newest
+  first, grouped by the phone's day. TrackState holds one row per recitation,
+  so a recitation heard on three days shows once, on the latest.
 - **Browse by surah.** The empty Search screen lists all 114 (`SurahGrid`,
   counts from `getSurahCounts`); `/surah/[n]` lists every reciter's recording,
   whole ones first, titled by reciter (`TrackList byReciter`).

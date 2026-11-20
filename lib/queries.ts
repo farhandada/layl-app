@@ -1002,3 +1002,37 @@ export async function getLibraryItems(): Promise<LibraryItem[]> {
       })),
   ];
 }
+
+export type HistoryDay = { date: string; tracks: PlayerTrack[] };
+
+/**
+ * What this person played, newest first, grouped by the day they last played
+ * each — the account screen's Recently played, Spotify's "Listening history".
+ * TrackState keeps one row per recitation (when it was last played), not one
+ * per play, so a recitation heard on three days shows once, on the latest.
+ * Days are the phone's, from the tz cookie, so an evening isn't split at UTC
+ * midnight.
+ */
+export async function getListeningHistory(limit = 100): Promise<HistoryDay[]> {
+  const { accountId } = await currentAccount();
+  let zone: string | undefined;
+  try {
+    zone = (await cookies()).get(TIME_ZONE_COOKIE)?.value;
+  } catch {
+    zone = undefined;
+  }
+  const states = await prisma.trackState.findMany({
+    where: { accountId, lastPlayedAt: { not: null }, track: publishedWhere() },
+    orderBy: { lastPlayedAt: "desc" },
+    take: limit,
+    include: { track: { include: trackIncludeFor(accountId), omit: TRACK_OMIT } },
+  });
+  const days: HistoryDay[] = [];
+  for (const s of states) {
+    const date = dateKeyIn(zone ?? "UTC", s.lastPlayedAt!) ?? s.lastPlayedAt!.toISOString().slice(0, 10);
+    const last = days[days.length - 1];
+    if (last?.date === date) last.tracks.push(toPlayerTrack(s.track));
+    else days.push({ date, tracks: [toPlayerTrack(s.track)] });
+  }
+  return days;
+}

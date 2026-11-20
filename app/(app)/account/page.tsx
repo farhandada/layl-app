@@ -1,4 +1,4 @@
-import { ChevronRight, Settings } from "lucide-react";
+import { ChevronRight, History, Settings } from "lucide-react";
 import BackButton from "@/components/back-button";
 import PrefetchLink from "@/components/prefetch-link";
 import ScrollToHash from "@/components/scroll-to-hash";
@@ -17,7 +17,7 @@ export const metadata = { title: "Account · Layl" };
 /**
  * The account as a listening profile, after Spotify's: who you are, then who
  * you listened to most this month and what you play most — the full lists
- * behind Home's "See all" — then Settings. Favorites, Playlists and "Recently
+ * behind Home's "See all" — then Recently played and Settings. Favorites, Playlists and "Recently
  * played reciters" were here too until Nov 2026 and went at the owner's
  * pick: the first two are Library's, the last was Home's recents again.
  * Before that it was a centred "Test account" over three figure tiles and a
@@ -123,6 +123,11 @@ export default async function AccountPage() {
       )}
 
       <div className="mt-8 mb-10 divide-y divide-border/60 border-y border-border/60">
+        <PrefetchLink href="/account/history" className={row}>
+          <History size={18} className="text-muted" />
+          <span className="flex-1 text-sm">Recently played</span>
+          <ChevronRight size={18} className="text-muted" />
+        </PrefetchLink>
         <PrefetchLink href="/account/settings" className={row}>
           <Settings size={18} className="text-muted" />
           <span className="min-w-0 flex-1">
