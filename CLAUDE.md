@@ -607,17 +607,19 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   ayah's last word — 62 of 68 flags were that). The general whisper model
   drops a partial tail word, which once read as the opening; the Qur'an
   model keeps it ("فيرا" before Ta-Ha 34), so confirm uses the Qur'an model.
-- **Home shows each recitation once.** The streak, then one grid
-  (`getHomeShortcuts`, `components/home-shortcuts.tsx`): partway and most
-  played together, last played first, Spotify's shortcut grid. Recently added
-  leaves out what the grid holds; Featured steps around the grid's reciters.
-  It replaced a resume card that repeated the player bar, an "Also in
-  progress" strip and "On repeat" (Nov 2026), which put the owner's usual few
-  on Home up to four times. Top reciters and most played belong to the
-  account screen, as on Spotify's profile. The lit tile beside the player bar
-  is the one repeat kept, because Spotify keeps it. Partway-first ordering
-  filled all eight tiles with abandoned Al-Baqarahs, so the order is recency.
-  `pnpm test:phone home` fails on a recitation shown twice.
+- **Each kind of list has one home, across the tabs.** The owner's rule
+  (Nov 2026): a recitation can appear in two sections of one screen, but the
+  same *section* must not turn up on several tabs. Home has the streak, Pick
+  up where you left off, On repeat, Most listened this month, Recently
+  added and Featured. On repeat and Most listened are previews whose "See
+  all" opens `/account#most-played` and `#top-reciters`, where the account
+  screen keeps the full lists under the same names (`ScrollToHash` lands
+  them, since Next's own jump misses a page that streams in behind its
+  skeleton). Library is collections and reciters, with no recents. Account is
+  the profile, those two lists, and Settings: its Favorites and Playlists
+  rows and "Recently played reciters" went. A one-grid Home that merged the
+  sections was shipped and reverted the same day; the owner wanted the
+  sections, not fewer of them.
 - **Browse by surah.** The empty Search screen lists all 114 (`SurahGrid`,
   counts from `getSurahCounts`); `/surah/[n]` lists every reciter's recording,
   whole ones first, titled by reciter (`TrackList byReciter`).

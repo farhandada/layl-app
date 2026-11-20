@@ -345,24 +345,24 @@ Two traps worth knowing about, both fixed:
 
 ### Home page and recommendations
 
-The home page leads with what you're most likely to want, and shows each
-recitation once:
+The home page leads with what you're most likely to want:
 
-1. **The streak** — today's progress toward the daily goal, and the week.
-2. **The grid** — up to eight recitations, two to a row, after Spotify's
-   shortcut grid: what you stopped partway through (with a progress line) and
-   what you play most, in the order you last played them. The one playing is
-   lit. A tap resumes at the saved position and queues that reciter's
-   following surahs.
-3. **Recently added** — four, leaving out anything already in the grid, so an
-   import you haven't played yet is easy to find.
-4. **Featured reciters** — six at random, away from the reciters the grid
-   already shows.
+1. **The streak**: today's progress toward the daily goal, and the week.
+2. **Pick up where you left off**: the recitation you were last in, large,
+   then the others you stopped partway through. Tapping one resumes at the
+   saved position and queues that reciter's following surahs.
+3. **On repeat**: the six you play most.
+4. **Most listened this month**: your top four reciters by minutes.
+5. **Recently added**: four, the newest in the library.
+6. **Featured reciters**: six at random, leaving out the ones in Most
+   listened.
 
-Your top reciters this month and your most played recitations are on the
-account screen (the picture top left), the way Spotify keeps them on your
-profile rather than on Home. The grid and Recently added hide themselves when
-they have nothing to show.
+On repeat and Most listened are previews. Their "See all" opens the account
+screen, which keeps the full lists under the same names, the way an app
+previews a shelf and keeps the whole list in one place. Each kind of list has
+one home: recents are Home's, favourites, playlists and reciters are
+Library's, and the account screen is your listening profile and Settings.
+Sections hide themselves until something has been played.
 
 Playback reports to `POST /api/plays` — `start` counts a play, `progress` saves
 the position, `ended` clears it. Progress is throttled to every 15 seconds:

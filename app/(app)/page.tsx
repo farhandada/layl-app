@@ -1,57 +1,54 @@
 import PrefetchLink from "@/components/prefetch-link";
 import AccountAvatar from "@/components/account-avatar";
-import { History, Sparkles } from "lucide-react";
+import { Clock, Headphones, History, Repeat, Sparkles } from "lucide-react";
+import OnRepeat from "@/components/on-repeat";
 import ReciterList from "@/components/reciter-list";
+import MostListenedReciters from "@/components/most-listened-reciters";
 import TrackList from "@/components/track-list";
-import HomeShortcuts from "@/components/home-shortcuts";
+import ContinueListening from "@/components/continue-listening";
 import StreakCard from "@/components/streak-card";
 import ShuffleLibraryButton from "@/components/shuffle-library-button";
 import SuggestionBox from "@/components/suggestion-sheet";
 import { SUGGESTIONS_ENABLED } from "@/lib/suggestions";
 import { shuffled } from "@/lib/shuffle";
-import { getHomeShortcuts, getHomeStreak, getRecentTracks, getReciters } from "@/lib/queries";
+import {
+  getContinueListening,
+  getMostListenedReciters,
+  getMostPlayedTracks,
+  getHomeStreak,
+  getRecentTracks,
+  getReciters,
+} from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
 
-/** What Recently added shows, after what the grid already holds is taken out. */
-const RECENT_SHOWN = 4;
-const FEATURED_SHOWN = 6;
-
 export default async function HomePage() {
-  const [reciters, shortcuts, newest, streak] = await Promise.all([
+  const [reciters, recent, continueListening, mostListened, onRepeat, streak] = await Promise.all([
     getReciters({ withRecitations: true }),
+    // Deliberately few: this used to dominate the page.
+    getRecentTracks(4),
     // The signed-in account's own (TrackState), tester or owner.
-    getHomeShortcuts(8),
-    // Over-fetched so that taking out what the grid holds still leaves four:
-    // the owner plays what they've just imported, so the newest were the
-    // same recitations as the rows above them.
-    getRecentTracks(12),
+    getContinueListening(6),
+    getMostListenedReciters(4),
+    // Six: three rows of the grid, enough for "the usual" without becoming
+    // a second library on Home.
+    getMostPlayedTracks(6),
     getHomeStreak(),
   ]);
 
-  // Each recitation once on this screen. The grid is the better home for
-  // anything in both — it carries the progress and the playing state — so
-  // Recently added keeps only what hasn't been played into it yet, which
-  // for the owner is exactly the import they came looking for.
-  const inGrid = new Set(shortcuts.map((t) => t.id));
-  const recent = newest.filter((t) => !inGrid.has(t.id)).slice(0, RECENT_SHOWN);
-
-  // Random, and away from whoever the grid already shows: ranking by track
-  // count used to decide this instead, but a stable sort of an
+  // Random, and excluding whoever's already in Most listened: ranking by
+  // track count used to decide this instead, but a stable sort of an
   // alphabetically-ordered list means ties resolve the same way every time —
-  // in practice, the same six reciters with a full 114 forever. That's an
-  // accident of ordering wearing "Featured" as a label, and it can't do this
-  // section's job of turning up someone worth exploring. Until Nov 2026 it
-  // stepped around "Most listened this month" instead; that list is the
-  // account screen's "Top reciters this month" and lives there now, the way
-  // Spotify keeps your top artists on your profile and not on Home. Topped
-  // up from the rest when the grid covers nearly everyone.
-  const playedHere = new Set(shortcuts.map((t) => t.reciterId));
-  const [fresh, played] = [
-    shuffled(reciters.filter((r) => !playedHere.has(r.id))),
-    shuffled(reciters.filter((r) => playedHere.has(r.id))),
-  ];
-  const featured = [...fresh, ...played].slice(0, FEATURED_SHOWN);
+  // in practice, the same six reciters with a full 114 forever, since a new
+  // completion just sorts into the same tie group. That's an accident of
+  // ordering wearing "Featured" as a label, and it can't do this section's
+  // actual job of turning up someone worth exploring once you've already
+  // seen it once. Excluding Most listened's reciters is what keeps this from
+  // just re-showing who the section above already covers.
+  const mostListenedIds = new Set(mostListened.map((r) => r.id));
+  const featured = shuffled(
+    reciters.filter((r) => !mostListenedIds.has(r.id)),
+  ).slice(0, 6);
 
   return (
     <div className="mx-auto max-w-5xl px-4 pt-4 md:px-8 md:pt-10">
@@ -62,7 +59,7 @@ export default async function HomePage() {
         The reciter count that sat here went too (Nov 2026): it was the first
         thing read, cut off at "lib…" on a phone, and a figure the owner
         already knows. What's left is the account, the streak, and Shuffle as
-        an icon, so the grid below is what the eye lands on.
+        an icon, so the resume card below is what the eye lands on.
       */}
       <header className="mb-6 flex items-center gap-3">
         <h1 className="sr-only">Layl</h1>
@@ -77,33 +74,66 @@ export default async function HomePage() {
       </header>
 
       {/* The streak as a moon that fills in — see components/streak-card.tsx.
-          Above the grid because it changes every day you listen and is the
-          one thing here that is about you, not the library. */}
+          Above "pick up where you left off" because it changes every day you
+          listen and is the one thing here that is about you, not the library. */}
       <div className="mb-7">
         <StreakCard initial={streak} />
       </div>
 
+      {continueListening.length > 0 && (
+        <section className="mb-8 md:mb-10">
+          <h2 className="mb-3 flex items-center gap-2 text-lg font-semibold">
+            <Clock size={18} className="text-accent" />
+            Pick up where you left off
+          </h2>
+          <ContinueListening tracks={continueListening} />
+        </section>
+      )}
+
+      {onRepeat.length >= 2 && (
+        <section className="mb-8 md:mb-10">
+          <SectionHeading icon={<Repeat size={18} className="text-accent" />} seeAll="/account#most-played">
+            On repeat
+          </SectionHeading>
+          <OnRepeat tracks={onRepeat} />
+        </section>
+      )}
+
       {/*
-        One grid where three sections were: what you're partway through and
-        what you play most, each once — see components/home-shortcuts.tsx.
-        No heading, as Spotify's has none: it is the first thing under the
-        streak and needs no introduction.
+        Ordered by how ready each section is to be acted on, most-ready first:
+        resume, then who you actually play, then what just arrived, and
+        discovery last.
 
         Favorites is deliberately not here. It lives in the library beside the
         playlists, which is where a collection you built belongs — repeating a
-        slice of it on home only grew less useful as it filled up.
+        slice of it on home only grew less useful as it filled up, and the six
+        it could show stopped being the six you wanted.
+
+        Featured used to sit second, on the reasoning that a newcomer with
+        nothing to resume needs faces to tap. That reasoning has expired —
+        this is a single-admin library with a full shelf and a year of plays
+        behind it, so every personal section above renders, and the one thing
+        home never was is a stranger's first screen.
+
+        Most listened answers "who do I actually listen to"; Featured below
+        answers "who else is in the library" — a random pick, not a ranking,
+        since the point is turning up someone new rather than confirming who
+        you already play. Most listened shows only reciters actually played
+        this month, and is hidden when there are none, rather than padded out
+        with zero-minute reciters.
       */}
-      {shortcuts.length > 0 && (
+      {mostListened.length > 0 && (
         <section className="mb-8 md:mb-10">
-          <h2 className="sr-only">Jump back in</h2>
-          <HomeShortcuts tracks={shortcuts} />
+          <SectionHeading icon={<Headphones size={18} className="text-accent" />} seeAll="/account#top-reciters">
+            Most listened this month
+          </SectionHeading>
+          <MostListenedReciters reciters={mostListened} />
         </section>
       )}
 
       {/* Above Featured, not buried under it: something just imported is
           looked for immediately, and the Add form's "view recitation" link
-          only covers the import you're still standing in front of. Once it's
-          played it moves up into the grid rather than showing in both. */}
+          only covers the import you're still standing in front of. */}
       {recent.length > 0 && (
         <section className="mb-8 md:mb-10">
           <h2 className="mb-3 flex items-center gap-2 text-lg font-semibold">
@@ -121,19 +151,9 @@ export default async function HomePage() {
           every navigation, since the segment cache above is what stops that. */}
       {featured.length > 0 && (
         <section className="mb-8 md:mb-10">
-          <div className="mb-3 flex items-center justify-between gap-3">
-            <h2 className="flex items-center gap-2 text-lg font-semibold">
-              <Sparkles size={18} className="text-accent" />
-              Featured reciters
-            </h2>
-            {/* Padded out to a 48px target; the text alone was ~20px tall. */}
-            <PrefetchLink
-              href="/reciters"
-              className="-my-3 -mr-2 flex min-h-12 shrink-0 items-center px-2 text-sm text-muted hover:text-text"
-            >
-              See all →
-            </PrefetchLink>
-          </div>
+          <SectionHeading icon={<Sparkles size={18} className="text-accent" />} seeAll="/reciters">
+            Featured reciters
+          </SectionHeading>
           <ReciterList reciters={featured} variant="card" />
         </section>
       )}
@@ -148,6 +168,41 @@ export default async function HomePage() {
         <footer className="mt-2 border-t border-border pt-4">
           <SuggestionBox />
         </footer>
+      )}
+    </div>
+  );
+}
+
+/**
+ * A section's title, with "See all" where the whole list lives somewhere
+ * else. On repeat and Most listened are short previews of the account
+ * screen's Most played and Top reciters (the owner's pick, Nov 2026): one
+ * list, kept whole in one place, the way an app previews a shelf and opens
+ * the rest behind "See all", rather than the same list drawn in full twice.
+ */
+function SectionHeading({
+  icon,
+  seeAll,
+  children,
+}: {
+  icon: React.ReactNode;
+  seeAll?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="mb-3 flex items-center justify-between gap-3">
+      <h2 className="flex items-center gap-2 text-lg font-semibold">
+        {icon}
+        {children}
+      </h2>
+      {seeAll && (
+        // Padded out to a 48px target; the text alone was ~20px tall.
+        <PrefetchLink
+          href={seeAll}
+          className="-my-3 -mr-2 flex min-h-12 shrink-0 items-center px-2 text-sm text-muted hover:text-text"
+        >
+          See all →
+        </PrefetchLink>
       )}
     </div>
   );

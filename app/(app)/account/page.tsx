@@ -1,29 +1,27 @@
-import { ChevronRight, Heart, ListMusic, Settings } from "lucide-react";
+import { ChevronRight, Settings } from "lucide-react";
 import BackButton from "@/components/back-button";
 import PrefetchLink from "@/components/prefetch-link";
+import ScrollToHash from "@/components/scroll-to-hash";
 import ReciterCircles from "@/components/reciter-circles";
 import TrackList from "@/components/track-list";
 import { AccountPicture } from "@/components/account-avatar";
 import { StreakFigure } from "@/components/account-client";
 import { identityFor } from "@/lib/account-identity";
 import { currentProfile } from "@/lib/account";
-import {
-  getMostListenedReciters,
-  getMostPlayedTracks,
-  getPlaylists,
-  getRecentlyPlayedReciters,
-} from "@/lib/queries";
+import { getMostListenedReciters, getMostPlayedTracks } from "@/lib/queries";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Account · Layl" };
 
 /**
- * The account as a listening profile, after Spotify's: who you are, then top
- * reciters this month, what you play most, who you played last — then a row
- * each for Favorites, Playlists and Settings. Until Nov 2026 it was a centred
- * "Test account" over three figure tiles and a column of settings, which is
- * all now on /account/settings.
+ * The account as a listening profile, after Spotify's: who you are, then who
+ * you listened to most this month and what you play most — the full lists
+ * behind Home's "See all" — then Settings. Favorites, Playlists and "Recently
+ * played reciters" were here too until Nov 2026 and went at the owner's
+ * pick: the first two are Library's, the last was Home's recents again.
+ * Before that it was a centred "Test account" over three figure tiles and a
+ * column of settings, which is all now on /account/settings.
  *
  * **Every figure is real, and the signed-in account's own**: ListenDay for
  * the totals, ReciterListenDay for the month, TrackState for the lists — each
@@ -32,9 +30,12 @@ export const metadata = { title: "Account · Layl" };
  * Laid out the way Spotify's profile is, not drawn the way it is: no colour
  * lifted from a photo, just the app's own green fading into the page.
  */
+/** The sections Home's "See all" links point at. */
+const HOME_SEE_ALL = ["top-reciters", "most-played"];
+
 export default async function AccountPage() {
   const { role, accountId, name } = await currentProfile();
-  const [totals, firstDay, favorites, playlists, topReciters, mostPlayed, recent] =
+  const [totals, firstDay, topReciters, mostPlayed] =
     await Promise.all([
       prisma.listenDay.aggregate({
         where: { accountId },
@@ -45,11 +46,10 @@ export default async function AccountPage() {
         orderBy: { date: "asc" },
         select: { date: true },
       }),
-      prisma.favorite.count({ where: { accountId, track: { publishedAt: { not: null } } } }),
-      getPlaylists(),
+      // More than Home's previews (4 and 6), since this is where their "See
+      // all" lands.
       getMostListenedReciters(10),
-      getMostPlayedTracks(5),
-      getRecentlyPlayedReciters(8),
+      getMostPlayedTracks(10),
     ]);
   const who = identityFor(role, name);
   const seconds = totals._sum.secondsListened ?? 0;
@@ -60,6 +60,8 @@ export default async function AccountPage() {
 
   return (
     <div data-page className="page-push mx-auto max-w-2xl px-4 md:px-8">
+      {/* Where Home's "See all" links land. */}
+      <ScrollToHash ids={HOME_SEE_ALL} />
       {/* Full-bleed: the green runs edge to edge and fades into the page. */}
       <header className="-mx-4 bg-linear-to-b from-accent-soft via-accent-soft/45 to-transparent px-4 pt-1 pb-6 md:-mx-8 md:px-8 md:pt-10">
         <BackButton fallback="/" />
@@ -90,7 +92,7 @@ export default async function AccountPage() {
       </header>
 
       {topReciters.length > 0 && (
-        <Block title="Top reciters this month">
+        <Block id="top-reciters" title="Most listened this month">
           <ReciterCircles
             reciters={topReciters.map((r) => ({
               id: r.id,
@@ -104,25 +106,13 @@ export default async function AccountPage() {
 
       {mostPlayed.length > 0 && (
         <Block
-          title="Most played"
+          id="most-played"
+          title="On repeat"
           sub={firstDay ? `Since ${formatDay(firstDay.date)}` : undefined}
         >
           {/* No number column: in this list it would be surah numbers (2, 6, 1, 1)
               beside a ranking, which read as a broken order. */}
           <TrackList tracks={mostPlayed} showReciter showNumber={false} />
-        </Block>
-      )}
-
-      {recent.length > 0 && (
-        <Block title="Recently played reciters">
-          <ReciterCircles
-            reciters={recent.map((r) => ({
-              id: r.id,
-              name: r.name,
-              photoUrl: r.photoUrl,
-              caption: r.surahs.slice(0, 2).join(", "),
-            }))}
-          />
         </Block>
       )}
 
@@ -133,18 +123,6 @@ export default async function AccountPage() {
       )}
 
       <div className="mt-8 mb-10 divide-y divide-border/60 border-y border-border/60">
-        <PrefetchLink href="/library/favorites" className={row}>
-          <Heart size={18} className="text-muted" />
-          <span className="flex-1 text-sm">Favorites</span>
-          <span className="text-xs text-muted">{favorites}</span>
-          <ChevronRight size={18} className="text-muted" />
-        </PrefetchLink>
-        <PrefetchLink href="/library" className={row}>
-          <ListMusic size={18} className="text-muted" />
-          <span className="flex-1 text-sm">Playlists</span>
-          <span className="text-xs text-muted">{playlists.length}</span>
-          <ChevronRight size={18} className="text-muted" />
-        </PrefetchLink>
         <PrefetchLink href="/account/settings" className={row}>
           <Settings size={18} className="text-muted" />
           <span className="min-w-0 flex-1">
@@ -161,16 +139,19 @@ export default async function AccountPage() {
 }
 
 function Block({
+  id,
   title,
   sub,
   children,
 }: {
+  id?: string;
   title: string;
   sub?: string;
   children: React.ReactNode;
 }) {
   return (
-    <section className="mt-7">
+    // scroll-mt clears the status-bar strip when Home's "See all" lands here.
+    <section id={id} className="mt-7 scroll-mt-16">
       <h2 className="text-xl font-extrabold tracking-tight">{title}</h2>
       {sub && <p className="mt-0.5 text-xs text-muted">{sub}</p>}
       <div className="mt-3">{children}</div>

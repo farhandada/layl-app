@@ -65,25 +65,27 @@ async function checkStreakFirstPaint(browser: Browser) {
 }
 
 /**
- * Home shows each recitation once (Nov 2026): the grid, then Recently added
- * with whatever the grid holds taken out. Before, the owner's usual few were
- * on Home two and three times over. The playing one in the player bar is the
- * one allowed repeat — Spotify's grid keeps it too — so the bar isn't read.
+ * Home's "See all" on On repeat lands on that list on the account screen, not
+ * at the top of the page. Next's own jump to the #hash missed it: the page
+ * streams in behind its loading skeleton, which has no such section
+ * (Nov 2026, seen in the Simulator). components/scroll-to-hash.tsx lands it.
  */
-async function checkHomeOnce(browser: Browser) {
+async function checkSeeAllLands(browser: Browser) {
   const page = await signedInPage(browser);
   await page.goto(`${BASE}/`);
-  await page.locator("main [data-track-id]").first().waitFor();
-  const ids = await page.evaluate(() => [
-    ...[...document.querySelectorAll("main [data-track-id]")].map((el) => el.getAttribute("data-track-id")!),
-    ...[...document.querySelectorAll('main li[id^="track-"]')].map((el) => el.id.slice("track-".length)),
-  ]);
-  const twice = ids.filter((id, i) => ids.indexOf(id) !== i);
-  check(
-    "each recitation is on Home once",
-    ids.length > 0 && twice.length === 0,
-    twice.length ? `${twice.length} shown twice` : `${ids.length} recitations, none twice`,
-  );
+  const link = page.locator('main a[href="/account#most-played"]');
+  if ((await link.count()) === 0) {
+    check("See all lands on the account's On repeat", false, "no See all on Home (nothing played?)");
+    await page.context().close();
+    return;
+  }
+  await link.scrollIntoViewIfNeeded();
+  await link.tap();
+  await page.waitForURL(/\/account#most-played$/);
+  await page.locator("#most-played").waitFor();
+  await page.waitForTimeout(800);
+  const top = await page.evaluate(() => Math.round(document.getElementById("most-played")!.getBoundingClientRect().top));
+  check("See all lands on the account's On repeat", top >= 0 && top < 120, `section top at ${top}px`);
   await page.context().close();
 }
 
@@ -229,7 +231,7 @@ async function main() {
   try {
     console.log(`WebKit ${browser.version()} as ${DEVICE.viewport.width}x${DEVICE.viewport.height}, ${BASE}, surah ${SURAH}\n`);
     if (want("streak")) await checkStreakFirstPaint(browser);
-    if (want("home")) await checkHomeOnce(browser);
+    if (want("seeall")) await checkSeeAllLands(browser);
     if (want("english") || want("repeat")) {
       const page = await signedInPage(browser);
       const { trackId, ayat } = await openFollowAlong(page);

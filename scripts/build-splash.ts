@@ -58,11 +58,11 @@ const rect = (x: number, y: number, w: number, h: number, r: number, fill = SURF
   `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${fill}"/>`;
 
 /**
- * Home's loading skeleton, in CSS pixels from the top of the page container.
- * Every number is a Tailwind class in loading.tsx / skeleton.tsx: px-4 pt-4,
- * a 48px header then mb-6, the streak line h-14 then mb-7, the grid's four
- * rows of h-14 tiles two to a row with gap-2 then mb-8, and Recently added's
- * heading over rows of py-2.5 with h-11 avatars.
+ * Home's loading skeleton, in CSS pixels from the top of the page container,
+ * as loading.tsx / skeleton.tsx draw it and as the page itself measured at
+ * 402px wide: a 48px header then mb-6, the streak line h-14 then mb-7, Pick
+ * up where you left off (heading, the 128px resume card, "Also in progress",
+ * a strip of 223px cards), then On repeat's heading and three rows of tiles.
  */
 function skeleton(width: number): string {
   const x = 16;
@@ -80,28 +80,31 @@ function skeleton(width: number): string {
   out.push(rect(x, y, inner, 56, 16));
   y += 56 + 28;
 
-  // The grid: eight tiles, two to a row.
+  const heading = (w: number) => {
+    out.push(rect(x, y + 5, 18, 18, 4), rect(x + 26, y + 4, w, 20, 6));
+    y += 28 + 12;
+  };
+
+  // Pick up where you left off: the resume card, "Also in progress", the strip.
+  heading(224);
+  out.push(rect(x, y, inner, 128, 16));
+  y += 128 + 24;
+  out.push(rect(x, y, 112, 20, 6));
+  y += 20 + 12;
+  for (let cx = x; cx < width; cx += 128 + 12) {
+    out.push(rect(cx, y, 128, 128, 12));
+    out.push(rect(cx, y + 136, 102, 14, 6), rect(cx, y + 156, 43, 20, 6));
+    out.push(rect(cx, y + 180, 64, 12, 6), rect(cx, y + 202, 128, 4, 2), rect(cx, y + 212, 51, 12, 6));
+  }
+  y += 223 + 8 + 32;
+
+  // On repeat: heading, then three rows of tiles two to a row.
+  heading(112);
   const tileW = (inner - 8) / 2;
-  for (let row = 0; row < 4; row++) {
+  for (let row = 0; row < 3; row++) {
     for (let col = 0; col < 2; col++) {
       out.push(rect(x + col * (tileW + 8), y + row * 64, tileW, 56, 6));
     }
-  }
-  y += 4 * 56 + 3 * 8 + 32;
-
-  // "Recently added": heading, then four rows.
-  out.push(rect(x, y + 1, 18, 18, 4), rect(x + 26, y, 144, 20, 6));
-  y += 20 + 12;
-  const rowH = 64;
-  for (let i = 0; i < 4; i++) {
-    const ry = y + i * rowH;
-    const rx = x + 4;
-    const text = inner - 8 - 44 - 12 - 12 - 40;
-    if (i > 0) out.push(rect(x, ry, inner, 1, 0, `${BORDER}99`));
-    out.push(`<circle cx="${rx + 22}" cy="${ry + 32}" r="22" fill="${SURFACE_2}"/>`);
-    out.push(rect(rx + 56, ry + 19, Math.round(text * 0.66), 14, 6));
-    out.push(rect(rx + 56, ry + 39, Math.round(text * 0.33), 12, 6));
-    out.push(rect(x + inner - 4 - 40, ry + 26, 40, 12, 6));
   }
   return out.join("");
 }

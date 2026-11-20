@@ -1,6 +1,6 @@
 import PrefetchLink from "@/components/prefetch-link";
 import { getRole } from "@/lib/session-role";
-import { AlertCircle, Heart, History, ListMusic, Users } from "lucide-react";
+import { AlertCircle, Heart, ListMusic, Users } from "lucide-react";
 import ReciterCircles from "@/components/reciter-circles";
 import TrackList from "@/components/track-list";
 import NewPlaylistForm from "@/components/new-playlist-form";
@@ -9,7 +9,6 @@ import DownloadedRow from "@/components/downloaded-row";
 import {
   getFavorites,
   getPlaylists,
-  getRecentlyPlayedTracks,
   getReciters,
   getTracksNeedingReview,
 } from "@/lib/queries";
@@ -19,14 +18,12 @@ export const metadata = { title: "Library · Layl" };
 
 export default async function LibraryPage() {
   const canEdit = (await getRole()) === "admin";
-  const [favorites, playlists, untagged, reciters, recent] = await Promise.all([
+  const [favorites, playlists, untagged, reciters] = await Promise.all([
     getFavorites(),
     getPlaylists(),
     // Drafts are the owner's to confirm; a tester never sees them.
     canEdit ? getTracksNeedingReview() : [],
     getReciters({ withRecitations: true }),
-    // Each account's own "last played" (TrackState).
-    getRecentlyPlayedTracks(5),
   ]);
 
   return (
@@ -122,8 +119,10 @@ export default async function LibraryPage() {
       </section>
 
       {/* Until Nov 2026 Library was a playlist button and Favorites, which
-          on a phone is a mostly empty screen behind a tab. These are what a
-          library is for after that: the people in it, and where you were. */}
+          on a phone is a mostly empty screen behind a tab; the people in the
+          library are what it holds after that. "Recently played" sat under
+          them for a while and went at the owner's pick (Nov 2026): recents
+          are Home's, as on Spotify. */}
       {reciters.length > 0 && (
         <section className="mt-10">
           <div className="mb-3 flex items-center justify-between gap-3">
@@ -146,16 +145,6 @@ export default async function LibraryPage() {
               caption: `${r.trackCount} ${r.trackCount === 1 ? "recitation" : "recitations"}`,
             }))}
           />
-        </section>
-      )}
-
-      {recent.length > 0 && (
-        <section className="mt-10 mb-6">
-          <h2 className="mb-2 flex items-center gap-2 text-lg font-semibold">
-            <History size={18} className="text-muted" />
-            Recently played
-          </h2>
-          <TrackList tracks={recent} showReciter showNumber={false} />
         </section>
       )}
     </div>
