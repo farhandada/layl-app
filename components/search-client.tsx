@@ -14,7 +14,9 @@ import {
   setRecentSearches,
   subscribeRecentSearches,
 } from "@/lib/recent-searches";
-import type { PlayerTrack, ReciterSummary } from "@/lib/types";
+import type { PlayerTrack, ReciterSummary, SurahMatch } from "@/lib/types";
+import PrefetchLink from "@/components/prefetch-link";
+import SearchTopResult, { pickTopResult, type TopResult } from "@/components/search-top-result";
 
 /** How many recitations a search shows before "Show all". */
 const TOP_RESULTS = 6;
@@ -40,7 +42,21 @@ const remembered: {
   query: string;
   tracks: PlayerTrack[];
   reciters: ReciterSummary[];
-} = { query: "", tracks: [], reciters: [] };
+  surahs: SurahMatch[];
+} = { query: "", tracks: [], reciters: [], surahs: [] };
+
+type Chip = "all" | "surahs" | "reciters" | "recitations";
+
+/**
+ * The two juz people ask for by name, and the only two that begin and end on
+ * a surah boundary — see juzSurahs in lib/search-match.ts. The other 28 start
+ * mid-surah, and a tile listing whole surahs would claim a juz it doesn't
+ * hold, so Search doesn't offer them.
+ */
+const JUZ_TILES = [
+  { query: "Juz Amma", name: "Juz 'Amma", arabic: "جزء عم", range: "An-Naba – An-Nas" },
+  { query: "Juz Tabarak", name: "Juz Tabarak", arabic: "جزء تبارك", range: "Al-Mulk – Al-Mursalat" },
+] as const;
 
 /**
  * The queue a tapped search result starts: the results, minus the same surah
@@ -58,14 +74,27 @@ function searchQueue(track: PlayerTrack, tracks: PlayerTrack[]): PlayerTrack[] {
 }
 
 export default function SearchClient({
+  reciterRow = null,
   browse = null,
 }: {
-  /** What the empty screen offers below the recents: the surah grid. */
+  /** The reciters row at the top of the browse screen. */
+  reciterRow?: React.ReactNode;
+  /** What the browse screen ends with: the surah grid. */
   browse?: React.ReactNode;
 }) {
   const [query, setQuery] = useState(remembered.query);
   const [tracks, setTracks] = useState<PlayerTrack[]>(remembered.tracks);
   const [reciters, setReciters] = useState<ReciterSummary[]>(remembered.reciters);
+  const [surahs, setSurahs] = useState<SurahMatch[]>(remembered.surahs);
+  // Searching, as opposed to browsing: entered by tapping into the box and
+  // left with Cancel, the way Spotify's and Apple Music's Search work. Recent
+  // searches belong to searching; the screen you land on is for browsing
+  // (the owner's pick, Nov 2026). Not tied to focus, since dragging the list
+  // puts the keyboard away and the recents must not vanish with it.
+  const [searching, setSearching] = useState(remembered.query !== "");
+  // The chip picked, and for which query: a new search starts on All again
+  // with nothing to reset, the same trick as expandedFor below.
+  const [chipFor, setChipFor] = useState<{ query: string; chip: Chip }>({ query: "", chip: "all" });
   const [loading, setLoading] = useState(false);
   // The query whose search failed, rather than a flag, for the same reason as
   // expandedFor below: typing again clears it with nothing to reset.
@@ -134,13 +163,15 @@ export default function SearchClient({
     remembered.query = query;
     remembered.tracks = tracks;
     remembered.reciters = reciters;
-  }, [query, tracks, reciters]);
+    remembered.surahs = surahs;
+  }, [query, tracks, reciters, surahs]);
 
   useEffect(() => {
     const q = query.trim();
     if (!q) {
       setTracks([]);
       setReciters([]);
+      setSurahs([]);
       setLoading(false);
       return;
     }
@@ -160,12 +191,14 @@ export default function SearchClient({
         const data = await res.json();
         setTracks(data.tracks ?? []);
         setReciters(data.reciters ?? []);
+        setSurahs(data.surahs ?? []);
         setFailedFor(null);
       } catch (err) {
         // An aborted request is the expected path when the user keeps typing.
         if ((err as Error).name !== "AbortError") {
           setTracks([]);
           setReciters([]);
+          setSurahs([]);
           setFailedFor(q);
         }
       } finally {
@@ -182,7 +215,7 @@ export default function SearchClient({
   const hasQuery = query.trim().length > 0;
   const failed = hasQuery && !loading && failedFor === query.trim();
   const noResults =
-    hasQuery && !loading && !failed && tracks.length === 0 && reciters.length === 0;
+    hasQuery && !loading && !failed && tracks.length === 0 && reciters.length === 0 && surahs.length === 0;
 
   // Split back out so each half can be drawn by the list component the
   // results already use. That costs strict interleaving — a reciter tapped
@@ -197,6 +230,34 @@ export default function SearchClient({
   );
 
   const showAll = expandedFor === query;
+  const chip: Chip = chipFor.query === query ? chipFor.chip : "all";
+  const top = pickTopResult(reciters, surahs, tracks);
+  // Chips only when there is more than one kind of thing to narrow between.
+  const kinds: Chip[] = [
+    ...(surahs.length > 0 ? (["surahs"] as const) : []),
+    ...(reciters.length > 0 ? (["reciters"] as const) : []),
+    ...(tracks.length > 0 ? (["recitations"] as const) : []),
+  ];
+  // On All, the top result isn't listed again straight under itself.
+  const isTop = (kind: TopResult["kind"], id: string | number) =>
+    chip === "all" &&
+    !!top &&
+    top.kind === kind &&
+    (top.kind === "reciter" ? top.reciter.id : top.kind === "surah" ? top.surah.number : top.track.id) === id;
+  const listedSurahs = surahs.filter((x) => !isTop("surah", x.number));
+  const listedReciters = reciters.filter((r) => !isTop("reciter", r.id));
+  const listedTracks = tracks.filter((t) => !isTop("track", t.id));
+  const chooseTop = (result: TopResult) => {
+    if (result.kind === "reciter") recordRecentSearch({ kind: "reciter", id: result.reciter.id, reciter: result.reciter });
+    else if (result.kind === "track") recordRecentSearch({ kind: "track", id: result.track.id, track: result.track });
+    else if (result.first) recordRecentSearch({ kind: "track", id: result.first.id, track: result.first });
+  };
+  const cancel = () => {
+    setQuery("");
+    setSearching(false);
+    const active = document.activeElement;
+    if (active instanceof HTMLInputElement) active.blur();
+  };
 
   return (
     // Dragging the results puts the keyboard away, as it does in Spotify: the
@@ -210,7 +271,8 @@ export default function SearchClient({
         if (active instanceof HTMLInputElement) active.blur();
       }}
     >
-      <div className="relative mb-6">
+      <div className="mb-6 flex items-center gap-2">
+      <div className="relative min-w-0 flex-1">
         <SearchIcon
           size={18}
           className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-muted"
@@ -232,17 +294,29 @@ export default function SearchClient({
           onKeyDown={(e) => {
             if (e.key === "Enter") e.currentTarget.blur();
           }}
-          autoFocus
+          // No autoFocus: landing on Search is landing on browse, and the
+          // recents only come up once you tap in, as on Spotify.
+          onFocus={() => setSearching(true)}
           className="w-full rounded-full border border-border bg-surface py-3 pr-4 pl-11 text-sm placeholder:text-muted focus:border-accent focus:outline-none"
         />
       </div>
+      {searching && (
+        <button
+          type="button"
+          onClick={cancel}
+          className="-mr-2 flex min-h-12 shrink-0 items-center px-2 text-sm font-medium text-muted transition active:text-accent"
+        >
+          Cancel
+        </button>
+      )}
+      </div>
 
 
-      {/* The empty search screen is the recents screen, as in Spotify: what
-          was reached for last is the likeliest thing being reached for now,
-          and it beats a hint that's already been read. The hint stays for a
-          first run, when there is nothing to show in its place. */}
-      {!hasQuery && recents.length > 0 && (
+      {/* Tapping into the box, before typing, is the recents screen, as in
+          Spotify: what was reached for last is the likeliest thing being
+          reached for now. Until Nov 2026 it was also the screen Search
+          opened on; browsing has that now. */}
+      {searching && !hasQuery && recents.length > 0 && (
         <section>
           <div className="mb-3 flex items-center justify-between gap-3 px-1">
             <h2 className="text-sm font-medium tracking-wide text-muted uppercase">
@@ -287,7 +361,84 @@ export default function SearchClient({
         </section>
       )}
 
-      {!hasQuery && browse && <div className="pt-2">{browse}</div>}
+      {!searching && !hasQuery && (
+        <div className="space-y-8 pt-2">
+          {reciterRow}
+          <section>
+            <h2 className="mb-3 px-1 text-sm font-medium tracking-wide text-muted uppercase">Juz</h2>
+            <ul className="grid grid-cols-2 gap-2">
+              {JUZ_TILES.map((juz) => (
+                <li key={juz.query}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearching(true);
+                      setQuery(juz.query);
+                    }}
+                    className="flex w-full flex-col gap-1 rounded-xl bg-surface px-3.5 py-3 text-left transition active:bg-surface-2"
+                  >
+                    <span aria-hidden lang="ar" dir="rtl" className="self-end font-arabic text-xl leading-none text-text/85">
+                      {juz.arabic}
+                    </span>
+                    <span className="truncate text-sm font-semibold">{juz.name}</span>
+                    <span className="truncate text-xs text-muted">{juz.range}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+          {browse}
+        </div>
+      )}
+
+      {hasQuery && kinds.length > 1 && (
+        // Spotify's chips under the box: one tap narrows the results to a
+        // kind, and All puts them back. Sideways if they ever outgrow a row.
+        <div className="-mx-4 mb-5 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none]">
+          {(["all", ...kinds] as Chip[]).map((c) => (
+            <button
+              key={c}
+              type="button"
+              onClick={() => setChipFor({ query, chip: c })}
+              aria-pressed={chip === c}
+              className={`flex min-h-9 shrink-0 items-center rounded-full px-4 text-sm font-medium transition ${
+                chip === c ? "bg-accent text-black" : "bg-surface-2 text-text"
+              }`}
+            >
+              {c === "all" ? "All" : c === "surahs" ? "Surahs" : c === "reciters" ? "Reciters" : "Recitations"}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {hasQuery && chip === "all" && top && <SearchTopResult result={top} onChosen={chooseTop} />}
+
+      {hasQuery && (chip === "all" || chip === "surahs") && listedSurahs.length > 0 && (
+        <section className="mb-8">
+          <h2 className="mb-2 text-sm font-medium tracking-wide text-muted uppercase">Surahs</h2>
+          <ul className="divide-y divide-border/60">
+            {(chip === "all" ? listedSurahs.slice(0, 3) : listedSurahs).map((s) => (
+              <li key={s.number}>
+                <PrefetchLink
+                  href={`/surah/${s.number}`}
+                  className="flex min-h-14 items-center gap-3 px-1 py-2 transition active:bg-surface-2/40"
+                >
+                  <span className="w-7 shrink-0 text-center text-sm text-muted tabular-nums">{s.number}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-medium">{s.name}</span>
+                    <span className="block text-xs text-muted">
+                      {s.count} {s.count === 1 ? "recitation" : "recitations"}
+                    </span>
+                  </span>
+                  <span aria-hidden lang="ar" dir="rtl" className="shrink-0 font-arabic text-xl text-text/85">
+                    {s.arabic}
+                  </span>
+                </PrefetchLink>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {noResults && (
         <p className="px-1 text-sm text-muted">
@@ -301,13 +452,13 @@ export default function SearchClient({
         </p>
       )}
 
-      {reciters.length > 0 && (
+      {(chip === "all" || chip === "reciters") && listedReciters.length > 0 && (
         <section className="mb-8">
           <h2 className="mb-3 text-sm font-medium tracking-wide text-muted uppercase">
             Reciters
           </h2>
           <ReciterList
-            reciters={reciters}
+            reciters={listedReciters}
             onSelect={(reciter) =>
               recordRecentSearch({ kind: "reciter", id: reciter.id, reciter })
             }
@@ -315,7 +466,7 @@ export default function SearchClient({
         </section>
       )}
 
-      {tracks.length > 0 && (
+      {(chip === "all" || chip === "recitations") && listedTracks.length > 0 && (
         <section>
           <h2 className="mb-2 text-sm font-medium tracking-wide text-muted uppercase">
             Recitations
@@ -328,19 +479,19 @@ export default function SearchClient({
               reciter's full catalogue is one tap away on their own page,
               which is the card just above. */}
           <TrackList
-            tracks={showAll ? tracks : tracks.slice(0, TOP_RESULTS)}
+            tracks={showAll || chip === "recitations" ? listedTracks : listedTracks.slice(0, TOP_RESULTS)}
             showReciter
             queueFor={searchQueue}
             onPlay={(track) =>
               recordRecentSearch({ kind: "track", id: track.id, track })
             }
           />
-          {!showAll && tracks.length > TOP_RESULTS && (
+          {!showAll && chip === "all" && listedTracks.length > TOP_RESULTS && (
             <button
               onClick={() => setExpandedFor(query)}
               className="mt-2 flex min-h-12 w-full items-center justify-center rounded-full border border-border text-sm font-medium text-muted transition active:text-accent"
             >
-              Show all {tracks.length}
+              Show all {listedTracks.length}
             </button>
           )}
         </section>

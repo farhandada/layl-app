@@ -1,17 +1,18 @@
 import { NextResponse } from "next/server";
-import { searchReciters, searchTracks } from "@/lib/queries";
+import { searchReciters, searchSurahs, searchTracks } from "@/lib/queries";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET(req: Request) {
   const q = new URL(req.url).searchParams.get("q")?.trim() ?? "";
-  if (!q) return NextResponse.json({ tracks: [], reciters: [] });
+  if (!q) return NextResponse.json({ tracks: [], reciters: [], surahs: [] });
 
-  const [tracks, reciters] = await Promise.all([
+  const [tracks, reciters, surahs] = await Promise.all([
     searchTracks(q),
     searchReciters(q),
+    searchSurahs(q),
   ]);
 
-  return NextResponse.json({ tracks, reciters });
+  return NextResponse.json({ tracks, reciters, surahs });
 }

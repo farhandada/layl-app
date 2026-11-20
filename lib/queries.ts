@@ -1,6 +1,6 @@
 import { artworkUrlFor, initialsArtworkUrlFor } from "@/lib/artwork-url";
 import { juzSurahs, nameOf, queryTokens, scoreName, scoreTrack, worthShowing } from "@/lib/search-match";
-import { SURAH_AYAH_COUNTS, SURAH_NAMES_ARABIC } from "@/lib/surahs";
+import { SURAH_AYAH_COUNTS, SURAH_NAMES, SURAH_NAMES_ARABIC } from "@/lib/surahs";
 import "server-only";
 import { prisma } from "@/lib/prisma";
 import { cookies } from "next/headers";
@@ -12,7 +12,7 @@ import { getStreak } from "@/lib/listen-days";
 import type { StreakView } from "@/lib/streak";
 import { SHELF_SURAHS, timedShelves, type TimedShelf } from "@/lib/home-shelves";
 import { clockIn } from "@/lib/time-zone";
-import type { PlayerTrack, ReciterSummary } from "@/lib/types";
+import type { PlayerTrack, ReciterSummary, SurahMatch } from "@/lib/types";
 
 /** Everything a track row needs to become a PlayerTrack. */
 /**
@@ -339,6 +339,41 @@ export async function searchTracks(query: string): Promise<PlayerTrack[]> {
     const row = byId.get(r.t.id);
     return row ? [toPlayerTrack(row)] : [];
   });
+}
+
+/**
+ * Surahs whose name or number matches a search, for Search's "Surahs" chip
+ * and its top-result card. The same scoring as searchTracks — every typed
+ * word must land on the surah, its Arabic name or its number — so "maher
+ * kahf" matches no surah (Maher isn't part of one) and lands on Maher's
+ * Al-Kahf among the recitations instead. A juz query names surahs only
+ * through its recitations, so it matches none here. Only surahs with
+ * something to play.
+ */
+export async function searchSurahs(query: string): Promise<SurahMatch[]> {
+  if (juzSurahs(query)) return [];
+  const tokens = queryTokens(query);
+  if (tokens.length === 0) return [];
+  const scored = SURAH_NAMES.map((name, i) => ({
+    number: i + 1,
+    name,
+    arabic: SURAH_NAMES_ARABIC[i] ?? "",
+    score: scoreTrack(tokens, {
+      surah: nameOf(name),
+      surahArabic: nameOf(SURAH_NAMES_ARABIC[i] ?? ""),
+      title: nameOf(name),
+      reciter: nameOf(""),
+      surahNumber: i + 1,
+    }),
+  })).filter((s) => s.score > 0);
+  if (scored.length === 0) return [];
+  const best = Math.max(...scored.map((s) => s.score));
+  const counts = await getSurahCounts();
+  return scored
+    .filter((s) => worthShowing(s.score, best, tokens.length) && (counts[s.number - 1] ?? 0) > 0)
+    .sort((a, b) => b.score - a.score || a.number - b.number)
+    .slice(0, 10)
+    .map(({ number, name, arabic }) => ({ number, name, arabic, count: counts[number - 1] ?? 0 }));
 }
 
 export async function searchReciters(query: string): Promise<ReciterSummary[]> {

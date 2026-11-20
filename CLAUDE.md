@@ -482,6 +482,14 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   then by play count, and the screen shows six with "Show all". The screen's
   query and results are remembered at module scope so Back returns to them.
   `pnpm test:search` carries the negatives — "kahf" is not Qaf.
+  The screen opens on browsing (reciters, Juz 'Amma and Tabarak, the 114
+  surahs); recent searches show only once you tap into the box, with Cancel
+  to leave, as on Spotify. Results lead with a top-result card
+  (`pickTopResult`: a reciter-only name opens the reciter, a surah-only name
+  the surah, anything else the recitation) and chips to narrow by kind;
+  `searchSurahs` uses the same scoring, Arabic included. Only juz 29 and 30
+  are offered: the rest start mid-surah. Reciters have no Arabic names
+  stored, so ماهر finds nothing yet.
 - **Lock-screen artwork has a signed, cookie-less address.** iOS draws the
   Now Playing tile at whatever shape the artwork arrives in, so
   `/api/artwork` returns a 512px square JPEG (made once with ffmpeg, stored

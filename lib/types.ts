@@ -108,3 +108,6 @@ export function formatTime(seconds: number): string {
   if (h > 0) return `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
   return `${m}:${String(s).padStart(2, "0")}`;
 }
+
+/** A surah a search matched, with how many recitations of it there are. */
+export type SurahMatch = { number: number; name: string; arabic: string; count: number };
