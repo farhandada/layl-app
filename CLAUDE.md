@@ -672,6 +672,8 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   "Continue full surah" starts the real player from the clip's position and
   the clip keeps sounding until the player is, so the voice carries on. The
   rail at the right is the reciter, follow under the picture, the heart.
+  Leaving the app pauses it and it stays paused until a tap (resuming by
+  itself shipped for an hour and the owner turned it down).
   The mini player is hidden on Discover unless the player is sounding
   (`player-bar.tsx`), and the feed only gives way to a player that *starts*
   while it is open: giving way on arrival stopped the first passage. Each

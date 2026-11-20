@@ -349,7 +349,7 @@ async function checkDiscover(browser: Browser) {
   if (!wasLiked) { await heart.tap(); await page.waitForTimeout(400); }
   check("the heart button takes it back", ((await heart.getAttribute("aria-pressed")) === "true") === wasLiked, "back as it was");
 
-  // Leaving the app: the page goes hidden, the feed stops; back, it carries on.
+  // Leaving the app: the page goes hidden and the feed stops, until a tap.
   const hide = (hidden: boolean) =>
     page.evaluate((hidden) => {
       Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden });
@@ -360,8 +360,14 @@ async function checkDiscover(browser: Browser) {
   const whileAway = (await audio()).paused;
   await hide(false);
   await page.waitForTimeout(800);
-  check("leaving the app stops it, coming back carries on", whileAway && !(await audio()).paused,
-    `${whileAway ? "paused" : "playing"} while away, ${(await audio()).paused ? "paused" : "playing"} on return`);
+  const onReturn = (await audio()).paused;
+  check("leaving the app stops it, and it stays stopped on return", whileAway && onReturn,
+    `${whileAway ? "paused" : "playing"} while away, ${onReturn ? "paused" : "playing"} on return`);
+  await page.touchscreen.tap(150, 300);
+  await page.waitForTimeout(900);
+  check("a tap starts it again", !(await audio()).paused, "playing after the tap");
+  // Past the double-tap window, so the next tap is a tap of its own.
+  await page.waitForTimeout(400);
 
   await page.touchscreen.tap(150, 300);
   await page.waitForTimeout(700);

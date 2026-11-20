@@ -321,20 +321,16 @@ export default function DiscoverFeed({ initial }: { initial: FeedClip[] }) {
       if (e.target === current()) tick();
     };
     const onHide = () => flush(clipsRef.current[activeRef.current]?.track.id);
-    // Leaving the app stops the feed, and coming back carries on (the
-    // owner's ask, Nov 2026): a reel doesn't play in your pocket. Unlike a
-    // whole recitation in the player, which is meant to.
-    let resumeOnReturn = false;
+    // Leaving the app stops the feed, and it stays stopped on coming back
+    // until a tap (the owner's pick, Nov 2026, over carrying on by itself,
+    // which shipped for an hour): a reel doesn't play in your pocket, and
+    // it doesn't start talking when the phone is picked up again. Unlike a
+    // whole recitation in the player, which is meant to keep going.
     const onVisibility = () => {
-      const el = current();
-      if (document.hidden) {
-        resumeOnReturn = !el.paused;
-        for (const e of els) e.pause();
-      } else if (resumeOnReturn) {
-        resumeOnReturn = false;
-        // Already unlocked by the tap that started it.
-        el.play().catch(() => setWaiting(true));
-      }
+      if (!document.hidden) return;
+      const wasPlaying = !current().paused;
+      for (const e of els) e.pause();
+      if (wasPlaying) setWaiting(true);
     };
     document.addEventListener("visibilitychange", onVisibility);
     for (const el of els) {
