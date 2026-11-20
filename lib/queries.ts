@@ -1052,3 +1052,27 @@ export async function getPopularReciterTracks(reciterId: string, limit = 5): Pro
   });
   return rows.map(toPlayerTrack);
 }
+
+/**
+ * The most played recitations across everyone, for the top of a Home that
+ * has nothing of its own yet (a new tester): Spotify leads newcomers with
+ * what's popular (the owner's pick, Nov 2026). Unplayed ones aren't listed.
+ */
+export async function getPopularTracks(limit = 6): Promise<PlayerTrack[]> {
+  const rows = await prisma.track.findMany({
+    where: { ...publishedWhere(), playCount: { gt: 0 } },
+    include: await trackInclude(),
+    omit: TRACK_OMIT,
+    orderBy: [{ playCount: "desc" }, { lastPlayedAt: "desc" }],
+    // Over-fetched for the rule below.
+    take: limit * 5,
+  });
+  // One per surah, its most played: a week of the owner checking timings on
+  // Ash-Shu'ara put four of its recordings in the top six locally, and a
+  // newcomer shown the same surah four times is shown less of the library.
+  const seen = new Set<number>();
+  return rows
+    .filter((r) => r.surahNumber === null || (!seen.has(r.surahNumber) && seen.add(r.surahNumber)))
+    .slice(0, limit)
+    .map(toPlayerTrack);
+}

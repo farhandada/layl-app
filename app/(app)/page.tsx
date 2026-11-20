@@ -19,6 +19,7 @@ import {
   getMostPlayedTracks,
   getHomeStreak,
   getPopularReciters,
+  getPopularTracks,
   getRecentTracks,
   getReciters,
   getTimedShelves,
@@ -35,7 +36,7 @@ export default async function HomePage({
   // timed shelves can be checked on any day (getTimedShelves ignores it in
   // production).
   const { at } = await searchParams;
-  const [reciters, recent, continueListening, mostListened, onRepeat, streak, timed, popular] = await Promise.all([
+  const [reciters, recent, continueListening, mostListened, onRepeat, streak, timed, popular, popularTracks] = await Promise.all([
     getReciters({ withRecitations: true }),
     // Deliberately few: this used to dominate the page.
     getRecentTracks(4),
@@ -48,7 +49,13 @@ export default async function HomePage({
     getHomeStreak(),
     getTimedShelves(at),
     getPopularReciters(6),
+    // Only shown while this account has nothing of its own; see below.
+    getPopularTracks(6),
   ]);
+  // A Home with nothing of the account's own — a new tester — leads with what
+  // everyone plays most, instead of opening on the streak and lists further
+  // down. Gone once Pick up or On repeat has something to show.
+  const isNew = continueListening.length === 0 && onRepeat.length < 2;
 
   // Discover is random, and steps around whoever Most listened and Popular
   // already show. Ranking by track count used to decide this instead, but a
@@ -93,6 +100,13 @@ export default async function HomePage({
       <div className="mb-7">
         <StreakCard initial={streak} />
       </div>
+
+      {isNew && popularTracks.length >= 2 && (
+        <section className="mb-8 md:mb-10">
+          <SectionHeading icon={<TrendingUp size={18} className="text-accent" />}>Popular recitations</SectionHeading>
+          <OnRepeat tracks={popularTracks} />
+        </section>
+      )}
 
       {continueListening.length > 0 && (
         <section className="mb-8 md:mb-10">

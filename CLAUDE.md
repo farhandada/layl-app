@@ -667,6 +667,12 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   the last recitation, as on Spotify. A surah page has Play (the first
   recording, your reciters first via `getMyReciterRank`) beside Shuffle; a
   reciter's page opens with Popular (everyone's plays, top five).
+- **Follow-along keeps the screen on and has a text size.** The Screen
+  Wake Lock is held only while follow-along is open and playing, and asked
+  for again on return, since iOS drops it when hidden. A−/A+ steps the Arabic
+  through `ARABIC_SIZES` (24px is the old size), remembered as
+  `layl:arabic-size`. A Home with nothing of its own (a new tester) leads with
+  Popular recitations (`getPopularTracks`, one per surah).
 - **Browse by surah.** The empty Search screen lists all 114 (`SurahGrid`,
   counts from `getSurahCounts`); `/surah/[n]` lists every reciter's recording,
   whole ones first, titled by reciter (`TrackList byReciter`).

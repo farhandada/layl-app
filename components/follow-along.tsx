@@ -124,6 +124,8 @@ export default function FollowAlong({
   const headerRef = useRef<HTMLElement>(null);
   const { current, ayahLoop, setAyahLoop, readTime } = usePlayer();
   const [showMeaning, setShowMeaning] = useMeaningPreference();
+  const [sizeStep, setSizeStep] = useArabicSizePreference();
+  useScreenAwake(open && isPlaying);
   const [following, setFollowing] = useState(true);
   // From the header only: the list below is wherever the recitation has got
   // to, so a downward drag on it means "show me the ayat above", never "close".
@@ -337,19 +339,40 @@ export default function FollowAlong({
       ref={sheetRef}
       className="sheet-rise fixed inset-0 z-60 flex flex-col bg-bg pt-safe pb-safe"
     >
-      <header ref={headerRef} className="flex items-center justify-between px-4 py-3">
+      <header ref={headerRef} className="relative flex items-center justify-between px-4 py-1">
         <button
           onClick={dismiss}
           aria-label="Close follow along"
-          className="rounded-full p-2 text-muted transition hover:text-text"
+          className="flex h-12 w-12 items-center justify-center rounded-full text-muted transition hover:text-text"
         >
           <ChevronDown size={22} />
         </button>
-        <p className="text-xs font-medium tracking-wide text-muted uppercase">
+        {/* Centred on the screen, not between the buttons, which are not
+            the same width. */}
+        <p className="pointer-events-none absolute inset-x-0 text-center text-xs font-medium tracking-wide text-muted uppercase">
           {timeline.surahName ?? "Follow along"}
         </p>
-        {/* The width of the close button, so the title stays centred. */}
-        <span aria-hidden className="w-[38px]" />
+        {/* The Arabic's size, remembered on this phone (the owner's pick,
+            Nov 2026). Two letters at two sizes, the way a reader's own
+            controls look, each a full 48px target. */}
+        <div className="relative flex items-center">
+          <button
+            onClick={() => setSizeStep(sizeStep - 1)}
+            disabled={sizeStep === 0}
+            aria-label="Smaller text"
+            className="flex h-12 w-12 items-center justify-center text-sm font-semibold text-muted transition hover:text-text disabled:opacity-30"
+          >
+            A
+          </button>
+          <button
+            onClick={() => setSizeStep(sizeStep + 1)}
+            disabled={sizeStep === ARABIC_SIZES.length - 1}
+            aria-label="Larger text"
+            className="flex h-12 w-12 items-center justify-center text-xl font-semibold text-muted transition hover:text-text disabled:opacity-30"
+          >
+            A
+          </button>
+        </div>
       </header>
 
       <div
@@ -387,7 +410,7 @@ export default function FollowAlong({
                   dir="rtl"
                   lang="ar"
                 >
-                  <span className="text-2xl leading-[2.4]">{ayah.text}</span>
+                  <span className={`${ARABIC_SIZES[sizeStep]} leading-[2.4]`}>{ayah.text}</span>
                   {/* Ayah 0 is the Basmala, which every surah but At-Tawbah
                       opens with and which is not one of its numbered ayat —
                       Al-Fatihah counts it as ayah 1 and so never reaches
@@ -526,4 +549,77 @@ function useMeaningPreference(): [boolean, (on: boolean) => void] {
 function subscribeMeaning(callback: () => void) {
   window.addEventListener(MEANING_KEY, callback);
   return () => window.removeEventListener(MEANING_KEY, callback);
+}
+
+/**
+ * The Arabic's sizes, smallest first; the second is the size it always was.
+ * Classes written out whole so Tailwind sees them.
+ */
+const ARABIC_SIZES = ["text-xl", "text-2xl", "text-3xl", "text-4xl"] as const;
+const DEFAULT_SIZE_STEP = 1;
+const SIZE_KEY = "layl:arabic-size";
+
+/** The Arabic's size, remembered on this phone; the same pattern as English. */
+function useArabicSizePreference(): [number, (step: number) => void] {
+  const step = useSyncExternalStore(
+    subscribeSize,
+    () => {
+      try {
+        const n = Number(window.localStorage.getItem(SIZE_KEY));
+        return Number.isInteger(n) && n >= 0 && n < ARABIC_SIZES.length && window.localStorage.getItem(SIZE_KEY) !== null
+          ? n
+          : DEFAULT_SIZE_STEP;
+      } catch {
+        return DEFAULT_SIZE_STEP;
+      }
+    },
+    () => DEFAULT_SIZE_STEP,
+  );
+  const set = (value: number) => {
+    const clamped = Math.max(0, Math.min(ARABIC_SIZES.length - 1, value));
+    try {
+      window.localStorage.setItem(SIZE_KEY, String(clamped));
+    } catch {
+      /* private browsing: it just won't be remembered */
+    }
+    window.dispatchEvent(new Event(SIZE_KEY));
+  };
+  return [step, set];
+}
+
+function subscribeSize(callback: () => void) {
+  window.addEventListener(SIZE_KEY, callback);
+  return () => window.removeEventListener(SIZE_KEY, callback);
+}
+
+/**
+ * Keeps the screen on while `on` (the owner's pick, Nov 2026): reading along,
+ * the phone dimmed and locked mid-surah. Only while follow-along is open and
+ * playing; paused or closed, the phone sleeps as it always does. The Screen
+ * Wake Lock API — iOS releases the lock whenever the app is hidden, so it is
+ * asked for again on coming back. Where the API is missing, nothing happens.
+ */
+function useScreenAwake(on: boolean) {
+  useEffect(() => {
+    if (!on || !("wakeLock" in navigator)) return;
+    let lock: WakeLockSentinel | null = null;
+    let cancelled = false;
+    const request = () => {
+      if (document.visibilityState !== "visible") return;
+      navigator.wakeLock
+        .request("screen")
+        .then((l) => {
+          if (cancelled) void l.release();
+          else lock = l;
+        })
+        .catch(() => {});
+    };
+    request();
+    document.addEventListener("visibilitychange", request);
+    return () => {
+      cancelled = true;
+      document.removeEventListener("visibilitychange", request);
+      void lock?.release().catch(() => {});
+    };
+  }, [on]);
 }
