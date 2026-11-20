@@ -1,17 +1,15 @@
 import PrefetchLink from "@/components/prefetch-link";
 import AccountAvatar from "@/components/account-avatar";
-import { Clock, Headphones, History, Repeat, Sparkles, TrendingUp } from "lucide-react";
+import { Clock, Headphones, History, Repeat, TrendingUp } from "lucide-react";
 import OnRepeat from "@/components/on-repeat";
 import ReciterList from "@/components/reciter-list";
 import MostListenedReciters from "@/components/most-listened-reciters";
 import TrackList from "@/components/track-list";
 import ContinueListening from "@/components/continue-listening";
-import ClipPreviews from "@/components/clip-previews";
 import KahfCard from "@/components/kahf-card";
 import StreakCard from "@/components/streak-card";
 import SuggestionBox from "@/components/suggestion-sheet";
 import { SUGGESTIONS_ENABLED } from "@/lib/suggestions";
-import { getClipFeed } from "@/lib/clip-feed";
 import {
   getContinueListening,
   getMostListenedReciters,
@@ -34,7 +32,7 @@ export default async function HomePage({
   // Al-Kahf card can be checked on any day (getKahfCard ignores it in
   // production).
   const { at } = await searchParams;
-  const [recent, continueListening, mostListened, onRepeat, streak, kahf, popular, popularTracks, clips] = await Promise.all([
+  const [recent, continueListening, mostListened, onRepeat, streak, kahf, popular, popularTracks] = await Promise.all([
     // Deliberately few: this used to dominate the page.
     getRecentTracks(4),
     // The signed-in account's own (TrackState), tester or owner.
@@ -48,8 +46,6 @@ export default async function HomePage({
     getPopularReciters(6),
     // Only shown while this account has nothing of its own; see below.
     getPopularTracks(6),
-    // A taste of the Discover tab; see ClipPreviews.
-    getClipFeed({ count: 6 }),
   ]);
   // A Home with nothing of the account's own — a new tester — leads with what
   // everyone plays most, instead of opening on the streak and lists further
@@ -170,26 +166,15 @@ export default async function HomePage({
 
       {/* Reciters last: the only sections here not driven by something you
           did yourself. Popular in Layl is everyone's plays — the owner's and
-          the testers'; the full list is /reciters. Discover under it was a
-          random few reciters until the swipe feed got its own tab (Nov
-          2026), and is now a preview of that: passages, redrawn whenever the
-          page re-renders — a cold open, or staleTimes.dynamic expiring — not
-          on every navigation. */}
+          the testers'; the full list is /reciters. A Discover row sat under it
+          until Nov 2026; Discover is the middle tab now, and by the owner's
+          pick it is not on Home as well. */}
       {popular.length > 0 && (
         <section className="mb-8 md:mb-10">
           <SectionHeading icon={<TrendingUp size={18} className="text-accent" />} seeAll="/reciters">
             Popular in Layl
           </SectionHeading>
           <ReciterList reciters={popular} variant="card" />
-        </section>
-      )}
-
-      {clips.length > 0 && (
-        <section className="mb-8 md:mb-10">
-          <SectionHeading icon={<Sparkles size={18} className="text-accent" />} seeAll="/discover">
-            Discover
-          </SectionHeading>
-          <ClipPreviews clips={clips} />
         </section>
       )}
 

@@ -665,8 +665,10 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   lets a swipe play with no second tap; its own, because a clip must not move
   a recitation's resume point or count as a play. Its listening is reported
   as `/api/plays` event `clip`, which counts toward the day's goal and the
-  reciter's minutes and writes nothing about the track. Home's Discover row
-  is `ClipPreviews`, links into the feed at `?t=<track>&a=<ayah>`.
+  reciter's minutes and writes nothing about the track. It is the tab only:
+  a preview row on Home shipped and came off the same hour, the owner
+  wanting it "its own bar at the bottom", not on Home. `?t=<track>&a=<ayah>`
+  still opens the feed on one passage.
   `lib/track-ayat.ts` is the one conversion of a timeline to edited time,
   shared with follow-along's route. `pnpm test:phone discover` holds
   playback: no sound before a tap, inside the clip's edges, round again at
