@@ -5,6 +5,7 @@
  *   pnpm test:clips
  */
 import {
+  CLIP_EARLIEST_SECONDS,
   CLIP_LONE_AYAH_MAX_SECONDS,
   CLIP_MAX_SECONDS,
   CLIP_MIN_SECONDS,
@@ -32,14 +33,27 @@ function timeline(rows: [number, number, number?][]): ClipAyah[] {
 }
 const show = (cs: { ayahFrom: number; ayahTo: number }[]) => cs.map((c) => `${c.ayahFrom}-${c.ayahTo}`).join(" ");
 
-// Forty ayat of eight seconds each: every clip 30-60s, every ayah used once.
+// Forty ayat of eight seconds each, no pause that stands out: every clip
+// runs to where it has settled, and every ayah is used once.
 {
   const t = timeline(Array.from({ length: 40 }, (_, i) => [i + 1, 8] as [number, number]));
   const clips = makeClips(t);
   const lens = clips.map((c) => c.endSeconds - c.startSeconds);
-  check("steady ayat: every clip is 30-60s", lens.every((l) => l >= 30 && l <= CLIP_MAX_SECONDS), lens.map((l) => l.toFixed(0)).join(","));
+  check("steady ayat: every clip is 45-120s", lens.every((l) => l >= CLIP_EARLIEST_SECONDS && l <= CLIP_MAX_SECONDS), lens.map((l) => l.toFixed(0)).join(","));
   check("steady ayat: clips follow on with none skipped", clips.every((c, i) => i === 0 || c.ayahFrom === clips[i - 1].ayahTo + 1) && clips[0].ayahFrom === 1 && clips[clips.length - 1].ayahTo === 40, show(clips));
   check("a clip's edges are ayah edges", clips.every((c) => t.some((a) => a.startSeconds === c.startSeconds) && t.some((a) => a.endSeconds === c.endSeconds)));
+}
+
+// A clip ends where the reciter pauses, once it is long enough to: ayat of
+// ten seconds with a 2.5s breath after the sixth (60s in) and nothing else
+// over 0.8s. The first clip ends there, not at the fifth or the eighth.
+{
+  const rows: [number, number, number?][] = Array.from({ length: 16 }, (_, i) => [i + 1, 10, i === 6 ? 2.5 : 0.8]);
+  const clips = makeClips(timeline(rows));
+  check("a clip ends at the reciter's pause", clips[0].ayahTo === 6, show(clips));
+  // The same breath after the third ayah (30s in) is too early to end on.
+  const early = makeClips(timeline(Array.from({ length: 16 }, (_, i) => [i + 1, 10, i === 3 ? 2.5 : 0.8] as [number, number, number])));
+  check("…but not before it has run 45s", early[0].ayahTo > 3, show(early));
 }
 
 // The Basmala's line (ayah 0) is never in a clip.
@@ -53,7 +67,7 @@ const show = (cs: { ayahFrom: number; ayahTo: number }[]) => cs.map((c) => `${c.
   const t = timeline([[1, 10], [2, 10], [3, 10], [4, 10], [5, 10, 60], [6, 10], [7, 10], [8, 10]]);
   const clips = makeClips(t);
   check("no clip spans a rakah break", clips.every((c) => !(c.ayahFrom <= 4 && c.ayahTo >= 5)), show(clips));
-  check("both sides of the break still make clips", clips.length === 2, show(clips));
+  check("both sides of the break still make clips", clips.length === 2 && clips[0].ayahTo === 4 && clips[1].ayahFrom === 5, show(clips));
 }
 
 // The join bound, swept: a pause up to MAX_JOIN_SECONDS joins, past it breaks.
@@ -79,7 +93,7 @@ for (const gap of [1, MAX_JOIN_SECONDS, MAX_JOIN_SECONDS + 0.5, 12]) {
 // One long ayah stands alone; one too long is not a clip, and nothing joins across it.
 {
   const clips = makeClips(timeline([[254, 20], [255, 95], [256, 25], [257, 30]]));
-  check("Ayat al-Kursi at 95s is its own clip", clips.some((c) => c.ayahFrom === 255 && c.ayahTo === 255), show(clips));
+  check("Ayat al-Kursi at 95s is in a clip, whole", clips.some((c) => c.ayahFrom <= 255 && c.ayahTo >= 255) && clips.every((c) => c.endSeconds - c.startSeconds <= CLIP_MAX_SECONDS), show(clips));
   const long = makeClips(timeline([[281, 20], [282, CLIP_LONE_AYAH_MAX_SECONDS + 100], [283, 40]]));
   check("a four-minute ayah is not a clip", long.every((c) => !(c.ayahFrom <= 282 && c.ayahTo >= 282)), show(long));
 }
@@ -100,7 +114,7 @@ for (const gap of [1, MAX_JOIN_SECONDS, MAX_JOIN_SECONDS + 0.5, 12]) {
       total++;
       worstShort = Math.min(worstShort, l);
       worstLong = Math.max(worstLong, l);
-      if (l >= 25 && l <= CLIP_MAX_SECONDS + CLIP_MIN_SECONDS) mid++;
+      if (l >= CLIP_EARLIEST_SECONDS && l <= CLIP_MAX_SECONDS) mid++;
       const first = t.find((a) => a.ayah === c.ayahFrom)!;
       const last = t.find((a) => a.ayah === c.ayahTo)!;
       if (first.startSeconds !== c.startSeconds || last.endSeconds !== c.endSeconds) badEdges++;
@@ -112,9 +126,9 @@ for (const gap of [1, MAX_JOIN_SECONDS, MAX_JOIN_SECONDS + 0.5, 12]) {
     }
   }
   check("random timelines: none under the minimum", worstShort >= CLIP_MIN_SECONDS, worstShort.toFixed(1));
-  check("random timelines: none over a lone ayah's maximum", worstLong <= CLIP_LONE_AYAH_MAX_SECONDS, worstLong.toFixed(1));
+  check("random timelines: none over two minutes", worstLong <= CLIP_MAX_SECONDS && CLIP_LONE_AYAH_MAX_SECONDS <= CLIP_MAX_SECONDS, worstLong.toFixed(1));
   check("random timelines: edges on ayat, no break inside, no overlap", badEdges === 0 && overlaps === 0, `${badEdges} ${overlaps}`);
-  check("random timelines: most clips are 25-70s", mid / total > 0.6, `${mid} of ${total}`);
+  check("random timelines: most clips are 45-120s", mid / total > 0.6, `${mid} of ${total}`);
 }
 
 // Taste: bounded, and even at nothing seen.

@@ -345,8 +345,17 @@ async function checkDiscover(browser: Browser) {
   // from the slide landing to sound.
   const before = await audio();
   const swipedAt = Date.now();
-  await page.evaluate(() => {
-    document.querySelector<HTMLElement>("section[data-index='1']")!.scrollIntoView({ behavior: "smooth" });
+  // A flick up the screen, as a thumb makes it: 300px in 120ms.
+  await page.evaluate(async () => {
+    const pager = document.querySelector<HTMLElement>("[data-pager]")!;
+    const at = (type: string, y: number) =>
+      pager.dispatchEvent(new PointerEvent(type, { pointerId: 9, pointerType: "touch", isPrimary: true, clientX: 190, clientY: y, bubbles: true }));
+    at("pointerdown", 480);
+    for (let y = 450; y >= 180; y -= 30) {
+      at("pointermove", y);
+      await new Promise((r) => setTimeout(r, 12));
+    }
+    at("pointerup", 180);
   });
   let after = await audio();
   for (let i = 0; i < 80 && (after.clip === before.clip || after.paused || after.t <= second.start); i++) {

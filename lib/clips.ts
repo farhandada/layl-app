@@ -32,9 +32,19 @@ export type Clip = {
   endSeconds: number;
 };
 
-/** Long enough to settle into; the owner asked for 30 to 60 seconds. */
-export const CLIP_TARGET_SECONDS = 30;
-export const CLIP_MAX_SECONDS = 60;
+/**
+ * How long a clip runs. The first cut was 30 to 60 seconds, the owner's own
+ * figure; after an afternoon with it they asked for longer, "up to two
+ * minutes, depending on what's best for that particular one" (Nov 2026). So
+ * the length is not a number but a place to stop: no clip ends before
+ * CLIP_EARLIEST_SECONDS; from there it ends at the reciter's first real pause
+ * (`notablePause`), which is where a passage breathes; with no such pause it
+ * ends at the first ayah past CLIP_SETTLED_SECONDS; and it never passes
+ * CLIP_MAX_SECONDS.
+ */
+export const CLIP_EARLIEST_SECONDS = 45;
+export const CLIP_SETTLED_SECONDS = 80;
+export const CLIP_MAX_SECONDS = 120;
 /**
  * A passage shorter than this is not offered: under ten seconds a loop reads
  * as a stutter. A whole short surah is the exception (Al-Kawthar runs about
@@ -42,11 +52,11 @@ export const CLIP_MAX_SECONDS = 60;
  */
 export const CLIP_MIN_SECONDS = 10;
 /**
- * One long ayah stands alone up to this. Ayat al-Kursi runs 60 to 110 seconds
- * by reciter and is exactly what a feed like this should hold; Al-Baqarah 282
- * runs four minutes and more, which is a recitation, not a clip.
+ * One ayah longer than a clip may be is not a clip. Ayat al-Kursi runs 60 to
+ * 110 seconds by reciter and is exactly what a feed like this should hold;
+ * Al-Baqarah 282 runs four minutes and more, which is a recitation.
  */
-export const CLIP_LONE_AYAH_MAX_SECONDS = 120;
+export const CLIP_LONE_AYAH_MAX_SECONDS = CLIP_MAX_SECONDS;
 /**
  * The longest breath between two ayat of one clip. A reciter's pause between
  * ayat measured 0.5 to 3s across the library's timelines; the shortest thing
@@ -97,23 +107,34 @@ function runsOf(ayat: ClipAyah[]): ClipAyah[][] {
 const length = (ayat: ClipAyah[]) => (ayat.length ? ayat[ayat.length - 1].endSeconds - ayat[0].startSeconds : 0);
 
 /**
- * One run into clips: ayat are added until the clip reaches the target, and
- * one more is taken only while that keeps it under the maximum. A tail too
- * short to stand alone joins the clip before it when the two still make a
- * reasonable clip, and is dropped otherwise.
+ * The pause that counts as one, for this run: clearly longer than the
+ * reciter's usual breath between ayat, and never under a second. Timelines
+ * fetched from mp3quran run each ayah up to the next with no gap at all, so
+ * for those nothing is notable and CLIP_SETTLED_SECONDS decides.
+ */
+function notablePause(run: ClipAyah[]): number {
+  const gaps = run.slice(1).map((a, i) => a.startSeconds - run[i].endSeconds).sort((x, y) => x - y);
+  const usual = gaps.length ? gaps[Math.floor(gaps.length / 2)] : 0;
+  return Math.max(1, usual * 1.8);
+}
+
+/**
+ * One run into clips — see CLIP_EARLIEST_SECONDS for where each one ends. A
+ * tail too short to stand alone joins the clip before it when the two still
+ * make a reasonable clip, and is dropped otherwise.
  */
 function cutRun(run: ClipAyah[]): Clip[] {
   const pieces: ClipAyah[][] = [];
+  const pause = notablePause(run);
   let piece: ClipAyah[] = [];
-  for (const a of run) {
+  for (const [i, a] of run.entries()) {
     const alone = a.endSeconds - a.startSeconds;
-    if (alone > CLIP_MAX_SECONDS) {
-      // A long ayah is never joined to its neighbours, and ends whatever was
-      // being gathered before it.
+    if (alone > CLIP_LONE_AYAH_MAX_SECONDS) {
+      // Too long to be a clip, and a break: what follows must not join what
+      // came before it.
       if (piece.length) pieces.push(piece);
+      pieces.push([]);
       piece = [];
-      if (alone <= CLIP_LONE_AYAH_MAX_SECONDS) pieces.push([a]);
-      else pieces.push([]); // a break: what follows must not join what came before
       continue;
     }
     if (piece.length && length([...piece, a]) > CLIP_MAX_SECONDS) {
@@ -121,7 +142,10 @@ function cutRun(run: ClipAyah[]): Clip[] {
       piece = [];
     }
     piece.push(a);
-    if (length(piece) >= CLIP_TARGET_SECONDS) {
+    const next = run[i + 1];
+    const breath = next ? next.startSeconds - a.endSeconds : Infinity;
+    const long = length(piece);
+    if (long >= CLIP_SETTLED_SECONDS || (long >= CLIP_EARLIEST_SECONDS && breath >= pause)) {
       pieces.push(piece);
       piece = [];
     }
@@ -137,7 +161,7 @@ function cutRun(run: ClipAyah[]): Clip[] {
       prev !== undefined &&
       prev.length > 0 &&
       prev[prev.length - 1].ayah + 1 === p[0].ayah &&
-      length([...prev, ...p]) <= CLIP_MAX_SECONDS + CLIP_MIN_SECONDS;
+      length([...prev, ...p]) <= CLIP_MAX_SECONDS;
     if (joins) prev.push(...p);
     else out.push([...p]);
   }

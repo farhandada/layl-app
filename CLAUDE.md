@@ -647,11 +647,14 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   (`components/track-shelf.tsx`) is still Pick up's "Also in progress";
   `useResumeThenReciter` is the tap the card shares with it.
 - **Discover is a swipe feed of clips, and a clip is not a file.** The middle
-  tab (`/discover`, `components/discover-feed.tsx`): one 30-60s passage a
+  tab (`/discover`, `components/discover-feed.tsx`): one passage a
   screen, the Arabic lit as it's recited, repeating until you swipe — the
   owner's idea, Nov 20 2026, after Reels. `lib/clips.ts` cuts a stored ayah
   timeline into passages (`pnpm test:clips`): a clip is a start and an end in
-  a recitation already stored, begins and ends on an ayah, and is only ever
+  a recitation already stored, begins and ends on an ayah, runs 45s to two
+  minutes and ends at the reciter's first real pause past 45s (it was 30-60s
+  for a day; the owner asked for longer, "depending on what's best for that
+  particular one"), and is only ever
   ayat n, n+1, n+2 with at most `MAX_JOIN_SECONDS` between them — a rakah
   break, an Al-Fatihah and a reciter going back all show as a line that
   doesn't follow on, so none can end up inside one. Measured timelines only.
@@ -708,6 +711,13 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   began inside the first line). Behind it a glow in the surah's own hue
   (`hueOf`), not the blurred reciter photo it started with, which was muddy
   behind half the library.
+  **The page is turned by hand, not by scroll snapping** (pointer events on
+  `[data-pager]`, `touch-action: none`): the slide follows the finger through
+  a CSS variable and the next passage starts as the finger lifts, ~25 ms,
+  where Safari's snap was still settling. A tap pauses at once — waiting out
+  the double-tap window made every pause feel slow — and a double tap puts
+  back what its first tap did. The tap target has no ring, highlight or
+  selection: pressing it must look like pressing a video.
   Leaving the app pauses it and it stays paused until a tap (resuming by
   itself shipped for an hour and the owner turned it down).
   The mini player is hidden on Discover unless the player is sounding

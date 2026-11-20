@@ -1,6 +1,6 @@
 "use client";
 
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { Bookmark, Heart, Play } from "lucide-react";
 import PrefetchLink from "@/components/prefetch-link";
 import ReciterAvatar from "@/components/reciter-avatar";
@@ -37,8 +37,13 @@ const REPORT_EVERY_MS = 15_000;
 const SKIPPED_UNDER_SECONDS = 5;
 /** How close to the end the next page is asked for. */
 const FETCH_WHEN_LEFT = 3;
-/** Two taps this close together are a like, not a pause and a play. */
-const DOUBLE_TAP_MS = 250;
+/** Two taps this close together are a like. */
+const DOUBLE_TAP_MS = 280;
+/** A finger has to travel this far before a touch is a swipe and not a tap. */
+const DRAG_STARTS_PX = 8;
+/** Let go past this share of the screen, or faster than this, and it turns. */
+const TURN_AT_FRACTION = 0.16;
+const TURN_AT_PX_PER_MS = 0.3;
 /** Slides this far either side of the one on screen are drawn in full. */
 const DRAWN_AROUND = 1;
 
@@ -158,7 +163,11 @@ function Feed({ mode }: { mode: FeedMode }) {
   const accountId = useAccountId();
   const toast = useToast();
 
-  const scrollerRef = useRef<HTMLDivElement>(null);
+  const pagerRef = useRef<HTMLDivElement>(null);
+  const dragRef = useRef<{ id: number; y0: number; t0: number; dy: number; moved: boolean } | null>(null);
+  /** The touch that just ended was a swipe, so the click after it is not a tap. */
+  const swipedRef = useRef(false);
+  const wheelAtRef = useRef(0);
   const barRef = useRef<HTMLSpanElement>(null);
   const clipsRef = useRef(clips);
   const activeRef = useRef(active);
@@ -167,7 +176,7 @@ function Feed({ mode }: { mode: FeedMode }) {
   /** Wall-clock listening not yet reported, and when it last ran. */
   const pendingRef = useRef({ seconds: 0, since: 0 });
   const fetchingRef = useRef(false);
-  const tapRef = useRef<{ at: number; timer: number | null } | null>(null);
+  const tapRef = useRef<{ at: number; paused: boolean } | null>(null);
 
   useEffect(() => {
     clipsRef.current = clips;
@@ -189,13 +198,6 @@ function Feed({ mode }: { mode: FeedMode }) {
   useEffect(() => {
     if (feed().clips.length === 0) fetchFirst();
   }, [fetchFirst]);
-
-  // Back on the passage you left, before anything is painted.
-  const hasClips = clips.length > 0;
-  useLayoutEffect(() => {
-    const root = scrollerRef.current;
-    if (root && feed().position > 0) root.scrollTop = feed().position * root.clientHeight;
-  }, [hasClips]);
 
   // ---- the page under the bottom stack ---------------------------------
   // The mini player comes and goes, so the stack's height isn't a constant.
@@ -304,23 +306,66 @@ function Feed({ mode }: { mode: FeedMode }) {
     if (started) for (const el of clipAudio() ?? []) el.pause();
   }, [player.isPlaying]);
 
-  // ---- which slide is on screen ------------------------------------------
-  useEffect(() => {
-    const root = scrollerRef.current;
-    if (!root) return;
-    const io = new IntersectionObserver(
-      (entries) => {
-        for (const e of entries) {
-          if (!e.isIntersecting) continue;
-          const i = Number((e.target as HTMLElement).dataset.index);
-          if (Number.isInteger(i)) setActive(i);
-        }
-      },
-      { root, threshold: 0.6 },
-    );
-    for (const el of root.querySelectorAll("[data-index]")) io.observe(el);
-    return () => io.disconnect();
-  }, [clips.length]);
+  // ---- turning the page -----------------------------------------------
+  /**
+   * The feed is paged by hand, not by the browser's scroll snapping, which
+   * is what it was first: Safari's snap takes its time settling, and the
+   * owner felt it against Instagram at once ("when you're scrolling through,
+   * it's a little bit slow"). Here the slide is under the finger from the
+   * first pixel (a CSS variable, no render), and on letting go it is decided
+   * there and then: the next passage starts sounding as the slide begins to
+   * move, not when it has arrived. Three slides exist at a time, each placed
+   * by how far it is from the one on screen.
+   */
+  const turn = (by: number) => {
+    const to = Math.min(clipsRef.current.length - 1, Math.max(0, activeRef.current + by));
+    if (to !== activeRef.current) setActive(to);
+  };
+  const onPointerDown = (e: React.PointerEvent) => {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    swipedRef.current = false;
+    dragRef.current = { id: e.pointerId, y0: e.clientY, t0: performance.now(), dy: 0, moved: false };
+  };
+  const onPointerMove = (e: React.PointerEvent) => {
+    const d = dragRef.current;
+    const pager = pagerRef.current;
+    if (!d || !pager || e.pointerId !== d.id) return;
+    let dy = e.clientY - d.y0;
+    if (!d.moved) {
+      if (Math.abs(dy) < DRAG_STARTS_PX) return;
+      d.moved = true;
+      swipedRef.current = true;
+      pager.dataset.dragging = "";
+      try {
+        pager.setPointerCapture(e.pointerId);
+      } catch {
+        // A pointer the browser doesn't hold (a test's): it still drags.
+      }
+    }
+    // Nothing above the first or below the last: it gives a little and stops.
+    if ((dy > 0 && activeRef.current === 0) || (dy < 0 && activeRef.current >= clipsRef.current.length - 1)) dy *= 0.25;
+    d.dy = dy;
+    pager.style.setProperty("--drag", `${dy}px`);
+  };
+  const onPointerEnd = (e: React.PointerEvent) => {
+    const d = dragRef.current;
+    const pager = pagerRef.current;
+    if (!d || e.pointerId !== d.id) return;
+    dragRef.current = null;
+    if (!d.moved || !pager) return;
+    delete pager.dataset.dragging;
+    pager.style.setProperty("--drag", "0px");
+    const speed = d.dy / Math.max(1, performance.now() - d.t0);
+    const far = Math.abs(d.dy) > pager.clientHeight * TURN_AT_FRACTION || Math.abs(speed) > TURN_AT_PX_PER_MS;
+    if (far) turn(d.dy < 0 ? 1 : -1);
+  };
+  /** A mouse wheel or trackpad, for the app on a desktop. */
+  const onWheel = (e: React.WheelEvent) => {
+    const now = performance.now();
+    if (Math.abs(e.deltaY) < 24 || now - wheelAtRef.current < 450) return;
+    wheelAtRef.current = now;
+    turn(e.deltaY > 0 ? 1 : -1);
+  };
 
   // ---- more clips ----------------------------------------------------------
   useEffect(() => {
@@ -480,29 +525,36 @@ function Feed({ mode }: { mode: FeedMode }) {
 
   // ---- taps ----------------------------------------------------------------
   /**
-   * One tap pauses or plays; two close together like, as on a reel, and a
-   * double tap only ever likes — it never takes a heart back.
+   * One tap pauses or plays, at once; two close together like, as on a reel,
+   * and a double tap only ever likes — it never takes a heart back.
    *
-   * A pause waits out the double-tap window, or the first tap of a like would
-   * break the recitation off mid-word. A play does not wait: it has to happen
-   * inside the tap for iOS to allow it, and a like's first tap starting a
-   * paused passage is no harm.
+   * A pause used to wait out the double-tap window, so that the first tap of
+   * a like wouldn't break the recitation off; the owner felt every pause as
+   * slow ("when I'm pressing on it, it's a little bit slow"), and pauses are
+   * what the screen is tapped for. So the first tap always acts, and a
+   * second one puts back what the first did: a like while it plays is a
+   * quarter-second's silence, which is the cheaper of the two costs.
    */
   const onTap = () => {
+    // The click that ends a swipe is not a tap.
+    if (swipedRef.current) return;
     const el = elementFor(active);
     const clip = clips[active];
     if (!el || !clip) return;
     const now = performance.now();
     const before = tapRef.current;
     if (before && now - before.at < DOUBLE_TAP_MS) {
-      if (before.timer !== null) window.clearTimeout(before.timer);
       tapRef.current = null;
       setHeart(clip.track, true);
       setBurst((n) => n + 1);
+      if (before.paused) {
+        setRest(null);
+        el.play().catch(() => setRest("blocked"));
+      }
       return;
     }
     if (el.paused) {
-      tapRef.current = { at: now, timer: null };
+      tapRef.current = { at: now, paused: false };
       setRest(null);
       if (el.dataset.loaded === clip.id) {
         el.play().catch(() => setRest("blocked"));
@@ -513,12 +565,9 @@ function Feed({ mode }: { mode: FeedMode }) {
       }
       return;
     }
-    const timer = window.setTimeout(() => {
-      tapRef.current = null;
-      el.pause();
-      setRest("user");
-    }, DOUBLE_TAP_MS);
-    tapRef.current = { at: now, timer };
+    el.pause();
+    setRest("user");
+    tapRef.current = { at: now, paused: true };
   };
 
   /**
@@ -578,31 +627,44 @@ function Feed({ mode }: { mode: FeedMode }) {
   return (
     <div className="fixed inset-x-0 top-0 z-20 bg-bg md:left-[14rem]" style={{ bottom: stack }}>
       <div
-        ref={scrollerRef}
-        className="h-full snap-y snap-mandatory overflow-y-auto overscroll-contain [scrollbar-width:none]"
+        ref={pagerRef}
+        data-pager
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerEnd}
+        onPointerCancel={onPointerEnd}
+        onWheel={onWheel}
+        // The page turns under the finger here, so the browser must not try
+        // to scroll, select or call out anything in it.
+        className="relative h-full touch-none overflow-clip select-none [-webkit-touch-callout:none]"
       >
-        {clips.map((clip, i) => (
-          <section
-            key={clip.id}
-            data-index={i}
-            // The passage's edges, for pnpm test:phone to hold playback to.
-            data-start={clip.startSeconds}
-            data-end={clip.endSeconds}
-            // Clipped, not hidden: a hidden box can still be scrolled, and when
-            // the mini player appeared and the slide got shorter, focus moved
-            // it 34px up and cut the surah's name off (seen at phone size).
-            className="relative h-full snap-start snap-always overflow-clip"
-            aria-label={`${clip.track.surahName ?? clip.track.title}, ${clip.track.reciterName}`}
-          >
-            {Math.abs(i - active) <= DRAWN_AROUND && (
+        {clips.map((clip, i) =>
+          Math.abs(i - active) > DRAWN_AROUND ? null : (
+            <section
+              key={clip.id}
+              data-index={i}
+              // The passage's edges, for pnpm test:phone to hold playback to.
+              data-start={clip.startSeconds}
+              data-end={clip.endSeconds}
+              // Placed by how far it is from the slide on screen, plus the
+              // finger. Clipped, not hidden: a hidden box can still be
+              // scrolled, and one was, by focus, cutting the top off.
+              style={
+                {
+                  "--i": i - active,
+                  transform: "translate3d(0, calc(var(--i) * 100% + var(--drag, 0px)), 0)",
+                } as React.CSSProperties
+              }
+              className="absolute inset-0 overflow-clip transition-transform duration-[260ms] ease-[cubic-bezier(0.22,0.8,0.2,1)] will-change-transform [[data-dragging]_&]:transition-none"
+              aria-label={`${clip.track.surahName ?? clip.track.title}, ${clip.track.reciterName}`}
+            >
               <Slide
                 clip={clip}
                 playing={i === active && playing}
                 paused={i === active && paused && !playing}
                 // Only ever this passage's own: one number shared by every
-                // slide lit the new passage at the old one's ayah for a
-                // moment after a swipe, and scrolled its opening out of view
-                // — the owner saw the first ayah's words cut off.
+                // slide showed the new passage at the old one's ayah for a
+                // moment after a swipe.
                 lit={i === active && lit.clip === clip.id ? lit.index : -1}
                 burst={i === active ? burst : 0}
                 hearted={hearted(clip.track)}
@@ -613,9 +675,9 @@ function Feed({ mode }: { mode: FeedMode }) {
                 onSave={() => setSaving(clip.track.id)}
                 onContinue={() => continueSurah(clip)}
               />
-            )}
-          </section>
-        ))}
+            </section>
+          ),
+        )}
       </div>
       {/* How far through the passage, along the bottom edge; breathing while
           the audio is still on its way, so a wait reads as a wait. Both are
@@ -716,7 +778,11 @@ function Slide({
         type="button"
         onClick={onTap}
         aria-label={playing ? "Pause" : "Play"}
-        className="absolute inset-0 flex touch-manipulation flex-col overflow-clip px-5 pt-[calc(env(safe-area-inset-top)+3.75rem)] pb-[10.5rem] text-left"
+        // No ring, no highlight, nothing selectable: pressing it must change
+        // nothing on screen but the play mark, as pressing a video does. The
+        // owner saw "an outline of the Arabic as well as the English" on a
+        // press (Nov 2026).
+        className="absolute inset-0 flex flex-col overflow-clip px-5 pt-[calc(env(safe-area-inset-top)+3.75rem)] pb-[10.5rem] text-left outline-none select-none [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] focus:outline-none focus-visible:outline-none"
       >
         {/* One ayah at a time, as a reel shows one line: the ayah being
             recited, large and centred, with its meaning under it (picked
