@@ -11,22 +11,25 @@ import { usePlayer } from "@/components/player-provider";
 import { useAccountId } from "@/components/role-provider";
 import { useToast } from "@/components/toast-provider";
 import {
-  assign,
   clipAudio,
-  elementFor,
+  clipElement,
+  clipPlaced,
+  clipReady,
+  clipTime,
+  currentClipId,
   feed,
   feedState,
   followPending,
-  hush,
   forget,
+  hushClips,
+  keepClips,
   loadFeed,
   moreFeed,
-  release,
-  restart,
+  playClip,
+  prepareClip,
+  restartClip,
   setFeedMode,
-  sourceFor,
-  trackTime,
-  unlock,
+  unlockClips,
   type FeedMode,
 } from "@/lib/clip-audio";
 import type { FeedClip } from "@/lib/clip-feed";
@@ -102,10 +105,8 @@ export default function DiscoverFeed() {
   const pick = (next: FeedMode) => {
     if (next === mode) return;
     // Inside the tap, so whatever the other tab plays first may start.
-    for (const el of clipAudio() ?? []) {
-      hush(el);
-      unlock(el);
-    }
+    hushClips();
+    unlockClips();
     setFeedMode(next);
     setMode(next);
   };
@@ -151,10 +152,12 @@ function Feed({ mode }: { mode: FeedMode }) {
   const [empty, setEmpty] = useState(false);
   // The tab's tap may have started it already.
   const [playing, setPlaying] = useState(() => {
-    const el = elementFor(feed().position);
-    return !!el && !el.paused && !el.dataset.priming;
+    const el = clipElement();
+    return !!el && !el.paused && !el.dataset.priming && currentClipId() === feed().clips[feed().position]?.id;
   });
   const [rest, setRest] = useState<Rest>(null);
+  /** Asked to play and waiting on audio: at the start, or having outrun it. */
+  const [stalled, setStalled] = useState(false);
   /** The ayah lit, and the passage it belongs to — see where it's passed down. */
   const [lit, setLit] = useState<{ clip: string; index: number }>({ clip: "", index: -1 });
   const [hearts, setHearts] = useState<Record<string, boolean>>({});
@@ -226,7 +229,7 @@ function Feed({ mode }: { mode: FeedMode }) {
     (trackId: string | undefined) => {
       const p = pendingRef.current;
       if (p.since) {
-        const el = elementFor(activeRef.current);
+        const el = clipElement();
         p.seconds += (performance.now() - p.since) / 1000;
         p.since = el && !el.paused ? performance.now() : 0;
       }
@@ -250,49 +253,25 @@ function Feed({ mode }: { mode: FeedMode }) {
   );
 
   // ---- playing ---------------------------------------------------------
-  /** Plays slide `i` once its audio is in its element. */
-  const start = (i: number) => {
-    const el = elementFor(i);
-    const clip = clipsRef.current[i];
-    if (!el || !clip) return;
-    assign(el, clip)
-      .then(() => {
-        // Swiped on while it was being fetched.
-        if (activeRef.current !== i || el.dataset.clip !== clip.id) return;
-        return el.play().then(() => setRest(null));
-      })
-      .catch(() => {
-        // Refused: no tap has unlocked it yet, or the source failed.
-        if (activeRef.current === i) setRest("blocked");
-      });
-  };
-
   /**
-   * Makes slide `i` the one that sounds, now, without waiting for React:
-   * the element that has been holding it is played in this very call. From a
-   * swipe that call is inside the finger's own event, which is also the
-   * surest thing iOS can be given.
+   * Makes slide `i` the one that sounds, now, without waiting for React.
+   * Where its opening is already in, play() happens inside this very call —
+   * from a swipe that is the finger's own event, which is also the surest
+   * thing iOS can be given.
    */
   const sound = (i: number) => {
-    const el = elementFor(i);
     const clip = clipsRef.current[i];
-    if (!el || !clip) return;
-    const other = elementFor(i + 1);
-    if (other) hush(other);
-    for (const e of clipAudio() ?? []) delete e.dataset.clipActive;
-    el.dataset.clipActive = "true";
+    if (!clip) return;
     activeRef.current = i;
-    if (el.dataset.loaded === clip.id) {
-      if (el.dataset.cut !== undefined) el.currentTime = 0;
-      el.play().then(
-        () => setRest(null),
-        () => start(i),
-      );
-    } else {
-      // Not in its element yet (a quick second swipe, or back the way you
-      // came): fetched, then played.
-      start(i);
-    }
+    playClip(clip).then(
+      () => {
+        if (activeRef.current === i) setRest(null);
+      },
+      // Refused: no tap has unlocked it yet, or it could not be fetched.
+      () => {
+        if (activeRef.current === i) setRest("blocked");
+      },
+    );
   };
   // A new slide: settle up for the one left, play this one, and get the one
   // after it ready in the other element.
@@ -311,22 +290,19 @@ function Feed({ mode }: { mode: FeedMode }) {
       previousRef.current = clip;
       heardRef.current = { seconds: 0, signalled: false };
       if (barRef.current) barRef.current.style.width = "0%";
-      const el = elementFor(active);
-      // Unless a swipe (`sound`) or the tab's tap already has it going.
-      const going = !!el && el.dataset.clip === clip.id && (!el.paused || el.dataset.clipActive === "true");
-      if (!going) sound(active);
-      else if (el) el.dataset.clipActive = "true";
+      // Unless a swipe (`sound`) or the tab's tap already has it going. "Has
+      // it" is not enough: a remount pauses everything on its way out
+      // (React's development double-mount does exactly that), so one that is
+      // the right passage but silent is started again.
+      const el = clipElement();
+      if (currentClipId() !== clip.id || !el || el.paused) sound(active);
     }
     // What comes next, whenever it becomes known (a page arriving counts):
-    // the next passage into the idle element, the one after into memory.
-    const next = clips[active + 1];
-    const idle = elementFor(active + 1);
-    if (next && idle) void assign(idle, next).catch(() => {});
-    // Three ahead, not one: a thumb goes through passages faster than a
-    // megabyte arrives, and one ahead meant the second quick swipe waited.
-    for (const c of clips.slice(active + 2, active + 4)) void sourceFor(c);
-    release(clips.slice(Math.max(0, active - 1), active + 4).map((c) => c.id));
-    // `start` reads refs; a slide or a new page is the trigger.
+    // the openings of the next three, so a thumb moving through them finds
+    // each one ready. Only the passage that is sounding is fetched whole.
+    for (const c of clips.slice(active + 1, active + 4)) prepareClip(c);
+    keepClips(clips.slice(Math.max(0, active - 1), active + 4));
+    // `sound` reads refs; a slide or a new page is the trigger.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active, clips]);
 
@@ -340,7 +316,7 @@ function Feed({ mode }: { mode: FeedMode }) {
   useEffect(() => {
     const started = player.isPlaying && !playerWasPlayingRef.current;
     playerWasPlayingRef.current = player.isPlaying;
-    if (started) for (const el of clipAudio() ?? []) hush(el);
+    if (started) hushClips();
   }, [player.isPlaying]);
 
   // ---- turning the page -----------------------------------------------
@@ -472,34 +448,30 @@ function Feed({ mode }: { mode: FeedMode }) {
   // `timeupdate` as well, which is what still fires with the phone locked.
   useEffect(() => {
     const els = clipAudio();
-    if (!els) return;
+    if (els.length === 0) return;
     let frame = 0;
     let last = performance.now();
-    const current = () => elementFor(activeRef.current)!;
+    const current = () => clipElement();
 
     const tick = () => {
       const el = current();
       const clip = clipsRef.current[activeRef.current];
-      if (!clip || el.dataset.loaded !== clip.id || el.readyState < 1 || el.seeking) return;
+      // Only once this passage is the one in the element and placed: until
+      // then the clock is the last passage's, or nothing's.
+      if (!el || !clip || currentClipId() !== clip.id || !clipPlaced() || el.seeking) return;
       const now = performance.now();
       if (!el.paused) heardRef.current.seconds += (now - last) / 1000;
       last = now;
 
-      const t = trackTime(el);
-      const ended = t >= clip.endSeconds - 0.03;
-      // A whole recitation that hasn't been placed yet sits far before the
-      // passage. Only that: a cut is never "before", it begins a breath
-      // early by design, and chasing a few hundredths with a seek is what
-      // stuttered on a real iPhone.
-      const unplaced = el.dataset.cut === undefined && t < clip.startSeconds - 1;
-      if (ended || unplaced) {
+      const t = clipTime();
+      if (t >= clip.endSeconds - 0.03) {
         // Round again. Heard through once is the signal; the fifth time
         // round says nothing the first didn't.
-        if (ended && !heardRef.current.signalled) {
+        if (!heardRef.current.signalled) {
           heardRef.current.signalled = true;
           signal(clip.track.id, "heard");
         }
-        restart(el, clip.startSeconds);
+        restartClip();
         return;
       }
       const at = clip.ayat.findIndex((a) => t >= a.startSeconds - 0.02 && t < a.endSeconds);
@@ -529,6 +501,14 @@ function Feed({ mode }: { mode: FeedMode }) {
       begin();
       setPlaying(true);
     };
+    // "play" says it was asked to; "playing" says sound is coming out. With
+    // a passage that starts on its opening seconds the two can be apart.
+    const onWaiting = (e: Event) => {
+      if (mine(e)) setStalled(true);
+    };
+    const onPlaying = (e: Event) => {
+      if (mine(e)) setStalled(false);
+    };
     const onPause = (e: Event) => {
       if (!mine(e)) return;
       setPlaying(false);
@@ -547,30 +527,34 @@ function Feed({ mode }: { mode: FeedMode }) {
     // whole recitation in the player, which is meant to keep going.
     const onVisibility = () => {
       if (!document.hidden) return;
-      const wasPlaying = !current().paused;
-      for (const e of els) hush(e);
+      const el = current();
+      const wasPlaying = !!el && !el.paused;
+      hushClips();
       if (wasPlaying) setRest("user");
     };
     document.addEventListener("visibilitychange", onVisibility);
     for (const el of els) {
       el.addEventListener("play", onPlay);
+      el.addEventListener("waiting", onWaiting);
+      el.addEventListener("playing", onPlaying);
       el.addEventListener("pause", onPause);
       el.addEventListener("timeupdate", onTime);
     }
     window.addEventListener("pagehide", onHide);
     // Already sounding when the screen arrived: its play event has been and
     // gone, so pick it up from here.
-    const now = elementFor(feed().position);
+    const now = current();
     if (now && !now.paused && !now.dataset.priming) begin();
     return () => {
       cancelAnimationFrame(frame);
       for (const el of els) {
         el.removeEventListener("play", onPlay);
+        el.removeEventListener("waiting", onWaiting);
+        el.removeEventListener("playing", onPlaying);
         el.removeEventListener("pause", onPause);
         el.removeEventListener("timeupdate", onTime);
         // Leaving the tab: stop.
-        hush(el);
-        delete el.dataset.clipActive;
+        el.pause();
       }
       window.removeEventListener("pagehide", onHide);
       document.removeEventListener("visibilitychange", onVisibility);
@@ -632,39 +616,35 @@ function Feed({ mode }: { mode: FeedMode }) {
   const onTap = () => {
     // The click that ends a swipe is not a tap.
     if (swipedRef.current) return;
-    const el = elementFor(active);
     const clip = clips[active];
-    if (!el || !clip) return;
+    if (!clip) return;
+    const el = clipElement();
+    const sounding = !!el && !el.paused && currentClipId() === clip.id;
     const now = performance.now();
     const before = tapRef.current;
+    // Play again from where it was: the passage is still in the element.
+    const resume = () => {
+      setRest(null);
+      if (el && currentClipId() === clip.id && clipReady(clip)) el.play().catch(() => setRest("blocked"));
+      else sound(active);
+    };
     if (before && now - before.at < DOUBLE_TAP_MS) {
       tapRef.current = null;
       setHeart(clip.track, true);
       setBurst((n) => n + 1);
-      if (before.paused) {
-        setRest(null);
-        el.play().catch(() => setRest("blocked"));
-      }
+      if (before.paused) resume();
       return;
     }
-    if (el.paused) {
+    if (!sounding) {
       tapRef.current = { at: now, paused: false };
-      setRest(null);
-      // This tap is also the other element's permission to play: reached
-      // without the tab's tap (a reload, a link), the feed had only ever
-      // unlocked the one it was playing, and the first swipe sat silent.
-      const idle = elementFor(active + 1);
-      if (idle && !idle.dataset.priming) unlock(idle);
-      if (el.dataset.loaded === clip.id) {
-        el.play().catch(() => setRest("blocked"));
-      } else {
-        // Still being fetched: this tap unlocks it, and it plays when it's in.
-        unlock(el);
-        start(active);
-      }
+      // This tap is every element's permission to play from here on:
+      // reached without the tab's tap (a reload, a link), nothing had been
+      // unlocked, and the first swipe sat silent.
+      resume();
+      unlockClips();
       return;
     }
-    hush(el);
+    el.pause();
     setRest("user");
     tapRef.current = { at: now, paused: true };
   };
@@ -676,8 +656,7 @@ function Feed({ mode }: { mode: FeedMode }) {
    * the hand-over is the same voice carrying on, not a silence and a start.
    */
   const continueSurah = (c: FeedClip) => {
-    const el = elementFor(active);
-    const from = el && el.dataset.loaded === c.id ? trackTime(el) : c.startSeconds;
+    const from = currentClipId() === c.id && clipPlaced() ? clipTime() : c.startSeconds;
     setRest("handed");
     player.playQueue([c.track], 0, from);
     // …and the full player comes up over the feed, so "continue" visibly
@@ -783,12 +762,12 @@ function Feed({ mode }: { mode: FeedMode }) {
           always there and one is hidden: the bar is written to by ref. */}
       <span aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 block h-0.5 bg-white/10">
         <span
-          data-loading={rest === null && !playing ? "" : undefined}
-          className={`absolute inset-0 animate-pulse bg-accent/60 ${rest === null && !playing ? "" : "hidden"}`}
+          data-loading={rest === null && (!playing || stalled) ? "" : undefined}
+          className={`absolute inset-0 animate-pulse bg-accent/60 ${rest === null && (!playing || stalled) ? "" : "hidden"}`}
         />
         <span
           ref={barRef}
-          className={`block h-full bg-accent ${rest === null && !playing ? "invisible" : ""}`}
+          className={`block h-full bg-accent ${rest === null && (!playing || stalled) ? "invisible" : ""}`}
           style={{ width: "0%" }}
         />
       </span>

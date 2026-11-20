@@ -66,7 +66,7 @@ export type Mp3Head = {
   tagged: boolean;
 };
 
-type Frame = { length: number; bitrateIndex: number; version: number; sampleRateIndex: number };
+type Frame = { length: number; bitrateIndex: number; version: number; sampleRateIndex: number; seconds: number };
 
 /** The frame starting at `i`, or null when those four bytes aren't a header. */
 function frameAt(b: Uint8Array, i: number): Frame | null {
@@ -81,7 +81,8 @@ function frameAt(b: Uint8Array, i: number): Frame | null {
   const bitrate = (version === 3 ? BITRATES_V1 : BITRATES_V2)[bitrateIndex] * 1000;
   const sampleRate = SAMPLE_RATES[version][sampleRateIndex];
   const length = Math.floor(((version === 3 ? 144 : 72) * bitrate) / sampleRate) + padding;
-  return { length, bitrateIndex, version, sampleRateIndex };
+  // Layer III holds 1152 samples a frame in MPEG-1 and 576 in MPEG-2/2.5.
+  return { length, bitrateIndex, version, sampleRateIndex, seconds: (version === 3 ? 1152 : 576) / sampleRate };
 }
 
 /**
@@ -163,4 +164,24 @@ export function cutClip(
     audio: bytes.subarray(at),
     offsetSeconds: (from + at - head.firstAudio) / head.bytesPerSecond - delay,
   };
+}
+
+/**
+ * How far whole frames run from `from`, which must be the start of one, and
+ * how much audio that is. Stops at the first frame that isn't all there, so
+ * what is left over can wait for the bytes that complete it: a passage is
+ * streamed in pieces (lib/clip-stream.ts) and only whole frames are ever
+ * handed to the decoder, which is what lets pieces of different passages be
+ * appended in any order.
+ */
+export function wholeFrames(b: Uint8Array, from = 0): { end: number; seconds: number } {
+  let i = from;
+  let seconds = 0;
+  for (;;) {
+    const f = frameAt(b, i);
+    if (!f || i + f.length > b.length) break;
+    i += f.length;
+    seconds += f.seconds;
+  }
+  return { end: i, seconds };
 }

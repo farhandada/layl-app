@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import PrefetchLink from "@/components/prefetch-link";
 import { Home, Library, Search, SquarePlay, Upload } from "lucide-react";
 import { startFromTap } from "@/lib/clip-audio";
+import { DISCOVER_PATH } from "@/components/discover-host";
 import { scrollBehavior } from "@/lib/motion";
 import Mark from "@/components/mark";
 import { useCanEdit } from "@/components/role-provider";
@@ -46,10 +47,18 @@ function useTabTap() {
   const pathname = usePathname();
 
   return (href: string) => (e: React.MouseEvent) => {
-    // This tap is the one iOS counts for the feed's audio, and the feed's
-    // first passage is usually already in memory: it starts here, in the
-    // tap, before the screen has changed (lib/clip-audio.ts).
-    if (href === "/discover" && pathname !== href) startFromTap();
+    // Discover is not navigated to: its feed is already on the phone, so
+    // the address is changed here and the layout draws it at once
+    // (components/discover-host.tsx). The same tap starts its first passage,
+    // which is also the gesture iOS wants for audio (lib/clip-audio.ts).
+    if (href === DISCOVER_PATH) {
+      e.preventDefault();
+      if (pathname !== DISCOVER_PATH) {
+        startFromTap();
+        window.history.pushState(null, "", DISCOVER_PATH);
+      }
+      return;
+    }
     if (pathname !== href) return; // let the link navigate to the tab root
 
     e.preventDefault();

@@ -663,7 +663,34 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   **It learns with no buttons** (the owner's pick): heard through once counts
   for the reciter, swiped past inside five seconds counts against
   (`ClipTaste`, `tasteWeight`, bounded so nobody is shut out).
-  **A clip's audio is its own small file, cut by bytes** (`lib/clip-bytes.ts`).
+  **Discover's audio is one stream, and the screen is drawn from the
+  layout** — both rebuilt Nov 20 2026 after the owner said to prove each
+  cause before fixing it, and both proven first with probe pages run in the
+  iOS Simulator. *Opening:* the tab was a navigation and every screen here
+  is rendered on request; with the server held back two seconds the feed
+  appeared after 2,341 ms, `/discover?_rsc` the one thing asked for. Now
+  `nav.tsx` changes the address with `history.pushState` (Next's router
+  follows it) and `components/discover-host.tsx` draws the feed from the
+  layout the same instant: 70-110 ms, nothing asked of the server. The
+  `/discover` page renders nothing and exists so a reload lands in the app.
+  *Swiping:* the wait was never the audio engine — a cold start measured
+  ~95 ms on iOS, the same as a jump inside playing audio — it was data: a
+  passage had to arrive whole (up to 2 MB) before it could start.
+  `lib/clip-stream.ts` appends every passage into one `<audio>` through
+  Managed Media Source, each in its own 150s stretch of the timeline, as
+  whole MP3 frames only (`wholeFrames`); a passage starts on its first
+  eight seconds, the rest streams in while it plays, and only the openings
+  of the next three are fetched ahead. `pnpm test:phone slow` holds every
+  large audio request for six seconds and requires a swipe to sound within
+  1.2s (measured 180-430 ms) and the late data to join as one stretch.
+  **`changeType("audio/mpeg")` before appending a different passage is
+  load bearing**: two recordings in different formats (64 kbps mono beside
+  160 kbps stereo is ordinary) in one buffer otherwise keep 0.05s of 7.97s
+  appended and drop the rest, silently. The first probe used one recording
+  and missed it. Where Media Source is missing or a file can't be cut, a
+  passage is a file of its own in a second element (below), which is how
+  all of them were played at first; only one element ever plays.
+  **A clip's audio is cut by bytes** (`lib/clip-bytes.ts`).
   The first version pointed an `<audio>` at the whole recitation and sought:
   a connection, the head, then a second request at the seek point, all after
   the swipe, and an iPhone buffers nothing until play(). The owner: "much,
@@ -685,11 +712,10 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   unreadable one is refused and the feed seeks the whole file instead.
   WebKit sends a `Range` fetch cross-origin with no preflight (measured), so
   R2's CORS rule needs nothing added. **The feed's state lives outside React,
-  in `lib/clip-audio.ts`**: the passages, their sources, the position you
-  left at, and two `<audio>` elements that take turns so the next passage is
-  loaded and placed before the swipe. `DiscoverWarm` in the layout fetches the
-  first page and the first passage's audio 1.5s after the app opens (one
-  passage, nothing on Save-Data), and **the Discover tab's own tap calls
+  in `lib/clip-audio.ts`**: the passages, their audio, and the position you
+  left at. `DiscoverWarm` in the layout fetches the first page and the first
+  passage's opening 0.4s after the app opens (a few hundred KB at most,
+  nothing on Save-Data), and **the Discover tab's own tap calls
   `startFromTap()`: a real play() in a real tap on audio already in memory**
   — so the screen is never what is waited on. **Tap-to-sound is not
   solved**: "40-70 ms" was measured to the element reporting `playing`;
@@ -699,9 +725,8 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   also the answer to iOS's tap rule; an unlock-then-play-on-arrival version
   worked in the Simulator and not on the owner's phone, where the wait for
   the audio was long enough that they tapped, which paused it. So
-  `/discover` fetches nothing on the server. A cut has its own clock:
-  `trackTime` and `seekTrack` convert, and everything outside that file
-  thinks in recitation time. Its own audio, not the player's, because a clip
+  `/discover` fetches nothing on the server. Each way of playing has its own
+  clock; `clipTime()` is always the recitation's. Its own audio, not the player's, because a clip
   must not move a recitation's resume point or count as a play. One tap
   pauses (after the 250 ms double-tap window, or a like would break the
   recitation off) or plays (at once, inside the tap); two taps like and

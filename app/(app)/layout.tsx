@@ -7,6 +7,7 @@ import KeyboardWatch from "@/components/keyboard-watch";
 import TimeZoneCookie from "@/components/time-zone-cookie";
 import GapSkipLoader from "@/components/gap-skip-loader";
 import DiscoverWarm from "@/components/discover-warm";
+import DiscoverHost from "@/components/discover-host";
 import { BottomNav, Sidebar } from "@/components/nav";
 import { RoleProvider } from "@/components/role-provider";
 import { currentProfile } from "@/lib/account";
@@ -33,6 +34,7 @@ export default async function AppLayout({
         <TimeZoneCookie />
         <GapSkipLoader />
         <DiscoverWarm />
+        <DiscoverHost />
 
         <div className="flex min-h-dvh">
           <Sidebar />

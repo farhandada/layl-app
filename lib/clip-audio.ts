@@ -1,33 +1,34 @@
 /**
  * Discover's feed, as the browser holds it between visits to the tab: the
- * passages, each one's audio, and the two `<audio>` elements that play them.
- * Browser only, and deliberately outside React — everything here has to
- * exist before the feed screen does.
+ * passages, and the audio that plays them. Browser only, and deliberately
+ * outside React — everything here has to exist before the feed screen does.
  *
  * **Why outside.** The owner's test of the first version was "press
- * Discover and it should just play", and it didn't on their phone: the page
- * had to be fetched, then the passages, then the audio, and only then could
- * anything sound — by which time they had tapped, which paused it. So the
- * work is moved in front of the tap. A moment after the app opens, `warm()`
- * fetches the first passages and their audio (lib/clip-bytes.ts: each is a
- * few hundred KB cut out of the recitation by a Range request) and hands the
- * first to an element. The Discover tab's own tap then calls `startFromTap()`,
- * which is a real play() inside a real tap on audio already in memory: sound
- * starts with the tap, before the screen has changed.
+ * Discover and it should just play", and it didn't on their phone. So the
+ * work is moved in front of the tap: a moment after the app opens, `warm()`
+ * fetches the first passages and the opening of the first one, and the
+ * Discover tab's own tap calls `startFromTap()` — a real play() inside a
+ * real tap, on audio already in memory, before the screen has changed.
  *
- * **Two elements, taking turns.** The one not playing holds the next
- * passage, loaded and placed, so a swipe is a play() and nothing else. iOS
- * only starts audio from a tap, but lifts that from an element for good once
- * play() is called on it during one (measured for the player's own element —
- * primePlayback in components/player-provider.tsx), so the tap that starts
- * one unlocks the other.
+ * **How a passage is played.** Through lib/clip-stream.ts wherever it can
+ * be: one element, every passage appended into it, a swipe a jump within
+ * it, and a passage startable as soon as its opening seconds are in. Where
+ * it can't — a browser with no Media Source for MP3, or a recitation that
+ * can't be cut by bytes — the passage is a file of its own in a second
+ * element (`sourceFor`), which is how all of them were played at first.
  *
- * **Clocks.** A passage cut by bytes is its own short file, so its element's
- * `currentTime` starts near zero; `trackTime` adds back where in the
- * recitation that is. Everything outside this file thinks in recitation time.
+ * **One stream at a time, always.** An iPhone gives a page one: starting a
+ * second `<audio>`, even muted, pauses the first. Only one of the two
+ * elements here is ever playing, and nothing calls play() on either except
+ * to be heard (or, paused at once, to unlock it inside a tap).
+ *
+ * **Clocks.** Each way of playing has its own; `clipTime()` is always the
+ * recitation's. Everything outside this file thinks in recitation time.
  */
 import type { FeedClip } from "@/lib/clip-feed";
-import { HEAD_BYTES, clipRange, cutClip, readHead, type Mp3Head } from "@/lib/clip-bytes";
+import { clipRange, cutClip } from "@/lib/clip-bytes";
+import { headOf, rangeOf } from "@/lib/clip-fetch";
+import { createStream, streamSupported, type ClipStream } from "@/lib/clip-stream";
 import { playbackVolumeFor } from "@/lib/loudness";
 
 type Source = {
@@ -65,45 +66,6 @@ export function feed(): Held {
 /** Empties a tab's list, so it is fetched again: after a follow or unfollow. */
 export function forget(mode: FeedMode): void {
   held[mode] = { clips: [], position: 0, loading: null };
-}
-
-let pair: [HTMLAudioElement, HTMLAudioElement] | null = null;
-const heads = new Map<string, Promise<Mp3Head | null>>();
-const sources = new Map<string, Promise<Source>>();
-
-export function clipAudio(): [HTMLAudioElement, HTMLAudioElement] | null {
-  if (pair || typeof document === "undefined") return pair;
-  const make = () => {
-    const el = document.createElement("audio");
-    el.preload = "auto";
-    el.setAttribute("playsinline", "");
-    // In the document, hidden, so `pnpm test:phone` can find them.
-    el.dataset.clipAudio = "";
-    el.hidden = true;
-    document.body.appendChild(el);
-    return el;
-  };
-  pair = [make(), make()];
-  return pair;
-}
-
-/** The element whose turn slide `i` is. */
-export function elementFor(i: number): HTMLAudioElement | null {
-  return clipAudio()?.[((i % 2) + 2) % 2] ?? null;
-}
-
-/** Where the recitation is, for an element playing a passage of it. */
-export function trackTime(el: HTMLAudioElement): number {
-  return el.currentTime + Number(el.dataset.offset ?? 0);
-}
-
-/**
- * Back to the passage's start, to go round again. A cut goes to its own
- * zero, the one place a seek is exact on every phone; a whole recitation is
- * sought, which is as exact as the file allows.
- */
-export function restart(el: HTMLAudioElement, startSeconds: number): void {
-  el.currentTime = el.dataset.cut !== undefined ? 0 : startSeconds;
 }
 
 // ---- the passages --------------------------------------------------------
@@ -155,43 +117,73 @@ export function moreFeed(): Promise<FeedClip[]> {
   return fetchInto(feedState.mode, [...new Set(feed().clips.map((c) => c.track.id))].slice(-150));
 }
 
-// ---- their audio -----------------------------------------------------------
+// ---- the elements ----------------------------------------------------------
 
-async function rangeOf(url: string, from: number, to: number): Promise<Uint8Array | null> {
-  const res = await fetch(url, { headers: { Range: `bytes=${from}-${to - 1}` } });
-  // 200 is a host ignoring the Range and sending the whole recitation: not
-  // read, or a "small" clip would cost a hundred megabytes.
-  if (res.status !== 206) {
-    void res.body?.cancel();
-    return null;
-  }
-  return new Uint8Array(await res.arrayBuffer());
+type Audio = { stream: HTMLAudioElement; file: HTMLAudioElement; engine: ClipStream | null };
+let audio: Audio | null = null;
+/** The passage that is sounding, or about to, and the element it is in. */
+let now: { clip: FeedClip; el: HTMLAudioElement; fileOffset: number; cut: boolean } | null = null;
+const sources = new Map<string, Promise<Source>>();
+const fetched = new Map<string, Source>();
+
+function make(): HTMLAudioElement {
+  const el = document.createElement("audio");
+  el.preload = "auto";
+  el.setAttribute("playsinline", "");
+  // In the document, hidden, so `pnpm test:phone` can find them.
+  el.dataset.clipAudio = "";
+  el.hidden = true;
+  document.body.appendChild(el);
+  return el;
 }
 
-function headOf(url: string): Promise<Mp3Head | null> {
-  let head = heads.get(url);
-  if (!head) {
-    head = (async () => {
-      const first = await rangeOf(url, 0, HEAD_BYTES);
-      if (!first) return null;
-      let read = readHead(first);
-      if (read && "skipTo" in read) {
-        const next = await rangeOf(url, read.skipTo, read.skipTo + HEAD_BYTES);
-        read = next ? readHead(next, read.skipTo) : null;
-      }
-      return read && !("skipTo" in read) ? read : null;
-    })().catch(() => null);
-    heads.set(url, head);
-  }
-  return head;
+function ensure(): Audio | null {
+  if (audio || typeof document === "undefined") return audio;
+  const stream = make();
+  const file = make();
+  audio = { stream, file, engine: streamSupported() ? createStream(stream) : null };
+  // For `pnpm test:phone`, which can't import this module.
+  (window as unknown as { __clip?: unknown }).__clip = {
+    time: clipTime,
+    kind: () => (now?.el === stream ? "stream" : "file"),
+    debug: () => {
+      const b = stream.buffered;
+      const r: string[] = [];
+      for (let i = 0; i < b.length; i++) r.push(`${b.start(i).toFixed(2)}-${b.end(i).toFixed(2)}`);
+      return `${now?.el === stream ? "stream" : "file"} t=${stream.currentTime.toFixed(2)} paused=${stream.paused} rs=${stream.readyState} seeking=${stream.seeking} err=${stream.error?.code ?? "-"} buffered=[${r.join(" ")}] | file t=${file.currentTime.toFixed(1)} paused=${file.paused}`;
+    },
+    nextReady: () => {
+      const next = feed().clips[feed().position + 1];
+      return next ? clipReady(next) : true;
+    },
+  };
+  return audio;
 }
+
+/** Both elements, for whoever needs to listen to them. */
+export function clipAudio(): HTMLAudioElement[] {
+  const a = ensure();
+  return a ? [a.stream, a.file] : [];
+}
+
+/** The element the current passage is in. */
+export function clipElement(): HTMLAudioElement | null {
+  return now?.el ?? ensure()?.stream ?? null;
+}
+
+const streamFor = (clip: FeedClip): ClipStream | null => {
+  const engine = ensure()?.engine;
+  return engine && engine.usable() && !engine.failed(clip) ? engine : null;
+};
+
+// ---- a passage as a file of its own (the fallback) ---------------------------
 
 /**
- * A passage's audio: its own bytes where the recitation can be cut, else the
- * whole recitation opened at the passage (slower, and always right). Fetched
- * once and kept until `release`.
+ * A passage's audio as one file: its own bytes where the recitation can be
+ * cut, else the whole recitation opened at the passage (slower, and always
+ * right). Fetched once and kept until `keepClips` lets it go.
  */
-export function sourceFor(clip: FeedClip): Promise<Source> {
+function sourceFor(clip: FeedClip): Promise<Source> {
   let source = sources.get(clip.id);
   if (!source) {
     const whole: Source = {
@@ -208,137 +200,208 @@ export function sourceFor(clip: FeedClip): Promise<Source> {
       if (!cut) return whole;
       const url = URL.createObjectURL(new Blob([cut.audio as BlobPart], { type: "audio/mpeg" }));
       return { url, offset: cut.offsetSeconds, blob: true };
-    })().catch(() => whole);
+    })()
+      .catch(() => whole)
+      .then((s) => {
+        if (sources.has(clip.id)) fetched.set(clip.id, s);
+        return s;
+      });
     sources.set(clip.id, source);
   }
   return source;
 }
 
-/** Lets go of every cut but the ones named. A cut is up to a megabyte. */
-export function release(keep: string[]): void {
-  const held = new Set(keep);
+function playFile(clip: FeedClip, source: Source): Promise<void> {
+  const a = ensure()!;
+  const el = a.file;
+  a.stream.pause();
+  now = { clip, el, fileOffset: source.offset, cut: source.blob };
+  mark();
+  if (el.dataset.clip !== clip.id) {
+    el.dataset.clip = clip.id;
+    if (!source.blob) {
+      // The whole recitation, opened at the passage: the fragment asks for
+      // the start as it loads and the assignment places it. A cut plays from
+      // its own first byte, never sought into (LEAD_SECONDS, lib/clip-bytes).
+      el.addEventListener(
+        "loadedmetadata",
+        () => {
+          if (el.dataset.clip === clip.id) el.currentTime = clip.startSeconds;
+        },
+        { once: true },
+      );
+    }
+    el.src = source.url;
+  } else if (source.blob) {
+    el.currentTime = 0;
+  }
+  return el.play();
+}
+
+/** Says, on the elements, which one is sounding: for the tests and the feed. */
+function mark(): void {
+  for (const el of clipAudio()) {
+    if (now && el === now.el) el.dataset.clipActive = "true";
+    else delete el.dataset.clipActive;
+  }
+}
+
+// ---- what the feed asks for ---------------------------------------------------
+
+/** Starts getting a passage ready to play. Safe to call again. */
+export function prepareClip(clip: FeedClip): void {
+  const engine = streamFor(clip);
+  if (engine) {
+    // A recitation that turns out not to be cuttable is readied the other
+    // way, so it is not found out at the moment it is swiped to.
+    engine.prepare(clip).catch(() => void sourceFor(clip));
+  } else {
+    void sourceFor(clip);
+  }
+}
+
+/** Whether a passage would start this instant. */
+export function clipReady(clip: FeedClip): boolean {
+  const engine = streamFor(clip);
+  return engine ? engine.ready(clip) : fetched.has(clip.id);
+}
+
+/**
+ * Makes a passage the one that sounds, from its start. Where it is ready,
+ * play() is called before this returns — so from a tap or a swipe it is
+ * inside the gesture, which is the surest thing iOS can be given.
+ */
+export function playClip(clip: FeedClip): Promise<void> {
+  const a = ensure();
+  if (!a) return Promise.reject(new Error("no audio here"));
+  const volume = playbackVolumeFor(clip.track.loudnessLufs, clip.track.truePeakDb);
+  a.stream.volume = volume;
+  a.file.volume = volume;
+  const engine = streamFor(clip);
+  if (engine) {
+    a.file.pause();
+    now = { clip, el: a.stream, fileOffset: 0, cut: true };
+    mark();
+    return engine.start(clip).catch((err) => {
+      // Not cuttable after all: the other way. Anything else is the
+      // caller's to know about (iOS refusing play() without a tap).
+      if (!engine.failed(clip) && engine.usable()) throw err;
+      if (now?.clip.id !== clip.id) return;
+      return sourceFor(clip).then((s) => (now?.clip.id === clip.id ? playFile(clip, s) : undefined));
+    });
+  }
+  const ready = fetched.get(clip.id);
+  if (ready) return playFile(clip, ready);
+  now = { clip, el: a.file, fileOffset: 0, cut: false };
+  mark();
+  return sourceFor(clip).then((s) => (now?.clip.id === clip.id ? playFile(clip, s) : undefined));
+}
+
+/** The passage that is sounding, or about to. */
+export function currentClipId(): string | null {
+  return now?.clip.id ?? null;
+}
+
+/** Where the recitation is, for the passage that is sounding. */
+export function clipTime(): number {
+  if (!now) return 0;
+  const a = ensure()!;
+  return now.el === a.stream && a.engine ? a.engine.time() : now.el.currentTime + now.fileOffset;
+}
+
+/** Whether the sounding passage has been placed and its clock means something. */
+export function clipPlaced(): boolean {
+  if (!now) return false;
+  const a = ensure()!;
+  if (now.el === a.stream) return !!a.engine && a.engine.activeId() === now.clip.id && a.engine.placed();
+  return now.el.readyState >= 1 && !now.el.seeking && (now.cut || now.el.currentTime >= now.clip.startSeconds - 1);
+}
+
+/** Back to the sounding passage's start, to go round again. */
+export function restartClip(): void {
+  if (!now) return;
+  const a = ensure()!;
+  if (now.el === a.stream) a.engine?.restart();
+  else now.el.currentTime = now.cut ? 0 : now.clip.startSeconds;
+}
+
+/** Lets go of every passage but the ones named. */
+export function keepClips(clips: FeedClip[]): void {
+  const held = new Set(clips.map((c) => c.id));
+  ensure()?.engine?.keep([...held]);
   for (const [id, source] of sources) {
-    if (held.has(id)) continue;
+    if (held.has(id) || id === now?.clip.id) continue;
     sources.delete(id);
+    fetched.delete(id);
     void source.then((s) => {
       if (s.blob) URL.revokeObjectURL(s.url);
     });
   }
 }
 
-/**
- * Puts a passage in an element, at its start, without playing it. Resolves
- * once the element has its source; safe to call again for the same passage.
- */
-export async function assign(el: HTMLAudioElement, clip: FeedClip): Promise<void> {
-  el.volume = playbackVolumeFor(clip.track.loudnessLufs, clip.track.truePeakDb);
-  if (el.dataset.clip === clip.id) {
-    if (el.dataset.loaded === clip.id) return;
-    // Being loaded by an earlier call: wait for the same source.
-    await sourceFor(clip);
-    return;
-  }
-  el.dataset.clip = clip.id;
-  delete el.dataset.loaded;
-  const source = await sourceFor(clip);
-  // Asked for another passage while this one was being fetched.
-  if (el.dataset.clip !== clip.id) return;
-  el.dataset.offset = String(source.offset);
-  if (source.blob) {
-    // A cut plays from its own first byte: no seek to go wrong (see
-    // LEAD_SECONDS in lib/clip-bytes.ts).
-    el.dataset.cut = "";
-    el.src = source.url;
-  } else {
-    delete el.dataset.cut;
-    // The whole recitation, opened at the passage. The fragment asks for
-    // the start as it loads; the assignment places it.
-    el.addEventListener(
-      "loadedmetadata",
-      () => {
-        if (el.dataset.clip === clip.id) el.currentTime = clip.startSeconds;
-      },
-      { once: true },
-    );
-    el.src = source.url;
-  }
-  el.dataset.loaded = clip.id;
+/** Pauses whatever of the feed's is playing. */
+export function hushClips(): void {
+  for (const el of clipAudio()) el.pause();
 }
 
 // ---- before the screen exists ---------------------------------------------
 
 /**
- * Fetches the first passages and the first one's audio, and readies it.
- * Called a moment after the app opens. Skipped on a connection that has
- * asked to save data: Discover then loads when it is opened, as it used to.
+ * Fetches the first passages and the opening of the first one. Called a
+ * moment after the app opens. Skipped on a connection that has asked to
+ * save data: Discover then loads when it is opened, as it used to.
  */
 export function warm(): void {
   const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
   if (connection?.saveData) return;
+  ensure();
   void loadFeed()
-    .then(async (clips) => {
-      // One passage and no more: this runs on every open of the app,
-      // whether or not Discover is ever tapped, so it is kept to a few
-      // hundred KB. The next one is fetched when the feed is on screen.
-      const now = clips[feed().position];
-      const el = elementFor(feed().position);
-      if (now && el && el.paused) await assign(el, now);
+    .then((clips) => {
+      // One passage's opening and no more: this runs on every open of the
+      // app, whether or not Discover is ever tapped. The next ones are
+      // readied when the feed is on screen.
+      const first = clips[feed().position];
+      if (first) prepareClip(first);
     })
     .catch(() => {});
 }
 
 /**
  * Call inside the tap that opens the feed. Plays the passage the feed will
- * open on if its audio is ready, and unlocks both elements either way, so
- * whatever isn't ready can start by itself when it is. Returns whether sound
- * was started here.
+ * open on, and unlocks both elements, so anything not ready yet can start
+ * by itself when it is. Returns whether a passage was started here.
  */
 export function startFromTap(): boolean {
-  const els = clipAudio();
-  if (!els) return false;
-  const current = elementFor(feed().position)!;
+  const a = ensure();
+  if (!a) return false;
   const clip = feed().clips[feed().position];
   // A recitation already sounding is handed over by the feed itself once it
   // is on screen; starting here as well would be two voices at once.
   const player = document.querySelector<HTMLAudioElement>("audio:not([data-clip-audio])");
-  const ready = !!clip && current.dataset.loaded === clip.id && (!player || player.paused);
-
-  for (const el of els) {
-    if (!el.paused) continue;
-    if (el === current && ready) {
-      void el.play().catch(() => {});
-      continue;
-    }
-    unlock(el);
-  }
-  return ready;
+  const free = !player || player.paused;
+  // The passage first, the unlocking after: unlocking is a play() paused at
+  // once, and must not be what the element that is about to sound is doing.
+  const started = !!clip && free;
+  if (started) void playClip(clip).catch(() => {});
+  unlockClips();
+  return started;
 }
 
 /**
- * Lets a paused element be played later without a tap, from inside one:
- * a play() that is paused at once. Its events are marked so the feed doesn't
- * take them for a real play and pause.
+ * Lets the elements be played later without a tap, from inside one: a
+ * play() that is paused at once. Their events are marked so the feed
+ * doesn't take them for a real play and pause.
  */
-export function unlock(el: HTMLAudioElement): void {
-  if (!el.paused) return;
-  el.dataset.priming = "1";
-  const attempt = el.play();
-  el.pause();
-  void Promise.resolve(attempt)
-    .catch(() => {})
-    .then(() => {
-      delete el.dataset.priming;
-    });
-}
-
-// One stream at a time, always. An iPhone gives a page one: starting a
-// second `<audio>`, even muted, pauses the first. A version of this file
-// "readied" the next passage by playing it silently for a moment, which
-// passed every test in Playwright's WebKit, where two can sound together,
-// and in the iOS Simulator stopped the passage being listened to (Nov 2026).
-// So nothing here ever calls play() on an element except to be heard.
-
-/** Pauses an element. Named, so every stop the feed makes is findable. */
-export function hush(el: HTMLAudioElement): void {
-  el.pause();
+export function unlockClips(): void {
+  for (const el of clipAudio()) {
+    if (!el.paused || el.dataset.priming) continue;
+    el.dataset.priming = "1";
+    const attempt = el.play();
+    el.pause();
+    void Promise.resolve(attempt)
+      .catch(() => {})
+      .then(() => {
+        delete el.dataset.priming;
+      });
+  }
 }
