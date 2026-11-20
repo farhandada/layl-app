@@ -26,6 +26,7 @@ import { prisma } from "@/lib/prisma";
 import {
   getContinueListening,
   getFavorites,
+  getHomeShortcuts,
   getRecentTracks,
   getReciterCoverage,
   getReciterTracks,
@@ -116,6 +117,9 @@ async function main() {
       "getContinueListening",
       (await getContinueListening(200)).map((t) => t.id),
     );
+    // At Home's own limit: both were played just now, so they are the two
+    // most recent and the live one has to be in the eight.
+    check("getHomeShortcuts", (await getHomeShortcuts(8)).map((t) => t.id));
     // Coverage entries key on trackId, not id — the "vacuous" arm of check()
     // is what caught this reading undefined, which is the point of having it.
     check(

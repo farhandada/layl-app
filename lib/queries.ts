@@ -10,6 +10,7 @@ import { dateKeyIn, TIME_ZONE_COOKIE } from "@/lib/time-zone";
 import { shuffled } from "@/lib/shuffle";
 import { getStreak } from "@/lib/listen-days";
 import type { StreakView } from "@/lib/streak";
+import { isFinishedAt, isResumableAt, MIN_RESUME_SECONDS } from "@/lib/resume";
 import type { PlayerTrack, ReciterSummary } from "@/lib/types";
 
 /** Everything a track row needs to become a PlayerTrack. */
@@ -432,28 +433,6 @@ export async function getRecitersByIds(ids: string[]): Promise<ReciterSummary[]>
   }));
 }
 
-/** Below this it's a false start, not something worth resuming. */
-const MIN_RESUME_SECONDS = 30;
-/** Past this fraction it's effectively finished. */
-const NEARLY_FINISHED = 0.95;
-/**
- * Or with this little left, whatever the fraction.
- *
- * 5% of a long surah is minutes, but of a short one it's the closing seconds:
- * Al-Qalam (6:47) was offered back on Home with "0:25 left" — 94% heard, and
- * the rest the last ayah's tail and the silence after it. Only once most of
- * it was heard, though: half of a one-minute clip also leaves thirty seconds,
- * and that one really is unfinished.
- */
-const FINISHED_WITHIN_SECONDS = 30;
-const FINISHED_WITHIN_APPLIES_FROM = 0.85;
-/**
- * And with this little left, finished whatever else is true. A 48-second
- * Al-Fatihah stopped at 0:40 is 84% heard — under the bar above — and was the
- * hero of Home as "0:08 left": resuming it plays the aameen. Nothing a
- * recitation can still say fits in ten seconds that's worth a card.
- */
-const FINISHED_ANYWAY_WITHIN_SECONDS = 10;
 
 /**
  * Recitations left partway through, most recent first.
@@ -477,20 +456,77 @@ export async function getContinueListening(limit = 6): Promise<PlayerTrack[]> {
   const rows = states.map((s) => s.track);
 
   return rows
-    .filter((r) => {
-      // Duration 0 means unknown, so there's no percentage to judge by.
-      if (!r.durationSeconds) return true;
-      const at = r.trackStates[0]?.resumePositionSeconds ?? 0;
-      const heard = at / r.durationSeconds;
-      const finished =
-        r.durationSeconds - at <= FINISHED_ANYWAY_WITHIN_SECONDS ||
-        heard >= NEARLY_FINISHED ||
-        (heard >= FINISHED_WITHIN_APPLIES_FROM &&
-          r.durationSeconds - at <= FINISHED_WITHIN_SECONDS);
-      return !finished;
-    })
+    .filter((r) => !isFinishedAt(r.trackStates[0]?.resumePositionSeconds ?? 0, r.durationSeconds))
     .slice(0, limit)
     .map(toPlayerTrack);
+}
+
+
+/**
+ * The grid at the top of Home: what you're partway through and what you play
+ * most, each once, in the order you last played them. Spotify's shortcut
+ * grid, which is recent and frequent in one place for the same reason, and
+ * ordered the same way.
+ *
+ * Until Nov 2026 these were three sections — a large resume card, an "Also
+ * in progress" strip and an "On repeat" grid — and the owner's usual few sat
+ * in two or three of them at once, a fourth time in the player bar. One list
+ * is what makes "each recitation once" a property of the data rather than
+ * something three components have to agree on.
+ *
+ * By recency rather than partway-first, measured on the local library the
+ * day this was built: partway-first filled all eight tiles with
+ * recitations left partway — four of them Al-Baqarahs stopped a few minutes
+ * into two or three hours — and pushed every one of the usual few off Home,
+ * which is the one thing "On repeat" was built to stop. By recency, a
+ * recitation abandoned weeks ago ages out as the usual few are played, and
+ * the first tile is always the last thing you heard.
+ *
+ * A most-played recitation keeps its saved position only while it's really
+ * partway through. The rest are cleared here, so the tile starts from the
+ * top and draws no progress: a position left in the closing seconds would
+ * otherwise resume into the aameen.
+ */
+export async function getHomeShortcuts(limit = 8): Promise<PlayerTrack[]> {
+  const { accountId } = await currentAccount();
+  const include = { track: { include: trackIncludeFor(accountId), omit: TRACK_OMIT } };
+  const [partway, usual] = await Promise.all([
+    prisma.trackState.findMany({
+      where: { accountId, resumePositionSeconds: { gte: MIN_RESUME_SECONDS }, track: publishedWhere() },
+      orderBy: { lastPlayedAt: "desc" },
+      // Over-fetched for the same reason as getContinueListening: "not
+      // nearly finished" compares two columns, which is filtered below.
+      take: limit * 4,
+      include,
+    }),
+    prisma.trackState.findMany({
+      where: { accountId, playCount: { gt: 0 }, track: publishedWhere() },
+      orderBy: [{ playCount: "desc" }, { lastPlayedAt: "desc" }],
+      take: limit,
+      include,
+    }),
+  ]);
+
+  const byId = new Map<string, { track: PlayerTrack; lastPlayedAt: number }>();
+  const add = (state: (typeof partway)[number]) => {
+    if (byId.has(state.trackId)) return;
+    const track = toPlayerTrack(state.track);
+    const at = track.resumePositionSeconds ?? 0;
+    byId.set(state.trackId, {
+      track: isResumableAt(at, track.durationSeconds) ? track : { ...track, resumePositionSeconds: null },
+      lastPlayedAt: state.lastPlayedAt?.getTime() ?? 0,
+    });
+  };
+  partway
+    .filter((s) => !isFinishedAt(s.resumePositionSeconds ?? 0, s.track.durationSeconds))
+    .slice(0, limit)
+    .forEach(add);
+  usual.forEach(add);
+
+  return [...byId.values()]
+    .sort((a, b) => b.lastPlayedAt - a.lastPlayedAt)
+    .slice(0, limit)
+    .map((e) => e.track);
 }
 
 /**

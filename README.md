@@ -345,18 +345,24 @@ Two traps worth knowing about, both fixed:
 
 ### Home page and recommendations
 
-The home page leads with what you're most likely to want:
+The home page leads with what you're most likely to want, and shows each
+recitation once:
 
-1. **Pick up where you left off** — recitations you stopped partway through,
-   with time remaining. Tapping one resumes at the saved position.
-2. **Favorites**
-3. **Reciters you listen to most** — ranked by play count.
-4. **Recently added** — deliberately small (4 items, below the recommendations)
-   since it used to dominate the page.
-5. **All reciters**
+1. **The streak** — today's progress toward the daily goal, and the week.
+2. **The grid** — up to eight recitations, two to a row, after Spotify's
+   shortcut grid: what you stopped partway through (with a progress line) and
+   what you play most, in the order you last played them. The one playing is
+   lit. A tap resumes at the saved position and queues that reciter's
+   following surahs.
+3. **Recently added** — four, leaving out anything already in the grid, so an
+   import you haven't played yet is easy to find.
+4. **Featured reciters** — six at random, away from the reciters the grid
+   already shows.
 
-Both recommendation sections hide themselves until something has actually been
-played, so a fresh library looks like it did before.
+Your top reciters this month and your most played recitations are on the
+account screen (the picture top left), the way Spotify keeps them on your
+profile rather than on Home. The grid and Recently added hide themselves when
+they have nothing to show.
 
 Playback reports to `POST /api/plays` — `start` counts a play, `progress` saves
 the position, `ended` clears it. Progress is throttled to every 15 seconds:

@@ -1,7 +1,7 @@
 "use client";
 
 import TrackList from "@/components/track-list";
-import { followingSurahs } from "@/components/continue-listening";
+import { followingSurahs } from "@/lib/following-surahs";
 import { usePlayer } from "@/components/player-provider";
 import type { PlayerTrack } from "@/lib/types";
 

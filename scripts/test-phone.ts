@@ -65,6 +65,29 @@ async function checkStreakFirstPaint(browser: Browser) {
 }
 
 /**
+ * Home shows each recitation once (Nov 2026): the grid, then Recently added
+ * with whatever the grid holds taken out. Before, the owner's usual few were
+ * on Home two and three times over. The playing one in the player bar is the
+ * one allowed repeat — Spotify's grid keeps it too — so the bar isn't read.
+ */
+async function checkHomeOnce(browser: Browser) {
+  const page = await signedInPage(browser);
+  await page.goto(`${BASE}/`);
+  await page.locator("main [data-track-id]").first().waitFor();
+  const ids = await page.evaluate(() => [
+    ...[...document.querySelectorAll("main [data-track-id]")].map((el) => el.getAttribute("data-track-id")!),
+    ...[...document.querySelectorAll('main li[id^="track-"]')].map((el) => el.id.slice("track-".length)),
+  ]);
+  const twice = ids.filter((id, i) => ids.indexOf(id) !== i);
+  check(
+    "each recitation is on Home once",
+    ids.length > 0 && twice.length === 0,
+    twice.length ? `${twice.length} shown twice` : `${ids.length} recitations, none twice`,
+  );
+  await page.context().close();
+}
+
+/**
  * Plays the first recitation on the surah page that has a timeline, and
  * opens Follow along. Not every recording has one (a stream with no
  * published or measured timings), and those draw no Follow along card.
@@ -206,6 +229,7 @@ async function main() {
   try {
     console.log(`WebKit ${browser.version()} as ${DEVICE.viewport.width}x${DEVICE.viewport.height}, ${BASE}, surah ${SURAH}\n`);
     if (want("streak")) await checkStreakFirstPaint(browser);
+    if (want("home")) await checkHomeOnce(browser);
     if (want("english") || want("repeat")) {
       const page = await signedInPage(browser);
       const { trackId, ayat } = await openFollowAlong(page);

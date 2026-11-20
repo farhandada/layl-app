@@ -3,35 +3,35 @@ import {
   SkeletonHeading,
   SkeletonPage,
   SkeletonRows,
-  SkeletonStrip,
+  SkeletonTiles,
 } from "@/components/skeleton";
 
-/** Home. Also the fallback for any route in the group without its own. */
+/**
+ * Home. Also the fallback for any route in the group without its own.
+ * Measured to app/(app)/page.tsx — header, the streak line, the grid, then
+ * Recently added — and drawn again as the launch screen by
+ * scripts/build-splash.ts, which carries the same numbers.
+ */
 export default function HomeLoading() {
   return (
     <SkeletonPage>
-      <div className="mb-6 flex items-center gap-3">
+      <div className="mb-6 flex h-12 items-center gap-3">
         <Skeleton className="h-8 w-8 shrink-0 rounded-full" />
-        <div className="flex-1">
-          <Skeleton className="h-4 w-28" />
+        <div className="flex flex-1 justify-center">
+          <Skeleton className="h-4 w-16" />
         </div>
         <Skeleton className="h-12 w-12 shrink-0 rounded-full" />
       </div>
 
+      <Skeleton className="mb-7 h-14 w-full rounded-2xl" />
+
       <section className="mb-8 md:mb-10">
-        <SkeletonHeading width="w-56" />
-        {/* The resume card: an 88px cover inside 12px of padding. */}
-        <Skeleton className="h-[112px] w-full rounded-2xl" />
-        <div className="mt-4">
-          <SkeletonStrip />
-        </div>
+        <SkeletonTiles />
       </section>
 
       <section className="mb-8 md:mb-10">
-        <SkeletonHeading width="w-52" />
-        <div className="rounded-xl border border-border px-2">
-          <SkeletonRows count={4} />
-        </div>
+        <SkeletonHeading width="w-36" />
+        <SkeletonRows count={4} />
       </section>
     </SkeletonPage>
   );

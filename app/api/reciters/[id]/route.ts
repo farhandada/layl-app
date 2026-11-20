@@ -11,8 +11,8 @@ export const runtime = "nodejs";
 type Ctx = { params: Promise<{ id: string }> };
 
 /**
- * A reciter's published recitations, in surah order — what Home's resume card
- * queues after the recitation it resumes (components/continue-listening.tsx).
+ * A reciter's published recitations, in surah order — what a tap on Home
+ * queues after the recitation it starts (lib/following-surahs.ts).
  * Read-only, so a listener may call it.
  */
 export async function GET(_req: Request, ctx: Ctx) {

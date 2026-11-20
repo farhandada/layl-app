@@ -62,16 +62,12 @@ export function SkeletonRows({ count = 6 }: { count?: number }) {
   );
 }
 
-/** The horizontally-scrolling strip of square cards on home. */
-export function SkeletonStrip({ count = 3 }: { count?: number }) {
+/** Home's grid: two to a row of 56px tiles, a cover at the left of each. */
+export function SkeletonTiles({ count = 8 }: { count?: number }) {
   return (
-    <div className="-mx-4 flex gap-3 overflow-hidden px-4 md:-mx-8 md:px-8">
+    <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
       {Array.from({ length: count }, (_, i) => (
-        <div key={i} className="w-32 shrink-0 space-y-2">
-          <Skeleton className="aspect-square w-full rounded-xl" />
-          <Skeleton className="h-3.5 w-4/5" />
-          <Skeleton className="h-3 w-1/2" />
-        </div>
+        <Skeleton key={i} className="h-14 w-full" />
       ))}
     </div>
   );
