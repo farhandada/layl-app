@@ -673,6 +673,13 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   through `ARABIC_SIZES` (24px is the old size), remembered as
   `layl:arabic-size`. A Home with nothing of its own (a new tester) leads with
   Popular recitations (`getPopularTracks`, one per surah).
+- **A recitation row is one button, like a Spotify row** (Nov 2026):
+  artwork at the left (`TrackArt`), the whole row plays, a sound-wave over
+  the picture while it plays, and only ⋮ at the right. The heart moved
+  into ⋮ (it was a 28px target), and a hearted row shows a small filled
+  heart. A reciter's own page keeps surah numbers instead of artwork
+  (`showNumber`), and its Popular has none (`art={false}`): every row would
+  be the same face.
 - **Browse by surah.** The empty Search screen lists all 114 (`SurahGrid`,
   counts from `getSurahCounts`); `/surah/[n]` lists every reciter's recording,
   whole ones first, titled by reciter (`TrackList byReciter`).

@@ -3,7 +3,8 @@
 import SurahArabic from "@/components/surah-arabic";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Heart, ListPlus, Pause, Play } from "lucide-react";
+import { AudioLines, Heart, ListPlus } from "lucide-react";
+import TrackArt from "@/components/track-art";
 import { usePlayer } from "@/components/player-provider";
 import { formatTime, trackDisplayTitle, type PlayerTrack } from "@/lib/types";
 import { ayahCount } from "@/lib/surahs";
@@ -55,6 +56,7 @@ export default function TrackList({
    * under it told them apart.
    */
   byReciter = false,
+  art = true,
 }: {
   tracks: PlayerTrack[];
   showReciter?: boolean;
@@ -64,6 +66,12 @@ export default function TrackList({
   queueFor?: (track: PlayerTrack, tracks: PlayerTrack[]) => PlayerTrack[];
   showNumber?: boolean;
   byReciter?: boolean;
+  /**
+   * The picture at the left. Off for a list that's all one reciter with no
+   * covers of its own (a reciter page's Popular), where every row would show
+   * the same face; showNumber turns it off too.
+   */
+  art?: boolean;
 }) {
   const { playTrack, current, isPlaying, addToQueue } = usePlayer();
   const router = useRouter();
@@ -173,32 +181,32 @@ export default function TrackList({
                 </span>
               )}
 
-              {/* Always drawn, never on hover: this app is used from a phone, and
-                a hover-only play button is a control that never appears there. */}
+              {/* The whole row plays, artwork and all, as a Spotify row does
+                  (Nov 2026). It was a round play button at the left with the
+                  text beside it; now the picture is there, except on a
+                  reciter's own page (showNumber), where every row would show
+                  the same face and the surah number says more, as on an
+                  album's track list. */}
               <button
                 onClick={play}
                 aria-label={
-                  isCurrent && isPlaying ? "Pause" : `Play ${track.title}`
+                  isCurrent && isPlaying
+                    ? "Pause"
+                    : `Play ${byReciter ? `${track.reciterName}, ${trackDisplayTitle(track)}` : trackDisplayTitle(track)}`
                 }
-                className="flex h-12 w-12 shrink-0 items-center justify-center"
+                className="flex min-h-12 min-w-0 flex-1 items-center gap-3 text-left"
               >
-                <span
-                  className={`flex h-9 w-9 items-center justify-center rounded-full border transition ${
-                    isCurrent
-                      ? "border-accent bg-accent/15 text-accent"
-                      : "border-border bg-surface-2 text-text group-hover:border-accent group-hover:text-accent"
-                  }`}
-                >
-                  {isCurrent && isPlaying ? (
-                    <Pause size={15} fill="currentColor" />
-                  ) : (
-                    // Nudged right: a triangle's visual centre sits left of its box.
-                    <Play size={15} fill="currentColor" className="ml-0.5" />
+              {art && !showNumber && (
+                <span className="relative shrink-0">
+                  <TrackArt track={track} small className="h-11 w-11 rounded-md" />
+                  {isCurrent && isPlaying && (
+                    <span className="absolute inset-0 flex items-center justify-center rounded-md bg-black/45">
+                      <AudioLines size={18} className="text-accent" />
+                    </span>
                   )}
                 </span>
-              </button>
-
-              <button onClick={play} className="min-w-0 flex-1 text-left">
+              )}
+              <span className="min-w-0 flex-1">
                 <p
                   className={`flex items-baseline gap-2 text-sm ${
                     isCurrent ? "font-medium text-accent" : "text-text"
@@ -257,6 +265,7 @@ export default function TrackList({
                       : "No surah identified"}
                   </p>
                 )}
+              </span>
               </button>
 
               {/* Saved on this phone (lib/downloads.ts). */}
@@ -268,25 +277,20 @@ export default function TrackList({
                 />
               )}
 
-              <button
-                onClick={() => toggleFavorite(track.id)}
-                aria-label={
-                  isFavorite ? "Remove from favorites" : "Add to favorites"
-                }
-                aria-pressed={isFavorite}
-                className="shrink-0 rounded-full p-1.5 transition"
-              >
-                <Heart
-                  size={16}
-                  className={isFavorite ? "text-accent" : "text-muted"}
-                  fill={isFavorite ? "currentColor" : "none"}
-                />
-              </button>
+              {/* The heart is set from the ⋮ menu now; a hearted row just
+                  shows it, the way Spotify marks a liked song. */}
+              {isFavorite && (
+                <Heart size={14} aria-label="In favorites" className="shrink-0 text-accent" fill="currentColor" />
+              )}
 
               {/* The menu is everyone's now that it holds Add to queue; the
                   rows in it that write to the library stay the owner's
                   (components/track-menu.tsx), as proxy.ts would refuse them. */}
-              <TrackMenu track={track} playlistId={playlistId} />
+              <TrackMenu
+                track={track}
+                playlistId={playlistId}
+                favorite={{ on: isFavorite, toggle: () => void toggleFavorite(track.id) }}
+              />
               </SwipeRow>
             </li>
           );

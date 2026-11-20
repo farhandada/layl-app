@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { lazy, Suspense, useState } from "react";
-import { ArrowDownToLine, AudioLines, BookOpen, CircleCheck, ListChecks, ListEnd, ListMinus, ListPlus, MoreVertical, Pencil, Scissors, Share, Trash2, User } from "lucide-react";
+import { ArrowDownToLine, AudioLines, BookOpen, CircleCheck, Heart, ListChecks, ListEnd, ListMinus, ListPlus, MoreVertical, Pencil, Scissors, Share, Trash2, User } from "lucide-react";
 import { useCanEdit } from "@/components/role-provider";
 import { useDownloadState } from "@/components/use-downloads";
 import { download, removeDownload } from "@/lib/downloads";
@@ -68,9 +68,17 @@ export default function TrackMenu({
   track,
   /** Set when rendered inside a playlist, enabling "remove from this playlist". */
   playlistId,
+  favorite,
 }: {
   track: PlayerTrack;
   playlistId?: string;
+  /**
+   * The heart, for a list row: it moved off the row into this menu, as
+   * Spotify keeps it (the owner's pick, Nov 2026) — on the row it was a 28px
+   * target beside the menu's. Left out where the heart is drawn anyway (the
+   * full player).
+   */
+  favorite?: { on: boolean; toggle: () => void };
 }) {
   const router = useRouter();
   const { removeFromQueue, addToQueue, refreshTrack } = usePlayer();
@@ -166,6 +174,17 @@ export default function TrackMenu({
               toast("Added to queue");
             }}
           />
+          {favorite && (
+            <SheetRow
+              icon={<Heart size={18} className={favorite.on ? "text-accent" : ""} fill={favorite.on ? "currentColor" : "none"} />}
+              label={favorite.on ? "Remove from favorites" : "Add to favorites"}
+              onClick={() => {
+                favorite.toggle();
+                setPanel(null);
+                toast(favorite.on ? "Removed from favorites" : "Added to favorites");
+              }}
+            />
+          )}
           {/* Everyone's, like the queue: it's this phone's storage. */}
           <SheetRow
             icon={offline.saved ? <CircleCheck size={18} /> : <ArrowDownToLine size={18} />}
