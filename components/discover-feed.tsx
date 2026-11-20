@@ -418,14 +418,29 @@ function Feed({ mode }: { mode: FeedMode }) {
     const from = activeRef.current;
     const to = Math.min(clipsRef.current.length - 1, Math.max(0, from + by));
     if (to === from || !pager) return;
-    // Sound first: it starts as the finger lifts.
-    nextPlayIs("swipe");
-    timed("start of sound", () => sound(to));
-    // Then the picture, by CSS alone: the slides as they are, pushed one
+    // The picture first, by CSS alone: the slides as they are, pushed one
     // screen along. React is only told once that has finished, so nothing
     // it has to do — a new slide, the effects below — can sit between the
     // finger and the movement.
     place((from - to) * pager.clientHeight, true);
+    // Then the sound, one frame on. It was first, in the finger's own
+    // event, and on the owner's phone moving the stream and calling play()
+    // holds the page 85-190 ms (the panel's STALL lines, Nov 2026: "seek,
+    // play, play returned" inside every one) — with the glide not yet
+    // handed to the compositor, so the slide sat still under a lifted
+    // finger for that long on every swipe. Once the frame that starts the
+    // glide is out, the same call can take what it takes and the slide
+    // keeps moving. The element was started by a tap long before, so iOS
+    // does not need this play() to be inside the gesture.
+    activeRef.current = to;
+    nextPlayIs("swipe");
+    requestAnimationFrame(() =>
+      window.setTimeout(() => {
+        // Unless another swipe has gone past it, or the next touch settled
+        // this turn early and the slide's own effect already started it.
+        if (activeRef.current === to && currentClipId() !== clipsRef.current[to]?.id) timed("start of sound", () => sound(to));
+      }, 0),
+    );
     const finish = () => {
       settleRef.current = null;
       // No glide for what React is about to write: the slides are already

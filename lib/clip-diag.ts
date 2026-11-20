@@ -17,7 +17,7 @@
 const lines: string[] = [];
 const started = typeof performance !== "undefined" ? performance.now() : 0;
 let pending: { kind: string; at: number; ready: boolean; first: number | null; clip: string } | null = null;
-let frames: { last: number; worst: number; slow: number; count: number; id: number } | null = null;
+let frames: { last: number; worst: number; slow: number; count: number; id: number; cut: boolean } | null = null;
 let waits = 0;
 
 const stamp = () => `${((performance.now() - started) / 1000).toFixed(1)}s`;
@@ -113,8 +113,11 @@ export function waited(): void {
 
 /** Starts counting frames: called when a finger goes down on the feed. */
 export function framesStart(): void {
-  if (frames) cancelAnimationFrame(frames.id);
-  const f = { last: performance.now(), worst: 0, slow: 0, count: 0, id: 0 };
+  if (frames) {
+    cancelAnimationFrame(frames.id);
+    frames.cut = true;
+  }
+  const f = { last: performance.now(), worst: 0, slow: 0, count: 0, id: 0, cut: false };
   const step = () => {
     const now = performance.now();
     const gap = now - f.last;
@@ -136,8 +139,11 @@ export function framesStop(what: string): void {
     cancelAnimationFrame(f.id);
     if (frames === f) frames = null;
     // The gap still open counts: a stall that outlasts this timer never
-    // reaches `step`.
-    const open = performance.now() - f.last;
+    // reaches `step`. Not when the next touch stopped this count early,
+    // though: then the "gap" is only the time since. For a day that read as
+    // 250-500 ms lost on every fast swipe, which the STALL watch above, on
+    // the same phone in the same seconds, showed was not there.
+    const open = f.cut ? 0 : performance.now() - f.last;
     f.worst = Math.max(f.worst, open);
     if (open > 34) f.slow++;
     if (f.count > 3) note(`${what}: ${f.count} frames, worst gap ${Math.round(f.worst)} ms, ${f.slow} dropped`);
