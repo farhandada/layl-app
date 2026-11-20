@@ -86,6 +86,10 @@ export function report(): string {
   const nav = navigator as Navigator & { standalone?: boolean; connection?: { effectiveType?: string } };
   const os = /OS (\d+[_\d]*)/.exec(navigator.userAgent)?.[1]?.replace(/_/g, ".") ?? "?";
   const env = [
+    // Which build this phone is really running: the service worker shows
+    // the last copy of the app first and fetches the new one behind it, so
+    // the open straight after a deploy is still the old build.
+    `build ${process.env.NEXT_PUBLIC_BUILD_ID ?? "dev"}`,
     `iOS ${os}`,
     nav.standalone ? "home-screen app" : "browser tab",
     w.ManagedMediaSource ? "ManagedMediaSource" : w.MediaSource ? "MediaSource" : "NO media source",

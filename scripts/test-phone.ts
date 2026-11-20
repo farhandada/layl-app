@@ -401,10 +401,25 @@ async function checkDiscover(browser: Browser) {
   const heart = page.locator("section[data-index='1'] button[aria-label*='Favorites']");
   const wasLiked = (await heart.getAttribute("aria-pressed")) === "true";
   if (wasLiked) { await heart.tap(); await page.waitForTimeout(300); }
+  // Watching for the play mark throughout: a like must never flash it.
+  await page.evaluate(() => {
+    const w = window as unknown as { __glyph: number; __glyphWatch?: MutationObserver };
+    w.__glyph = 0;
+    w.__glyphWatch = new MutationObserver(() => {
+      if (document.querySelector(".glyph-in")) w.__glyph++;
+    });
+    w.__glyphWatch.observe(document.body, { childList: true, subtree: true });
+  });
   await page.touchscreen.tap(150, 300);
   await page.waitForTimeout(120);
   await page.touchscreen.tap(150, 300);
   await page.waitForTimeout(600);
+  const flashed = await page.evaluate(() => {
+    const w = window as unknown as { __glyph: number; __glyphWatch?: MutationObserver };
+    w.__glyphWatch?.disconnect();
+    return w.__glyph;
+  });
+  check("a double tap never shows the play mark", flashed === 0, `${flashed} times`);
   const liked = (await heart.getAttribute("aria-pressed")) === "true";
   check("a double tap likes and does not pause", liked && !(await audio()).paused, `${liked ? "liked" : "not liked"}, ${(await audio()).paused ? "paused" : "playing"}`);
   // Put the library back as it was.
