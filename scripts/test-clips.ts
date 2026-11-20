@@ -1,0 +1,136 @@
+/**
+ * Discover's clips (lib/clips.ts): cut on ayah boundaries, never across a
+ * break, within the lengths asked for.
+ *
+ *   pnpm test:clips
+ */
+import {
+  CLIP_LONE_AYAH_MAX_SECONDS,
+  CLIP_MAX_SECONDS,
+  CLIP_MIN_SECONDS,
+  MAX_JOIN_SECONDS,
+  clipFor,
+  makeClips,
+  tasteWeight,
+  type ClipAyah,
+} from "../lib/clips";
+
+let failed = 0;
+function check(label: string, ok: boolean, detail = "") {
+  if (!ok) failed++;
+  console.log(`${ok ? "ok  " : "FAIL"}  ${label}${detail ? `  (${detail})` : ""}`);
+}
+
+/** A timeline from [ayah, seconds long, pause before it] triples. */
+function timeline(rows: [number, number, number?][]): ClipAyah[] {
+  let t = 0;
+  return rows.map(([ayah, long, gap = 0.8]) => {
+    t += gap;
+    const a = { ayah, startSeconds: t, endSeconds: t + long };
+    t += long;
+    return a;
+  });
+}
+const show = (cs: { ayahFrom: number; ayahTo: number }[]) => cs.map((c) => `${c.ayahFrom}-${c.ayahTo}`).join(" ");
+
+// Forty ayat of eight seconds each: every clip 30-60s, every ayah used once.
+{
+  const t = timeline(Array.from({ length: 40 }, (_, i) => [i + 1, 8] as [number, number]));
+  const clips = makeClips(t);
+  const lens = clips.map((c) => c.endSeconds - c.startSeconds);
+  check("steady ayat: every clip is 30-60s", lens.every((l) => l >= 30 && l <= CLIP_MAX_SECONDS), lens.map((l) => l.toFixed(0)).join(","));
+  check("steady ayat: clips follow on with none skipped", clips.every((c, i) => i === 0 || c.ayahFrom === clips[i - 1].ayahTo + 1) && clips[0].ayahFrom === 1 && clips[clips.length - 1].ayahTo === 40, show(clips));
+  check("a clip's edges are ayah edges", clips.every((c) => t.some((a) => a.startSeconds === c.startSeconds) && t.some((a) => a.endSeconds === c.endSeconds)));
+}
+
+// The Basmala's line (ayah 0) is never in a clip.
+{
+  const clips = makeClips(timeline([[0, 5], [1, 12], [2, 12], [3, 12]]));
+  check("the Basmala is left out", clips.length === 1 && clips[0].ayahFrom === 1, show(clips));
+}
+
+// A rakah break: ayat 1-4, a minute of dhikr, ayat 5-8. No clip spans it.
+{
+  const t = timeline([[1, 10], [2, 10], [3, 10], [4, 10], [5, 10, 60], [6, 10], [7, 10], [8, 10]]);
+  const clips = makeClips(t);
+  check("no clip spans a rakah break", clips.every((c) => !(c.ayahFrom <= 4 && c.ayahTo >= 5)), show(clips));
+  check("both sides of the break still make clips", clips.length === 2, show(clips));
+}
+
+// The join bound, swept: a pause up to MAX_JOIN_SECONDS joins, past it breaks.
+for (const gap of [1, MAX_JOIN_SECONDS, MAX_JOIN_SECONDS + 0.5, 12]) {
+  const clips = makeClips(timeline([[1, 12], [2, 12], [3, 12, gap], [4, 12]]));
+  const spans = clips.some((c) => c.ayahFrom <= 2 && c.ayahTo >= 3);
+  check(`a ${gap}s pause ${gap <= MAX_JOIN_SECONDS ? "joins" : "breaks"}`, spans === gap <= MAX_JOIN_SECONDS, show(clips));
+}
+
+// A reciter going back (1-5, then 1-5 again): no clip runs 5 into 1.
+{
+  const t = timeline([[1, 8], [2, 8], [3, 8], [4, 8], [5, 8], [1, 8], [2, 8], [3, 8], [4, 8], [5, 8]]);
+  const clips = makeClips(t);
+  check("going back starts a new clip", clips.every((c) => c.ayahFrom <= c.ayahTo) && clips.length === 2, show(clips));
+}
+
+// A dropped ayah (3 missing): 2 and 4 are never in one clip.
+{
+  const clips = makeClips(timeline([[1, 15], [2, 15], [4, 15], [5, 15]]));
+  check("a missing ayah breaks the run", clips.every((c) => !(c.ayahFrom <= 2 && c.ayahTo >= 4)), show(clips));
+}
+
+// One long ayah stands alone; one too long is not a clip, and nothing joins across it.
+{
+  const clips = makeClips(timeline([[254, 20], [255, 95], [256, 25], [257, 30]]));
+  check("Ayat al-Kursi at 95s is its own clip", clips.some((c) => c.ayahFrom === 255 && c.ayahTo === 255), show(clips));
+  const long = makeClips(timeline([[281, 20], [282, CLIP_LONE_AYAH_MAX_SECONDS + 100], [283, 40]]));
+  check("a four-minute ayah is not a clip", long.every((c) => !(c.ayahFrom <= 282 && c.ayahTo >= 282)), show(long));
+}
+
+// Lengths, over a thousand random timelines.
+{
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+  let worstShort = Infinity, worstLong = 0, mid = 0, total = 0, badEdges = 0, overlaps = 0;
+  for (let n = 0; n < 1000; n++) {
+    const rows: [number, number, number][] = [];
+    const count = 3 + Math.floor(rnd() * 60);
+    for (let i = 0; i < count; i++) rows.push([i + 1, 2 + rnd() * rnd() * 70, rnd() < 0.05 ? 5 + rnd() * 50 : 0.3 + rnd() * 2]);
+    const t = timeline(rows);
+    const clips = makeClips(t);
+    for (const [i, c] of clips.entries()) {
+      const l = c.endSeconds - c.startSeconds;
+      total++;
+      worstShort = Math.min(worstShort, l);
+      worstLong = Math.max(worstLong, l);
+      if (l >= 25 && l <= CLIP_MAX_SECONDS + CLIP_MIN_SECONDS) mid++;
+      const first = t.find((a) => a.ayah === c.ayahFrom)!;
+      const last = t.find((a) => a.ayah === c.ayahTo)!;
+      if (first.startSeconds !== c.startSeconds || last.endSeconds !== c.endSeconds) badEdges++;
+      if (i > 0 && c.startSeconds < clips[i - 1].endSeconds) overlaps++;
+      for (let a = c.ayahFrom; a < c.ayahTo; a++) {
+        const x = t.find((r) => r.ayah === a)!, y = t.find((r) => r.ayah === a + 1)!;
+        if (y.startSeconds - x.endSeconds > MAX_JOIN_SECONDS) badEdges++;
+      }
+    }
+  }
+  check("random timelines: none under the minimum", worstShort >= CLIP_MIN_SECONDS, worstShort.toFixed(1));
+  check("random timelines: none over a lone ayah's maximum", worstLong <= CLIP_LONE_AYAH_MAX_SECONDS, worstLong.toFixed(1));
+  check("random timelines: edges on ayat, no break inside, no overlap", badEdges === 0 && overlaps === 0, `${badEdges} ${overlaps}`);
+  check("random timelines: most clips are 25-70s", mid / total > 0.6, `${mid} of ${total}`);
+}
+
+// Opening the feed on an ayah.
+{
+  const clips = makeClips(timeline(Array.from({ length: 20 }, (_, i) => [i + 1, 10] as [number, number])));
+  const c = clipFor(clips, 7)!;
+  check("clipFor finds the clip holding the ayah", c.ayahFrom <= 7 && c.ayahTo >= 7, show([c]));
+  check("clipFor falls back to the first", clipFor(clips, 999) === clips[0]);
+}
+
+// Taste: bounded, and even at nothing seen.
+check("taste is 1 with nothing seen", tasteWeight(0, 0) === 1);
+check("taste never shuts a reciter out", tasteWeight(0, 500) === 0.25);
+check("taste never lets one take over", tasteWeight(500, 0) === 3);
+check("heard raises, skipped lowers", tasteWeight(4, 0) > 1 && tasteWeight(0, 4) < 1);
+
+console.log(failed ? `\n${failed} failed` : "\nall passed");
+process.exit(failed ? 1 : 0);

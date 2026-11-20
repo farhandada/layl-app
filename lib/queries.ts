@@ -10,7 +10,7 @@ import { localDateKey } from "@/lib/local-date";
 import { dateKeyIn, TIME_ZONE_COOKIE } from "@/lib/time-zone";
 import { getStreak } from "@/lib/listen-days";
 import type { StreakView } from "@/lib/streak";
-import { SHELF_SURAHS, timedShelves, type TimedShelf } from "@/lib/home-shelves";
+import { hoursSinceJumuahBegan, KAHF, kahfIsDue } from "@/lib/home-shelves";
 import { clockIn } from "@/lib/time-zone";
 import type { LibraryItem, PlayerTrack, ReciterSummary, SurahMatch } from "@/lib/types";
 
@@ -807,53 +807,60 @@ export async function getPlaylist(id: string) {
 }
 
 /**
- * Home's timed shelves that apply now on the phone's clock, each with its
- * recitations (lib/home-shelves.ts says when). `at` overrides the clock in
- * development only, as "thu-21", so a shelf can be checked on any day.
+ * Friday's Al-Kahf for Home's card, or null when there is nothing to offer:
+ * it isn't Jumu'ah on the phone's clock (lib/home-shelves.ts says when), or
+ * Al-Kahf has already been heard to the end since it began. `at` overrides
+ * the clock in development only, as "thu-21", so the card can be checked on
+ * any day.
  *
+ * One recitation, because the card is one tap: the Al-Kahf you are partway
+ * through, else the one by the reciter you have listened to most this month.
  * Whole recitations only — Al-Kahf on Friday is the surah, not a clip of its
- * first ten ayat. One you are partway through comes first, then the
- * reciters you have listened to most this month, then the rest; per surah, so
- * the night shelf is every Al-Mulk before any As-Sajdah.
+ * first ten ayat. Heard means finished: one you started and left stays on
+ * the card to be carried on with, which is the case the card is most use for.
  */
-export async function getTimedShelves(
-  at?: string,
-  perSurah = 8,
-): Promise<{ kind: TimedShelf; tracks: PlayerTrack[] }[]> {
+export async function getKahfCard(at?: string): Promise<PlayerTrack | null> {
   let zone: string | undefined;
   try {
     zone = (await cookies()).get(TIME_ZONE_COOKIE)?.value;
   } catch {
-    return [];
+    return null;
   }
   const clock = devClock(at) ?? clockIn(zone);
-  if (!clock) return [];
-  const kinds = timedShelves(clock);
-  if (kinds.length === 0) return [];
+  if (!clock || !kahfIsDue(clock)) return null;
 
-  const mine = await getMostListenedReciters(50);
+  const { accountId } = await currentAccount();
+  const since = new Date(Date.now() - hoursSinceJumuahBegan(clock) * 3_600_000);
+  const [played, mine, all] = await Promise.all([
+    prisma.trackState.findMany({
+      where: { accountId, lastPlayedAt: { gte: since }, track: { surahNumber: KAHF } },
+      select: { resumePositionSeconds: true, track: { select: { durationSeconds: true, ayahStart: true, ayahEnd: true } } },
+    }),
+    getMostListenedReciters(50),
+    getSurahTracks(KAHF),
+  ]);
+  // A finished recitation has its position cleared ("ended"), or was left
+  // within sight of the end.
+  const heard = played.some(
+    (s) =>
+      isWholeSurah(KAHF, s.track.ayahStart, s.track.ayahEnd) &&
+      (s.resumePositionSeconds === null || isFinishedAt(s.resumePositionSeconds, s.track.durationSeconds)),
+  );
+  if (heard) return null;
+
   const rank = new Map(mine.map((r, i) => [r.id, i]));
   const order = (t: PlayerTrack) => [
     isResumableAt(t.resumePositionSeconds ?? 0, t.durationSeconds) ? 0 : 1,
     rank.get(t.reciterId) ?? Number.MAX_SAFE_INTEGER,
   ];
-
-  return Promise.all(
-    kinds.map(async (kind) => {
-      const lists = await Promise.all(SHELF_SURAHS[kind].map((n) => getSurahTracks(n)));
-      const tracks = lists.flatMap((list) =>
-        list
-          .filter((t) => isWholeSurah(t.surahNumber!, t.ayahStart, t.ayahEnd))
-          .sort((a, b) => {
-            const [pa, ra] = order(a);
-            const [pb, rb] = order(b);
-            return pa - pb || ra - rb;
-          })
-          .slice(0, perSurah),
-      );
-      return { kind, tracks };
-    }),
-  ).then((shelves) => shelves.filter((s) => s.tracks.length > 0));
+  const whole = all
+    .filter((t) => isWholeSurah(KAHF, t.ayahStart, t.ayahEnd))
+    .sort((a, b) => {
+      const [pa, ra] = order(a);
+      const [pb, rb] = order(b);
+      return pa - pb || ra - rb;
+    });
+  return whole[0] ?? null;
 }
 
 /** "thu-21" → Thursday 21:00, in development only; anything else is null. */

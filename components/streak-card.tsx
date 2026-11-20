@@ -42,12 +42,15 @@ export default function StreakCard({ initial = null }: { initial?: StreakView | 
         className="flex h-14 w-full items-center gap-3 rounded-2xl border border-[#1c2b3a] bg-[#0e1822] px-3.5 text-left transition active:scale-[0.99]"
       >
         <MoonWithRing days={days} progress={Math.min(1, today / goal)} size={34} />
-        <span className={`min-w-0 flex-1 truncate ${view ? "" : "invisible"}`}>
-          <span className="text-[17px] font-extrabold tracking-tight">
+        {/* Two lines, not one: side by side with the count, "5 min to go"
+            was cut to "5 min to …" at 375px, beside seven dots that can't
+            give way (seen at phone size, Nov 2026). */}
+        <span className={`min-w-0 flex-1 leading-tight ${view ? "" : "invisible"}`}>
+          <span className="block truncate text-[17px] font-extrabold tracking-tight">
             {days === 0 ? "Start a streak" : `${days}-day streak`}
           </span>
           {!doneToday && view && (
-            <span className="ml-2 text-[13px] text-muted">
+            <span className="block truncate text-[12px] text-muted">
               {left} min to go
             </span>
           )}

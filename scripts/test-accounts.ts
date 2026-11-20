@@ -37,6 +37,7 @@ import * as playlist from "../app/api/playlists/[id]/route";
 import * as playlistTracks from "../app/api/playlists/[id]/tracks/route";
 import * as favorites from "../app/api/favorites/route";
 import * as follows from "../app/api/follows/route";
+import * as clips from "../app/api/clips/route";
 import * as plays from "../app/api/plays/route";
 import * as login from "../app/api/auth/login/route";
 
@@ -86,6 +87,7 @@ const PERSONAL_WRITES: Record<string, string[]> = {
   "/api/push/subscription": ["POST", "DELETE"],
   "/api/favorites": ["POST"],
   "/api/follows": ["POST"],
+  "/api/clips": ["POST"],
   "/api/playlists": ["POST"],
   "/api/playlists/x1": ["PATCH", "DELETE"],
   "/api/playlists/x1/tracks": ["POST", "PATCH", "DELETE"],
@@ -222,6 +224,20 @@ async function main() {
     check("A's follow is A's alone", followed.length === 1 && followed[0].accountId === a.id);
     await follows.POST(req("/api/follows", "POST", tb, { reciterId: followId, follow: false }));
     check("B unfollowing leaves A's follow", (await prisma.reciterFollow.count({ where: { accountId: a.id, reciterId: followId } })) === 1);
+
+    // What Discover's feed noticed of A is A's: it shapes nobody else's feed.
+    await clips.POST(req("/api/clips", "POST", ta, { trackId: track.id, kind: "heard" }));
+    const tastes = await prisma.clipTaste.findMany({ where: { reciterId: followId, accountId: { in: [a.id, b.id] } } });
+    check("A's clip taste is A's alone", tastes.length === 1 && tastes[0].accountId === a.id && tastes[0].heard === 1);
+    // A clip is listening, not a play: the day counts, the recitation's
+    // resume point and play count don't move.
+    const stateBefore = await prisma.trackState.findUnique({ where: { accountId_trackId: { accountId: a.id, trackId: track.id } } });
+    const clipPlay = await plays.POST(req("/api/plays", "POST", ta, { trackId: track.id, event: "clip", elapsedSeconds: 15, localDate: "2026-11-20", accountId: a.id }));
+    const stateAfter = await prisma.trackState.findUnique({ where: { accountId_trackId: { accountId: a.id, trackId: track.id } } });
+    const day = await prisma.listenDay.findFirst({ where: { accountId: a.id, date: "2026-11-20" } });
+    check("a clip counts toward A's day and leaves the recitation's state alone",
+      clipPlay.status === 200 && (day?.secondsListened ?? 0) >= 15 && JSON.stringify(stateBefore) === JSON.stringify(stateAfter),
+      `${clipPlay.status} ${day?.secondsListened}`);
 
     // A tester never sees drafts, so can't heart one by id either.
     const source = await prisma.track.findUnique({ where: { id: track.id }, select: { reciterId: true } });

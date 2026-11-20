@@ -232,6 +232,92 @@ async function checkRepeat(page: Page, ayat: Ayah[]) {
   check("the page does not scroll during the repeat", scrolls.size === 1, `${scrolls.size} scroll positions`);
 }
 
+/**
+ * Discover's swipe feed: nothing plays until a tap, a passage stays inside
+ * its own edges and goes round again at the end, the ayah lit is the one
+ * being recited, and a swipe plays the next passage with no second tap —
+ * the one-element rule in components/discover-feed.tsx, which is what makes
+ * it work on an iPhone at all.
+ */
+async function checkDiscover(browser: Browser) {
+  const page = await signedInPage(browser);
+  await page.goto(`${BASE}/discover`);
+  await page.waitForSelector("section[data-index='0'] [data-line]");
+  const edges = (i: number) =>
+    page.evaluate((i) => {
+      const el = document.querySelector<HTMLElement>(`section[data-index='${i}']`)!;
+      return { start: Number(el.dataset.start), end: Number(el.dataset.end) };
+    }, i);
+  const audio = () =>
+    page.evaluate(() => {
+      const a = document.querySelector("audio")!;
+      return { paused: a.paused, t: a.currentTime, src: a.currentSrc };
+    });
+
+  await page.waitForTimeout(1200);
+  check("nothing plays before a tap", (await audio()).paused, "audio is paused");
+
+  const first = await edges(0);
+  // A touch at a point, as a thumb makes it. A locator click was refused
+  // here ("html intercepts pointer events"); why was not found.
+  await page.touchscreen.tap(180, 300);
+  await page.waitForFunction(() => {
+    const a = document.querySelector("audio")!;
+    return !a.paused && a.readyState >= 3 && a.currentTime > 0;
+  });
+  // Every frame for three seconds: where the audio is, and what is lit.
+  const watch = (ms: number) =>
+    page.evaluate(
+      (ms) =>
+        new Promise<{ t: number; lit: number }[]>((resolve) => {
+          const a = document.querySelector("audio")!;
+          const out: { t: number; lit: number }[] = [];
+          const until = performance.now() + ms;
+          const step = () => {
+            out.push({ t: a.currentTime, lit: document.querySelectorAll("[data-lit]").length });
+            if (performance.now() < until) requestAnimationFrame(step);
+            else resolve(out);
+          };
+          requestAnimationFrame(step);
+        }),
+      ms,
+    );
+  const frames = await watch(3000);
+  const outside = frames.filter((f) => f.t < first.start - 0.3 || f.t > first.end + 0.3);
+  check("a passage plays inside its own edges", outside.length === 0 && frames.length > 30,
+    `${outside.length} of ${frames.length} frames outside ${first.start.toFixed(1)}-${first.end.toFixed(1)}s`);
+  const unlit = frames.slice(15).filter((f) => f.lit !== 1);
+  check("one ayah is lit while it plays", unlit.length <= frames.length * 0.15, `${unlit.length} of ${frames.length} frames with none or two`);
+
+  // Two seconds from the end: it must come round to the start, not run on.
+  await page.evaluate((end) => { document.querySelector("audio")!.currentTime = end - 2; }, first.end);
+  const round = await watch(4500);
+  const ranOn = round.filter((f) => f.t > first.end + 0.35).length;
+  const cameBack = round.some((f, i) => i > 0 && round[i - 1].t > first.end - 1 && f.t < first.start + 1.5);
+  check("it repeats at the end", cameBack && ranOn === 0, `${ranOn} frames past the end, ${cameBack ? "went" : "never went"} back to the start`);
+
+  // Swipe: the next passage, playing, without another tap.
+  const before = await audio();
+  await page.evaluate(() => {
+    const s = document.querySelector<HTMLElement>("section[data-index='1']")!;
+    s.scrollIntoView({ behavior: "smooth" });
+  });
+  const second = await edges(1);
+  let after = await audio();
+  for (let i = 0; i < 40 && (after.src === before.src || after.paused || after.t < second.start - 0.3); i++) {
+    await page.waitForTimeout(250);
+    after = await audio();
+  }
+  check("a swipe plays the next passage with no tap",
+    !after.paused && after.t >= second.start - 0.3 && after.t <= second.end + 0.3 && (after.src !== before.src || second.start !== first.start),
+    `${after.paused ? "paused" : "playing"} at ${after.t.toFixed(1)}s of ${second.start.toFixed(1)}-${second.end.toFixed(1)}s`);
+
+  await page.touchscreen.tap(180, 300);
+  await page.waitForTimeout(300);
+  check("a tap pauses", (await audio()).paused, "paused after the tap");
+  await page.close();
+}
+
 async function main() {
   const browser = await webkit.launch({ headless: !headed });
   const want = (name: string) => only.length === 0 || only.includes(name);
@@ -239,6 +325,7 @@ async function main() {
     console.log(`WebKit ${browser.version()} as ${DEVICE.viewport.width}x${DEVICE.viewport.height}, ${BASE}, surah ${SURAH}\n`);
     if (want("streak")) await checkStreakFirstPaint(browser);
     if (want("seeall")) await checkSeeAllLands(browser);
+    if (want("discover")) await checkDiscover(browser);
     if (want("english") || want("repeat")) {
       const page = await signedInPage(browser);
       const { trackId, ayat } = await openFollowAlong(page);

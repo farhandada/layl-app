@@ -73,7 +73,8 @@
     "test:repeats": "tsx --conditions=react-server scripts/test-repeats.ts",
     "repeats:probe": "tsx --conditions=react-server scripts/repeat-probe.ts",
     "timings:identity": "tsx --conditions=react-server scripts/timing-identity.ts",
-    "test:home-shelves": "tsx scripts/test-home-shelves.ts"
+    "test:home-shelves": "tsx scripts/test-home-shelves.ts",
+    "test:clips": "tsx scripts/test-clips.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1095.0",

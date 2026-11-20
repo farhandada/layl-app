@@ -1,0 +1,46 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { requestAccount } from "@/lib/account";
+import { getClipFeed } from "@/lib/clip-feed";
+import { prisma } from "@/lib/prisma";
+
+export const runtime = "nodejs";
+
+/**
+ * More of Discover's feed. `seen` is the recitations the phone has been
+ * shown, comma-separated, so the next page is not the last one again.
+ */
+export async function GET(req: Request) {
+  const url = new URL(req.url);
+  const seen = (url.searchParams.get("seen") ?? "").split(",").filter(Boolean).slice(0, 200);
+  return NextResponse.json({ clips: await getClipFeed({ seen }) });
+}
+
+const Body = z.object({ trackId: z.string().min(1), kind: z.enum(["heard", "skipped"]) });
+
+/**
+ * What the feed noticed: a clip heard through, or swiped past in its first
+ * seconds. Counted per reciter for the signed-in account only (ClipTaste),
+ * and read back by nothing but the feed's own draw. Fire-and-forget, as
+ * /api/plays is: the phone doesn't wait on it and a lost one costs nothing.
+ */
+export async function POST(req: Request) {
+  const parsed = Body.safeParse(await req.json().catch(() => null));
+  if (!parsed.success) {
+    return NextResponse.json({ error: "Invalid body" }, { status: 400 });
+  }
+  const { trackId, kind } = parsed.data;
+  const { accountId } = await requestAccount(req);
+  const track = await prisma.track.findFirst({
+    where: { id: trackId, publishedAt: { not: null } },
+    select: { reciterId: true },
+  });
+  if (!track) return NextResponse.json({ error: "Track not found" }, { status: 404 });
+
+  await prisma.clipTaste.upsert({
+    where: { accountId_reciterId: { accountId, reciterId: track.reciterId } },
+    create: { accountId, reciterId: track.reciterId, [kind]: 1 },
+    update: { [kind]: { increment: 1 } },
+  });
+  return NextResponse.json({ ok: true });
+}

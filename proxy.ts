@@ -126,6 +126,8 @@ export const TESTER_WRITES: readonly RegExp[] = [
   /^\/api\/favorites$/,
   // Following a reciter, which only fills their own Library.
   /^\/api\/follows$/,
+  // What Discover's feed noticed them hear or skip; shapes their own feed.
+  /^\/api\/clips$/,
   /^\/api\/playlists$/,
   /^\/api\/playlists\/[^/]+$/,
   /^\/api\/playlists\/[^/]+\/tracks$/,

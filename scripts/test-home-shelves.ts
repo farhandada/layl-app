@@ -4,7 +4,7 @@
  *
  *   pnpm test:home-shelves
  */
-import { timedShelves } from "../lib/home-shelves";
+import { hoursSinceJumuahBegan, kahfIsDue } from "../lib/home-shelves";
 import { clockIn } from "../lib/time-zone";
 
 let failed = 0;
@@ -12,33 +12,32 @@ function check(label: string, ok: boolean, detail = "") {
   if (!ok) failed++;
   console.log(`${ok ? "ok  " : "FAIL"}  ${label}${detail ? `  (${detail})` : ""}`);
 }
-const at = (weekday: number, hour: number) => timedShelves({ weekday, hour }).join(",");
+const at = (weekday: number, hour: number) => kahfIsDue({ weekday, hour });
 
 // Al-Kahf: Thursday from 18:00, all of Friday, never Saturday.
-check("Thursday 17:00 has no Al-Kahf", !at(4, 17).includes("kahf"));
-check("Thursday 18:00 has Al-Kahf", at(4, 18).includes("kahf"));
-check("Friday 00:00 has Al-Kahf", at(5, 0).includes("kahf"));
-check("Friday 13:00 has Al-Kahf", at(5, 13).includes("kahf"));
-check("Friday 23:00 has Al-Kahf", at(5, 23).includes("kahf"));
-check("Saturday 00:00 has no Al-Kahf", !at(6, 0).includes("kahf"));
-check("Wednesday 20:00 has no Al-Kahf", !at(3, 20).includes("kahf"));
+check("Thursday 17:00 has no Al-Kahf", !at(4, 17));
+check("Thursday 18:00 has Al-Kahf", at(4, 18));
+check("Friday 00:00 has Al-Kahf", at(5, 0));
+check("Friday 13:00 has Al-Kahf", at(5, 13));
+check("Friday 23:00 has Al-Kahf", at(5, 23));
+check("Saturday 00:00 has no Al-Kahf", !at(6, 0));
+check("Wednesday 20:00 has no Al-Kahf", !at(3, 20));
 
-// Before sleep: 20:00 to 04:00 any day.
-check("19:00 is not night", !at(2, 19).includes("night"));
-check("20:00 is night", at(2, 20).includes("night"));
-check("03:00 is night", at(2, 3).includes("night"));
-check("04:00 is not night", !at(2, 4).includes("night"));
-check("Thursday 21:00 has both, Al-Kahf first", at(4, 21) === "kahf,night");
-
-// Count over a week: Al-Kahf 6 + 24 hours, night 8 hours a day.
-let kahf = 0, night = 0;
-for (let d = 0; d < 7; d++) for (let h = 0; h < 24; h++) {
-  const s = timedShelves({ weekday: d, hour: h });
-  if (s.includes("kahf")) kahf++;
-  if (s.includes("night")) night++;
-}
+// Count over a week: 6 hours of Thursday and 24 of Friday.
+let kahf = 0;
+for (let d = 0; d < 7; d++) for (let h = 0; h < 24; h++) if (at(d, h)) kahf++;
 check("Al-Kahf shows 30 hours a week", kahf === 30, `${kahf}`);
-check("Before sleep shows 56 hours a week", night === 56, `${night}`);
+
+// How far back "heard this Jumu'ah" looks: to Thursday 18:00, an hour over
+// at most, and never as far as the Friday before.
+check("Thursday 18:00 looks back 1 hour", hoursSinceJumuahBegan({ weekday: 4, hour: 18 }) === 1);
+check("Thursday 23:00 looks back 6 hours", hoursSinceJumuahBegan({ weekday: 4, hour: 23 }) === 6);
+check("Friday 00:00 looks back 7 hours", hoursSinceJumuahBegan({ weekday: 5, hour: 0 }) === 7);
+check("Friday 23:00 looks back 30 hours", hoursSinceJumuahBegan({ weekday: 5, hour: 23 }) === 30);
+let worst = 0;
+for (let d = 0; d < 7; d++) for (let h = 0; h < 24; h++)
+  if (at(d, h)) worst = Math.max(worst, hoursSinceJumuahBegan({ weekday: d, hour: h }));
+check("it never reaches a week back", worst < 7 * 24 - 30, `${worst}`);
 
 // The clock: a fixed instant in two zones, and a zone Intl doesn't know.
 const instant = new Date("2026-11-20T02:30:00Z"); // Thu 20:30 in Chicago, Fri 05:30 in Riyadh

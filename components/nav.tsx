@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import PrefetchLink from "@/components/prefetch-link";
-import { Home, Library, Search, Upload } from "lucide-react";
+import { Home, Library, Search, Sparkles, Upload } from "lucide-react";
 import { scrollBehavior } from "@/lib/motion";
 import Mark from "@/components/mark";
 import { useCanEdit } from "@/components/role-provider";
@@ -12,6 +12,10 @@ import SignOutButton from "@/components/sign-out-button";
 const LINKS = [
   { href: "/", label: "Home", icon: Home },
   { href: "/search", label: "Search", icon: Search },
+  // In the middle, where Instagram keeps Reels: the swipe feed of short
+  // passages (the owner's pick, Nov 2026). For a tester, with no Add tab, it
+  // is the third of four.
+  { href: "/discover", label: "Discover", icon: Sparkles },
   { href: "/library", label: "Library", icon: Library },
   { href: "/admin", label: "Add", icon: Upload },
 ] as const;

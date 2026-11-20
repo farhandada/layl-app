@@ -634,15 +634,43 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   rows and "Recently played reciters" went. A one-grid Home that merged the
   sections was shipped and reverted the same day; the owner wanted the
   sections, not fewer of them.
-- **Home has timed shelves, by the Sunnah.** `lib/home-shelves.ts` decides
-  on the phone's clock (`clockIn`, from the `tz` cookie): Al-Kahf for
-  Jumu'ah from 18:00 Thursday (about sunset) through Friday, Before sleep
-  (Al-Mulk, As-Sajdah, a sleep-timer button) from 20:00 to 04:00.
-  `getTimedShelves` fills them with whole recitations, the one you're
-  partway through first, then your most-listened reciters. In development,
-  `/?at=fri-13` stands in for the clock. `pnpm test:home-shelves`. The cards
-  are `TrackShelf` (`components/track-shelf.tsx`), the same strip as Pick
-  up's "Also in progress"; `useResumeThenReciter` is the tap they share.
+- **Home offers Al-Kahf on Jumu'ah as one card.** `lib/home-shelves.ts`
+  decides on the phone's clock (`clockIn`, from the `tz` cookie): from 18:00
+  Thursday (about sunset) through Friday. `getKahfCard` picks the one
+  recitation — the Al-Kahf you're partway through, else your most-listened
+  reciter's — and returns nothing once a whole Al-Kahf has been heard to the
+  end since Thursday evening. `components/kahf-card.tsx` plays it in one tap.
+  It was a shelf of eight reciters for two days, beside a "Before sleep"
+  shelf (Al-Mulk, As-Sajdah, 20:00-04:00); the owner took the second off and
+  asked for the card, Nov 20 2026. In development, `/?at=fri-13` stands in
+  for the clock. `pnpm test:home-shelves`. `TrackShelf`
+  (`components/track-shelf.tsx`) is still Pick up's "Also in progress";
+  `useResumeThenReciter` is the tap the card shares with it.
+- **Discover is a swipe feed of clips, and a clip is not a file.** The middle
+  tab (`/discover`, `components/discover-feed.tsx`): one 30-60s passage a
+  screen, the Arabic lit as it's recited, repeating until you swipe — the
+  owner's idea, Nov 20 2026, after Reels. `lib/clips.ts` cuts a stored ayah
+  timeline into passages (`pnpm test:clips`): a clip is a start and an end in
+  a recitation already stored, begins and ends on an ayah, and is only ever
+  ayat n, n+1, n+2 with at most `MAX_JOIN_SECONDS` between them — a rakah
+  break, an Al-Fatihah and a reciter going back all show as a line that
+  doesn't follow on, so none can end up inside one. Measured timelines only.
+  `lib/clip-feed.ts` draws a page: half from reciters this account follows or
+  listens to, half from the rest, reciter first and recitation second.
+  **It learns with no buttons** (the owner's pick): heard through once counts
+  for the reciter, swiped past inside five seconds counts against
+  (`ClipTaste`, `tasteWeight`, bounded so nobody is shut out). **The feed has
+  its own `<audio>`, one for the whole feed**: one, because iOS lets an
+  element that a tap started take a new source and play again, which is what
+  lets a swipe play with no second tap; its own, because a clip must not move
+  a recitation's resume point or count as a play. Its listening is reported
+  as `/api/plays` event `clip`, which counts toward the day's goal and the
+  reciter's minutes and writes nothing about the track. Home's Discover row
+  is `ClipPreviews`, links into the feed at `?t=<track>&a=<ayah>`.
+  `lib/track-ayat.ts` is the one conversion of a timeline to edited time,
+  shared with follow-along's route. `pnpm test:phone discover` holds
+  playback: no sound before a tap, inside the clip's edges, round again at
+  the end, next clip on a swipe. Not yet heard on a real iPhone.
 - **Library is one list, and reciters are followed.** `LibraryList`
   (`components/library-list.tsx`), Spotify's Your Library: Favorites pinned,
   Downloaded under it once something is saved, then playlists and followed

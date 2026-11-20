@@ -43,6 +43,7 @@ model Reciter {
   tracks            Track[]
   reciterListenDays ReciterListenDay[]
   follows           ReciterFollow[]
+  clipTastes        ClipTaste[]
 
   @@index([name])
 }
@@ -211,6 +212,23 @@ model Favorite {
 /// A reciter someone follows, so Library lists them — Spotify's Follow on an
 /// artist (the owner's pick, Nov 2026). Before this Library showed every
 /// reciter in the app, the same people as the full reciters list.
+/// What Discover's swipe feed has quietly seen of one person and one reciter:
+/// clips heard through, and clips swiped past in their first seconds. Read by
+/// tasteWeight in lib/clips.ts and by nothing else — it is not a play count
+/// and not shown anywhere.
+model ClipTaste {
+  accountId String
+  reciterId String
+  heard     Int    @default(0)
+  skipped   Int    @default(0)
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  reciter Reciter @relation(fields: [reciterId], references: [id], onDelete: Cascade)
+
+  @@id([accountId, reciterId])
+  @@index([reciterId])
+}
+
 model ReciterFollow {
   accountId String
   reciterId String
@@ -251,6 +269,7 @@ model Account {
 
   favorites         Favorite[]
   reciterFollows    ReciterFollow[]
+  clipTastes        ClipTaste[]
   playlists         Playlist[]
   listenDays        ListenDay[]
   reciterListenDays ReciterListenDay[]

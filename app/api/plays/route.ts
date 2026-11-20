@@ -22,6 +22,7 @@ export const runtime = "nodejs";
  *   start    a track began playing — counts towards "reciters you play most"
  *   progress where playback currently is, so it can be resumed later
  *   ended    finished, so there's nothing left to resume
+ *   clip     time spent on a passage in Discover's swipe feed
  *
  * Deliberately fire-and-forget: a failure here must never disrupt playback, so
  * the client treats the response as optional. It reads one thing off it — the
@@ -30,7 +31,7 @@ export const runtime = "nodejs";
  */
 const Body = z.object({
   trackId: z.string().min(1),
-  event: z.enum(["start", "progress", "ended"]),
+  event: z.enum(["start", "progress", "ended", "clip"]),
   positionSeconds: z.coerce.number().min(0).max(60 * 60 * 12).optional(),
   /**
    * The browser knows the real duration once metadata loads. Seeded tracks
@@ -137,6 +138,19 @@ export async function POST(req: Request) {
     // full read this does costs nothing on the common path.
     return (await getStreak(accountId, localDate)).streakDays;
   };
+
+  // A clip in Discover's feed is listening, and counts toward the day's goal
+  // and the reciter's minutes (the owner's pick, Nov 2026). It is not a play
+  // of the recitation: thirty seconds from the middle of Al-Baqarah must not
+  // leave it under "Pick up where you left off" at ayah 255, top Recently
+  // played, or count toward On repeat. So nothing about the track is written.
+  if (event === "clip") {
+    const streakDays = await bumpListenDay();
+    return NextResponse.json({
+      ok: true,
+      ...(streakDays !== null ? { streakEarned: { streakDays } } : {}),
+    });
+  }
 
   const now = new Date();
   // Where this listener got to, with "ended" clearing it so a finished track
