@@ -1,0 +1,110 @@
+/**
+ * What Discover measures about itself on the phone it is running on, kept in
+ * memory and shown on a hidden panel (three quick taps on the open tab's
+ * name; components/discover-feed.tsx). Browser only.
+ *
+ * It exists because of an afternoon in Nov 2026 in which three rounds of
+ * fixes passed every check here — Playwright's WebKit, the iOS Simulator,
+ * probe pages — and the owner's iPhone went on saying "still slow, still
+ * lagging". Nothing on this Mac is that phone: its connection, its decoder,
+ * its frame budget. So the app times the things the owner feels and says
+ * which of them is slow: the tab's tap to the feed being drawn and to sound,
+ * each swipe to sound and whether the passage was ready, how long each
+ * fetch took, how many frames a drag dropped, and which way the audio is
+ * being played at all. Nothing leaves the phone; the owner reads it out.
+ */
+
+const lines: string[] = [];
+const started = typeof performance !== "undefined" ? performance.now() : 0;
+let pending: { kind: string; at: number; ready: boolean; first: number | null; clip: string } | null = null;
+let frames: { last: number; worst: number; slow: number; count: number; id: number } | null = null;
+let waits = 0;
+
+const stamp = () => `${((performance.now() - started) / 1000).toFixed(1)}s`;
+
+/** A line for the panel. The newest two hundred are kept. */
+export function note(text: string): void {
+  lines.push(`${stamp()}  ${text}`);
+  if (lines.length > 200) lines.shift();
+}
+
+/** Something the listener did that should end in sound: the clock starts. */
+export function intent(kind: "tab" | "swipe" | "tap", clip: string, ready: boolean): void {
+  pending = { kind, at: performance.now(), ready, first: null, clip };
+}
+
+/** Called with the recitation's time while a passage plays: stops the clock once it moves. */
+export function heard(clip: string, t: number): void {
+  if (!pending || pending.clip !== clip) return;
+  if (pending.first === null) {
+    pending.first = t;
+    return;
+  }
+  if (t > pending.first + 0.04) {
+    note(`${pending.kind} → sound ${Math.round(performance.now() - pending.at)} ms (${pending.ready ? "was ready" : "NOT ready"})`);
+    pending = null;
+  }
+}
+
+/** The audio ran out of data and had to wait. */
+export function waited(): void {
+  waits++;
+  note(`audio waited for data (${waits})`);
+}
+
+/** Starts counting frames: called when a finger goes down on the feed. */
+export function framesStart(): void {
+  if (frames) cancelAnimationFrame(frames.id);
+  const f = { last: performance.now(), worst: 0, slow: 0, count: 0, id: 0 };
+  const step = () => {
+    const now = performance.now();
+    const gap = now - f.last;
+    f.last = now;
+    f.count++;
+    f.worst = Math.max(f.worst, gap);
+    if (gap > 34) f.slow++;
+    f.id = requestAnimationFrame(step);
+  };
+  f.id = requestAnimationFrame(step);
+  frames = f;
+}
+
+/** …and stops, a moment after it lifts, with what the movement cost. */
+export function framesStop(what: string): void {
+  const f = frames;
+  if (!f) return;
+  window.setTimeout(() => {
+    cancelAnimationFrame(f.id);
+    if (frames === f) frames = null;
+    if (f.count > 3) note(`${what}: ${f.count} frames, worst gap ${Math.round(f.worst)} ms, ${f.slow} dropped`);
+  }, 450);
+}
+
+/** Everything, as text, for the panel and for copying. */
+export function report(): string {
+  const w = window as unknown as { ManagedMediaSource?: unknown; MediaSource?: unknown };
+  const nav = navigator as Navigator & { standalone?: boolean; connection?: { effectiveType?: string } };
+  const os = /OS (\d+[_\d]*)/.exec(navigator.userAgent)?.[1]?.replace(/_/g, ".") ?? "?";
+  const env = [
+    `iOS ${os}`,
+    nav.standalone ? "home-screen app" : "browser tab",
+    w.ManagedMediaSource ? "ManagedMediaSource" : w.MediaSource ? "MediaSource" : "NO media source",
+    `${window.innerWidth}x${window.innerHeight}@${window.devicePixelRatio}`,
+    nav.connection?.effectiveType ?? "",
+    navigator.onLine ? "" : "OFFLINE",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  return [env, ...lines].join("\n");
+}
+
+let taps: number[] = [];
+
+/** Whether this tap is the third within a second: the panel's secret knock. */
+export function thirdTap(): boolean {
+  const now = performance.now();
+  taps = [...taps.filter((t) => now - t < 900), now];
+  if (taps.length < 3) return false;
+  taps = [];
+  return true;
+}

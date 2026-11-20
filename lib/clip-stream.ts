@@ -38,6 +38,7 @@
 import type { FeedClip } from "@/lib/clip-feed";
 import { TAGGED_DELAY_SECONDS, clipRange, findFrame, wholeFrames, type Mp3Head } from "@/lib/clip-bytes";
 import { headOf, rangeOf, rangeResponse } from "@/lib/clip-fetch";
+import { note } from "@/lib/clip-diag";
 
 /** Each passage's stretch of the timeline: longer than any passage can be. */
 const SLOT_SECONDS = 150;
@@ -124,8 +125,9 @@ export function createStream(el: HTMLAudioElement) {
       { once: true },
     );
   });
-  source.catch(() => {
+  source.catch((err) => {
     broken = true;
+    note(`MEDIA SOURCE FAILED: ${String((err as Error)?.message ?? err)}`);
   });
 
   /** One thing at a time on the source buffer, in the order asked. */
@@ -205,7 +207,9 @@ export function createStream(el: HTMLAudioElement) {
       failed: false,
     };
     slot.opening = (async () => {
+      const t0 = performance.now();
       const head = await headOf(clip.track.audioUrl);
+      const headMs = Math.round(performance.now() - t0);
       if (!head) throw new Error("this recitation can't be cut by bytes");
       slot.head = head;
       const { from, to } = clipRange(head, clip.startSeconds, clip.endSeconds);
@@ -220,6 +224,7 @@ export function createStream(el: HTMLAudioElement) {
       slot.left = bytes.slice(at);
       await flush(slot, true);
       if (slot.next >= slot.to) slot.done = true;
+      note(`  opening ${clip.track.surahName ?? "?"} ${clip.ayahFrom}: head ${headMs} ms, ${Math.round(bytes.length / 1024)} KB in ${Math.round(performance.now() - t0 - headMs)} ms, ${(head.bytesPerSecond * 8) / 1000} kbps`);
     })();
     slot.opening.catch(() => {
       slot.failed = true;
@@ -243,6 +248,8 @@ export function createStream(el: HTMLAudioElement) {
       try {
         await slot.opening;
         if (slot.next >= slot.to) return;
+        const restFrom = slot.next;
+        const restAt = performance.now();
         const res = await rangeResponse(slot.clip.track.audioUrl, slot.next, slot.to, stop.signal);
         const reader = res?.body?.getReader();
         if (!reader) throw new Error("no rest to read");
@@ -258,6 +265,7 @@ export function createStream(el: HTMLAudioElement) {
         }
         await flush(slot, true);
         slot.done = true;
+        note(`  rest of ${slot.clip.track.surahName ?? "?"} ${slot.clip.ayahFrom}: ${Math.round((slot.to - restFrom) / 1024)} KB in ${Math.round(performance.now() - restAt)} ms`);
       } catch {
         // Stopped for another passage, or the connection dropped: what is in
         // stays in, and the next `pump` carries on from `slot.next`.

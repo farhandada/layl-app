@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import PrefetchLink from "@/components/prefetch-link";
 import { Home, Library, Search, SquarePlay, Upload } from "lucide-react";
 import { startFromTap } from "@/lib/clip-audio";
+import { note } from "@/lib/clip-diag";
 import { DISCOVER_PATH } from "@/components/discover-host";
 import { scrollBehavior } from "@/lib/motion";
 import Mark from "@/components/mark";
@@ -54,7 +55,8 @@ function useTabTap() {
     if (href === DISCOVER_PATH) {
       e.preventDefault();
       if (pathname !== DISCOVER_PATH) {
-        startFromTap();
+        const started = startFromTap();
+        note(`TAB tapped (${started ? "passage started in the tap" : "nothing ready to start"})`);
         window.history.pushState(null, "", DISCOVER_PATH);
       }
       return;

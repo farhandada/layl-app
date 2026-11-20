@@ -29,6 +29,7 @@ import type { FeedClip } from "@/lib/clip-feed";
 import { clipRange, cutClip } from "@/lib/clip-bytes";
 import { headOf, rangeOf } from "@/lib/clip-fetch";
 import { createStream, streamSupported, type ClipStream } from "@/lib/clip-stream";
+import { intent, note } from "@/lib/clip-diag";
 import { playbackVolumeFor } from "@/lib/loudness";
 
 type Source = {
@@ -192,10 +193,15 @@ function sourceFor(clip: FeedClip): Promise<Source> {
       blob: false,
     };
     source = (async () => {
+      const t0 = performance.now();
       const head = await headOf(clip.track.audioUrl);
-      if (!head) return whole;
+      if (!head) {
+        note(`  file: not cuttable, seeking the whole recitation`);
+        return whole;
+      }
       const { from, to } = clipRange(head, clip.startSeconds, clip.endSeconds);
       const bytes = await rangeOf(clip.track.audioUrl, from, to);
+      note(`  file: whole passage ${Math.round((to - from) / 1024)} KB in ${Math.round(performance.now() - t0)} ms`);
       const cut = bytes && cutClip(head, bytes, from);
       if (!cut) return whole;
       const url = URL.createObjectURL(new Blob([cut.audio as BlobPart], { type: "audio/mpeg" }));
@@ -278,6 +284,9 @@ export function playClip(clip: FeedClip): Promise<void> {
   a.stream.volume = volume;
   a.file.volume = volume;
   const engine = streamFor(clip);
+  const label = `${clip.track.surahName ?? "?"} ${clip.ayahFrom}-${clip.ayahTo} ${Math.round(clip.endSeconds - clip.startSeconds)}s`;
+  intent(intentKind, clip.id, clipReady(clip));
+  note(`play ${label} via ${engine ? "STREAM" : fetched.has(clip.id) ? "file (ready)" : "file (fetching)"}`);
   if (engine) {
     a.file.pause();
     now = { clip, el: a.stream, fileOffset: 0, cut: true };
@@ -286,6 +295,7 @@ export function playClip(clip: FeedClip): Promise<void> {
       // Not cuttable after all: the other way. Anything else is the
       // caller's to know about (iOS refusing play() without a tap).
       if (!engine.failed(clip) && engine.usable()) throw err;
+      note(`  not streamable, falling back to a file: ${String((err as Error)?.message ?? err)}`);
       if (now?.clip.id !== clip.id) return;
       return sourceFor(clip).then((s) => (now?.clip.id === clip.id ? playFile(clip, s) : undefined));
     });
@@ -295,6 +305,12 @@ export function playClip(clip: FeedClip): Promise<void> {
   now = { clip, el: a.file, fileOffset: 0, cut: false };
   mark();
   return sourceFor(clip).then((s) => (now?.clip.id === clip.id ? playFile(clip, s) : undefined));
+}
+
+/** What the next play is counted as, on the diagnostics panel. */
+let intentKind: "tab" | "swipe" | "tap" = "swipe";
+export function nextPlayIs(kind: "tab" | "swipe" | "tap"): void {
+  intentKind = kind;
 }
 
 /** The passage that is sounding, or about to. */
@@ -382,7 +398,8 @@ export function startFromTap(): boolean {
   // The passage first, the unlocking after: unlocking is a play() paused at
   // once, and must not be what the element that is about to sound is doing.
   const started = !!clip && free;
-  if (started) void playClip(clip).catch(() => {});
+  intentKind = "tab";
+  if (started) void playClip(clip).catch((err) => note(`  tab play refused: ${String((err as Error)?.name ?? err)}`));
   unlockClips();
   return started;
 }

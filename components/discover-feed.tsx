@@ -23,6 +23,7 @@ import {
   forget,
   hushClips,
   keepClips,
+  nextPlayIs,
   loadFeed,
   moreFeed,
   playClip,
@@ -32,6 +33,7 @@ import {
   unlockClips,
   type FeedMode,
 } from "@/lib/clip-audio";
+import { framesStart, framesStop, heard, note, report, thirdTap, waited } from "@/lib/clip-diag";
 import type { FeedClip } from "@/lib/clip-feed";
 import { followingSurahs } from "@/lib/following-surahs";
 import { localDateKey } from "@/lib/local-date";
@@ -102,8 +104,14 @@ type Rest = "user" | "blocked" | "handed" | null;
  */
 export default function DiscoverFeed() {
   const [mode, setMode] = useState<FeedMode>(() => feedState.mode);
+  /** The diagnostics panel's text while it is open (lib/clip-diag.ts). */
+  const [panel, setPanel] = useState<string | null>(null);
   const pick = (next: FeedMode) => {
-    if (next === mode) return;
+    if (next === mode) {
+      // Three quick taps on the open tab's name: what this phone measured.
+      if (thirdTap()) setPanel(report());
+      return;
+    }
     // Inside the tap, so whatever the other tab plays first may start.
     hushClips();
     unlockClips();
@@ -139,6 +147,34 @@ export default function DiscoverFeed() {
           </button>
         ))}
       </div>
+      {panel !== null && (
+        <div className="fixed inset-0 z-[60] flex flex-col bg-black/95 p-4 pt-[calc(env(safe-area-inset-top)+1rem)]">
+          <div className="mb-3 flex gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                navigator.clipboard?.writeText(panel).then(
+                  () => setPanel((p) => (p === null ? p : `COPIED\n${p}`)),
+                  () => {},
+                );
+              }}
+              className="min-h-12 flex-1 rounded-full bg-accent px-4 text-sm font-semibold text-black"
+            >
+              Copy
+            </button>
+            <button
+              type="button"
+              onClick={() => setPanel(null)}
+              className="min-h-12 flex-1 rounded-full border border-border px-4 text-sm font-semibold"
+            >
+              Close
+            </button>
+          </div>
+          <pre className="min-h-0 flex-1 overflow-auto text-[11px] leading-snug whitespace-pre-wrap text-green-300 select-text">
+            {panel}
+          </pre>
+        </div>
+      )}
     </>
   );
 }
@@ -208,6 +244,7 @@ function Feed({ mode }: { mode: FeedMode }) {
     );
   }, []);
   useEffect(() => {
+    note(`feed drawn (${feed().clips.length} passages in hand)`);
     if (feed().clips.length === 0) fetchFirst();
   }, [fetchFirst]);
 
@@ -356,6 +393,7 @@ function Feed({ mode }: { mode: FeedMode }) {
     const to = Math.min(clipsRef.current.length - 1, Math.max(0, from + by));
     if (to === from || !pager) return;
     // Sound first: it starts as the finger lifts.
+    nextPlayIs("swipe");
     sound(to);
     // Then the picture, by CSS alone: the slides as they are, pushed one
     // screen along. React is only told once that has finished, so nothing
@@ -387,6 +425,7 @@ function Feed({ mode }: { mode: FeedMode }) {
   const onPointerDown = (e: React.PointerEvent) => {
     if (e.pointerType === "mouse" && e.button !== 0) return;
     settleNow();
+    framesStart();
     swipedRef.current = false;
     dragRef.current = { id: e.pointerId, y0: e.clientY, t0: performance.now(), dy: 0, moved: false };
   };
@@ -415,6 +454,7 @@ function Feed({ mode }: { mode: FeedMode }) {
     const pager = pagerRef.current;
     if (!d || e.pointerId !== d.id) return;
     dragRef.current = null;
+    framesStop(d.moved ? "swipe" : "tap");
     if (!d.moved || !pager) return;
     const speed = d.dy / Math.max(1, performance.now() - d.t0);
     const far = Math.abs(d.dy) > pager.clientHeight * TURN_AT_FRACTION || Math.abs(speed) > TURN_AT_PX_PER_MS;
@@ -474,6 +514,7 @@ function Feed({ mode }: { mode: FeedMode }) {
         restartClip();
         return;
       }
+      if (!el.paused) heard(clip.id, t);
       const at = clip.ayat.findIndex((a) => t >= a.startSeconds - 0.02 && t < a.endSeconds);
       setLit((was) => (was.clip === clip.id && was.index === at ? was : { clip: clip.id, index: at }));
       if (barRef.current) {
@@ -504,7 +545,9 @@ function Feed({ mode }: { mode: FeedMode }) {
     // "play" says it was asked to; "playing" says sound is coming out. With
     // a passage that starts on its opening seconds the two can be apart.
     const onWaiting = (e: Event) => {
-      if (mine(e)) setStalled(true);
+      if (!mine(e)) return;
+      setStalled(true);
+      waited();
     };
     const onPlaying = (e: Event) => {
       if (mine(e)) setStalled(false);
@@ -626,7 +669,10 @@ function Feed({ mode }: { mode: FeedMode }) {
     const resume = () => {
       setRest(null);
       if (el && currentClipId() === clip.id && clipReady(clip)) el.play().catch(() => setRest("blocked"));
-      else sound(active);
+      else {
+        nextPlayIs("tap");
+        sound(active);
+      }
     };
     if (before && now - before.at < DOUBLE_TAP_MS) {
       tapRef.current = null;

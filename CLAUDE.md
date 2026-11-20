@@ -690,6 +690,15 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   and missed it. Where Media Source is missing or a file can't be cut, a
   passage is a file of its own in a second element (below), which is how
   all of them were played at first; only one element ever plays.
+  **Discover measures itself on the phone it runs on** (`lib/clip-diag.ts`):
+  three quick taps on the open tab's name ("For you") open a panel with the
+  iOS version, which audio path is in use, tab-tap and swipe to sound in ms
+  and whether the passage was ready, each fetch's size and time, frames
+  dropped in a drag, and every time the audio waited for data; Copy puts it
+  on the clipboard. Built because three rounds of fixes passed every check
+  on this Mac and the owner's iPhone still said "slow, lagging": nothing
+  here is that phone. Ask for the panel before the next fix to Discover's
+  speed, not after.
   **A clip's audio is cut by bytes** (`lib/clip-bytes.ts`).
   The first version pointed an `<audio>` at the whole recitation and sought:
   a connection, the head, then a second request at the seek point, all after
