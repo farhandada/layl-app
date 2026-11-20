@@ -30,7 +30,15 @@ export function note(text: string): void {
 
 /** Something the listener did that should end in sound: the clock starts. */
 export function intent(kind: "tab" | "swipe" | "tap", clip: string, ready: boolean): void {
-  pending = { kind, at: performance.now(), ready, first: null, clip };
+  const at = performance.now();
+  pending = { kind, at, ready, first: null, clip };
+  // How long the page was busy after it: a timer asked for now runs when
+  // the main thread is next free. The frame counter can't show this — its
+  // own stop timer runs first after a stall and the long gap goes unseen.
+  window.setTimeout(() => {
+    const busy = performance.now() - at;
+    if (busy > 80) note(`  page busy ${Math.round(busy)} ms after the ${kind}`);
+  }, 0);
 }
 
 /** Called with the recitation's time while a passage plays: stops the clock once it moves. */
@@ -76,6 +84,11 @@ export function framesStop(what: string): void {
   window.setTimeout(() => {
     cancelAnimationFrame(f.id);
     if (frames === f) frames = null;
+    // The gap still open counts: a stall that outlasts this timer never
+    // reaches `step`.
+    const open = performance.now() - f.last;
+    f.worst = Math.max(f.worst, open);
+    if (open > 34) f.slow++;
     if (f.count > 3) note(`${what}: ${f.count} frames, worst gap ${Math.round(f.worst)} ms, ${f.slow} dropped`);
   }, 450);
 }

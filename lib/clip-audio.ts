@@ -285,8 +285,11 @@ export function playClip(clip: FeedClip): Promise<void> {
   a.file.volume = volume;
   const engine = streamFor(clip);
   const label = `${clip.track.surahName ?? "?"} ${clip.ayahFrom}-${clip.ayahTo} ${Math.round(clip.endSeconds - clip.startSeconds)}s`;
-  intent(intentKind, clip.id, clipReady(clip));
-  note(`play ${label} via ${engine ? "STREAM" : fetched.has(clip.id) ? "file (ready)" : "file (fetching)"}`);
+  // A whole recitation to be sought into has nothing in hand, whatever
+  // `fetched` says: only a stream's opening or a cut counts as ready.
+  const cut = fetched.get(clip.id);
+  intent(intentKind, clip.id, engine ? engine.ready(clip) : cut?.blob === true);
+  note(`play ${label} via ${engine ? "STREAM" : !cut ? "file (fetching)" : cut.blob ? "file (ready)" : "WHOLE FILE (seek)"}`);
   if (engine) {
     a.file.pause();
     now = { clip, el: a.stream, fileOffset: 0, cut: true };
