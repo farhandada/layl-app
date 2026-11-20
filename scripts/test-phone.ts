@@ -315,7 +315,9 @@ async function checkDiscover(browser: Browser) {
   await page.evaluate(() => {
     const w = window as unknown as { __seeks: number };
     w.__seeks = 0;
-    for (const a of document.querySelectorAll("audio[data-clip-audio]")) a.addEventListener("seeking", () => w.__seeks++);
+    // The one that is sounding: the other is put back to zero after being
+    // readied, which is a seek and is meant.
+    document.querySelector("audio[data-clip-active]")!.addEventListener("seeking", () => w.__seeks++);
   });
   const frames = await watch(3000);
   const seeks = await page.evaluate(() => (window as unknown as { __seeks: number }).__seeks);
@@ -346,9 +348,11 @@ async function checkDiscover(browser: Browser) {
   const second = await edges(1);
   const ready = await page.evaluate(() => {
     const idle = [...document.querySelectorAll<HTMLAudioElement>("audio[data-clip-audio]")].find((a) => !a.dataset.clipActive)!;
-    return { state: idle.readyState, t: idle.currentTime + Number(idle.dataset.offset ?? 0), paused: idle.paused };
+    return { state: idle.readyState, t: idle.currentTime + Number(idle.dataset.offset ?? 0), paused: idle.paused, cut: idle.dataset.cut !== undefined };
   });
-  check("the next passage is loaded before the swipe", ready.paused && ready.state >= 1 && Math.abs(ready.t - second.start) < 0.5,
+  // A cut sits at its own zero, a breath before the passage. A whole file
+  // (this dev library's VBR uploads) is sought, and a VBR seek is rough.
+  check("the next passage is loaded before the swipe", ready.paused && ready.state >= 1 && Math.abs(ready.t - second.start) < (ready.cut ? 0.5 : 15),
     `readyState ${ready.state}, placed at ${ready.t.toFixed(1)}s of ${second.start.toFixed(1)}s`);
 
   // Swipe: the next passage, playing, without another tap — and how long
@@ -378,6 +382,22 @@ async function checkDiscover(browser: Browser) {
   const others = await page.evaluate(() =>
     [...document.querySelectorAll<HTMLAudioElement>("audio[data-clip-audio]")].filter((a) => !a.paused).length);
   check("only one passage sounds", others === 1, `${others} elements playing`);
+  // …and stays the only one: an iPhone gives a page one stream, so the
+  // feed must never start a second element for any reason while one plays
+  // (a "ready the next one silently" version did, and stopped this one).
+  await page.evaluate(() => {
+    const w = window as unknown as { __extraPlays: number };
+    w.__extraPlays = 0;
+    for (const a of document.querySelectorAll<HTMLAudioElement>("audio[data-clip-audio]")) {
+      a.addEventListener("play", () => {
+        if (!a.dataset.clipActive) w.__extraPlays++;
+      });
+    }
+  });
+  await page.waitForTimeout(3000);
+  const extra = await page.evaluate(() => (window as unknown as { __extraPlays: number }).__extraPlays);
+  const still = !(await audio()).paused;
+  check("nothing else is started while a passage plays", extra === 0 && still, `${extra} other plays, ${still ? "still playing" : "STOPPED"}`);
 
   // Two taps 120ms apart, with a real gap so React commits in between: a
   // like, and the recitation carries on.

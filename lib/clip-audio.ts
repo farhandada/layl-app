@@ -318,3 +318,15 @@ export function unlock(el: HTMLAudioElement): void {
       delete el.dataset.priming;
     });
 }
+
+// One stream at a time, always. An iPhone gives a page one: starting a
+// second `<audio>`, even muted, pauses the first. A version of this file
+// "readied" the next passage by playing it silently for a moment, which
+// passed every test in Playwright's WebKit, where two can sound together,
+// and in the iOS Simulator stopped the passage being listened to (Nov 2026).
+// So nothing here ever calls play() on an element except to be heard.
+
+/** Pauses an element. Named, so every stop the feed makes is findable. */
+export function hush(el: HTMLAudioElement): void {
+  el.pause();
+}

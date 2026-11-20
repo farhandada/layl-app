@@ -1,6 +1,7 @@
 "use client";
 
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Bookmark, Heart, Play } from "lucide-react";
 import PrefetchLink from "@/components/prefetch-link";
 import ReciterAvatar from "@/components/reciter-avatar";
@@ -15,6 +16,7 @@ import {
   elementFor,
   feed,
   feedState,
+  hush,
   forget,
   loadFeed,
   moreFeed,
@@ -45,6 +47,8 @@ const DRAG_STARTS_PX = 8;
 /** Let go past this share of the screen, or faster than this, and it turns. */
 const TURN_AT_FRACTION = 0.16;
 const TURN_AT_PX_PER_MS = 0.3;
+/** How long a turn slides; the slides' own transition is the same. */
+const TURN_MS = 260;
 /** Slides this far either side of the one on screen are drawn in full. */
 const DRAWN_AROUND = 1;
 
@@ -98,7 +102,7 @@ export default function DiscoverFeed() {
     if (next === mode) return;
     // Inside the tap, so whatever the other tab plays first may start.
     for (const el of clipAudio() ?? []) {
-      el.pause();
+      hush(el);
       unlock(el);
     }
     setFeedMode(next);
@@ -259,6 +263,33 @@ function Feed({ mode }: { mode: FeedMode }) {
       });
   };
 
+  /**
+   * Makes slide `i` the one that sounds, now, without waiting for React:
+   * the element that has been holding it is played in this very call. From a
+   * swipe that call is inside the finger's own event, which is also the
+   * surest thing iOS can be given.
+   */
+  const sound = (i: number) => {
+    const el = elementFor(i);
+    const clip = clipsRef.current[i];
+    if (!el || !clip) return;
+    const other = elementFor(i + 1);
+    if (other) hush(other);
+    for (const e of clipAudio() ?? []) delete e.dataset.clipActive;
+    el.dataset.clipActive = "true";
+    activeRef.current = i;
+    if (el.dataset.loaded === clip.id) {
+      if (el.dataset.cut !== undefined) el.currentTime = 0;
+      el.play().then(
+        () => setRest(null),
+        () => start(i),
+      );
+    } else {
+      // Not in its element yet (a quick second swipe, or back the way you
+      // came): fetched, then played.
+      start(i);
+    }
+  };
   // A new slide: settle up for the one left, play this one, and get the one
   // after it ready in the other element.
   const previousRef = useRef<FeedClip | null>(null);
@@ -277,19 +308,20 @@ function Feed({ mode }: { mode: FeedMode }) {
       heardRef.current = { seconds: 0, signalled: false };
       if (barRef.current) barRef.current.style.width = "0%";
       const el = elementFor(active);
-      elementFor(active + 1)?.pause();
-      for (const e of clipAudio() ?? []) delete e.dataset.clipActive;
-      if (el) el.dataset.clipActive = "true";
-      // Unless the tab's tap already has it sounding.
-      if (!(el && el.dataset.clip === clip.id && !el.paused)) start(active);
+      // Unless a swipe (`sound`) or the tab's tap already has it going.
+      const going = !!el && el.dataset.clip === clip.id && (!el.paused || el.dataset.clipActive === "true");
+      if (!going) sound(active);
+      else if (el) el.dataset.clipActive = "true";
     }
     // What comes next, whenever it becomes known (a page arriving counts):
     // the next passage into the idle element, the one after into memory.
     const next = clips[active + 1];
     const idle = elementFor(active + 1);
     if (next && idle) void assign(idle, next).catch(() => {});
-    if (clips[active + 2]) void sourceFor(clips[active + 2]);
-    release(clips.slice(Math.max(0, active - 1), active + 3).map((c) => c.id));
+    // Three ahead, not one: a thumb goes through passages faster than a
+    // megabyte arrives, and one ahead meant the second quick swipe waited.
+    for (const c of clips.slice(active + 2, active + 4)) void sourceFor(c);
+    release(clips.slice(Math.max(0, active - 1), active + 4).map((c) => c.id));
     // `start` reads refs; a slide or a new page is the trigger.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active, clips]);
@@ -304,7 +336,7 @@ function Feed({ mode }: { mode: FeedMode }) {
   useEffect(() => {
     const started = player.isPlaying && !playerWasPlayingRef.current;
     playerWasPlayingRef.current = player.isPlaying;
-    if (started) for (const el of clipAudio() ?? []) el.pause();
+    if (started) for (const el of clipAudio() ?? []) hush(el);
   }, [player.isPlaying]);
 
   // ---- turning the page -----------------------------------------------
@@ -318,12 +350,47 @@ function Feed({ mode }: { mode: FeedMode }) {
    * move, not when it has arrived. Three slides exist at a time, each placed
    * by how far it is from the one on screen.
    */
+  /** Ends a turn: the slides are told which of them is on screen. */
+  const settleRef = useRef<{ timer: number; finish: () => void } | null>(null);
   const turn = (by: number) => {
-    const to = Math.min(clipsRef.current.length - 1, Math.max(0, activeRef.current + by));
-    if (to !== activeRef.current) setActive(to);
+    const pager = pagerRef.current;
+    const from = activeRef.current;
+    const to = Math.min(clipsRef.current.length - 1, Math.max(0, from + by));
+    if (to === from || !pager) return;
+    // Sound first: it starts as the finger lifts.
+    sound(to);
+    // Then the picture, by CSS alone: the slides as they are, pushed one
+    // screen along. React is only told once that has finished, so nothing
+    // it has to do — a new slide, the effects below — can sit between the
+    // finger and the movement.
+    pager.style.setProperty("--drag", `${(from - to) * pager.clientHeight}px`);
+    const finish = () => {
+      settleRef.current = null;
+      pager.dataset.dragging = "";
+      flushSync(() => setActive(to));
+      pager.style.setProperty("--drag", "0px");
+      requestAnimationFrame(() => {
+        if (!dragRef.current?.moved) delete pager.dataset.dragging;
+      });
+    };
+    settleRef.current = { timer: window.setTimeout(finish, TURN_MS), finish };
+  };
+  useEffect(
+    () => () => {
+      if (settleRef.current) window.clearTimeout(settleRef.current.timer);
+    },
+    [],
+  );
+  /** A turn still sliding is finished at once: for the next touch. */
+  const settleNow = () => {
+    const s = settleRef.current;
+    if (!s) return;
+    window.clearTimeout(s.timer);
+    s.finish();
   };
   const onPointerDown = (e: React.PointerEvent) => {
     if (e.pointerType === "mouse" && e.button !== 0) return;
+    settleNow();
     swipedRef.current = false;
     dragRef.current = { id: e.pointerId, y0: e.clientY, t0: performance.now(), dy: 0, moved: false };
   };
@@ -461,7 +528,7 @@ function Feed({ mode }: { mode: FeedMode }) {
     const onVisibility = () => {
       if (!document.hidden) return;
       const wasPlaying = !current().paused;
-      for (const e of els) e.pause();
+      for (const e of els) hush(e);
       if (wasPlaying) setRest("user");
     };
     document.addEventListener("visibilitychange", onVisibility);
@@ -482,7 +549,7 @@ function Feed({ mode }: { mode: FeedMode }) {
         el.removeEventListener("pause", onPause);
         el.removeEventListener("timeupdate", onTime);
         // Leaving the tab: stop.
-        el.pause();
+        hush(el);
         delete el.dataset.clipActive;
       }
       window.removeEventListener("pagehide", onHide);
@@ -561,6 +628,11 @@ function Feed({ mode }: { mode: FeedMode }) {
     if (el.paused) {
       tapRef.current = { at: now, paused: false };
       setRest(null);
+      // This tap is also the other element's permission to play: reached
+      // without the tab's tap (a reload, a link), the feed had only ever
+      // unlocked the one it was playing, and the first swipe sat silent.
+      const idle = elementFor(active + 1);
+      if (idle && !idle.dataset.priming) unlock(idle);
       if (el.dataset.loaded === clip.id) {
         el.play().catch(() => setRest("blocked"));
       } else {
@@ -570,7 +642,7 @@ function Feed({ mode }: { mode: FeedMode }) {
       }
       return;
     }
-    el.pause();
+    hush(el);
     setRest("user");
     tapRef.current = { at: now, paused: true };
   };

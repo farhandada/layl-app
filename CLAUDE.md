@@ -720,10 +720,23 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   began inside the first line). Behind it a glow in the surah's own hue
   (`hueOf`), not the blurred reciter photo it started with, which was muddy
   behind half the library.
+  **One stream at a time, always.** An iPhone gives a page one: starting a
+  second `<audio>`, even muted, pauses the first. "Readying" the next
+  passage with a silent play passed every check in Playwright's WebKit,
+  where two elements sound together, and in the iOS Simulator stopped the
+  passage being heard, with nothing on screen to say so. Found only because
+  the Simulator was looked at before shipping; `pnpm test:phone` now fails
+  if any other element is ever started while one plays. An on-screen
+  readout of both elements (state plus the last media events) is the way to
+  see this in the Simulator, where there is no console.
   **The page is turned by hand, not by scroll snapping** (pointer events on
   `[data-pager]`, `touch-action: none`): the slide follows the finger through
-  a CSS variable and the next passage starts as the finger lifts, ~25 ms,
-  where Safari's snap was still settling. A tap pauses at once — waiting out
+  a CSS variable, and on letting go `sound(i)` plays the next passage inside
+  the pointer event itself (15-45 ms to sound, and a real gesture for iOS),
+  the slides finish their move by CSS alone, and React is told which slide
+  is on screen only when that is over (`turn`, `flushSync`), so no render
+  sits between the finger and the movement. Three passages ahead are
+  fetched, not one. A tap pauses at once — waiting out
   the double-tap window made every pause feel slow — and a double tap puts
   back what its first tap did. The tap target has no ring, highlight or
   selection: pressing it must look like pressing a video.
