@@ -56,12 +56,16 @@ export default function RecitersBrowser({
       {/*
         Sticky so the filter stays reachable however far down the list you are.
 
-        It sticks to the true top of the screen, which on an iPhone is behind
-        the clock — so it carries the status-bar inset as padding and is pulled
-        back up by the same amount, leaving it exactly where it was on an
-        unscrolled page while its background covers the strip once it pins.
+        It pins just under the status bar, not at the true top of the screen:
+        the strip behind the clock is the layout's to cover (its fade, in
+        app/(app)/layout.tsx). Until Nov 2026 this pinned at the very top and
+        carried the inset as padding, pulled back up by the same amount so it
+        would sit where it was — but the padding has this bar's background,
+        and on a phone with a 59px inset it lay over the page's own heading:
+        "Reciters" showed its top half and the count under it not at all (the
+        owner's screenshot). Pinned, it is where it always was.
       */}
-      <div className="sticky top-0 z-10 -mx-4 mt-[calc(-1*env(safe-area-inset-top))] bg-bg px-4 pt-[calc(0.5rem+env(safe-area-inset-top))] pb-3 md:-mx-8 md:px-8">
+      <div className="sticky top-[env(safe-area-inset-top)] z-10 -mx-4 bg-bg px-4 pt-2 pb-3 md:-mx-8 md:px-8">
         <div className="relative">
           <Search
             size={16}
