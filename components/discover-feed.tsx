@@ -314,6 +314,22 @@ export default function DiscoverFeed({ initial }: { initial: FeedClip[] }) {
       if (e.target === current()) tick();
     };
     const onHide = () => flush(clipsRef.current[activeRef.current]?.track.id);
+    // Leaving the app stops the feed, and coming back carries on (the
+    // owner's ask, Nov 2026): a reel doesn't play in your pocket. Unlike a
+    // whole recitation in the player, which is meant to.
+    let resumeOnReturn = false;
+    const onVisibility = () => {
+      const el = current();
+      if (document.hidden) {
+        resumeOnReturn = !el.paused;
+        for (const e of els) e.pause();
+      } else if (resumeOnReturn) {
+        resumeOnReturn = false;
+        // Already unlocked by the tap that started it.
+        el.play().catch(() => setWaiting(true));
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
     for (const el of els) {
       el.addEventListener("play", onPlay);
       el.addEventListener("pause", onPause);
@@ -331,6 +347,7 @@ export default function DiscoverFeed({ initial }: { initial: FeedClip[] }) {
         delete el.dataset.clipActive;
       }
       window.removeEventListener("pagehide", onHide);
+      document.removeEventListener("visibilitychange", onVisibility);
       // …and count what was heard.
       flush(clipsRef.current[activeRef.current]?.track.id);
       // So a remount plays again: without this, React's development
