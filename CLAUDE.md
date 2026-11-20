@@ -672,6 +672,10 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   "Continue full surah" starts the real player from the clip's position and
   the clip keeps sounding until the player is, so the voice carries on. The
   rail at the right is the reciter, follow under the picture, the heart.
+  The mini player is hidden on Discover unless the player is sounding
+  (`player-bar.tsx`), and the feed only gives way to a player that *starts*
+  while it is open: giving way on arrival stopped the first passage. Each
+  ayah's meaning sits under it and is lit with it.
   A slide is `overflow-clip`, not hidden: a hidden box still scrolls, and one
   did when the mini player appeared. The feed must survive a remount
   (React's development double-mount paused it and never restarted it).

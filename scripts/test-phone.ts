@@ -295,6 +295,12 @@ async function checkDiscover(browser: Browser) {
 
   // Two seconds from the end: it must come round to the start, not run on.
   await page.evaluate((end) => { document.querySelector<HTMLAudioElement>("audio[data-clip-active]")!.currentTime = end - 2; }, first.end);
+  // The seek has to land before the clock starts: over a slow stream it
+  // buffered for longer than the watch and the check failed on nothing.
+  await page.waitForFunction(() => {
+    const a = document.querySelector<HTMLAudioElement>("audio[data-clip-active]")!;
+    return !a.seeking && a.readyState >= 3;
+  }, undefined, { timeout: 15000 }).catch(() => {});
   const round = await watch(4500);
   const ranOn = round.filter((f) => f.t > first.end + 0.35).length;
   const cameBack = round.some((f, i) => i > 0 && round[i - 1].t > first.end - 1 && f.t < first.start + 1.5);

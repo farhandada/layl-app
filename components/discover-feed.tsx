@@ -208,10 +208,17 @@ export default function DiscoverFeed({ initial }: { initial: FeedClip[] }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active, clips]);
 
-  // The player started something (Continue full surah, the mini player):
-  // the feed gives way, the moment the player is actually sounding.
+  // The player started something (Continue full surah): the feed gives way,
+  // the moment the player is actually sounding. Only a start made while the
+  // feed is open counts. Arriving with a recitation already playing is the
+  // other direction — the feed takes over (onPlay below) — and until Nov
+  // 2026 this ran on arrival too and stopped the feed's first passage a
+  // moment after it began, which the owner met as "it stops".
+  const playerWasPlayingRef = useRef(player.isPlaying);
   useEffect(() => {
-    if (player.isPlaying) for (const el of clipAudio() ?? []) el.pause();
+    const started = player.isPlaying && !playerWasPlayingRef.current;
+    playerWasPlayingRef.current = player.isPlaying;
+    if (started) for (const el of clipAudio() ?? []) el.pause();
   }, [player.isPlaying]);
 
   // ---- which slide is on screen ------------------------------------------
@@ -497,9 +504,9 @@ export default function DiscoverFeed({ initial }: { initial: FeedClip[] }) {
 /** Arabic sized to the passage: a short one large, a long one still fitting. */
 function sizeFor(clip: FeedClip): string {
   const letters = clip.ayat.reduce((n, a) => n + a.text.length, 0);
-  if (letters < 160) return "text-[30px] leading-[2.1]";
-  if (letters < 320) return "text-[26px] leading-[2.1]";
-  return "text-[23px] leading-[2.05]";
+  if (letters < 160) return "text-[28px] leading-[2]";
+  if (letters < 320) return "text-[25px] leading-[2]";
+  return "text-[23px] leading-[2]";
 }
 
 function Slide({
@@ -532,7 +539,6 @@ function Slide({
   // A recitation with no picture shows its surah, as everywhere else.
   const photo = track.reciterPhotoUrl ?? track.coverUrl ?? surahArtUrl(track.surahNumber);
   const range = clip.ayahFrom === clip.ayahTo ? `${clip.ayahFrom}` : `${clip.ayahFrom}–${clip.ayahTo}`;
-  const meaning = lit >= 0 ? clip.ayat[lit]?.translation : null;
 
   // Keep the lit ayah in the middle of the text. Set on the box itself, not
   // scrollIntoView, which would scroll the feed along with it.
@@ -569,7 +575,7 @@ function Slide({
         type="button"
         onClick={onTap}
         aria-label={playing ? "Pause" : "Play"}
-        className="absolute inset-0 flex touch-manipulation flex-col overflow-clip px-5 pt-[calc(env(safe-area-inset-top)+0.75rem)] pb-[6.75rem] text-left"
+        className="absolute inset-0 flex touch-manipulation flex-col overflow-clip px-5 pt-[calc(env(safe-area-inset-top)+0.75rem)] pb-[10rem] text-left"
       >
         <span className="flex items-baseline justify-between gap-3">
           <span className="min-w-0">
@@ -601,15 +607,23 @@ function Slide({
               >
                 {a.text}
                 <span className="ms-2 align-middle font-sans text-xs text-muted/70">{a.ayah}</span>
+                {/* Its meaning straight under it, lit with it: one block at
+                    the foot of the screen changed under the reader's eye and
+                    was a long way from the line it was about. */}
+                {a.translation && (
+                  <span
+                    dir="ltr"
+                    lang="en"
+                    className={`mt-0.5 mb-2 block text-left font-sans text-[15px] leading-snug ${
+                      n === lit ? "text-text/85" : lit < 0 ? "text-text/55" : "text-text/30"
+                    }`}
+                  >
+                    {a.translation}
+                  </span>
+                )}
               </span>
             ))}
           </span>
-        </span>
-
-        {/* Kept as tall when empty, so the Arabic doesn't jump as it changes.
-            Clear of the rail at the right. */}
-        <span className="mt-3 line-clamp-3 min-h-[3lh] pr-16 text-[14px] leading-snug text-text/75">
-          {meaning}
         </span>
 
         {waiting && (

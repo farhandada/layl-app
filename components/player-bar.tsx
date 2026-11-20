@@ -3,6 +3,7 @@
 import TrackArt from "@/components/track-art";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { ChevronUp, Moon, Pause, Play, Repeat1, SkipBack, SkipForward } from "lucide-react";
+import { usePathname } from "next/navigation";
 import { usePlayer } from "@/components/player-provider";
 import { formatTime, trackDisplayTitle } from "@/lib/types";
 
@@ -41,6 +42,7 @@ export default function PlayerBar() {
   } = usePlayer();
 
   const [sheetOpen, setSheetOpen] = useState(false);
+  const pathname = usePathname();
 
   // Above the early return, because hooks have to be. Keyed on whether there
   // is a track rather than on which one: the import resolves once and every
@@ -52,6 +54,12 @@ export default function PlayerBar() {
   }, [playing]);
 
   if (!current) return null;
+  // Discover is full screen, as a reel is (the owner's ask, Nov 2026): a
+  // paused recitation's bar under it is clutter, and the feed has just
+  // paused it. It comes back the moment the player is sounding — "Continue
+  // full surah" — since then it is the only way to reach what's playing, and
+  // stays while its sheet is open so pausing in the sheet doesn't close it.
+  if (pathname === "/discover" && !isPlaying && !sheetOpen) return null;
 
   const max = duration > 0 ? duration : current.durationSeconds || 0;
   const progress = max > 0 ? (currentTime / max) * 100 : 0;
