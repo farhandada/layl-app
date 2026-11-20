@@ -50,15 +50,12 @@ const FETCH_WHEN_LEFT = 3;
 /** Two taps this close together are a like. */
 const DOUBLE_TAP_MS = 280;
 /**
- * How long after a pausing tap the play mark is drawn, unless a finger has
- * come down again by then. It waited out the whole double-tap window, so a
- * like never flashed it — and for those 280 ms a pause showed nothing but a
- * loading line, then the mark's own 140 ms: "it's not as good as Instagram,
- * a little bit slow" (the owner, Nov 2026). The second tap of a like is a
- * finger *down* well before it is a click, so that is what is waited for,
- * and it has come by now on any double tap worth the name.
+ * How long a tap on a playing passage waits before it pauses, for a second
+ * finger to come down and make it a like instead. Measured from the finger
+ * lifting to the next one landing, which in a double tap is the short gap
+ * (the long one, tap to tap, is what DOUBLE_TAP_MS allows for).
  */
-const MARK_AFTER_MS = 150;
+const PAUSE_AFTER_MS = 160;
 /** A finger has to travel this far before a touch is a swipe and not a tap. */
 const DRAG_STARTS_PX = 8;
 /** Let go past this share of the screen, or faster than this, and it turns. */
@@ -90,7 +87,7 @@ function signal(trackId: string, kind: "heard" | "skipped") {
  * wants a tap first, or the whole recitation took over. Null while it is
  * playing or on its way to — which is what a loading line is drawn for.
  */
-type Rest = "user" | "pausing" | "blocked" | "handed" | null;
+type Rest = "user" | "blocked" | "handed" | null;
 
 /**
  * Discover: short passages, one to a screen, swiped through like reels (the
@@ -226,7 +223,7 @@ function Feed({ mode }: { mode: FeedMode }) {
   const [hearts, setHearts] = useState<Record<string, boolean>>({});
   const [follows, setFollows] = useState<Record<string, boolean>>({});
   /** Bumped by a double tap, to draw the heart again each time. */
-  const [burst, setBurst] = useState(0);
+  const [burst, setBurst] = useState<{ clip: string; n: number }>({ clip: "", n: 0 });
   /** The recitation being saved to a playlist, while its sheet is open. */
   const [saving, setSaving] = useState<string | null>(null);
 
@@ -250,7 +247,8 @@ function Feed({ mode }: { mode: FeedMode }) {
   /** Wall-clock listening not yet reported, and when it last ran. */
   const pendingRef = useRef({ seconds: 0, since: 0 });
   const fetchingRef = useRef(false);
-  const tapRef = useRef<{ at: number; paused: boolean; timer?: number } | null>(null);
+  /** The last tap, while a second one could still make it a like. */
+  const tapRef = useRef<{ at: number; timer?: number; again: boolean } | null>(null);
 
   useEffect(() => {
     clipsRef.current = clips;
@@ -464,22 +462,17 @@ function Feed({ mode }: { mode: FeedMode }) {
     window.clearTimeout(s.timer);
     s.finish();
   };
-  /** Draws the play mark in `ms`, if the passage is still paused by then. */
-  const markIn = (ms: number) => {
-    const timer = window.setTimeout(() => {
-      if (tapRef.current?.timer === timer && clipElement()?.paused) setRest("user");
-    }, ms);
-    return timer;
-  };
   const onPointerDown = (e: React.PointerEvent) => {
     if (e.pointerType === "mouse" && e.button !== 0) return;
-    // A finger down again before the play mark is drawn may be a like's
-    // second tap: the mark waits until that can no longer be so.
+    // A finger down again soon after a tap: that tap's pause is called off,
+    // and this touch, if it ends as a tap too, is a like.
     const tapped = tapRef.current;
-    const since = tapped ? performance.now() - tapped.at : Infinity;
-    if (tapped?.paused && tapped.timer !== undefined && since < MARK_AFTER_MS) {
-      window.clearTimeout(tapped.timer);
-      tapped.timer = markIn(DOUBLE_TAP_MS - since + 40);
+    if (tapped) {
+      if (performance.now() - tapped.at < DOUBLE_TAP_MS) {
+        if (tapped.timer !== undefined) window.clearTimeout(tapped.timer);
+        tapped.timer = undefined;
+        tapped.again = true;
+      } else if (tapped.timer === undefined) tapRef.current = null;
     }
     timed("settle", settleNow);
     mark("finger down");
@@ -514,8 +507,18 @@ function Feed({ mode }: { mode: FeedMode }) {
     dragRef.current = null;
     mark("finger up");
     framesStop(d.moved ? "swipe" : "tap");
-    if (!d.moved || !pager) return;
-    const speed = d.dy / Math.max(1, performance.now() - d.t0);
+    if (!d.moved) {
+      // A tap, where it lands on the passage and not on a button over it.
+      // Taken here, off the finger lifting, not off `click`: the like's
+      // second tap is known for what it is the moment it lands.
+      if (e.type === "pointerup" && (e.target as Element).closest?.("[data-feed-tap]")) onTap();
+      return;
+    }
+    // A swipe: whatever tap came before it is over.
+    tapRef.current = null;
+    if (!pager) return;
+    // The event's own clock: the same one `t0` was read from.
+    const speed = d.dy / Math.max(1, e.timeStamp - d.t0);
     const far = Math.abs(d.dy) > pager.clientHeight * TURN_AT_FRACTION || Math.abs(speed) > TURN_AT_PX_PER_MS;
     const before = activeRef.current;
     if (far) turn(d.dy < 0 ? 1 : -1);
@@ -708,57 +711,69 @@ function Feed({ mode }: { mode: FeedMode }) {
 
   // ---- taps ----------------------------------------------------------------
   /**
-   * One tap pauses or plays, at once; two close together like, as on a reel,
-   * and a double tap only ever likes — it never takes a heart back.
+   * One tap pauses or plays; two close together like, as on a reel, and a
+   * double tap only ever likes — it never takes a heart back.
    *
-   * A pause used to wait out the double-tap window, so that the first tap of
-   * a like wouldn't break the recitation off; the owner felt every pause as
-   * slow ("when I'm pressing on it, it's a little bit slow"), and pauses are
-   * what the screen is tapped for. So the first tap always acts, and a
-   * second one puts back what the first did: a like while it plays is a
-   * quarter-second's silence, which is the cheaper of the two costs.
+   * Third version, each bought by the owner's words (Nov 2026). First a
+   * pause waited out the whole double-tap window: "a little bit slow".
+   * Then the first tap paused at once and a second put it back, with the
+   * play mark held back so a like wouldn't flash it — so every like cut
+   * the recitation for a quarter-second, the mark could still flash on a
+   * slow double tap, and the heart came only with the second *click*: "it
+   * takes a while to like… the liking aspect is flawed". Now taps are read
+   * off the finger itself. A like is known when the second finger lands,
+   * so the first tap's pause only has to wait for that (PAUSE_AFTER_MS, not
+   * the tap-to-tap window), and when it comes nothing was paused and no
+   * mark was drawn: a like touches nothing but the heart.
    */
+  const pauseNow = () => {
+    clipElement()?.pause();
+    setRest("user");
+  };
+  // Play again from where it was: the passage is still in the element.
+  const resume = () => {
+    const clip = clips[active];
+    const el = clipElement();
+    setRest(null);
+    if (clip && el && currentClipId() === clip.id && clipReady(clip)) el.play().catch(() => setRest("blocked"));
+    else {
+      nextPlayIs("tap");
+      sound(active);
+    }
+  };
+  const isSounding = () => {
+    const el = clipElement();
+    return !!el && !el.paused && currentClipId() === clips[active]?.id;
+  };
   const onTap = () => {
-    // The click that ends a swipe is not a tap.
-    if (swipedRef.current) return;
     const clip = clips[active];
     if (!clip) return;
-    const el = clipElement();
-    const sounding = !!el && !el.paused && currentClipId() === clip.id;
-    const now = performance.now();
     const before = tapRef.current;
-    // Play again from where it was: the passage is still in the element.
-    const resume = () => {
-      setRest(null);
-      if (el && currentClipId() === clip.id && clipReady(clip)) el.play().catch(() => setRest("blocked"));
-      else {
-        nextPlayIs("tap");
-        sound(active);
-      }
-    };
-    if (before && now - before.at < DOUBLE_TAP_MS) {
-      if (before.timer !== undefined) window.clearTimeout(before.timer);
-      tapRef.current = null;
+    tapRef.current = null;
+    if (before?.again) {
       setHeart(clip.track, true);
-      setBurst((n) => n + 1);
-      if (before.paused) resume();
+      setBurst((b) => ({ clip: clip.id, n: b.n + 1 }));
       return;
     }
-    if (!sounding) {
-      tapRef.current = { at: now, paused: false };
+    const at = performance.now();
+    if (!isSounding()) {
       // This tap is every element's permission to play from here on:
       // reached without the tab's tap (a reload, a link), nothing had been
       // unlocked, and the first swipe sat silent.
       resume();
       unlockClips();
+      tapRef.current = { at, again: false };
       return;
     }
-    el.pause();
-    // Neither playing nor waiting on audio: without this the loading line
-    // was drawn until the mark came.
-    setRest("pausing");
-    tapRef.current = { at: now, paused: true, timer: markIn(MARK_AFTER_MS) };
+    const timer = window.setTimeout(() => {
+      if (tapRef.current?.timer !== timer) return;
+      tapRef.current = null;
+      if (isSounding()) pauseNow();
+    }, PAUSE_AFTER_MS);
+    tapRef.current = { at, timer, again: false };
   };
+  /** The screen reader's button: no double tap to wait for. */
+  const onToggle = () => (isSounding() ? pauseNow() : resume());
 
   /**
    * The whole recitation from this point, in the real player, opened full
@@ -855,10 +870,13 @@ function Feed({ mode }: { mode: FeedMode }) {
                 // slide showed the new passage at the old one's ayah for a
                 // moment after a swipe.
                 lit={i === active && lit.clip === clip.id ? lit.index : -1}
-                burst={i === active ? burst : 0}
+                // The heart is the passage's it was given on: one count
+                // shared by every slide drew it again on the next passage
+                // after a swipe ("the like is still flashing", the owner).
+                burst={burst.clip === clip.id ? burst.n : 0}
                 hearted={hearted(clip.track)}
                 following={followed(clip)}
-                onTap={onTap}
+                onToggle={onToggle}
                 onHeart={() => setHeart(clip.track, !hearted(clip.track))}
                 onFollow={() => setFollow(clip)}
                 onSave={() => setSaving(clip.track.id)}
@@ -917,7 +935,7 @@ function Slide({
   burst,
   hearted,
   following,
-  onTap,
+  onToggle,
   onHeart,
   onFollow,
   onSave,
@@ -930,7 +948,7 @@ function Slide({
   burst: number;
   hearted: boolean;
   following: boolean;
-  onTap: () => void;
+  onToggle: () => void;
   onHeart: () => void;
   onFollow: () => void;
   onSave: () => void;
@@ -970,11 +988,11 @@ function Slide({
           owner, Nov 2026). Pressing this must change nothing but the play
           mark, as pressing a video does. The real button for a screen
           reader is beside it. */}
-      <button type="button" onClick={onTap} className="sr-only">
+      <button type="button" onClick={onToggle} className="sr-only">
         {playing ? "Pause" : "Play"}
       </button>
+      {/* Taps are read by the pager, off the finger (`onTap` above). */}
       <div
-        onClick={onTap}
         data-feed-tap
         className="absolute inset-0 flex flex-col overflow-clip px-5 pt-[calc(env(safe-area-inset-top)+3.75rem)] pb-[10.5rem] text-left select-none [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none]"
       >

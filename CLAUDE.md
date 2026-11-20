@@ -699,6 +699,22 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   on this Mac and the owner's iPhone still said "slow, lagging": nothing
   here is that phone. Ask for the panel before the next fix to Discover's
   speed, not after.
+  **Taps are read off the finger, not off `click`** (third version, Nov 20
+  2026; this supersedes what is said about taps further down). A tap on a
+  playing passage pauses after `PAUSE_AFTER_MS` (160) unless a finger lands
+  again first; a second tap is a like the moment it lifts, and nothing was
+  paused and no mark drawn. Before it, the first tap paused at once and the
+  second put it back: every like cut the recitation, and the owner called
+  liking "flawed". The double-tap heart is keyed to its passage
+  (`burst.clip`): one shared count replayed it on the next slide. On a swipe
+  the glide is set before the sound is started, one frame apart, because
+  seek + play() holds that phone's page 85-190 ms (the panel's STALL lines).
+  The panel's "worst gap" over-read fast swipes for two builds: a count cut
+  short by the next touch reported the time since as a gap. A long ayah is
+  fitted by measurement (`lib/fit-ayah.ts`), not by its length. Of 1,151
+  recitations with timelines, 3 can't be cut (Al-Ajmy 42 and Al-Dosari 4 are
+  VBR, Maher 100's head is unreadable); uploads on R2 are 256 kbps, not the
+  160 the import note says.
   **The panel's first catch: a Range lost in a redirect.** mp3quran began
   answering `serverN.mp3quran.net` with a 301 to `cdn.mp3quran.net`, and the
   owner's iPhone drops the Range header across it, so the CDN sent the whole

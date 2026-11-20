@@ -409,6 +409,10 @@ async function checkDiscover(browser: Browser) {
       if (document.querySelector(".glyph-in")) w.__glyph++;
     });
     w.__glyphWatch.observe(document.body, { childList: true, subtree: true });
+    // …and for the recitation stopping: a like is not a pause and a play.
+    const ww = window as unknown as { __likePauses: number };
+    ww.__likePauses = 0;
+    for (const a of document.querySelectorAll<HTMLAudioElement>("audio[data-clip-audio]")) a.addEventListener("pause", () => ww.__likePauses++);
   });
   await page.touchscreen.tap(150, 300);
   await page.waitForTimeout(120);
@@ -422,6 +426,31 @@ async function checkDiscover(browser: Browser) {
   check("a double tap never shows the play mark", flashed === 0, `${flashed} times`);
   const liked = (await heart.getAttribute("aria-pressed")) === "true";
   check("a double tap likes and does not pause", liked && !(await audio()).paused, `${liked ? "liked" : "not liked"}, ${(await audio()).paused ? "paused" : "playing"}`);
+  const likePauses = await page.evaluate(() => (window as unknown as { __likePauses: number }).__likePauses);
+  check("a double tap never breaks the recitation off", likePauses === 0, `${likePauses} pauses`);
+  // The heart belongs to the passage it was given on: one count shared by
+  // every slide drew it again on the next passage ("still flashing", the
+  // owner, Nov 2026). Forward one, look, and back.
+  const flick = (fromY: number, toY: number) =>
+    page.evaluate(async ([y0, y1]) => {
+      const pager = document.querySelector<HTMLElement>("[data-pager]")!;
+      const at = (type: string, y: number) =>
+        pager.dispatchEvent(new PointerEvent(type, { pointerId: 9, pointerType: "touch", isPrimary: true, clientX: 190, clientY: y, bubbles: true }));
+      at("pointerdown", y0);
+      const step = (y1 - y0) / 10;
+      for (let i = 1; i <= 10; i++) {
+        at("pointermove", y0 + step * i);
+        await new Promise((r) => setTimeout(r, 12));
+      }
+      at("pointerup", y1);
+    }, [fromY, toY]);
+  await flick(480, 180);
+  await page.waitForTimeout(700);
+  const strayHearts = await page.evaluate(() => document.querySelectorAll("section[data-index='2'] .heart-pop").length);
+  check("the heart is not drawn again on the next passage", strayHearts === 0, `${strayHearts} on the passage after`);
+  await flick(180, 480);
+  await playingNow();
+  await page.waitForTimeout(600);
   // Put the library back as it was.
   if (!wasLiked) { await heart.tap(); await page.waitForTimeout(400); }
   check("the heart button takes it back", ((await heart.getAttribute("aria-pressed")) === "true") === wasLiked, "back as it was");
