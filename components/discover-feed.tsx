@@ -33,7 +33,7 @@ import {
   unlockClips,
   type FeedMode,
 } from "@/lib/clip-audio";
-import { framesStart, framesStop, heard, note, report, thirdTap, waited } from "@/lib/clip-diag";
+import { framesStart, framesStop, heard, note, report, thirdTap, timed, waited } from "@/lib/clip-diag";
 import type { FeedClip } from "@/lib/clip-feed";
 import { followingSurahs } from "@/lib/following-surahs";
 import { localDateKey } from "@/lib/local-date";
@@ -48,6 +48,16 @@ const SKIPPED_UNDER_SECONDS = 5;
 const FETCH_WHEN_LEFT = 3;
 /** Two taps this close together are a like. */
 const DOUBLE_TAP_MS = 280;
+/**
+ * How long after a pausing tap the play mark is drawn, unless a finger has
+ * come down again by then. It waited out the whole double-tap window, so a
+ * like never flashed it — and for those 280 ms a pause showed nothing but a
+ * loading line, then the mark's own 140 ms: "it's not as good as Instagram,
+ * a little bit slow" (the owner, Nov 2026). The second tap of a like is a
+ * finger *down* well before it is a click, so that is what is waited for,
+ * and it has come by now on any double tap worth the name.
+ */
+const MARK_AFTER_MS = 150;
 /** A finger has to travel this far before a touch is a swipe and not a tap. */
 const DRAG_STARTS_PX = 8;
 /** Let go past this share of the screen, or faster than this, and it turns. */
@@ -79,7 +89,7 @@ function signal(trackId: string, kind: "heard" | "skipped") {
  * wants a tap first, or the whole recitation took over. Null while it is
  * playing or on its way to — which is what a loading line is drawn for.
  */
-type Rest = "user" | "blocked" | "handed" | null;
+type Rest = "user" | "pausing" | "blocked" | "handed" | null;
 
 /**
  * Discover: short passages, one to a screen, swiped through like reels (the
@@ -410,7 +420,7 @@ function Feed({ mode }: { mode: FeedMode }) {
     if (to === from || !pager) return;
     // Sound first: it starts as the finger lifts.
     nextPlayIs("swipe");
-    sound(to);
+    timed("start of sound", () => sound(to));
     // Then the picture, by CSS alone: the slides as they are, pushed one
     // screen along. React is only told once that has finished, so nothing
     // it has to do — a new slide, the effects below — can sit between the
@@ -421,7 +431,7 @@ function Feed({ mode }: { mode: FeedMode }) {
       // No glide for what React is about to write: the slides are already
       // where the new layout puts them.
       for (const el of pager.children as HTMLCollectionOf<HTMLElement>) el.style.transition = "none";
-      flushSync(() => setActive(to));
+      timed("slides redrawn", () => flushSync(() => setActive(to)));
     };
     settleRef.current = { timer: window.setTimeout(finish, TURN_MS), finish };
   };
@@ -438,9 +448,24 @@ function Feed({ mode }: { mode: FeedMode }) {
     window.clearTimeout(s.timer);
     s.finish();
   };
+  /** Draws the play mark in `ms`, if the passage is still paused by then. */
+  const markIn = (ms: number) => {
+    const timer = window.setTimeout(() => {
+      if (tapRef.current?.timer === timer && clipElement()?.paused) setRest("user");
+    }, ms);
+    return timer;
+  };
   const onPointerDown = (e: React.PointerEvent) => {
     if (e.pointerType === "mouse" && e.button !== 0) return;
-    settleNow();
+    // A finger down again before the play mark is drawn may be a like's
+    // second tap: the mark waits until that can no longer be so.
+    const tapped = tapRef.current;
+    const since = tapped ? performance.now() - tapped.at : Infinity;
+    if (tapped?.paused && tapped.timer !== undefined && since < MARK_AFTER_MS) {
+      window.clearTimeout(tapped.timer);
+      tapped.timer = markIn(DOUBLE_TAP_MS - since + 40);
+    }
+    timed("settle", settleNow);
     framesStart();
     swipedRef.current = false;
     dragRef.current = { id: e.pointerId, y0: e.clientY, t0: performance.now(), dy: 0, moved: false };
@@ -708,14 +733,10 @@ function Feed({ mode }: { mode: FeedMode }) {
       return;
     }
     el.pause();
-    // The sound stops at once; the play mark waits out the double-tap
-    // window, so a like never flashes it. Until Nov 2026 it was drawn
-    // straight away and a double tap showed the mark before the heart —
-    // "it shows the play button first when you double tap" (the owner).
-    const timer = window.setTimeout(() => {
-      if (tapRef.current?.timer === timer) setRest("user");
-    }, DOUBLE_TAP_MS);
-    tapRef.current = { at: now, paused: true, timer };
+    // Neither playing nor waiting on audio: without this the loading line
+    // was drawn until the mark came.
+    setRest("pausing");
+    tapRef.current = { at: now, paused: true, timer: markIn(MARK_AFTER_MS) };
   };
 
   /**

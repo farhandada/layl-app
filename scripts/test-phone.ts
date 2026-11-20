@@ -426,6 +426,32 @@ async function checkDiscover(browser: Browser) {
   if (!wasLiked) { await heart.tap(); await page.waitForTimeout(400); }
   check("the heart button takes it back", ((await heart.getAttribute("aria-pressed")) === "true") === wasLiked, "back as it was");
 
+  // One tap pauses, and says so promptly: the play mark waited out the whole
+  // double-tap window (280 ms, then its own animation) and the owner felt
+  // every pause as slow. 240 fails that and passes 150 with room for a frame.
+  await page.evaluate(() => {
+    const w = window as unknown as { __markAt: number; __markWatch?: MutationObserver };
+    w.__markAt = 0;
+    w.__markWatch = new MutationObserver(() => {
+      if (!w.__markAt && document.querySelector(".glyph-in")) w.__markAt = performance.now();
+    });
+    w.__markWatch.observe(document.body, { childList: true, subtree: true });
+  });
+  const pauseTapAt = await page.evaluate(() => performance.now());
+  await page.touchscreen.tap(150, 300);
+  await page.waitForTimeout(500);
+  const markAfter = await page.evaluate(() => {
+    const w = window as unknown as { __markAt: number; __markWatch?: MutationObserver };
+    w.__markWatch?.disconnect();
+    return w.__markAt;
+  });
+  const loadingLine = await page.evaluate(() => !!document.querySelector("[data-loading]"));
+  check("a tap pauses and shows the play mark promptly", (await audio()).paused && markAfter > 0 && markAfter - pauseTapAt < 240 && !loadingLine,
+    `${(await audio()).paused ? "paused" : "playing"}, mark ${markAfter ? Math.round(markAfter - pauseTapAt) + " ms after the tap" : "never"}${loadingLine ? ", loading line showing" : ""}`);
+  await page.touchscreen.tap(150, 300);
+  await page.waitForTimeout(500);
+  check("and a tap plays it again", !(await audio()).paused, (await audio()).paused ? "paused" : "playing");
+
   // Leaving the app: the page goes hidden and the feed stops, until a tap.
   const hide = (hidden: boolean) =>
     page.evaluate((hidden) => {

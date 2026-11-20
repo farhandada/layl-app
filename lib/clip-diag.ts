@@ -54,6 +54,21 @@ export function heard(clip: string, t: number): void {
   }
 }
 
+/**
+ * Runs a piece of the feed's own work and says so when it held the page:
+ * for the third of a second a fast run of swipes loses on the owner's phone
+ * (Nov 2026), which the frame counter sees and cannot name.
+ */
+export function timed<T>(what: string, work: () => T): T {
+  const at = performance.now();
+  try {
+    return work();
+  } finally {
+    const took = performance.now() - at;
+    if (took > 24) note(`  ${what} took ${Math.round(took)} ms`);
+  }
+}
+
 /** The audio ran out of data and had to wait. */
 export function waited(): void {
   waits++;
