@@ -660,9 +660,21 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   **It learns with no buttons** (the owner's pick): heard through once counts
   for the reciter, swiped past inside five seconds counts against
   (`ClipTaste`, `tasteWeight`, bounded so nobody is shut out). **The feed has
-  its own `<audio>`, one for the whole feed**: one, because iOS lets an
-  element that a tap started take a new source and play again, which is what
-  lets a swipe play with no second tap; its own, because a clip must not move
+  its own two `<audio>` elements, kept in `lib/clip-audio.ts` for the life of
+  the page.** Its own, because a clip must not move a recitation's resume
+  point or count as a play. Two, taking turns, so the next passage is loaded
+  and placed before the swipe — with one, every swipe was a fetch and a seek
+  and the owner felt it at once. Outside the component so the tap on the
+  Discover tab can unlock them (`primeClipAudio` in `nav.tsx`), which is what
+  lets the feed open already playing on an iPhone; opened any other way the
+  first passage waits for a tap. One tap pauses (after the double-tap window)
+  or plays (at once, inside the tap); two taps like and never unlike.
+  "Continue full surah" starts the real player from the clip's position and
+  the clip keeps sounding until the player is, so the voice carries on. The
+  rail at the right is the reciter, follow under the picture, the heart.
+  A slide is `overflow-clip`, not hidden: a hidden box still scrolls, and one
+  did when the mini player appeared. The feed must survive a remount
+  (React's development double-mount paused it and never restarted it).
   a recitation's resume point or count as a play. Its listening is reported
   as `/api/plays` event `clip`, which counts toward the day's goal and the
   reciter's minutes and writes nothing about the track. It is the tab only:
@@ -671,8 +683,10 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   still opens the feed on one passage.
   `lib/track-ayat.ts` is the one conversion of a timeline to edited time,
   shared with follow-along's route. `pnpm test:phone discover` holds
-  playback: no sound before a tap, inside the clip's edges, round again at
-  the end, next clip on a swipe. Not yet heard on a real iPhone.
+  playback: opens playing from the tab's tap, inside the clip's edges, round
+  again at the end, the next clip preloaded and playing on a swipe, double
+  tap likes. Playwright's WebKit doesn't enforce iOS's tap rule, so "opens
+  playing" is only proven on the owner's phone.
 - **Library is one list, and reciters are followed.** `LibraryList`
   (`components/library-list.tsx`), Spotify's Your Library: Favorites pinned,
   Downloaded under it once something is saved, then playlists and followed

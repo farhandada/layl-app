@@ -233,15 +233,17 @@ async function checkRepeat(page: Page, ayat: Ayah[]) {
 }
 
 /**
- * Discover's swipe feed: nothing plays until a tap, a passage stays inside
- * its own edges and goes round again at the end, the ayah lit is the one
- * being recited, and a swipe plays the next passage with no second tap —
- * the one-element rule in components/discover-feed.tsx, which is what makes
- * it work on an iPhone at all.
+ * Discover's swipe feed: it opens playing when the tab's tap unlocked it, a
+ * passage stays inside its own edges and goes round again at the end, the
+ * ayah lit is the one being recited, a swipe plays the next passage with no
+ * tap (already loaded in the second element — components/discover-feed.tsx),
+ * two taps like without pausing, and one pauses.
  */
 async function checkDiscover(browser: Browser) {
   const page = await signedInPage(browser);
-  await page.goto(`${BASE}/discover`);
+  await page.goto(`${BASE}/`);
+  // Through the tab, as a thumb gets there: that tap is what unlocks audio.
+  await page.locator("nav a[href='/discover']").first().tap();
   await page.waitForSelector("section[data-index='0'] [data-line]");
   const edges = (i: number) =>
     page.evaluate((i) => {
@@ -250,27 +252,29 @@ async function checkDiscover(browser: Browser) {
     }, i);
   const audio = () =>
     page.evaluate(() => {
-      const a = document.querySelector("audio")!;
-      return { paused: a.paused, t: a.currentTime, src: a.currentSrc };
+      const a = document.querySelector<HTMLAudioElement>("audio[data-clip-active]");
+      return a ? { paused: a.paused, t: a.currentTime, clip: a.dataset.clip ?? "" } : { paused: true, t: 0, clip: "" };
     });
-
-  await page.waitForTimeout(1200);
-  check("nothing plays before a tap", (await audio()).paused, "audio is paused");
+  const playingNow = () =>
+    page.waitForFunction(() => {
+      const a = document.querySelector<HTMLAudioElement>("audio[data-clip-active]");
+      return a && !a.paused && a.readyState >= 3 && a.currentTime > 0;
+    }, undefined, { timeout: 8000 }).then(() => true, () => false);
 
   const first = await edges(0);
-  // A touch at a point, as a thumb makes it. A locator click was refused
-  // here ("html intercepts pointer events"); why was not found.
-  await page.touchscreen.tap(180, 300);
-  await page.waitForFunction(() => {
-    const a = document.querySelector("audio")!;
-    return !a.paused && a.readyState >= 3 && a.currentTime > 0;
-  });
+  const opened = await playingNow();
+  check("it opens playing, from the tab's own tap", opened, opened ? "playing with no tap on the feed" : "still waiting for a tap");
+  if (!opened) {
+    await page.touchscreen.tap(180, 300);
+    await playingNow();
+  }
+
   // Every frame for three seconds: where the audio is, and what is lit.
   const watch = (ms: number) =>
     page.evaluate(
       (ms) =>
         new Promise<{ t: number; lit: number }[]>((resolve) => {
-          const a = document.querySelector("audio")!;
+          const a = document.querySelector<HTMLAudioElement>("audio[data-clip-active]")!;
           const out: { t: number; lit: number }[] = [];
           const until = performance.now() + ms;
           const step = () => {
@@ -290,31 +294,58 @@ async function checkDiscover(browser: Browser) {
   check("one ayah is lit while it plays", unlit.length <= frames.length * 0.15, `${unlit.length} of ${frames.length} frames with none or two`);
 
   // Two seconds from the end: it must come round to the start, not run on.
-  await page.evaluate((end) => { document.querySelector("audio")!.currentTime = end - 2; }, first.end);
+  await page.evaluate((end) => { document.querySelector<HTMLAudioElement>("audio[data-clip-active]")!.currentTime = end - 2; }, first.end);
   const round = await watch(4500);
   const ranOn = round.filter((f) => f.t > first.end + 0.35).length;
   const cameBack = round.some((f, i) => i > 0 && round[i - 1].t > first.end - 1 && f.t < first.start + 1.5);
   check("it repeats at the end", cameBack && ranOn === 0, `${ranOn} frames past the end, ${cameBack ? "went" : "never went"} back to the start`);
 
-  // Swipe: the next passage, playing, without another tap.
-  const before = await audio();
-  await page.evaluate(() => {
-    const s = document.querySelector<HTMLElement>("section[data-index='1']")!;
-    s.scrollIntoView({ behavior: "smooth" });
-  });
+  // The next passage is already in the other element, placed at its start.
   const second = await edges(1);
+  const ready = await page.evaluate(() => {
+    const idle = [...document.querySelectorAll<HTMLAudioElement>("audio[data-clip-audio]")].find((a) => !a.dataset.clipActive)!;
+    return { state: idle.readyState, t: idle.currentTime, paused: idle.paused };
+  });
+  check("the next passage is loaded before the swipe", ready.paused && ready.state >= 1 && Math.abs(ready.t - second.start) < 0.5,
+    `readyState ${ready.state}, placed at ${ready.t.toFixed(1)}s of ${second.start.toFixed(1)}s`);
+
+  // Swipe: the next passage, playing, without another tap — and how long
+  // from the slide landing to sound.
+  const before = await audio();
+  const swipedAt = Date.now();
+  await page.evaluate(() => {
+    document.querySelector<HTMLElement>("section[data-index='1']")!.scrollIntoView({ behavior: "smooth" });
+  });
   let after = await audio();
-  for (let i = 0; i < 40 && (after.src === before.src || after.paused || after.t < second.start - 0.3); i++) {
-    await page.waitForTimeout(250);
+  for (let i = 0; i < 80 && (after.clip === before.clip || after.paused || after.t <= second.start); i++) {
+    await page.waitForTimeout(100);
     after = await audio();
   }
   check("a swipe plays the next passage with no tap",
-    !after.paused && after.t >= second.start - 0.3 && after.t <= second.end + 0.3 && (after.src !== before.src || second.start !== first.start),
-    `${after.paused ? "paused" : "playing"} at ${after.t.toFixed(1)}s of ${second.start.toFixed(1)}-${second.end.toFixed(1)}s`);
+    !after.paused && after.clip !== before.clip && after.t >= second.start - 0.3 && after.t <= second.end + 0.3,
+    `${after.paused ? "paused" : "playing"} at ${after.t.toFixed(1)}s of ${second.start.toFixed(1)}-${second.end.toFixed(1)}s, ${Date.now() - swipedAt}ms after the swipe began`);
+  const others = await page.evaluate(() =>
+    [...document.querySelectorAll<HTMLAudioElement>("audio[data-clip-audio]")].filter((a) => !a.paused).length);
+  check("only one passage sounds", others === 1, `${others} elements playing`);
 
-  await page.touchscreen.tap(180, 300);
-  await page.waitForTimeout(300);
-  check("a tap pauses", (await audio()).paused, "paused after the tap");
+  // Two taps 120ms apart, with a real gap so React commits in between: a
+  // like, and the recitation carries on.
+  const heart = page.locator("section[data-index='1'] button[aria-label*='Favorites']");
+  const wasLiked = (await heart.getAttribute("aria-pressed")) === "true";
+  if (wasLiked) { await heart.tap(); await page.waitForTimeout(300); }
+  await page.touchscreen.tap(150, 300);
+  await page.waitForTimeout(120);
+  await page.touchscreen.tap(150, 300);
+  await page.waitForTimeout(600);
+  const liked = (await heart.getAttribute("aria-pressed")) === "true";
+  check("a double tap likes and does not pause", liked && !(await audio()).paused, `${liked ? "liked" : "not liked"}, ${(await audio()).paused ? "paused" : "playing"}`);
+  // Put the library back as it was.
+  if (!wasLiked) { await heart.tap(); await page.waitForTimeout(400); }
+  check("the heart button takes it back", ((await heart.getAttribute("aria-pressed")) === "true") === wasLiked, "back as it was");
+
+  await page.touchscreen.tap(150, 300);
+  await page.waitForTimeout(700);
+  check("one tap pauses", (await audio()).paused, "paused after the tap");
   await page.close();
 }
 

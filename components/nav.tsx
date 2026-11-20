@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import PrefetchLink from "@/components/prefetch-link";
-import { Home, Library, Search, Sparkles, Upload } from "lucide-react";
+import { Home, Library, Search, SquarePlay, Upload } from "lucide-react";
+import { primeClipAudio } from "@/lib/clip-audio";
 import { scrollBehavior } from "@/lib/motion";
 import Mark from "@/components/mark";
 import { useCanEdit } from "@/components/role-provider";
@@ -15,7 +16,7 @@ const LINKS = [
   // In the middle, where Instagram keeps Reels: the swipe feed of short
   // passages (the owner's pick, Nov 2026). For a tester, with no Add tab, it
   // is the third of four.
-  { href: "/discover", label: "Discover", icon: Sparkles },
+  { href: "/discover", label: "Discover", icon: SquarePlay },
   { href: "/library", label: "Library", icon: Library },
   { href: "/admin", label: "Add", icon: Upload },
 ] as const;
@@ -45,6 +46,9 @@ function useTabTap() {
   const pathname = usePathname();
 
   return (href: string) => (e: React.MouseEvent) => {
+    // This tap is the one iOS will count for the feed's audio, so the feed
+    // can open already playing (lib/clip-audio.ts).
+    if (href === "/discover") primeClipAudio();
     if (pathname !== href) return; // let the link navigate to the tab root
 
     e.preventDefault();

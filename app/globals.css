@@ -154,6 +154,17 @@ html[data-keyboard] [data-bottom-stack] {
 }
 @keyframes toast-out { to { opacity: 0; transform: translateY(4px); } }
 /* Follow along's English, arriving under each ayah (components/follow-along.tsx). */
+/* Discover's double-tap heart: up fast, held a beat, gone. Ends invisible,
+   so with motion reduced (durations collapsed below) it simply never shows. */
+@keyframes heart-pop {
+  0% { opacity: 0; transform: scale(0.4); }
+  18% { opacity: 1; transform: scale(1.15); }
+  32% { transform: scale(1); }
+  70% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.25); }
+}
+.heart-pop { animation: heart-pop 750ms ease-out both; }
+
 @keyframes meaning-in {
   from { opacity: 0; transform: translateY(-4px); }
 }

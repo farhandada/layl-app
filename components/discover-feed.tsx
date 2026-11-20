@@ -1,13 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Heart, Play } from "lucide-react";
+import { Check, Heart, Play, Plus } from "lucide-react";
 import PrefetchLink from "@/components/prefetch-link";
 import ReciterAvatar from "@/components/reciter-avatar";
 import SurahArabic from "@/components/surah-arabic";
 import { usePlayer } from "@/components/player-provider";
 import { useAccountId } from "@/components/role-provider";
 import { useToast } from "@/components/toast-provider";
+import { clipAudio, isPrimingClipAudio } from "@/lib/clip-audio";
 import type { FeedClip } from "@/lib/clip-feed";
 import { followingSurahs } from "@/lib/following-surahs";
 import { localDateKey } from "@/lib/local-date";
@@ -22,6 +23,8 @@ const REPORT_EVERY_MS = 15_000;
 const SKIPPED_UNDER_SECONDS = 5;
 /** How close to the end the next page is asked for. */
 const FETCH_WHEN_LEFT = 3;
+/** Two taps this close together are a like, not a pause and a play. */
+const DOUBLE_TAP_MS = 300;
 /** Slides this far either side of the one on screen are drawn in full. */
 const DRAWN_AROUND = 1;
 
@@ -44,17 +47,17 @@ function signal(trackId: string, kind: "heard" | "skipped") {
  * through and what you swipe past shapes what comes next, with no buttons
  * for it (lib/clip-feed.ts, lib/clips.ts).
  *
- * **Its own `<audio>`, not the player's.** A clip is a window on a
- * recitation, looped; the player's element carries a queue, a resume point
- * and the lock screen for whole recitations, and a clip must not disturb any
- * of that: "Pick up where you left off" still has to say where you left off.
- * The two are kept from sounding together in both directions, here.
+ * **Its own audio, not the player's.** A clip is a window on a recitation,
+ * looped; the player's element carries a queue, a resume point and the lock
+ * screen for whole recitations, and a clip must not disturb any of that:
+ * "Pick up where you left off" still has to say where you left off. The two
+ * are kept from sounding together in both directions, here.
  *
- * **One element for the whole feed.** iOS only lets audio start from a tap,
- * but an element that has been started by one may be given a new source and
- * played again without another. So the first clip waits for a tap, and every
- * swipe after it plays by itself — which is the whole feel of the thing. A
- * new element per slide would need a tap per slide.
+ * **Two elements, taking turns** (lib/clip-audio.ts): the one not playing
+ * holds the next passage, loaded and placed, so a swipe is a play() and
+ * nothing else. They outlive this screen so the tap on the Discover tab can
+ * unlock them, which is what lets the feed open playing on an iPhone; opened
+ * without that tap, play() is refused and the passage waits for one.
  *
  * Nothing here goes through Web Audio, for the rule in CLAUDE.md: the loop
  * and the levelling are `currentTime` and `volume` on the element.
@@ -63,33 +66,39 @@ export default function DiscoverFeed({ initial }: { initial: FeedClip[] }) {
   const [clips, setClips] = useState(initial);
   const [active, setActive] = useState(0);
   const [playing, setPlaying] = useState(false);
+  /** The play glyph: paused by a tap, or play() refused for want of one. */
+  const [waiting, setWaiting] = useState(false);
   /** Ayah lit in the clip on screen, as an index into its `ayat`. */
   const [lit, setLit] = useState(-1);
   const [hearts, setHearts] = useState<Record<string, boolean>>({});
   const [follows, setFollows] = useState<Record<string, boolean>>({});
+  /** Bumped by a double tap, to draw the heart again each time. */
+  const [burst, setBurst] = useState(0);
 
   const player = usePlayer();
+  const playerRef = useRef(player);
   const accountId = useAccountId();
   const toast = useToast();
 
-  const audioRef = useRef<HTMLAudioElement>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
   const barRef = useRef<HTMLSpanElement>(null);
-  /** Set by the first tap; after it a swipe may start audio by itself. */
-  const unlockedRef = useRef(false);
   const clipsRef = useRef(clips);
   const activeRef = useRef(active);
-  const loadedRef = useRef<string | null>(null);
   /** Seconds of the clip on screen actually played, for heard and skipped. */
   const heardRef = useRef({ seconds: 0, signalled: false });
   /** Wall-clock listening not yet reported, and when it last ran. */
   const pendingRef = useRef({ seconds: 0, since: 0 });
   const fetchingRef = useRef(false);
+  const tapRef = useRef<{ at: number; timer: number | null } | null>(null);
 
   useEffect(() => {
     clipsRef.current = clips;
     activeRef.current = active;
-  }, [clips, active]);
+    playerRef.current = player;
+  });
+
+  /** The element whose turn slide `i` is; the other holds what comes next. */
+  const elementFor = (i: number) => clipAudio()?.[i % 2] ?? null;
 
   // ---- the page under the bottom stack ---------------------------------
   // The mini player comes and goes, so the stack's height isn't a constant.
@@ -109,8 +118,9 @@ export default function DiscoverFeed({ initial }: { initial: FeedClip[] }) {
     (trackId: string | undefined) => {
       const p = pendingRef.current;
       if (p.since) {
+        const el = clipAudio()?.[activeRef.current % 2];
         p.seconds += (performance.now() - p.since) / 1000;
-        p.since = audioRef.current && !audioRef.current.paused ? performance.now() : 0;
+        p.since = el && !el.paused ? performance.now() : 0;
       }
       const seconds = Math.round(p.seconds);
       if (!trackId || seconds < 1) return;
@@ -131,46 +141,77 @@ export default function DiscoverFeed({ initial }: { initial: FeedClip[] }) {
     [accountId],
   );
 
-  // ---- playing a clip ----------------------------------------------------
-  const start = useCallback(
-    (clip: FeedClip) => {
-      const el = audioRef.current;
-      if (!el) return;
-      // Never two recitations at once: the feed takes over from the player.
-      if (player.isPlaying) player.toggle();
-      el.volume = playbackVolumeFor(clip.track.loudnessLufs, clip.track.truePeakDb);
-      if (loadedRef.current !== clip.id) {
-        loadedRef.current = clip.id;
-        // The fragment starts the download near the clip rather than at 0;
-        // the assignment once metadata is in is what places it exactly.
-        el.src = `${clip.track.audioUrl}#t=${clip.startSeconds.toFixed(2)}`;
-        const place = () => {
-          if (loadedRef.current === clip.id) el.currentTime = clip.startSeconds;
-        };
-        el.addEventListener("loadedmetadata", place, { once: true });
-      }
-      el.play().catch(() => {
-        // Refused (no tap yet, or the source failed): it shows as paused.
-      });
-    },
-    // The player's own identity changes every render; only these are read.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [player.isPlaying, player.toggle],
-  );
-
-  const toggle = () => {
-    const el = audioRef.current;
-    const clip = clips[active];
-    if (!el || !clip) return;
-    unlockedRef.current = true;
-    if (!el.paused && loadedRef.current === clip.id) el.pause();
-    else start(clip);
+  // ---- loading and playing ----------------------------------------------
+  /** Puts a passage in an element, at its start, without playing it. */
+  const load = (el: HTMLAudioElement, clip: FeedClip) => {
+    el.volume = playbackVolumeFor(clip.track.loudnessLufs, clip.track.truePeakDb);
+    if (el.dataset.clip === clip.id) return;
+    el.dataset.clip = clip.id;
+    // The fragment starts the download near the passage rather than at 0;
+    // the assignment once metadata is in is what places it exactly.
+    el.src = `${clip.track.audioUrl}#t=${clip.startSeconds.toFixed(2)}`;
+    el.addEventListener(
+      "loadedmetadata",
+      () => {
+        if (el.dataset.clip === clip.id) el.currentTime = clip.startSeconds;
+      },
+      { once: true },
+    );
   };
 
-  // The player started something (Play surah, the mini player): the feed
-  // gives way.
+  const play = (i: number) => {
+    const el = elementFor(i);
+    const clip = clipsRef.current[i];
+    if (!el || !clip) return;
+    load(el, clip);
+    el.play().then(
+      () => setWaiting(false),
+      // Refused: no tap has unlocked it yet, or the source failed.
+      () => {
+        if (activeRef.current === i) setWaiting(true);
+      },
+    );
+  };
+
+  // A new slide: settle up for the one left, play this one, and get the one
+  // after it ready in the other element.
+  const previousRef = useRef<FeedClip | null>(null);
   useEffect(() => {
-    if (player.isPlaying) audioRef.current?.pause();
+    const clip = clips[active];
+    const previous = previousRef.current;
+    if (!clip) return;
+    if (previous?.id !== clip.id) {
+      if (previous) {
+        flush(previous.track.id);
+        const h = heardRef.current;
+        if (!h.signalled && h.seconds > 0 && h.seconds < SKIPPED_UNDER_SECONDS) signal(previous.track.id, "skipped");
+      }
+      previousRef.current = clip;
+      heardRef.current = { seconds: 0, signalled: false };
+      if (barRef.current) barRef.current.style.width = "0%";
+      const other = elementFor(active + 1);
+      other?.pause();
+      for (const el of clipAudio() ?? []) delete el.dataset.clipActive;
+      const el = elementFor(active);
+      if (el) el.dataset.clipActive = "true";
+      play(active);
+    }
+    // The next passage, whenever it becomes known (a page arriving counts).
+    const next = clips[active + 1];
+    const idle = elementFor(active + 1);
+    if (next && idle) {
+      load(idle, next);
+      // A source alone doesn't always fetch on a phone until asked.
+      if (idle.paused && idle.readyState === 0) idle.load();
+    }
+    // `play` and `load` read refs; a slide or a new page is the trigger.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active, clips]);
+
+  // The player started something (Continue full surah, the mini player):
+  // the feed gives way, the moment the player is actually sounding.
+  useEffect(() => {
+    if (player.isPlaying) for (const el of clipAudio() ?? []) el.pause();
   }, [player.isPlaying]);
 
   // ---- which slide is on screen ------------------------------------------
@@ -190,26 +231,6 @@ export default function DiscoverFeed({ initial }: { initial: FeedClip[] }) {
     for (const el of root.querySelectorAll("[data-index]")) io.observe(el);
     return () => io.disconnect();
   }, [clips.length]);
-
-  // A new slide: settle up for the one left, then play this one if a tap has
-  // ever allowed it.
-  const previousRef = useRef<FeedClip | null>(null);
-  useEffect(() => {
-    const clip = clips[active];
-    const previous = previousRef.current;
-    if (!clip || previous?.id === clip.id) return;
-    if (previous) {
-      flush(previous.track.id);
-      const h = heardRef.current;
-      if (!h.signalled && h.seconds > 0 && h.seconds < SKIPPED_UNDER_SECONDS) signal(previous.track.id, "skipped");
-    }
-    previousRef.current = clip;
-    heardRef.current = { seconds: 0, signalled: false };
-    if (barRef.current) barRef.current.style.width = "0%";
-    if (unlockedRef.current) start(clip);
-    // `start` changes with the player's state; a slide change is the trigger.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, clips]);
 
   // ---- more clips ----------------------------------------------------------
   useEffect(() => {
@@ -235,14 +256,16 @@ export default function DiscoverFeed({ initial }: { initial: FeedClip[] }) {
   // Read off the element every frame while it's on screen, and on
   // `timeupdate` as well, which is what still fires with the phone locked.
   useEffect(() => {
-    const el = audioRef.current;
-    if (!el) return;
+    const els = clipAudio();
+    if (!els) return;
     let frame = 0;
     let last = performance.now();
+    const current = () => els[activeRef.current % 2];
 
     const tick = () => {
+      const el = current();
       const clip = clipsRef.current[activeRef.current];
-      if (!clip || loadedRef.current !== clip.id) return;
+      if (!clip || el.dataset.clip !== clip.id) return;
       const now = performance.now();
       if (!el.paused) heardRef.current.seconds += (now - last) / 1000;
       last = now;
@@ -270,42 +293,59 @@ export default function DiscoverFeed({ initial }: { initial: FeedClip[] }) {
       tick();
       frame = requestAnimationFrame(loop);
     };
-    const onPlay = () => {
+    const onPlay = (e: Event) => {
+      if (isPrimingClipAudio() || e.target !== current()) return;
+      // Never two recitations at once: the feed takes over from the player.
+      if (playerRef.current.isPlaying) playerRef.current.toggle();
       setPlaying(true);
       last = performance.now();
       pendingRef.current.since = performance.now();
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(loop);
     };
-    const onPause = () => {
+    const onPause = (e: Event) => {
+      if (isPrimingClipAudio() || e.target !== current()) return;
       setPlaying(false);
       cancelAnimationFrame(frame);
       flush(clipsRef.current[activeRef.current]?.track.id);
       pendingRef.current.since = 0;
     };
-    el.addEventListener("play", onPlay);
-    el.addEventListener("pause", onPause);
-    el.addEventListener("timeupdate", tick);
+    const onTime = (e: Event) => {
+      if (e.target === current()) tick();
+    };
     const onHide = () => flush(clipsRef.current[activeRef.current]?.track.id);
+    for (const el of els) {
+      el.addEventListener("play", onPlay);
+      el.addEventListener("pause", onPause);
+      el.addEventListener("timeupdate", onTime);
+    }
     window.addEventListener("pagehide", onHide);
     return () => {
       cancelAnimationFrame(frame);
-      el.removeEventListener("play", onPlay);
-      el.removeEventListener("pause", onPause);
-      el.removeEventListener("timeupdate", tick);
+      for (const el of els) {
+        el.removeEventListener("play", onPlay);
+        el.removeEventListener("pause", onPause);
+        el.removeEventListener("timeupdate", onTime);
+        // Leaving the tab: stop.
+        el.pause();
+        delete el.dataset.clipActive;
+      }
       window.removeEventListener("pagehide", onHide);
-      // Leaving the tab: stop, and count what was heard.
-      el.pause();
+      // …and count what was heard.
       flush(clipsRef.current[activeRef.current]?.track.id);
+      // So a remount plays again: without this, React's development
+      // double-mount paused the passage here and the effect above, seeing
+      // the same slide as before, never restarted it.
+      previousRef.current = null;
     };
   }, [flush]);
 
-  // ---- the three buttons ---------------------------------------------------
+  // ---- hearts and follows ----------------------------------------------
   const hearted = (t: PlayerTrack) => hearts[t.id] ?? t.isFavorite ?? false;
   const followed = (c: FeedClip) => follows[c.track.reciterId] ?? c.following;
 
-  const setHeart = (t: PlayerTrack) => {
-    const next = !hearted(t);
+  const setHeart = (t: PlayerTrack, next: boolean) => {
+    if (hearted(t) === next) return;
     setHearts((h) => ({ ...h, [t.id]: next }));
     post("/api/favorites", { trackId: t.id, favorite: next })
       .then((res) => {
@@ -329,11 +369,52 @@ export default function DiscoverFeed({ initial }: { initial: FeedClip[] }) {
         toast("Couldn't update. Check your connection and try again.");
       });
   };
-  /** The whole recitation, from this point, in the real player. */
-  const playSurah = (c: FeedClip) => {
-    const el = audioRef.current;
-    const from = el && loadedRef.current === c.id ? el.currentTime : c.startSeconds;
-    el?.pause();
+
+  // ---- taps ----------------------------------------------------------------
+  /**
+   * One tap pauses or plays; two close together like, as on a reel, and a
+   * double tap only ever likes — it never takes a heart back.
+   *
+   * A pause waits out the double-tap window, or the first tap of a like would
+   * stop the recitation. A play does not wait: it has to happen inside the
+   * tap for iOS to allow it, and a like's first tap starting a paused passage
+   * is no harm.
+   */
+  const onTap = () => {
+    const el = elementFor(active);
+    const clip = clips[active];
+    if (!el || !clip) return;
+    const now = performance.now();
+    const before = tapRef.current;
+    if (before && now - before.at < DOUBLE_TAP_MS) {
+      if (before.timer !== null) window.clearTimeout(before.timer);
+      tapRef.current = null;
+      setHeart(clip.track, true);
+      setBurst((n) => n + 1);
+      return;
+    }
+    if (el.paused) {
+      tapRef.current = { at: now, timer: null };
+      play(active);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      tapRef.current = null;
+      el.pause();
+      setWaiting(true);
+    }, DOUBLE_TAP_MS);
+    tapRef.current = { at: now, timer };
+  };
+
+  /**
+   * The whole recitation from this point, in the real player. The passage
+   * keeps sounding until the player is — the effect above stops it then — so
+   * the hand-over is the same voice carrying on, not a silence and a start.
+   */
+  const continueSurah = (c: FeedClip) => {
+    const el = elementFor(active);
+    const from = el && el.dataset.clip === c.id ? el.currentTime : c.startSeconds;
+    setWaiting(false);
     player.playQueue([c.track], 0, from);
     fetch(`/api/reciters/${c.track.reciterId}`)
       .then((res) => (res.ok ? res.json() : null))
@@ -352,11 +433,7 @@ export default function DiscoverFeed({ initial }: { initial: FeedClip[] }) {
   }
 
   return (
-    <div
-      className="fixed inset-x-0 top-0 z-20 bg-bg md:left-[14rem]"
-      style={{ bottom: stack }}
-    >
-      <audio ref={audioRef} preload="auto" playsInline />
+    <div className="fixed inset-x-0 top-0 z-20 bg-bg md:left-[14rem]" style={{ bottom: stack }}>
       <div
         ref={scrollerRef}
         className="h-full snap-y snap-mandatory overflow-y-auto overscroll-contain [scrollbar-width:none]"
@@ -368,21 +445,25 @@ export default function DiscoverFeed({ initial }: { initial: FeedClip[] }) {
             // The passage's edges, for pnpm test:phone to hold playback to.
             data-start={clip.startSeconds}
             data-end={clip.endSeconds}
-            className="relative h-full snap-start snap-always overflow-hidden"
+            // Clipped, not hidden: a hidden box can still be scrolled, and when
+            // the mini player appeared and the slide got shorter, focus moved
+            // it 34px up and cut the surah's name off (seen at phone size).
+            className="relative h-full snap-start snap-always overflow-clip"
             aria-label={`${clip.track.surahName ?? clip.track.title}, ${clip.track.reciterName}`}
           >
             {Math.abs(i - active) <= DRAWN_AROUND && (
               <Slide
                 clip={clip}
-                isActive={i === active}
                 playing={i === active && playing}
+                waiting={i === active && waiting && !playing}
                 lit={i === active ? lit : -1}
+                burst={i === active ? burst : 0}
                 hearted={hearted(clip.track)}
                 following={followed(clip)}
-                onToggle={toggle}
-                onHeart={() => setHeart(clip.track)}
+                onTap={onTap}
+                onHeart={() => setHeart(clip.track, !hearted(clip.track))}
                 onFollow={() => setFollow(clip)}
-                onPlaySurah={() => playSurah(clip)}
+                onContinue={() => continueSurah(clip)}
               />
             )}
           </section>
@@ -406,31 +487,33 @@ function sizeFor(clip: FeedClip): string {
 
 function Slide({
   clip,
-  isActive,
   playing,
+  waiting,
   lit,
+  burst,
   hearted,
   following,
-  onToggle,
+  onTap,
   onHeart,
   onFollow,
-  onPlaySurah,
+  onContinue,
 }: {
   clip: FeedClip;
-  isActive: boolean;
   playing: boolean;
+  waiting: boolean;
   lit: number;
+  burst: number;
   hearted: boolean;
   following: boolean;
-  onToggle: () => void;
+  onTap: () => void;
   onHeart: () => void;
   onFollow: () => void;
-  onPlaySurah: () => void;
+  onContinue: () => void;
 }) {
   const { track } = clip;
   const textRef = useRef<HTMLDivElement>(null);
   // A recitation with no picture shows its surah, as everywhere else.
-  const photo = track.reciterPhotoUrl ?? track.coverUrl ?? (track.surahNumber ? surahArtUrl(track.surahNumber) : null);
+  const photo = track.reciterPhotoUrl ?? track.coverUrl ?? surahArtUrl(track.surahNumber);
   const range = clip.ayahFrom === clip.ayahTo ? `${clip.ayahFrom}` : `${clip.ayahFrom}–${clip.ayahTo}`;
   const meaning = lit >= 0 ? clip.ayat[lit]?.translation : null;
 
@@ -463,12 +546,13 @@ function Slide({
       )}
       <div className="absolute inset-0 bg-gradient-to-b from-bg/70 via-bg/55 to-bg" />
 
-      {/* Everything but the buttons is one target: tap to pause or play. */}
+      {/* Everything but the buttons is one target: tap to pause or play,
+          twice to like. */}
       <button
         type="button"
-        onClick={onToggle}
+        onClick={onTap}
         aria-label={playing ? "Pause" : "Play"}
-        className="absolute inset-0 flex flex-col px-5 pt-[calc(env(safe-area-inset-top)+0.75rem)] pb-28 text-left"
+        className="absolute inset-0 flex touch-manipulation flex-col overflow-clip px-5 pt-[calc(env(safe-area-inset-top)+0.75rem)] pb-[6.75rem] text-left"
       >
         <span className="flex items-baseline justify-between gap-3">
           <span className="min-w-0">
@@ -505,56 +589,75 @@ function Slide({
           </span>
         </span>
 
-        {/* Kept as tall when empty, so the Arabic doesn't jump as it changes. */}
-        <span className="mt-3 line-clamp-3 block min-h-[3lh] text-[14px] leading-snug text-text/75">
+        {/* Kept as tall when empty, so the Arabic doesn't jump as it changes.
+            Clear of the rail at the right. */}
+        <span className="mt-3 line-clamp-3 min-h-[3lh] pr-16 text-[14px] leading-snug text-text/75">
           {meaning}
         </span>
 
-        {isActive && !playing && (
+        {waiting && (
           <span className="pointer-events-none absolute inset-0 flex items-center justify-center">
             <span className="flex h-20 w-20 items-center justify-center rounded-full bg-black/45 backdrop-blur-sm">
               <Play size={34} fill="currentColor" className="ml-1 text-white" />
             </span>
           </span>
         )}
+        {burst > 0 && (
+          <span key={burst} className="pointer-events-none absolute inset-0 flex items-center justify-center">
+            <Heart size={110} fill="currentColor" className="heart-pop text-accent drop-shadow-lg" />
+          </span>
+        )}
       </button>
 
-      {/* Reciter and the three things you can do, within thumb reach. */}
-      <div className="absolute inset-x-0 bottom-0 flex items-center gap-3 px-4 pb-4">
-        <PrefetchLink href={`/reciter/${track.reciterId}`} className="flex min-h-12 min-w-0 flex-1 items-center gap-3">
-          <ReciterAvatar name={track.reciterName} src={track.reciterPhotoUrl} className="h-11 w-11 shrink-0 rounded-full" />
-          <span className="min-w-0">
-            <span className="line-clamp-2 text-[15px] leading-tight font-semibold">{track.reciterName}</span>
-          </span>
+      {/* The rail, where a reel keeps it: the reciter, follow under the
+          picture, the heart. Right side, low, under the thumb. */}
+      <div className="absolute right-3 bottom-4 flex w-12 flex-col items-center">
+        <PrefetchLink
+          href={`/reciter/${track.reciterId}`}
+          aria-label={track.reciterName}
+          className="block rounded-full ring-2 ring-white/70 active:opacity-80"
+        >
+          <ReciterAvatar name={track.reciterName} src={track.reciterPhotoUrl} className="h-12 w-12 rounded-full" />
         </PrefetchLink>
+        {/* A small mark on a 48px-wide target, tucked under the picture. */}
         <button
           type="button"
           onClick={onFollow}
           aria-pressed={following}
-          className={`flex min-h-12 shrink-0 items-center rounded-full border px-4 text-[13px] font-semibold active:scale-95 ${
-            following ? "border-accent text-accent" : "border-white/30 text-text"
-          }`}
+          aria-label={following ? `Unfollow ${track.reciterName}` : `Follow ${track.reciterName}`}
+          className="-mt-3 flex h-9 w-12 items-start justify-center active:scale-90"
         >
-          {following ? "Following" : "Follow"}
+          <span
+            className={`flex h-6 w-6 items-center justify-center rounded-full ${
+              following ? "bg-surface-2 text-accent" : "bg-accent text-black"
+            }`}
+          >
+            {following ? <Check size={15} strokeWidth={3} /> : <Plus size={16} strokeWidth={3} />}
+          </span>
         </button>
         <button
           type="button"
           onClick={onHeart}
           aria-pressed={hearted}
           aria-label={hearted ? "Remove from Favorites" : "Add to Favorites"}
-          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full active:scale-90"
+          className="mt-2 flex h-12 w-12 items-center justify-center active:scale-90"
         >
-          <Heart size={26} className={hearted ? "text-accent" : "text-text"} fill={hearted ? "currentColor" : "none"} />
+          <Heart size={30} className={hearted ? "text-accent" : "text-text"} fill={hearted ? "currentColor" : "none"} />
         </button>
       </div>
-      <div className="absolute inset-x-0 bottom-[4.75rem] flex px-4">
+
+      {/* Who, and the way on into the whole recitation. */}
+      <div className="absolute bottom-4 left-4 right-20">
+        <PrefetchLink href={`/reciter/${track.reciterId}`} className="block truncate text-[15px] font-semibold">
+          {track.reciterName}
+        </PrefetchLink>
         <button
           type="button"
-          onClick={onPlaySurah}
-          className="flex min-h-12 items-center gap-2 rounded-full bg-accent px-5 text-sm font-semibold text-black active:scale-95"
+          onClick={onContinue}
+          className="mt-2 flex min-h-12 max-w-full items-center gap-2 rounded-full bg-white/12 px-4 text-[13px] font-semibold text-text backdrop-blur-md active:scale-95"
         >
-          <Play size={16} fill="currentColor" />
-          Play surah
+          <Play size={14} fill="currentColor" className="shrink-0" />
+          <span className="truncate">Continue full surah</span>
         </button>
       </div>
     </>
