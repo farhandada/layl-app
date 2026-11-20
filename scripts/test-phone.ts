@@ -408,6 +408,30 @@ async function checkDiscover(browser: Browser) {
   await page.waitForTimeout(700);
   check("one tap pauses", (await audio()).paused, "paused after the tap");
 
+  // Continue full surah: the full player opens over the feed and carries on
+  // from where the passage was, and the passage stops.
+  await page.touchscreen.tap(150, 300);
+  await playingNow();
+  await page.waitForTimeout(1500);
+  const left = (await audio()).t;
+  await page.locator("section[data-index='1'] button", { hasText: "Continue full surah" }).tap();
+  const sheet = await page.waitForSelector("[aria-label='Close now playing']", { timeout: 8000 }).then(() => true, () => false);
+  await page.waitForFunction(() => {
+    const p = document.querySelector<HTMLAudioElement>("audio:not([data-clip-audio])");
+    return !!p && !p.paused && p.currentTime > 0;
+  }, undefined, { timeout: 10000 }).catch(() => {});
+  const handed = await page.evaluate(() => {
+    const p = document.querySelector<HTMLAudioElement>("audio:not([data-clip-audio])")!;
+    const clips = [...document.querySelectorAll<HTMLAudioElement>("audio[data-clip-audio]")];
+    return { player: p.paused ? -1 : p.currentTime, clipsPlaying: clips.filter((c) => !c.paused).length };
+  });
+  check("Continue full surah opens the full player, carrying on", sheet && handed.player >= left - 1 && handed.player <= left + 8 && handed.clipsPlaying === 0,
+    `${sheet ? "player open" : "no player"}, recitation at ${handed.player.toFixed(1)}s after the passage's ${left.toFixed(1)}s, ${handed.clipsPlaying} passages still sounding`);
+  // Close it and stop the recitation, back to the feed as it was.
+  await page.evaluate(() => document.querySelector<HTMLAudioElement>("audio:not([data-clip-audio])")!.pause());
+  await page.locator("[aria-label='Close now playing']").first().tap({ timeout: 3000 }).catch(() => {});
+  await page.waitForTimeout(600);
+
   // Following: follow this passage's reciter, and the other tab is only them.
   const follow = page.locator("section[data-index='1'] button[aria-pressed]", { hasText: /^Follow(ing)?$/ });
   const wasFollowing = (await follow.textContent())?.trim() === "Following";

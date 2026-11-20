@@ -24,6 +24,17 @@ import { formatTime, trackDisplayTitle } from "@/lib/types";
  */
 const NowPlayingSheet = lazy(() => import("@/components/now-playing-sheet"));
 
+/**
+ * Asks this bar to open the full player. An event, because the sheet's
+ * open state lives here and the asker (Discover) is a page away in the tree;
+ * and here, because this is the one place the sheet is drawn.
+ *
+ * Discover's "Continue full surah" first only started the recitation, which
+ * showed as this bar appearing under the feed — the owner: "it just opens up
+ * that bar at the bottom… I'd prefer for it to actually open" (Nov 2026).
+ */
+export const OPEN_PLAYER_EVENT = "layl:open-player";
+
 export default function PlayerBar() {
   const {
     current,
@@ -52,6 +63,14 @@ export default function PlayerBar() {
     if (!playing) return;
     void import("@/components/now-playing-sheet");
   }, [playing]);
+
+  // The full player can be asked for from elsewhere: Discover's "Continue
+  // full surah" opens it over the feed (OPEN_PLAYER_EVENT says why).
+  useEffect(() => {
+    const open = () => setSheetOpen(true);
+    window.addEventListener(OPEN_PLAYER_EVENT, open);
+    return () => window.removeEventListener(OPEN_PLAYER_EVENT, open);
+  }, []);
 
   if (!current) return null;
   // Discover is full screen, as a reel is (the owner's ask, Nov 2026): a

@@ -5,6 +5,7 @@ import { Bookmark, Heart, Play } from "lucide-react";
 import PrefetchLink from "@/components/prefetch-link";
 import ReciterAvatar from "@/components/reciter-avatar";
 import SurahArabic from "@/components/surah-arabic";
+import { OPEN_PLAYER_EVENT } from "@/components/player-bar";
 import { usePlayer } from "@/components/player-provider";
 import { useAccountId } from "@/components/role-provider";
 import { useToast } from "@/components/toast-provider";
@@ -571,7 +572,8 @@ function Feed({ mode }: { mode: FeedMode }) {
   };
 
   /**
-   * The whole recitation from this point, in the real player. The passage
+   * The whole recitation from this point, in the real player, opened full
+   * screen. The passage
    * keeps sounding until the player is — the effect above stops it then — so
    * the hand-over is the same voice carrying on, not a silence and a start.
    */
@@ -580,6 +582,9 @@ function Feed({ mode }: { mode: FeedMode }) {
     const from = el && el.dataset.loaded === c.id ? trackTime(el) : c.startSeconds;
     setRest("handed");
     player.playQueue([c.track], 0, from);
+    // …and the full player comes up over the feed, so "continue" visibly
+    // goes somewhere. Closing it is back to the feed.
+    window.dispatchEvent(new Event(OPEN_PLAYER_EVENT));
     fetch(`/api/reciters/${c.track.reciterId}`)
       .then((res) => (res.ok ? res.json() : null))
       .then((data: { tracks: PlayerTrack[] } | null) => {

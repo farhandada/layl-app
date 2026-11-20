@@ -696,8 +696,10 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   recitation off) or plays (at once, inside the tap); two taps like and
   never unlike. Paused dims the whole slide. A line breathes along the
   bottom while audio is on its way. "Continue full surah" starts the real
-  player from the clip's position and the clip keeps sounding until the
-  player is. **The frame is a reel's** (from a screenshot the owner sent, Nov
+  player from the clip's position, the clip keeps sounding until the player
+  is, and the full player opens over the feed (`OPEN_PLAYER_EVENT` in
+  `player-bar.tsx`) — it first only made the mini player appear, which the
+  owner read as nothing having happened. **The frame is a reel's** (from a screenshot the owner sent, Nov
   20): two tabs at the top, "For you" and "Following" (`?only=following`:
   only reciters the account follows; each tab keeps its own list and place,
   and a follow made in one empties the other's so it is drawn again); a
