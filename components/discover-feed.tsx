@@ -382,6 +382,7 @@ function Feed({ mode }: { mode: FeedMode }) {
   const playerWasPlayingRef = useRef(player.isPlaying);
   useEffect(() => {
     const started = player.isPlaying && !playerWasPlayingRef.current;
+    if (player.isPlaying !== playerWasPlayingRef.current) note(`  player says ${player.isPlaying ? "playing" : "not playing"}`);
     playerWasPlayingRef.current = player.isPlaying;
     if (started) hushClips();
   }, [player.isPlaying]);
@@ -836,6 +837,7 @@ function Feed({ mode }: { mode: FeedMode }) {
   const continueSurah = (c: FeedClip) => {
     const from = currentClipId() === c.id && clipPlaced() ? clipTime() : c.startSeconds;
     setRest("handed");
+    watchHandOver(from);
     player.playQueue([c.track], 0, from);
     // …and the full player comes up over the feed, so "continue" visibly
     // goes somewhere. Closing it is back to the feed.
@@ -988,6 +990,53 @@ function Feed({ mode }: { mode: FeedMode }) {
  */
 function hueOf(surahNumber: number | null): number {
   return ((surahNumber ?? 1) * 137.5) % 360;
+}
+
+/**
+ * Writes what the player's own element does after "Continue full surah" on
+ * the diagnostics panel, for a minute and a half. On the owner's phone the
+ * hand-over had "like a one minute pause", and the mini player showed for
+ * half a second after the sheet was closed and went (Nov 2026); in the iOS
+ * Simulator the recitation carried on at once and the bar stayed. So what
+ * the element was asked and what it answered is read off that phone: every
+ * media event with its time since the tap, whether play() was refused and
+ * as what, when its clock first moved, and when the passage fell silent.
+ */
+function watchHandOver(from: number): void {
+  const el = document.querySelector<HTMLAudioElement>("audio:not([data-clip-audio])");
+  const t0 = performance.now();
+  const since = () => `+${Math.round(performance.now() - t0)} ms`;
+  note(`CONTINUE tapped, from ${from.toFixed(1)}s${el ? `, player rs=${el.readyState} paused=${el.paused}` : ", NO player element"}`);
+  if (!el) return;
+  const events = ["loadstart", "loadedmetadata", "canplay", "seeking", "seeked", "waiting", "stalled", "play", "playing", "pause", "error", "emptied", "abort"];
+  const on = (e: Event) =>
+    note(`  player ${e.type} ${since()} t=${el.currentTime.toFixed(1)} rs=${el.readyState}${el.error ? ` ERR ${el.error.code}` : ""}`);
+  let moved = false;
+  const onTime = () => {
+    if (moved || el.paused || el.currentTime < from + 0.1) return;
+    moved = true;
+    note(`  player SOUND ${since()} t=${el.currentTime.toFixed(1)}`);
+  };
+  const clips = [...document.querySelectorAll<HTMLAudioElement>("audio[data-clip-audio]")];
+  const onClipPause = () => note(`  passage fell silent ${since()}`);
+  const play = el.play;
+  el.play = function () {
+    const asked = play.call(el);
+    asked.then(
+      () => note(`  player play() accepted ${since()}`),
+      (err: unknown) => note(`  player play() REFUSED ${String((err as Error)?.name)} ${since()}`),
+    );
+    return asked;
+  };
+  for (const type of events) el.addEventListener(type, on);
+  el.addEventListener("timeupdate", onTime);
+  for (const c of clips) c.addEventListener("pause", onClipPause);
+  window.setTimeout(() => {
+    for (const type of events) el.removeEventListener(type, on);
+    el.removeEventListener("timeupdate", onTime);
+    for (const c of clips) c.removeEventListener("pause", onClipPause);
+    el.play = play;
+  }, 90_000);
 }
 
 /** Seconds as m:ss. */
