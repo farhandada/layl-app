@@ -1058,17 +1058,25 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   service workers from old production builds on `localhost`, so a page that
   ignores your change may be a cached one. To be a tester there, open
   `localhost:3000/api/dev/as?role=tester` rather than typing anything.
-  Two more, Nov 19: **the simulator plays no audio on this Mac** — iOS loads
-  a recitation, the element says it is playing, and the clock never moves
-  (its log repeats "Failed to allocate AVSystemController"; no Simulator.app
-  is installed, only the panel's stream, and a reboot didn't help) — so
-  anything that depends on playback is checked with `pnpm test:phone`
-  instead. And **the control tool's screenshots can lag** by several actions,
+  Two more, Nov 19. The simulator was written down here as playing no audio
+  ("the element says it is playing and the clock never moves"), blamed on a
+  missing Simulator.app. **Both halves were wrong by Nov 20.** Xcode 27.2
+  ships no Simulator.app at all — its signature lists none, `codesign
+  --verify` passes, and `Contents/Applications` has DeviceHub.app instead —
+  so there is nothing to reinstall. And playback does run: a page printing
+  `currentTime` went 5.14 → 13.51 in eight seconds, and Discover lit ayah
+  after ayah and played the next passage on a swipe with no tap. Whether
+  sound reaches the Mac's speakers nobody has listened for; "Failed to
+  allocate AVSystemController" is still logged and means nothing. So
+  playback *is* checkable there, by what the screen shows over time — two
+  `simctl io booted screenshot`s some seconds apart — with `pnpm test:phone`
+  the frame-by-frame check.
+  And **the control tool's screenshots can lag** by several actions,
   which reads as taps being ignored; `xcrun simctl io booted screenshot`
   shows the real screen. Remote Automation is switched on inside the
   simulator (`com.apple.webinspectord`), but `safaridriver` still can't reach
   it until `safaridriver --enable` is run on the Mac, which is the owner's to
-  do, and audio would still be missing.
+  do.
 - **`pnpm test:phone` is the app in WebKit at iPhone size, checked by
   script** (`scripts/test-phone.ts`, Playwright's WebKit, muted). It is where
   playback behaviour is proven: Safari's quarter-second `timeupdate` pace,
