@@ -455,6 +455,38 @@ async function checkDiscover(browser: Browser) {
   if (!wasLiked) { await heart.tap(); await page.waitForTimeout(400); }
   check("the heart button takes it back", ((await heart.getAttribute("aria-pressed")) === "true") === wasLiked, "back as it was");
 
+  // The progress line is dragged: the time shows while a finger is on it,
+  // and letting go moves the recitation there, still playing, inside the
+  // passage ("to see how long it is… and to go back", the owner, Nov 2026).
+  const scrubbed = await page.evaluate(async () => {
+    const strip = document.querySelector<HTMLElement>("[data-scrub]");
+    const section = [...document.querySelectorAll<HTMLElement>("section[data-index]")].find((e) => {
+      const r = e.getBoundingClientRect();
+      return r.top >= -1 && r.top < 10;
+    });
+    if (!strip || !section) return null;
+    const box = strip.getBoundingClientRect();
+    const y = box.top + box.height / 2;
+    const at = (type: string, x: number) =>
+      strip.dispatchEvent(new PointerEvent(type, { pointerId: 11, pointerType: "touch", isPrimary: true, clientX: x, clientY: y, bubbles: true }));
+    at("pointerdown", box.left + box.width * 0.8);
+    for (let f = 0.7; f >= 0.3; f -= 0.1) {
+      at("pointermove", box.left + box.width * f);
+      await new Promise((r) => setTimeout(r, 30));
+    }
+    const label = [...document.querySelectorAll("span")].find((e) => /^\d+:\d\d \/ \d+:\d\d$/.test(e.textContent ?? "") && e.getBoundingClientRect().height > 0)?.textContent ?? "";
+    at("pointerup", box.left + box.width * 0.25);
+    await new Promise((r) => setTimeout(r, 900));
+    const w = window as unknown as { __clip: { time: () => number } };
+    const start = Number(section.dataset.start);
+    const end = Number(section.dataset.end);
+    const playing = [...document.querySelectorAll<HTMLAudioElement>("audio[data-clip-audio]")].some((x) => !x.paused);
+    return { label, playing, want: start + (end - start) * 0.25, got: w.__clip.time(), start, end };
+  });
+  check("dragging the progress line shows the time and moves the recitation",
+    !!scrubbed && scrubbed.label !== "" && scrubbed.playing && scrubbed.got >= scrubbed.want - 0.5 && scrubbed.got <= scrubbed.want + 3,
+    scrubbed ? `"${scrubbed.label}" while dragging; let go at ${scrubbed.want.toFixed(1)}s, ${scrubbed.playing ? "playing" : "PAUSED"} at ${scrubbed.got.toFixed(1)}s of ${scrubbed.start.toFixed(1)}-${scrubbed.end.toFixed(1)}s` : "no progress strip");
+
   // A long ayah with a long meaning fits its space: Al-Ahzab 35 was taller
   // than the box, which centres and clips, so its first line lost its top
   // (the owner's screenshot, Nov 2026). The slide on screen is given that

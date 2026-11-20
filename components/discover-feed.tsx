@@ -29,6 +29,7 @@ import {
   playClip,
   prepareClip,
   restartClip,
+  seekClip,
   setFeedMode,
   unlockClips,
   type FeedMode,
@@ -238,6 +239,10 @@ function Feed({ mode }: { mode: FeedMode }) {
   const swipedRef = useRef(false);
   const wheelAtRef = useRef(0);
   const barRef = useRef<HTMLSpanElement>(null);
+  /** The finger on the progress line, and the time it is showing. */
+  const scrubRef = useRef<number | null>(null);
+  const scrubTimeRef = useRef<HTMLSpanElement>(null);
+  const [scrubbing, setScrubbing] = useState(false);
   const clipsRef = useRef(clips);
   const activeRef = useRef(active);
   /** The slide the three on screen are laid out around: `active`, as rendered. */
@@ -525,6 +530,51 @@ function Feed({ mode }: { mode: FeedMode }) {
     // Not far enough, or nothing that way: back where it was.
     if (activeRef.current === before) place(0, true);
   };
+  // ---- the progress line, dragged -----------------------------------------
+  /**
+   * The line along the bottom is the passage's length and can be dragged,
+   * as a reel's can: the owner asked for a way "to see how long it is… and
+   * to go back as well" (Nov 2026). While a finger is on it the line, the
+   * time and the ayah shown follow the finger and the recitation plays on
+   * where it was; it moves once, on letting go. Seeking on every pixel
+   * would be a stutter of syllables, and each seek holds that phone's page
+   * (the panel's STALL lines).
+   */
+  const scrubAt = (e: React.PointerEvent<HTMLElement>): number | null => {
+    const clip = clipsRef.current[activeRef.current];
+    if (!clip) return null;
+    const box = e.currentTarget.getBoundingClientRect();
+    const done = Math.min(1, Math.max(0, (e.clientX - box.left) / Math.max(1, box.width)));
+    const length = clip.endSeconds - clip.startSeconds;
+    const t = clip.startSeconds + done * length;
+    if (barRef.current) barRef.current.style.width = `${done * 100}%`;
+    if (scrubTimeRef.current) scrubTimeRef.current.textContent = `${clock(done * length)} / ${clock(length)}`;
+    const at = clip.ayat.findIndex((a) => t >= a.startSeconds - 0.02 && t < a.endSeconds);
+    if (at >= 0) setLit((was) => (was.clip === clip.id && was.index === at ? was : { clip: clip.id, index: at }));
+    return t;
+  };
+  const onScrubDown = (e: React.PointerEvent<HTMLElement>) => {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // A pointer the browser doesn't hold (a test's): it still drags.
+    }
+    scrubRef.current = e.pointerId;
+    setScrubbing(true);
+    scrubAt(e);
+  };
+  const onScrubMove = (e: React.PointerEvent<HTMLElement>) => {
+    if (scrubRef.current === e.pointerId) scrubAt(e);
+  };
+  const onScrubEnd = (e: React.PointerEvent<HTMLElement>) => {
+    if (scrubRef.current !== e.pointerId) return;
+    const t = e.type === "pointerup" ? scrubAt(e) : null;
+    scrubRef.current = null;
+    setScrubbing(false);
+    if (t !== null) seekClip(t);
+  };
+
   /** A mouse wheel or trackpad, for the app on a desktop. */
   const onWheel = (e: React.WheelEvent) => {
     const now = performance.now();
@@ -561,6 +611,8 @@ function Feed({ mode }: { mode: FeedMode }) {
       // Only once this passage is the one in the element and placed: until
       // then the clock is the last passage's, or nothing's.
       if (!el || !clip || currentClipId() !== clip.id || !clipPlaced() || el.seeking) return;
+      // A finger on the progress line has the line and the lit ayah.
+      if (scrubRef.current !== null) return;
       const now = performance.now();
       if (!el.paused) heardRef.current.seconds += (now - last) / 1000;
       last = now;
@@ -889,14 +941,34 @@ function Feed({ mode }: { mode: FeedMode }) {
       {/* How far through the passage, along the bottom edge; breathing while
           the audio is still on its way, so a wait reads as a wait. Both are
           always there and one is hidden: the bar is written to by ref. */}
-      <span aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 block h-0.5 bg-white/10">
+      {/* …and dragged, to go back or on within the passage: a strip a thumb
+          can land on, with the line at its foot. Outside the pager, so a
+          drag along it is never a swipe. */}
+      <div
+        data-scrub
+        onPointerDown={onScrubDown}
+        onPointerMove={onScrubMove}
+        onPointerUp={onScrubEnd}
+        onPointerCancel={onScrubEnd}
+        className="absolute inset-x-0 bottom-0 h-8 touch-none select-none [-webkit-tap-highlight-color:transparent]"
+      />
+      <span
+        aria-hidden
+        className={`pointer-events-none absolute bottom-12 left-1/2 -translate-x-1/2 rounded-full bg-black/75 px-4 py-1.5 text-[17px] font-semibold tabular-nums text-white ${scrubbing ? "" : "hidden"}`}
+      >
+        <span ref={scrubTimeRef} />
+      </span>
+      <span
+        aria-hidden
+        className={`pointer-events-none absolute inset-x-0 bottom-0 block bg-white/10 transition-[height] duration-100 ${scrubbing ? "h-1.5" : "h-0.5"}`}
+      >
         <span
           data-loading={rest === null && (!playing || stalled) ? "" : undefined}
           className={`absolute inset-0 animate-pulse bg-accent/60 ${rest === null && (!playing || stalled) ? "" : "hidden"}`}
         />
         <span
           ref={barRef}
-          className={`block h-full bg-accent ${rest === null && (!playing || stalled) ? "invisible" : ""}`}
+          className={`block h-full bg-accent ${rest === null && (!playing || stalled) && !scrubbing ? "invisible" : ""}`}
           style={{ width: "0%" }}
         />
       </span>
@@ -916,6 +988,12 @@ function Feed({ mode }: { mode: FeedMode }) {
  */
 function hueOf(surahNumber: number | null): number {
   return ((surahNumber ?? 1) * 137.5) % 360;
+}
+
+/** Seconds as m:ss. */
+function clock(seconds: number): string {
+  const s = Math.max(0, Math.round(seconds));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
 /** One ayah large and centred: a first size by length; `fitAyah` makes it fit. */
@@ -994,7 +1072,7 @@ function Slide({
       {/* Taps are read by the pager, off the finger (`onTap` above). */}
       <div
         data-feed-tap
-        className="absolute inset-0 flex flex-col overflow-clip px-5 pt-[calc(env(safe-area-inset-top)+3.75rem)] pb-[10.5rem] text-left select-none [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none]"
+        className="absolute inset-0 flex flex-col overflow-clip px-5 pt-[calc(env(safe-area-inset-top)+3.75rem)] pb-[11.5rem] text-left select-none [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none]"
       >
         {/* One ayah at a time, as a reel shows one line: the ayah being
             recited, large and centred, with its meaning under it (picked
@@ -1042,7 +1120,7 @@ function Slide({
           and save to a playlist. No counts (the owner's pick: with a handful
           of listeners they would read 0 and 1), and no share until there is
           a page a stranger can open. */}
-      <div className="absolute right-2 bottom-6 flex w-12 flex-col items-center gap-3">
+      <div className="absolute right-2 bottom-10 flex w-12 flex-col items-center gap-3">
         <button
           type="button"
           onClick={onHeart}
@@ -1064,7 +1142,9 @@ function Slide({
 
       {/* Bottom left, as on a reel: who it is with Follow beside the name,
           then which passage, then the way on into the whole recitation. */}
-      <div className="pointer-events-none absolute right-16 bottom-4 left-4">
+      {/* Clear of the strip along the bottom that the progress line is
+          dragged by. */}
+      <div className="pointer-events-none absolute right-16 bottom-8 left-4">
         <div className="flex items-center gap-2.5">
           <PrefetchLink
             href={`/reciter/${track.reciterId}`}
@@ -1096,7 +1176,7 @@ function Slide({
         {/* Which passage, where a reel has its caption. */}
         <p className="mt-0.5 flex items-baseline gap-2 text-[14px] text-text/85">
           <span className="truncate">
-            {track.surahName ?? track.title} · {range}
+            {track.surahName ?? track.title} · {range} · {clock(clip.endSeconds - clip.startSeconds)}
           </span>
           <SurahArabic number={track.surahNumber} className="text-[17px] text-text/70" />
         </p>

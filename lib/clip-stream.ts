@@ -332,6 +332,16 @@ export function createStream(el: HTMLAudioElement) {
       const slot = active ? slots.get(active) : undefined;
       if (slot) el.currentTime = slot.at;
     },
+    /**
+     * Moves the sounding passage to a time in the recitation, within what
+     * has arrived of it: the listener dragging the progress line.
+     */
+    seek(t: number): void {
+      const slot = active ? slots.get(active) : undefined;
+      if (!slot) return;
+      mark("seek");
+      el.currentTime = slot.at + Math.min(Math.max(0, t - slot.offset), Math.max(0, slot.seconds - 0.3));
+    },
     activeId: () => active,
     /** Whether the clock is the sounding passage's yet. */
     placed: () => seated,

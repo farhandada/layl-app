@@ -344,6 +344,21 @@ export function restartClip(): void {
   else now.el.currentTime = now.cut ? 0 : now.clip.startSeconds;
 }
 
+/**
+ * Moves the sounding passage to a time in the recitation, kept inside the
+ * passage. A stream lands exactly; a cut played as a file of its own lands
+ * about there (iOS does not seek exactly in an MP3 with no index), which is
+ * as good as a thumb on a line is anyway — and `clipTime` goes on reading
+ * the element's own clock, so nothing chases it.
+ */
+export function seekClip(t: number): void {
+  if (!now) return;
+  const a = ensure()!;
+  const to = Math.min(Math.max(t, now.clip.startSeconds), now.clip.endSeconds - 0.3);
+  if (now.el === a.stream) a.engine?.seek(to);
+  else now.el.currentTime = Math.max(0, to - now.fileOffset);
+}
+
 /** Lets go of every passage but the ones named. */
 export function keepClips(clips: FeedClip[]): void {
   const held = new Set(clips.map((c) => c.id));

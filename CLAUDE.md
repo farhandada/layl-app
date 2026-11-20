@@ -715,6 +715,14 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   recitations with timelines, 3 can't be cut (Al-Ajmy 42 and Al-Dosari 4 are
   VBR, Maher 100's head is unreadable); uploads on R2 are 256 kbps, not the
   160 the import note says.
+  **The progress line is dragged** (the owner asked to see how long a
+  passage is and to go back, Nov 20 2026): a 32px strip along the bottom,
+  outside the pager so a drag on it is never a swipe. While a finger is on
+  it the line, a time readout and the ayah shown follow the finger; the
+  recitation moves once, on letting go (`seekClip`), because a seek per
+  pixel stutters and each seek holds that phone's page. The passage's
+  length is in its caption line. The bottom blocks were lifted clear of the
+  strip.
   **The panel's first catch: a Range lost in a redirect.** mp3quran began
   answering `serverN.mp3quran.net` with a 301 to `cdn.mp3quran.net`, and the
   owner's iPhone drops the Range header across it, so the CDN sent the whole
