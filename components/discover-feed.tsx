@@ -19,7 +19,7 @@ import {
   loadFeed,
   moreFeed,
   release,
-  seekTrack,
+  restart,
   setFeedMode,
   sourceFor,
   trackTime,
@@ -400,15 +400,19 @@ function Feed({ mode }: { mode: FeedMode }) {
 
       const t = trackTime(el);
       const ended = t >= clip.endSeconds - 0.03;
-      // Before the passage (a source that began at its own zero) or past it.
-      if (ended || t < clip.startSeconds - 0.05) {
+      // A whole recitation that hasn't been placed yet sits far before the
+      // passage. Only that: a cut is never "before", it begins a breath
+      // early by design, and chasing a few hundredths with a seek is what
+      // stuttered on a real iPhone.
+      const unplaced = el.dataset.cut === undefined && t < clip.startSeconds - 1;
+      if (ended || unplaced) {
         // Round again. Heard through once is the signal; the fifth time
         // round says nothing the first didn't.
         if (ended && !heardRef.current.signalled) {
           heardRef.current.signalled = true;
           signal(clip.track.id, "heard");
         }
-        seekTrack(el, clip.startSeconds);
+        restart(el, clip.startSeconds);
         return;
       }
       const at = clip.ayat.findIndex((a) => t >= a.startSeconds - 0.02 && t < a.endSeconds);

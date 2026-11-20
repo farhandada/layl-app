@@ -104,7 +104,7 @@ try {
       const heard = piece.length / RATE;
       check(
         `…and holds the whole passage`,
-        cut.offsetSeconds <= start - 0.2 && cut.offsetSeconds + heard >= end + 0.1,
+        cut.offsetSeconds <= start - 0.03 && cut.offsetSeconds >= start - 0.2 && cut.offsetSeconds + heard >= end + 0.1,
         `${cut.offsetSeconds.toFixed(2)}–${(cut.offsetSeconds + heard).toFixed(2)}s for ${start.toFixed(2)}–${end.toFixed(2)}s`,
       );
     }

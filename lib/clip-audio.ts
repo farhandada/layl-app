@@ -97,9 +97,13 @@ export function trackTime(el: HTMLAudioElement): number {
   return el.currentTime + Number(el.dataset.offset ?? 0);
 }
 
-/** Moves an element to a time in the recitation. */
-export function seekTrack(el: HTMLAudioElement, seconds: number): void {
-  el.currentTime = Math.max(0, seconds - Number(el.dataset.offset ?? 0));
+/**
+ * Back to the passage's start, to go round again. A cut goes to its own
+ * zero, the one place a seek is exact on every phone; a whole recitation is
+ * sought, which is as exact as the file allows.
+ */
+export function restart(el: HTMLAudioElement, startSeconds: number): void {
+  el.currentTime = el.dataset.cut !== undefined ? 0 : startSeconds;
 }
 
 // ---- the passages --------------------------------------------------------
@@ -228,17 +232,24 @@ export async function assign(el: HTMLAudioElement, clip: FeedClip): Promise<void
   // Asked for another passage while this one was being fetched.
   if (el.dataset.clip !== clip.id) return;
   el.dataset.offset = String(source.offset);
-  const startAt = Math.max(0, clip.startSeconds - source.offset);
-  el.addEventListener(
-    "loadedmetadata",
-    () => {
-      if (el.dataset.clip === clip.id) el.currentTime = startAt;
-    },
-    { once: true },
-  );
-  // The fragment asks for the start as the source loads; the assignment
-  // above is what places it exactly.
-  el.src = source.blob ? `${source.url}#t=${startAt.toFixed(2)}` : source.url;
+  if (source.blob) {
+    // A cut plays from its own first byte: no seek to go wrong (see
+    // LEAD_SECONDS in lib/clip-bytes.ts).
+    el.dataset.cut = "";
+    el.src = source.url;
+  } else {
+    delete el.dataset.cut;
+    // The whole recitation, opened at the passage. The fragment asks for
+    // the start as it loads; the assignment places it.
+    el.addEventListener(
+      "loadedmetadata",
+      () => {
+        if (el.dataset.clip === clip.id) el.currentTime = clip.startSeconds;
+      },
+      { once: true },
+    );
+    el.src = source.url;
+  }
   el.dataset.loaded = clip.id;
 }
 

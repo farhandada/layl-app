@@ -674,6 +674,13 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   as the phone does and slides them against ffmpeg's decode of the whole
   file: 0.0-0.1 ms from where the cut says it is, on two mp3quran streams
   and a tagged CBR file, with a half-second control that must not match.
+  **A cut is played from its own first byte and is never sought into**,
+  except back to zero to go round again. It first carried 0.35s of lead and
+  was placed past it with a seek; on the owner's iPhone that "glitched",
+  because iOS does not seek exactly in an MP3 with no index, the feed saw
+  the clock short of the passage and sought again every frame. Neither the
+  Simulator nor Playwright seeks inexactly, so neither showed it;
+  `pnpm test:phone` now counts seeks during plain playback (must be 0).
   A `Xing` head (VBR — every file in the *local* dev library) or an
   unreadable one is refused and the feed seeks the whole file instead.
   WebKit sends a `Range` fetch cross-origin with no preflight (measured), so

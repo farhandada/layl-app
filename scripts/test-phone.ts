@@ -309,7 +309,17 @@ async function checkDiscover(browser: Browser) {
       ms,
     );
   check("the passage is its own small file", (await audio()).cut, (await audio()).cut ? "cut by bytes, or a local VBR file rightly sought" : "seeking a file that could have been cut");
+  // Nothing may seek while a passage simply plays: a seek that doesn't land
+  // exactly (an iPhone's, in a file with no index) was chased with another,
+  // every frame, and the owner heard it as glitching.
+  await page.evaluate(() => {
+    const w = window as unknown as { __seeks: number };
+    w.__seeks = 0;
+    for (const a of document.querySelectorAll("audio[data-clip-audio]")) a.addEventListener("seeking", () => w.__seeks++);
+  });
   const frames = await watch(3000);
+  const seeks = await page.evaluate(() => (window as unknown as { __seeks: number }).__seeks);
+  check("it plays without seeking", seeks === 0, `${seeks} seeks in three seconds`);
   const outside = frames.filter((f) => f.t < first.start - 0.3 || f.t > first.end + 0.3);
   check("a passage plays inside its own edges", outside.length === 0 && frames.length > 30,
     `${outside.length} of ${frames.length} frames outside ${first.start.toFixed(1)}-${first.end.toFixed(1)}s`);

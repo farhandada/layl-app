@@ -36,11 +36,18 @@ const SAMPLE_RATES: Record<number, number[]> = {
 /** How much of a file's start is asked for to read its head. */
 export const HEAD_BYTES = 16384;
 /**
- * Audio taken before the passage. The first frames of a cut can lean on
- * bytes from frames before the cut (MP3's bit reservoir) and decode as
- * silence or noise, so playback starts this far in, past them.
+ * Audio taken before the passage, and so heard before it: a cut is played
+ * from its own first byte, never sought into. It was 0.35s with playback
+ * placed past it by a seek, and on the owner's iPhone that "glitched" (Nov
+ * 2026): iOS does not seek exactly in an MP3 with no index, the feed saw the
+ * clock short of the passage and sought again, every frame. Nothing here may
+ * depend on a seek landing where it was asked to — except a seek to zero,
+ * which every decoder can do. So the lead is only what the first frames of a
+ * cut need (they can lean on bytes before it, MP3's bit reservoir, and
+ * decode as silence), and short enough to sit inside the breath before an
+ * ayah: served starts are already 0.12s early.
  */
-export const LEAD_SECONDS = 0.35;
+export const LEAD_SECONDS = 0.1;
 /** Audio taken after it, so the last word is whole before the loop. */
 export const TAIL_SECONDS = 0.25;
 /**
