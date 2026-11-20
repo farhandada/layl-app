@@ -1,29 +1,22 @@
-import PrefetchLink from "@/components/prefetch-link";
 import { getRole } from "@/lib/session-role";
-import { AlertCircle, Heart, ListMusic, Users } from "lucide-react";
-import ReciterCircles from "@/components/reciter-circles";
+import { AlertCircle } from "lucide-react";
 import TrackList from "@/components/track-list";
 import NewPlaylistForm from "@/components/new-playlist-form";
 import AccountAvatar from "@/components/account-avatar";
-import DownloadedRow from "@/components/downloaded-row";
-import {
-  getFavorites,
-  getPlaylists,
-  getReciters,
-  getTracksNeedingReview,
-} from "@/lib/queries";
+import LibraryList from "@/components/library-list";
+import { getFavorites, getLibraryItems, getTracksNeedingReview } from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Library · Layl" };
 
 export default async function LibraryPage() {
   const canEdit = (await getRole()) === "admin";
-  const [favorites, playlists, untagged, reciters] = await Promise.all([
+  const [favorites, items, untagged] = await Promise.all([
     getFavorites(),
-    getPlaylists(),
+    // Each account's own: a tester's playlists and follows are theirs.
+    getLibraryItems(),
     // Drafts are the owner's to confirm; a tester never sees them.
     canEdit ? getTracksNeedingReview() : [],
-    getReciters({ withRecitations: true }),
   ]);
 
   return (
@@ -54,99 +47,7 @@ export default async function LibraryPage() {
         </section>
       )}
 
-      {/*
-        Favorites sits in the same list as the playlists, pinned above them,
-        rather than dumping its own tracks inline over the top of the page.
-        Hearting something builds a collection you open, the way Liked Songs
-        does — and inline it meant scrolling past every favorite to reach a
-        playlist, which got worse with every heart.
-      */}
-      <section>
-        <div className="mb-3 flex items-center justify-between gap-3">
-          <h2 className="flex items-center gap-2 text-lg font-semibold">
-            <ListMusic size={18} className="text-muted" />
-            Collections
-          </h2>
-        </div>
-
-        <ul className="divide-y divide-border/60">
-          <li>
-            <PrefetchLink
-              href="/library/favorites"
-              className="flex items-center gap-3 rounded-lg px-2 py-3 transition hover:bg-surface-2/40"
-            >
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md bg-gradient-to-br from-accent to-accent-soft text-black">
-                <Heart size={18} fill="currentColor" />
-              </div>
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium">Favorites</p>
-                <p className="text-xs text-muted">
-                  {favorites.length}{" "}
-                  {favorites.length === 1 ? "recitation" : "recitations"}
-                </p>
-              </div>
-            </PrefetchLink>
-          </li>
-
-          <DownloadedRow />
-
-          {playlists.map((playlist) => (
-            <li key={playlist.id}>
-              <PrefetchLink
-                href={`/library/${playlist.id}`}
-                className="flex items-center gap-3 rounded-lg px-2 py-3 transition hover:bg-surface-2/40"
-              >
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-md bg-surface-2 text-muted">
-                  {playlist.coverUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={playlist.coverUrl} alt="" className="h-full w-full object-cover" />
-                  ) : (
-                    <ListMusic size={18} />
-                  )}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium">{playlist.name}</p>
-                  <p className="text-xs text-muted">
-                    {playlist._count.tracks}{" "}
-                    {playlist._count.tracks === 1 ? "recitation" : "recitations"}
-                  </p>
-                </div>
-              </PrefetchLink>
-            </li>
-          ))}
-        </ul>
-
-      </section>
-
-      {/* Until Nov 2026 Library was a playlist button and Favorites, which
-          on a phone is a mostly empty screen behind a tab; the people in the
-          library are what it holds after that. "Recently played" sat under
-          them for a while and went at the owner's pick (Nov 2026): recents
-          are Home's, as on Spotify. */}
-      {reciters.length > 0 && (
-        <section className="mt-10">
-          <div className="mb-3 flex items-center justify-between gap-3">
-            <h2 className="flex items-center gap-2 text-lg font-semibold">
-              <Users size={18} className="text-muted" />
-              Reciters
-            </h2>
-            <PrefetchLink
-              href="/reciters"
-              className="-my-3 -mr-2 flex min-h-12 shrink-0 items-center px-2 text-sm text-muted hover:text-text"
-            >
-              See all →
-            </PrefetchLink>
-          </div>
-          <ReciterCircles
-            reciters={reciters.map((r) => ({
-              id: r.id,
-              name: r.name,
-              photoUrl: r.photoUrl,
-              caption: `${r.trackCount} ${r.trackCount === 1 ? "recitation" : "recitations"}`,
-            }))}
-          />
-        </section>
-      )}
+      <LibraryList items={items} favoritesCount={favorites.length} />
     </div>
   );
 }

@@ -12,7 +12,7 @@ import { getStreak } from "@/lib/listen-days";
 import type { StreakView } from "@/lib/streak";
 import { SHELF_SURAHS, timedShelves, type TimedShelf } from "@/lib/home-shelves";
 import { clockIn } from "@/lib/time-zone";
-import type { PlayerTrack, ReciterSummary, SurahMatch } from "@/lib/types";
+import type { LibraryItem, PlayerTrack, ReciterSummary, SurahMatch } from "@/lib/types";
 
 /** Everything a track row needs to become a PlayerTrack. */
 /**
@@ -921,4 +921,84 @@ export async function getPopularReciters(limit = 8): Promise<PopularReciter[]> {
       },
     ];
   });
+}
+
+/** Whether the signed-in account follows a reciter, for their page's button. */
+export async function isFollowing(reciterId: string): Promise<boolean> {
+  const { accountId } = await currentAccount();
+  const row = await prisma.reciterFollow.findUnique({
+    where: { accountId_reciterId: { accountId, reciterId } },
+    select: { reciterId: true },
+  });
+  return row !== null;
+}
+
+
+/**
+ * Library's own things, as one list (Spotify's "Your Library", the owner's
+ * pick, Nov 2026): this account's playlists and the reciters it follows.
+ * Favorites and Downloaded are pinned by the page, not listed here.
+ *
+ * "Recents" is the last time each was touched: a playlist when something was
+ * last added to it (or it was made), a reciter when you last played one of
+ * theirs (or followed them) — so Library sorted by Recents is also "what I
+ * was listening to", which is why it no longer needs its own Recently played.
+ */
+export async function getLibraryItems(): Promise<LibraryItem[]> {
+  const { accountId } = await currentAccount();
+  const [playlists, follows, recentPlays] = await Promise.all([
+    getPlaylists(),
+    prisma.reciterFollow.findMany({
+      where: { accountId },
+      include: {
+        reciter: {
+          include: { _count: { select: { tracks: { where: { publishedAt: { not: null } } } } } },
+        },
+      },
+    }),
+    // Enough recent plays to find when each followed reciter was last heard;
+    // TrackState has one row per recitation, so this is a few hundred at most.
+    prisma.trackState.findMany({
+      where: { accountId, lastPlayedAt: { not: null } },
+      orderBy: { lastPlayedAt: "desc" },
+      take: 500,
+      select: { lastPlayedAt: true, track: { select: { reciterId: true } } },
+    }),
+  ]);
+
+  const lastAdded = playlists.length
+    ? await prisma.playlistTrack.groupBy({
+        by: ["playlistId"],
+        where: { playlistId: { in: playlists.map((p) => p.id) } },
+        _max: { addedAt: true },
+      })
+    : [];
+  const addedAt = new Map(lastAdded.map((g) => [g.playlistId, g._max.addedAt?.getTime() ?? 0]));
+  const heardAt = new Map<string, number>();
+  for (const s of recentPlays) {
+    if (!heardAt.has(s.track.reciterId)) heardAt.set(s.track.reciterId, s.lastPlayedAt!.getTime());
+  }
+
+  return [
+    ...playlists.map((p) => ({
+      kind: "playlist" as const,
+      id: p.id,
+      name: p.name,
+      href: `/library/${p.id}`,
+      imageUrl: p.coverUrl,
+      count: p._count.tracks,
+      recent: Math.max(p.createdAt.getTime(), addedAt.get(p.id) ?? 0),
+    })),
+    ...follows
+      .filter((f) => f.reciter._count.tracks > 0)
+      .map((f) => ({
+        kind: "reciter" as const,
+        id: f.reciter.id,
+        name: f.reciter.name,
+        href: `/reciter/${f.reciter.id}`,
+        imageUrl: f.reciter.photoUrl,
+        count: f.reciter._count.tracks,
+        recent: Math.max(f.createdAt.getTime(), heardAt.get(f.reciter.id) ?? 0),
+      })),
+  ];
 }

@@ -119,6 +119,8 @@ export const TESTER_WRITES: readonly RegExp[] = [
   // The daily reminder for their own streak (lib/push.ts).
   /^\/api\/push\/subscription$/,
   /^\/api\/favorites$/,
+  // Following a reciter, which only fills their own Library.
+  /^\/api\/follows$/,
   /^\/api\/playlists$/,
   /^\/api\/playlists\/[^/]+$/,
   /^\/api\/playlists\/[^/]+\/tracks$/,

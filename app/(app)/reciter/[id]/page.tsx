@@ -19,7 +19,9 @@ import {
   getReciterDeleteCount,
   getReciterMinutesThisMonth,
   getReciterTracks,
+  isFollowing,
 } from "@/lib/queries";
+import FollowButton from "@/components/follow-button";
 
 export const dynamic = "force-dynamic";
 
@@ -39,13 +41,14 @@ export default async function ReciterPage({ params }: Props) {
   const { id } = await params;
   const canEdit = (await getRole()) === "admin";
 
-  const [reciter, tracks, coverage, minutesThisMonth, deleteCount] = await Promise.all([
+  const [reciter, tracks, coverage, minutesThisMonth, deleteCount, following] = await Promise.all([
     getReciter(id),
     getReciterTracks(id),
     getReciterCoverage(id),
     getReciterMinutesThisMonth(id),
     // Only the owner has the menu that needs it.
     canEdit ? getReciterDeleteCount(id) : null,
+    isFollowing(id),
   ]);
 
   if (!reciter) notFound();
@@ -118,6 +121,12 @@ export default async function ReciterPage({ params }: Props) {
               </>
             )}
           </p>
+          {/* Under the name, apart from the playback row below, as on an
+              artist's page in Spotify: following is about the person, and
+              the row it would join is already full on a phone. */}
+          <div className="mt-4 flex justify-center sm:justify-start">
+            <FollowButton reciterId={reciter.id} initial={following} />
+          </div>
         </div>
       </header>
 

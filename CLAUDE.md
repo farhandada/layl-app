@@ -637,6 +637,14 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   `/?at=fri-13` stands in for the clock. `pnpm test:home-shelves`. The cards
   are `TrackShelf` (`components/track-shelf.tsx`), the same strip as Pick
   up's "Also in progress"; `useResumeThenReciter` is the tap they share.
+- **Library is one list, and reciters are followed.** `LibraryList`
+  (`components/library-list.tsx`), Spotify's Your Library: Favorites pinned,
+  Downloaded under it once something is saved, then playlists and followed
+  reciters together (`getLibraryItems`), chips to narrow, Recents or A–Z.
+  Recents is last touched — a playlist's last add, a reciter's last play — so
+  it doubles as "what I was listening to". Follow is `ReciterFollow` per
+  account, `POST /api/follows` (in `TESTER_WRITES` and `pnpm test:accounts`),
+  a button on the reciter's page.
 - **Browse by surah.** The empty Search screen lists all 114 (`SurahGrid`,
   counts from `getSurahCounts`); `/surah/[n]` lists every reciter's recording,
   whole ones first, titled by reciter (`TrackList byReciter`).

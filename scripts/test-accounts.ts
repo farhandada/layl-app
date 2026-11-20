@@ -36,6 +36,7 @@ import * as playlists from "../app/api/playlists/route";
 import * as playlist from "../app/api/playlists/[id]/route";
 import * as playlistTracks from "../app/api/playlists/[id]/tracks/route";
 import * as favorites from "../app/api/favorites/route";
+import * as follows from "../app/api/follows/route";
 import * as plays from "../app/api/plays/route";
 import * as login from "../app/api/auth/login/route";
 
@@ -84,6 +85,7 @@ const PERSONAL_WRITES: Record<string, string[]> = {
   "/api/streak/goal": ["POST"],
   "/api/push/subscription": ["POST", "DELETE"],
   "/api/favorites": ["POST"],
+  "/api/follows": ["POST"],
   "/api/playlists": ["POST"],
   "/api/playlists/x1": ["PATCH", "DELETE"],
   "/api/playlists/x1/tracks": ["POST", "PATCH", "DELETE"],
@@ -211,6 +213,15 @@ async function main() {
     await favorites.POST(req("/api/favorites", "POST", ta, { trackId: track.id, favorite: true }));
     const hearts = await prisma.favorite.findMany({ where: { trackId: track.id, accountId: { in: [a.id, b.id] } } });
     check("A's heart is A's alone", hearts.length === 1 && hearts[0].accountId === a.id);
+
+    const followId = (await prisma.track.findUnique({ where: { id: track.id }, select: { reciterId: true } }))!.reciterId;
+    await follows.POST(req("/api/follows", "POST", ta, { reciterId: followId, follow: true }));
+    const followed = await prisma.reciterFollow.findMany({
+      where: { reciterId: followId, accountId: { in: [a.id, b.id, "owner"] } },
+    });
+    check("A's follow is A's alone", followed.length === 1 && followed[0].accountId === a.id);
+    await follows.POST(req("/api/follows", "POST", tb, { reciterId: followId, follow: false }));
+    check("B unfollowing leaves A's follow", (await prisma.reciterFollow.count({ where: { accountId: a.id, reciterId: followId } })) === 1);
 
     // A tester never sees drafts, so can't heart one by id either.
     const source = await prisma.track.findUnique({ where: { id: track.id }, select: { reciterId: true } });

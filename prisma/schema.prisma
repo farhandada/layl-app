@@ -42,6 +42,7 @@ model Reciter {
 
   tracks            Track[]
   reciterListenDays ReciterListenDay[]
+  follows           ReciterFollow[]
 
   @@index([name])
 }
@@ -207,6 +208,21 @@ model Favorite {
   @@index([trackId])
 }
 
+/// A reciter someone follows, so Library lists them — Spotify's Follow on an
+/// artist (the owner's pick, Nov 2026). Before this Library showed every
+/// reciter in the app, the same people as the full reciters list.
+model ReciterFollow {
+  accountId String
+  reciterId String
+  createdAt DateTime @default(now())
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  reciter Reciter @relation(fields: [reciterId], references: [id], onDelete: Cascade)
+
+  @@id([accountId, reciterId])
+  @@index([reciterId])
+}
+
 /// Who is listening: the owner, whose row is always id "owner", and each
 /// tester, made from Settings → Testers.
 ///
@@ -234,6 +250,7 @@ model Account {
   createdAt        DateTime  @default(now())
 
   favorites         Favorite[]
+  reciterFollows    ReciterFollow[]
   playlists         Playlist[]
   listenDays        ListenDay[]
   reciterListenDays ReciterListenDay[]

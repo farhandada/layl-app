@@ -111,3 +111,16 @@ export function formatTime(seconds: number): string {
 
 /** A surah a search matched, with how many recitations of it there are. */
 export type SurahMatch = { number: number; name: string; arabic: string; count: number };
+
+/** One of Library's own things: a playlist, or a reciter you follow. */
+export type LibraryItem = {
+  kind: "playlist" | "reciter";
+  id: string;
+  name: string;
+  href: string;
+  imageUrl: string | null;
+  /** Recitations in a playlist, or by a reciter. */
+  count: number;
+  /** Milliseconds; what "Recents" sorts by, newest first. */
+  recent: number;
+};
