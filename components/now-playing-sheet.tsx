@@ -34,8 +34,7 @@ import { useToast } from "@/components/toast-provider";
 import { queueSource } from "@/lib/play-queue";
 import { emitFavoriteChanged, onFavoriteChanged } from "@/lib/streak-event";
 import { scrollBehavior } from "@/lib/motion";
-
-const SLEEP_OPTIONS = [5, 10, 15, 30, 45, 60] as const;
+import { SLEEP_OPTIONS, SleepLabel } from "@/components/sleep-timer";
 
 export default function NowPlayingSheet({
   open,
@@ -576,27 +575,3 @@ function PanelOption({
   );
 }
 
-/** Ticks down once a second so the remaining time stays honest. */
-function SleepLabel({
-  endsAt,
-  afterTrack,
-}: {
-  endsAt: number | null;
-  afterTrack: boolean;
-}) {
-  const [, force] = useState(0);
-
-  useEffect(() => {
-    if (endsAt === null) return;
-    const id = setInterval(() => force((n) => n + 1), 1000);
-    return () => clearInterval(id);
-  }, [endsAt]);
-
-  // Named for what it does, not what it is: "Sleep" under a moon reads as a
-  // mode you're switching on, and "Track" doesn't say which end of one.
-  if (afterTrack) return <span>End of track</span>;
-  if (endsAt === null) return <span>Sleep timer</span>;
-
-  const remaining = Math.max(0, Math.round((endsAt - Date.now()) / 1000));
-  return <span>{formatTime(remaining)}</span>;
-}

@@ -1,11 +1,14 @@
 import PrefetchLink from "@/components/prefetch-link";
 import AccountAvatar from "@/components/account-avatar";
-import { Clock, Headphones, History, Repeat, Sparkles } from "lucide-react";
+import { CalendarDays, Clock, Headphones, History, Moon, Repeat, Sparkles, TrendingUp } from "lucide-react";
 import OnRepeat from "@/components/on-repeat";
 import ReciterList from "@/components/reciter-list";
 import MostListenedReciters from "@/components/most-listened-reciters";
 import TrackList from "@/components/track-list";
 import ContinueListening from "@/components/continue-listening";
+import ReciterCircles from "@/components/reciter-circles";
+import { TrackShelf } from "@/components/track-shelf";
+import { SleepTimerButton } from "@/components/sleep-timer";
 import StreakCard from "@/components/streak-card";
 import ShuffleLibraryButton from "@/components/shuffle-library-button";
 import SuggestionBox from "@/components/suggestion-sheet";
@@ -16,14 +19,24 @@ import {
   getMostListenedReciters,
   getMostPlayedTracks,
   getHomeStreak,
+  getPopularReciters,
   getRecentTracks,
   getReciters,
+  getTimedShelves,
 } from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
 
-export default async function HomePage() {
-  const [reciters, recent, continueListening, mostListened, onRepeat, streak] = await Promise.all([
+export default async function HomePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ at?: string }>;
+}) {
+  // `?at=thu-21` stands in for the phone's clock in development only, so the
+  // timed shelves can be checked on any day (getTimedShelves ignores it in
+  // production).
+  const { at } = await searchParams;
+  const [reciters, recent, continueListening, mostListened, onRepeat, streak, timed, popular] = await Promise.all([
     getReciters({ withRecitations: true }),
     // Deliberately few: this used to dominate the page.
     getRecentTracks(4),
@@ -34,21 +47,18 @@ export default async function HomePage() {
     // a second library on Home.
     getMostPlayedTracks(6),
     getHomeStreak(),
+    getTimedShelves(at),
+    getPopularReciters(6),
   ]);
 
-  // Random, and excluding whoever's already in Most listened: ranking by
-  // track count used to decide this instead, but a stable sort of an
-  // alphabetically-ordered list means ties resolve the same way every time —
-  // in practice, the same six reciters with a full 114 forever, since a new
-  // completion just sorts into the same tie group. That's an accident of
-  // ordering wearing "Featured" as a label, and it can't do this section's
-  // actual job of turning up someone worth exploring once you've already
-  // seen it once. Excluding Most listened's reciters is what keeps this from
-  // just re-showing who the section above already covers.
-  const mostListenedIds = new Set(mostListened.map((r) => r.id));
-  const featured = shuffled(
-    reciters.filter((r) => !mostListenedIds.has(r.id)),
-  ).slice(0, 6);
+  // Discover is random, and steps around whoever Most listened and Popular
+  // already show. Ranking by track count used to decide this instead, but a
+  // stable sort of an alphabetically-ordered list means ties resolve the same
+  // way every time — in practice, the same six reciters with a full 114
+  // forever. That's an accident of ordering wearing a label, and it can't do
+  // this row's job of turning up someone worth exploring.
+  const shownAbove = new Set([...mostListened, ...popular].map((r) => r.id));
+  const discover = shuffled(reciters.filter((r) => !shownAbove.has(r.id))).slice(0, 8);
 
   return (
     <div className="mx-auto max-w-5xl px-4 pt-4 md:px-8 md:pt-10">
@@ -90,6 +100,32 @@ export default async function HomePage() {
         </section>
       )}
 
+      {/*
+        Shelves that come and go with the phone's clock, the way Spotify's
+        Home changes through the day — here with the Sunnah: Al-Kahf from
+        Thursday evening through Friday, Al-Mulk and As-Sajdah at night (the
+        owner's pick, Nov 2026; when each shows is lib/home-shelves.ts).
+        Under Pick up where you left off, which stays first: carrying on is
+        still the most likely reason Home was opened.
+      */}
+      {timed.map(({ kind, tracks }) =>
+        kind === "kahf" ? (
+          <section key={kind} className="mb-8 md:mb-10">
+            <SectionHeading icon={<CalendarDays size={18} className="text-accent" />} seeAll="/surah/18">
+              Al-Kahf for Jumu&apos;ah
+            </SectionHeading>
+            <TrackShelf tracks={tracks} byReciter />
+          </section>
+        ) : (
+          <section key={kind} className="mb-8 md:mb-10">
+            <SectionHeading icon={<Moon size={18} className="text-accent" />} trailing={<SleepTimerButton />}>
+              Before sleep
+            </SectionHeading>
+            <TrackShelf tracks={tracks} />
+          </section>
+        ),
+      )}
+
       {onRepeat.length >= 2 && (
         <section className="mb-8 md:mb-10">
           <SectionHeading icon={<Repeat size={18} className="text-accent" />} seeAll="/account#most-played">
@@ -109,18 +145,15 @@ export default async function HomePage() {
         slice of it on home only grew less useful as it filled up, and the six
         it could show stopped being the six you wanted.
 
-        Featured used to sit second, on the reasoning that a newcomer with
-        nothing to resume needs faces to tap. That reasoning has expired —
-        this is a single-admin library with a full shelf and a year of plays
-        behind it, so every personal section above renders, and the one thing
-        home never was is a stranger's first screen.
+        The reciter shelves used to sit second, on the reasoning that a
+        newcomer with nothing to resume needs faces to tap. That reasoning
+        has expired — a library with a full shelf and a year of plays behind
+        it renders every personal section above.
 
-        Most listened answers "who do I actually listen to"; Featured below
-        answers "who else is in the library" — a random pick, not a ranking,
-        since the point is turning up someone new rather than confirming who
-        you already play. Most listened shows only reciters actually played
-        this month, and is hidden when there are none, rather than padded out
-        with zero-minute reciters.
+        Most listened answers "who do I actually listen to"; Popular and
+        Discover below answer "who else is in the library". Most listened
+        shows only reciters actually played this month, and is hidden when
+        there are none, rather than padded out with zero-minute reciters.
       */}
       {mostListened.length > 0 && (
         <section className="mb-8 md:mb-10">
@@ -131,7 +164,7 @@ export default async function HomePage() {
         </section>
       )}
 
-      {/* Above Featured, not buried under it: something just imported is
+      {/* Above the reciter shelves, not buried under them: something just imported is
           looked for immediately, and the Add form's "view recitation" link
           only covers the import you're still standing in front of. */}
       {recent.length > 0 && (
@@ -144,17 +177,33 @@ export default async function HomePage() {
         </section>
       )}
 
-      {/* Discovery, so last: the only section here not driven by something
-          you already did. Capped at six, so home doesn't grow with the
-          library; the full list is /reciters. Reshuffles whenever the page
-          re-renders — a cold open, or staleTimes.dynamic expiring — not on
-          every navigation, since the segment cache above is what stops that. */}
-      {featured.length > 0 && (
+      {/* Reciters last: the only sections here not driven by something you
+          did yourself. Popular in Layl is everyone's plays — the owner's and
+          the testers' — and Discover is a random few from the rest; both, at
+          the owner's pick (Nov 2026), the way Spotify keeps "Popular
+          artists" and suggestions apart. Discover reshuffles whenever the
+          page re-renders — a cold open, or staleTimes.dynamic expiring — not
+          on every navigation. The full list is /reciters. */}
+      {popular.length > 0 && (
         <section className="mb-8 md:mb-10">
-          <SectionHeading icon={<Sparkles size={18} className="text-accent" />} seeAll="/reciters">
-            Featured reciters
+          <SectionHeading icon={<TrendingUp size={18} className="text-accent" />} seeAll="/reciters">
+            Popular in Layl
           </SectionHeading>
-          <ReciterList reciters={featured} variant="card" />
+          <ReciterList reciters={popular} variant="card" />
+        </section>
+      )}
+
+      {discover.length > 0 && (
+        <section className="mb-8 md:mb-10">
+          <SectionHeading icon={<Sparkles size={18} className="text-accent" />}>Discover</SectionHeading>
+          <ReciterCircles
+            reciters={discover.map((r) => ({
+              id: r.id,
+              name: r.name,
+              photoUrl: r.photoUrl,
+              caption: `${r.trackCount} ${r.trackCount === 1 ? "recitation" : "recitations"}`,
+            }))}
+          />
         </section>
       )}
 
@@ -183,10 +232,13 @@ export default async function HomePage() {
 function SectionHeading({
   icon,
   seeAll,
+  trailing,
   children,
 }: {
   icon: React.ReactNode;
   seeAll?: string;
+  /** Something other than See all at the right, such as the sleep timer. */
+  trailing?: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
@@ -204,6 +256,7 @@ function SectionHeading({
           See all →
         </PrefetchLink>
       )}
+      {trailing}
     </div>
   );
 }

@@ -24,3 +24,31 @@ export function dateKeyIn(zone: string | undefined, now: Date = new Date()): str
     return null;
   }
 }
+
+/**
+ * The weekday (0 Sunday) and hour in `zone`, or null for a zone Intl doesn't
+ * know. Home's timed shelves read it (lib/home-shelves.ts).
+ */
+export function clockIn(
+  zone: string | undefined,
+  now: Date = new Date(),
+): { weekday: number; hour: number } | null {
+  if (!zone) return null;
+  try {
+    zone = decodeURIComponent(zone);
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone: zone,
+      weekday: "short",
+      hour: "numeric",
+      hourCycle: "h23",
+    }).formatToParts(now);
+    const weekday = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(
+      parts.find((p) => p.type === "weekday")?.value ?? "",
+    );
+    const hour = Number(parts.find((p) => p.type === "hour")?.value);
+    if (weekday < 0 || !Number.isInteger(hour)) return null;
+    return { weekday, hour };
+  } catch {
+    return null;
+  }
+}

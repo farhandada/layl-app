@@ -10,6 +10,8 @@ import { dateKeyIn, TIME_ZONE_COOKIE } from "@/lib/time-zone";
 import { shuffled } from "@/lib/shuffle";
 import { getStreak } from "@/lib/listen-days";
 import type { StreakView } from "@/lib/streak";
+import { SHELF_SURAHS, timedShelves, type TimedShelf } from "@/lib/home-shelves";
+import { clockIn } from "@/lib/time-zone";
 import type { PlayerTrack, ReciterSummary } from "@/lib/types";
 
 /** Everything a track row needs to become a PlayerTrack. */
@@ -180,6 +182,12 @@ export async function getSurahCounts(): Promise<number[]> {
   return counts;
 }
 
+/** A recitation of the whole surah, not a clip of some of its ayat. */
+function isWholeSurah(surahNumber: number, ayahStart: number | null, ayahEnd: number | null) {
+  const total = SURAH_AYAH_COUNTS[surahNumber - 1] ?? 0;
+  return (ayahStart ?? 1) <= 1 && (ayahEnd == null || ayahEnd >= total);
+}
+
 /**
  * Every recitation of one surah, whole ones first: someone choosing between
  * reciters for Al-Kahf wants the complete recordings before a clip of ayat
@@ -191,9 +199,7 @@ export async function getSurahTracks(surahNumber: number): Promise<PlayerTrack[]
     include: await trackInclude(),
     omit: TRACK_OMIT,
   });
-  const total = SURAH_AYAH_COUNTS[surahNumber - 1] ?? 0;
-  const whole = (r: (typeof rows)[number]) =>
-    (r.ayahStart ?? 1) <= 1 && (r.ayahEnd == null || r.ayahEnd >= total);
+  const whole = (r: (typeof rows)[number]) => isWholeSurah(surahNumber, r.ayahStart, r.ayahEnd);
   rows.sort(
     (a, b) =>
       Number(whole(b)) - Number(whole(a)) ||
@@ -477,20 +483,26 @@ export async function getContinueListening(limit = 6): Promise<PlayerTrack[]> {
   const rows = states.map((s) => s.track);
 
   return rows
-    .filter((r) => {
-      // Duration 0 means unknown, so there's no percentage to judge by.
-      if (!r.durationSeconds) return true;
-      const at = r.trackStates[0]?.resumePositionSeconds ?? 0;
-      const heard = at / r.durationSeconds;
-      const finished =
-        r.durationSeconds - at <= FINISHED_ANYWAY_WITHIN_SECONDS ||
-        heard >= NEARLY_FINISHED ||
-        (heard >= FINISHED_WITHIN_APPLIES_FROM &&
-          r.durationSeconds - at <= FINISHED_WITHIN_SECONDS);
-      return !finished;
-    })
+    .filter((r) => !isFinishedAt(r.trackStates[0]?.resumePositionSeconds ?? 0, r.durationSeconds))
     .slice(0, limit)
     .map(toPlayerTrack);
+}
+
+/** Whether a recitation stopped `at` seconds in counts as heard to the end. */
+function isFinishedAt(at: number, durationSeconds: number): boolean {
+  // Duration 0 means unknown, so there's no percentage to judge by.
+  if (!durationSeconds) return false;
+  const heard = at / durationSeconds;
+  return (
+    durationSeconds - at <= FINISHED_ANYWAY_WITHIN_SECONDS ||
+    heard >= NEARLY_FINISHED ||
+    (heard >= FINISHED_WITHIN_APPLIES_FROM && durationSeconds - at <= FINISHED_WITHIN_SECONDS)
+  );
+}
+
+/** Partway through: far enough in to resume, and not as good as finished. */
+function isResumableAt(at: number, durationSeconds: number): boolean {
+  return at >= MIN_RESUME_SECONDS && !isFinishedAt(at, durationSeconds);
 }
 
 /**
@@ -775,4 +787,103 @@ export async function getPlaylist(id: string) {
     createdAt: playlist.createdAt,
     tracks: playlist.tracks.map((pt) => toPlayerTrack(pt.track)),
   };
+}
+
+/**
+ * Home's timed shelves that apply now on the phone's clock, each with its
+ * recitations (lib/home-shelves.ts says when). `at` overrides the clock in
+ * development only, as "thu-21", so a shelf can be checked on any day.
+ *
+ * Whole recitations only — Al-Kahf on Friday is the surah, not a clip of its
+ * first ten ayat. One you are partway through comes first, then the
+ * reciters you have listened to most this month, then the rest; per surah, so
+ * the night shelf is every Al-Mulk before any As-Sajdah.
+ */
+export async function getTimedShelves(
+  at?: string,
+  perSurah = 8,
+): Promise<{ kind: TimedShelf; tracks: PlayerTrack[] }[]> {
+  let zone: string | undefined;
+  try {
+    zone = (await cookies()).get(TIME_ZONE_COOKIE)?.value;
+  } catch {
+    return [];
+  }
+  const clock = devClock(at) ?? clockIn(zone);
+  if (!clock) return [];
+  const kinds = timedShelves(clock);
+  if (kinds.length === 0) return [];
+
+  const mine = await getMostListenedReciters(50);
+  const rank = new Map(mine.map((r, i) => [r.id, i]));
+  const order = (t: PlayerTrack) => [
+    isResumableAt(t.resumePositionSeconds ?? 0, t.durationSeconds) ? 0 : 1,
+    rank.get(t.reciterId) ?? Number.MAX_SAFE_INTEGER,
+  ];
+
+  return Promise.all(
+    kinds.map(async (kind) => {
+      const lists = await Promise.all(SHELF_SURAHS[kind].map((n) => getSurahTracks(n)));
+      const tracks = lists.flatMap((list) =>
+        list
+          .filter((t) => isWholeSurah(t.surahNumber!, t.ayahStart, t.ayahEnd))
+          .sort((a, b) => {
+            const [pa, ra] = order(a);
+            const [pb, rb] = order(b);
+            return pa - pb || ra - rb;
+          })
+          .slice(0, perSurah),
+      );
+      return { kind, tracks };
+    }),
+  ).then((shelves) => shelves.filter((s) => s.tracks.length > 0));
+}
+
+/** "thu-21" → Thursday 21:00, in development only; anything else is null. */
+function devClock(at: string | undefined) {
+  if (process.env.NODE_ENV !== "development" || !at) return null;
+  const m = /^(sun|mon|tue|wed|thu|fri|sat)-(\d{1,2})$/.exec(at);
+  if (!m) return null;
+  return {
+    weekday: ["sun", "mon", "tue", "wed", "thu", "fri", "sat"].indexOf(m[1]),
+    hour: Math.min(23, Number(m[2])),
+  };
+}
+
+export type PopularReciter = ReciterSummary & { plays: number };
+
+/**
+ * Reciters ranked by plays across everyone — the owner and every tester —
+ * for Home's "Popular in Layl". Track.playCount is already everyone's (the
+ * owner's pick, Nov 2026), so this is a sum, not a new count. A reciter
+ * nobody has played isn't ranked.
+ */
+export async function getPopularReciters(limit = 8): Promise<PopularReciter[]> {
+  const grouped = await prisma.track.groupBy({
+    by: ["reciterId"],
+    where: { ...publishedWhere(), playCount: { gt: 0 } },
+    _sum: { playCount: true },
+    orderBy: { _sum: { playCount: "desc" } },
+    take: limit,
+  });
+  if (grouped.length === 0) return [];
+  const reciters = await prisma.reciter.findMany({
+    where: { id: { in: grouped.map((g) => g.reciterId) } },
+    include: { _count: { select: { tracks: { where: { publishedAt: { not: null } } } } } },
+  });
+  const byId = new Map(reciters.map((r) => [r.id, r]));
+  return grouped.flatMap((g) => {
+    const r = byId.get(g.reciterId);
+    if (!r) return [];
+    return [
+      {
+        id: r.id,
+        name: r.name,
+        bio: r.bio,
+        photoUrl: r.photoUrl,
+        trackCount: r._count.tracks,
+        plays: g._sum.playCount ?? 0,
+      },
+    ];
+  });
 }

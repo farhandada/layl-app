@@ -620,6 +620,15 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   rows and "Recently played reciters" went. A one-grid Home that merged the
   sections was shipped and reverted the same day; the owner wanted the
   sections, not fewer of them.
+- **Home has timed shelves, by the Sunnah.** `lib/home-shelves.ts` decides
+  on the phone's clock (`clockIn`, from the `tz` cookie): Al-Kahf for
+  Jumu'ah from 18:00 Thursday (about sunset) through Friday, Before sleep
+  (Al-Mulk, As-Sajdah, a sleep-timer button) from 20:00 to 04:00.
+  `getTimedShelves` fills them with whole recitations, the one you're
+  partway through first, then your most-listened reciters. In development,
+  `/?at=fri-13` stands in for the clock. `pnpm test:home-shelves`. The cards
+  are `TrackShelf` (`components/track-shelf.tsx`), the same strip as Pick
+  up's "Also in progress"; `useResumeThenReciter` is the tap they share.
 - **Browse by surah.** The empty Search screen lists all 114 (`SurahGrid`,
   counts from `getSurahCounts`); `/surah/[n]` lists every reciter's recording,
   whole ones first, titled by reciter (`TrackList byReciter`).
@@ -882,9 +891,10 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   `setState` synchronously in an effect body. Use `.then()` callbacks (the rule
   can't see through `await`), derive values instead of mirroring props into
   state, and set flags in event handlers where they belong.
-- **Five files have pre-existing lint errors** — `admin-client`,
-  `now-playing-sheet`, `player-provider`, `search-client`, `track-list`. Not
-  yours; don't be alarmed, and don't fix them as a side quest.
+- **Four files have pre-existing lint errors** — `admin-client`,
+  `player-provider`, `search-client`, `track-list`. Not yours; don't be
+  alarmed, and don't fix them as a side quest. (`now-playing-sheet`'s went
+  when the sleep timer's countdown moved to `components/sleep-timer.tsx`.)
 
 ## Testing discipline
 
