@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import PrefetchLink from "@/components/prefetch-link";
 import { Home, Library, Search, SquarePlay, Upload } from "lucide-react";
-import { primeClipAudio } from "@/lib/clip-audio";
+import { startFromTap } from "@/lib/clip-audio";
 import { scrollBehavior } from "@/lib/motion";
 import Mark from "@/components/mark";
 import { useCanEdit } from "@/components/role-provider";
@@ -46,9 +46,10 @@ function useTabTap() {
   const pathname = usePathname();
 
   return (href: string) => (e: React.MouseEvent) => {
-    // This tap is the one iOS will count for the feed's audio, so the feed
-    // can open already playing (lib/clip-audio.ts).
-    if (href === "/discover") primeClipAudio();
+    // This tap is the one iOS counts for the feed's audio, and the feed's
+    // first passage is usually already in memory: it starts here, in the
+    // tap, before the screen has changed (lib/clip-audio.ts).
+    if (href === "/discover" && pathname !== href) startFromTap();
     if (pathname !== href) return; // let the link navigate to the tab root
 
     e.preventDefault();

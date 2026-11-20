@@ -9,7 +9,6 @@ import {
   CLIP_MAX_SECONDS,
   CLIP_MIN_SECONDS,
   MAX_JOIN_SECONDS,
-  clipFor,
   makeClips,
   tasteWeight,
   type ClipAyah,
@@ -116,14 +115,6 @@ for (const gap of [1, MAX_JOIN_SECONDS, MAX_JOIN_SECONDS + 0.5, 12]) {
   check("random timelines: none over a lone ayah's maximum", worstLong <= CLIP_LONE_AYAH_MAX_SECONDS, worstLong.toFixed(1));
   check("random timelines: edges on ayat, no break inside, no overlap", badEdges === 0 && overlaps === 0, `${badEdges} ${overlaps}`);
   check("random timelines: most clips are 25-70s", mid / total > 0.6, `${mid} of ${total}`);
-}
-
-// Opening the feed on an ayah.
-{
-  const clips = makeClips(timeline(Array.from({ length: 20 }, (_, i) => [i + 1, 10] as [number, number])));
-  const c = clipFor(clips, 7)!;
-  check("clipFor finds the clip holding the ayah", c.ayahFrom <= 7 && c.ayahTo >= 7, show([c]));
-  check("clipFor falls back to the first", clipFor(clips, 999) === clips[0]);
 }
 
 // Taste: bounded, and even at nothing seen.

@@ -1,25 +1,50 @@
 /**
- * The two `<audio>` elements Discover's feed plays through, kept for the
- * life of the page rather than of the feed screen. Browser only.
+ * Discover's feed, as the browser holds it between visits to the tab: the
+ * passages, each one's audio, and the two `<audio>` elements that play them.
+ * Browser only, and deliberately outside React — everything here has to
+ * exist before the feed screen does.
  *
- * **Two**, so the passage after the one on screen is already loaded and
- * placed when the swipe lands: with one element every swipe was a new
- * source, a fetch and a seek before any sound, which the owner felt at once
- * as "not as seamless as Reels" (Nov 2026). The feed alternates between
- * them; whichever is idle holds the next passage.
+ * **Why outside.** The owner's test of the first version was "press
+ * Discover and it should just play", and it didn't on their phone: the page
+ * had to be fetched, then the passages, then the audio, and only then could
+ * anything sound — by which time they had tapped, which paused it. So the
+ * work is moved in front of the tap. A moment after the app opens, `warm()`
+ * fetches the first passages and their audio (lib/clip-bytes.ts: each is a
+ * few hundred KB cut out of the recitation by a Range request) and hands the
+ * first to an element. The Discover tab's own tap then calls `startFromTap()`,
+ * which is a real play() inside a real tap on audio already in memory: sound
+ * starts with the tap, before the screen has changed.
  *
- * **Outside the component**, so the tap on the Discover tab can unlock them
- * before the feed exists. iOS only starts audio from a tap, but WebKit lifts
- * that from an element for good once play() is called on it during one,
- * whether or not anything plays (measured for the player's own element — see
- * primePlayback in components/player-provider.tsx). So the tab's own tap is
- * the gesture, and the feed opens already playing. Reached any other way — a
- * reload, a link — the first passage waits for a tap, as before.
+ * **Two elements, taking turns.** The one not playing holds the next
+ * passage, loaded and placed, so a swipe is a play() and nothing else. iOS
+ * only starts audio from a tap, but lifts that from an element for good once
+ * play() is called on it during one (measured for the player's own element —
+ * primePlayback in components/player-provider.tsx), so the tap that starts
+ * one unlocks the other.
  *
- * In the document, hidden, so `pnpm test:phone` can find them.
+ * **Clocks.** A passage cut by bytes is its own short file, so its element's
+ * `currentTime` starts near zero; `trackTime` adds back where in the
+ * recitation that is. Everything outside this file thinks in recitation time.
  */
+import type { FeedClip } from "@/lib/clip-feed";
+import { HEAD_BYTES, clipRange, cutClip, readHead, type Mp3Head } from "@/lib/clip-bytes";
+import { playbackVolumeFor } from "@/lib/loudness";
+
+type Source = {
+  url: string;
+  /** Add to the element's clock to get the recitation's. 0 for a whole file. */
+  offset: number;
+  /** A cut held in memory, to be released when the feed has moved on. */
+  blob: boolean;
+};
+
+/** What the feed remembers while the tab is closed, so coming back is where you left. */
+export const feed: { clips: FeedClip[]; position: number } = { clips: [], position: 0 };
+
 let pair: [HTMLAudioElement, HTMLAudioElement] | null = null;
-let priming = false;
+let loading: Promise<FeedClip[]> | null = null;
+const heads = new Map<string, Promise<Mp3Head | null>>();
+const sources = new Map<string, Promise<Source>>();
 
 export function clipAudio(): [HTMLAudioElement, HTMLAudioElement] | null {
   if (pair || typeof document === "undefined") return pair;
@@ -27,6 +52,7 @@ export function clipAudio(): [HTMLAudioElement, HTMLAudioElement] | null {
     const el = document.createElement("audio");
     el.preload = "auto";
     el.setAttribute("playsinline", "");
+    // In the document, hidden, so `pnpm test:phone` can find them.
     el.dataset.clipAudio = "";
     el.hidden = true;
     document.body.appendChild(el);
@@ -36,24 +62,221 @@ export function clipAudio(): [HTMLAudioElement, HTMLAudioElement] | null {
   return pair;
 }
 
-/** Call inside a tap that leads to the feed. Makes no sound. */
-export function primeClipAudio(): void {
-  const els = clipAudio();
-  if (!els) return;
-  for (const el of els) {
-    if (!el.paused) continue;
-    priming = true;
-    const attempt = el.play();
-    el.pause();
-    void Promise.resolve(attempt)
-      .catch(() => {})
-      .then(() => {
-        priming = false;
-      });
+/** The element whose turn slide `i` is. */
+export function elementFor(i: number): HTMLAudioElement | null {
+  return clipAudio()?.[((i % 2) + 2) % 2] ?? null;
+}
+
+/** Where the recitation is, for an element playing a passage of it. */
+export function trackTime(el: HTMLAudioElement): number {
+  return el.currentTime + Number(el.dataset.offset ?? 0);
+}
+
+/** Moves an element to a time in the recitation. */
+export function seekTrack(el: HTMLAudioElement, seconds: number): void {
+  el.currentTime = Math.max(0, seconds - Number(el.dataset.offset ?? 0));
+}
+
+// ---- the passages --------------------------------------------------------
+
+async function fetchClips(seen: string[]): Promise<FeedClip[]> {
+  const res = await fetch(`/api/clips?seen=${seen.join(",")}`);
+  if (!res.ok) throw new Error(`clips answered ${res.status}`);
+  return ((await res.json()) as { clips: FeedClip[] }).clips;
+}
+
+function append(clips: FeedClip[]): FeedClip[] {
+  const have = new Set(feed.clips.map((c) => c.id));
+  feed.clips = [...feed.clips, ...clips.filter((c) => !have.has(c.id))];
+  return feed.clips;
+}
+
+/** The feed's first page, fetched once however many ask. */
+export function loadFeed(): Promise<FeedClip[]> {
+  if (feed.clips.length > 0) return Promise.resolve(feed.clips);
+  loading ??= fetchClips([])
+    .then(append)
+    .finally(() => {
+      loading = null;
+    });
+  return loading;
+}
+
+/** The next page, after everything already shown. */
+export function moreFeed(): Promise<FeedClip[]> {
+  loading ??= fetchClips([...new Set(feed.clips.map((c) => c.track.id))].slice(-150))
+    .then(append)
+    .finally(() => {
+      loading = null;
+    });
+  return loading;
+}
+
+// ---- their audio -----------------------------------------------------------
+
+async function rangeOf(url: string, from: number, to: number): Promise<Uint8Array | null> {
+  const res = await fetch(url, { headers: { Range: `bytes=${from}-${to - 1}` } });
+  // 200 is a host ignoring the Range and sending the whole recitation: not
+  // read, or a "small" clip would cost a hundred megabytes.
+  if (res.status !== 206) {
+    void res.body?.cancel();
+    return null;
+  }
+  return new Uint8Array(await res.arrayBuffer());
+}
+
+function headOf(url: string): Promise<Mp3Head | null> {
+  let head = heads.get(url);
+  if (!head) {
+    head = (async () => {
+      const first = await rangeOf(url, 0, HEAD_BYTES);
+      if (!first) return null;
+      let read = readHead(first);
+      if (read && "skipTo" in read) {
+        const next = await rangeOf(url, read.skipTo, read.skipTo + HEAD_BYTES);
+        read = next ? readHead(next, read.skipTo) : null;
+      }
+      return read && !("skipTo" in read) ? read : null;
+    })().catch(() => null);
+    heads.set(url, head);
+  }
+  return head;
+}
+
+/**
+ * A passage's audio: its own bytes where the recitation can be cut, else the
+ * whole recitation opened at the passage (slower, and always right). Fetched
+ * once and kept until `release`.
+ */
+export function sourceFor(clip: FeedClip): Promise<Source> {
+  let source = sources.get(clip.id);
+  if (!source) {
+    const whole: Source = {
+      url: `${clip.track.audioUrl}#t=${clip.startSeconds.toFixed(2)}`,
+      offset: 0,
+      blob: false,
+    };
+    source = (async () => {
+      const head = await headOf(clip.track.audioUrl);
+      if (!head) return whole;
+      const { from, to } = clipRange(head, clip.startSeconds, clip.endSeconds);
+      const bytes = await rangeOf(clip.track.audioUrl, from, to);
+      const cut = bytes && cutClip(head, bytes, from);
+      if (!cut) return whole;
+      const url = URL.createObjectURL(new Blob([cut.audio as BlobPart], { type: "audio/mpeg" }));
+      return { url, offset: cut.offsetSeconds, blob: true };
+    })().catch(() => whole);
+    sources.set(clip.id, source);
+  }
+  return source;
+}
+
+/** Lets go of every cut but the ones named. A cut is up to a megabyte. */
+export function release(keep: string[]): void {
+  const held = new Set(keep);
+  for (const [id, source] of sources) {
+    if (held.has(id)) continue;
+    sources.delete(id);
+    void source.then((s) => {
+      if (s.blob) URL.revokeObjectURL(s.url);
+    });
   }
 }
 
-/** True while a play or pause event is the unlocking's own, not a real one. */
-export function isPrimingClipAudio(): boolean {
-  return priming;
+/**
+ * Puts a passage in an element, at its start, without playing it. Resolves
+ * once the element has its source; safe to call again for the same passage.
+ */
+export async function assign(el: HTMLAudioElement, clip: FeedClip): Promise<void> {
+  el.volume = playbackVolumeFor(clip.track.loudnessLufs, clip.track.truePeakDb);
+  if (el.dataset.clip === clip.id) {
+    if (el.dataset.loaded === clip.id) return;
+    // Being loaded by an earlier call: wait for the same source.
+    await sourceFor(clip);
+    return;
+  }
+  el.dataset.clip = clip.id;
+  delete el.dataset.loaded;
+  const source = await sourceFor(clip);
+  // Asked for another passage while this one was being fetched.
+  if (el.dataset.clip !== clip.id) return;
+  el.dataset.offset = String(source.offset);
+  const startAt = Math.max(0, clip.startSeconds - source.offset);
+  el.addEventListener(
+    "loadedmetadata",
+    () => {
+      if (el.dataset.clip === clip.id) el.currentTime = startAt;
+    },
+    { once: true },
+  );
+  // The fragment asks for the start as the source loads; the assignment
+  // above is what places it exactly.
+  el.src = source.blob ? `${source.url}#t=${startAt.toFixed(2)}` : source.url;
+  el.dataset.loaded = clip.id;
+}
+
+// ---- before the screen exists ---------------------------------------------
+
+/**
+ * Fetches the first passages and the first one's audio, and readies it.
+ * Called a moment after the app opens. Skipped on a connection that has
+ * asked to save data: Discover then loads when it is opened, as it used to.
+ */
+export function warm(): void {
+  const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+  if (connection?.saveData) return;
+  void loadFeed()
+    .then(async (clips) => {
+      // One passage and no more: this runs on every open of the app,
+      // whether or not Discover is ever tapped, so it is kept to a few
+      // hundred KB. The next one is fetched when the feed is on screen.
+      const now = clips[feed.position];
+      const el = elementFor(feed.position);
+      if (now && el && el.paused) await assign(el, now);
+    })
+    .catch(() => {});
+}
+
+/**
+ * Call inside the tap that opens the feed. Plays the passage the feed will
+ * open on if its audio is ready, and unlocks both elements either way, so
+ * whatever isn't ready can start by itself when it is. Returns whether sound
+ * was started here.
+ */
+export function startFromTap(): boolean {
+  const els = clipAudio();
+  if (!els) return false;
+  const current = elementFor(feed.position)!;
+  const clip = feed.clips[feed.position];
+  // A recitation already sounding is handed over by the feed itself once it
+  // is on screen; starting here as well would be two voices at once.
+  const player = document.querySelector<HTMLAudioElement>("audio:not([data-clip-audio])");
+  const ready = !!clip && current.dataset.loaded === clip.id && (!player || player.paused);
+
+  for (const el of els) {
+    if (!el.paused) continue;
+    if (el === current && ready) {
+      void el.play().catch(() => {});
+      continue;
+    }
+    unlock(el);
+  }
+  return ready;
+}
+
+/**
+ * Lets a paused element be played later without a tap, from inside one:
+ * a play() that is paused at once. Its events are marked so the feed doesn't
+ * take them for a real play and pause.
+ */
+export function unlock(el: HTMLAudioElement): void {
+  if (!el.paused) return;
+  el.dataset.priming = "1";
+  const attempt = el.play();
+  el.pause();
+  void Promise.resolve(attempt)
+    .catch(() => {})
+    .then(() => {
+      delete el.dataset.priming;
+    });
 }

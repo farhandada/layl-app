@@ -242,8 +242,19 @@ async function checkRepeat(page: Page, ayat: Ayah[]) {
 async function checkDiscover(browser: Browser) {
   const page = await signedInPage(browser);
   await page.goto(`${BASE}/`);
-  // Through the tab, as a thumb gets there: that tap is what unlocks audio.
+  // The app readies the first passage a moment after it opens.
+  await page.waitForFunction(() => {
+    const a = document.querySelector<HTMLAudioElement>("audio[data-clip-audio]");
+    return !!a && !!a.dataset.loaded && a.readyState >= 2;
+  }, undefined, { timeout: 20000 }).catch(() => {});
+  // Through the tab, as a thumb gets there: that tap starts it.
+  const tappedAt = Date.now();
   await page.locator("nav a[href='/discover']").first().tap();
+  const soundAfter = await page.waitForFunction(() => {
+    const a = [...document.querySelectorAll<HTMLAudioElement>("audio[data-clip-audio]")].find((x) => !x.paused);
+    return !!a && a.currentTime > 0 && a.readyState >= 3;
+  }, undefined, { timeout: 8000, polling: 20 }).then(() => Date.now() - tappedAt, () => -1);
+  check("sound starts with the tab's tap", soundAfter >= 0 && soundAfter < 700, soundAfter < 0 ? "never started" : `${soundAfter}ms after the tap`);
   await page.waitForSelector("section[data-index='0'] [data-line]");
   const edges = (i: number) =>
     page.evaluate((i) => {
@@ -253,7 +264,10 @@ async function checkDiscover(browser: Browser) {
   const audio = () =>
     page.evaluate(() => {
       const a = document.querySelector<HTMLAudioElement>("audio[data-clip-active]");
-      return a ? { paused: a.paused, t: a.currentTime, clip: a.dataset.clip ?? "" } : { paused: true, t: 0, clip: "" };
+      // In the recitation's time: a passage cut by bytes has its own clock.
+      return a
+        ? { paused: a.paused, t: a.currentTime + Number(a.dataset.offset ?? 0), clip: a.dataset.clip ?? "", cut: a.currentSrc.startsWith("blob:") }
+        : { paused: true, t: 0, clip: "", cut: false };
     });
   const playingNow = () =>
     page.waitForFunction(() => {
@@ -261,6 +275,7 @@ async function checkDiscover(browser: Browser) {
       return a && !a.paused && a.readyState >= 3 && a.currentTime > 0;
     }, undefined, { timeout: 8000 }).then(() => true, () => false);
 
+  // Long enough on Home for the app to have fetched the first passage.
   const first = await edges(0);
   const opened = await playingNow();
   check("it opens playing, from the tab's own tap", opened, opened ? "playing with no tap on the feed" : "still waiting for a tap");
@@ -278,7 +293,7 @@ async function checkDiscover(browser: Browser) {
           const out: { t: number; lit: number }[] = [];
           const until = performance.now() + ms;
           const step = () => {
-            out.push({ t: a.currentTime, lit: document.querySelectorAll("[data-lit]").length });
+            out.push({ t: a.currentTime + Number(a.dataset.offset ?? 0), lit: document.querySelectorAll("[data-lit]").length });
             if (performance.now() < until) requestAnimationFrame(step);
             else resolve(out);
           };
@@ -286,6 +301,7 @@ async function checkDiscover(browser: Browser) {
         }),
       ms,
     );
+  check("the passage is its own small file", (await audio()).cut, (await audio()).cut ? "cut by bytes" : "seeking the whole recitation (slower)");
   const frames = await watch(3000);
   const outside = frames.filter((f) => f.t < first.start - 0.3 || f.t > first.end + 0.3);
   check("a passage plays inside its own edges", outside.length === 0 && frames.length > 30,
@@ -294,7 +310,10 @@ async function checkDiscover(browser: Browser) {
   check("one ayah is lit while it plays", unlit.length <= frames.length * 0.15, `${unlit.length} of ${frames.length} frames with none or two`);
 
   // Two seconds from the end: it must come round to the start, not run on.
-  await page.evaluate((end) => { document.querySelector<HTMLAudioElement>("audio[data-clip-active]")!.currentTime = end - 2; }, first.end);
+  await page.evaluate((end) => {
+    const a = document.querySelector<HTMLAudioElement>("audio[data-clip-active]")!;
+    a.currentTime = end - 2 - Number(a.dataset.offset ?? 0);
+  }, first.end);
   // The seek has to land before the clock starts: over a slow stream it
   // buffered for longer than the watch and the check failed on nothing.
   await page.waitForFunction(() => {
@@ -310,7 +329,7 @@ async function checkDiscover(browser: Browser) {
   const second = await edges(1);
   const ready = await page.evaluate(() => {
     const idle = [...document.querySelectorAll<HTMLAudioElement>("audio[data-clip-audio]")].find((a) => !a.dataset.clipActive)!;
-    return { state: idle.readyState, t: idle.currentTime, paused: idle.paused };
+    return { state: idle.readyState, t: idle.currentTime + Number(idle.dataset.offset ?? 0), paused: idle.paused };
   });
   check("the next passage is loaded before the swipe", ready.paused && ready.state >= 1 && Math.abs(ready.t - second.start) < 0.5,
     `readyState ${ready.state}, placed at ${ready.t.toFixed(1)}s of ${second.start.toFixed(1)}s`);

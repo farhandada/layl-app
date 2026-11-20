@@ -659,40 +659,68 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   listens to, half from the rest, reciter first and recitation second.
   **It learns with no buttons** (the owner's pick): heard through once counts
   for the reciter, swiped past inside five seconds counts against
-  (`ClipTaste`, `tasteWeight`, bounded so nobody is shut out). **The feed has
-  its own two `<audio>` elements, kept in `lib/clip-audio.ts` for the life of
-  the page.** Its own, because a clip must not move a recitation's resume
-  point or count as a play. Two, taking turns, so the next passage is loaded
-  and placed before the swipe — with one, every swipe was a fetch and a seek
-  and the owner felt it at once. Outside the component so the tap on the
-  Discover tab can unlock them (`primeClipAudio` in `nav.tsx`), which is what
-  lets the feed open already playing on an iPhone; opened any other way the
-  first passage waits for a tap. One tap pauses (after the double-tap window)
-  or plays (at once, inside the tap); two taps like and never unlike.
-  "Continue full surah" starts the real player from the clip's position and
-  the clip keeps sounding until the player is, so the voice carries on. The
-  rail at the right is the reciter, follow under the picture, the heart.
+  (`ClipTaste`, `tasteWeight`, bounded so nobody is shut out).
+  **A clip's audio is its own small file, cut by bytes** (`lib/clip-bytes.ts`).
+  The first version pointed an `<audio>` at the whole recitation and sought:
+  a connection, the head, then a second request at the seek point, all after
+  the swipe, and an iPhone buffers nothing until play(). The owner: "much,
+  much faster". Stored files are CBR, so second `t` is byte `firstAudio + t ×
+  bitrate / 8`, and a run of MP3 frames is a playable MP3: one Range request
+  fetches a passage (300 KB-1 MB) and it plays from a blob. Nothing is
+  re-encoded or stored. `pnpm test:clip-bytes <mp3…>` cuts passages exactly
+  as the phone does and slides them against ffmpeg's decode of the whole
+  file: 0.0-0.1 ms from where the cut says it is, on two mp3quran streams
+  and a tagged CBR file, with a half-second control that must not match.
+  A `Xing` head (VBR — every file in the *local* dev library) or an
+  unreadable one is refused and the feed seeks the whole file instead.
+  WebKit sends a `Range` fetch cross-origin with no preflight (measured), so
+  R2's CORS rule needs nothing added. **The feed's state lives outside React,
+  in `lib/clip-audio.ts`**: the passages, their sources, the position you
+  left at, and two `<audio>` elements that take turns so the next passage is
+  loaded and placed before the swipe. `DiscoverWarm` in the layout fetches the
+  first page and the first passage's audio 1.5s after the app opens (one
+  passage, nothing on Save-Data), and **the Discover tab's own tap calls
+  `startFromTap()`: a real play() in a real tap on audio already in memory**
+  — measured 40-70 ms from tap to sound, before the screen changes. That is
+  also the answer to iOS's tap rule; an unlock-then-play-on-arrival version
+  worked in the Simulator and not on the owner's phone, where the wait for
+  the audio was long enough that they tapped, which paused it. So
+  `/discover` fetches nothing on the server. A cut has its own clock:
+  `trackTime` and `seekTrack` convert, and everything outside that file
+  thinks in recitation time. Its own audio, not the player's, because a clip
+  must not move a recitation's resume point or count as a play. One tap
+  pauses (after the 250 ms double-tap window, or a like would break the
+  recitation off) or plays (at once, inside the tap); two taps like and
+  never unlike. Paused dims the whole slide. A line breathes along the
+  bottom while audio is on its way. "Continue full surah" starts the real
+  player from the clip's position and the clip keeps sounding until the
+  player is. The rail at the right is the reciter, follow under the picture,
+  the heart; the caption at the bottom left is the reciter, the meaning of
+  the one ayah being recited (the owner tried a meaning under every line for
+  an afternoon and preferred this), and Continue. The lit ayah is kept with
+  its passage's id: one index shared by all slides lit a new passage at the
+  old one's ayah after a swipe and scrolled its opening away, which the
+  owner saw as the first ayah cut off; so was a fade that began inside the
+  first line.
   Leaving the app pauses it and it stays paused until a tap (resuming by
   itself shipped for an hour and the owner turned it down).
   The mini player is hidden on Discover unless the player is sounding
   (`player-bar.tsx`), and the feed only gives way to a player that *starts*
-  while it is open: giving way on arrival stopped the first passage. Each
-  ayah's meaning sits under it and is lit with it.
+  while it is open: giving way on arrival stopped the first passage.
   A slide is `overflow-clip`, not hidden: a hidden box still scrolls, and one
   did when the mini player appeared. The feed must survive a remount
   (React's development double-mount paused it and never restarted it).
-  a recitation's resume point or count as a play. Its listening is reported
+  Its listening is reported
   as `/api/plays` event `clip`, which counts toward the day's goal and the
   reciter's minutes and writes nothing about the track. It is the tab only:
   a preview row on Home shipped and came off the same hour, the owner
-  wanting it "its own bar at the bottom", not on Home. `?t=<track>&a=<ayah>`
-  still opens the feed on one passage.
+  wanting it "its own bar at the bottom", not on Home.
   `lib/track-ayat.ts` is the one conversion of a timeline to edited time,
   shared with follow-along's route. `pnpm test:phone discover` holds
-  playback: opens playing from the tab's tap, inside the clip's edges, round
-  again at the end, the next clip preloaded and playing on a swipe, double
-  tap likes. Playwright's WebKit doesn't enforce iOS's tap rule, so "opens
-  playing" is only proven on the owner's phone.
+  playback: sound within 700 ms of the tab's tap, the passage a cut and not
+  a seek, inside its edges, round again at the end, the next one placed
+  before the swipe, double tap likes, hidden pauses. The Simulator shows
+  the same on real iOS WebKit; the owner's phone is still the last word.
 - **Library is one list, and reciters are followed.** `LibraryList`
   (`components/library-list.tsx`), Spotify's Your Library: Favorites pinned,
   Downloaded under it once something is saved, then playlists and followed

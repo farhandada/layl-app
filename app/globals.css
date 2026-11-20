@@ -165,6 +165,14 @@ html[data-keyboard] [data-bottom-stack] {
 }
 .heart-pop { animation: heart-pop 750ms ease-out both; }
 
+/* Discover's pause glyph: in quick, from slightly large, so a pause is felt
+   the moment it lands. */
+@keyframes glyph-in {
+  from { opacity: 0; transform: scale(1.35); }
+  to { opacity: 1; transform: scale(1); }
+}
+.glyph-in { animation: glyph-in 140ms ease-out both; }
+
 @keyframes meaning-in {
   from { opacity: 0; transform: translateY(-4px); }
 }

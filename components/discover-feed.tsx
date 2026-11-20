@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Check, Heart, Play, Plus } from "lucide-react";
 import PrefetchLink from "@/components/prefetch-link";
 import ReciterAvatar from "@/components/reciter-avatar";
@@ -8,11 +8,22 @@ import SurahArabic from "@/components/surah-arabic";
 import { usePlayer } from "@/components/player-provider";
 import { useAccountId } from "@/components/role-provider";
 import { useToast } from "@/components/toast-provider";
-import { clipAudio, isPrimingClipAudio } from "@/lib/clip-audio";
+import {
+  assign,
+  clipAudio,
+  elementFor,
+  feed,
+  loadFeed,
+  moreFeed,
+  release,
+  seekTrack,
+  sourceFor,
+  trackTime,
+  unlock,
+} from "@/lib/clip-audio";
 import type { FeedClip } from "@/lib/clip-feed";
 import { followingSurahs } from "@/lib/following-surahs";
 import { localDateKey } from "@/lib/local-date";
-import { playbackVolumeFor } from "@/lib/loudness";
 import { emitStreakEarned, type StreakEarned } from "@/lib/streak-event";
 import { surahArtUrl } from "@/lib/surah-art";
 import type { PlayerTrack } from "@/lib/types";
@@ -24,9 +35,11 @@ const SKIPPED_UNDER_SECONDS = 5;
 /** How close to the end the next page is asked for. */
 const FETCH_WHEN_LEFT = 3;
 /** Two taps this close together are a like, not a pause and a play. */
-const DOUBLE_TAP_MS = 300;
+const DOUBLE_TAP_MS = 250;
 /** Slides this far either side of the one on screen are drawn in full. */
 const DRAWN_AROUND = 1;
+/** Space above the first line and below the last, clear of the fades. */
+const TEXT_PAD = 28;
 
 const post = (url: string, body: object) =>
   fetch(url, {
@@ -42,10 +55,23 @@ function signal(trackId: string, kind: "heard" | "skipped") {
 }
 
 /**
+ * Why nothing is sounding, when nothing is: the listener paused it, iOS
+ * wants a tap first, or the whole recitation took over. Null while it is
+ * playing or on its way to — which is what a loading line is drawn for.
+ */
+type Rest = "user" | "blocked" | "handed" | null;
+
+/**
  * Discover: short passages, one to a screen, swiped through like reels (the
  * owner's idea, Nov 2026). A passage repeats until you swipe; what you hear
  * through and what you swipe past shapes what comes next, with no buttons
  * for it (lib/clip-feed.ts, lib/clips.ts).
+ *
+ * The passages, their audio and the two elements that play them live in
+ * lib/clip-audio.ts, outside React, because they have to be ready before
+ * this screen exists: the Discover tab's tap starts the first passage
+ * itself. So this component can mount to find its audio already playing,
+ * and has to take that as it finds it.
  *
  * **Its own audio, not the player's.** A clip is a window on a recitation,
  * looped; the player's element carries a queue, a resume point and the lock
@@ -53,23 +79,22 @@ function signal(trackId: string, kind: "heard" | "skipped") {
  * "Pick up where you left off" still has to say where you left off. The two
  * are kept from sounding together in both directions, here.
  *
- * **Two elements, taking turns** (lib/clip-audio.ts): the one not playing
- * holds the next passage, loaded and placed, so a swipe is a play() and
- * nothing else. They outlive this screen so the tap on the Discover tab can
- * unlock them, which is what lets the feed open playing on an iPhone; opened
- * without that tap, play() is refused and the passage waits for one.
- *
  * Nothing here goes through Web Audio, for the rule in CLAUDE.md: the loop
  * and the levelling are `currentTime` and `volume` on the element.
  */
-export default function DiscoverFeed({ initial }: { initial: FeedClip[] }) {
-  const [clips, setClips] = useState(initial);
-  const [active, setActive] = useState(0);
-  const [playing, setPlaying] = useState(false);
-  /** The play glyph: paused by a tap, or play() refused for want of one. */
-  const [waiting, setWaiting] = useState(false);
-  /** Ayah lit in the clip on screen, as an index into its `ayat`. */
-  const [lit, setLit] = useState(-1);
+export default function DiscoverFeed() {
+  const [clips, setClips] = useState<FeedClip[]>(() => feed.clips);
+  // Where you left it: the feed is the same feed when you come back.
+  const [active, setActive] = useState(() => Math.min(feed.position, Math.max(0, feed.clips.length - 1)));
+  const [failed, setFailed] = useState(false);
+  // The tab's tap may have started it already.
+  const [playing, setPlaying] = useState(() => {
+    const el = elementFor(feed.position);
+    return !!el && !el.paused && !el.dataset.priming;
+  });
+  const [rest, setRest] = useState<Rest>(null);
+  /** The ayah lit, and the passage it belongs to — see where it's passed down. */
+  const [lit, setLit] = useState<{ clip: string; index: number }>({ clip: "", index: -1 });
   const [hearts, setHearts] = useState<Record<string, boolean>>({});
   const [follows, setFollows] = useState<Record<string, boolean>>({});
   /** Bumped by a double tap, to draw the heart again each time. */
@@ -97,8 +122,26 @@ export default function DiscoverFeed({ initial }: { initial: FeedClip[] }) {
     playerRef.current = player;
   });
 
-  /** The element whose turn slide `i` is; the other holds what comes next. */
-  const elementFor = (i: number) => clipAudio()?.[i % 2] ?? null;
+  // ---- the passages, if the app hadn't fetched them yet -------------------
+  const fetchFirst = useCallback(() => {
+    loadFeed().then(
+      (all) => {
+        setFailed(false);
+        setClips(all);
+      },
+      () => setFailed(true),
+    );
+  }, []);
+  useEffect(() => {
+    if (feed.clips.length === 0) fetchFirst();
+  }, [fetchFirst]);
+
+  // Back on the passage you left, before anything is painted.
+  const hasClips = clips.length > 0;
+  useLayoutEffect(() => {
+    const root = scrollerRef.current;
+    if (root && feed.position > 0) root.scrollTop = feed.position * root.clientHeight;
+  }, [hasClips]);
 
   // ---- the page under the bottom stack ---------------------------------
   // The mini player comes and goes, so the stack's height isn't a constant.
@@ -118,7 +161,7 @@ export default function DiscoverFeed({ initial }: { initial: FeedClip[] }) {
     (trackId: string | undefined) => {
       const p = pendingRef.current;
       if (p.since) {
-        const el = clipAudio()?.[activeRef.current % 2];
+        const el = elementFor(activeRef.current);
         p.seconds += (performance.now() - p.since) / 1000;
         p.since = el && !el.paused ? performance.now() : 0;
       }
@@ -141,36 +184,22 @@ export default function DiscoverFeed({ initial }: { initial: FeedClip[] }) {
     [accountId],
   );
 
-  // ---- loading and playing ----------------------------------------------
-  /** Puts a passage in an element, at its start, without playing it. */
-  const load = (el: HTMLAudioElement, clip: FeedClip) => {
-    el.volume = playbackVolumeFor(clip.track.loudnessLufs, clip.track.truePeakDb);
-    if (el.dataset.clip === clip.id) return;
-    el.dataset.clip = clip.id;
-    // The fragment starts the download near the passage rather than at 0;
-    // the assignment once metadata is in is what places it exactly.
-    el.src = `${clip.track.audioUrl}#t=${clip.startSeconds.toFixed(2)}`;
-    el.addEventListener(
-      "loadedmetadata",
-      () => {
-        if (el.dataset.clip === clip.id) el.currentTime = clip.startSeconds;
-      },
-      { once: true },
-    );
-  };
-
-  const play = (i: number) => {
+  // ---- playing ---------------------------------------------------------
+  /** Plays slide `i` once its audio is in its element. */
+  const start = (i: number) => {
     const el = elementFor(i);
     const clip = clipsRef.current[i];
     if (!el || !clip) return;
-    load(el, clip);
-    el.play().then(
-      () => setWaiting(false),
-      // Refused: no tap has unlocked it yet, or the source failed.
-      () => {
-        if (activeRef.current === i) setWaiting(true);
-      },
-    );
+    assign(el, clip)
+      .then(() => {
+        // Swiped on while it was being fetched.
+        if (activeRef.current !== i || el.dataset.clip !== clip.id) return;
+        return el.play().then(() => setRest(null));
+      })
+      .catch(() => {
+        // Refused: no tap has unlocked it yet, or the source failed.
+        if (activeRef.current === i) setRest("blocked");
+      });
   };
 
   // A new slide: settle up for the one left, play this one, and get the one
@@ -178,8 +207,9 @@ export default function DiscoverFeed({ initial }: { initial: FeedClip[] }) {
   const previousRef = useRef<FeedClip | null>(null);
   useEffect(() => {
     const clip = clips[active];
-    const previous = previousRef.current;
     if (!clip) return;
+    feed.position = active;
+    const previous = previousRef.current;
     if (previous?.id !== clip.id) {
       if (previous) {
         flush(previous.track.id);
@@ -189,29 +219,28 @@ export default function DiscoverFeed({ initial }: { initial: FeedClip[] }) {
       previousRef.current = clip;
       heardRef.current = { seconds: 0, signalled: false };
       if (barRef.current) barRef.current.style.width = "0%";
-      const other = elementFor(active + 1);
-      other?.pause();
-      for (const el of clipAudio() ?? []) delete el.dataset.clipActive;
       const el = elementFor(active);
+      elementFor(active + 1)?.pause();
+      for (const e of clipAudio() ?? []) delete e.dataset.clipActive;
       if (el) el.dataset.clipActive = "true";
-      play(active);
+      // Unless the tab's tap already has it sounding.
+      if (!(el && el.dataset.clip === clip.id && !el.paused)) start(active);
     }
-    // The next passage, whenever it becomes known (a page arriving counts).
+    // What comes next, whenever it becomes known (a page arriving counts):
+    // the next passage into the idle element, the one after into memory.
     const next = clips[active + 1];
     const idle = elementFor(active + 1);
-    if (next && idle) {
-      load(idle, next);
-      // A source alone doesn't always fetch on a phone until asked.
-      if (idle.paused && idle.readyState === 0) idle.load();
-    }
-    // `play` and `load` read refs; a slide or a new page is the trigger.
+    if (next && idle) void assign(idle, next).catch(() => {});
+    if (clips[active + 2]) void sourceFor(clips[active + 2]);
+    release(clips.slice(Math.max(0, active - 1), active + 3).map((c) => c.id));
+    // `start` reads refs; a slide or a new page is the trigger.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active, clips]);
 
   // The player started something (Continue full surah): the feed gives way,
   // the moment the player is actually sounding. Only a start made while the
   // feed is open counts. Arriving with a recitation already playing is the
-  // other direction — the feed takes over (onPlay below) — and until Nov
+  // other direction — the feed takes over (`begin` below) — and until Nov
   // 2026 this ran on arrival too and stopped the feed's first passage a
   // moment after it began, which the owner met as "it stops".
   const playerWasPlayingRef = useRef(player.isPlaying);
@@ -241,18 +270,10 @@ export default function DiscoverFeed({ initial }: { initial: FeedClip[] }) {
 
   // ---- more clips ----------------------------------------------------------
   useEffect(() => {
-    if (clips.length - active > FETCH_WHEN_LEFT || fetchingRef.current) return;
+    if (clips.length === 0 || clips.length - active > FETCH_WHEN_LEFT || fetchingRef.current) return;
     fetchingRef.current = true;
-    const seen = [...new Set(clips.map((c) => c.track.id))].slice(-150).join(",");
-    fetch(`/api/clips?seen=${seen}`)
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: { clips: FeedClip[] } | null) => {
-        if (!data?.clips.length) return;
-        setClips((old) => {
-          const have = new Set(old.map((c) => c.id));
-          return [...old, ...data.clips.filter((c) => !have.has(c.id))];
-        });
-      })
+    moreFeed()
+      .then(setClips)
       .catch(() => {})
       .finally(() => {
         fetchingRef.current = false;
@@ -267,29 +288,31 @@ export default function DiscoverFeed({ initial }: { initial: FeedClip[] }) {
     if (!els) return;
     let frame = 0;
     let last = performance.now();
-    const current = () => els[activeRef.current % 2];
+    const current = () => elementFor(activeRef.current)!;
 
     const tick = () => {
       const el = current();
       const clip = clipsRef.current[activeRef.current];
-      if (!clip || el.dataset.clip !== clip.id) return;
+      if (!clip || el.dataset.loaded !== clip.id || el.readyState < 1 || el.seeking) return;
       const now = performance.now();
       if (!el.paused) heardRef.current.seconds += (now - last) / 1000;
       last = now;
 
-      const t = el.currentTime;
-      if (t >= clip.endSeconds - 0.03 || t < clip.startSeconds - 1) {
+      const t = trackTime(el);
+      const ended = t >= clip.endSeconds - 0.03;
+      // Before the passage (a source that began at its own zero) or past it.
+      if (ended || t < clip.startSeconds - 0.05) {
         // Round again. Heard through once is the signal; the fifth time
         // round says nothing the first didn't.
-        if (t >= clip.endSeconds - 0.03 && !heardRef.current.signalled) {
+        if (ended && !heardRef.current.signalled) {
           heardRef.current.signalled = true;
           signal(clip.track.id, "heard");
         }
-        el.currentTime = clip.startSeconds;
+        seekTrack(el, clip.startSeconds);
         return;
       }
       const at = clip.ayat.findIndex((a) => t >= a.startSeconds - 0.02 && t < a.endSeconds);
-      setLit((was) => (was === at ? was : at));
+      setLit((was) => (was.clip === clip.id && was.index === at ? was : { clip: clip.id, index: at }));
       if (barRef.current) {
         const done = (t - clip.startSeconds) / (clip.endSeconds - clip.startSeconds);
         barRef.current.style.width = `${Math.min(100, Math.max(0, done * 100))}%`;
@@ -300,18 +323,23 @@ export default function DiscoverFeed({ initial }: { initial: FeedClip[] }) {
       tick();
       frame = requestAnimationFrame(loop);
     };
-    const onPlay = (e: Event) => {
-      if (isPrimingClipAudio() || e.target !== current()) return;
+    /** Everything a play starts that isn't React state. */
+    const begin = () => {
       // Never two recitations at once: the feed takes over from the player.
       if (playerRef.current.isPlaying) playerRef.current.toggle();
-      setPlaying(true);
       last = performance.now();
       pendingRef.current.since = performance.now();
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(loop);
     };
+    const mine = (e: Event) => e.target === current() && !(e.target as HTMLElement).dataset.priming;
+    const onPlay = (e: Event) => {
+      if (!mine(e)) return;
+      begin();
+      setPlaying(true);
+    };
     const onPause = (e: Event) => {
-      if (isPrimingClipAudio() || e.target !== current()) return;
+      if (!mine(e)) return;
       setPlaying(false);
       cancelAnimationFrame(frame);
       flush(clipsRef.current[activeRef.current]?.track.id);
@@ -330,7 +358,7 @@ export default function DiscoverFeed({ initial }: { initial: FeedClip[] }) {
       if (!document.hidden) return;
       const wasPlaying = !current().paused;
       for (const e of els) e.pause();
-      if (wasPlaying) setWaiting(true);
+      if (wasPlaying) setRest("user");
     };
     document.addEventListener("visibilitychange", onVisibility);
     for (const el of els) {
@@ -339,6 +367,10 @@ export default function DiscoverFeed({ initial }: { initial: FeedClip[] }) {
       el.addEventListener("timeupdate", onTime);
     }
     window.addEventListener("pagehide", onHide);
+    // Already sounding when the screen arrived: its play event has been and
+    // gone, so pick it up from here.
+    const now = elementFor(feed.position);
+    if (now && !now.paused && !now.dataset.priming) begin();
     return () => {
       cancelAnimationFrame(frame);
       for (const el of els) {
@@ -396,9 +428,9 @@ export default function DiscoverFeed({ initial }: { initial: FeedClip[] }) {
    * double tap only ever likes — it never takes a heart back.
    *
    * A pause waits out the double-tap window, or the first tap of a like would
-   * stop the recitation. A play does not wait: it has to happen inside the
-   * tap for iOS to allow it, and a like's first tap starting a paused passage
-   * is no harm.
+   * break the recitation off mid-word. A play does not wait: it has to happen
+   * inside the tap for iOS to allow it, and a like's first tap starting a
+   * paused passage is no harm.
    */
   const onTap = () => {
     const el = elementFor(active);
@@ -415,13 +447,20 @@ export default function DiscoverFeed({ initial }: { initial: FeedClip[] }) {
     }
     if (el.paused) {
       tapRef.current = { at: now, timer: null };
-      play(active);
+      setRest(null);
+      if (el.dataset.loaded === clip.id) {
+        el.play().catch(() => setRest("blocked"));
+      } else {
+        // Still being fetched: this tap unlocks it, and it plays when it's in.
+        unlock(el);
+        start(active);
+      }
       return;
     }
     const timer = window.setTimeout(() => {
       tapRef.current = null;
       el.pause();
-      setWaiting(true);
+      setRest("user");
     }, DOUBLE_TAP_MS);
     tapRef.current = { at: now, timer };
   };
@@ -433,8 +472,8 @@ export default function DiscoverFeed({ initial }: { initial: FeedClip[] }) {
    */
   const continueSurah = (c: FeedClip) => {
     const el = elementFor(active);
-    const from = el && el.dataset.clip === c.id ? el.currentTime : c.startSeconds;
-    setWaiting(false);
+    const from = el && el.dataset.loaded === c.id ? trackTime(el) : c.startSeconds;
+    setRest("handed");
     player.playQueue([c.track], 0, from);
     fetch(`/api/reciters/${c.track.reciterId}`)
       .then((res) => (res.ok ? res.json() : null))
@@ -446,12 +485,26 @@ export default function DiscoverFeed({ initial }: { initial: FeedClip[] }) {
 
   if (clips.length === 0) {
     return (
-      <div className="flex min-h-[60dvh] items-center justify-center px-8 text-center text-sm text-muted">
-        Nothing to discover yet
+      <div
+        className="fixed inset-x-0 top-0 z-20 flex items-center justify-center bg-bg md:left-[14rem]"
+        style={{ bottom: stack }}
+      >
+        {failed ? (
+          <button
+            type="button"
+            onClick={fetchFirst}
+            className="min-h-12 rounded-full border border-border px-5 text-sm font-semibold"
+          >
+            Try again
+          </button>
+        ) : (
+          <span aria-busy="true" className="h-10 w-10 animate-pulse rounded-full bg-surface-2" />
+        )}
       </div>
     );
   }
 
+  const paused = rest === "user" || rest === "blocked";
   return (
     <div className="fixed inset-x-0 top-0 z-20 bg-bg md:left-[14rem]" style={{ bottom: stack }}>
       <div
@@ -475,8 +528,12 @@ export default function DiscoverFeed({ initial }: { initial: FeedClip[] }) {
               <Slide
                 clip={clip}
                 playing={i === active && playing}
-                waiting={i === active && waiting && !playing}
-                lit={i === active ? lit : -1}
+                paused={i === active && paused && !playing}
+                // Only ever this passage's own: one number shared by every
+                // slide lit the new passage at the old one's ayah for a
+                // moment after a swipe, and scrolled its opening out of view
+                // — the owner saw the first ayah's words cut off.
+                lit={i === active && lit.clip === clip.id ? lit.index : -1}
                 burst={i === active ? burst : 0}
                 hearted={hearted(clip.track)}
                 following={followed(clip)}
@@ -489,9 +546,19 @@ export default function DiscoverFeed({ initial }: { initial: FeedClip[] }) {
           </section>
         ))}
       </div>
-      {/* How far through the passage, along the bottom edge. */}
+      {/* How far through the passage, along the bottom edge; breathing while
+          the audio is still on its way, so a wait reads as a wait. Both are
+          always there and one is hidden: the bar is written to by ref. */}
       <span aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 block h-0.5 bg-white/10">
-        <span ref={barRef} className="block h-full bg-accent" style={{ width: "0%" }} />
+        <span
+          data-loading={rest === null && !playing ? "" : undefined}
+          className={`absolute inset-0 animate-pulse bg-accent/60 ${rest === null && !playing ? "" : "hidden"}`}
+        />
+        <span
+          ref={barRef}
+          className={`block h-full bg-accent ${rest === null && !playing ? "invisible" : ""}`}
+          style={{ width: "0%" }}
+        />
       </span>
     </div>
   );
@@ -500,15 +567,15 @@ export default function DiscoverFeed({ initial }: { initial: FeedClip[] }) {
 /** Arabic sized to the passage: a short one large, a long one still fitting. */
 function sizeFor(clip: FeedClip): string {
   const letters = clip.ayat.reduce((n, a) => n + a.text.length, 0);
-  if (letters < 160) return "text-[28px] leading-[2]";
-  if (letters < 320) return "text-[25px] leading-[2]";
-  return "text-[23px] leading-[2]";
+  if (letters < 160) return "text-[30px] leading-[2.05]";
+  if (letters < 320) return "text-[26px] leading-[2.05]";
+  return "text-[23px] leading-[2.05]";
 }
 
 function Slide({
   clip,
   playing,
-  waiting,
+  paused,
   lit,
   burst,
   hearted,
@@ -520,7 +587,7 @@ function Slide({
 }: {
   clip: FeedClip;
   playing: boolean;
-  waiting: boolean;
+  paused: boolean;
   lit: number;
   burst: number;
   hearted: boolean;
@@ -535,19 +602,23 @@ function Slide({
   // A recitation with no picture shows its surah, as everywhere else.
   const photo = track.reciterPhotoUrl ?? track.coverUrl ?? surahArtUrl(track.surahNumber);
   const range = clip.ayahFrom === clip.ayahTo ? `${clip.ayahFrom}` : `${clip.ayahFrom}–${clip.ayahTo}`;
+  // Before anything is lit, the passage's first meaning: the caption is
+  // never empty under a passage you can already read.
+  const shown = Math.max(0, lit);
+  const meaning = clip.ayat[shown]?.translation ?? null;
 
-  // Keep the lit ayah in the middle of the text. Set on the box itself, not
-  // scrollIntoView, which would scroll the feed along with it.
+  // Keep the lit ayah in view. Set on the box itself, not scrollIntoView,
+  // which would scroll the feed along with it. Centred when it fits; when an
+  // ayah is taller than the box its first line is what's kept, not its
+  // middle — you read from the top.
   useEffect(() => {
     const box = textRef.current;
-    const line = lit >= 0 ? box?.querySelector<HTMLElement>(`[data-line="${lit}"]`) : null;
     if (!box) return;
-    if (!line) {
-      box.scrollTop = 0;
-      return;
-    }
-    const top = line.offsetTop - (box.clientHeight - line.offsetHeight) / 2;
-    box.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+    const line = lit >= 0 ? box.querySelector<HTMLElement>(`[data-line="${lit}"]`) : null;
+    const top = line
+      ? Math.min(line.offsetTop - TEXT_PAD, line.offsetTop - (box.clientHeight - line.offsetHeight) / 2)
+      : 0;
+    box.scrollTo({ top: Math.max(0, top), behavior: lit > 0 ? "smooth" : "auto" });
   }, [lit]);
 
   return (
@@ -571,7 +642,7 @@ function Slide({
         type="button"
         onClick={onTap}
         aria-label={playing ? "Pause" : "Play"}
-        className="absolute inset-0 flex touch-manipulation flex-col overflow-clip px-5 pt-[calc(env(safe-area-inset-top)+0.75rem)] pb-[10rem] text-left"
+        className="absolute inset-0 flex touch-manipulation flex-col overflow-clip px-5 pt-[calc(env(safe-area-inset-top)+0.75rem)] pb-[12.25rem] text-left"
       >
         <span className="flex items-baseline justify-between gap-3">
           <span className="min-w-0">
@@ -583,13 +654,22 @@ function Slide({
           <SurahArabic number={track.surahNumber} className="text-2xl text-text/80" />
         </span>
 
+        {/* The fade is a fixed 20px and the text starts below it. Both were
+            percentages at first, one of the box's height and one of its
+            width, so the first line began inside the fade and read as cut
+            off (the owner, on a phone). */}
         <span
           ref={textRef}
           dir="rtl"
           lang="ar"
-          className="font-arabic mt-5 block min-h-0 flex-1 overflow-hidden text-right [mask-image:linear-gradient(to_bottom,transparent,black_12%,black_88%,transparent)]"
+          className="font-arabic mt-3 block min-h-0 flex-1 overflow-hidden text-right [mask-image:linear-gradient(to_bottom,transparent,black_20px,black_calc(100%-28px),transparent)]"
         >
-          <span className="block py-[12%]">
+          {/* A short passage sits in the middle of its space, not at the
+              top of it with a blank half-screen underneath. */}
+          <span
+            className="flex min-h-full flex-col justify-center"
+            style={{ paddingTop: TEXT_PAD, paddingBottom: TEXT_PAD + 8 }}
+          >
             {clip.ayat.map((a, n) => (
               <span
                 key={`${a.ayah}-${a.startSeconds}`}
@@ -603,29 +683,17 @@ function Slide({
               >
                 {a.text}
                 <span className="ms-2 align-middle font-sans text-xs text-muted/70">{a.ayah}</span>
-                {/* Its meaning straight under it, lit with it: one block at
-                    the foot of the screen changed under the reader's eye and
-                    was a long way from the line it was about. */}
-                {a.translation && (
-                  <span
-                    dir="ltr"
-                    lang="en"
-                    className={`mt-0.5 mb-2 block text-left font-sans text-[15px] leading-snug ${
-                      n === lit ? "text-text/85" : lit < 0 ? "text-text/55" : "text-text/30"
-                    }`}
-                  >
-                    {a.translation}
-                  </span>
-                )}
               </span>
             ))}
           </span>
         </span>
 
-        {waiting && (
-          <span className="pointer-events-none absolute inset-0 flex items-center justify-center">
-            <span className="flex h-20 w-20 items-center justify-center rounded-full bg-black/45 backdrop-blur-sm">
-              <Play size={34} fill="currentColor" className="ml-1 text-white" />
+        {/* Paused: the screen dims and the glyph sits in the middle, so the
+            state is the whole screen's and not a small icon's. */}
+        {paused && (
+          <span className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/30">
+            <span className="glyph-in flex h-[72px] w-[72px] items-center justify-center rounded-full bg-white/15 backdrop-blur-md">
+              <Play size={30} fill="currentColor" className="ml-1 text-white" />
             </span>
           </span>
         )}
@@ -673,15 +741,30 @@ function Slide({
         </button>
       </div>
 
-      {/* Who, and the way on into the whole recitation. */}
-      <div className="absolute bottom-4 left-4 right-20">
-        <PrefetchLink href={`/reciter/${track.reciterId}`} className="block truncate text-[15px] font-semibold">
+      {/* Who, what is being said, and the way on into the whole recitation:
+          a reel's caption. The meaning is the one ayah being recited (the
+          owner's pick over a meaning under every line, which they tried for
+          an afternoon), and keeps its three lines' height when it is short
+          so nothing above or below it moves as it changes. */}
+      <div className="pointer-events-none absolute right-20 bottom-4 left-4">
+        <PrefetchLink
+          href={`/reciter/${track.reciterId}`}
+          className="pointer-events-auto block truncate text-[15px] font-semibold"
+        >
           {track.reciterName}
         </PrefetchLink>
+        <p
+          key={shown}
+          lang="en"
+          data-meaning
+          className="meaning-in mt-1.5 line-clamp-4 min-h-[3lh] text-[14px] leading-snug text-text/85"
+        >
+          {meaning}
+        </p>
         <button
           type="button"
           onClick={onContinue}
-          className="mt-2 flex min-h-12 max-w-full items-center gap-2 rounded-full bg-white/12 px-4 text-[13px] font-semibold text-text backdrop-blur-md active:scale-95"
+          className="pointer-events-auto mt-2.5 flex min-h-12 max-w-full items-center gap-2 rounded-full bg-white/12 px-4 text-[13px] font-semibold text-text backdrop-blur-md active:scale-95"
         >
           <Play size={14} fill="currentColor" className="shrink-0" />
           <span className="truncate">Continue full surah</span>

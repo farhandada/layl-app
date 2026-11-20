@@ -151,13 +151,6 @@ function cutRun(run: ClipAyah[]): Clip[] {
     }));
 }
 
-/** The clip holding `ayah`, else the first one after it, else the first. */
-export function clipFor(clips: Clip[], ayah: number): Clip | undefined {
-  return (
-    clips.find((c) => ayah >= c.ayahFrom && ayah <= c.ayahTo) ?? clips.find((c) => c.ayahFrom > ayah) ?? clips[0]
-  );
-}
-
 /**
  * How much more or less often a reciter turns up, from what the feed has
  * quietly seen (the owner's pick: no buttons). A clip heard through counts

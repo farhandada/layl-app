@@ -2,7 +2,7 @@ import "server-only";
 import { Prisma } from "@/app/generated/prisma/client";
 import { currentAccount } from "@/lib/account";
 import { MEASURED_METHODS, parseAyahTimeline } from "@/lib/ayah-timeline";
-import { clipFor, makeClips, tasteWeight, type Clip } from "@/lib/clips";
+import { makeClips, tasteWeight } from "@/lib/clips";
 import { prisma } from "@/lib/prisma";
 import { getTracksByIds } from "@/lib/queries";
 import { timedAyat } from "@/lib/track-ayat";
@@ -51,18 +51,15 @@ const SPARE = 2;
  * Only measured timelines (forced or published). Whisper's are right about
  * which ayat and loose about when, and a clip's whole promise is its edges.
  *
- * `first` puts one chosen passage at the top, for a tap on Home's preview.
  * `seen` is what the phone has been shown lately, left out while there is
  * anything else.
  */
 export async function getClipFeed({
   count = 8,
   seen = [],
-  first,
 }: {
   count?: number;
   seen?: string[];
-  first?: { trackId: string; ayah: number };
 } = {}): Promise<FeedClip[]> {
   const { accountId } = await currentAccount();
   const [candidates, follows, listened, tastes] = await Promise.all([
@@ -140,7 +137,7 @@ export async function getClipFeed({
     [picked[i], picked[j]] = [picked[j], picked[i]];
   }
 
-  const ids = first ? [first.trackId, ...picked.filter((id) => id !== first.trackId)] : picked;
+  const ids = picked;
   const [timings, tracks] = await Promise.all([
     prisma.track.findMany({
       where: { id: { in: ids }, publishedAt: { not: null } },
@@ -168,9 +165,7 @@ export async function getClipFeed({
     const ayat = timedAyat(timeline, row);
     const clips = makeClips(ayat);
     if (clips.length === 0) continue;
-    const clip: Clip | undefined =
-      first && id === first.trackId ? clipFor(clips, first.ayah) : clips[Math.floor(Math.random() * clips.length)];
-    if (!clip) continue;
+    const clip = clips[Math.floor(Math.random() * clips.length)];
 
     // By time, not by number: a reciter who goes back has an ayah twice.
     const inside = ayat.filter(
