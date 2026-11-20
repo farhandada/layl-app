@@ -576,6 +576,12 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   the image without secrets. iOS delivers web push only to the Home Screen
   app. Proven against a stand-in push service over HTTPS: one encrypted,
   VAPID-signed send, none on the second pass, a 410 deletes the row.
+  On Fridays one more, for Al-Kahf (`kahfReminderDue`), 1-6 PM on the
+  phone's clock (after the Jumu'ah prayer, before about sunset; the evening
+  reminder times would be after Jumu'ah is over), once, and only if no
+  Al-Kahf was played since 6 PM Thursday. Its own `kahfSentOn`, so it
+  never uses up the streak reminder. Proven the same way: one send, none
+  on the second pass, none after hearing Al-Kahf Thursday night.
 - **Check timings is how follow-along complaints arrive.** Settings → Check
   timings (owner only) plays each ayah exactly as the stored timeline cuts it
   and records Right / Early / Late / Cut off / Wrong ayah in `TimingFeedback`.

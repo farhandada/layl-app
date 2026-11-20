@@ -8,7 +8,6 @@ import { cookies } from "next/headers";
 import { currentAccount } from "@/lib/account";
 import { localDateKey } from "@/lib/local-date";
 import { dateKeyIn, TIME_ZONE_COOKIE } from "@/lib/time-zone";
-import { shuffled } from "@/lib/shuffle";
 import { getStreak } from "@/lib/listen-days";
 import type { StreakView } from "@/lib/streak";
 import { SHELF_SURAHS, timedShelves, type TimedShelf } from "@/lib/home-shelves";
@@ -222,27 +221,6 @@ export async function getRecentTracks(limit = 12): Promise<PlayerTrack[]> {
     take: limit,
   });
   return rows.map(toPlayerTrack);
-}
-
-/**
- * A random sample of the library, for the home page's shuffle.
- *
- * Shuffled here rather than in the browser so the whole library never has to
- * be serialised to the phone — only the slice that gets played. The default
- * limit mirrors MAX_PERSISTED_QUEUE in components/player-provider.tsx, so a
- * shuffled queue survives a reload whole instead of being clipped on save.
- *
- * Postgres has no `ORDER BY random()` through Prisma's query API, and ordering
- * by it in raw SQL would sort the whole table anyway; rows here are small and
- * this only runs on a deliberate tap.
- */
-export async function getShuffleTracks(limit = 300): Promise<PlayerTrack[]> {
-  const rows = await prisma.track.findMany({
-    where: publishedWhere(),
-    include: await trackInclude(),
-    omit: TRACK_OMIT,
-  });
-  return shuffled(rows).slice(0, limit).map(toPlayerTrack);
 }
 
 export async function getFavorites(): Promise<PlayerTrack[]> {

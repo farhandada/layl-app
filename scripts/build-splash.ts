@@ -70,10 +70,9 @@ function skeleton(width: number): string {
   let y = 16;
   const out: string[] = [];
 
-  // Header: the account picture, the name in the middle, Shuffle as a round icon.
+  // Header: the account picture and the name in the middle.
   out.push(`<circle cx="${x + 16}" cy="${y + 24}" r="16" fill="${SURFACE_2}"/>`);
   out.push(rect(x + inner / 2 - 32, y + 16, 64, 16, 6));
-  out.push(`<circle cx="${x + inner - 24}" cy="${y + 24}" r="24" fill="${SURFACE_2}"/>`);
   y += 48 + 24;
 
   // The streak line.

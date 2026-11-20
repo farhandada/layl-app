@@ -1,9 +1,15 @@
 import "server-only";
 import webpush from "web-push";
 import { prisma } from "@/lib/prisma";
-import { dateKeyIn } from "@/lib/time-zone";
+import { clockIn, dateKeyIn } from "@/lib/time-zone";
 import { getStreak } from "@/lib/listen-days";
-import { reminderDue, reminderText } from "@/lib/push-rules";
+import {
+  kahfReminderDue,
+  kahfReminderText,
+  minutesSinceJumuahBegan,
+  reminderDue,
+  reminderText,
+} from "@/lib/push-rules";
 
 /**
  * The daily reminder: a push notification to a phone whose streak goal isn't
@@ -16,7 +22,8 @@ import { reminderDue, reminderText } from "@/lib/push-rules";
  * app added to the home screen, which is how this app is used.
  *
  * Quiet by design: never twice a day, never once the goal is met, nothing
- * at all without the keys configured.
+ * at all without the keys configured. On Fridays one more, for Al-Kahf, and
+ * only if it hasn't been played that Jumu'ah (lib/push-rules.ts).
  */
 
 /** The reminder times Settings offers, as minutes after the phone's midnight. */
@@ -77,6 +84,23 @@ export async function sendDueReminders(now = new Date()): Promise<number> {
     const today = dateKeyIn(sub.timeZone, now);
     const minutesNow = minutesIn(sub.timeZone, now);
     if (!today || minutesNow === null) continue;
+
+    // Friday's Al-Kahf reminder first, on its own marker: it never uses up
+    // the evening's streak reminder, and the streak never silences it.
+    const clock = clockIn(sub.timeZone, now);
+    if (clock && clock.weekday === 5 && sub.kahfSentOn !== today) {
+      const since = new Date(now.getTime() - minutesSinceJumuahBegan(minutesNow) * 60_000);
+      const heard = await prisma.trackState.count({
+        where: { accountId: sub.accountId, lastPlayedAt: { gte: since }, track: { surahNumber: 18 } },
+      });
+      if (
+        kahfReminderDue({ weekday: clock.weekday, minutesNow, today, kahfSentOn: sub.kahfSentOn, heardKahf: heard > 0 })
+      ) {
+        await prisma.pushSubscription.update({ where: { id: sub.id }, data: { kahfSentOn: today } });
+        if (await push(sub, { ...kahfReminderText(), url: "/surah/18" })) sent++;
+      }
+    }
+
     if (sub.lastSentOn === today || minutesNow < sub.remindAt) continue;
 
     const streak = await getStreak(sub.accountId, today);
@@ -89,22 +113,34 @@ export async function sendDueReminders(now = new Date()): Promise<number> {
     // every five minutes for the rest of the evening.
     await prisma.pushSubscription.update({ where: { id: sub.id }, data: { lastSentOn: today } });
     const text = reminderText(streak.streakDays, Math.round(streak.goalSeconds / 60));
-    try {
-      await webpush.sendNotification(
-        { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
-        JSON.stringify({ ...text, url: "/" }),
-        { TTL: 60 * 60 },
-      );
-      sent++;
-    } catch (err) {
-      const status = (err as { statusCode?: number }).statusCode;
-      // Gone: the app was removed or the permission withdrawn.
-      if (status === 404 || status === 410) {
-        await prisma.pushSubscription.delete({ where: { id: sub.id } }).catch(() => {});
-      } else {
-        console.error(`push: reminder to ${sub.id} failed`, status ?? err);
-      }
-    }
+    if (await push(sub, { ...text, url: "/" })) sent++;
   }
   return sent;
+}
+
+/**
+ * One notification to one phone. Marked as sent by the caller first: a send
+ * that hangs or throws must not become a reminder every five minutes. A
+ * phone that's gone (the app removed, permission withdrawn) is forgotten.
+ */
+async function push(
+  sub: { id: string; endpoint: string; p256dh: string; auth: string },
+  payload: { title: string; body: string; url: string },
+): Promise<boolean> {
+  try {
+    await webpush.sendNotification(
+      { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
+      JSON.stringify(payload),
+      { TTL: 60 * 60 },
+    );
+    return true;
+  } catch (err) {
+    const status = (err as { statusCode?: number }).statusCode;
+    if (status === 404 || status === 410) {
+      await prisma.pushSubscription.delete({ where: { id: sub.id } }).catch(() => {});
+    } else {
+      console.error(`push: notification to ${sub.id} failed`, status ?? err);
+    }
+    return false;
+  }
 }

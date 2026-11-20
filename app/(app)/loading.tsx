@@ -20,7 +20,7 @@ export default function HomeLoading() {
         <div className="flex flex-1 justify-center">
           <Skeleton className="h-4 w-16" />
         </div>
-        <Skeleton className="h-12 w-12 shrink-0 rounded-full" />
+        <span className="w-8 shrink-0" />
       </div>
 
       <Skeleton className="mb-7 h-14 w-full rounded-2xl" />

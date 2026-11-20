@@ -10,7 +10,6 @@ import ReciterCircles from "@/components/reciter-circles";
 import { TrackShelf } from "@/components/track-shelf";
 import { SleepTimerButton } from "@/components/sleep-timer";
 import StreakCard from "@/components/streak-card";
-import ShuffleLibraryButton from "@/components/shuffle-library-button";
 import SuggestionBox from "@/components/suggestion-sheet";
 import { SUGGESTIONS_ENABLED } from "@/lib/suggestions";
 import { shuffled } from "@/lib/shuffle";
@@ -68,10 +67,12 @@ export default async function HomePage({
         restating where you are — Spotify's home doesn't title itself either.
         The reciter count that sat here went too (Nov 2026): it was the first
         thing read, cut off at "lib…" on a phone, and a figure the owner
-        already knows. What's left is the account, the streak, and Shuffle as
-        an icon, so the resume card below is what the eye lands on.
+        already knows. Shuffle-the-whole-library went too (the owner's pick,
+        Nov 2026): Spotify's Home has none, and shuffle lives on a reciter,
+        surah or playlist. What's left is the account and the name, so the
+        resume card below is what the eye lands on.
       */}
-      <header className="mb-6 flex items-center gap-3">
+      <header className="mb-6 flex h-12 items-center gap-3">
         <h1 className="sr-only">Layl</h1>
         {/* The account, top left, where Spotify's Home has it. */}
         <AccountAvatar />
@@ -80,7 +81,10 @@ export default async function HomePage({
         <p aria-hidden className="min-w-0 flex-1 text-center text-[15px] font-bold tracking-[0.25em] text-accent">
           LAYL
         </p>
-        <ShuffleLibraryButton />
+        {/* As wide as the picture opposite, so the name stays centred. The
+            header keeps the 48px the Shuffle button gave it, which the
+            loading skeleton and the launch screen are drawn to. */}
+        <span aria-hidden className="w-8 shrink-0" />
       </header>
 
       {/* The streak as a moon that fills in — see components/streak-card.tsx.

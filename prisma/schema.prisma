@@ -273,6 +273,9 @@ model PushSubscription {
   timeZone   String
   /// The phone's date the last reminder went out on — at most one a day.
   lastSentOn String?
+  /// The phone's date the Friday Al-Kahf reminder last went out on, apart
+  /// from lastSentOn so one never uses up the other (lib/push-rules.ts).
+  kahfSentOn String?
   createdAt  DateTime @default(now())
 
   account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)

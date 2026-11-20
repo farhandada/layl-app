@@ -2,7 +2,7 @@ import { ChevronRight } from "lucide-react";
 import BackButton from "@/components/back-button";
 import PrefetchLink from "@/components/prefetch-link";
 import SignOutButton from "@/components/sign-out-button";
-import { ClearSavedPages, DailyGoalPicker, DownloadsRow } from "@/components/account-client";
+import { ClearSavedPages, DownloadsRow } from "@/components/account-client";
 import { DailyReminderPicker } from "@/components/daily-reminder";
 import { getSessionExpiry } from "@/lib/session-role";
 import { currentProfile } from "@/lib/account";
@@ -33,8 +33,9 @@ export default async function SettingsPage() {
       <BackButton fallback="/account" />
       <h1 className="mt-2 mb-6 text-2xl font-bold tracking-tight">Settings</h1>
 
+      {/* The daily goal isn't here: it's in the streak sheet beside the
+          streak it changes, and only there (the owner's pick, Nov 2026). */}
       <Section title="Listening">
-        <DailyGoalPicker className={row} />
         <DailyReminderPicker className={row} />
       </Section>
 
