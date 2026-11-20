@@ -35,6 +35,7 @@ import {
 } from "@/lib/clip-audio";
 import { framesStart, framesStop, heard, mark, note, report, thirdTap, timed, waited } from "@/lib/clip-diag";
 import type { FeedClip } from "@/lib/clip-feed";
+import { fitAyah } from "@/lib/fit-ayah";
 import { followingSurahs } from "@/lib/following-surahs";
 import { localDateKey } from "@/lib/local-date";
 import { emitStreakEarned, type StreakEarned } from "@/lib/streak-event";
@@ -899,7 +900,7 @@ function hueOf(surahNumber: number | null): number {
   return ((surahNumber ?? 1) * 137.5) % 360;
 }
 
-/** One ayah large and centred: sized so the longest still fits the screen. */
+/** One ayah large and centred: a first size by length; `fitAyah` makes it fit. */
 function oneSize(text: string): string {
   if (text.length <= 70) return "text-[34px] leading-[1.95]";
   if (text.length <= 150) return "text-[29px] leading-[1.95]";
@@ -986,7 +987,7 @@ function Slide({
             short fade. */}
         <span className="flex min-h-0 flex-1 flex-col items-center justify-center overflow-hidden text-center">
           {ayah && (
-            <span key={shown} className="meaning-in block w-full" data-lit={lit >= 0 ? ayah.ayah : undefined}>
+            <span key={shown} ref={fitAyah} className="meaning-in block w-full" data-lit={lit >= 0 ? ayah.ayah : undefined}>
               <span dir="rtl" lang="ar" className={`font-arabic block text-text ${oneSize(ayah.text)}`}>
                 {ayah.text}
                 <span className="ms-2 align-middle font-sans text-xs text-text/50">{ayah.ayah}</span>
@@ -995,7 +996,7 @@ function Slide({
                 <span
                   lang="en"
                   data-meaning
-                  className="mx-auto mt-4 line-clamp-6 block max-w-[34ch] text-[15px] leading-snug text-text/75"
+                  className="mx-auto mt-4 block max-w-[34ch] text-[15px] leading-snug text-text/75"
                 >
                   {ayah.translation}
                 </span>

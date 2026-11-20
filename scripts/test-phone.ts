@@ -426,6 +426,38 @@ async function checkDiscover(browser: Browser) {
   if (!wasLiked) { await heart.tap(); await page.waitForTimeout(400); }
   check("the heart button takes it back", ((await heart.getAttribute("aria-pressed")) === "true") === wasLiked, "back as it was");
 
+  // A long ayah with a long meaning fits its space: Al-Ahzab 35 was taller
+  // than the box, which centres and clips, so its first line lost its top
+  // (the owner's screenshot, Nov 2026). The slide on screen is given that
+  // much text, shown to overflow, and then fitted.
+  const fitted = await page.evaluate(() => {
+    const w = window as unknown as { __fitAyah?: (el: HTMLElement) => void };
+    const el = [...document.querySelectorAll<HTMLElement>("section[data-index] .meaning-in")].find((e) => {
+      const r = e.getBoundingClientRect();
+      return r.top >= 0 && r.top < window.innerHeight;
+    });
+    const box = el?.parentElement;
+    const arabic = el?.querySelector<HTMLElement>("[lang='ar']");
+    if (!el || !box || !arabic || !w.__fitAyah) return null;
+    let meaning = el.querySelector<HTMLElement>("[data-meaning]");
+    if (!meaning) {
+      meaning = document.createElement("span");
+      meaning.dataset.meaning = "";
+      meaning.className = "mx-auto mt-4 block max-w-[34ch] text-[15px] leading-snug text-text/75";
+      el.appendChild(meaning);
+    }
+    arabic.className = arabic.className.replace(/text-\[\d+px\]/, "text-[21px]");
+    arabic.textContent = "إِنَّ ٱلْمُسْلِمِينَ وَٱلْمُسْلِمَٰتِ وَٱلْمُؤْمِنِينَ وَٱلْمُؤْمِنَٰتِ وَٱلْقَٰنِتِينَ وَٱلْقَٰنِتَٰتِ وَٱلصَّٰدِقِينَ وَٱلصَّٰدِقَٰتِ وَٱلصَّٰبِرِينَ وَٱلصَّٰبِرَٰتِ وَٱلْخَٰشِعِينَ وَٱلْخَٰشِعَٰتِ وَٱلْمُتَصَدِّقِينَ وَٱلْمُتَصَدِّقَٰتِ وَٱلصَّٰٓئِمِينَ وَٱلصَّٰٓئِمَٰتِ وَٱلْحَٰفِظِينَ فُرُوجَهُمْ وَٱلْحَٰفِظَٰتِ وَٱلذَّٰكِرِينَ ٱللَّهَ كَثِيرًا وَٱلذَّٰكِرَٰتِ أَعَدَّ ٱللَّهُ لَهُم مَّغْفِرَةً وَأَجْرًا عَظِيمًا";
+    meaning.textContent = "Indeed, the Muslim men and Muslim women, the believing men and believing women, the obedient men and obedient women, the truthful men and truthful women, the patient men and patient women, the humble men and humble women, the charitable men and charitable women, the fasting men and fasting women, the men who guard their private parts and the women who do so, and the men who remember Allah often and the women who do so - for them Allah has prepared forgiveness and a great reward.";
+    const overBy = () => box.scrollHeight - box.clientHeight;
+    const before = overBy();
+    w.__fitAyah(el);
+    const top = arabic.getBoundingClientRect().top - box.getBoundingClientRect().top;
+    return { before, after: overBy(), top: Math.round(top), zoom: el.style.getPropertyValue("zoom") || "1", meaning: meaning.style.display !== "none" };
+  });
+  check("a long ayah fits its space, top and bottom", !!fitted && fitted.before > 1 && fitted.after <= 1 && fitted.top >= 0,
+    fitted ? `over by ${fitted.before}px before, ${fitted.after}px after, first line ${fitted.top}px below the top, zoom ${fitted.zoom}, meaning ${fitted.meaning ? "shown" : "left out"}` : "no slide to try it on");
+
   // One tap pauses, and says so promptly: the play mark waited out the whole
   // double-tap window (280 ms, then its own animation) and the owner felt
   // every pause as slow. 240 fails that and passes 150 with room for a frame.
