@@ -1,4 +1,5 @@
 import { artworkUrlFor, initialsArtworkUrlFor } from "@/lib/artwork-url";
+import { surahArtUrl } from "@/lib/surah-art";
 import { juzSurahs, nameOf, queryTokens, scoreName, scoreTrack, worthShowing } from "@/lib/search-match";
 import { SURAH_AYAH_COUNTS, SURAH_NAMES, SURAH_NAMES_ARABIC } from "@/lib/surahs";
 import "server-only";
@@ -72,10 +73,13 @@ function toPlayerTrack(row: TrackRow): PlayerTrack {
     title: row.title,
     audioUrl: row.audioUrl,
     coverUrl: row.coverUrl,
-    // The same fallback the player draws: a track's own cover, else its
-    // reciter's photo, else the reciter's initials.
+    // The same fallback the player draws (components/track-art.tsx): a
+    // track's own cover, else its reciter's photo, else the surah's tile,
+    // else — no surah — the reciter's initials.
     artworkUrl:
-      artworkUrlFor(row.coverUrl ?? row.reciter.photoUrl) ?? initialsArtworkUrlFor(row.reciter.name),
+      artworkUrlFor(row.coverUrl ?? row.reciter.photoUrl) ??
+      surahArtUrl(row.surahNumber) ??
+      initialsArtworkUrlFor(row.reciter.name),
     durationSeconds: row.durationSeconds,
     surahName: row.surahName,
     surahNumber: row.surahNumber,
@@ -1035,4 +1039,38 @@ export async function getListeningHistory(limit = 100): Promise<HistoryDay[]> {
     else days.push({ date, tracks: [toPlayerTrack(s.track)] });
   }
   return days;
+}
+
+/**
+ * The reciters this account cares about, most first: the ones it follows,
+ * then the ones it listened to this month by minutes. For ordering a surah
+ * page with your reciters at the top.
+ */
+export async function getMyReciterRank(): Promise<Map<string, number>> {
+  const { accountId } = await currentAccount();
+  const [follows, listened] = await Promise.all([
+    prisma.reciterFollow.findMany({ where: { accountId }, orderBy: { createdAt: "asc" }, select: { reciterId: true } }),
+    getMostListenedReciters(50),
+  ]);
+  const rank = new Map<string, number>();
+  for (const f of follows) rank.set(f.reciterId, rank.size);
+  for (const r of listened) if (!rank.has(r.id)) rank.set(r.id, rank.size);
+  return rank;
+}
+
+/**
+ * A reciter's most played recitations across everyone — the owner and every
+ * tester — for the "Popular" five at the top of their page, as on an artist's
+ * page in Spotify. Nothing unplayed is listed: a reciter nobody has played
+ * yet has no Popular, rather than five surahs picked by surah number.
+ */
+export async function getPopularReciterTracks(reciterId: string, limit = 5): Promise<PlayerTrack[]> {
+  const rows = await prisma.track.findMany({
+    where: { reciterId, ...publishedWhere(), playCount: { gt: 0 } },
+    include: await trackInclude(),
+    omit: TRACK_OMIT,
+    orderBy: [{ playCount: "desc" }, { surahNumber: "asc" }],
+    take: limit,
+  });
+  return rows.map(toPlayerTrack);
 }

@@ -1,0 +1,11 @@
+/**
+ * The surah's tile, for a recitation with no cover and a reciter with no
+ * photo (scripts/build-surah-art.ts): the owner's pick over the initials,
+ * Nov 2026. Static and public, so it needs no signature — and imports
+ * nothing, so the player in the browser can use it (lib/artwork-url.ts
+ * reaches storage and the database).
+ */
+export function surahArtUrl(surahNumber: number | null | undefined): string | null {
+  if (!surahNumber || surahNumber < 1 || surahNumber > 114) return null;
+  return `/surah-art/${surahNumber}.jpg`;
+}

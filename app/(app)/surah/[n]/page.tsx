@@ -2,12 +2,16 @@ import BackButton from "@/components/back-button";
 import { notFound } from "next/navigation";
 import SurahTrackList from "@/components/surah-track-list";
 import ShuffleButton from "@/components/shuffle-button";
-import { getSurahTracks } from "@/lib/queries";
+import SurahPlayButton from "@/components/surah-play-button";
+import { getMyReciterRank, getSurahTracks } from "@/lib/queries";
 import { SURAH_AYAH_COUNTS, SURAH_NAMES, SURAH_NAMES_ARABIC } from "@/lib/surahs";
 
 export const dynamic = "force-dynamic";
 
 type Props = { params: Promise<{ n: string }> };
+
+/** Behind every reciter you follow or listen to; a number, so two unranked compare equal. */
+const UNRANKED = 1_000_000;
 
 function surahNumber(raw: string): number | null {
   const n = Number(raw);
@@ -25,15 +29,27 @@ export async function generateMetadata({ params }: Props) {
  * question asked the other way round, which is how a night's listening
  * usually starts: Al-Mulk before sleep, Al-Kahf on a Friday, then whose.
  *
- * Shuffle and no Play all: playing every reciter's Al-Kahf back to back is
- * the one thing nobody opens this page to do, while shuffling them is a way
- * to hear one you don't usually pick.
+ * Play, and no Play all: playing every reciter's Al-Kahf back to back is the
+ * one thing nobody opens this page to do. Play starts the first recording —
+ * your reciters come first (the ones you follow, then who you listen to
+ * most, the owner's pick, Nov 2026) — and Shuffle is a way to hear one you
+ * don't usually pick.
  */
 export default async function SurahPage({ params }: Props) {
   const n = surahNumber((await params).n);
   if (!n) notFound();
 
-  const tracks = await getSurahTracks(n);
+  const [all, rank] = await Promise.all([getSurahTracks(n), getMyReciterRank()]);
+  // Whole recordings stay ahead of excerpts (getSurahTracks' order); within
+  // each, your reciters move to the front and the rest keep A–Z. A stable
+  // sort on the rank alone does both.
+  const ayat = SURAH_AYAH_COUNTS[n - 1] ?? 0;
+  const whole = (t: (typeof all)[number]) => (t.ayahStart ?? 1) <= 1 && (t.ayahEnd == null || t.ayahEnd >= ayat);
+  const tracks = [...all].sort(
+    (a, b) =>
+      Number(whole(b)) - Number(whole(a)) ||
+      (rank.get(a.reciterId) ?? UNRANKED) - (rank.get(b.reciterId) ?? UNRANKED),
+  );
   const reciters = new Set(tracks.map((t) => t.reciterName)).size;
 
   return (
@@ -57,11 +73,10 @@ export default async function SurahPage({ params }: Props) {
 
       {tracks.length > 0 ? (
         <>
-          {tracks.length > 1 && (
-            <div className="mb-4 flex justify-center">
-              <ShuffleButton tracks={tracks} />
-            </div>
-          )}
+          <div className="mb-4 flex justify-center gap-3">
+            <SurahPlayButton tracks={tracks} />
+            {tracks.length > 1 && <ShuffleButton tracks={tracks} />}
+          </div>
           <SurahTrackList tracks={tracks} />
         </>
       ) : (

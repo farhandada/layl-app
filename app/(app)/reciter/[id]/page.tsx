@@ -18,6 +18,7 @@ import {
   getReciterCoverage,
   getReciterDeleteCount,
   getReciterMinutesThisMonth,
+  getPopularReciterTracks,
   getReciterTracks,
   isFollowing,
 } from "@/lib/queries";
@@ -41,7 +42,7 @@ export default async function ReciterPage({ params }: Props) {
   const { id } = await params;
   const canEdit = (await getRole()) === "admin";
 
-  const [reciter, tracks, coverage, minutesThisMonth, deleteCount, following] = await Promise.all([
+  const [reciter, tracks, coverage, minutesThisMonth, deleteCount, following, popular] = await Promise.all([
     getReciter(id),
     getReciterTracks(id),
     getReciterCoverage(id),
@@ -49,6 +50,7 @@ export default async function ReciterPage({ params }: Props) {
     // Only the owner has the menu that needs it.
     canEdit ? getReciterDeleteCount(id) : null,
     isFollowing(id),
+    getPopularReciterTracks(id),
   ]);
 
   if (!reciter) notFound();
@@ -162,6 +164,17 @@ export default async function ReciterPage({ params }: Props) {
       </div>
 
       <ScrollToHash />
+      {/* Popular, then everything, the way an artist's page opens in Spotify
+          (the owner's pick, Nov 2026). Only where there's more than Popular
+          would show: a reciter with three recitations would list them twice.
+          The five are everyone's plays, testers' included. */}
+      {popular.length > 0 && tracks.length > popular.length && (
+        <>
+          <h2 className="mb-1 px-1 text-lg font-semibold">Popular</h2>
+          <TrackList tracks={popular} />
+          <h2 className="mt-6 mb-1 px-1 text-lg font-semibold">All recitations</h2>
+        </>
+      )}
       <TrackList
         showNumber
         tracks={tracks}

@@ -1,9 +1,9 @@
 "use client";
 
+import TrackArt from "@/components/track-art";
 import { lazy, Suspense, useEffect, useState } from "react";
-import { ChevronUp, Moon, Pause, Play, Repeat1, SkipBack, SkipForward, X } from "lucide-react";
+import { ChevronUp, Moon, Pause, Play, Repeat1, SkipBack, SkipForward } from "lucide-react";
 import { usePlayer } from "@/components/player-provider";
-import ReciterAvatar from "@/components/reciter-avatar";
 import { formatTime, trackDisplayTitle } from "@/lib/types";
 
 /**
@@ -36,7 +36,6 @@ export default function PlayerBar() {
     next,
     prev,
     seek,
-    stop,
     queue,
     index,
   } = usePlayer();
@@ -78,21 +77,7 @@ export default function PlayerBar() {
             aria-label="Open now playing"
             className="flex min-w-0 flex-1 items-center gap-3 text-left"
           >
-            {/* Track cover if it has one, otherwise the reciter's avatar. */}
-            {current.coverUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={current.coverUrl}
-                alt=""
-                className="h-11 w-11 shrink-0 rounded-md object-cover"
-              />
-            ) : (
-              <ReciterAvatar
-                name={current.reciterName}
-                src={current.reciterPhotoUrl}
-                className="h-11 w-11 shrink-0 rounded-md"
-              />
-            )}
+            <TrackArt track={current} small className="h-11 w-11 shrink-0 rounded-md" />
 
             <span className="min-w-0 flex-1 leading-tight">
               <span className="flex items-center gap-1.5">
@@ -142,25 +127,11 @@ export default function PlayerBar() {
               <SkipForward size={18} fill="currentColor" />
             </button>
 
-            {/* On a phone only while paused: a close button beside Next on a
-                playing bar is one slip from stopping the recitation, and a
-                paused bar is the one someone wants gone. It was desktop-only,
-                which left a phone no way to close the player at all.
-                Its room is kept while it's hidden (invisible, not removed):
-                appearing used to push Play and Next left, so the spot Next
-                held while playing became Close once paused — a thumb going
-                for "skip" stopped the recitation instead (design review,
-                Nov 2026). Nothing moves now; Close only ever fills its own
-                place. */}
-            <button
-              onClick={stop}
-              aria-label="Close player"
-              className={`${
-                isPlaying ? "pointer-events-none invisible sm:pointer-events-auto sm:visible" : ""
-              } flex h-11 w-11 items-center justify-center rounded-full text-muted transition hover:text-text`}
-            >
-              <X size={18} />
-            </button>
+            {/* No close button, as on Spotify (the owner's pick, Nov 2026):
+                the bar stays with the last recitation, and pausing is how
+                it stops. The ✕ that was here cleared the queue too, and
+                until a design review it sat where a thumb going for Next
+                could land on it. */}
           </div>
         </div>
 

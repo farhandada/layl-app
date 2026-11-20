@@ -649,6 +649,18 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   `getListeningHistory`), Spotify's place for it: everything played, newest
   first, grouped by the phone's day. TrackState holds one row per recitation,
   so a recitation heard on three days shows once, on the latest.
+- **A recitation with no picture shows its surah, not initials.**
+  `components/track-art.tsx` everywhere a recitation is drawn: cover, else
+  the reciter's photo, else `/surah-art/<n>.jpg`, else initials; `artworkUrl`
+  hands the lock screen the same order. The 114 tiles are pre-rendered by
+  `npx tsx scripts/build-surah-art.ts` in a browser with Amiri, because
+  next/og can't join Arabic letters; they're public in `proxy.ts` so iOS can
+  fetch them without cookies. `lib/surah-art.ts` imports nothing, so the
+  browser can use it (`lib/artwork-url.ts` reaches storage).
+- **The mini player has no ✕** (the owner's pick, Nov 2026): it stays with
+  the last recitation, as on Spotify. A surah page has Play (the first
+  recording, your reciters first via `getMyReciterRank`) beside Shuffle; a
+  reciter's page opens with Popular (everyone's plays, top five).
 - **Browse by surah.** The empty Search screen lists all 114 (`SurahGrid`,
   counts from `getSurahCounts`); `/surah/[n]` lists every reciter's recording,
   whole ones first, titled by reciter (`TrackList byReciter`).

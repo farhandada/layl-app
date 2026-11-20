@@ -19,7 +19,9 @@ export default async function SearchPage() {
   // one you were listening to.
   const rank = new Map(mine.map((r, i) => [r.id, i]));
   const ordered = [...reciters].sort(
-    (a, b) => (rank.get(a.id) ?? Infinity) - (rank.get(b.id) ?? Infinity),
+    // A number rather than Infinity: two unranked reciters would subtract
+    // to NaN, which a sort comparator must not return.
+    (a, b) => (rank.get(a.id) ?? 1_000_000) - (rank.get(b.id) ?? 1_000_000),
   );
 
   return (

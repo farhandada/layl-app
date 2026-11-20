@@ -1,8 +1,7 @@
 "use client";
 
+import TrackArt from "@/components/track-art";
 import { Pause, Play } from "lucide-react";
-import CoverArt from "@/components/cover-art";
-import ReciterAvatar from "@/components/reciter-avatar";
 import SurahArabic from "@/components/surah-arabic";
 import { usePlayer } from "@/components/player-provider";
 import { followingSurahs } from "@/lib/following-surahs";
@@ -73,13 +72,9 @@ export function TrackCover({
   eager?: boolean;
   className: string;
 }) {
-  return track.coverUrl ? (
-    // Eager only where a card is in view on first paint — see the `priority`
-    // note in components/reciter-avatar.tsx.
-    <CoverArt src={track.coverUrl} eager={eager} small className={className} />
-  ) : (
-    <ReciterAvatar name={track.reciterName} src={track.reciterPhotoUrl} priority={eager} className={className} />
-  );
+  // Eager only where a card is in view on first paint — see the `priority`
+  // note in components/reciter-avatar.tsx.
+  return <TrackArt track={track} eager={eager} small className={className} />;
 }
 
 /**

@@ -1,7 +1,6 @@
 "use client";
 
-import CoverArt from "@/components/cover-art";
-import ReciterAvatar from "@/components/reciter-avatar";
+import TrackArt from "@/components/track-art";
 import { usePlayer } from "@/components/player-provider";
 import { trackDisplayTitle, type PlayerTrack } from "@/lib/types";
 
@@ -35,11 +34,7 @@ export default function OnRepeat({ tracks }: { tracks: PlayerTrack[] }) {
                 isCurrent ? "bg-surface-2" : "bg-surface"
               }`}
             >
-              {track.coverUrl ? (
-                <CoverArt src={track.coverUrl} small className="h-14 w-14 shrink-0" />
-              ) : (
-                <ReciterAvatar name={track.reciterName} src={track.reciterPhotoUrl} className="h-14 w-14 shrink-0 rounded-none" />
-              )}
+              <TrackArt track={track} small className="h-14 w-14 shrink-0" />
               <span className="min-w-0 flex-1 pr-2 leading-tight">
                 <span className={`line-clamp-2 text-[13px] font-semibold ${isCurrent ? "text-accent" : ""}`}>
                   <TileTitle title={trackDisplayTitle(track)} />

@@ -49,7 +49,12 @@ function isPublic(pathname: string): boolean {
   if (process.env.NODE_ENV === "development" && pathname === "/api/dev/as") return true;
   // Launch screens, for the same reason as the icons: iOS reads them when the
   // app is added to the home screen, which can happen signed out.
-  return pathname.startsWith("/icons/") || pathname.startsWith("/splash/");
+  // Surah tiles, a recitation's artwork when it has no picture, for the
+  // same reason as /api/artwork: iOS fetches lock-screen artwork without
+  // the page's cookies (scripts/build-surah-art.ts).
+  return (
+    pathname.startsWith("/icons/") || pathname.startsWith("/splash/") || pathname.startsWith("/surah-art/")
+  );
 }
 
 /**

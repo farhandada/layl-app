@@ -74,7 +74,14 @@ async function checkSeeAllLands(browser: Browser) {
   const page = await signedInPage(browser);
   await page.goto(`${BASE}/`);
   const link = page.locator('main a[href="/account#most-played"]');
-  if ((await link.count()) === 0) {
+  // Waited for, not counted at once: Home streams in, and counting before it
+  // had read "no See all" on one run in four.
+  const found = await link
+    .first()
+    .waitFor({ timeout: 15_000 })
+    .then(() => true)
+    .catch(() => false);
+  if (!found) {
     check("See all lands on the account's On repeat", false, "no See all on Home (nothing played?)");
     await page.context().close();
     return;

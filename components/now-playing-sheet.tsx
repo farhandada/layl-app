@@ -1,6 +1,6 @@
 "use client";
 
-import CoverArt from "@/components/cover-art";
+import TrackArt from "@/components/track-art";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
@@ -23,7 +23,6 @@ import {
 import FollowAlong, { useAyahTimeline } from "@/components/follow-along";
 import { useSwipeToClose } from "@/components/use-swipe-to-close";
 import { usePlayer } from "@/components/player-provider";
-import ReciterAvatar from "@/components/reciter-avatar";
 import QueueSheet from "@/components/queue-sheet";
 import SurahArabic from "@/components/surah-arabic";
 import TrackMenu from "@/components/track-menu";
@@ -235,19 +234,7 @@ export default function NowPlayingSheet({
       >
         {/* ---- artwork ---- */}
         <div className="mx-auto w-full max-w-sm shrink-0">
-          {current.coverUrl ? (
-            <CoverArt
-              src={current.coverUrl}
-              eager
-              className="aspect-square w-full rounded-2xl shadow-2xl"
-            />
-          ) : (
-            <ReciterAvatar
-              name={current.reciterName}
-              src={current.reciterPhotoUrl}
-              className="aspect-square w-full rounded-2xl shadow-2xl"
-            />
-          )}
+          <TrackArt track={current} eager className="aspect-square w-full rounded-2xl shadow-2xl" />
         </div>
 
         {/* ---- title ---- */}
