@@ -50,6 +50,15 @@ const Body = z.object({
    * field that only feeds a counter.
    */
   elapsedSeconds: z.coerce.number().min(0).finite().optional(),
+  /**
+   * The account the page was opened as. A page keeps reporting for a moment
+   * after the session cookie changes under it — the dev switch, or a
+   * tester's invite opened in a browser that's playing — and until Nov 2026
+   * those reports were credited to whoever the cookie now named: a tester
+   * was given two minutes of the owner's listening and the owner's resume
+   * points. Optional, so a phone still running an older page isn't refused.
+   */
+  accountId: z.string().min(1).optional(),
 });
 
 export async function POST(req: Request) {
@@ -61,6 +70,11 @@ export async function POST(req: Request) {
   const { trackId, event, positionSeconds, durationSeconds, localDate, elapsedSeconds } =
     parsed.data;
   const { accountId } = await requestAccount(req);
+  // Sent from a page opened as somebody else: nothing is written. 409 so it
+  // reads as refused in a log; the page ignores the answer either way.
+  if (parsed.data.accountId && parsed.data.accountId !== accountId) {
+    return NextResponse.json({ error: "Reported for another account" }, { status: 409 });
+  }
 
   const track = await prisma.track.findUnique({
     where: { id: trackId },

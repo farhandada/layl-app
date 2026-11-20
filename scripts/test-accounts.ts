@@ -266,6 +266,26 @@ async function main() {
     const daysOwner = await prisma.listenDay.findMany({ where: { accountId: "owner", date: today } });
     check("…on A's streak, not the owner's", daysA.length === 1 && daysA[0].secondsListened === 20 && daysOwner.length === 0);
 
+    // A page opened as the owner keeps reporting for a moment after the
+    // cookie changes under it (the dev switch, or a tester's invite opened
+    // in a browser that's playing). Its reports name the account it was
+    // opened as; one that names somebody else is ignored, not credited.
+    const stray = await plays.POST(req("/api/plays", "POST", ta, {
+      trackId: track.id, event: "progress", positionSeconds: 777, localDate: "2099-01-02",
+      elapsedSeconds: 20, accountId: "owner",
+    }));
+    const strayState = await prisma.trackState.findUnique({
+      where: { accountId_trackId: { accountId: a.id, trackId: track.id } },
+    });
+    const strayDay = await prisma.listenDay.findMany({ where: { accountId: a.id, date: "2099-01-02" } });
+    check("a report from a page opened as another account isn't credited",
+      stray.status === 409 && strayState?.resumePositionSeconds !== 777 && strayDay.length === 0,
+      `status ${stray.status}, position ${strayState?.resumePositionSeconds}, days ${strayDay.length}`);
+    const own = await plays.POST(req("/api/plays", "POST", ta, {
+      trackId: track.id, event: "progress", positionSeconds: 96, localDate: today, elapsedSeconds: 5, accountId: a.id,
+    }));
+    check("…and one naming the account it's sent as still is", own.status === 200);
+
     console.log("\n=== signing in with a code ===");
     const typed = formatInviteCode(a.inviteCode!).toLowerCase().replace("-", " ");
     const signIn = await login.POST(new Request("http://localhost:3000/api/auth/login", {
@@ -289,7 +309,7 @@ async function main() {
       data: { playCount: track.playCount, lastPlayedAt: track.lastPlayedAt },
     });
     const left = await prisma.account.count({ where: { name: { startsWith: "test-accounts" } } });
-    const orphans = await prisma.listenDay.count({ where: { date: "2099-01-01" } });
+    const orphans = await prisma.listenDay.count({ where: { date: { in: ["2099-01-01", "2099-01-02"] } } });
     check("cleanup: no test accounts or days left", left === 0 && orphans === 0);
     await prisma.$disconnect();
   }

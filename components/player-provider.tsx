@@ -175,6 +175,9 @@ export default function PlayerProvider({
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const role = useRole();
   const accountId = useAccountId();
+  // Read by `report`, which is memoised once; the account is fixed for the
+  // life of the page anyway (see the restore below).
+  const accountIdRef = useRef(accountId);
   const roleRef = useRef(role);
   const [queue, setQueue] = useState<QueueEntry[]>([]);
   useEffect(() => {
@@ -358,6 +361,10 @@ export default function PlayerProvider({
           durationSeconds,
           elapsedSeconds,
           localDate: localDateKey(),
+          // Which account this page was opened as, so a report sent after
+          // the sign-in changed under it isn't credited to the new one
+          // (app/api/plays).
+          accountId: accountIdRef.current,
         }),
         keepalive: true,
       })

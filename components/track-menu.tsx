@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { lazy, Suspense, useState } from "react";
-import { ArrowDownToLine, AudioLines, BookOpen, CircleCheck, ListChecks, ListEnd, ListMinus, ListPlus, MoreVertical, Pencil, Scissors, Trash2, User } from "lucide-react";
+import { ArrowDownToLine, AudioLines, BookOpen, CircleCheck, ListChecks, ListEnd, ListMinus, ListPlus, MoreVertical, Pencil, Scissors, Share, Trash2, User } from "lucide-react";
 import { useCanEdit } from "@/components/role-provider";
 import { useDownloadState } from "@/components/use-downloads";
 import { download, removeDownload } from "@/lib/downloads";
@@ -209,6 +209,13 @@ export default function TrackMenu({
               }}
             />
           )}
+
+          {/* Shown and greyed out, at the owner's word (Nov 2026): Share is
+              coming, but a link only plays for someone with a Layl invite,
+              and until the app is open to more than testers it would mostly
+              send people to a sign-in screen. Disabled, so a tap does
+              nothing rather than half-working. */}
+          <SheetRow icon={<Share size={18} />} label="Share" hint="Coming soon" disabled onClick={() => {}} />
 
           {/* Playlists are each account's own, so these are everyone's. */}
           <div className="my-1 h-px bg-border/60" />

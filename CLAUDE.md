@@ -907,6 +907,11 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   `lib/account-access.ts` whether a tester is still switched on, cached for a
   minute; switching off signs them out everywhere and keeps their data.
   `components/role-provider.tsx` only hides what the proxy would refuse.
+  **A listening report names the account its page was opened as**
+  (`accountId` in `/api/plays`), and one naming another account is refused
+  with 409: a page that keeps playing after the sign-in changes under it
+  (the dev switch, an invite opened mid-play) credited the new account with
+  the old one's listening and resume points until Nov 2026.
   `pnpm test:accounts` walks every route in `app/api` as each kind of
   sign-in and proves one tester can't touch another's lists; a new personal
   route goes in both `TESTER_WRITES` and that test's own list, on purpose.
