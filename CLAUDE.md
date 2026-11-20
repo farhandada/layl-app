@@ -691,7 +691,11 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   first page and the first passage's audio 1.5s after the app opens (one
   passage, nothing on Save-Data), and **the Discover tab's own tap calls
   `startFromTap()`: a real play() in a real tap on audio already in memory**
-  — measured 40-70 ms from tap to sound, before the screen changes. That is
+  — so the screen is never what is waited on. **Tap-to-sound is not
+  solved**: "40-70 ms" was measured to the element reporting `playing`;
+  to its clock actually moving it is 0.5-0.9s in WebKit for a cut started
+  cold, on the tab's tap and on a swipe alike, and the owner feels it. A
+  second element can't be warmed (one stream, below). That is
   also the answer to iOS's tap rule; an unlock-then-play-on-arrival version
   worked in the Simulator and not on the owner's phone, where the wait for
   the audio was long enough that they tapped, which paused it. So
@@ -731,15 +735,19 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   see this in the Simulator, where there is no console.
   **The page is turned by hand, not by scroll snapping** (pointer events on
   `[data-pager]`, `touch-action: none`): the slide follows the finger through
-  a CSS variable, and on letting go `sound(i)` plays the next passage inside
+  its own transform (`place` — never a CSS variable on the parent: it is
+  inherited, so every pixel restyled everything in all three slides, and on
+  a phone the slide trailed the finger), and on letting go `sound(i)` plays the next passage inside
   the pointer event itself (15-45 ms to sound, and a real gesture for iOS),
   the slides finish their move by CSS alone, and React is told which slide
   is on screen only when that is over (`turn`, `flushSync`), so no render
   sits between the finger and the movement. Three passages ahead are
   fetched, not one. A tap pauses at once — waiting out
   the double-tap window made every pause feel slow — and a double tap puts
-  back what its first tap did. The tap target has no ring, highlight or
-  selection: pressing it must look like pressing a video.
+  back what its first tap did. The tap target is a `div`, not a button:
+  every button here dims to 55% while pressed (`lib/press.ts`), and a
+  passage-sized button dimmed the words — "it seems like you're pressing
+  the ayah". Pressing it must look like pressing a video.
   Leaving the app pauses it and it stays paused until a tap (resuming by
   itself shipped for an hour and the owner turned it down).
   The mini player is hidden on Discover unless the player is sounding

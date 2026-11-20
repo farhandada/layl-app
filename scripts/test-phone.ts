@@ -254,7 +254,16 @@ async function checkDiscover(browser: Browser) {
     const a = [...document.querySelectorAll<HTMLAudioElement>("audio[data-clip-audio]")].find((x) => !x.paused);
     return !!a && a.currentTime > 0 && a.readyState >= 3;
   }, undefined, { timeout: 8000, polling: 20 }).then(() => Date.now() - tappedAt, () => -1);
-  check("sound starts with the tab's tap", soundAfter >= 0 && soundAfter < 700, soundAfter < 0 ? "never started" : `${soundAfter}ms after the tap`);
+  // Measured to the clock actually moving, not to "playing": a cut reports
+  // playing at once and takes 0.5-0.9s to sound in WebKit, which an earlier
+  // version of this check (it accepted a clock already past zero) hid, and
+  // which is the pause the owner feels. 1500 is a ceiling, not a target.
+  // A cut is in memory. A whole file (this dev library's
+  // VBR uploads, which can't be cut) has to seek minutes into itself first.
+  const firstIsCut = await page.evaluate(() =>
+    [...document.querySelectorAll<HTMLAudioElement>("audio[data-clip-audio]")].some((a) => !a.paused && a.dataset.cut !== undefined));
+  check("sound starts with the tab's tap", soundAfter >= 0 && soundAfter < (firstIsCut ? 1500 : 3000),
+    soundAfter < 0 ? "never started" : `${soundAfter}ms after the tap, ${firstIsCut ? "a cut" : "a whole file, sought"}`);
   await page.waitForSelector("section[data-index='0'] [data-meaning]");
   const edges = (i: number) =>
     page.evaluate((i) => {

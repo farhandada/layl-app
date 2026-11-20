@@ -16,6 +16,7 @@ import {
   elementFor,
   feed,
   feedState,
+  followPending,
   hush,
   forget,
   loadFeed,
@@ -176,6 +177,8 @@ function Feed({ mode }: { mode: FeedMode }) {
   const barRef = useRef<HTMLSpanElement>(null);
   const clipsRef = useRef(clips);
   const activeRef = useRef(active);
+  /** The slide the three on screen are laid out around: `active`, as rendered. */
+  const laidRef = useRef(active);
   /** Seconds of the clip on screen actually played, for heard and skipped. */
   const heardRef = useRef({ seconds: 0, signalled: false });
   /** Wall-clock listening not yet reported, and when it last ran. */
@@ -186,6 +189,7 @@ function Feed({ mode }: { mode: FeedMode }) {
   useEffect(() => {
     clipsRef.current = clips;
     activeRef.current = active;
+    laidRef.current = active;
     playerRef.current = player;
   });
 
@@ -350,6 +354,24 @@ function Feed({ mode }: { mode: FeedMode }) {
    * move, not when it has arrived. Three slides exist at a time, each placed
    * by how far it is from the one on screen.
    */
+  /**
+   * Puts the three slides where they belong, `dy` pixels off, by writing
+   * each one's own transform. It was one CSS variable on their parent, read
+   * by all three — and a custom property is inherited, so every pixel of a
+   * drag made the browser restyle every element inside all three slides.
+   * On a phone that is the difference between following the finger and
+   * trailing it (the owner, twice: "not smooth", Nov 2026).
+   */
+  const place = (dy: number, glide: boolean) => {
+    const pager = pagerRef.current;
+    if (!pager) return;
+    for (const el of pager.children as HTMLCollectionOf<HTMLElement>) {
+      const i = Number(el.dataset.index);
+      if (!Number.isInteger(i)) continue;
+      el.style.transition = glide ? `transform ${TURN_MS}ms cubic-bezier(0.22, 0.8, 0.2, 1)` : "none";
+      el.style.transform = `translate3d(0, calc(${(i - laidRef.current) * 100}% + ${dy}px), 0)`;
+    }
+  };
   /** Ends a turn: the slides are told which of them is on screen. */
   const settleRef = useRef<{ timer: number; finish: () => void } | null>(null);
   const turn = (by: number) => {
@@ -363,15 +385,13 @@ function Feed({ mode }: { mode: FeedMode }) {
     // screen along. React is only told once that has finished, so nothing
     // it has to do — a new slide, the effects below — can sit between the
     // finger and the movement.
-    pager.style.setProperty("--drag", `${(from - to) * pager.clientHeight}px`);
+    place((from - to) * pager.clientHeight, true);
     const finish = () => {
       settleRef.current = null;
-      pager.dataset.dragging = "";
+      // No glide for what React is about to write: the slides are already
+      // where the new layout puts them.
+      for (const el of pager.children as HTMLCollectionOf<HTMLElement>) el.style.transition = "none";
       flushSync(() => setActive(to));
-      pager.style.setProperty("--drag", "0px");
-      requestAnimationFrame(() => {
-        if (!dragRef.current?.moved) delete pager.dataset.dragging;
-      });
     };
     settleRef.current = { timer: window.setTimeout(finish, TURN_MS), finish };
   };
@@ -403,7 +423,6 @@ function Feed({ mode }: { mode: FeedMode }) {
       if (Math.abs(dy) < DRAG_STARTS_PX) return;
       d.moved = true;
       swipedRef.current = true;
-      pager.dataset.dragging = "";
       try {
         pager.setPointerCapture(e.pointerId);
       } catch {
@@ -413,7 +432,7 @@ function Feed({ mode }: { mode: FeedMode }) {
     // Nothing above the first or below the last: it gives a little and stops.
     if ((dy > 0 && activeRef.current === 0) || (dy < 0 && activeRef.current >= clipsRef.current.length - 1)) dy *= 0.25;
     d.dy = dy;
-    pager.style.setProperty("--drag", `${dy}px`);
+    place(dy, false);
   };
   const onPointerEnd = (e: React.PointerEvent) => {
     const d = dragRef.current;
@@ -421,11 +440,12 @@ function Feed({ mode }: { mode: FeedMode }) {
     if (!d || e.pointerId !== d.id) return;
     dragRef.current = null;
     if (!d.moved || !pager) return;
-    delete pager.dataset.dragging;
-    pager.style.setProperty("--drag", "0px");
     const speed = d.dy / Math.max(1, performance.now() - d.t0);
     const far = Math.abs(d.dy) > pager.clientHeight * TURN_AT_FRACTION || Math.abs(speed) > TURN_AT_PX_PER_MS;
+    const before = activeRef.current;
     if (far) turn(d.dy < 0 ? 1 : -1);
+    // Not far enough, or nothing that way: back where it was.
+    if (activeRef.current === before) place(0, true);
   };
   /** A mouse wheel or trackpad, for the app on a desktop. */
   const onWheel = (e: React.WheelEvent) => {
@@ -585,7 +605,9 @@ function Feed({ mode }: { mode: FeedMode }) {
     setFollows((f) => ({ ...f, [id]: next }));
     // The other tab's list was drawn from who was followed then.
     if (mode === "forYou") forget("following");
-    post("/api/follows", { reciterId: id, follow: next })
+    const write = post("/api/follows", { reciterId: id, follow: next });
+    followPending(write);
+    write
       .then((res) => {
         if (!res.ok) throw new Error();
       })
@@ -727,16 +749,12 @@ function Feed({ mode }: { mode: FeedMode }) {
               // The passage's edges, for pnpm test:phone to hold playback to.
               data-start={clip.startSeconds}
               data-end={clip.endSeconds}
-              // Placed by how far it is from the slide on screen, plus the
-              // finger. Clipped, not hidden: a hidden box can still be
+              // Placed by how far it is from the slide on screen; a drag and
+              // a turn write over this by hand (`place`), and React writes
+              // it again only when `active` changes. Clipped, not hidden: a hidden box can still be
               // scrolled, and one was, by focus, cutting the top off.
-              style={
-                {
-                  "--i": i - active,
-                  transform: "translate3d(0, calc(var(--i) * 100% + var(--drag, 0px)), 0)",
-                } as React.CSSProperties
-              }
-              className="absolute inset-0 overflow-clip transition-transform duration-[260ms] ease-[cubic-bezier(0.22,0.8,0.2,1)] will-change-transform [[data-dragging]_&]:transition-none"
+              style={{ transform: `translate3d(0, ${(i - active) * 100}%, 0)` }}
+              className="absolute inset-0 overflow-clip will-change-transform"
               aria-label={`${clip.track.surahName ?? clip.track.title}, ${clip.track.reciterName}`}
             >
               <Slide
@@ -855,15 +873,20 @@ function Slide({
 
       {/* Everything but the buttons is one target: tap to pause or play,
           twice to like. */}
-      <button
-        type="button"
+      {/* Not a button, on purpose. Every button and link in this app dims to
+          55% while pressed (globals.css, lib/press.ts), which is right for a
+          control and wrong here: the whole passage is the target, so a press
+          dimmed the words — "it seems like you're pressing the ayah" (the
+          owner, Nov 2026). Pressing this must change nothing but the play
+          mark, as pressing a video does. The real button for a screen
+          reader is beside it. */}
+      <button type="button" onClick={onTap} className="sr-only">
+        {playing ? "Pause" : "Play"}
+      </button>
+      <div
         onClick={onTap}
-        aria-label={playing ? "Pause" : "Play"}
-        // No ring, no highlight, nothing selectable: pressing it must change
-        // nothing on screen but the play mark, as pressing a video does. The
-        // owner saw "an outline of the Arabic as well as the English" on a
-        // press (Nov 2026).
-        className="absolute inset-0 flex flex-col overflow-clip px-5 pt-[calc(env(safe-area-inset-top)+3.75rem)] pb-[10.5rem] text-left outline-none select-none [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] focus:outline-none focus-visible:outline-none"
+        data-feed-tap
+        className="absolute inset-0 flex flex-col overflow-clip px-5 pt-[calc(env(safe-area-inset-top)+3.75rem)] pb-[10.5rem] text-left select-none [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none]"
       >
         {/* One ayah at a time, as a reel shows one line: the ayah being
             recited, large and centred, with its meaning under it (picked
@@ -905,7 +928,7 @@ function Slide({
             <Heart size={110} fill="currentColor" className="heart-pop text-white drop-shadow-lg" />
           </span>
         )}
-      </button>
+      </div>
 
       {/* The column of actions at the right, low, under the thumb: like,
           and save to a playlist. No counts (the owner's pick: with a handful
@@ -972,7 +995,7 @@ function Slide({
         <button
           type="button"
           onClick={onContinue}
-          className="pointer-events-auto mt-1.5 flex min-h-12 max-w-full items-center gap-2 rounded-full bg-white/12 px-4 text-[13px] font-semibold text-text backdrop-blur-md active:scale-95"
+          className="pointer-events-auto mt-1.5 flex min-h-12 max-w-full items-center gap-2 rounded-full bg-white/15 px-4 text-[13px] font-semibold text-text active:scale-95"
         >
           <Play size={14} fill="currentColor" className="shrink-0" />
           <span className="truncate">Continue full surah</span>

@@ -115,9 +115,21 @@ async function fetchClips(mode: FeedMode, seen: string[]): Promise<FeedClip[]> {
   return ((await res.json()) as { clips: FeedClip[] }).clips;
 }
 
+let followWrite: Promise<unknown> = Promise.resolve();
+
+/**
+ * A follow or unfollow on its way to the server. The Following tab waits
+ * for it: tapped straight after Follow, it used to ask who was followed
+ * before the answer had changed, and said nobody (found by the phone test).
+ */
+export function followPending(write: Promise<unknown>): void {
+  followWrite = write.catch(() => {});
+}
+
 function fetchInto(mode: FeedMode, seen: string[]): Promise<FeedClip[]> {
   const into = held[mode];
-  into.loading ??= fetchClips(mode, seen)
+  into.loading ??= (mode === "following" ? followWrite : Promise.resolve())
+    .then(() => fetchClips(mode, seen))
     .then((clips) => {
       // Forgotten while it was being fetched: this answer is for a list
       // that no longer exists.
