@@ -38,7 +38,7 @@
 import type { FeedClip } from "@/lib/clip-feed";
 import { TAGGED_DELAY_SECONDS, clipRange, findFrame, wholeFrames, type Mp3Head } from "@/lib/clip-bytes";
 import { headOf, rangeOf, rangeResponse } from "@/lib/clip-fetch";
-import { note } from "@/lib/clip-diag";
+import { mark, note } from "@/lib/clip-diag";
 
 /** Each passage's stretch of the timeline: longer than any passage can be. */
 const SLOT_SECONDS = 150;
@@ -166,13 +166,16 @@ export function createStream(el: HTMLAudioElement) {
       // appended, in Playwright's WebKit and in the iOS Simulator alike, and
       // all 7.97s with it.
       if (last !== slot) {
+        mark("changeType");
         sb.changeType?.("audio/mpeg");
         sb.timestampOffset = slot.at + slot.seconds;
       }
       last = slot;
       const done = settled(sb);
+      mark(`append ${Math.round(frames.length / 1024)}K`);
       sb.appendBuffer(frames as BufferSource);
       await done;
+      mark("appended");
       slot.seconds += seconds;
     });
 
@@ -302,9 +305,13 @@ export function createStream(el: HTMLAudioElement) {
       seated = false;
       pump();
       if (slot.seconds >= STARTABLE_SECONDS) {
+        mark("seek");
         el.currentTime = slot.at;
         seated = true;
-        return el.play();
+        mark("play");
+        const playing = el.play();
+        mark("play returned");
+        return playing;
       }
       const asked = el.play();
       asked.catch(() => {});
@@ -339,8 +346,10 @@ export function createStream(el: HTMLAudioElement) {
         if (slot.seconds > 0) {
           void inTurn(async ({ sb }) => {
             const done = settled(sb);
+            mark("remove");
             sb.remove(slot.at, slot.at + SLOT_SECONDS - 1);
             await done;
+            mark("removed");
           }).catch(() => {});
         }
       }

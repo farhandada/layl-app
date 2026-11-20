@@ -55,12 +55,48 @@ export function heard(clip: string, t: number): void {
 }
 
 /**
+ * What the page was doing when it stopped drawing. The owner's phone loses a
+ * third of a second on a fast run of swipes (Nov 2026) and none of the
+ * feed's own work accounts for it: settling a turn, starting sound and
+ * redrawing the slides were each timed there and came to 27-115 ms against
+ * gaps of 260-509. So every frame is watched while the feed is in use, and
+ * a long gap is printed with whatever was begun inside it — appends,
+ * removals, seeks, plays, touches. Whatever is always there is the suspect.
+ */
+const marks: { at: number; what: string }[] = [];
+let watching = false;
+
+/** Something begun, to be named beside a stall if one follows. */
+export function mark(what: string): void {
+  if (typeof performance === "undefined") return;
+  marks.push({ at: performance.now(), what });
+  if (marks.length > 120) marks.shift();
+  if (!watching && typeof requestAnimationFrame !== "undefined") {
+    watching = true;
+    let last = performance.now();
+    const step = () => {
+      const now = performance.now();
+      const gap = now - last;
+      // Over three seconds is the app having been away, not a stall.
+      if (gap > 120 && gap < 3000 && !document.hidden) {
+        const during = marks.filter((m) => m.at >= last - 30 && m.at <= now).map((m) => `${m.what}@${Math.round(m.at - last)}`);
+        note(`  STALL ${Math.round(gap)} ms: ${during.join(", ") || "nothing of ours"}`);
+      }
+      last = now;
+      requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+}
+
+/**
  * Runs a piece of the feed's own work and says so when it held the page:
  * for the third of a second a fast run of swipes loses on the owner's phone
  * (Nov 2026), which the frame counter sees and cannot name.
  */
 export function timed<T>(what: string, work: () => T): T {
   const at = performance.now();
+  mark(what);
   try {
     return work();
   } finally {

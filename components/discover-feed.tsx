@@ -33,7 +33,7 @@ import {
   unlockClips,
   type FeedMode,
 } from "@/lib/clip-audio";
-import { framesStart, framesStop, heard, note, report, thirdTap, timed, waited } from "@/lib/clip-diag";
+import { framesStart, framesStop, heard, mark, note, report, thirdTap, timed, waited } from "@/lib/clip-diag";
 import type { FeedClip } from "@/lib/clip-feed";
 import { followingSurahs } from "@/lib/following-surahs";
 import { localDateKey } from "@/lib/local-date";
@@ -466,6 +466,7 @@ function Feed({ mode }: { mode: FeedMode }) {
       tapped.timer = markIn(DOUBLE_TAP_MS - since + 40);
     }
     timed("settle", settleNow);
+    mark("finger down");
     framesStart();
     swipedRef.current = false;
     dragRef.current = { id: e.pointerId, y0: e.clientY, t0: performance.now(), dy: 0, moved: false };
@@ -495,6 +496,7 @@ function Feed({ mode }: { mode: FeedMode }) {
     const pager = pagerRef.current;
     if (!d || e.pointerId !== d.id) return;
     dragRef.current = null;
+    mark("finger up");
     framesStop(d.moved ? "swipe" : "tap");
     if (!d.moved || !pager) return;
     const speed = d.dy / Math.max(1, performance.now() - d.t0);
@@ -580,6 +582,7 @@ function Feed({ mode }: { mode: FeedMode }) {
     const mine = (e: Event) => e.target === current() && !(e.target as HTMLElement).dataset.priming;
     const onPlay = (e: Event) => {
       if (!mine(e)) return;
+      mark("ev play");
       begin();
       setPlaying(true);
     };
@@ -587,6 +590,7 @@ function Feed({ mode }: { mode: FeedMode }) {
     // a passage that starts on its opening seconds the two can be apart.
     const onWaiting = (e: Event) => {
       if (!mine(e)) return;
+      mark("ev waiting");
       setStalled(true);
       waited();
     };
@@ -595,6 +599,7 @@ function Feed({ mode }: { mode: FeedMode }) {
     };
     const onPause = (e: Event) => {
       if (!mine(e)) return;
+      mark("ev pause");
       setPlaying(false);
       cancelAnimationFrame(frame);
       flush(clipsRef.current[activeRef.current]?.track.id);
