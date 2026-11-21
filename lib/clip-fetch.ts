@@ -32,18 +32,89 @@ export async function rangeOf(url: string, from: number, to: number, signal?: Ab
  */
 const moved = new Map<string, string>();
 
+/**
+ * …and where a whole folder is, learnt from one file in it. Asking the old
+ * address first still cost that phone 550-950 ms for each recitation it had
+ * not met (the redirect, the lost range, the second ask) against 230-430 ms
+ * for one with no redirect, and a fast run of swipes outran it ("NOT
+ * ready"). Every one of the 1,140 mp3quran files in the library redirects
+ * to the same file name in one folder per reciter (checked, all of them, Nov
+ * 20 2026), so the first redirect seen for a folder answers for the rest,
+ * and is kept between visits.
+ *
+ * Learnt, not written down. A table of the ten folders would have been
+ * wrong on the day it was typed (nine end in r1, Abdulbasit's in r3) and
+ * wrong again whenever mp3quran next moves, as it did this month without a
+ * word. The stored address stays the old one, which is the one mp3quran
+ * keeps answering for; and a learnt address that stops giving the range is
+ * forgotten on the spot and the old one asked again, so the worst a stale
+ * rule costs is one request.
+ */
+const FOLDERS_KEY = "layl:audio-folders";
+const folders = new Map<string, string>();
+try {
+  const kept = typeof localStorage === "undefined" ? null : localStorage.getItem(FOLDERS_KEY);
+  for (const [from, to] of Object.entries((kept ? JSON.parse(kept) : {}) as Record<string, string>)) {
+    if (typeof to === "string" && /^https?:\/\//.test(to)) folders.set(from, to);
+  }
+} catch {
+  // Private browsing, or something else's JSON: learnt again as it goes.
+}
+const keepFolders = () => {
+  try {
+    localStorage.setItem(FOLDERS_KEY, JSON.stringify(Object.fromEntries(folders)));
+  } catch {
+    // No storage here: the rule lasts the visit.
+  }
+};
+const folderOf = (url: string) => url.slice(0, url.lastIndexOf("/") + 1);
+const nameOf = (url: string) => url.slice(url.lastIndexOf("/") + 1);
+
+/** The address to ask for a file: where it was found, or where its folder was. */
+function whereIs(url: string): string {
+  const known = moved.get(url);
+  if (known) return known;
+  const folder = folders.get(folderOf(url));
+  return folder ? folder + nameOf(url) : url;
+}
+
 /** The same, as a response still arriving, for reading as it comes. */
 export async function rangeResponse(url: string, from: number, to: number, signal?: AbortSignal): Promise<Response | null> {
   const ask = (at: string) => fetch(at, { headers: { Range: `bytes=${from}-${to - 1}` }, signal });
-  let res = await ask(moved.get(url) ?? url);
-  if (res.redirected && res.url && !moved.has(url)) {
-    moved.set(url, res.url);
-    if (res.status === 200) {
-      // The range was lost on the way: not read (it is the whole
-      // recitation), and asked again where it ended up.
-      void res.body?.cancel();
-      note(`  range lost in a redirect, asking ${short(res.url)}`);
-      res = await ask(res.url);
+  const first = whereIs(url);
+  let res: Response | null = null;
+  if (first !== url) {
+    // A learnt address: taken only if it gives the range. Anything else and
+    // it is forgotten, and the stored address is asked as if never learnt.
+    res = await ask(first).catch((err) => {
+      if (signal?.aborted) throw err;
+      return null;
+    });
+    if (!res || res.status !== 206) {
+      void res?.body?.cancel();
+      note(`  learnt address no longer answers (${res ? res.status : "failed"}), back to ${short(url)}`);
+      moved.delete(url);
+      if (folders.delete(folderOf(url))) keepFolders();
+      res = null;
+    }
+  }
+  if (!res) {
+    res = await ask(url);
+    if (res.redirected && res.url) {
+      moved.set(url, res.url);
+      // The folder too, where the file kept its name on the way.
+      const sameScheme = res.url.split(":")[0] === url.split(":")[0];
+      if (sameScheme && nameOf(res.url) === nameOf(url) && folders.get(folderOf(url)) !== folderOf(res.url)) {
+        folders.set(folderOf(url), folderOf(res.url));
+        keepFolders();
+      }
+      if (res.status === 200) {
+        // The range was lost on the way: not read (it is the whole
+        // recitation), and asked again where it ended up.
+        void res.body?.cancel();
+        note(`  range lost in a redirect, asking ${short(res.url)}`);
+        res = await ask(res.url);
+      }
     }
   }
   // 200 is a host ignoring the Range and sending the whole recitation: not

@@ -741,7 +741,14 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   element (stream to stream was 220 ms in the same session). The Simulator
   and Playwright's WebKit keep the header. `lib/clip-fetch.ts` now remembers
   where a redirect led and asks there (`moved`); `pnpm test:clip-redirect`
-  stands in for the phone. The Simulator's user agent also says "18_7" on
+  stands in for the phone. It also learns the *folder* from the first
+  redirect and keeps it between visits (`folders`, localStorage): all 1,140
+  mp3quran files redirect to the same file name in one folder per reciter,
+  so only the first file of a reciter pays the 550-950 ms. Learnt and not a
+  table or a database column, on purpose: the stored address stays the one
+  mp3quran keeps answering for, and a learnt one that stops giving the range
+  is forgotten and the stored one asked again. The player still asks the
+  stored address; it never lost the range, and gains only the hop. The Simulator's user agent also says "18_7" on
   iOS 27.2, so the panel's iOS version is not to be believed.
   **A clip's audio is cut by bytes** (`lib/clip-bytes.ts`).
   The first version pointed an `<audio>` at the whole recitation and sought:
