@@ -2,6 +2,7 @@ import { ChevronRight } from "lucide-react";
 import BackButton from "@/components/back-button";
 import PrefetchLink from "@/components/prefetch-link";
 import SignOutButton from "@/components/sign-out-button";
+import YourCodeRow from "@/components/your-code-row";
 import { ClearSavedPages, DownloadsRow } from "@/components/account-client";
 import { DailyReminderPicker } from "@/components/daily-reminder";
 import { getSessionExpiry } from "@/lib/session-role";
@@ -19,8 +20,19 @@ export const metadata = { title: "Settings · Layl" };
  * Moved in Nov 2026 when the account screen became about listening.
  */
 export default async function SettingsPage() {
-  const [{ role, name }, expiresAt] = await Promise.all([currentProfile(), getSessionExpiry()]);
+  const [{ role, name, accountId }, expiresAt] = await Promise.all([
+    currentProfile(),
+    getSessionExpiry(),
+  ]);
   const isOwner = role === "admin";
+  // A tester's own code and nobody else's: looked up by the signed-in
+  // account, never by anything the request names.
+  const ownCode = isOwner
+    ? null
+    : await prisma.account
+        .findUnique({ where: { id: accountId }, select: { inviteCode: true } })
+        .then((row) => row?.inviteCode ?? null)
+        .catch(() => null);
   const testerCount = isOwner
     ? await prisma.account.count({ where: { role: "listener", disabledAt: null } })
     : 0;
@@ -59,6 +71,7 @@ export default async function SettingsPage() {
             <ChevronRight size={18} className="text-muted" />
           </PrefetchLink>
         )}
+        {ownCode && <YourCodeRow code={ownCode} className={row} />}
         {expiresAt && (
           <div className={row}>
             <span className="flex-1 text-sm">Signed in until</span>
