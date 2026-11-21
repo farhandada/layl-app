@@ -78,7 +78,12 @@ export default function PlayerBar() {
   // paused it. It comes back the moment the player is sounding — "Continue
   // full surah" — since then it is the only way to reach what's playing, and
   // stays while its sheet is open so pausing in the sheet doesn't close it.
-  if (pathname === "/discover" && !isPlaying && !sheetOpen) return null;
+  // The bar itself is not drawn there while paused even with the sheet open:
+  // it sat under the sheet, so closing the sheet on a paused recitation
+  // showed it for the length of the slide and then took it away ("it's
+  // still showing that thing for like half a second", the owner).
+  const barHidden = pathname === "/discover" && !isPlaying;
+  if (barHidden && !sheetOpen) return null;
 
   const max = duration > 0 ? duration : current.durationSeconds || 0;
   const progress = max > 0 ? (currentTime / max) * 100 : 0;
@@ -88,7 +93,7 @@ export default function PlayerBar() {
     <>
       {/* No background of its own — the fixed wrapper in the app layout backs
           the whole stack, including the home-indicator strip below the nav. */}
-      <div className="border-t border-border">
+      <div className={barHidden ? "hidden" : "border-t border-border"}>
         {/* Thin progress line, always visible even where the slider is hidden. */}
         <div className="h-0.5 w-full bg-surface-2">
           <div

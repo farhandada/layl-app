@@ -3,16 +3,24 @@
 import { useEffect, useRef, type RefObject } from "react";
 
 /**
- * How far a sheet must be dragged before letting go closes it, and how fast a
- * shorter flick must be moving to count anyway. A quarter of a small phone's
- * height would be too far to reach one-handed from where the thumb starts;
- * 90px is a thumb's easy travel, and the velocity escape is what makes a quick
- * flick work without dragging the sheet halfway down first. Both were looser
- * at first (110px, 0.55) and read as the sheet resisting: it worked, but you
- * had to mean it, and a player's sheet goes when you nudge it.
+ * When letting go closes a sheet: dragged a good way down, or thrown.
+ *
+ * Third setting. It began at 110px or 0.55 px/ms, which read as the sheet
+ * resisting; then 90px or 0.4, with the speed alone enough. That closed on
+ * any light brush downward — a thumb moving 20px is faster than 0.4 px/ms —
+ * and the owner asked for a reel's behaviour instead: "as soon as you swipe
+ * down a little bit, it doesn't go back up… if you don't go all the way
+ * down, it's not doing it" (Nov 2026). So the sheet follows the finger as
+ * before, and on letting go it goes back up unless it was dragged a fifth
+ * of its own height, or thrown: moving fast *and* already well on its way.
+ * A fifth, not a reel's third or so, because this sheet is pulled from a
+ * header at the top of the screen and a thumb runs out of reach sooner.
  */
-const CLOSE_DISTANCE_PX = 90;
-const CLOSE_VELOCITY_PX_PER_MS = 0.4;
+const CLOSE_FRACTION = 0.2;
+const THROW_VELOCITY_PX_PER_MS = 0.7;
+// 60 at first: a 90px flick in a tenth of a second still closed it in the
+// Simulator, which is the "little bit" the owner meant.
+const THROW_DISTANCE_PX = 100;
 
 /** Movement before a touch is read as a drag at all, so taps stay taps. */
 const SLOP_PX = 6;
@@ -155,11 +163,9 @@ export function useSwipeToClose({
       state = "idle";
       if (was !== "dragging") return;
       const travelled = lastY - startY;
-      settle(
-        travelled > CLOSE_DISTANCE_PX || velocity > CLOSE_VELOCITY_PX_PER_MS
-          ? "closed"
-          : "open",
-      );
+      const far = travelled > el.clientHeight * CLOSE_FRACTION;
+      const thrown = velocity > THROW_VELOCITY_PX_PER_MS && travelled > THROW_DISTANCE_PX;
+      settle(far || thrown ? "closed" : "open");
     };
 
     const onCancel = () => {
