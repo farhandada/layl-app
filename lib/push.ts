@@ -1,6 +1,7 @@
 import "server-only";
 import webpush from "web-push";
 import { prisma } from "@/lib/prisma";
+import { sunsetMinutes } from "@/lib/sunset";
 import { clockIn, dateKeyIn } from "@/lib/time-zone";
 import { getStreak } from "@/lib/listen-days";
 import {
@@ -89,12 +90,13 @@ export async function sendDueReminders(now = new Date()): Promise<number> {
     // the evening's streak reminder, and the streak never silences it.
     const clock = clockIn(sub.timeZone, now);
     if (clock && clock.weekday === 5 && sub.kahfSentOn !== today) {
-      const since = new Date(now.getTime() - minutesSinceJumuahBegan(minutesNow) * 60_000);
+      const sunset = sunsetMinutes(sub.timeZone, today);
+      const since = new Date(now.getTime() - minutesSinceJumuahBegan(minutesNow, sunset) * 60_000);
       const heard = await prisma.trackState.count({
         where: { accountId: sub.accountId, lastPlayedAt: { gte: since }, track: { surahNumber: 18 } },
       });
       if (
-        kahfReminderDue({ weekday: clock.weekday, minutesNow, today, kahfSentOn: sub.kahfSentOn, heardKahf: heard > 0 })
+        kahfReminderDue({ weekday: clock.weekday, minutesNow, sunset, today, kahfSentOn: sub.kahfSentOn, heardKahf: heard > 0 })
       ) {
         await prisma.pushSubscription.update({ where: { id: sub.id }, data: { kahfSentOn: today } });
         if (await push(sub, { ...kahfReminderText(), url: "/surah/18" })) sent++;

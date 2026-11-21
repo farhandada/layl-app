@@ -24,17 +24,20 @@ expect("words with a streak", reminderText(3, 5), { title: "3-day streak", body:
 expect("words with none", reminderText(0, 10), { title: "Layl", body: "10 minutes starts a streak" });
 
 // Friday's Al-Kahf reminder: the afternoon of Jumu'ah, once, unless heard.
-const fri = { weekday: 5, minutesNow: 13 * 60 + 5, today: "2026-11-20", kahfSentOn: null, heardKahf: false };
+// Sunset as Dallas had it that day, 5:24 PM (lib/sunset.ts works it out).
+const fri = { weekday: 5, minutesNow: 13 * 60 + 5, sunset: 17 * 60 + 24, today: "2026-11-20", kahfSentOn: null, heardKahf: false };
 expect("Friday 1:05 PM, not heard: due", kahfReminderDue(fri), true);
 expect("Friday 12:55 PM, before Jumu'ah prayer is over: not due", kahfReminderDue({ ...fri, minutesNow: 12 * 60 + 55 }), false);
-expect("Friday 6 PM, about sunset, Jumu'ah over: not due", kahfReminderDue({ ...fri, minutesNow: 18 * 60 }), false);
+expect("Friday 5:20 PM, before maghrib: due", kahfReminderDue({ ...fri, minutesNow: 17 * 60 + 20 }), true);
+expect("Friday 5:24 PM, maghrib, Jumu'ah over: not due", kahfReminderDue({ ...fri, minutesNow: 17 * 60 + 24 }), false);
+expect("Friday 7 PM in June, sunset at 8:37: due", kahfReminderDue({ ...fri, minutesNow: 19 * 60, sunset: 20 * 60 + 37 }), true);
 expect("Friday 9 PM, the evening reminder time: not due", kahfReminderDue({ ...fri, minutesNow: 21 * 60 }), false);
 expect("already heard since Thursday evening: not due", kahfReminderDue({ ...fri, heardKahf: true }), false);
 expect("already sent today: not due", kahfReminderDue({ ...fri, kahfSentOn: "2026-11-20" }), false);
 expect("sent last Friday: due", kahfReminderDue({ ...fri, kahfSentOn: "2026-11-13" }), true);
 expect("Thursday afternoon: not due", kahfReminderDue({ ...fri, weekday: 4 }), false);
 expect("Saturday afternoon: not due", kahfReminderDue({ ...fri, weekday: 6 }), false);
-expect("this Jumu'ah reaches back to Thursday 6 PM from Friday 1 PM", minutesSinceJumuahBegan(13 * 60), 19 * 60);
+expect("this Jumu'ah reaches back to Thursday's 5:24 PM from Friday 1 PM", minutesSinceJumuahBegan(13 * 60, 17 * 60 + 24), 19 * 60 + 36);
 expect("Al-Kahf words", kahfReminderText(), { title: "Al-Kahf", body: "Jumu'ah" });
 
 if (failures) {

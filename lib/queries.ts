@@ -10,7 +10,8 @@ import { localDateKey } from "@/lib/local-date";
 import { dateKeyIn, TIME_ZONE_COOKIE } from "@/lib/time-zone";
 import { getStreak } from "@/lib/listen-days";
 import type { StreakView } from "@/lib/streak";
-import { hoursSinceJumuahBegan, KAHF, kahfIsDue } from "@/lib/home-shelves";
+import { KAHF, kahfIsDue, minutesSinceJumuahBegan } from "@/lib/home-shelves";
+import { sunsetMinutes } from "@/lib/sunset";
 import { clockIn } from "@/lib/time-zone";
 import type { LibraryItem, PlayerTrack, ReciterSummary, SurahMatch } from "@/lib/types";
 
@@ -826,11 +827,15 @@ export async function getKahfCard(at?: string): Promise<PlayerTrack | null> {
   } catch {
     return null;
   }
-  const clock = devClock(at) ?? clockIn(zone);
-  if (!clock || !kahfIsDue(clock)) return null;
+  const read = devClock(at) ?? clockIn(zone);
+  const today = dateKeyIn(zone);
+  if (!read || !today) return null;
+  // Maghrib to maghrib, by the sunset where this phone's zone is.
+  const clock = { weekday: read.weekday, minutes: read.minutes, sunset: sunsetMinutes(zone, today) };
+  if (!kahfIsDue(clock)) return null;
 
   const { accountId } = await currentAccount();
-  const since = new Date(Date.now() - hoursSinceJumuahBegan(clock) * 3_600_000);
+  const since = new Date(Date.now() - minutesSinceJumuahBegan(clock) * 60_000);
   const [played, mine, all] = await Promise.all([
     prisma.trackState.findMany({
       where: { accountId, lastPlayedAt: { gte: since }, track: { surahNumber: KAHF } },
@@ -870,7 +875,7 @@ function devClock(at: string | undefined) {
   if (!m) return null;
   return {
     weekday: ["sun", "mon", "tue", "wed", "thu", "fri", "sat"].indexOf(m[1]),
-    hour: Math.min(23, Number(m[2])),
+    minutes: Math.min(23, Number(m[2])) * 60,
   };
 }
 

@@ -76,7 +76,8 @@
     "test:home-shelves": "tsx scripts/test-home-shelves.ts",
     "test:clips": "tsx scripts/test-clips.ts",
     "test:clip-bytes": "tsx scripts/test-clip-bytes.ts",
-    "test:clip-redirect": "tsx scripts/test-clip-redirect.ts"
+    "test:clip-redirect": "tsx scripts/test-clip-redirect.ts",
+    "test:sunset": "tsx scripts/test-sunset.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1095.0",

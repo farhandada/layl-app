@@ -4,7 +4,8 @@
  *
  *   pnpm test:home-shelves
  */
-import { hoursSinceJumuahBegan, kahfIsDue } from "../lib/home-shelves";
+import { kahfIsDue, minutesSinceJumuahBegan } from "../lib/home-shelves";
+import { sunsetMinutes } from "../lib/sunset";
 import { clockIn } from "../lib/time-zone";
 
 let failed = 0;
@@ -12,37 +13,57 @@ function check(label: string, ok: boolean, detail = "") {
   if (!ok) failed++;
   console.log(`${ok ? "ok  " : "FAIL"}  ${label}${detail ? `  (${detail})` : ""}`);
 }
-const at = (weekday: number, hour: number) => kahfIsDue({ weekday, hour });
+// Sunset as Dallas had it on Nov 20 2026, the Friday the owner found the
+// card still up after maghrib: 5:24 PM.
+const SUNSET = 17 * 60 + 24;
+const at = (weekday: number, hour: number, minute = 0, sunset = SUNSET) => kahfIsDue({ weekday, minutes: hour * 60 + minute, sunset });
 
-// Al-Kahf: Thursday from 18:00, all of Friday, never Saturday.
-check("Thursday 17:00 has no Al-Kahf", !at(4, 17));
-check("Thursday 18:00 has Al-Kahf", at(4, 18));
-check("Friday 00:00 has Al-Kahf", at(5, 0));
-check("Friday 13:00 has Al-Kahf", at(5, 13));
-check("Friday 23:00 has Al-Kahf", at(5, 23));
-check("Saturday 00:00 has no Al-Kahf", !at(6, 0));
-check("Wednesday 20:00 has no Al-Kahf", !at(3, 20));
+// Al-Kahf: maghrib on Thursday to maghrib on Friday, never after.
+check("Thursday 5:23 PM, before maghrib: no Al-Kahf", !at(4, 17, 23));
+check("Thursday 5:24 PM, maghrib: Al-Kahf", at(4, 17, 24));
+check("Thursday 11 PM: Al-Kahf", at(4, 23));
+check("Friday midnight: Al-Kahf", at(5, 0));
+check("Friday 1 PM: Al-Kahf", at(5, 13));
+check("Friday 5:23 PM, before maghrib: Al-Kahf", at(5, 17, 23));
+check("Friday 5:24 PM, maghrib: no Al-Kahf", !at(5, 17, 24));
+check("Friday 9 PM, where the owner met it: no Al-Kahf", !at(5, 21));
+check("Saturday midnight: no Al-Kahf", !at(6, 0));
+check("Wednesday 8 PM: no Al-Kahf", !at(3, 20));
+// The season moves both ends: June's sunset in Dallas is 8:37 PM.
+check("Friday 7 PM in June: still Al-Kahf", at(5, 19, 0, 20 * 60 + 37));
+check("Thursday 7 PM in June: not yet", !at(4, 19, 0, 20 * 60 + 37));
 
-// Count over a week: 6 hours of Thursday and 24 of Friday.
-let kahf = 0;
-for (let d = 0; d < 7; d++) for (let h = 0; h < 24; h++) if (at(d, h)) kahf++;
-check("Al-Kahf shows 30 hours a week", kahf === 30, `${kahf}`);
+// Whatever the sunset, the card is up for a day: 24 hours a week.
+for (const sunset of [16 * 60 + 30, SUNSET, 20 * 60 + 37]) {
+  let minutes = 0;
+  for (let d = 0; d < 7; d++) for (let m = 0; m < 1440; m++) if (kahfIsDue({ weekday: d, minutes: m, sunset })) minutes++;
+  check(`Al-Kahf shows 24 hours a week with sunset at ${Math.floor(sunset / 60)}:${String(sunset % 60).padStart(2, "0")}`, minutes === 1440, `${minutes} minutes`);
+}
 
-// How far back "heard this Jumu'ah" looks: to Thursday 18:00, an hour over
-// at most, and never as far as the Friday before.
-check("Thursday 18:00 looks back 1 hour", hoursSinceJumuahBegan({ weekday: 4, hour: 18 }) === 1);
-check("Thursday 23:00 looks back 6 hours", hoursSinceJumuahBegan({ weekday: 4, hour: 23 }) === 6);
-check("Friday 00:00 looks back 7 hours", hoursSinceJumuahBegan({ weekday: 5, hour: 0 }) === 7);
-check("Friday 23:00 looks back 30 hours", hoursSinceJumuahBegan({ weekday: 5, hour: 23 }) === 30);
+// How far back "heard this Jumu'ah" looks: to Thursday's maghrib and a
+// quarter-hour over, never as far as the Friday before.
+const back = (weekday: number, hour: number, minute = 0) => minutesSinceJumuahBegan({ weekday, minutes: hour * 60 + minute, sunset: SUNSET });
+check("Thursday at maghrib looks back 15 minutes", back(4, 17, 24) === 15, `${back(4, 17, 24)}`);
+check("Friday 1 PM looks back to Thursday's maghrib", back(5, 13) === 19 * 60 + 36 + 15, `${back(5, 13)}`);
 let worst = 0;
-for (let d = 0; d < 7; d++) for (let h = 0; h < 24; h++)
-  if (at(d, h)) worst = Math.max(worst, hoursSinceJumuahBegan({ weekday: d, hour: h }));
-check("it never reaches a week back", worst < 7 * 24 - 30, `${worst}`);
+for (let d = 0; d < 7; d++) for (let m = 0; m < 1440; m++)
+  if (kahfIsDue({ weekday: d, minutes: m, sunset: SUNSET })) worst = Math.max(worst, minutesSinceJumuahBegan({ weekday: d, minutes: m, sunset: SUNSET }));
+check("it never reaches more than a day and a quarter-hour back", worst <= 24 * 60 + 15, `${worst}`);
+
+// The real thing, end to end: the instant the owner reported it, 9 PM on
+// Friday Nov 20 2026 in Chicago's zone, and that afternoon.
+const zone = "America%2FChicago";
+const due = (iso: string) => {
+  const c = clockIn(zone, new Date(iso))!;
+  return kahfIsDue({ weekday: c.weekday, minutes: c.minutes, sunset: sunsetMinutes(zone, "2026-11-20") });
+};
+check("Friday Nov 20 2026, 3 PM Central: the card is up", due("2026-11-20T21:00:00Z"));
+check("Friday Nov 20 2026, 9 PM Central: the card is gone", !due("2026-11-21T03:00:00Z"));
 
 // The clock: a fixed instant in two zones, and a zone Intl doesn't know.
 const instant = new Date("2026-11-20T02:30:00Z"); // Thu 20:30 in Chicago, Fri 05:30 in Riyadh
 const chicago = clockIn("America%2FChicago", instant);
-check("clockIn reads Chicago as Thursday 20:00", chicago?.weekday === 4 && chicago.hour === 20, JSON.stringify(chicago));
+check("clockIn reads Chicago as Thursday 20:30", chicago?.weekday === 4 && chicago.hour === 20 && chicago.minutes === 20 * 60 + 30, JSON.stringify(chicago));
 const riyadh = clockIn("Asia/Riyadh", instant);
 check("clockIn reads Riyadh as Friday 05:00", riyadh?.weekday === 5 && riyadh.hour === 5, JSON.stringify(riyadh));
 const midnight = clockIn("UTC", new Date("2026-11-20T00:15:00Z"));

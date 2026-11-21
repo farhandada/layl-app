@@ -634,6 +634,16 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   rows and "Recently played reciters" went. A one-grid Home that merged the
   sections was shipped and reverted the same day; the owner wanted the
   sections, not fewer of them.
+- **Jumu'ah is maghrib to maghrib, by the phone's time zone**
+  (`lib/sunset.ts`, Nov 20 2026; this supersedes the hours given in the
+  Al-Kahf card and reminder notes). The card ran 18:00 Thursday to midnight
+  Friday and the owner met it up on a Friday night, hours after maghrib. Of
+  three options they picked sunset worked out per time zone: NOAA's short
+  formula for one city standing for each zone (Dallas for Central, and for
+  any zone not listed), no location asked for. `pnpm test:sunset` holds it
+  to published sunsets (within a minute across six cities). The card is
+  `kahfIsDue({ weekday, minutes, sunset })`; the Friday reminder is 1 PM to
+  sunset. Inside a zone it can be half an hour out east to west.
 - **Home offers Al-Kahf on Jumu'ah as one card.** `lib/home-shelves.ts`
   decides on the phone's clock (`clockIn`, from the `tz` cookie): from 18:00
   Thursday (about sunset) through Friday. `getKahfCard` picks the one

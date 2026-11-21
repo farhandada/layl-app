@@ -30,13 +30,12 @@ const FRIDAY = 5;
 /** From after the Jumu'ah prayer… */
 export const KAHF_FROM_MINUTES = 13 * 60;
 /**
- * …until about sunset, where the day of Jumu'ah ends. The server knows the
- * phone's zone, not its sunset, so 18:00 stands in for maghrib, the same
- * assumption Home's Al-Kahf shelf makes for Thursday evening
- * (lib/home-shelves.ts). Not the evening reminder times (8-10 PM): Al-Kahf
- * is for the day of Jumu'ah, and by 9 PM on Friday that day is over.
+ * …until sunset, where the day of Jumu'ah ends: the phone's own, worked out
+ * from its time zone (lib/sunset.ts) and handed in. It was a flat 18:00
+ * until Nov 20 2026, which in a Central Time summer is two and a half hours
+ * short. Not the evening reminder times (8-10 PM): Al-Kahf is for the day of
+ * Jumu'ah, and after maghrib on Friday that day is over.
  */
-export const KAHF_UNTIL_MINUTES = 18 * 60;
 
 /**
  * Whether the Friday Al-Kahf reminder is due (the owner's pick, Nov 2026):
@@ -46,23 +45,25 @@ export const KAHF_UNTIL_MINUTES = 18 * 60;
 export function kahfReminderDue(opts: {
   weekday: number;
   minutesNow: number;
+  /** Today's sunset on the phone's clock, in minutes into the day. */
+  sunset: number;
   today: string;
   kahfSentOn: string | null;
   heardKahf: boolean;
 }): boolean {
   if (opts.weekday !== FRIDAY) return false;
-  if (opts.minutesNow < KAHF_FROM_MINUTES || opts.minutesNow >= KAHF_UNTIL_MINUTES) return false;
+  if (opts.minutesNow < KAHF_FROM_MINUTES || opts.minutesNow >= opts.sunset) return false;
   if (opts.kahfSentOn === opts.today) return false;
   return !opts.heardKahf;
 }
 
 /**
- * How far back "this Jumu'ah" reaches from now, in minutes: to 18:00 on
- * Thursday, which is six hours before Friday's midnight plus however far
- * into Friday it is.
+ * How far back "this Jumu'ah" reaches from a time on Friday, in minutes: to
+ * Thursday's sunset, taken as today's a day earlier (they are a minute or
+ * two apart).
  */
-export function minutesSinceJumuahBegan(minutesIntoFriday: number): number {
-  return minutesIntoFriday + 6 * 60;
+export function minutesSinceJumuahBegan(minutesIntoFriday: number, sunset: number): number {
+  return minutesIntoFriday + 24 * 60 - sunset;
 }
 
 /** The words. Labels, not explanations. */
