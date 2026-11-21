@@ -48,17 +48,6 @@ const remembered: {
 type Chip = "all" | "surahs" | "reciters" | "recitations";
 
 /**
- * The two juz people ask for by name, and the only two that begin and end on
- * a surah boundary — see juzSurahs in lib/search-match.ts. The other 28 start
- * mid-surah, and a tile listing whole surahs would claim a juz it doesn't
- * hold, so Search doesn't offer them.
- */
-const JUZ_TILES = [
-  { query: "Juz Amma", name: "Juz 'Amma", arabic: "جزء عم", range: "An-Naba – An-Nas" },
-  { query: "Juz Tabarak", name: "Juz Tabarak", arabic: "جزء تبارك", range: "Al-Mulk – Al-Mursalat" },
-] as const;
-
-/**
  * The queue a tapped search result starts: the results, minus the same surah
  * by the other reciters.
  *
@@ -364,29 +353,8 @@ export default function SearchClient({
       {!searching && !hasQuery && (
         <div className="space-y-8 pt-2">
           {reciterRow}
-          <section>
-            <h2 className="mb-3 px-1 text-sm font-medium tracking-wide text-muted uppercase">Juz</h2>
-            <ul className="grid grid-cols-2 gap-2">
-              {JUZ_TILES.map((juz) => (
-                <li key={juz.query}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSearching(true);
-                      setQuery(juz.query);
-                    }}
-                    className="flex w-full flex-col gap-1 rounded-xl bg-surface px-3.5 py-3 text-left transition active:bg-surface-2"
-                  >
-                    <span aria-hidden lang="ar" dir="rtl" className="self-end font-arabic text-xl leading-none text-text/85">
-                      {juz.arabic}
-                    </span>
-                    <span className="truncate text-sm font-semibold">{juz.name}</span>
-                    <span className="truncate text-xs text-muted">{juz.range}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </section>
+          {/* Two tiles for Juz 'Amma and Juz Tabarak sat here; the owner took
+              them off (Nov 2026). Typing "juz amma" still finds its surahs. */}
           {browse}
         </div>
       )}

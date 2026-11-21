@@ -482,8 +482,8 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   then by play count, and the screen shows six with "Show all". The screen's
   query and results are remembered at module scope so Back returns to them.
   `pnpm test:search` carries the negatives — "kahf" is not Qaf.
-  The screen opens on browsing (reciters, Juz 'Amma and Tabarak, the 114
-  surahs); recent searches show only once you tap into the box, with Cancel
+  The screen opens on browsing (reciters and the 114 surahs; two Juz tiles
+  came off at the owner's word, Nov 20 2026); recent searches show only once you tap into the box, with Cancel
   to leave, as on Spotify. Results lead with a top-result card
   (`pickTopResult`: a reciter-only name opens the reciter, a surah-only name
   the surah, anything else the recitation) and chips to narrow by kind;
