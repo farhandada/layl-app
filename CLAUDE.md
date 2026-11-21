@@ -852,21 +852,21 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   a seek, inside its edges, round again at the end, the next one placed
   before the swipe, double tap likes, hidden pauses. The Simulator shows
   the same on real iOS WebKit; the owner's phone is still the last word.
-- **An experiment is live on the tab's first sound: the first passage is
-  seated before the tap** (`seat` in `lib/clip-stream.ts`, Nov 20 2026). On
-  the owner's phone the tab's tap sounds at ~0.5s against a swipe's 0.3:
-  the seek lands at ~0.19s and the clock moves ~0.33s later. `warm` now
-  puts the element at the passage's start, so the tap is play() alone.
-  Measured in Playwright's WebKit on a production build (dev mounts the
-  feed twice and the second mount seeks, so dev can't show it): no seek in
-  the tab's start, and 360 ms to sound with it and without, because a seek
-  costs 10-20 ms on a Mac. So the Mac says the start from paused is the
-  floor and does not say what the phone's 190 ms seek does. **Waiting on the
-  owner's panel**: "tab start" with no seek in it and "tab → sound" near
-  0.33s means keep it; still ~0.5s means take `seat` out. The same paste
-  that asked for this showed the cost in another place: an app opened
-  straight onto Discover, Continue tapped before anything had sounded, and
-  the passage 0.85s to sound when the player was put away.
+- **The first passage is seated before the Discover tab is tapped**
+  (`seat` in `lib/clip-stream.ts`, Nov 20 2026), so the tap is play() alone.
+  It began as an experiment, because the panel could not say whether the
+  seek and the start from paused added up. On the owner's phone, tab tap to
+  sound: 525 and 718 ms before (the second with the seek running for 200 ms
+  *after* a 440 ms freeze), **409 ms** with it, one reading, the tab's start
+  showing `seated ahead` and no seek. Kept. A Mac can't show this: a seek
+  there costs 10-20 ms, and a production build in Playwright's WebKit gave
+  360 ms both ways (dev mounts the feed twice and the second mount seeks, so
+  dev shows nothing at all). What is left is the freeze inside play() from
+  paused, ~280 ms on that phone (`STALL …: play returned@28, ev play@284`),
+  which nothing of ours is in. The same cost shows wherever the feed's audio
+  starts cold: an app opened straight onto Discover, Continue tapped before
+  anything had sounded, and the passage took 0.85s when the player was put
+  away.
 - **Discover checks its audio is still there before playing it again**
   (Nov 20 2026). The owner left the app with a passage playing, came back,
   tapped play, and nothing happened, twice, until the app was closed. Not
