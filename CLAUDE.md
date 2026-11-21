@@ -852,6 +852,24 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   a seek, inside its edges, round again at the end, the next one placed
   before the swipe, double tap likes, hidden pauses. The Simulator shows
   the same on real iOS WebKit; the owner's phone is still the last word.
+- **Discover checks its audio is still there before playing it again**
+  (Nov 20 2026). The owner left the app with a passage playing, came back,
+  tapped play, and nothing happened, twice, until the app was closed. Not
+  reproduced in the Simulator (45s away, resumed fine). Reproduced by hand:
+  with the stream's Media Source gone, the old resume called play() on an
+  element that reported playing with `rs=0` and stayed there. The stream's
+  books (`slot.seconds`) say what was appended, not what is still held, and
+  Managed Media Source may drop either while the app is away. Now
+  `clipIntact` asks the buffer, `mendClip` drops the passage or rebuilds the
+  stream, a return to the app mends ahead of the tap, and a play whose clock
+  has not moved in two seconds is started from nothing, once. A mended
+  passage begins again from its start. **Whether this is what the owner's
+  phone did is not proven**: the panel now writes `buffer lost`, `stream
+  lost` and `STUCK`, so a paste after the next time says. Emptying only the
+  buffer did not hang the old code in Playwright's WebKit; losing the stream
+  did. `pnpm test:phone discover` does both. Its "sound starts with the
+  tab's tap" check is flaky in dev (React's double mount; 0.2-5s) with or
+  without this change.
 - **The Now Playing tile is held by whatever sounds** (`lib/now-playing.ts`,
   Nov 20 2026). The player owned the Media Session alone, so with a Discover
   passage playing the Dynamic Island showed the player's last recitation,

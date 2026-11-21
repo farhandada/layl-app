@@ -15,7 +15,9 @@ import {
   clipAudio,
   clipElement,
   clipPlaced,
+  clipIntact,
   clipReady,
+  mendClip,
   clipTime,
   currentClipId,
   feed,
@@ -231,7 +233,6 @@ function Feed({ mode }: { mode: FeedMode }) {
 
   const player = usePlayer();
   const playerRef = useRef(player);
-  const soundRef = useRef<(i: number) => void>(() => {});
   const accountId = useAccountId();
   const toast = useToast();
 
@@ -342,8 +343,49 @@ function Feed({ mode }: { mode: FeedMode }) {
       },
     );
   };
+  /**
+   * Plays slide `i` again from where it stopped, if what it stopped on is
+   * still there; from its start if not. `seekTo` moves it first.
+   *
+   * "If it is still there" was not asked until Nov 2026. A phone may empty
+   * the stream's buffer, or drop the stream, while the app is in the
+   * background, and play() on that waits for audio that by the feed's own
+   * books arrived long ago: the owner came back, tapped, and nothing
+   * happened until the app was closed. So what is held is checked first,
+   * and a play that has not moved the clock in two seconds is taken for
+   * the same thing however it came about, and started from nothing, once.
+   */
+  const stuckRef = useRef(0);
+  const resumeAt = (i: number, seekTo?: number) => {
+    const clip = clipsRef.current[i];
+    const el = clipElement();
+    setRest(null);
+    window.clearTimeout(stuckRef.current);
+    if (!clip) return;
+    const afresh = () => {
+      nextPlayIs("tap");
+      sound(i);
+    };
+    if (el && currentClipId() === clip.id && clipPlaced() && clipReady(clip) && clipIntact(clip)) {
+      if (seekTo !== undefined) seekClip(seekTo);
+      const from = clipTime();
+      el.play().catch(() => setRest("blocked"));
+      stuckRef.current = window.setTimeout(() => {
+        const now = clipElement();
+        if (activeRef.current !== i || currentClipId() !== clip.id || !now || now.paused) return;
+        if (Math.abs(clipTime() - from) > 0.05) return;
+        note(`  STUCK: played and the clock never moved (rs=${now.readyState}, err=${now.error?.code ?? "-"})`);
+        mendClip(clip);
+        afresh();
+      }, 2000);
+    } else {
+      if (!clipIntact(clip)) mendClip(clip);
+      afresh();
+    }
+  };
+  const resumeRef = useRef(resumeAt);
   useEffect(() => {
-    soundRef.current = sound;
+    resumeRef.current = resumeAt;
   });
   // A new slide: settle up for the one left, play this one, and get the one
   // after it ready in the other element.
@@ -416,15 +458,8 @@ function Feed({ mode }: { mode: FeedMode }) {
       }
       const at = p.currentTime;
       p.pause();
-      setRest(null);
-      const el = clipElement();
-      if (clip && el && currentClipId() === clip.id && clipReady(clip)) {
-        if (p.current?.id === clip.track.id && at > clip.startSeconds && at < clip.endSeconds - 1) seekClip(at);
-        el.play().catch(() => setRest("blocked"));
-      } else {
-        nextPlayIs("tap");
-        soundRef.current(i);
-      }
+      const inside = clip && p.current?.id === clip.track.id && at > clip.startSeconds && at < clip.endSeconds - 1;
+      resumeRef.current(i, inside ? at : undefined);
     };
     window.addEventListener(PLAYER_CLOSED_EVENT, back);
     return () => window.removeEventListener(PLAYER_CLOSED_EVENT, back);
@@ -736,7 +771,16 @@ function Feed({ mode }: { mode: FeedMode }) {
     // it doesn't start talking when the phone is picked up again. Unlike a
     // whole recitation in the player, which is meant to keep going.
     const onVisibility = () => {
-      if (!document.hidden) return;
+      if (!document.hidden) {
+        // Back: if what was playing was lost while away, fetch it again
+        // now, so the tap that plays it finds it ready.
+        const clip = clipsRef.current[activeRef.current];
+        if (clip && currentClipId() === clip.id && !clipIntact(clip)) {
+          mendClip(clip);
+          prepareClip(clip);
+        }
+        return;
+      }
       const el = current();
       const wasPlaying = !!el && !el.paused;
       hushClips();
@@ -834,16 +878,7 @@ function Feed({ mode }: { mode: FeedMode }) {
     setRest("user");
   };
   // Play again from where it was: the passage is still in the element.
-  const resume = () => {
-    const clip = clips[active];
-    const el = clipElement();
-    setRest(null);
-    if (clip && el && currentClipId() === clip.id && clipReady(clip)) el.play().catch(() => setRest("blocked"));
-    else {
-      nextPlayIs("tap");
-      sound(active);
-    }
-  };
+  const resume = () => resumeAt(active);
   const isSounding = () => {
     const el = clipElement();
     return !!el && !el.paused && currentClipId() === clips[active]?.id;

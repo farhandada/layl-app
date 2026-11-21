@@ -125,6 +125,21 @@ export function createStream(el: HTMLAudioElement) {
       { once: true },
     );
   });
+  /** The same, once it has opened: for asking what is really in the buffer. */
+  let opened: Source | null = null;
+  void source.then((src) => {
+    opened = src;
+    // Managed Media Source may throw buffered audio away when it likes, a
+    // phone short of memory with the app in the background above all. It
+    // says so here; written on the panel, since nothing else would show it.
+    src.sb.addEventListener("bufferedchange", (e) => {
+      const gone = (e as Event & { removedRanges?: TimeRanges }).removedRanges;
+      if (!gone || gone.length === 0) return;
+      const r: string[] = [];
+      for (let i = 0; i < gone.length; i++) r.push(`${gone.start(i).toFixed(1)}-${gone.end(i).toFixed(1)}`);
+      note(`  buffer lost ${r.join(" ")} (page ${document.hidden ? "hidden" : "shown"})`);
+    });
+  });
   source.catch((err) => {
     broken = true;
     note(`MEDIA SOURCE FAILED: ${String((err as Error)?.message ?? err)}`);
@@ -341,6 +356,61 @@ export function createStream(el: HTMLAudioElement) {
       if (!slot) return;
       mark("seek");
       el.currentTime = slot.at + Math.min(Math.max(0, t - slot.offset), Math.max(0, slot.seconds - 0.3));
+    },
+    /**
+     * Whether a passage's audio is really where the books say it is.
+     *
+     * `seconds` is what was appended, not what is still there. The owner
+     * left the app with a passage playing, came back, tapped play and
+     * nothing happened, twice, until the app was closed (Nov 2026): play()
+     * on a buffer that had been emptied waits for data nobody is going to
+     * send, since by the books it all arrived long ago. Not reproduced in
+     * the Simulator, which is never short of memory; reproduced by emptying
+     * the buffer by hand (`evict`, pnpm test:phone).
+     */
+    intact(clip: FeedClip): boolean {
+      const slot = slots.get(clip.id);
+      if (!slot || slot.seconds < STARTABLE_SECONDS) return true;
+      if (!opened) return true;
+      const end = slot.at + slot.seconds;
+      const at = active === clip.id && seated ? Math.min(Math.max(el.currentTime, slot.at), end - 0.2) : slot.at;
+      const need = Math.min(at + 1, end - 0.1);
+      let b: TimeRanges;
+      try {
+        b = opened.sb.buffered;
+      } catch {
+        return false;
+      }
+      for (let i = 0; i < b.length; i++) if (b.start(i) <= at + 0.1 && b.end(i) >= need) return true;
+      return false;
+    },
+    /** Whether the whole stream is gone: the source closed or the element failed. */
+    dead: () => broken || !!el.error || (!!opened && opened.ms.readyState !== "open"),
+    /** Forgets a passage, so the next start fetches and places it afresh. */
+    drop(clip: FeedClip): void {
+      const slot = slots.get(clip.id);
+      if (!slot) return;
+      slots.delete(clip.id);
+      if (streaming?.slot === slot) streaming.stop.abort();
+      if (last === slot) last = null;
+      if (active === clip.id) {
+        active = null;
+        seated = false;
+      }
+      void inTurn(async ({ ms, sb }) => {
+        if (ms.readyState !== "open") return;
+        const done = settled(sb);
+        sb.remove(slot.at, slot.at + SLOT_SECONDS - 1);
+        await done;
+      }).catch(() => {});
+    },
+    /** For pnpm test:phone: empties the buffer behind the books' back. */
+    evict(): Promise<void> {
+      return inTurn(async ({ sb }) => {
+        const done = settled(sb);
+        sb.remove(0, 1e9);
+        await done;
+      });
     },
     activeId: () => active,
     /** Whether the clock is the sounding passage's yet. */

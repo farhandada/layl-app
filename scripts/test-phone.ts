@@ -648,6 +648,46 @@ async function checkDiscover(browser: Browser) {
     `${labels.length} passages, ${labels.filter((l) => l.endsWith(reciter)).length} by ${reciter}; others: ${[...new Set(labels.filter((l) => !l.endsWith(reciter)).map((l) => l.split(", ").pop()))].join(" | ") || "none"}`);
   const playsThere = await playingNow();
   check("switching tabs plays without another tap", playsThere, playsThere ? "playing" : "not playing");
+
+  // What a real iPhone can do while the app is away and no simulator does:
+  // throw the stream's buffered audio out, or the stream itself. The owner
+  // came back, tapped, and nothing played until the app was closed (Nov
+  // 2026). Each is done by hand here, and the tap must still bring sound.
+  const moving = async () => {
+    const a = (await audio()).t;
+    await page.waitForTimeout(700);
+    const b = await audio();
+    return !b.paused && Math.abs(b.t - a) > 0.3;
+  };
+  // A passage that is streamed: in the local library some are whole files.
+  // From For you, which has more than the two the Following tab may hold.
+  await page.locator("[data-feed-tab='forYou']").tap();
+  await page.waitForTimeout(2500);
+  const streamed = () => page.evaluate(() => (window as unknown as { __clip: { kind(): string } }).__clip.kind() === "stream");
+  for (let n = 0; n < 14 && !((await streamed()) && (await moving())); n++) {
+    await flick(480, 180);
+    await page.waitForTimeout(2500);
+  }
+  for (const [name, lose] of [["its buffered audio", "evict"], ["the whole stream", "kill"]] as const) {
+    if (!(await streamed())) {
+      check(`a tap plays after the phone dropped ${name}`, true, "not a stream here, nothing to lose");
+      continue;
+    }
+    await page.waitForTimeout(400);
+    await page.touchscreen.tap(150, 300);
+    await page.waitForTimeout(700);
+    await hide(true);
+    await page.evaluate((lose) => (window as unknown as { __clip: Record<string, () => unknown> }).__clip[lose](), lose);
+    await page.waitForTimeout(500);
+    await hide(false);
+    await page.waitForTimeout(1500);
+    await page.touchscreen.tap(150, 300);
+    await page.waitForTimeout(3500);
+    const ok = await moving();
+    check(`a tap plays after the phone dropped ${name}`, ok,
+      ok ? "playing, clock moving" : await page.evaluate(() => (window as unknown as { __clip: { debug(): string } }).__clip.debug()));
+    await page.waitForTimeout(400);
+  }
   // Put the library back as it was.
   if (!wasFollowing) {
     await page.evaluate(async (name) => {

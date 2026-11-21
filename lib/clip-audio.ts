@@ -153,6 +153,12 @@ function ensure(): Audio | null {
       for (let i = 0; i < b.length; i++) r.push(`${b.start(i).toFixed(2)}-${b.end(i).toFixed(2)}`);
       return `${now?.el === stream ? "stream" : "file"} t=${stream.currentTime.toFixed(2)} paused=${stream.paused} rs=${stream.readyState} seeking=${stream.seeking} err=${stream.error?.code ?? "-"} buffered=[${r.join(" ")}] | file t=${file.currentTime.toFixed(1)} paused=${file.paused}`;
     },
+    // The two ways a stream is lost behind the feed's back, done by hand.
+    evict: () => audio?.engine?.evict(),
+    kill: () => {
+      stream.removeAttribute("src");
+      stream.load();
+    },
     nextReady: () => {
       const next = feed().clips[feed().position + 1];
       return next ? clipReady(next) : true;
@@ -404,6 +410,34 @@ export function keepClips(clips: FeedClip[]): void {
     void source.then((s) => {
       if (s.blob) URL.revokeObjectURL(s.url);
     });
+  }
+}
+
+/**
+ * Whether the sounding passage's audio is still there to be played. False
+ * after the phone has thrown the stream's buffer away, or the stream itself,
+ * while the app was in the background (lib/clip-stream.ts `intact`).
+ */
+export function clipIntact(clip: FeedClip): boolean {
+  const a = ensure();
+  if (!a?.engine || now?.el !== a.stream || now.clip.id !== clip.id) return true;
+  return !a.engine.dead() && a.engine.intact(clip);
+}
+
+/**
+ * Throws away what is held of a passage, and the whole stream if that is
+ * what was lost, so that playing it next starts from nothing. It begins
+ * again from the passage's start.
+ */
+export function mendClip(clip: FeedClip): void {
+  const a = ensure();
+  if (!a?.engine) return;
+  if (a.engine.dead()) {
+    note("  stream lost: starting a new one");
+    a.engine = streamSupported() ? createStream(a.stream) : null;
+  } else {
+    note(`  ${clip.track.surahName ?? "?"} ${clip.ayahFrom} lost from the buffer: fetching it again`);
+    a.engine.drop(clip);
   }
 }
 
