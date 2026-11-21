@@ -4,24 +4,25 @@ import TrackList from "@/components/track-list";
 import NewPlaylistForm from "@/components/new-playlist-form";
 import AccountAvatar from "@/components/account-avatar";
 import LibraryList from "@/components/library-list";
-import { getFavorites, getLibraryItems, getTracksNeedingReview } from "@/lib/queries";
+import { getFavorites, getLibraryItems, getReciterSuggestions, getTracksNeedingReview } from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Library · Layl" };
 
 export default async function LibraryPage() {
   const canEdit = (await getRole()) === "admin";
-  const [favorites, items, untagged] = await Promise.all([
+  const [favorites, items, suggestions, untagged] = await Promise.all([
     getFavorites(),
     // Each account's own: a tester's playlists and follows are theirs.
     getLibraryItems(),
+    getReciterSuggestions(),
     // Drafts are the owner's to confirm; a tester never sees them.
     canEdit ? getTracksNeedingReview() : [],
   ]);
 
   return (
     <div className="mx-auto max-w-5xl px-4 pt-4 md:px-8 md:pt-10">
-      <div className="mb-8 flex items-center gap-3">
+      <div className="mb-5 flex items-center gap-3">
         <AccountAvatar />
         <h1 className="flex-1 text-2xl font-semibold tracking-tight">Library</h1>
         {/* Everyone's own: a tester's playlists and hearts are theirs. */}
@@ -47,7 +48,7 @@ export default async function LibraryPage() {
         </section>
       )}
 
-      <LibraryList items={items} favoritesCount={favorites.length} />
+      <LibraryList items={items} favorites={favorites} suggestions={suggestions} />
     </div>
   );
 }

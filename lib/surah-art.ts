@@ -9,3 +9,17 @@ export function surahArtUrl(surahNumber: number | null | undefined): string | nu
   if (!surahNumber || surahNumber < 1 || surahNumber > 114) return null;
   return `/surah-art/${surahNumber}.jpg`;
 }
+
+/**
+ * One address for a recitation's picture, in the order components/track-art.tsx
+ * draws it: its cover, else its reciter's photo, else the surah's tile. For
+ * the places that lay several out as one tile (Library's Favorites and
+ * playlist covers), where the component's own box is no use.
+ */
+export function trackArtUrl(track: {
+  coverUrl?: string | null;
+  reciterPhotoUrl?: string | null;
+  surahNumber?: number | null;
+}): string | null {
+  return track.coverUrl ?? track.reciterPhotoUrl ?? surahArtUrl(track.surahNumber);
+}

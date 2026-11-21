@@ -119,8 +119,13 @@ export type LibraryItem = {
   name: string;
   href: string;
   imageUrl: string | null;
+  /** A playlist's first few pictures, each different, for its cover. */
+  covers?: string[];
   /** Recitations in a playlist, or by a reciter. */
   count: number;
   /** Milliseconds; what "Recents" sorts by, newest first. */
   recent: number;
 };
+
+/** A reciter Library offers to follow. */
+export type ReciterSuggestion = { id: string; name: string; photoUrl: string | null };

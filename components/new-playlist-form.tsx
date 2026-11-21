@@ -12,7 +12,12 @@ import { Loader2, Plus } from "lucide-react";
  * page is editable in place, so naming happens whenever it becomes obvious what
  * the thing actually is.
  */
-export default function NewPlaylistButton({ compact = false }: { compact?: boolean }) {
+/**
+ * Makes a playlist and opens it, for any button that offers to: Library's +
+ * and its "New playlist" tile share this, so they can't come to do it two
+ * ways.
+ */
+export function useNewPlaylist(): { create: () => void; busy: boolean; error: string | null } {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -41,6 +46,12 @@ export default function NewPlaylistButton({ compact = false }: { compact?: boole
     // And drop the router's kept Library, or Back drew it without this one.
     router.refresh();
   }
+
+  return { create: () => void create(), busy, error };
+}
+
+export default function NewPlaylistButton({ compact = false }: { compact?: boolean }) {
+  const { create, busy, error } = useNewPlaylist();
 
   if (compact) {
     // Library's header, top right, where Spotify keeps its +: a full-width

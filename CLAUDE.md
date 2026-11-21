@@ -902,14 +902,21 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   through `player.pause()`, never `toggle()`: toggle acts on the element,
   `isPlaying` is what React last heard, and between the two a toggle starts
   a player that was already stopped. Held by `pnpm test:phone discover`.
-- **Library is one list, and reciters are followed.** `LibraryList`
-  (`components/library-list.tsx`), Spotify's Your Library: Favorites pinned,
-  Downloaded under it once something is saved, then playlists and followed
-  reciters together (`getLibraryItems`), chips to narrow, Recents or A–Z.
-  Recents is last touched — a playlist's last add, a reciter's last play — so
-  it doubles as "what I was listening to". Follow is `ReciterFollow` per
-  account, `POST /api/follows` (in `TESTER_WRITES` and `pnpm test:accounts`),
-  a button on the reciter's page.
+- **Library is sections, and reciters are followed.** `LibraryList`
+  (`components/library-list.tsx`), the owner's pick from three mock-ups, Nov
+  20 2026, over the one list with chips and a sort it had been (Spotify's
+  Your Library): with one favorite and nobody followed that was two rows
+  under a green block with a heart. Now Favorites is a banner showing its
+  own pictures with a play button on it, Downloaded a slim row once
+  something is saved, playlists a row of covers (four pictures when a
+  playlist has four different ones, `covers` from `getPlaylists`), and
+  reciters a row of four faces: the ones followed, then
+  `getReciterSuggestions` (most played by everyone, not yet followed) with
+  Follow under each. Rows are ordered by last touched (`recent`). The chips
+  and the sort are gone; bring them back if a library outgrows a row.
+  Follow is `ReciterFollow` per account, `POST /api/follows` (in
+  `TESTER_WRITES` and `pnpm test:accounts`), also a button on the reciter's
+  page. `useNewPlaylist` is the one way a playlist is made.
 - **Listening history is on Account** (`/account/history`,
   `getListeningHistory`), Spotify's place for it: everything played, newest
   first, grouped by the phone's day. TrackState holds one row per recitation,

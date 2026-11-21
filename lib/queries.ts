@@ -1,5 +1,5 @@
 import { artworkUrlFor, initialsArtworkUrlFor } from "@/lib/artwork-url";
-import { surahArtUrl } from "@/lib/surah-art";
+import { surahArtUrl, trackArtUrl } from "@/lib/surah-art";
 import { juzSurahs, nameOf, queryTokens, scoreName, scoreTrack, worthShowing } from "@/lib/search-match";
 import { SURAH_AYAH_COUNTS, SURAH_NAMES, SURAH_NAMES_ARABIC } from "@/lib/surahs";
 import "server-only";
@@ -13,7 +13,7 @@ import type { StreakView } from "@/lib/streak";
 import { KAHF, kahfIsDue, minutesSinceJumuahBegan } from "@/lib/home-shelves";
 import { sunsetMinutes } from "@/lib/sunset";
 import { clockIn } from "@/lib/time-zone";
-import type { LibraryItem, PlayerTrack, ReciterSummary, SurahMatch } from "@/lib/types";
+import type { LibraryItem, PlayerTrack, ReciterSuggestion, ReciterSummary, SurahMatch } from "@/lib/types";
 
 /** Everything a track row needs to become a PlayerTrack. */
 /**
@@ -768,9 +768,10 @@ export async function getPlaylists() {
       tracks: {
         where: { track: { publishedAt: { not: null } } },
         orderBy: { position: "asc" },
-        take: 1,
+        // Enough to find four different pictures for Library's cover.
+        take: 12,
         select: {
-          track: { select: { coverUrl: true, reciter: { select: { photoUrl: true } } } },
+          track: { select: { coverUrl: true, surahNumber: true, reciter: { select: { photoUrl: true } } } },
         },
       },
     },
@@ -778,6 +779,14 @@ export async function getPlaylists() {
   return rows.map(({ tracks, ...p }) => ({
     ...p,
     coverUrl: tracks[0] ? (tracks[0].track.coverUrl ?? tracks[0].track.reciter.photoUrl) : null,
+    covers: [
+      ...new Set(
+        tracks.flatMap(({ track }) => {
+          const url = trackArtUrl({ coverUrl: track.coverUrl, reciterPhotoUrl: track.reciter.photoUrl, surahNumber: track.surahNumber });
+          return url ? [url] : [];
+        }),
+      ),
+    ].slice(0, 4),
   }));
 }
 
@@ -980,6 +989,7 @@ export async function getLibraryItems(): Promise<LibraryItem[]> {
       name: p.name,
       href: `/library/${p.id}`,
       imageUrl: p.coverUrl,
+      covers: p.covers,
       count: p._count.tracks,
       recent: Math.max(p.createdAt.getTime(), addedAt.get(p.id) ?? 0),
     })),
@@ -995,6 +1005,35 @@ export async function getLibraryItems(): Promise<LibraryItem[]> {
         recent: Math.max(f.createdAt.getTime(), heardAt.get(f.reciter.id) ?? 0),
       })),
   ];
+}
+
+/**
+ * Reciters Library offers to follow: the most played across everyone that
+ * this account doesn't follow yet. Popularity, not this account's own
+ * listening, because the row is there for a library with nothing in it — a
+ * new tester has listened to nobody.
+ */
+export async function getReciterSuggestions(limit = 4): Promise<ReciterSuggestion[]> {
+  const { accountId } = await currentAccount();
+  const follows = await prisma.reciterFollow.findMany({ where: { accountId }, select: { reciterId: true } });
+  const grouped = await prisma.track.groupBy({
+    by: ["reciterId"],
+    where: { publishedAt: { not: null }, reciterId: { notIn: follows.map((f) => f.reciterId) } },
+    _sum: { playCount: true },
+    _count: { _all: true },
+    orderBy: [{ _sum: { playCount: "desc" } }, { _count: { id: "desc" } }],
+    take: limit,
+  });
+  if (grouped.length === 0) return [];
+  const reciters = await prisma.reciter.findMany({
+    where: { id: { in: grouped.map((g) => g.reciterId) } },
+    select: { id: true, name: true, photoUrl: true },
+  });
+  const byId = new Map(reciters.map((r) => [r.id, r]));
+  return grouped.flatMap((g) => {
+    const r = byId.get(g.reciterId);
+    return r ? [r] : [];
+  });
 }
 
 export type HistoryDay = { date: string; tracks: PlayerTrack[] };
