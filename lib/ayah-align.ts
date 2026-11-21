@@ -150,6 +150,23 @@ const AHEAD_DISTANCE_WEIGHT = 1.5;
 const SAME_PLACE_WORDS = 3;
 
 /**
+ * How far ahead of the cursor a line may land on three words alone.
+ *
+ * A jump back needs REPEAT_MIN_PAIRS matched words to start a pass; a jump
+ * forward needed only the three in a row every line needs, and forward has
+ * no way back — the cursor moves to wherever the line landed, and the look
+ * behind is shorter than the jump. On Ahmad Al-Ajmy's Maryam (Nov 2026)
+ * whisper heard the end of ayah 73 as "للذين امنوا يعملون": two words in a
+ * row there, three against ayah 96's "الذين آمنوا وعملوا". The cursor went to
+ * 96, ayat 74-86 were never matched, and when the recitation surfaced at 79
+ * it read as the reciter going back — so the highlight ran up to eight ayat
+ * ahead of him for a minute and a half. Past this many words, a short line
+ * is more likely a coincidence than the reciter having moved on, and the
+ * next line, which usually carries more words, settles it.
+ */
+const FAR_AHEAD_WORDS = 40;
+
+/**
  * Longest gap that may be filled by interpolating between two matched ayat.
  *
  * A short unmatched run inside continuous recitation is whisper losing a few
@@ -641,6 +658,7 @@ function bestPosition(
     const candidate = walk(line, corpus, seed);
     if (candidate.score < MIN_LINE_SCORE) continue;
     if (candidate.run < MIN_ANCHOR_RUN) continue;
+    if (seed - cursor > FAR_AHEAD_WORDS && candidate.pairs.length < REPEAT_MIN_PAIRS) continue;
     passing.push(candidate);
     // The margin is for a different place in the surah. Two seeds a word or
     // two apart are one place read two ways, and the better reading wins

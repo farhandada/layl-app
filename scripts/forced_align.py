@@ -30,7 +30,7 @@ what the last one measured. Measured on Ar-Rahman, worst drift by pass count:
 1 pass 4 ayat, 3 passes 4, 5 passes 3 — and ayah 50 went from 4 ayat out to
 exact. Anchor-based chunking on the same recording drifted 16.
 """
-import json, subprocess, sys
+import json, os, subprocess, sys
 import torch, torchaudio
 from transformers import AutoProcessor, AutoModelForCTC
 
@@ -68,6 +68,23 @@ PAD = 2.5
 # -0.3 because that is where it stops improving, and the cheaper it is the
 # more readily it would take frames from a line that merely scores badly.
 STAR_LOGP = -0.3
+# The most of the next chunk's lines a chunk also aligns, without reporting
+# them — see where it's used. FA_LOOKAHEAD=0 is the chunking before Nov 2026,
+# kept so the two can be compared on the same spec.
+#
+# Measured Nov 21 2026 over 38 forced timelines (1,322 starts), hearing four
+# seconds from every start that moved more than half a second, old -> new:
+#   one line                     27 fixed, 3 broken
+#   two lines, always            28 fixed, 3 broken — but Gebril's Al-Alaq 1
+#                                lost both its starts and 4 its fix
+#   two lines after a refrain    29 fixed, 3 broken (as shipped)
+# Of the three broken, two are reciters saying the ayah twice (Ibrahim Idris's
+# An-Nisa 158, Gebril's Al-Qasas 5), where the new start is the second saying;
+# Maher's Al-Hadid 6 is the one real loss, 2.6s late.
+LOOKAHEAD_LINES = int(os.environ.get("FA_LOOKAHEAD", "2"))
+# A second line rides along when the first one's words come back, word for
+# word, within this many lines.
+REFRAIN_SPAN = 3
 # Five, because that is where Ar-Rahman stopped improving. Each pass is one
 # more sweep of the recording, so this is the whole cost knob.
 DEFAULT_PASSES = 5
@@ -299,9 +316,24 @@ def main():
                 capped.append(group)
         chunks = [g for g in capped if g]
 
-        placed, ended = {}, {}
+        placed, ended, foreseen = {}, {}, {}
         for ci, group in enumerate(chunks):
             start = max(0.0, lines[group[0]]["t"] - PAD)
+            # Not too late, though. A late seed less the padding left the audio
+            # between the last line's end and there to no chunk at all, so
+            # whatever was recited in it could only be squeezed in after:
+            # Maher Al Meaqli's Ar-Rahman 22 was seeded 98.5s against a real
+            # start near 89, and with 21 placed right, 22 and 23 were still
+            # laid over a second and a half each. The previous chunk has
+            # already placed this line, as its lookahead (below) — with the
+            # line before it in the path, so that placement is anchored where
+            # the seed is a guess. Opening from the previous line's *end*
+            # instead was tried and was worse: that end is the last character
+            # emitted, a held note runs on past it, and the first characters
+            # of the next line latched on there (Ibrahim Idris's An-Nisa 158,
+            # six seconds early; Youssef Gebril's repeated Al-Alaq 1, eleven).
+            if group[0] in foreseen:
+                start = max(0.0, min(start, foreseen[group[0]] - PAD))
             # Never back into audio the previous chunk has already given to
             # its own last line. The padding exists to forgive a late seed,
             # but it also hands this chunk the tail of the ayah before it, and
@@ -315,7 +347,40 @@ def main():
             prev = chunks[ci - 1][-1] if ci else None
             if prev is not None and prev in ended and ended[prev] > start:
                 start = ended[prev]
-            nxt = lines[chunks[ci + 1][0]]["t"] if ci + 1 < len(chunks) else total
+            # The next chunk's first lines ride along, aligned and not reported.
+            #
+            # Without it a chunk's last line had nothing after it but the star,
+            # so where its words recur a few seconds on, both copies cost the
+            # same and the path could take the later one. Ar-Rahman's refrain
+            # does exactly that: on Maher Al Meaqli's recording ayah 21 was laid
+            # over ayah 23 — the same words, two ayat on — the star took 21 and
+            # 22, and the next chunk, which may not reach behind the last one's
+            # end, crushed 22 and 23 into a second each, so a tap on 22 played
+            # 24. With the next lines in the path, the line has to end before
+            # something that is really there, and only its own copy does.
+            #
+            # A second line when the first is itself a refrain: on the same
+            # recording the chunk ending at 66 carried only 67, "فبأي آلاء ربكما
+            # تكذبان", which is said again at 69, so the lookahead slid to the
+            # later copy, the chunk from 67 opened there, and 67 and 68 were
+            # squeezed into a second each. Carrying 68 as well pins 67 to its
+            # own copy (363.0s, 368.0s, both on the word). Always carrying two
+            # did that too but moved Gebril's Al-Alaq 1, after the Basmala and
+            # again where he goes back to it, four and fourteen seconds early.
+            look = []
+            if ci + 1 < len(chunks):
+                first = chunks[ci + 1][0]
+                j = first
+                while j < len(lines) and len(look) < LOOKAHEAD_LINES and (
+                        not look or any(lines[k]["text"] == lines[look[-1]]["text"]
+                                        for k in range(look[-1] + 1, min(len(lines), look[-1] + 1 + REFRAIN_SPAN)))):
+                    look.append(j)
+                    j += 1
+            if look:
+                after = look[-1] + 1
+                nxt = lines[after]["t"] if after < len(lines) else total
+            else:
+                nxt = lines[chunks[ci + 1][0]]["t"] if ci + 1 < len(chunks) else total
             end = min(total, nxt + PAD)
             seg = wave[int(start * SR):int(end * SR)]
             if seg.numel() < SR // 2:
@@ -343,6 +408,15 @@ def main():
                 ids.append(star)
             if not line_at:
                 continue
+            look_ti = None
+            for k, j in enumerate(look):
+                own = to_ids(lines[j]["text"])
+                if not own:
+                    continue
+                if k == 0:
+                    look_ti = len(ids)
+                ids.extend(own)
+                ids.append(star)
             try:
                 aligned, _ = torchaudio.functional.forced_align(
                     logp, torch.tensor([ids], dtype=torch.int32), blank=blank)
@@ -361,6 +435,8 @@ def main():
             # it locked on to whichever occurrence came first rather than this
             # one. That alone took Ash-Shu'ara from 2/8 exact to 7/8.
             ratio = seg.numel() / aligned.shape[1] / SR
+            if look_ti is not None:
+                foreseen[look[0]] = start + spans[look_ti].start * ratio
             for i, ti in line_at:
                 placed[i] = start + spans[ti].start * ratio
                 # Where the line's last character stops being emitted.

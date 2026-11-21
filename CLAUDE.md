@@ -336,6 +336,13 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   repeats (Gebril's Al-Alaq, Al-Ajmy's Al-Ma'arij, the bench's Al-Mulk) came
   out the same or closer. `pnpm repeats:probe` caches real transcripts in
   `~/.cache/layl-repeats` and diffs the matcher's output in seconds.
+  **Three words don't carry the cursor far** (`FAR_AHEAD_WORDS`, Nov 21
+  2026): a line landing more than 40 words ahead needs `REPEAT_MIN_PAIRS`
+  of agreement, not just a three-word run. On Al-Ajmy's Maryam
+  "للذين امنوا يعملون" matched ayah 96, 23 ayat on; 74-86 then never
+  matched, a false repeat appeared at 79, and the highlight ran ahead of
+  him for a minute. Tap check after: 96 right and 1 wrong, against 71 and 21.
+  48 of 50 cached transcripts came out identical.
 - **Ayah 1 is aligned on its own words.** The corpus prints the Basmala inside
   ayah 1, and `scripts/forced_align.py` used to hand CTC that text after the
   Basmala's own line, so ayah 1 lit mid-formula: At-Tur 1.2s against 4.0,
@@ -347,6 +354,16 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   "مَٰلِكِ" was matched to the same characters inside "ٱلرَّحْمَٰنِ" — ayah 4
   marked four seconds early, so tapping it played ayah 3. Found by a person
   reading along on a phone, not by any probe here.
+- **A chunk aligns the next chunk's first line too, and opens where it put
+  it** (`LOOKAHEAD_LINES`, Nov 21 2026). With nothing after its last line
+  but the star, a line whose words come back a few seconds on could take the
+  later copy — Ar-Rahman's refrain — and the next chunk, barred from
+  reaching behind, crushed what was between into a second each: on Maher's
+  Ar-Rahman a tap on 22 played 24. A second line rides along only when the
+  first is itself a refrain (67, said again at 69); always two moved Gebril's
+  Al-Alaq 1 early. Over 38 forced timelines, hearing every start that
+  moved: 29 fixed, 3 broken, two of those a reciter saying the ayah twice.
+  The table is on the constant. `FA_LOOKAHEAD=0` gives the old chunking.
 - **Tagged excerpts align from their tag.** `alignAyat` takes the track's
   `ayahStart` as both the cursor's start and a floor. Without the first, a
   clip from deep in a surah never matched (the search only looks a few
@@ -1483,7 +1500,9 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
 - **`pnpm test:repeats` covers false and real repeats in `alignAyat`** from
   corpus text, damaged like a transcript at four levels. A repeat invented in
   a straight recitation fails at any damage; a real one must be exact on
-  clean text. With the Nov 19 sort reverted it fails 13 cases.
+  clean text. With the Nov 19 sort reverted it fails 13 cases. It also
+  carries 39 real whisper lines of Al-Ajmy's Maryam, which fail with
+  `FAR_AHEAD_WORDS` removed (9 repeats invented, 74-86 unmatched).
 - **`pnpm test:edit-map` covers `lib/edit-map.ts`** — every v1 record shape plus
   the v2 segments model and its guards, exiting non-zero on failure. It is the
   cheapest way to know a change to the edit model didn't break back-compat with

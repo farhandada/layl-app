@@ -103,5 +103,63 @@ for (const damage of [0, 1, 2, 3]) {
     }
   }
 }
+// A real transcript, Ahmad Al-Ajmy's Maryam 69-86 read straight through
+// (whisper's lines, marks stripped). At 865s it heard the end of ayah 73 as
+// "للذين امنوا يعملون" — three words that read better as ayah 96 than as 73 —
+// and the cursor followed them 23 ayat ahead, so 74-86 were never matched and
+// the recitation surfacing at 79 read as the reciter going back. See
+// FAR_AHEAD_WORDS. Fails with that check removed.
+const MARYAM_AJMY: [number, number, string][] = [
+  [820.9, 826.8, "شيعة أيهم أشد على الرحمن"],
+  [826.8, 832.9, "عتيا ثم لنحن أعلم بالذين"],
+  [832.9, 840, "هم أولى بها صليا وإن يصير"],
+  [840, 845.0, "إن منكم إلا واردها كان على"],
+  [845.0, 849.8, "ربك حتما مقضيا ثم ننجي"],
+  [849.8, 854.9, "الذين اتقوا ونذر الظالمين"],
+  [854.9, 859.8, "فيها جثيا وإذا تتلى عليهم"],
+  [859.8, 865.2, "آياتنا بينات قال الذين كفروا"],
+  [865.2, 870, "للذين آمنوا يعملون"],
+  [870, 875.7, "يوم يؤي الفريقين خير مقاما"],
+  [875.7, 880.6, "وأحسن نديا وكم أهلكنا"],
+  [880.6, 886.2, "قبلهم من قرن هم أحسن أثاثا"],
+  [886.2, 891.4, "ورئيا قل من كان في الضلالة"],
+  [891.4, 896.9, "فليمدد له الرحمن مدا حتى"],
+  [896.9, 900, "إذا رأوا مليما"],
+  [900, 904.3, "لا يوعدون إن العذاب وإن"],
+  [904.3, 908.8, "الساعة فسيعلمون من هو شر"],
+  [908.8, 912.9, "مكانا وأضعف جندا ويزيد"],
+  [912.9, 918.5, "الله الذين اهتدوا هدى والباقيات"],
+  [918.5, 923.4, "الصالحات خير عند ربك ثوابا"],
+  [923.4, 927.6, "وخير مردا أفرأيت الذي"],
+  [927.6, 930, "كريم"],
+  [930, 934.6, "ونفر بآياتنا وقال لأوتين"],
+  [934.6, 939.0, "مالا وولدا أطلع الغيب أم"],
+  [939.0, 943.6, "اتخذ عند الرحمن عهدا كلا"],
+  [943.6, 948.1, "سنكتب ما يقول ونمد له من"],
+  [948.1, 952.4, "العذاب مدا ونرثه ما يقول"],
+  [952.4, 956.7, "ويأتينا فردا واتخذوا من"],
+  [956.7, 960, "دون الله ال"],
+  [960, 964.4, "إله آلهة ليكونوا لهم عزا"],
+  [964.4, 970.0, "كلا سيكفرون بعبادتهم ويكونون"],
+  [970.0, 975.2, "عليهم ضدا ألم تر أنا أرسلنا"],
+  [975.2, 980.4, "الشياطين على الكافرين تؤزهم"],
+  [980.4, 984.8, "أزا فلا تعجل عليهم إنما"],
+  [984.8, 990, "نعد لهم عدا يوم نح"],
+  [990, 995.1, "وحر المتقين إلى الرحمن وفدا"],
+  [995.1, 999.5, "ونسوق المجرمين إلى جهنم"],
+  [999.5, 1004.2, "وردا لا يملكون الشفاعة إلا"],
+  [1004.2, 1008.6, "من اتخذ عند الرحمن عهدا"],
+];
+{
+  const segments = MARYAM_AJMY.map(([startSeconds, endSeconds, text]) => ({ startSeconds, endSeconds, text }));
+  const timings = alignAyat(segments, 19, { startAyah: 69 })?.timings ?? [];
+  const extra = timings.length - new Set(timings.map((t) => t.ayah)).size;
+  const unmatched = timings.filter((t) => t.ayah >= 74 && t.ayah <= 86 && t.confidence < 1).map((t) => t.ayah);
+  if (extra > 0 || unmatched.length > 0) {
+    failed++;
+    console.log(`FAIL  Maryam, Al-Ajmy (real transcript): ${extra} repeats invented, ayat ${unmatched.join(",") || "none"} not matched`);
+  }
+}
+
 console.log(failed ? `\n${failed} failed` : `\nall good${missed ? ` (${missed} real repeats under damage not fully found — not failed, see header)` : ""}`);
 process.exit(failed ? 1 : 0);
