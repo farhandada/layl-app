@@ -66,10 +66,15 @@ tested by tripping them:
 
 - **`deploy/egress-cap.sh`, on the VM, with no lag.** Outgoing traffic is the
   one cost that can grow without anyone choosing it (~$0.12/GB past the free
-  1GB). The VM counts what it sends and drops every container's traffic past
-  20GB in a month (about $2.30), holds outgoing speed to 20mbit, and limits new
-  connections per address. `sudo egress-cap status` on the VM reads it. Install
-  steps are in the script.
+  1GB; October 2026 sent 0.3GB to the internet with one person using it). The
+  VM drops every container's traffic past 10GB in a month (at most about $2),
+  holds outgoing speed to 20mbit, and limits new connections per address. The
+  monthly figure is held twice: counted each minute into a state file, and
+  handed to the kernel as an iptables quota that cuts off mid-transfer with
+  nothing having to run. `sudo egress-cap status` on the VM reads it;
+  `egress-cap install` sets up cron, a systemd timer and a Docker hook — the
+  last because Docker drops the rule's hook whenever it starts, which a reboot
+  test showed as a minute with no limit attached.
 - **`deploy/billing-shutoff/`, on Google's side, as the backstop.** A $3 budget
   publishes the month's cost to Pub/Sub and a function disconnects billing from
   the project when the cost is over it — $3 and not $5 because Google's figures
@@ -82,6 +87,18 @@ tested by tripping them:
   `roles/browser` on the project: without the second it cannot read the
   billing state and fails with a 403, which only the real over-budget test
   showed.
+
+Two smaller locks, both on the project: the CPU quota is lowered from 32 to 2
+(a stolen login can't start anything bigger than this VM while the shutoff's
+figures catch up; raise it under IAM → Quotas before resizing), and VM
+Manager is off (`enable-osconfig=FALSE`), since it was a $2.23 list-price line
+riding on a free allowance nothing here uses.
+
+Not done, and the one thing that would make traffic free outright: the VM's
+address is on Premium network tier, where 1GB a month is free. On Standard
+tier 200GB is. Switching means a new static IP, so both DuckDNS names have to
+be re-pointed by hand at duckdns.org — nothing on the VM holds that token —
+and the old address released, since a reserved address nothing uses is billed.
 
 A copy of the VM's `.env.production` is kept on the laptop as
 `.env.production.vm-backup` (git-ignored): it was the one thing on the VM that

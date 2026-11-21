@@ -27,8 +27,9 @@ These have been stated repeatedly. Don't re-litigate them.
   The VM itself is still free (October's real bill was $1.31, all of it a
   snapshot schedule, now detached). Two caps hold the ceiling and both were
   tripped on purpose to prove them: `deploy/egress-cap.sh` on the VM (stops
-  serving past 20GB sent in a month) and `deploy/billing-shutoff/` (disconnects
-  billing at $3). Anything that would add a billed Google resource — a bigger
+  serving past 10GB sent in a month, enforced by a kernel quota as well as a
+  minute count) and `deploy/billing-shutoff/` (disconnects billing at $3). The
+  project's CPU quota is lowered to 2 for the same reason. Anything that would add a billed Google resource — a bigger
   machine, a second disk, a snapshot, a new service — is the owner's call first.
   See "What it costs" in `deploy/README.md`.
   What has *not* changed is where the work happens: yt-dlp, ffmpeg, whisper.cpp
