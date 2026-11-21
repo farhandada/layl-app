@@ -1001,7 +1001,7 @@ function Feed({ mode }: { mode: FeedMode }) {
       </span>
       <span
         aria-hidden
-        className={`pointer-events-none absolute inset-x-0 bottom-0 block bg-white/10 transition-[height] duration-100 ${scrubbing ? "h-1.5" : "h-0.5"}`}
+        className={`pointer-events-none absolute inset-x-0 bottom-1.5 block rounded-full bg-white/25 transition-[height] duration-100 ${scrubbing ? "h-1.5" : "h-[3px]"}`}
       >
         <span
           data-loading={rest === null && (!playing || stalled) ? "" : undefined}
@@ -1009,9 +1009,18 @@ function Feed({ mode }: { mode: FeedMode }) {
         />
         <span
           ref={barRef}
-          className={`block h-full bg-accent ${rest === null && (!playing || stalled) && !scrubbing ? "invisible" : ""}`}
+          className={`relative block h-full rounded-full bg-accent ${rest === null && (!playing || stalled) && !scrubbing ? "invisible" : ""}`}
           style={{ width: "0%" }}
-        />
+        >
+          {/* The knob is what says the line can be dragged. It was a bare
+              2px line on the tab bar's edge, which read as a border: the
+              owner, Nov 2026, "you don't know it's there". The same white
+              knob on green as the full player's own line. */}
+          <span
+            data-scrub-knob
+            className={`absolute right-0 top-1/2 block translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow-[0_0_4px_rgba(0,0,0,0.5)] transition-[width,height] duration-100 ${scrubbing ? "size-4" : "size-3"}`}
+          />
+        </span>
       </span>
       {saving && (
         <Suspense fallback={null}>

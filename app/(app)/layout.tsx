@@ -81,7 +81,9 @@ export default async function AppLayout({
               hard line, the way the tab bar reads in Spotify. It fades to
               `bg/0` rather than `transparent` — the same colour at zero
               alpha, so there's no grey midpoint to interpolate through. */}
-          <div className="pointer-events-none absolute inset-x-0 bottom-full h-8 bg-gradient-to-t from-bg to-bg/0" />
+          {/* Not on Discover (globals.css takes it off there): the feed is
+              full screen and has its progress line in exactly this strip. */}
+          <div data-stack-fade className="pointer-events-none absolute inset-x-0 bottom-full h-8 bg-gradient-to-t from-bg to-bg/0" />
           <PlayerBar />
           <BottomNav />
         </div>

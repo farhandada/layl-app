@@ -456,3 +456,14 @@ input[type="range"]:active::-moz-range-thumb {
   from { transform: translateY(70%) scale(0.8); opacity: 0; }
   to { transform: translateY(0) scale(1); opacity: 1; }
 }
+
+/*
+ * The fade over the tab bar is for a page scrolling under it. Discover does
+ * not scroll: it is full screen, and its progress line lives in the 32px
+ * this fade covers. Until Nov 2026 the fade was painted over the line, which
+ * is most of why the owner said of it "you don't know it's there" — the
+ * line was accent green and the knob white, and both drew as dark grey.
+ */
+html:has([data-scrub]) [data-stack-fade] {
+  display: none;
+}
