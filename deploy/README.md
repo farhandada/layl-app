@@ -94,11 +94,28 @@ figures catch up; raise it under IAM → Quotas before resizing), and VM
 Manager is off (`enable-osconfig=FALSE`), since it was a $2.23 list-price line
 riding on a free allowance nothing here uses.
 
-Not done, and the one thing that would make traffic free outright: the VM's
-address is on Premium network tier, where 1GB a month is free. On Standard
-tier 200GB is. Switching means a new static IP, so both DuckDNS names have to
-be re-pointed by hand at duckdns.org — nothing on the VM holds that token —
-and the old address released, since a reserved address nothing uses is billed.
+**The VM's address is on Standard network tier** (`quran-app-ip-std`,
+35.208.38.188, since Nov 21 2026). Premium, the default, gives 1GB of
+internet traffic a month free; Standard gives 200GB, and with testers the
+first was going to be passed. A tier can't be changed on an address, so the
+move was a new static IP: reserve it with `--network-tier STANDARD`, swap the
+VM's access config onto it, re-point every DuckDNS name by hand at duckdns.org
+(nothing on the VM holds that token; the account signs in with Google), then
+delete the old address — a reserved address nothing uses is billed about a
+cent an hour. Downtime was the couple of minutes between the swap and the
+names following. `LIMIT_GB` in the egress cap is still the Premium figure of
+10 on purpose: raise it only once a bill has shown Standard-tier traffic at
+$0.00.
+
+The site answers on three names, all in `APP_DOMAIN` on the VM:
+`layl-app.duckdns.org` (the one to hand out), `laylapp.duckdns.org` and
+`quran-farhan.duckdns.org` (kept so home-screen apps installed from them go
+on working). A new name needs R2's CORS rule too, for direct uploads and for
+reading audio bytes from the page (downloads, Discover's cuts of uploaded
+recitations): `pnpm r2:cors --apply` with every origin. The R2 keys in
+`.env.production` and `.env.worker` are refused for that ("Access Denied") —
+they are object keys, not bucket-admin ones — so it is done from the
+Cloudflare dashboard, R2 → bucket → Settings → CORS policy.
 
 A copy of the VM's `.env.production` is kept on the laptop as
 `.env.production.vm-backup` (git-ignored): it was the one thing on the VM that
