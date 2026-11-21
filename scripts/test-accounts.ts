@@ -88,6 +88,7 @@ const PERSONAL_WRITES: Record<string, string[]> = {
   "/api/favorites": ["POST"],
   "/api/follows": ["POST"],
   "/api/clips": ["POST"],
+  "/api/feedback": ["POST"],
   "/api/playlists": ["POST"],
   "/api/playlists/x1": ["PATCH", "DELETE"],
   "/api/playlists/x1/tracks": ["POST", "PATCH", "DELETE"],

@@ -1231,6 +1231,14 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   **To check both views while building**: `localhost:3000/api/dev/as?role=tester`
   (or `role=owner`) signs this browser in with no password — dev server only,
   localhost only, same in the Simulator's Safari.
+- **Testers write to the owner from Account → Send feedback** (Nov 21
+  2026, the owner's pick over "they just message me").
+  `components/feedback-row.tsx` posts to `/api/feedback`, which is in
+  `TESTER_WRITES` and `pnpm test:accounts`; the owner reads them under
+  Settings → Testers (`listFeedback`). Its own `Feedback` table, not
+  `Suggestion`: that one is the public, switched-off `/suggest` box with no
+  account on it. The row keeps the tester's name and a nullable account, so
+  deleting a tester keeps what they said. The owner's Account has no row.
 - **The database is backed up nightly by `.github/workflows/backup-db.yml`**,
   encrypted, into R2 under a random name, newest 14 kept — the bucket is
   public through r2.dev, so a plain dump at a dated key would be readable by

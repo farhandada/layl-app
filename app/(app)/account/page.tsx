@@ -2,6 +2,7 @@ import { ChevronRight, History, Settings } from "lucide-react";
 import BackButton from "@/components/back-button";
 import PrefetchLink from "@/components/prefetch-link";
 import ScrollToHash from "@/components/scroll-to-hash";
+import FeedbackRow from "@/components/feedback-row";
 import ReciterCircles from "@/components/reciter-circles";
 import TrackList from "@/components/track-list";
 import { AccountPicture } from "@/components/account-avatar";
@@ -128,6 +129,8 @@ export default async function AccountPage() {
           <span className="flex-1 text-sm">Recently played</span>
           <ChevronRight size={18} className="text-muted" />
         </PrefetchLink>
+        {/* The owner has nobody to send it to. */}
+        {role !== "admin" && <FeedbackRow className={`${row} w-full text-left`} />}
         <PrefetchLink href="/account/settings" className={row}>
           <Settings size={18} className="text-muted" />
           <span className="min-w-0 flex-1">

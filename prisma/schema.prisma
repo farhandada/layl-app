@@ -275,6 +275,26 @@ model Account {
   reciterListenDays ReciterListenDay[]
   trackStates       TrackState[]
   pushSubscriptions PushSubscription[]
+  feedback          Feedback[]
+}
+
+/// What a tester wrote to the owner from Account → Send feedback, read under
+/// Settings → Testers. Not a Suggestion: that table is the public, switched-off
+/// /suggest box with no account on it, and this one is only useful because it
+/// says who wrote it.
+///
+/// The name is copied onto the row and the account link is nullable, so
+/// deleting a tester removes their listening and keeps what they told you.
+model Feedback {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  accountId String?
+  account   Account? @relation(fields: [accountId], references: [id], onDelete: SetNull)
+  fromName  String
+  /// Capped at MAX_MESSAGE_LENGTH by app/api/feedback/route.ts.
+  message   String
+
+  @@index([createdAt])
 }
 
 /// A phone that asked to be reminded to keep its streak (lib/push.ts). One

@@ -56,3 +56,16 @@ export async function listTesters(): Promise<TesterRow[]> {
     createdAt: r.createdAt.toISOString(),
   }));
 }
+
+export type FeedbackRow = { id: string; fromName: string; message: string; createdAt: string };
+
+/** What testers have written, newest first, for Settings → Testers. */
+export async function listFeedback(limit = 100): Promise<FeedbackRow[]> {
+  const rows = await prisma.feedback.findMany({ orderBy: { createdAt: "desc" }, take: limit });
+  return rows.map((r) => ({
+    id: r.id,
+    fromName: r.fromName,
+    message: r.message,
+    createdAt: r.createdAt.toISOString(),
+  }));
+}

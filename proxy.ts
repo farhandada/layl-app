@@ -132,6 +132,8 @@ export const TESTER_WRITES: readonly RegExp[] = [
   /^\/api\/follows$/,
   // What Discover's feed noticed them hear or skip; shapes their own feed.
   /^\/api\/clips$/,
+  // A note to the owner, read under Settings → Testers.
+  /^\/api\/feedback$/,
   /^\/api\/playlists$/,
   /^\/api\/playlists\/[^/]+$/,
   /^\/api\/playlists\/[^/]+\/tracks$/,
