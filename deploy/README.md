@@ -115,7 +115,8 @@ reading audio bytes from the page (downloads, Discover's cuts of uploaded
 recitations): `pnpm r2:cors --apply` with every origin. The R2 keys in
 `.env.production` and `.env.worker` are refused for that ("Access Denied") —
 they are object keys, not bucket-admin ones — so it is done from the
-Cloudflare dashboard, R2 → bucket → Settings → CORS policy.
+Cloudflare dashboard, R2 → bucket → Settings → CORS policy. All three
+names are listed there as of Nov 21 2026, for PUT and GET.
 
 A copy of the VM's `.env.production` is kept on the laptop as
 `.env.production.vm-backup` (git-ignored): it was the one thing on the VM that
