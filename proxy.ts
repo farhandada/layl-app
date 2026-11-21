@@ -53,7 +53,11 @@ function isPublic(pathname: string): boolean {
   // same reason as /api/artwork: iOS fetches lock-screen artwork without
   // the page's cookies (scripts/build-surah-art.ts).
   return (
-    pathname.startsWith("/icons/") || pathname.startsWith("/splash/") || pathname.startsWith("/surah-art/")
+    pathname.startsWith("/icons/") ||
+    pathname.startsWith("/splash/") ||
+    pathname.startsWith("/surah-art/") ||
+    // The Arabic font: the sign-in screen's stylesheet names it too.
+    pathname.startsWith("/fonts/")
   );
 }
 

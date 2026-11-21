@@ -20,7 +20,9 @@
  */
 const BUILD = new URL(self.location.href).searchParams.get("v") || "dev";
 const CACHE = `recitations-${BUILD}`;
-const PRECACHE = ["/icons/icon-192.png", "/icons/icon-512.png"];
+// The Arabic font with them: Home is drawn with it, and it has a fixed
+// address so that every build's cache starts with it already in.
+const PRECACHE = ["/icons/icon-192.png", "/icons/icon-512.png", "/fonts/amiri-arabic.woff2"];
 
 /**
  * Reciter photos and cover art, kept apart from the build cache on purpose.
@@ -324,7 +326,9 @@ self.addEventListener("fetch", (event) => {
 
   // Hashed build output and icons are immutable — serve from cache first.
   const isStatic =
-    url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/icons/");
+    url.pathname.startsWith("/_next/static/") ||
+    url.pathname.startsWith("/icons/") ||
+    url.pathname.startsWith("/fonts/");
 
   if (isStatic) {
     event.respondWith(

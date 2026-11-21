@@ -1043,6 +1043,18 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   `resumePositionSeconds`, which is not merely displayed: it feeds straight into
   `playQueue`, so a reused home resumes a recitation wherever its snapshot says.
   Read the comment on `staleTimes` before raising it.
+- **Amiri is not next/font's.** It is `public/fonts/amiri-arabic.woff2`,
+  with its `@font-face` in `globals.css`, a `<link rel="preload">` in the
+  root layout's own `<head>`, and a place in the worker's `PRECACHE`. Through
+  next/font the preload went out as a `Link` header only, and on the owner's
+  phone the surah names on Home were the last thing to settle, drawn in the
+  system's Arabic and swapped after the pictures (Nov 20 2026). Measured in
+  WebKit after: the font is asked for in the same millisecond as the
+  stylesheet. Whether the header was being ignored for a page served from the
+  worker's cache was not proven; the page naming the font itself does not
+  depend on the answer. A subset holding only the surah names' letters was
+  tried first, to inline: Arabic shaping passes through glyphs the finished
+  names don't show, and 112 of 114 names shaped differently in it.
 - **A deploy must not empty the phone.** The worker's cache is named after the
   build, and until Nov 2026 a new build's cache started empty — so the open
   after *every* deploy was a cold one, and on a day of twenty deploys that was
