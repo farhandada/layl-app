@@ -85,16 +85,17 @@ export default function PlayerBar() {
   }, []);
 
   if (!current) return null;
-  // Discover is full screen, as a reel is (the owner's ask, Nov 2026): a
-  // paused recitation's bar under it is clutter, and the feed has just
-  // paused it. It comes back the moment the player is sounding — "Continue
-  // full surah" — since then it is the only way to reach what's playing, and
-  // stays while its sheet is open so pausing in the sheet doesn't close it.
-  // The bar itself is not drawn there while paused even with the sheet open:
-  // it sat under the sheet, so closing the sheet on a paused recitation
-  // showed it for the length of the slide and then took it away ("it's
-  // still showing that thing for like half a second", the owner).
-  const barHidden = pathname === "/discover" && !isPlaying;
+  // Discover is full screen, as a reel is (the owner's ask, Nov 2026), and
+  // this bar is never drawn there. It used to come back while the player
+  // was sounding ("Continue full surah"), as the only way to reach what was
+  // playing. But the full player opens by itself there, and putting it away
+  // stops the surah and gives the sound back to the feed
+  // (PLAYER_CLOSED_EVENT), so all the bar did was sit under the sheet and
+  // show as the sheet slid away, until the surah's pause had landed: "that
+  // thing at the bottom is still there for just a little bit" (the owner,
+  // Nov 20). It was hidden there only while paused before, for the same
+  // complaint about a paused surah.
+  const barHidden = pathname === "/discover";
   if (barHidden && !sheetOpen) return null;
 
   const max = duration > 0 ? duration : current.durationSeconds || 0;

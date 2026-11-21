@@ -602,6 +602,13 @@ async function checkDiscover(browser: Browser) {
   check("Continue full surah opens the full player, carrying on", sheet && handed.player >= left - 1 && handed.player <= left + 8 && handed.clipsPlaying === 0,
     `${sheet ? "player open" : "no player"}, recitation at ${handed.player.toFixed(1)}s after the passage's ${left.toFixed(1)}s, ${handed.clipsPlaying} passages still sounding`);
   const tileInPlayer = await tile();
+  // The mini player is not under the full player on Discover: it showed as
+  // the sheet slid away, until the surah's pause had landed.
+  const barUnder = await page.evaluate(() => {
+    const b = document.querySelector<HTMLElement>("[aria-label='Open now playing']");
+    return !!b && b.getClientRects().length > 0;
+  });
+  check("no player bar sits under the full player on Discover", !barUnder, barUnder ? "drawn under the sheet" : "not drawn");
   // Put the player away while the surah plays: the surah stops, the passage
   // takes the sound back from where the surah had reached, and no bar is
   // left over the feed. It played on under a silent feed until Nov 2026.

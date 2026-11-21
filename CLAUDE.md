@@ -902,6 +902,10 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   through `player.pause()`, never `toggle()`: toggle acts on the element,
   `isPlaying` is what React last heard, and between the two a toggle starts
   a player that was already stopped. Held by `pnpm test:phone discover`.
+  **The mini player is never drawn on Discover** (same day): it used to
+  show there while the player sounded, which put it under the full player,
+  and it showed as the sheet slid away until the surah's pause landed. This
+  supersedes "hidden on Discover unless the player is sounding" below.
 - **Library is sections, and reciters are followed.** `LibraryList`
   (`components/library-list.tsx`), the owner's pick from three mock-ups, Nov
   20 2026, over the one list with chips and a sort it had been (Spotify's
