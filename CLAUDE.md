@@ -1043,15 +1043,15 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   `resumePositionSeconds`, which is not merely displayed: it feeds straight into
   `playQueue`, so a reused home resumes a recitation wherever its snapshot says.
   Read the comment on `staleTimes` before raising it.
-- **Follow-along's ayat are set in Scheherazade New** (`font-recite`,
-  `public/fonts/scheherazade-new-arabic.woff2`), the owner's pick from four
-  mock-ups (Nov 20 2026); until then they had no font at all and fell to the
-  system's Arabic. Discover and the surah names stay Amiri. In the worker's
-  `PRECACHE`, not preloaded in the page: no first screen uses it. The size
-  control is a stepper, A− and A+ with a dot per size (five), also their pick,
-  over two bare letters that showed neither which size was on nor how many
-  there were. `PHONE_SHOT=<file>` on `pnpm test:phone` keeps a picture of
-  follow-along as it opens.
+- **Follow-along's ayat are Amiri, the same as Discover's** (`font-arabic`).
+  Until Nov 20 2026 they had no font set and fell to the system's Arabic. The
+  owner first picked Scheherazade New from four mock-ups, saw it shipped
+  beside Discover, and asked for the two to match; it went out and came back
+  the same evening, file and all. The size control is a stepper, A− and A+
+  with a dot per size (five), also their pick, over two bare letters that
+  showed neither which size was on nor how many there were.
+  `PHONE_SHOT=<file>` on `pnpm test:phone` keeps a picture of follow-along as
+  it opens.
 - **Amiri is not next/font's.** It is `public/fonts/amiri-arabic.woff2`,
   with its `@font-face` in `globals.css`, a `<link rel="preload">` in the
   root layout's own `<head>`, and a place in the worker's `PRECACHE`. Through

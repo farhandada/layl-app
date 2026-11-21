@@ -22,14 +22,7 @@ const BUILD = new URL(self.location.href).searchParams.get("v") || "dev";
 const CACHE = `recitations-${BUILD}`;
 // The Arabic font with them: Home is drawn with it, and it has a fixed
 // address so that every build's cache starts with it already in.
-// Follow-along's font too, which no first screen asks for: here so it is
-// already on the phone the first time follow-along is opened.
-const PRECACHE = [
-  "/icons/icon-192.png",
-  "/icons/icon-512.png",
-  "/fonts/amiri-arabic.woff2",
-  "/fonts/scheherazade-new-arabic.woff2",
-];
+const PRECACHE = ["/icons/icon-192.png", "/icons/icon-512.png", "/fonts/amiri-arabic.woff2"];
 
 /**
  * Reciter photos and cover art, kept apart from the build cache on purpose.

@@ -419,7 +419,7 @@ export default function FollowAlong({
                   dir="rtl"
                   lang="ar"
                 >
-                  <span className={`font-recite ${ARABIC_SIZES[sizeStep]} leading-[2.2]`}>{ayah.text}</span>
+                  <span className={`font-arabic ${ARABIC_SIZES[sizeStep]} leading-[2.2]`}>{ayah.text}</span>
                   {/* Ayah 0 is the Basmala, which every surah but At-Tawbah
                       opens with and which is not one of its numbered ayat —
                       Al-Fatihah counts it as ayah 1 and so never reaches
