@@ -1,5 +1,6 @@
 "use client";
 
+import { NOW_PLAYING_RELEASED, nowPlayingArtwork, nowPlayingHeld } from "@/lib/now-playing";
 import {
   createContext,
   useCallback,
@@ -1311,44 +1312,26 @@ export default function PlayerProvider({
   );
 
   // ---- Media Session: lock screen / control centre -----------------------
+  // Discover holds the tile while its passage is what sounds (lib/now-
+  // playing.ts). Each effect below stands aside then, and runs again when
+  // it lets go.
+  const [released, setReleased] = useState(0);
+  useEffect(() => {
+    const again = () => setReleased((n) => n + 1);
+    window.addEventListener(NOW_PLAYING_RELEASED, again);
+    return () => window.removeEventListener(NOW_PLAYING_RELEASED, again);
+  }, []);
+
   useEffect(() => {
     if (typeof navigator === "undefined" || !("mediaSession" in navigator)) return;
+    if (nowPlayingHeld()) return;
 
     if (!current) {
       navigator.mediaSession.metadata = null;
       return;
     }
 
-    // One square, always, from an address iOS can actually fetch.
-    //
-    // iOS draws the Now Playing tile at whatever shape its artwork arrives
-    // in, and fetches it with no cookies. So the artwork is neither the
-    // stored photograph (any shape, behind the password gate) nor anything
-    // built here: the server hands each track a signed /api/artwork address
-    // that returns a 512px square JPEG and needs no session — see
-    // lib/artwork-url.ts. A recitation with no picture is handed its
-    // reciter's initials the same way. Only a queue saved before these
-    // addresses existed, or initials the server can't draw, gets the app's
-    // own icon instead of the grey placeholder iOS would otherwise draw.
-    //
-    // Absolute URLs, and a `type` that is true: iOS silently falls back to
-    // its generic icon for a relative src or a type the bytes don't match.
-    const edge = "512x512";
-    const artwork = current.artworkUrl
-      ? [
-          {
-            src: new URL(current.artworkUrl, window.location.origin).href,
-            sizes: edge,
-            type: "image/jpeg",
-          },
-        ]
-      : [
-          {
-            src: new URL("/icons/icon-512.png", window.location.origin).href,
-            sizes: edge,
-            type: "image/png",
-          },
-        ];
+    const artwork = nowPlayingArtwork(current.artworkUrl);
 
     navigator.mediaSession.metadata = new MediaMetadata({
       // Same label as everywhere else, so the lock screen can tell two partial
@@ -1358,10 +1341,11 @@ export default function PlayerProvider({
       album: current.surahName ?? "Layl",
       artwork,
     });
-  }, [current]);
+  }, [current, released]);
 
   useEffect(() => {
     if (typeof navigator === "undefined" || !("mediaSession" in navigator)) return;
+    if (nowPlayingHeld()) return;
 
     // seekbackward/seekforward explicitly null, not just omitted: Safari
     // implements a default +/-10s fallback for any action with no registered
@@ -1413,17 +1397,19 @@ export default function PlayerProvider({
         }
       }
     };
-  }, [toggle, prev, next, seek]);
+  }, [toggle, prev, next, seek, released]);
 
   useEffect(() => {
     if (typeof navigator === "undefined" || !("mediaSession" in navigator)) return;
+    if (nowPlayingHeld()) return;
     navigator.mediaSession.playbackState = isPlaying ? "playing" : "paused";
-  }, [isPlaying]);
+  }, [isPlaying, released]);
 
   useEffect(() => {
     if (typeof navigator === "undefined" || !("mediaSession" in navigator)) return;
     if (!navigator.mediaSession.setPositionState) return;
     if (!Number.isFinite(duration) || duration <= 0) return;
+    if (nowPlayingHeld()) return;
 
     try {
       navigator.mediaSession.setPositionState({
@@ -1436,7 +1422,7 @@ export default function PlayerProvider({
     } catch {
       /* Safari throws if position briefly exceeds duration. */
     }
-  }, [currentTime, duration]);
+  }, [currentTime, duration, released]);
 
   const value = useMemo<PlayerContextValue>(
     () => ({

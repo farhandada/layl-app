@@ -582,6 +582,12 @@ async function checkDiscover(browser: Browser) {
   await playingNow();
   await page.waitForTimeout(1500);
   const left = (await audio()).t;
+  // The phone's Now Playing tile (the Dynamic Island, the lock screen) is
+  // the passage's while the passage sounds, the surah's in the player, and
+  // the passage's again once the player is put away. It showed the player's
+  // last recitation over the feed until Nov 2026.
+  const tile = () => page.evaluate(() => `${navigator.mediaSession.metadata?.title ?? "none"} / ${navigator.mediaSession.metadata?.album ?? ""} / ${navigator.mediaSession.playbackState}`);
+  const tileInFeed = await tile();
   await page.locator("section[data-index='1'] button", { hasText: "Continue full surah" }).tap();
   const sheet = await page.waitForSelector("[aria-label='Close now playing']", { timeout: 8000 }).then(() => true, () => false);
   await page.waitForFunction(() => {
@@ -595,6 +601,7 @@ async function checkDiscover(browser: Browser) {
   });
   check("Continue full surah opens the full player, carrying on", sheet && handed.player >= left - 1 && handed.player <= left + 8 && handed.clipsPlaying === 0,
     `${sheet ? "player open" : "no player"}, recitation at ${handed.player.toFixed(1)}s after the passage's ${left.toFixed(1)}s, ${handed.clipsPlaying} passages still sounding`);
+  const tileInPlayer = await tile();
   // Put the player away while the surah plays: the surah stops, the passage
   // takes the sound back from where the surah had reached, and no bar is
   // left over the feed. It played on under a silent feed until Nov 2026.
@@ -616,6 +623,10 @@ async function checkDiscover(browser: Browser) {
   check("putting the player away stops the surah and the passage carries on",
     back.surahPaused && back.clipsPlaying === 1 && !back.sheet && backAt >= surahAt - 1 && backAt <= surahAt + 6,
     `surah ${back.surahPaused ? "stopped" : "still playing"}, ${back.clipsPlaying} passage sounding at ${backAt.toFixed(1)}s after the surah's ${surahAt.toFixed(1)}s, ${back.sheet ? "player still open" : "player closed"}`);
+  const tileBack = await tile();
+  check("Now Playing names what is sounding",
+    tileInFeed.includes("/ Discover / playing") && !tileInPlayer.includes("/ Discover /") && tileInPlayer.endsWith("playing") && tileBack === tileInFeed,
+    `feed "${tileInFeed}", player "${tileInPlayer}", back in the feed "${tileBack}"`);
   check("no player bar is left over the feed", !back.bar, back.bar ? "bar showing" : "no bar");
 
   // Following: follow this passage's reciter, and the other tab is only them.

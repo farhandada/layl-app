@@ -852,6 +852,18 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   a seek, inside its edges, round again at the end, the next one placed
   before the swipe, double tap likes, hidden pauses. The Simulator shows
   the same on real iOS WebKit; the owner's phone is still the last word.
+- **The Now Playing tile is held by whatever sounds** (`lib/now-playing.ts`,
+  Nov 20 2026). The player owned the Media Session alone, so with a Discover
+  passage playing the Dynamic Island showed the player's last recitation,
+  another reciter's picture and a pause button that paused nothing (the
+  owner's screenshot). The feed now holds the tile while its passage sounds
+  (`announce`) and releases it when the player starts or the feed is left;
+  the player's four Media Session effects stand aside while it is held.
+  Hiding the tile as Instagram does was not done: on the web that is
+  `navigator.audioSession.type = "ambient"`, which the silent switch mutes,
+  and the owner's phone is kept on silent. Held by `pnpm test:phone
+  discover`; the island itself was not seen, since the Simulator draws none
+  of this.
 - **Discover's progress line has a knob, and the tab bar's fade is off
   there** (Nov 20 2026; the owner: "you don't know it's there"). The line
   was 2px on the tab bar's edge, and the layout's 32px fade over the bottom

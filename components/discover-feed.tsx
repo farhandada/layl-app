@@ -1,5 +1,6 @@
 "use client";
 
+import { holdNowPlaying, releaseNowPlaying } from "@/lib/now-playing";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Activity, Bookmark, Heart, Play } from "lucide-react";
@@ -367,6 +368,8 @@ function Feed({ mode }: { mode: FeedMode }) {
       // the right passage but silent is started again.
       const el = clipElement();
       if (currentClipId() !== clip.id || !el || el.paused) sound(active);
+      // A swipe inside one stream starts no play event to say so.
+      else announce(clip, true);
     }
     // What comes next, whenever it becomes known (a page arriving counts):
     // the openings of the next three, so a thumb moving through them finds
@@ -388,7 +391,10 @@ function Feed({ mode }: { mode: FeedMode }) {
     const started = player.isPlaying && !playerWasPlayingRef.current;
     if (player.isPlaying !== playerWasPlayingRef.current) note(`  player says ${player.isPlaying ? "playing" : "not playing"}`);
     playerWasPlayingRef.current = player.isPlaying;
-    if (started) hushClips();
+    if (started) {
+      hushClips();
+      releaseNowPlaying();
+    }
   }, [player.isPlaying]);
 
   // The full player was put away: the surah stops and the passage takes the
@@ -685,6 +691,7 @@ function Feed({ mode }: { mode: FeedMode }) {
       // pause, not toggle: isPlaying is what React last heard, and a toggle
       // on a player already stopped would start it.
       playerRef.current.pause();
+      announce(clipsRef.current[activeRef.current], true);
       last = performance.now();
       pendingRef.current.since = performance.now();
       cancelAnimationFrame(frame);
@@ -712,6 +719,9 @@ function Feed({ mode }: { mode: FeedMode }) {
       if (!mine(e)) return;
       mark("ev pause");
       setPlaying(false);
+      // Unless it stopped for the player (Continue full surah), whose tile
+      // it then is.
+      if (!playerRef.current.isPlaying) announce(clipsRef.current[activeRef.current], false);
       cancelAnimationFrame(frame);
       flush(clipsRef.current[activeRef.current]?.track.id);
       pendingRef.current.since = 0;
@@ -758,6 +768,7 @@ function Feed({ mode }: { mode: FeedMode }) {
       }
       window.removeEventListener("pagehide", onHide);
       document.removeEventListener("visibilitychange", onVisibility);
+      releaseNowPlaying();
       // …and count what was heard.
       flush(clipsRef.current[activeRef.current]?.track.id);
       // So a remount plays again: without this, React's development
@@ -1029,6 +1040,27 @@ function Feed({ mode }: { mode: FeedMode }) {
       )}
     </div>
   );
+}
+
+/**
+ * Tells the phone's Now Playing tile that this passage is what sounds, so
+ * the Dynamic Island and the lock screen show it and their button works on
+ * it (lib/now-playing.ts says what they showed before).
+ */
+function announce(clip: FeedClip | undefined, playing: boolean): void {
+  if (!clip) return;
+  const placed = currentClipId() === clip.id && clipPlaced();
+  holdNowPlaying({
+    title: `${clip.track.surahName ?? clip.track.title} · ${clip.ayahFrom === clip.ayahTo ? clip.ayahFrom : `${clip.ayahFrom}–${clip.ayahTo}`}`,
+    artist: clip.track.reciterName,
+    album: "Discover",
+    artworkUrl: clip.track.artworkUrl,
+    playing,
+    duration: clip.endSeconds - clip.startSeconds,
+    position: placed ? clipTime() - clip.startSeconds : 0,
+    onPlay: () => void clipElement()?.play().catch(() => {}),
+    onPause: () => clipElement()?.pause(),
+  });
 }
 
 /**
