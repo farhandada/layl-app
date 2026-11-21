@@ -347,30 +347,39 @@ export default function FollowAlong({
         >
           <ChevronDown size={22} />
         </button>
-        {/* Centred on the screen, not between the buttons, which are not
-            the same width. */}
-        <p className="pointer-events-none absolute inset-x-0 text-center text-xs font-medium tracking-wide text-muted uppercase">
+        {/* In the room between the two controls, centred there and cut
+            short if it must be: the size control is wider than the chevron
+            now, and a name centred on the screen ran under it. */}
+        <p className="pointer-events-none min-w-0 flex-1 truncate px-2 text-center text-xs font-medium tracking-wide text-muted uppercase">
           {timeline.surahName ?? "Follow along"}
         </p>
-        {/* The Arabic's size, remembered on this phone (the owner's pick,
-            Nov 2026). Two letters at two sizes, the way a reader's own
-            controls look, each a full 48px target. */}
-        <div className="relative flex items-center">
+        {/* The Arabic's size, remembered on this phone. A minus, a plus and
+            a dot for each size with the ones reached lit: the owner's pick
+            from mock-ups (Nov 2026) over two bare letters, which said
+            neither which size was on nor how many there were, and whose
+            greyed one read as switched off. Each letter is a 48px target;
+            the pill is only their backdrop. */}
+        <div className="flex h-10 shrink-0 items-center rounded-full bg-surface-2" data-size-step={sizeStep}>
           <button
             onClick={() => setSizeStep(sizeStep - 1)}
             disabled={sizeStep === 0}
             aria-label="Smaller text"
-            className="flex h-12 w-12 items-center justify-center text-sm font-semibold text-muted transition hover:text-text disabled:opacity-30"
+            className="-my-1 flex h-12 w-11 items-center justify-center text-[13px] font-semibold text-text transition disabled:opacity-30"
           >
-            A
+            A−
           </button>
+          <span aria-hidden className="flex items-center gap-1">
+            {ARABIC_SIZES.map((size, i) => (
+              <span key={size} className={`h-1.5 w-1.5 rounded-full ${i <= sizeStep ? "bg-accent" : "bg-muted/35"}`} />
+            ))}
+          </span>
           <button
             onClick={() => setSizeStep(sizeStep + 1)}
             disabled={sizeStep === ARABIC_SIZES.length - 1}
             aria-label="Larger text"
-            className="flex h-12 w-12 items-center justify-center text-xl font-semibold text-muted transition hover:text-text disabled:opacity-30"
+            className="-my-1 flex h-12 w-11 items-center justify-center text-[17px] font-semibold text-text transition disabled:opacity-30"
           >
-            A
+            A+
           </button>
         </div>
       </header>
@@ -410,7 +419,7 @@ export default function FollowAlong({
                   dir="rtl"
                   lang="ar"
                 >
-                  <span className={`${ARABIC_SIZES[sizeStep]} leading-[2.4]`}>{ayah.text}</span>
+                  <span className={`font-recite ${ARABIC_SIZES[sizeStep]} leading-[2.2]`}>{ayah.text}</span>
                   {/* Ayah 0 is the Basmala, which every surah but At-Tawbah
                       opens with and which is not one of its numbered ayat —
                       Al-Fatihah counts it as ayah 1 and so never reaches
@@ -552,10 +561,12 @@ function subscribeMeaning(callback: () => void) {
 }
 
 /**
- * The Arabic's sizes, smallest first; the second is the size it always was.
- * Classes written out whole so Tailwind sees them.
+ * The Arabic's sizes, smallest first; the second is the one it opens at.
+ * Five, a little apart, so each press of the stepper is a change you can
+ * see. There were four (20, 24, 30, 36px) and a step saved then still means
+ * about the same size now. Classes written out whole so Tailwind sees them.
  */
-const ARABIC_SIZES = ["text-xl", "text-2xl", "text-3xl", "text-4xl"] as const;
+const ARABIC_SIZES = ["text-[22px]", "text-[26px]", "text-[30px]", "text-[35px]", "text-[41px]"] as const;
 const DEFAULT_SIZE_STEP = 1;
 const SIZE_KEY = "layl:arabic-size";
 

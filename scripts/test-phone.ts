@@ -126,6 +126,13 @@ async function openFollowAlong(page: Page): Promise<{ trackId: string; ayat: Aya
     await page.locator('button[aria-label="Open now playing"]').tap();
     await page.getByText("Follow along", { exact: true }).tap();
     await page.locator("[data-ayah]").first().waitFor();
+    // PHONE_SHOT=<file.png> keeps a picture of follow-along as it opened,
+    // for looking at a change to its type or its header.
+    if (process.env.PHONE_SHOT) {
+      await page.evaluate(() => document.fonts.ready);
+      await page.waitForTimeout(1200);
+      await page.screenshot({ path: process.env.PHONE_SHOT });
+    }
     return { trackId, ayat };
   }
   throw new Error(`No recitation of surah ${SURAH} in this library has a timeline; set PHONE_SURAH.`);
