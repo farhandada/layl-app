@@ -51,6 +51,42 @@ In the Google Cloud console, **Compute Engine → Create instance**:
 Then set a spend alarm before anything else: **Billing → Budgets & alerts →
 Create budget**, amount **$1**, alert at 100%. This is your smoke detector.
 
+### What it costs, and what stops it costing more
+
+The free tier needs a billing account, and the 90-day trial's account closes
+when the trial does — on Nov 21 2026 that stopped the VM and took the site
+down. The account is a paid one since that day. What the VM really costs was
+read off October's bill, a full month of it: $5.96 of usage, $4.65 of that the
+free tier's, and the remaining **$1.31 all disk snapshots** (a daily schedule
+Google's create-instance form attaches by default). The machine, the disk and
+the static IP were free. The schedule is detached now.
+
+Google has no hard spending cap, so there are two of our own, and both were
+tested by tripping them:
+
+- **`deploy/egress-cap.sh`, on the VM, with no lag.** Outgoing traffic is the
+  one cost that can grow without anyone choosing it (~$0.12/GB past the free
+  1GB). The VM counts what it sends and drops every container's traffic past
+  20GB in a month (about $2.30), holds outgoing speed to 20mbit, and limits new
+  connections per address. `sudo egress-cap status` on the VM reads it. Install
+  steps are in the script.
+- **`deploy/billing-shutoff/`, on Google's side, as the backstop.** A $3 budget
+  publishes the month's cost to Pub/Sub and a function disconnects billing from
+  the project when the cost is over it — $3 and not $5 because Google's figures
+  lag by hours. Tripping it stops the VM; `gcloud billing projects link
+  quran-app-506120 --billing-account=<id>` puts it back. Redeploy with:
+  ```bash
+  gcloud functions deploy billing-shutoff --gen2 --region=us-central1 --runtime=python312 --source=deploy/billing-shutoff --entry-point=stop_billing --trigger-http --no-allow-unauthenticated --service-account=billing-shutoff@quran-app-506120.iam.gserviceaccount.com --set-env-vars=TARGET_PROJECT=quran-app-506120 --max-instances=1 --memory=256Mi
+  ```
+  Its service account needs `roles/billing.projectManager` **and**
+  `roles/browser` on the project: without the second it cannot read the
+  billing state and fails with a 403, which only the real over-budget test
+  showed.
+
+A copy of the VM's `.env.production` is kept on the laptop as
+`.env.production.vm-backup` (git-ignored): it was the one thing on the VM that
+existed nowhere else.
+
 ## 3. Hostname
 
 Caddy needs a real hostname — Let's Encrypt will not issue a certificate for a

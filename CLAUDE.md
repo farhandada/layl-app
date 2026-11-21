@@ -22,6 +22,15 @@ These have been stated repeatedly. Don't re-litigate them.
   GCE's Always Free allowance is **1GB/month**, against ~28MB per recitation.
   That last one is why `R2_PUBLIC_BASE_URL` must be set: audio has to reach the
   phone without passing through the VM. See `deploy/README.md`.
+  **The Google account is a paid one since Nov 21 2026**, when the trial ended
+  and took the site down; the owner's ceiling is **$5 a month, no exceptions**.
+  The VM itself is still free (October's real bill was $1.31, all of it a
+  snapshot schedule, now detached). Two caps hold the ceiling and both were
+  tripped on purpose to prove them: `deploy/egress-cap.sh` on the VM (stops
+  serving past 20GB sent in a month) and `deploy/billing-shutoff/` (disconnects
+  billing at $3). Anything that would add a billed Google resource — a bigger
+  machine, a second disk, a snapshot, a new service — is the owner's call first.
+  See "What it costs" in `deploy/README.md`.
   What has *not* changed is where the work happens: yt-dlp, ffmpeg, whisper.cpp
   and the vendored Quran corpus all still run on hardware we control.
   A hosted transcription API would be a real regression — the Qur'an-fine-tuned
