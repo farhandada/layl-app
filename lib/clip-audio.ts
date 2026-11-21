@@ -463,7 +463,17 @@ export function warm(): void {
       // app, whether or not Discover is ever tapped. The next ones are
       // readied when the feed is on screen.
       const first = clips[feed().position];
-      if (first) prepareClip(first);
+      if (!first) return;
+      const engine = streamFor(first);
+      if (!engine) return void sourceFor(first);
+      // …and the element is put at its start, so the tab's tap has only to
+      // play (lib/clip-stream.ts `seat` says what this is finding out).
+      engine
+        .prepare(first)
+        .then(() => {
+          if (!now) engine.seat(first);
+        })
+        .catch(() => void sourceFor(first));
     })
     .catch(() => {});
 }

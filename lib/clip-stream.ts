@@ -103,6 +103,8 @@ export function createStream(el: HTMLAudioElement) {
   let broken = false;
   /** Whether the element has been moved to the sounding passage's stretch. */
   let seated = false;
+  /** The passage the element was moved to ahead of being asked to play it. */
+  let ahead: string | null = null;
 
   const source: Promise<Source> = new Promise((resolve, reject) => {
     const Ctor = MediaSourceCtor();
@@ -320,8 +322,15 @@ export function createStream(el: HTMLAudioElement) {
       seated = false;
       pump();
       if (slot.seconds >= STARTABLE_SECONDS) {
-        mark("seek");
-        el.currentTime = slot.at;
+        // Already there (`seat`): no seek, so the tap is play() and nothing
+        // else. A seek is run even to the time the element is already at.
+        if (ahead === clip.id && !el.seeking && Math.abs(el.currentTime - slot.at) < 0.05) {
+          mark("seated ahead");
+        } else {
+          mark("seek");
+          el.currentTime = slot.at;
+        }
+        ahead = null;
         seated = true;
         mark("play");
         const playing = el.play();
@@ -336,6 +345,26 @@ export function createStream(el: HTMLAudioElement) {
         seated = true;
         return el.play();
       });
+    },
+    /**
+     * Moves the element to a passage's start once its opening is in, without
+     * playing it and without fetching its rest: for the passage the feed
+     * will open on, before the tab is tapped.
+     *
+     * An experiment (Nov 20 2026). On the owner's phone the tab's tap takes
+     * 0.5s to sound against a swipe's 0.3: the seek lands at ~0.19s and the
+     * clock moves ~0.33s after that, where a swipe's moves ~0.05s after its
+     * seek. Whether the seek and the start from paused add up or overlap
+     * the panel could not say. With the seek done here, the tap's "tab
+     * start" line has no seek in it, and "tab → sound" says which: about
+     * 0.33s if they added, still 0.5 if they overlapped. If it is still
+     * 0.5, take this out.
+     */
+    seat(clip: FeedClip): void {
+      const slot = slots.get(clip.id);
+      if (!slot || active !== null || slot.seconds < STARTABLE_SECONDS || !el.paused) return;
+      ahead = clip.id;
+      if (Math.abs(el.currentTime - slot.at) >= 0.05) el.currentTime = slot.at;
     },
     /** The recitation's time for the passage that is sounding. */
     time(): number {
