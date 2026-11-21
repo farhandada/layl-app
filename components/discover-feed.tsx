@@ -6,7 +6,7 @@ import { Activity, Bookmark, Heart, Play } from "lucide-react";
 import PrefetchLink from "@/components/prefetch-link";
 import ReciterAvatar from "@/components/reciter-avatar";
 import SurahArabic from "@/components/surah-arabic";
-import { OPEN_PLAYER_EVENT } from "@/components/player-bar";
+import { OPEN_PLAYER_EVENT, PLAYER_CLOSED_EVENT } from "@/components/player-bar";
 import { usePlayer } from "@/components/player-provider";
 import { useAccountId, useCanEdit } from "@/components/role-provider";
 import { useToast } from "@/components/toast-provider";
@@ -230,6 +230,7 @@ function Feed({ mode }: { mode: FeedMode }) {
 
   const player = usePlayer();
   const playerRef = useRef(player);
+  const soundRef = useRef<(i: number) => void>(() => {});
   const accountId = useAccountId();
   const toast = useToast();
 
@@ -340,6 +341,9 @@ function Feed({ mode }: { mode: FeedMode }) {
       },
     );
   };
+  useEffect(() => {
+    soundRef.current = sound;
+  });
   // A new slide: settle up for the one left, play this one, and get the one
   // after it ready in the other element.
   const previousRef = useRef<FeedClip | null>(null);
@@ -386,6 +390,39 @@ function Feed({ mode }: { mode: FeedMode }) {
     playerWasPlayingRef.current = player.isPlaying;
     if (started) hushClips();
   }, [player.isPlaying]);
+
+  // The full player was put away: the surah stops and the passage takes the
+  // sound back, as a reel does when what was opened over it is closed. It
+  // used to play on under a silent feed, which the owner met as wrong at
+  // once (Nov 2026). The surah keeps its place (Pick up where you left off
+  // has it), and the passage carries on from where the surah had reached
+  // if that is still inside it, so closing is the same voice going on. A
+  // surah paused in the player leaves the passage paused: nothing starts
+  // that wasn't sounding.
+  useEffect(() => {
+    const back = () => {
+      const p = playerRef.current;
+      const i = activeRef.current;
+      const clip = clipsRef.current[i];
+      if (!p.isPlaying) {
+        setRest((r) => (r === "handed" ? "user" : r));
+        return;
+      }
+      const at = p.currentTime;
+      p.pause();
+      setRest(null);
+      const el = clipElement();
+      if (clip && el && currentClipId() === clip.id && clipReady(clip)) {
+        if (p.current?.id === clip.track.id && at > clip.startSeconds && at < clip.endSeconds - 1) seekClip(at);
+        el.play().catch(() => setRest("blocked"));
+      } else {
+        nextPlayIs("tap");
+        soundRef.current(i);
+      }
+    };
+    window.addEventListener(PLAYER_CLOSED_EVENT, back);
+    return () => window.removeEventListener(PLAYER_CLOSED_EVENT, back);
+  }, []);
 
   // ---- turning the page -----------------------------------------------
   /**
@@ -645,7 +682,9 @@ function Feed({ mode }: { mode: FeedMode }) {
     /** Everything a play starts that isn't React state. */
     const begin = () => {
       // Never two recitations at once: the feed takes over from the player.
-      if (playerRef.current.isPlaying) playerRef.current.toggle();
+      // pause, not toggle: isPlaying is what React last heard, and a toggle
+      // on a player already stopped would start it.
+      playerRef.current.pause();
       last = performance.now();
       pendingRef.current.since = performance.now();
       cancelAnimationFrame(frame);

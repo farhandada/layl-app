@@ -38,9 +38,12 @@ import { SLEEP_OPTIONS, SleepLabel } from "@/components/sleep-timer";
 export default function NowPlayingSheet({
   open,
   onClose,
+  onLeave,
 }: {
   open: boolean;
   onClose: () => void;
+  /** Closed by a link inside it going elsewhere, not by being put away. */
+  onLeave: () => void;
 }) {
   const router = useRouter();
   const {
@@ -249,7 +252,7 @@ export default function NowPlayingSheet({
               :target ring. Closes the sheet so the page is what you see. */}
           <Link
             href={`/reciter/${current.reciterId}#track-${current.id}`}
-            onClick={onClose}
+            onClick={onLeave}
             className="mt-1 inline-flex min-h-8 max-w-full items-center truncate text-muted transition hover:text-text hover:underline"
           >
             {current.reciterName}

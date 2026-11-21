@@ -595,10 +595,28 @@ async function checkDiscover(browser: Browser) {
   });
   check("Continue full surah opens the full player, carrying on", sheet && handed.player >= left - 1 && handed.player <= left + 8 && handed.clipsPlaying === 0,
     `${sheet ? "player open" : "no player"}, recitation at ${handed.player.toFixed(1)}s after the passage's ${left.toFixed(1)}s, ${handed.clipsPlaying} passages still sounding`);
-  // Close it and stop the recitation, back to the feed as it was.
-  await page.evaluate(() => document.querySelector<HTMLAudioElement>("audio:not([data-clip-audio])")!.pause());
+  // Put the player away while the surah plays: the surah stops, the passage
+  // takes the sound back from where the surah had reached, and no bar is
+  // left over the feed. It played on under a silent feed until Nov 2026.
+  await page.waitForTimeout(1500);
+  const surahAt = await page.evaluate(() => document.querySelector<HTMLAudioElement>("audio:not([data-clip-audio])")!.currentTime);
   await page.locator("[aria-label='Close now playing']").first().tap({ timeout: 3000 }).catch(() => {});
-  await page.waitForTimeout(600);
+  await page.waitForTimeout(2500);
+  const back = await page.evaluate(() => {
+    const p = document.querySelector<HTMLAudioElement>("audio:not([data-clip-audio])")!;
+    const clips = [...document.querySelectorAll<HTMLAudioElement>("audio[data-clip-audio]")];
+    return {
+      surahPaused: p.paused,
+      clipsPlaying: clips.filter((c) => !c.paused).length,
+      sheet: !!document.querySelector("[aria-label='Close now playing']"),
+      bar: !!document.querySelector("[aria-label='Open now playing']"),
+    };
+  });
+  const backAt = (await audio()).t;
+  check("putting the player away stops the surah and the passage carries on",
+    back.surahPaused && back.clipsPlaying === 1 && !back.sheet && backAt >= surahAt - 1 && backAt <= surahAt + 6,
+    `surah ${back.surahPaused ? "stopped" : "still playing"}, ${back.clipsPlaying} passage sounding at ${backAt.toFixed(1)}s after the surah's ${surahAt.toFixed(1)}s, ${back.sheet ? "player still open" : "player closed"}`);
+  check("no player bar is left over the feed", !back.bar, back.bar ? "bar showing" : "no bar");
 
   // Following: follow this passage's reciter, and the other tab is only them.
   const follow = page.locator("section[data-index='1'] button[aria-pressed]", { hasText: /^Follow(ing)?$/ });

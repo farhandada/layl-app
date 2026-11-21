@@ -104,6 +104,8 @@ type PlayerContextValue = {
   primePlayback: () => void;
   playAt: (index: number) => void;
   toggle: () => void;
+  /** Stops the sound and nothing else. Never starts it, which a toggle can. */
+  pause: () => void;
   next: () => void;
   prev: () => void;
   seek: (seconds: number) => void;
@@ -947,6 +949,13 @@ export default function PlayerProvider({
     }
   }, []);
 
+  // For a caller that means "stop", whatever it believes is playing. Discover
+  // handing the sound back to its feed used toggle on what React last said,
+  // and a toggle on an element already paused starts it.
+  const pause = useCallback(() => {
+    audioRef.current?.pause();
+  }, []);
+
   const playTrack = useCallback(
     (track: PlayerTrack, nextQueue?: PlayerTrack[]) => {
       if (current?.id === track.id) {
@@ -1447,6 +1456,7 @@ export default function PlayerProvider({
       primePlayback,
       playAt,
       toggle,
+      pause,
       next,
       prev,
       seek,
@@ -1484,6 +1494,7 @@ export default function PlayerProvider({
       primePlayback,
       playAt,
       toggle,
+      pause,
       next,
       prev,
       seek,

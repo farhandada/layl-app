@@ -852,6 +852,18 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   a seek, inside its edges, round again at the end, the next one placed
   before the swipe, double tap likes, hidden pauses. The Simulator shows
   the same on real iOS WebKit; the owner's phone is still the last word.
+- **On Discover, putting the full player away gives the sound back to the
+  feed** (Nov 20 2026). "Continue full surah" opens the player over the feed;
+  pulled down, the surah played on under a silent feed with the mini player
+  between them, and the owner said it should stop and left the rest to me.
+  Now `PlayerBar` sends `PLAYER_CLOSED_EVENT` when the sheet is put away
+  (swipe, chevron, Escape; not when a link inside it leaves), and the feed
+  pauses the surah and plays its passage, from where the surah had reached
+  if that is still inside the passage. A surah paused in the player leaves
+  the passage paused. The surah keeps its resume point. Stopping goes
+  through `player.pause()`, never `toggle()`: toggle acts on the element,
+  `isPlaying` is what React last heard, and between the two a toggle starts
+  a player that was already stopped. Held by `pnpm test:phone discover`.
 - **Library is one list, and reciters are followed.** `LibraryList`
   (`components/library-list.tsx`), Spotify's Your Library: Favorites pinned,
   Downloaded under it once something is saved, then playlists and followed

@@ -35,6 +35,18 @@ const NowPlayingSheet = lazy(() => import("@/components/now-playing-sheet"));
  */
 export const OPEN_PLAYER_EVENT = "layl:open-player";
 
+/**
+ * Says the full player was put away: pulled down, the chevron, Escape. Not
+ * sent when it closes because a link inside it went somewhere else.
+ *
+ * For Discover. There the full player is a detour from the feed ("Continue
+ * full surah"), and putting it away left the surah playing under a feed
+ * that sat silent, with this bar wedged between them — the owner: "I feel
+ * like it should stop playing if I were to swipe down" (Nov 2026). The feed
+ * listens and takes the sound back.
+ */
+export const PLAYER_CLOSED_EVENT = "layl:player-closed";
+
 export default function PlayerBar() {
   const {
     current,
@@ -201,7 +213,14 @@ export default function PlayerBar() {
       */}
       <Suspense fallback={null}>
         {sheetOpen && (
-          <NowPlayingSheet open onClose={() => setSheetOpen(false)} />
+          <NowPlayingSheet
+            open
+            onClose={() => {
+              setSheetOpen(false);
+              window.dispatchEvent(new Event(PLAYER_CLOSED_EVENT));
+            }}
+            onLeave={() => setSheetOpen(false)}
+          />
         )}
       </Suspense>
     </>
