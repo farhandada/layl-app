@@ -290,6 +290,7 @@ export function playClip(clip: FeedClip): Promise<void> {
   const cut = fetched.get(clip.id);
   intent(intentKind, clip.id, engine ? engine.ready(clip) : cut?.blob === true);
   note(`play ${label} via ${engine ? "STREAM" : !cut ? "file (fetching)" : cut.blob ? "file (ready)" : "WHOLE FILE (seek)"}`);
+  watchStart(engine ? a.stream : a.file, intentKind);
   if (engine) {
     a.file.pause();
     now = { clip, el: a.stream, fileOffset: 0, cut: true };
@@ -308,6 +309,39 @@ export function playClip(clip: FeedClip): Promise<void> {
   now = { clip, el: a.file, fileOffset: 0, cut: false };
   mark();
   return sourceFor(clip).then((s) => (now?.clip.id === clip.id ? playFile(clip, s) : undefined));
+}
+
+/**
+ * Writes, on the panel, each thing the element did on its way to sounding
+ * and when, in one line. The tab's tap takes 0.5-1.2s to sound on the
+ * owner's phone and a swipe 0.2-0.4s, both with the passage in hand (Nov
+ * 2026), and "→ sound" says only how long, not where it went: the seek, the
+ * wait for the decoder, or the gap between "playing" and the clock moving.
+ * A cold start beside a warm one, step by step, is what will say.
+ */
+function watchStart(el: HTMLAudioElement, kind: string): void {
+  const t0 = performance.now();
+  const since = () => Math.round(performance.now() - t0);
+  const state = `rs=${el.readyState} ${el.paused ? "paused" : "playing"}`;
+  const steps: string[] = [];
+  const events = ["seeking", "seeked", "waiting", "canplay", "play", "playing"];
+  const on = (e: Event) => steps.push(`${e.type}+${since()}`);
+  const from = el.currentTime;
+  let moved = false;
+  const onTime = () => {
+    // The first tick after the seek has landed and the clock has gone on.
+    if (moved || el.seeking || el.paused || Math.abs(el.currentTime - from) < 0.05) return;
+    if (!steps.some((x) => x.startsWith("playing"))) return;
+    moved = true;
+    steps.push(`clock+${since()}`);
+  };
+  for (const type of events) el.addEventListener(type, on);
+  el.addEventListener("timeupdate", onTime);
+  window.setTimeout(() => {
+    for (const type of events) el.removeEventListener(type, on);
+    el.removeEventListener("timeupdate", onTime);
+    note(`  ${kind} start (${state}): ${steps.join(" ") || "nothing happened"}`);
+  }, 2500);
 }
 
 /** What the next play is counted as, on the diagnostics panel. */
