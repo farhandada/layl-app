@@ -515,8 +515,11 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   (`pickTopResult`: a reciter-only name opens the reciter, a surah-only name
   the surah, anything else the recitation) and chips to narrow by kind;
   `searchSurahs` uses the same scoring, Arabic included. Only juz 29 and 30
-  are offered: the rest start mid-surah. Reciters have no Arabic names
-  stored, so ماهر finds nothing yet.
+  are offered: the rest start mid-surah. The other names surahs go by
+  (Tabarak, Alam Nashrah, Lahab…) and reciters' usual spellings and Arabic
+  names (muaiqly, ماهر) are search-only tables, `lib/surah-aliases.ts` and
+  `lib/reciter-aliases.ts`, keyed by number and stored name; never shown. A
+  near miss must share the first letter: "husary" read as Al-Dosari.
 - **Lock-screen artwork has a signed, cookie-less address.** iOS draws the
   Now Playing tile at whatever shape the artwork arrives in, so
   `/api/artwork` returns a 512px square JPEG (made once with ffmpeg, stored
