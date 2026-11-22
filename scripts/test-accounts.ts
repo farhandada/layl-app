@@ -184,6 +184,12 @@ async function main() {
 
     const adminPage = await through("/admin", "GET", ta);
     check("tester opening /admin is sent home", adminPage.status === 307 || adminPage.status === 308);
+    // The tester's Add tab (app/(app)/add): a screen that says it's coming.
+    // It must open, and opening it must not have widened what /admin refuses.
+    const soon = await through("/add", "GET", ta);
+    check("tester opening /add is let through", soon.next);
+    const soonWrite = await through("/add", "POST", ta);
+    check("tester posting to /add is refused", !soonWrite.next);
 
     await prisma.account.update({ where: { id: b.id }, data: { disabledAt: new Date() } });
     forgetTester(b.id);

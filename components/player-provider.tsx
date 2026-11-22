@@ -629,21 +629,16 @@ export default function PlayerProvider({
         if (ms < 400) loopTimerRef.current = setTimeout(applyLoop, ms);
       }
 
-      // Skip gaps (lib/gap-skip.ts): over dhikr and long silence, by the
-      // measured ayah timeline. Here, in timeupdate, for the reason the sleep
+      // Skip breaks (lib/gap-skip.ts): over a rakah break, by the measured
+      // ayah timeline. Here, in timeupdate, for the reason the sleep
       // timer below is — it keeps firing with the phone locked. A repeat
       // being played is left alone: it is jumping on purpose.
       if (!ayahLoopRef.current && skipGapsEnabled()) {
         const gaps = gapTimelineFor(currentIdRef.current);
-        const to = gaps
-          ? gapSkipTarget(gaps.ayat, audio.currentTime, gaps.surahAyat, audio.duration)
-          : null;
+        const to = gaps ? gapSkipTarget(gaps.ayat, audio.currentTime) : null;
         if (to !== null) {
-          // To the end means letting it end: just short of it, so the
-          // element's own `ended` moves the queue on as it always does.
-          const at = to >= audio.duration ? Math.max(0, audio.duration - 0.1) : to;
-          audio.currentTime = at;
-          setCurrentTime(at);
+          audio.currentTime = to;
+          setCurrentTime(to);
         }
       }
 

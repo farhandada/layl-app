@@ -3,7 +3,6 @@
 import { useEffect } from "react";
 import { usePlayer } from "@/components/player-provider";
 import { setGapTimeline, useSkipGaps } from "@/lib/gap-skip-state";
-import { ayahCount } from "@/lib/surahs";
 import type { GapAyah } from "@/lib/gap-skip";
 
 /**
@@ -28,12 +27,11 @@ export default function GapSkipLoader() {
     let cancelled = false;
     fetch(`/api/tracks/${trackId}/ayat`, { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
-      .then((data: { surahNumber: number; ayat: GapAyah[] } | null) => {
+      .then((data: { ayat: GapAyah[] } | null) => {
         if (cancelled || !data?.ayat?.length) return;
         setGapTimeline({
           trackId,
           ayat: data.ayat.map(({ ayah, startSeconds, endSeconds }) => ({ ayah, startSeconds, endSeconds })),
-          surahAyat: ayahCount(data.surahNumber),
         });
       })
       .catch(() => {});

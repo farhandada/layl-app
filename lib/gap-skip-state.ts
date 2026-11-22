@@ -58,7 +58,7 @@ export function useSkipGaps(): boolean {
   );
 }
 
-export type GapTimeline = { trackId: string; ayat: GapAyah[]; surahAyat: number | null };
+export type GapTimeline = { trackId: string; ayat: GapAyah[] };
 
 let timeline: GapTimeline | null = null;
 

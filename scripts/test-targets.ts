@@ -99,7 +99,7 @@ async function sweep(page: Page, who: "tester" | "owner") {
     "/account",
     "/account/history",
     "/account/settings",
-    ...(who === "owner" ? ["/account/testers", "/account/timings", "/admin"] : []),
+    ...(who === "owner" ? ["/account/testers", "/account/timings", "/admin"] : ["/add"]),
     "/discover",
   ];
   for (const route of routes) {
@@ -115,6 +115,33 @@ async function sweep(page: Page, who: "tester" | "owner") {
     await page.getByRole("button", { name: /Upload a file/ }).click();
     await page.waitForTimeout(700);
     await screen(page, who, "/admin, Upload a file");
+  }
+
+  // Add is the last tab for both. The owner's is the Add screen; a tester's
+  // says it's coming and offers nothing to press.
+  await page.goto(`${BASE}/library`);
+  await page.waitForTimeout(1200);
+  const tabs = await page
+    .locator("[data-bottom-stack] nav a")
+    .evaluateAll((els) => els.map((a) => `${(a as HTMLElement).innerText.trim()} ${a.getAttribute("href")}`));
+  const addTab = who === "owner" ? "Add /admin" : "Add /add";
+  check(`${who}: Add is the fifth and last tab`, tabs.length === 5 && tabs[4] === addTab, tabs.join(", "));
+  await page.locator("[data-bottom-stack] nav a").last().click();
+  await page.waitForTimeout(1500);
+  const landed = new URL(page.url()).pathname;
+  const main = (await page.locator("main").innerText()).replace(/\s+/g, " ");
+  if (who === "owner") {
+    check("owner: the Add tab opens the Add screen", landed === "/admin" && /Add a recitation/.test(main), landed);
+    await page.goto(`${BASE}/add`);
+    await page.waitForTimeout(1200);
+    check("owner: /add goes on to the Add screen", new URL(page.url()).pathname === "/admin", page.url());
+  } else {
+    check("tester: the Add tab says Coming soon", landed === "/add" && /Coming soon/.test(main), `${landed}: ${main.slice(0, 60)}`);
+    const controls = await page.locator("main button, main a[href], main input").count();
+    check("tester: nothing to press on it", controls === 0, `${controls} controls`);
+    await page.goto(`${BASE}/admin`);
+    await page.waitForTimeout(1200);
+    check("tester: /admin still goes Home", new URL(page.url()).pathname === "/", page.url());
   }
 
   // Search with results on it: the chips only exist then.

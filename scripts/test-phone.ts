@@ -24,9 +24,12 @@
  * English preference in its own throwaway browser profile.
  */
 import { devices, webkit, type Browser, type Page } from "playwright";
+import { MIN_BREAK_SECONDS, skippedStretches } from "../lib/gap-skip";
 
 const BASE = process.env.PHONE_BASE_URL ?? "http://localhost:3000";
 const SURAH = Number(process.env.PHONE_SURAH ?? 26);
+/** A surah with a recording that has a rakah break in it, for `breaks`. */
+const BREAK_SURAH = Number(process.env.PHONE_BREAK_SURAH ?? 2);
 const args = process.argv.slice(2);
 const headed = args.includes("--headed");
 const only = args.filter((a) => !a.startsWith("--"));
@@ -783,6 +786,87 @@ async function checkDiscoverSlow(browser: Browser) {
   await page.close();
 }
 
+/**
+ * Skip breaks, in the player itself: a rakah break is jumped to the ayah
+ * after it, and nothing shorter is touched.
+ *
+ * The rule is `pnpm test:gap-skip`; this is that the player obeys it, on a
+ * real recording, at Safari's timeupdate pace. The two controls are what the
+ * rule skipped before Nov 21 2026 and must not: the inside of an ayah, and a
+ * pause between two ayat too short to be a break.
+ */
+async function checkBreaks(browser: Browser) {
+  const page = await signedInPage(browser);
+  await page.goto(`${BASE}/surah/${BREAK_SURAH}`);
+  const buttons = page.locator('button[aria-label^="Play "]');
+  const count = await buttons.count();
+  for (let i = 0; i < count; i++) {
+    const ayatResponse = page
+      .waitForResponse((r) => /\/api\/tracks\/[^/]+\/ayat/.test(r.url()), { timeout: 15_000 })
+      .catch(() => null);
+    await buttons.nth(i).tap();
+    const res = await ayatResponse;
+    const ayat: Ayah[] = res?.ok() ? ((await res.json().catch(() => null))?.ayat ?? []) : [];
+    const stretch = skippedStretches(ayat).find((s) => s.where === "between");
+    if (!stretch) continue;
+
+    await page.waitForFunction(() => {
+      const a = document.querySelector("audio");
+      return a && !a.paused && a.currentTime > 0.2;
+    }, null, { timeout: 30_000 });
+    // Its own fetch of the timeline has to be in before a skip can happen.
+    await page.waitForTimeout(1500);
+    const seekAndWait = (to: number) =>
+      page.evaluate(async (t) => {
+        const a = document.querySelector("audio")!;
+        a.muted = true;
+        a.currentTime = t;
+        await new Promise((r) => setTimeout(r, 2500));
+        return a.currentTime;
+      }, to);
+
+    const into = stretch.startSeconds + 5;
+    const landed = await seekAndWait(into);
+    check(
+      "breaks: a rakah break is skipped to the next ayah",
+      landed >= stretch.endSeconds - 0.5 && landed < stretch.endSeconds + 4,
+      `${(stretch.endSeconds - stretch.startSeconds).toFixed(1)}s break; from ${into.toFixed(1)}s to ${landed.toFixed(1)}s (next ayah ${stretch.endSeconds.toFixed(1)}s)`,
+    );
+
+    const sorted = [...ayat].sort((x, y) => x.startSeconds - y.startSeconds);
+    const long = sorted.find((x) => x.endSeconds - x.startSeconds > 12)!;
+    const inAyah = await seekAndWait(long.startSeconds + 2);
+    check(
+      "breaks: inside an ayah plays on",
+      inAyah > long.startSeconds + 2 && inAyah < long.startSeconds + 8,
+      `ayah ${long.ayah}: from ${(long.startSeconds + 2).toFixed(1)}s to ${inAyah.toFixed(1)}s`,
+    );
+
+    // A pause between two ayat that follow on, long enough to seek into and
+    // short of a break: what was skipped from 10s until the bound moved.
+    const pause = sorted
+      .slice(1)
+      .map((next, k) => ({ prev: sorted[k], next, len: next.startSeconds - sorted[k].endSeconds }))
+      .filter((g) => g.len >= 4 && g.len < MIN_BREAK_SECONDS && g.next.ayah === g.prev.ayah + 1)
+      .sort((x, y) => y.len - x.len)[0];
+    if (pause) {
+      const at = pause.prev.endSeconds + 0.5;
+      const after = await seekAndWait(at);
+      check(
+        "breaks: a pause short of a break is played",
+        after < pause.next.startSeconds - 0.3 || pause.len < 3.2,
+        `${pause.len.toFixed(1)}s after ayah ${pause.prev.ayah}: from ${at.toFixed(1)}s to ${after.toFixed(1)}s (next ayah ${pause.next.startSeconds.toFixed(1)}s)`,
+      );
+    } else {
+      console.log("      breaks: no pause of 4s or more between ayat in this recording to try");
+    }
+    await page.context().close();
+    return;
+  }
+  await page.context().close();
+  throw new Error(`No recitation of surah ${BREAK_SURAH} here has a break of ${MIN_BREAK_SECONDS}s; set PHONE_BREAK_SURAH.`);
+}
+
 async function main() {
   const browser = await webkit.launch({ headless: !headed });
   const want = (name: string) => only.length === 0 || only.includes(name);
@@ -790,6 +874,7 @@ async function main() {
     console.log(`WebKit ${browser.version()} as ${DEVICE.viewport.width}x${DEVICE.viewport.height}, ${BASE}, surah ${SURAH}\n`);
     if (want("streak")) await checkStreakFirstPaint(browser);
     if (want("seeall")) await checkSeeAllLands(browser);
+    if (want("breaks")) await checkBreaks(browser);
     if (want("discover")) await checkDiscover(browser);
     if (want("discover") || want("slow")) await checkDiscoverSlow(browser);
     if (want("english") || want("repeat")) {

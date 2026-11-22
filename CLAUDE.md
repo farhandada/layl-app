@@ -580,19 +580,35 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   them. Anything that rebuilds the queue must carry the flag across — the
   restore refresh dropped it once and an add came back under Next from.
   `pnpm test:play-queue` holds the rules.
-- **Skip gaps jumps over what no ayah accounts for, by the measured
-  timeline, and only where nothing can be missing.** `lib/gap-skip.ts` is the
-  rule (`pnpm test:gap-skip`); the player's `timeupdate` applies it, for the
-  sleep timer's reason — it fires with the phone locked. A gap is skipped
-  on by default (the owner's pick; `"0"` in localStorage is off), and only
-  at 10s or more, and only where the ayat either side follow on (n, n+1,
-  or going back): a gap is also what a dropped ayah looks like. Never before
-  an opening that isn't ayah 0/1, never after a last ayah that isn't the
-  surah's. Measured on the six-rakah Al-Baqarah: four rakah breaks of 51-60s
-  skipped, nothing else; Ash-Shu'ara's one 16.6s gap was transcribed first
-  and held a Fatihah's tail and aameen, no ayah 48. `components/gap-skip-
-  loader.tsx` fetches the timeline itself — importing follow-along's hook
-  into the layout left every play button inert in development, no error.
+- **Skip breaks jumps a rakah break, and a gap in the timeline is not
+  evidence of one.** `lib/gap-skip.ts` is the rule (`pnpm test:gap-skip`);
+  the player's `timeupdate` applies it, for the sleep timer's reason — it
+  fires with the phone locked. On by default (the owner's pick; `"0"` in
+  localStorage is off). It was "Skip gaps" and skipped any stretch of 10s or
+  more that no ayah accounted for, between ayat that follow on, before ayah
+  1 and after the surah's last. **On Nov 21 2026 that was listed for all of
+  production and listened to**: 84 stretches on 76 of 1,151 recordings, 17
+  cut out and transcribed. All 12 of the "between" ones heard were the surah
+  itself, 10 to 27s on studio recordings with no breaks at all (Maher Al
+  Meaqli's Al-Hashr lost ayah 21 whole, Hud ayah 16, Al-Ajmy's An-Nisa 56):
+  a mis-timed ayah leaves a gap with n and n+1 either side, exactly the
+  shape the rule trusted. Two "endings" were recitation (the last ayah of
+  Al Shatri's Al-Mulk; 150s of Maher's Al-Insan). All 34 "openings" began
+  at ayah 1, so held the reciter's Basmala. The real breaks, on the
+  six-rakah Al-Baqarah, are 51-60s. So now: between two ayat that follow
+  on, from `MIN_BREAK_SECONDS` (30) up; before a Basmala line (ayah 0)
+  that was itself measured; never the end. In production today that skips
+  nothing. **It is a bound, not a proof**, and loudness can't make it one:
+  the real breaks are an Al-Fatihah, as loud as the surah. Telling a break
+  from a mis-timed ayah needs the stretch's own words checked against the
+  surah's at alignment time; that is not built. `skippedStretches` is the
+  one list, for the jump and for anything that shows a person what will be
+  skipped. `pnpm test:phone breaks` holds the player to it (`PHONE_BREAK_
+  SURAH`). `components/gap-skip-loader.tsx` fetches the timeline itself —
+  importing follow-along's hook into the layout left every play button
+  inert in development, no error. The ~30 recordings whose gaps were
+  recitation have a wrong timeline there, so follow-along is wrong there
+  too: they belong to the parked re-align.
 - **The daily reminder is web push, sent from inside the app server.**
   `lib/push.ts` sends; `lib/push-rules.ts` decides (`pnpm test:push`): from
   the phone's chosen time until midnight, once a day, never once the goal is
@@ -1258,6 +1274,15 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   **To check both views while building**: `localhost:3000/api/dev/as?role=tester`
   (or `role=owner`) signs this browser in with no password — dev server only,
   localhost only, same in the Simulator's Safari.
+- **A tester has the Add tab too, and it says Coming soon** (the owner's
+  ask, Nov 21 2026, on seeing the tester view with four tabs). Theirs goes
+  to `/add` (`app/(app)/add/page.tsx`), a screen with nothing to press; the
+  owner's still goes to `/admin`, and `/add` sends the owner on to it. Not
+  `/admin` drawn differently, on purpose: `proxy.ts` refusing a tester
+  `/admin` and `/api/admin` stays the whole of what keeps them from adding,
+  and this page reads and posts nothing. `pnpm test:targets` checks the
+  fifth tab for both sign-ins; `pnpm test:accounts` that `/add` opens for a
+  tester and takes no write.
 - **An invite is shared, not pasted, and its text must not read as a link.**
   The first invite sent to a real tester (Nov 21 2026) said "That invite
   isn't active". The copied message was "Layl: <link>" over "Code: <code>";

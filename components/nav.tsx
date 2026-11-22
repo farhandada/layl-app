@@ -16,17 +16,26 @@ const LINKS = [
   { href: "/", label: "Home", icon: Home },
   { href: "/search", label: "Search", icon: Search },
   // In the middle, where Instagram keeps Reels: the swipe feed of short
-  // passages (the owner's pick, Nov 2026). For a tester, with no Add tab, it
-  // is the third of four.
+  // passages (the owner's pick, Nov 2026).
   { href: "/discover", label: "Discover", icon: SquarePlay },
   { href: "/library", label: "Library", icon: Library },
   { href: "/admin", label: "Add", icon: Upload },
 ] as const;
 
-/** The tabs this person gets: Add is the owner's, never a listener's. */
+/** Where a tester's Add tab goes: app/(app)/add, which says it's coming. */
+const ADD_SOON_PATH = "/add";
+
+/**
+ * The tabs this person gets. Everyone has the same five in the same places;
+ * only the owner's Add adds anything. A tester had four until Nov 21 2026,
+ * when the owner asked for Add to show for them too, as coming soon. Their
+ * tab never points at /admin: proxy.ts would only send them Home from it.
+ */
 function useLinks() {
   const canEdit = useCanEdit();
-  return canEdit ? LINKS : LINKS.filter((l) => l.href !== "/admin");
+  return canEdit
+    ? LINKS
+    : LINKS.map((l) => (l.href === "/admin" ? { ...l, href: ADD_SOON_PATH } : l));
 }
 
 function useIsActive() {
