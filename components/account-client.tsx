@@ -27,9 +27,17 @@ export function StreakFigure() {
   // The figure and its words appear together: with only the number held back,
   // the line read "· -day streak" until the fetch came in, and wrapped between
   // "2-day" and "streak".
+  // At zero, words rather than "0-day streak" (seen on a tester's screen in
+  // the Nov 22 walk): Home's card says "Start a streak" for the same state.
   return (
     <span className={`whitespace-nowrap ${days === null ? "invisible" : ""}`}>
-      <b className="font-semibold text-text tabular-nums">{days ?? 0}</b>-day streak
+      {days === 0 ? (
+        "No streak yet"
+      ) : (
+        <>
+          <b className="font-semibold text-text tabular-nums">{days ?? 0}</b>-day streak
+        </>
+      )}
     </span>
   );
 }
