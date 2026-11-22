@@ -3,6 +3,17 @@
  *
  *   npx tsx scripts/build-splash.ts
  *
+ * **Since Nov 22 2026 it is the logo**: the app's icon, LAYL beneath it, on
+ * the app's own background. The owner asked for "some type of logo screen"
+ * when a new tester opens the app, having seen it start on a grey copy of
+ * Home that read as a loading screen. What made the earlier logo feel slow
+ * (below) was the page holding a copy of it over the app after it was ready;
+ * this is only the image iOS shows while the app starts, and nothing in the
+ * page repeats it, so it costs no time. The skeleton drawing is in git
+ * history (before commit "Launch screen: the logo"), for going back to it.
+ *
+ * What it was before, and why:
+ *
  * **The launch screen is the app's first screen, empty — not a logo.** That is
  * Apple's own rule for launch screens, and the reason is the one that matters
  * here: a launch screen that looks like the app makes the app seem to be open
@@ -30,127 +41,56 @@
  * added it before a change keeps the old launch screen until it is removed and
  * added again.
  */
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
-import { Home, Library, Search, Upload } from "lucide-react";
 import sharp from "sharp";
 import { SPLASH_SIZES, splashName } from "../lib/splash";
 
-// The theme's tokens (app/globals.css). The stack's background is surface at
-// 95% over bg, which on an opaque image is this.
+// The theme's tokens (app/globals.css).
 const BG = "#080d13";
-const SURFACE_2 = "#161f2a"; // the skeleton's colour
-const BORDER = "#202b37";
-const STACK = "#0f151d";
-const MUTED = "#97a3b0";
 const ACCENT = "#34d399";
 
-const TABS = [
-  { label: "Home", icon: Home },
-  { label: "Search", icon: Search },
-  { label: "Library", icon: Library },
-  { label: "Add", icon: Upload },
-];
-
-const rect = (x: number, y: number, w: number, h: number, r: number, fill = SURFACE_2) =>
-  `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${fill}"/>`;
+/** The icon's size on the launch screen, in points, and its corner as iOS rounds an icon. */
+const LOGO_PT = 112;
+const LOGO_RADIUS = 0.225;
 
 /**
- * Home's loading skeleton, in CSS pixels from the top of the page container,
- * as loading.tsx / skeleton.tsx draw it and as the page itself measured at
- * 402px wide: a 48px header then mb-6, the streak line h-14 then mb-7, Pick
- * up where you left off (heading, the 128px resume card, "Also in progress",
- * a strip of 223px cards), then On repeat's heading and three rows of tiles.
+ * The logo, centred a little above the middle where the eye lands: the icon
+ * (public/icons/icon.svg, rounded as the home screen rounds it) and the name
+ * in the sign-in screen's spaced green capitals.
  */
-function skeleton(width: number): string {
-  const x = 16;
-  const inner = width - 32;
-  let y = 16;
-  const out: string[] = [];
-
-  // Header: the account picture and the name in the middle.
-  out.push(`<circle cx="${x + 16}" cy="${y + 24}" r="16" fill="${SURFACE_2}"/>`);
-  out.push(rect(x + inner / 2 - 32, y + 16, 64, 16, 6));
-  y += 48 + 24;
-
-  // The streak line.
-  out.push(rect(x, y, inner, 56, 16));
-  y += 56 + 28;
-
-  const heading = (w: number) => {
-    out.push(rect(x, y + 5, 18, 18, 4), rect(x + 26, y + 4, w, 20, 6));
-    y += 28 + 12;
-  };
-
-  // Pick up where you left off: the resume card, "Also in progress", the strip.
-  heading(224);
-  out.push(rect(x, y, inner, 128, 16));
-  y += 128 + 24;
-  out.push(rect(x, y, 112, 20, 6));
-  y += 20 + 12;
-  for (let cx = x; cx < width; cx += 128 + 12) {
-    out.push(rect(cx, y, 128, 128, 12));
-    out.push(rect(cx, y + 136, 102, 14, 6), rect(cx, y + 156, 43, 20, 6));
-    out.push(rect(cx, y + 180, 64, 12, 6), rect(cx, y + 202, 128, 4, 2), rect(cx, y + 212, 51, 12, 6));
-  }
-  y += 223 + 8 + 32;
-
-  // On repeat: heading, then three rows of tiles two to a row.
-  heading(112);
-  const tileW = (inner - 8) / 2;
-  for (let row = 0; row < 3; row++) {
-    for (let col = 0; col < 2; col++) {
-      out.push(rect(x + col * (tileW + 8), y + row * 64, tileW, 56, 6));
-    }
-  }
-  return out.join("");
-}
-
-/** The tab bar: a 1px border, then four 58px tabs of a 22px icon over an 11px label. */
-function tabBar(width: number, top: number): string {
-  const out: string[] = [rect(0, top, width, 1, 0, BORDER)];
-  const tabW = width / TABS.length;
-  TABS.forEach(({ label, icon }, i) => {
-    const colour = i === 0 ? ACCENT : MUTED;
-    const cx = tabW * i + tabW / 2;
-    const svg = renderToStaticMarkup(
-      createElement(icon, { size: 22, color: colour, strokeWidth: 2 }),
-    )
-      // Placed by its own x/y, since an inline <svg> nests as a viewport.
-      .replace("<svg ", `<svg x="${cx - 11}" y="${top + 9}" `);
-    out.push(svg);
-    out.push(
-      `<text x="${cx}" y="${top + 47}" text-anchor="middle" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="11" fill="${colour}">${label}</text>`,
-    );
-  });
-  return out.join("");
-}
-
-function screen(w: number, h: number, dpr: number, safeTop: number, safeBottom: number): Buffer {
-  const navH = 59;
-  const stackTop = h - safeBottom - navH;
-  return Buffer.from(
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${w * dpr}" height="${h * dpr}" viewBox="0 0 ${w} ${h}">` +
+async function logoScreen(w: number, h: number, dpr: number): Promise<Buffer> {
+  const size = Math.round(LOGO_PT * dpr);
+  const r = Math.round(size * LOGO_RADIUS);
+  const icon = await sharp(readFileSync(join(__dirname, "..", "public", "icons", "icon.svg")))
+    .resize(size, size)
+    .composite([
+      {
+        input: Buffer.from(`<svg width="${size}" height="${size}"><rect width="${size}" height="${size}" rx="${r}" fill="#fff"/></svg>`),
+        blend: "dest-in",
+      },
+    ])
+    .png()
+    .toBuffer();
+  const W = w * dpr;
+  const H = h * dpr;
+  const left = Math.round((W - size) / 2);
+  const top = Math.round(H * 0.42 - size / 2);
+  const word = Buffer.from(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${w} ${h}">` +
       `<rect width="${w}" height="${h}" fill="${BG}"/>` +
-      `<g transform="translate(0 ${safeTop})">${skeleton(w)}</g>` +
-      // The 32px fade the layout puts above the stack, so content doesn't end
-      // on a hard line here either.
-      `<defs><linearGradient id="f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${BG}" stop-opacity="0"/><stop offset="1" stop-color="${BG}"/></linearGradient></defs>` +
-      `<rect y="${stackTop - 32}" width="${w}" height="32" fill="url(#f)"/>` +
-      `<rect y="${stackTop}" width="${w}" height="${h - stackTop}" fill="${STACK}"/>` +
-      tabBar(w, stackTop) +
+      `<text x="${w / 2 + 2}" y="${(top + size) / dpr + 40}" text-anchor="middle" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-weight="700" font-size="17" letter-spacing="4.25" fill="${ACCENT}">LAYL</text>` +
       `</svg>`,
   );
+  return sharp(word).composite([{ input: icon, left, top }]).png().toBuffer();
 }
 
 async function main() {
   const outDir = join(__dirname, "..", "public", "splash");
   mkdirSync(outDir, { recursive: true });
 
-  for (const [w, h, dpr, top, bottom] of SPLASH_SIZES) {
-    const png = await sharp(screen(w, h, dpr, top, bottom))
+  for (const [w, h, dpr] of SPLASH_SIZES) {
+    const png = await sharp(await logoScreen(w, h, dpr))
       .removeAlpha()
       .png({ compressionLevel: 9, palette: true })
       .toBuffer();

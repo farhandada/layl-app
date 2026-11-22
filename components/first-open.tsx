@@ -1,0 +1,119 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { AvatarChooser } from "@/components/avatar-picker";
+import MoonScene from "@/components/moon-scene";
+import { useAccountName, useAvatar, useRole } from "@/components/role-provider";
+import { defaultColor, formatAvatar } from "@/lib/account-identity";
+import { lockScroll } from "@/lib/scroll-lock";
+
+/**
+ * A new tester's first open: the sign-in scene with their name on it, then
+ * their picture to pick, then Home. The owner's ask, Nov 22 2026: a first
+ * open landed straight on Home as if they had always been there, and the
+ * picture — "the best part" — was a pencil on the account screen nobody had
+ * reason to open.
+ *
+ * Shown while the account has no picture saved, which is exactly a new
+ * account. Done saves one if nothing was tapped, and so does Skip (the
+ * default a picture-less account is drawn with anyway), so the server knows
+ * it has been seen and it never comes back, on this phone or another. Read
+ * from the picture the page was drawn with, so it is in the first paint
+ * rather than over it, and held open through step two even though the
+ * first tap there gives the account a picture.
+ *
+ * It costs nothing on any later open. The launch screen held a logo over
+ * the app for half a second until Nov 2026 and the owner disliked it; this
+ * is once, and it is the welcome, not a wait.
+ */
+export default function FirstOpen() {
+  const role = useRole();
+  const name = useAccountName();
+  const [avatar] = useAvatar();
+  const [step, setStep] = useState<"welcome" | "picture" | null>(() =>
+    role !== "admin" && avatar === null ? "welcome" : null,
+  );
+  const [leaving, setLeaving] = useState(false);
+  const open = step !== null && !leaving;
+
+  useEffect(() => {
+    if (!open) return;
+    return lockScroll();
+  }, [open]);
+
+  if (step === null) return null;
+
+  const finish = () => {
+    // A picture saved either way: that is what says this has been seen.
+    if (avatar === null) {
+      void fetch("/api/account/avatar", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ avatar: formatAvatar({ kind: "initial", color: defaultColor(role) }) }),
+      }).catch(() => {});
+    }
+    setLeaving(true);
+  };
+  const first = name?.trim().split(/\s+/)[0];
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={step === "picture" ? "Pick your picture" : "Welcome"}
+      onTransitionEnd={() => leaving && setStep(null)}
+      className={`fixed inset-0 z-[75] flex flex-col overflow-y-auto bg-bg transition-opacity duration-300 ${
+        leaving ? "pointer-events-none opacity-0" : "opacity-100"
+      }`}
+    >
+      {step === "welcome" ? (
+        <>
+          <MoonScene className="h-[52dvh] max-h-[470px] min-h-[200px] shrink-0" />
+          <div className="login-copy mx-auto flex w-full max-w-md flex-1 flex-col justify-end px-7 pt-8 pb-[calc(2.5rem+env(safe-area-inset-bottom))]">
+            <p className="text-[15px] font-bold tracking-[0.25em] text-accent">LAYL</p>
+            <h1 className="mt-3 mb-7 text-[44px] leading-none font-black tracking-[-0.04em]">
+              {first ? (
+                <>
+                  Welcome,
+                  <br />
+                  {first}.
+                </>
+              ) : (
+                "Welcome."
+              )}
+            </h1>
+            <button
+              type="button"
+              onClick={() => setStep("picture")}
+              className="h-14 w-full rounded-full bg-accent text-base font-semibold text-black transition active:scale-[0.98]"
+            >
+              Get started
+            </button>
+          </div>
+        </>
+      ) : (
+        <div className="mx-auto flex w-full max-w-md flex-1 flex-col px-5 pt-[calc(1.5rem+env(safe-area-inset-top))] pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
+          <p className="text-[15px] font-bold tracking-[0.25em] text-accent">LAYL</p>
+          <h1 className="mt-2 mb-5 text-3xl font-black tracking-[-0.03em]">Pick your picture</h1>
+          <AvatarChooser previewSize={104} />
+          <div className="mt-auto pt-6">
+            <button
+              type="button"
+              onClick={finish}
+              className="h-14 w-full rounded-full bg-accent text-base font-semibold text-black transition active:scale-[0.98]"
+            >
+              Done
+            </button>
+            <button
+              type="button"
+              onClick={finish}
+              className="mt-1 h-12 w-full text-sm font-semibold text-muted"
+            >
+              Skip
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

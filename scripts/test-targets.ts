@@ -81,6 +81,44 @@ async function open(context: BrowserContext, role: "tester" | "owner") {
   return page;
 }
 
+/**
+ * A new tester's welcome (components/first-open.tsx): shown while the account
+ * has no picture, so the dev tester's is cleared for the walk; Skip leaves
+ * it on the default, which is drawn the same as none. The welcome, Get
+ * started, the picture step, Skip saving that default so it never shows
+ * again — and `screen` holds each step to 44px.
+ */
+async function firstOpen(page: Page) {
+  const post = (avatar: string | null) =>
+    page.evaluate(
+      (a) =>
+        fetch("/api/account/avatar", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ avatar: a }),
+        }).then((r) => r.json() as Promise<{ avatar: string | null }>),
+      avatar,
+    );
+  {
+    await post(null);
+    await page.goto(`${BASE}/`);
+    await page.waitForTimeout(1500);
+    const welcome = page.getByRole("dialog", { name: "Welcome" });
+    check("tester: a first open shows the welcome", (await welcome.count()) === 1);
+    await screen(page, "tester", "the welcome", '[role="dialog"]');
+    await page.getByRole("button", { name: "Get started" }).click();
+    await page.waitForTimeout(500);
+    check("tester: Get started asks for a picture", (await page.getByRole("dialog", { name: "Pick your picture" }).count()) === 1);
+    await screen(page, "tester", "the picture step", '[role="dialog"]');
+    await page.getByRole("button", { name: "Skip", exact: true }).click();
+    await page.waitForTimeout(800);
+    check("tester: Skip leaves for Home", (await page.locator('[role="dialog"]').count()) === 0);
+    await page.goto(`${BASE}/`);
+    await page.waitForTimeout(1300);
+    check("tester: and it doesn't come back", (await page.getByRole("dialog", { name: "Welcome" }).count()) === 0);
+  }
+}
+
 async function sweep(page: Page, who: "tester" | "owner") {
   const reciter = await page.evaluate(() =>
     fetch("/api/search?q=a")
@@ -293,6 +331,7 @@ async function main() {
       console.log(`\n=== ${who} ===`);
       const context = await browser.newContext(phone);
       const page = await open(context, who);
+      if (who === "tester") await firstOpen(page);
       await sweep(page, who);
 
       // Log out asks first; Cancel leaves you signed in.

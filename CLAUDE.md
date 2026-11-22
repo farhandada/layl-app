@@ -1440,6 +1440,21 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   sent for real (zero rows in `PushSubscription`). The pair now in the VM's
   `.env.production` was generated there; replacing it unsubscribes every
   phone.
+- **A new tester's first open is a welcome, then their picture**
+  (`components/first-open.tsx`, the owner's ask Nov 22 2026: "some type of
+  logo screen … pick their own logo … is the best part"). The sign-in
+  screen's moon scene (`components/moon-scene.tsx`, shared with
+  `app/login`) with "Welcome, <name>", Get started, then Pick your picture
+  (`AvatarChooser`, the Profile picture sheet's body) with Done and Skip.
+  Shown on Home while the account's `avatar` is null; Done and Skip both
+  save one (Skip the default, drawn the same as none), so it is once per
+  account on every phone. The iOS launch screen became the logo the same
+  day (`scripts/build-splash.ts`: the icon and LAYL), after being a grey
+  copy of Home that read as loading; nothing in the page repeats it, which
+  was what made the logo of before feel slow. iOS reads launch images once,
+  when the app is added: a phone that added Layl before keeps the old one
+  until it is removed and added again. `pnpm test:targets` walks the
+  welcome by clearing the dev tester's picture.
 - **An account picks its own picture: an emblem or an Arabic letter, and a
   colour** (`components/avatar-picker.tsx`, the owner's ask Nov 21 2026, for
   testers and for themself). Tap the picture on the account screen. Six

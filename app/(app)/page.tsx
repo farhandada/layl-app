@@ -1,6 +1,7 @@
 import PrefetchLink from "@/components/prefetch-link";
 import AccountAvatar from "@/components/account-avatar";
 import FeedbackButton from "@/components/feedback-button";
+import FirstOpen from "@/components/first-open";
 import { Clock, Headphones, History, Repeat, TrendingUp } from "lucide-react";
 import OnRepeat from "@/components/on-repeat";
 import ReciterList from "@/components/reciter-list";
@@ -71,6 +72,8 @@ export default async function HomePage({
         surah or playlist. What's left is the account and the name, so the
         resume card below is what the eye lands on.
       */}
+      {/* A new tester's welcome and picture, once (components/first-open.tsx). */}
+      {tester && <FirstOpen />}
       <header className="relative mb-6 flex h-12 items-center gap-3">
         <h1 className="sr-only">Layl</h1>
         {/* The account, top left, where Spotify's Home has it. */}
