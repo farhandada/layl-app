@@ -1,6 +1,7 @@
 import { artworkUrlFor, initialsArtworkUrlFor } from "@/lib/artwork-url";
 import { surahArtUrl, trackArtUrl } from "@/lib/surah-art";
 import { juzSurahs, nameOf, queryTokens, scoreName, scoreTrack, worthShowing } from "@/lib/search-match";
+import { surahAlsoKnownAs } from "@/lib/surah-aliases";
 import { SURAH_AYAH_COUNTS, SURAH_NAMES, SURAH_NAMES_ARABIC } from "@/lib/surahs";
 import "server-only";
 import { prisma } from "@/lib/prisma";
@@ -290,6 +291,7 @@ export async function searchTracks(query: string): Promise<PlayerTrack[]> {
       score: scoreTrack(tokens, {
         surah: nameOf(t.surahName ?? ""),
         surahArabic: t.surahNumber ? nameOf(SURAH_NAMES_ARABIC[t.surahNumber - 1] ?? "") : undefined,
+        surahAlso: surahAlsoKnownAs(t.surahNumber).map(nameOf),
         title: nameOf(t.title),
         reciter: nameOf(t.reciter.name),
         surahNumber: t.surahNumber,
@@ -344,6 +346,7 @@ export async function searchSurahs(query: string): Promise<SurahMatch[]> {
     score: scoreTrack(tokens, {
       surah: nameOf(name),
       surahArabic: nameOf(SURAH_NAMES_ARABIC[i] ?? ""),
+      surahAlso: surahAlsoKnownAs(i + 1).map(nameOf),
       title: nameOf(name),
       reciter: nameOf(""),
       surahNumber: i + 1,

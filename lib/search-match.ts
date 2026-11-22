@@ -171,6 +171,8 @@ export type Searchable = {
   surah: Name;
   /** The surah's Arabic name, for queries typed in Arabic. */
   surahArabic?: Name;
+  /** The other names the surah goes by (lib/surah-aliases.ts). */
+  surahAlso?: Name[];
   title: Name;
   reciter: Name;
   surahNumber: number | null;
@@ -193,6 +195,12 @@ export function scoreTrack(tokens: string[], track: Searchable): number {
       asNumber !== null && asNumber === track.surahNumber ? 3 : 0,
       matchWord(token, track.surah),
       track.surahArabic ? matchWord(token, track.surahArabic) : 0,
+      // Another name counts whole, or begun from four letters: a prefix of
+      // three let "nas" find Ash-Sharh through "Alam Nashrah".
+      ...(track.surahAlso ?? []).map((n) => {
+        const m = matchWord(token, n);
+        return m === 2 && token.length < 4 ? 0 : m;
+      }),
       matchWord(token, track.title),
       matchWord(token, track.reciter),
     );

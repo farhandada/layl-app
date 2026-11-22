@@ -9,6 +9,7 @@
  * careless rule away from reading "nas" as An-Nur.
  */
 import { SURAH_NAMES, SURAH_NAMES_ARABIC } from "../lib/surahs";
+import { surahAlsoKnownAs } from "../lib/surah-aliases";
 import { juzSurahs, nameOf, queryTokens, scoreName, scoreTrack, worthShowing } from "../lib/search-match";
 
 let failures = 0;
@@ -109,6 +110,7 @@ function shown(query: string): string[] {
     score: scoreTrack(tokens, {
       surah: nameOf(name),
       surahArabic: nameOf(SURAH_NAMES_ARABIC[i]),
+      surahAlso: surahAlsoKnownAs(i + 1).map(nameOf),
       title: nameOf(name),
       reciter: nameOf(""),
       surahNumber: i + 1,
@@ -122,6 +124,27 @@ check('"naba" is An-Naba, not Saba', shown("naba"), ["An-Naba"]);
 check('"nas" still offers An-Nasr while typing', shown("nas"), ["An-Nasr", "An-Nas"]);
 check('"kah" still finds Al-Kahf', shown("kah"), ["Al-Kahf"]);
 check('"baqra", nothing exact, keeps the near miss', shown("baqra"), ["Al-Baqarah"]);
+
+// The other names surahs go by, and spellings past one slip. Each found
+// nothing before lib/surah-aliases.ts (Nov 22 2026).
+check('"tabarak" is Al-Mulk', shown("tabarak"), ["Al-Mulk"]);
+check('"تبارك" is Al-Mulk', shown("تبارك"), ["Al-Mulk"]);
+check('"alam nashrah" is Ash-Sharh', shown("alam nashrah"), ["Ash-Sharh"]);
+check('"inshirah" is Ash-Sharh', shown("inshirah"), ["Ash-Sharh"]);
+check('"lahab" is Al-Masad', shown("lahab"), ["Al-Masad"]);
+check('"bani israil" is Al-Isra', shown("bani israil"), ["Al-Isra"]);
+check('"dahr" is Al-Insan', shown("dahr"), ["Al-Insan"]);
+check('"amma" is An-Naba', shown("amma"), ["An-Naba"]);
+check('"kausar" is Al-Kawthar', shown("kausar"), ["Al-Kawthar"]);
+check('"fateha" is Al-Fatihah', shown("fateha"), ["Al-Fatihah"]);
+check('"zilzal" is Az-Zalzalah', shown("zilzal"), ["Az-Zalzalah"]);
+check('"zariyat" is Adh-Dhariyat', shown("zariyat"), ["Adh-Dhariyat"]);
+check('"mudassir" is Al-Muddaththir', shown("mudassir"), ["Al-Muddaththir"]);
+check('"qadar" is Al-Qadr, not Al-Qamar', shown("qadar"), ["Al-Qadr"]);
+// And what the other names must not take.
+check('"nas" does not reach Ash-Sharh through Nashrah', shown("nas").includes("Ash-Sharh"), false);
+check('"mumin" is Al-Mu\'minun alone', shown("mumin"), ["Al-Mu'minun"]);
+check('"sajdah" is As-Sajdah alone', shown("sajdah"), ["As-Sajdah"]);
 
 // Arabic, as a phone keyboard types it.
 check('"الملك"', shown("الملك"), ["Al-Mulk"]);
