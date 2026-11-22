@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSwipeToClose } from "@/components/use-swipe-to-close";
+import { lockScroll } from "@/lib/scroll-lock";
 
 /**
  * A sheet that slides up from the bottom edge.
@@ -41,15 +42,13 @@ export default function BottomSheet({
       if (e.key === "Escape") close();
     };
     document.addEventListener("keydown", onKey);
-
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.body.style.overflow = previous;
-    };
+    return () => document.removeEventListener("keydown", onKey);
   }, [close]);
+
+  // The page behind holds still, a focused field included (lib/scroll-lock.ts).
+  // Its own effect, so it is taken once per opening and not again whenever
+  // `close` changes.
+  useEffect(() => lockScroll(), []);
 
   return (
     <div
