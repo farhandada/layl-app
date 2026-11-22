@@ -622,9 +622,17 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   before a Fatihah are too few to be placed and are given to the Fatihah.
   Runs where alignment runs: `alignTrack` checks a fresh timeline when
   `FORCED_ALIGN_PYTHON` is set, and `pnpm breaks:check --all` does what is
-  stored (only recordings with a gap are fetched; `--dry-run` first;
-  `BREAKS_KEEP_WORDS=<dir>` keeps the evidence, which is how
-  `scripts/fixtures/breaks-heard.json` was made). A timeline never checked
+  stored (only recordings with a gap are fetched). **Over a library it is
+  run twice**: `--dry-run` with `BREAKS_KEEP_WORDS=<dir>` measures and keeps
+  the evidence; every break it names is then listened to by other means (a
+  level meter, a transcript); `--from <dir>` writes the verdicts from what
+  was kept. Production, Nov 21 2026: 77 recordings checked, 70 with no
+  break, 7 with one — each 10 to 14s of silence at the end of a file, each
+  about -60dB against recitation at -15 to -27dB just before it. Not one
+  between two ayat. `scripts/fixtures/breaks-heard.json` is 24 of those
+  stretches as measured, with what a transcript showed each to hold, and
+  `pnpm test:gap-skip` puts them through the real decision; with the sound
+  level taken out it fails on the Al-Ma'idah repeat, which is the bar. A timeline never checked
   skips nothing. Breaks are stored in original offsets and served in edited
   time by `timedBreaks`, clear of every ayah (`clearOfAyat`), so a start
   moved later by `timings:snap` can't leave a break reaching into it; a

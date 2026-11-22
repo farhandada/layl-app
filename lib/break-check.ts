@@ -114,7 +114,12 @@ export async function checkBreaks(
       // Past the end of the audio there is nothing to hear and nothing to skip.
       (c) => c.startSeconds < audioSeconds,
     );
-    if (candidates.length === 0) return { breaks: [], candidates, audioSeconds };
+    if (candidates.length === 0) {
+      // Kept too: "the audio ends before the gap the stored length implied"
+      // is a finding, and `--from` can only write what was kept.
+      await keep(audioPath, { label, audioSeconds, heard: [] });
+      return { breaks: [], candidates, audioSeconds };
+    }
 
     const pcm = await fs.open(pcmPath, "r");
     const clips: { candidate: BreakCandidate; from: number; out: string; levels: Float32Array }[] = [];
@@ -153,7 +158,7 @@ export async function checkBreaks(
     });
 
     const breaks: ConfirmedBreak[] = [];
-    const heard: unknown[] = [];
+    const heard: KeptEvidence["heard"] = [];
     for (const clip of clips) {
       const raw = JSON.parse(await fs.readFile(clip.out, "utf8")) as CtcWord[];
       const { sound, voiceDb } = soundIn(clip.levels, raw, clip.from);
@@ -172,17 +177,7 @@ export async function checkBreaks(
         found,
       });
     }
-    // BREAKS_KEEP_WORDS=<dir> keeps what was measured, one file per recording:
-    // the words are the evidence, and the only way to look at a verdict
-    // afterwards (or to make a test of it) without measuring again.
-    const keep = process.env.BREAKS_KEEP_WORDS;
-    if (keep) {
-      await fs.mkdir(keep, { recursive: true });
-      await fs.writeFile(
-        path.join(keep, `${(label || path.basename(path.dirname(audioPath))).replace(/[^\w.-]+/g, "_")}.json`),
-        JSON.stringify({ label, audioSeconds, heard }),
-      );
-    }
+    await keep(audioPath, { label, audioSeconds, heard });
     return { breaks: breaks.map(rounded), candidates, audioSeconds };
   } catch (err) {
     // Said, for the reason lib/forced-align.ts gives: "it quietly didn't run"
@@ -192,6 +187,49 @@ export async function checkBreaks(
   } finally {
     await fs.rm(dir, { recursive: true, force: true }).catch(() => {});
   }
+}
+
+/**
+ * BREAKS_KEEP_WORDS=<dir> keeps what was measured, one file per recording:
+ * the words and the sound are the evidence, and the only way to look at a
+ * verdict afterwards (or to make a test of it) without measuring again.
+ */
+async function keep(audioPath: string, kept: KeptEvidence): Promise<void> {
+  const dir = process.env.BREAKS_KEEP_WORDS;
+  if (!dir) return;
+  await fs.mkdir(dir, { recursive: true });
+  const name = (kept.label || path.basename(path.dirname(audioPath))).replace(/[^\w.-]+/g, "_");
+  await fs.writeFile(path.join(dir, `${name}.json`), JSON.stringify(kept));
+}
+
+/**
+ * What BREAKS_KEEP_WORDS keeps for a recording: every candidate with the
+ * words and the sound measured round it. Enough to reach the verdict again.
+ */
+export type KeptEvidence = {
+  label: string;
+  audioSeconds: number;
+  heard: {
+    surahNumber: number;
+    candidate: BreakCandidate;
+    clipStartSeconds: number;
+    words: CtcWord[];
+    sound: { startSeconds: number; endSeconds: number }[];
+    voiceDb: number;
+    loudestDb: number;
+    found: ConfirmedBreak[];
+  }[];
+};
+
+/**
+ * The verdict from kept evidence, by the rule as it stands now: for writing
+ * what a dry run found without fetching and measuring it all a second time,
+ * and for trying a changed rule against everything already measured.
+ */
+export function judgeKept(kept: KeptEvidence): ConfirmedBreak[] {
+  return kept.heard
+    .flatMap((h) => breaksIn(h.candidate, h.words, h.sound, h.clipStartSeconds, h.surahNumber))
+    .map(rounded);
 }
 
 /**

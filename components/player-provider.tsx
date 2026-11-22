@@ -649,10 +649,17 @@ export default function PlayerProvider({
         const from = audio.currentTime;
         const to = gaps ? gapSkipTarget(gaps.ayat, gaps.breaks, from) : null;
         if (to !== null) {
-          audio.currentTime = to;
-          setCurrentTime(to);
+          // A silence that runs to the end of the file: land just short of
+          // the end and let the element's own `ended` move the queue on, as
+          // it always does. Sought to the end itself, nothing says it ended.
+          const at =
+            Number.isFinite(audio.duration) && to >= audio.duration - 0.1
+              ? Math.max(from, audio.duration - 0.1)
+              : to;
+          audio.currentTime = at;
+          setCurrentTime(at);
           window.dispatchEvent(
-            new CustomEvent<BreakSkipped>(BREAK_SKIPPED_EVENT, { detail: { seconds: to - from } }),
+            new CustomEvent<BreakSkipped>(BREAK_SKIPPED_EVENT, { detail: { seconds: at - from } }),
           );
         }
       }

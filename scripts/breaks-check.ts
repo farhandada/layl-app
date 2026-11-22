@@ -4,6 +4,7 @@
  *
  *   pnpm breaks:check --all [--dry-run] [--force]
  *   pnpm breaks:check <trackId…> [--dry-run]
+ *   pnpm breaks:check --all --from <dir>      write what a dry run kept
  *
  * Needs FORCED_ALIGN_PYTHON, like everything that measures words. Against
  * production, with the usual dotenv override (CLAUDE.md, "Scripts run against
@@ -19,6 +20,15 @@
  * the row afresh (`pnpm ayat:align`, `pnpm ayat:published`) has lost its
  * stamp with its breaks, and is due again; that is deliberate.
  *
+ * The way to run it over a whole library is twice. First `--dry-run` with
+ * `BREAKS_KEEP_WORDS=<dir>`, which fetches and measures everything and keeps
+ * the evidence; then every break it names is listened to by some other
+ * means (a level meter, a transcript) — on the first such run that caught
+ * the model leaving a repeated ayah out. Then `--from <dir>` writes the
+ * verdicts from what was kept, judged by the rule as it stands, without a
+ * second fetch. Evidence measured against timings that have since changed is
+ * refused.
+ *
  * Writes nothing but two fields inside `ayahTimings`, and keeps the rows it
  * changed in ~/.cache/forced-align/backups first.
  */
@@ -30,7 +40,14 @@ import { prisma } from "@/lib/prisma";
 import { Prisma } from "@/app/generated/prisma/client";
 import { localCopy } from "@/lib/align-track";
 import { parseAyahTimeline } from "@/lib/ayah-timeline";
-import { BREAK_CHECK_VERSION, breakCheckAvailable, checkBreaks } from "@/lib/break-check";
+import {
+  BREAK_CHECK_VERSION,
+  breakCheckAvailable,
+  checkBreaks,
+  judgeKept,
+  type BreakCheck,
+  type KeptEvidence,
+} from "@/lib/break-check";
 import { breakCandidates, breakLength } from "@/lib/gap-skip";
 import { parseEditMap } from "@/lib/edit-map";
 
@@ -39,12 +56,15 @@ async function main() {
   const dryRun = args.includes("--dry-run");
   const force = args.includes("--force");
   const all = args.includes("--all");
-  const ids = args.filter((a) => !a.startsWith("--"));
-  if (!all && ids.length === 0) {
-    console.error("usage: pnpm breaks:check <trackId…> | --all  [--dry-run] [--force]");
+  const fromAt = args.indexOf("--from");
+  const fromDir = fromAt === -1 ? null : args[fromAt + 1];
+  const ids = args.filter((a, i) => !a.startsWith("--") && i !== fromAt + 1);
+  if ((!all && ids.length === 0) || (fromAt !== -1 && !fromDir)) {
+    console.error("usage: pnpm breaks:check <trackId…> | --all  [--dry-run] [--force] [--from <dir>]");
     process.exit(1);
   }
-  if (!breakCheckAvailable()) {
+  const evidence = fromDir ? await readKept(fromDir) : null;
+  if (!evidence && !breakCheckAvailable()) {
     console.error("FORCED_ALIGN_PYTHON isn't set: nothing here can measure words.");
     process.exit(1);
   }
@@ -88,19 +108,51 @@ async function main() {
   let failed = 0;
   for (const [n, { t, timeline, row }] of due.entries()) {
     const label = `${n + 1}/${due.length} ${t.reciter?.name ?? "?"} · ${t.title}`;
-    const copy = await localCopy(t.originalAudioUrl ?? t.audioUrl);
-    if ("reason" in copy) {
-      failed++;
-      console.log(`${label}: couldn't fetch — ${copy.reason}`);
-      continue;
-    }
+    let cleanup = async () => {};
     try {
-      const check = await checkBreaks(
-        copy.filePath,
-        timeline.timings,
-        timeline.surahNumber,
-        `${t.reciter?.name ?? "unknown"} ${t.title} ${t.id.slice(0, 8)}`,
-      );
+      let check: BreakCheck | null;
+      if (evidence) {
+        // By the whole label. The first run kept only the id's first eight
+        // characters, which a batch import shares across a hundred tracks.
+        const mine = evidence.filter((k) => k.label === keptLabel(t) || k.label === keptLabel(t, 8));
+        if (mine.length !== 1) {
+          failed++;
+          console.log(`${label}: ${mine.length ? "more than one recording" : "nothing"} kept for it in ${fromDir}`);
+          continue;
+        }
+        // The evidence is for the gaps that were there when it was measured.
+        const now = breakCandidates(timeline.timings, mine[0].audioSeconds).filter(
+          (c) => c.startSeconds < mine[0].audioSeconds,
+        );
+        const then = mine[0].heard.map((h) => h.candidate);
+        const same =
+          now.length === then.length &&
+          now.every(
+            (c, i) =>
+              Math.abs(c.startSeconds - then[i].startSeconds) < 0.01 &&
+              Math.abs(c.endSeconds - then[i].endSeconds) < 0.01,
+          );
+        if (!same) {
+          failed++;
+          console.log(`${label}: its timings have changed since it was measured — measure it again`);
+          continue;
+        }
+        check = { breaks: judgeKept(mine[0]), candidates: now, audioSeconds: mine[0].audioSeconds };
+      } else {
+        const copy = await localCopy(t.originalAudioUrl ?? t.audioUrl);
+        if ("reason" in copy) {
+          failed++;
+          console.log(`${label}: couldn't fetch — ${copy.reason}`);
+          continue;
+        }
+        cleanup = copy.cleanup;
+        check = await checkBreaks(
+          copy.filePath,
+          timeline.timings,
+          timeline.surahNumber,
+          keptLabel(t),
+        );
+      }
       if (!check) {
         failed++;
         console.log(`${label}: the check didn't run — see the error above`);
@@ -128,7 +180,7 @@ async function main() {
         });
       }
     } finally {
-      await copy.cleanup();
+      await cleanup();
     }
   }
 
@@ -142,6 +194,22 @@ async function main() {
   console.log(`${found} break(s) confirmed on ${due.length - failed} recording(s)${failed ? `, ${failed} not checked` : ""}`);
   await prisma.$disconnect();
   if (failed) process.exit(1);
+}
+
+/** What a recording's kept evidence is filed under. */
+function keptLabel(
+  t: { id: string; title: string; reciter: { name: string } | null },
+  idLength = t.id.length,
+): string {
+  return `${t.reciter?.name ?? "unknown"} ${t.title} ${t.id.slice(0, idLength)}`;
+}
+
+/** Every recording's evidence in a BREAKS_KEEP_WORDS directory. */
+async function readKept(dir: string): Promise<KeptEvidence[]> {
+  const files = (await fs.readdir(dir)).filter((f) => f.endsWith(".json"));
+  return Promise.all(
+    files.map(async (f) => JSON.parse(await fs.readFile(path.join(dir, f), "utf8")) as KeptEvidence),
+  );
 }
 
 main().catch((err) => {
