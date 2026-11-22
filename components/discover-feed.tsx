@@ -11,6 +11,7 @@ import { OPEN_PLAYER_EVENT, PLAYER_CLOSED_EVENT } from "@/components/player-bar"
 import { usePlayer } from "@/components/player-provider";
 import { useAccountId, useCanEdit } from "@/components/role-provider";
 import { useToast } from "@/components/toast-provider";
+import { followedNow, setFollowed } from "@/lib/follow-state";
 import {
   clipAudio,
   clipElement,
@@ -824,7 +825,10 @@ function Feed({ mode }: { mode: FeedMode }) {
 
   // ---- hearts and follows ----------------------------------------------
   const hearted = (t: PlayerTrack) => hearts[t.id] ?? t.isFavorite ?? false;
-  const followed = (c: FeedClip) => follows[c.track.reciterId] ?? c.following;
+  // Its own taps, then a tap on another screen since the app opened
+  // (lib/follow-state.ts), then what the page of clips was drawn with.
+  const followed = (c: FeedClip) =>
+    follows[c.track.reciterId] ?? followedNow(c.track.reciterId) ?? c.following;
 
   const setHeart = (t: PlayerTrack, next: boolean) => {
     if (hearted(t) === next) return;
@@ -842,6 +846,7 @@ function Feed({ mode }: { mode: FeedMode }) {
     const id = c.track.reciterId;
     const next = !followed(c);
     setFollows((f) => ({ ...f, [id]: next }));
+    setFollowed(id, next);
     // The other tab's list was drawn from who was followed then.
     if (mode === "forYou") forget("following");
     const write = post("/api/follows", { reciterId: id, follow: next });
@@ -852,6 +857,7 @@ function Feed({ mode }: { mode: FeedMode }) {
       })
       .catch(() => {
         setFollows((f) => ({ ...f, [id]: !next }));
+        setFollowed(id, !next);
         toast("Couldn't update. Check your connection and try again.");
       });
   };

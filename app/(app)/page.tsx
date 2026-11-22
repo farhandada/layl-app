@@ -76,15 +76,18 @@ export default async function HomePage({
         {/* The account, top left, where Spotify's Home has it. */}
         <AccountAvatar />
         {/* The name, small, where Spotify keeps its logo: spaced green
-            capitals, the same as on the sign-in screen. Centred for the
-            owner; beside the picture for a tester, whose two buttons on the
-            right leave no room for it in the middle on a 375pt phone. */}
-        <p
-          aria-hidden
-          className={`min-w-0 flex-1 text-[15px] font-bold tracking-[0.25em] text-accent ${tester ? "text-left" : "text-center"}`}
-        >
-          LAYL
-        </p>
+            capitals, the same as on the sign-in screen. The owner's only: a
+            tester's Home carries "Request a reciter" and "Feedback" there,
+            and at 375pt the two fit beside the picture with 5px to spare and
+            not at all beside the name too (measured Nov 22 2026). A spacer
+            keeps the buttons on the right. */}
+        {tester ? (
+          <span aria-hidden className="min-w-0 flex-1" />
+        ) : (
+          <p aria-hidden className="min-w-0 flex-1 text-center text-[15px] font-bold tracking-[0.25em] text-accent">
+            LAYL
+          </p>
+        )}
         {tester ? (
           // Request a reciter and Feedback (components/feedback-button.tsx).
           <FeedbackButton />

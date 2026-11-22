@@ -166,31 +166,35 @@ async function sweep(page: Page, who: "tester" | "owner") {
   await page.goto(`${BASE}/`);
   await page.waitForTimeout(1500);
   const feedback = page.locator("main header").getByRole("button", { name: "Feedback" });
-  const reciterAsk = page.locator("main header").getByRole("button", { name: "Reciter" });
+  const reciterAsk = page.locator("main header").getByRole("button", { name: "Request a reciter" });
   if (who === "owner") {
     check("owner: Home has no Feedback button", (await feedback.count()) === 0);
-    check("owner: nor a Reciter one", (await reciterAsk.count()) === 0);
+    check("owner: nor a Request a reciter one", (await reciterAsk.count()) === 0);
   } else {
     check("tester: Home has a Feedback button", (await feedback.count()) === 1);
     const at = await feedback.boundingBox();
-    // The letters themselves: the paragraph is as wide as the header allows.
-    const name = await page.locator("main header p").first().evaluate((el) => {
-      const range = document.createRange();
-      range.selectNodeContents(el);
-      const r = range.getBoundingClientRect();
-      return { x: r.left, width: r.width };
-    });
+    // The name, if drawn: the owner's only since the button said what it does.
+    const nameEl = page.locator("main header p");
+    const name =
+      (await nameEl.count()) === 0
+        ? null
+        : await nameEl.first().evaluate((el) => {
+            const range = document.createRange();
+            range.selectNodeContents(el);
+            const r = range.getBoundingClientRect();
+            return { x: r.left, width: r.width };
+          });
     // Measured against the page, not the 390 the phone is: desktop WebKit
     // takes a scrollbar's width out of it.
     const wide = await page.evaluate(() => document.documentElement.clientWidth);
     check("tester: it is at the top right", !!at && at.x + at.width > wide - 24 && at.y < 90, JSON.stringify(at));
-    check("tester: and a Reciter button beside it", (await reciterAsk.count()) === 1);
+    check("tester: and a Request a reciter button beside it", (await reciterAsk.count()) === 1);
     const rat = await reciterAsk.boundingBox();
-    // Beside the picture, not centred: two buttons leave no middle for it.
+    // No name on a tester's Home: the two buttons take the right, in order.
     check(
-      "tester: the name sits clear of both",
-      !!rat && !!name && rat.x > name.x + name.width + 8 && !!at && at.x > rat.x + rat.width,
-      `name ${name?.x} to ${name ? name.x + name.width : "?"} of ${wide}, Reciter from ${rat?.x}, Feedback from ${at?.x}`,
+      "tester: Request a reciter, then Feedback, at the right",
+      !!rat && !!at && at.x >= rat.x + rat.width && rat.x > 60 && !name,
+      `Request from ${rat?.x}, Feedback from ${at?.x}, name ${JSON.stringify(name)}`,
     );
     // The narrowest iPhone in use: nothing may run off the edge or wrap.
     await page.setViewportSize({ width: 375, height: 812 });
@@ -207,7 +211,7 @@ async function sweep(page: Page, who: "tester" | "owner") {
     await page.waitForTimeout(700);
     {
       const sheet = page.locator('[role="dialog"]');
-      check("tester: Reciter opens straight on the request", (await sheet.getByRole("textbox", { name: "Request a reciter" }).count()) === 1);
+      check("tester: Request a reciter opens straight on the request", (await sheet.getByRole("textbox", { name: "Request a reciter" }).count()) === 1);
       await sheet.getByRole("button", { name: "Back", exact: true }).click();
       await page.waitForTimeout(400);
       check("tester: and Back from it offers the other two", (await sheet.getByRole("button", { name: "Report a problem" }).count()) === 1);

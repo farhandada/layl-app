@@ -1,13 +1,12 @@
 "use client";
 /* eslint-disable @next/next/no-img-element */
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { ArrowDownToLine, Heart, ListMusic, Pause, Play, Plus } from "lucide-react";
 import PrefetchLink from "@/components/prefetch-link";
 import ReciterAvatar from "@/components/reciter-avatar";
 import { usePlayer } from "@/components/player-provider";
 import { useToast } from "@/components/toast-provider";
+import { useFollowed, writeFollow } from "@/lib/follow-state";
 import { useDownloads } from "@/components/use-downloads";
 import { useNewPlaylist } from "@/components/new-playlist-form";
 import { trackArtUrl } from "@/lib/surah-art";
@@ -197,33 +196,20 @@ function PlaylistCover({ item }: { item: LibraryItem }) {
 }
 
 /**
- * A reciter's face and name. One being offered has Follow under it, which
- * follows on the tap and puts it back if the server says no, as
- * components/follow-button.tsx does; then Library is fetched again, so the
- * row is the same row everywhere it has been kept.
+ * A reciter's face and name. One being offered has a Follow pill under it,
+ * Instagram's suggested-account card: a tap turns it into a grey Following
+ * that stays put, and a tap on that unfollows. It used to re-fetch Library
+ * on the tap, which moved the reciter up into the followed row (no button
+ * there) and slid another suggestion under the thumb — the owner: "you press
+ * follow … the follow button goes away" (Nov 22 2026). The row is redrawn
+ * the next time Library loads; until then lib/follow-state.ts keeps every
+ * screen's button agreeing with the tap.
  */
 function Face({ id, name, photoUrl, offer = false }: { id: string; name: string; photoUrl: string | null; offer?: boolean }) {
-  const [followed, setFollowed] = useState(false);
-  const router = useRouter();
+  const followed = useFollowed(id, false);
   const toast = useToast();
-
-  const follow = () => {
-    if (followed) return;
-    setFollowed(true);
-    fetch("/api/follows", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ reciterId: id, follow: true }),
-    })
-      .then((res) => {
-        if (!res.ok) throw new Error(`follow answered ${res.status}`);
-        router.refresh();
-      })
-      .catch(() => {
-        setFollowed(false);
-        toast("Couldn't update. Check your connection and try again.");
-      });
-  };
+  const toggle = () =>
+    void writeFollow(id, !followed, () => toast("Couldn't update. Check your connection and try again."));
 
   return (
     <div className="flex flex-col items-center text-center">
@@ -232,13 +218,23 @@ function Face({ id, name, photoUrl, offer = false }: { id: string; name: string;
         <span className="mt-1.5 line-clamp-2 text-xs leading-tight font-medium">{name}</span>
       </PrefetchLink>
       {offer && (
+        // A 32px pill as wide as its column, in a 48px target. Filled to
+        // ask, grey once done: the two states read apart at a glance, as on
+        // Instagram, where the old green word changed only its text.
         <button
           type="button"
-          onClick={follow}
+          onClick={toggle}
           aria-pressed={followed}
-          className="-mt-2 flex min-h-12 w-full items-center justify-center text-xs font-semibold text-accent"
+          aria-label={`${followed ? "Unfollow" : "Follow"} ${name}`}
+          className="flex min-h-12 w-full items-center justify-center transition active:scale-95"
         >
-          {followed ? "Following" : "Follow"}
+          <span
+            className={`flex h-8 w-full max-w-[88px] items-center justify-center rounded-full text-xs font-semibold transition-colors ${
+              followed ? "bg-surface-2 text-text" : "bg-accent text-black"
+            }`}
+          >
+            {followed ? "Following" : "Follow"}
+          </span>
         </button>
       )}
     </div>
