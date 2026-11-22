@@ -5,6 +5,8 @@
  *   pnpm breaks:check --all [--dry-run] [--force]
  *   pnpm breaks:check <trackId…> [--dry-run]
  *   pnpm breaks:check --all --from <dir>      write what a dry run kept
+ *   pnpm breaks:check --all --dry-run --skip-kept   measure only what
+ *       BREAKS_KEEP_WORDS has no evidence for yet (a run cut short)
  *
  * Needs FORCED_ALIGN_PYTHON, like everything that measures words. Against
  * production, with the usual dotenv override (CLAUDE.md, "Scripts run against
@@ -58,6 +60,9 @@ async function main() {
   const args = process.argv.slice(2);
   const dryRun = args.includes("--dry-run");
   const force = args.includes("--force");
+  const skipKept = args.includes("--skip-kept");
+  const keptDir = process.env.BREAKS_KEEP_WORDS;
+  const alreadyKept = skipKept && keptDir ? new Set(await fs.readdir(keptDir).catch(() => [] as string[])) : null;
   const all = args.includes("--all");
   const fromAt = args.indexOf("--from");
   const fromDir = fromAt === -1 ? null : args[fromAt + 1];
@@ -99,6 +104,8 @@ async function main() {
     if (!timeline || timeline.surahNumber !== t.surahNumber) return [];
     const row = t.ayahTimings as Record<string, unknown>;
     if (!force && row.breaksCheck === BREAK_CHECK_VERSION) return [];
+    // The file name keep() gives this recording's evidence.
+    if (alreadyKept?.has(`${keptLabel(t).replace(/[^\w.-]+/g, "_")}.json`)) return [];
     const original = parseEditMap(t.editMap).sourceDurationSeconds ?? t.durationSeconds;
     const candidates = breakCandidates(timeline.timings, original);
     return candidates.length > 0 || timeline.method !== "published" ? [{ t, timeline, row, candidates }] : [];

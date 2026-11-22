@@ -128,11 +128,15 @@ export type AyahTimeline = {
  * Under this, follow-along is not offered: the timeline lights the wrong ayah,
  * or none, through too much of the recitation to be read along with.
  *
- * Measured Nov 22 2026 (lib/read-along.ts): real timelines 0.856 to 0.972,
- * the same timelines one ayah wrong 0.08 to 0.14.
- * PROVISIONAL until the production distribution is in.
+ * Measured Nov 22 2026 (lib/read-along.ts). Production, 127 machine-timed
+ * recordings: lowest 0.808, 5th percentile 0.913, median 0.973; the lowest
+ * are Maher Al Meaqli's shortest surahs (Al-Qadr 0.808, Al-Fatihah 0.852),
+ * where twenty-odd words are the whole sample. A timeline one ayah wrong
+ * scores 0.08 to 0.14, and a Minshawi recording of each ayah said three
+ * times, which the aligner drifted an ayah behind on, 0.191. 0.6 sits in the
+ * gap with room under the short surahs: nothing in production is refused.
  */
-export const READ_ALONG_MIN = 0.7;
+export const READ_ALONG_MIN = 0.6;
 
 /**
  * Whether to offer follow-along on this timeline. Unmeasured is offered, as
