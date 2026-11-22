@@ -37,11 +37,18 @@ import { findFatihahRecitations } from "@/lib/detect-boundaries";
 import {
   breakCandidates,
   confirmBreaks,
+  MIN_BREAK_SECONDS,
+  MIN_SOUND_SECONDS,
+  PAUSE_MIN_SECONDS,
+  quietBreakBar,
   type BreakCandidate,
   type ConfirmedBreak,
   type GapAyah,
 } from "@/lib/gap-skip";
 import { wordsToLines, type CtcWord } from "@/lib/measured-words";
+import { ayahWords, readAlong, type HeardWord } from "@/lib/read-along";
+import { confirmsPass, passCandidates, type TimedAyah } from "@/lib/missed-passes";
+import { transcribeClip } from "@/lib/detect-audio";
 import { FATIHAH_SURAH_NUMBER } from "@/lib/surahs";
 
 const execFileAsync = promisify(execFile);
@@ -50,7 +57,7 @@ const execFileAsync = promisify(execFile);
  * Stamped on a timeline beside its breaks. Bump it when what a stored break
  * means changes, so `pnpm breaks:check` measures the old ones again.
  */
-export const BREAK_CHECK_VERSION = 1;
+export const BREAK_CHECK_VERSION = 2;
 
 const SAMPLE_RATE = 16_000;
 /** 16-bit mono. */
@@ -81,7 +88,58 @@ export type BreakCheck = {
   candidates: BreakCandidate[];
   /** The audio's decoded length, which is not always what its header says. */
   audioSeconds: number;
+  /** The shortest silence between two ayat this recording skips (`quietBreakBar`). */
+  quietBar: number;
+  /** lib/read-along.ts. Null where too few words were heard to judge. */
+  readAlong: number | null;
+  /** Every word heard in the recording, measured. */
+  wholeWords: HeardWord[];
+  /** Ayat said again that the timeline missed, confirmed (lib/missed-passes.ts). */
+  passes: TimedAyah[];
+  /** Every candidate pass, with what whisper heard and whether it agreed. */
+  passChecks: PassCheck[];
 };
+
+export type PassCheck = TimedAyah & { transcript: string | null; confirmed: boolean };
+
+/** Lead and tail round a candidate pass when it is cut for whisper. */
+const PASS_CLIP_PAD_SECONDS = 0.5;
+
+/**
+ * Each candidate pass cut from the decoded audio and transcribed by whisper's
+ * general model: confirmed only where it names the same ayah. Whisper failing
+ * confirms nothing.
+ */
+async function secondOpinion(
+  pcmPath: string,
+  dir: string,
+  candidates: TimedAyah[],
+  text: Map<number, string[]>,
+): Promise<PassCheck[]> {
+  if (candidates.length === 0) return [];
+  const out: PassCheck[] = [];
+  const pcm = await fs.open(pcmPath, "r");
+  try {
+    for (const [i, c] of candidates.entries()) {
+      const start = Math.floor(Math.max(0, c.startSeconds - PASS_CLIP_PAD_SECONDS) * SAMPLE_RATE) * 2;
+      const length = Math.floor((c.endSeconds - c.startSeconds + 2 * PASS_CLIP_PAD_SECONDS) * SAMPLE_RATE) * 2;
+      const data = Buffer.alloc(length);
+      const { bytesRead } = await pcm.read(data, 0, length, start);
+      const wav = path.join(dir, `pass-${i}.wav`);
+      await fs.writeFile(wav, Buffer.concat([wavHeader(bytesRead), data.subarray(0, bytesRead)]));
+      let transcript: string | null = null;
+      try {
+        transcript = await transcribeClip(wav);
+      } catch (err) {
+        console.error(`second opinion on ayah ${c.ayah} at ${c.startSeconds.toFixed(1)}s failed`, err);
+      }
+      out.push({ ...c, transcript, confirmed: transcript !== null && confirmsPass(transcript, c, text) });
+    }
+  } finally {
+    await pcm.close();
+  }
+  return out;
+}
 
 /**
  * Checks every candidate gap of `timings` against the audio at `audioPath`.
@@ -109,18 +167,14 @@ export async function checkBreaks(
       { timeout: 20 * 60_000, maxBuffer: 16 * 1024 * 1024 },
     );
     const audioSeconds = (await fs.stat(pcmPath)).size / BYTES_PER_SECOND;
+    const whole = await fileLevels(pcmPath);
+    const shape = recordingShape(whole, timings);
+    const quietBar = quietBreakBar(shape.pauses);
 
     const candidates = breakCandidates(timings, audioSeconds).filter(
       // Past the end of the audio there is nothing to hear and nothing to skip.
       (c) => c.startSeconds < audioSeconds,
     );
-    if (candidates.length === 0) {
-      // Kept too: "the audio ends before the gap the stored length implied"
-      // is a finding, and `--from` can only write what was kept.
-      await keep(audioPath, { label, audioSeconds, heard: [] });
-      return { breaks: [], candidates, audioSeconds };
-    }
-
     const pcm = await fs.open(pcmPath, "r");
     const clips: { candidate: BreakCandidate; from: number; out: string; levels: Float32Array }[] = [];
     let clipSeconds = 0;
@@ -147,13 +201,21 @@ export async function checkBreaks(
       await pcm.close();
     }
 
+    // The whole recording too, in the same batch so the model loads once:
+    // what is heard all through it is how `readAlong` judges the timeline.
+    // Kept apart from the clips rather than read off them, because the clips'
+    // words are what every break verdict and test fixture was measured on.
+    const wholeOut = path.join(dir, "whole.json");
     const jobs = path.join(dir, "jobs.json");
     await fs.writeFile(
       jobs,
-      JSON.stringify(clips.map((c) => ({ audio: c.out.replace(/\.json$/, ".wav"), out: c.out }))),
+      JSON.stringify([
+        ...clips.map((c) => ({ audio: c.out.replace(/\.json$/, ".wav"), out: c.out })),
+        { audio: audioPath, out: wholeOut },
+      ]),
     );
     await execFileAsync(python, [path.join(process.cwd(), "scripts", "ctc_words.py"), "--batch", jobs], {
-      timeout: Math.ceil(Math.max(MIN_TIMEOUT_MS, clipSeconds * TIMEOUT_PER_SECOND_MS)),
+      timeout: Math.ceil(Math.max(MIN_TIMEOUT_MS, (clipSeconds + audioSeconds) * TIMEOUT_PER_SECOND_MS)),
       maxBuffer: 16 * 1024 * 1024,
     });
 
@@ -162,7 +224,7 @@ export async function checkBreaks(
     for (const clip of clips) {
       const raw = JSON.parse(await fs.readFile(clip.out, "utf8")) as CtcWord[];
       const { sound, voiceDb } = soundIn(clip.levels, raw, clip.from);
-      const found = breaksIn(clip.candidate, raw, sound, clip.from, surahNumber);
+      const found = breaksIn(clip.candidate, raw, sound, clip.from, surahNumber, quietBar);
       breaks.push(...found);
       heard.push({
         surahNumber,
@@ -177,8 +239,36 @@ export async function checkBreaks(
         found,
       });
     }
-    await keep(audioPath, { label, audioSeconds, heard });
-    return { breaks: breaks.map(rounded), candidates, audioSeconds };
+    const wholeWords = (JSON.parse(await fs.readFile(wholeOut, "utf8")) as CtcWord[]).map(
+      (w): HeardWord => ({ text: w.text, startSeconds: w.start, endSeconds: w.end }),
+    );
+    const text = ayahWords(surahNumber);
+    const passChecks = await secondOpinion(
+      pcmPath,
+      dir,
+      passCandidates(wholeWords, timings, text, breaks, audioSeconds),
+      text,
+    );
+    const passes = passChecks.filter((p) => p.confirmed).map(({ ayah, startSeconds, endSeconds }) => ({
+      ayah,
+      startSeconds: Math.round(startSeconds * 100) / 100,
+      endSeconds: Math.round(endSeconds * 100) / 100,
+    }));
+    // Judged on what will be served: the timeline with its passes in it.
+    const along = readAlong(wholeWords, [...timings, ...passes], surahNumber, breaks).score;
+    // Kept even with no candidate: "the audio ends before the gap the stored
+    // length implied" is a finding, and `--from` can only write what was kept.
+    await keep(audioPath, { label, audioSeconds, quietBar, readAlong: along, wholeWords, passChecks, heard });
+    return {
+      breaks: breaks.map(rounded),
+      candidates,
+      audioSeconds,
+      quietBar,
+      readAlong: along,
+      wholeWords,
+      passes,
+      passChecks,
+    };
   } catch (err) {
     // Said, for the reason lib/forced-align.ts gives: "it quietly didn't run"
     // is the failure that looks like success.
@@ -209,6 +299,11 @@ async function keep(audioPath: string, kept: KeptEvidence): Promise<void> {
 export type KeptEvidence = {
   label: string;
   audioSeconds: number;
+  /** Absent in evidence kept before BREAK_CHECK_VERSION 2. */
+  quietBar?: number;
+  readAlong?: number | null;
+  wholeWords?: HeardWord[];
+  passChecks?: PassCheck[];
   heard: {
     surahNumber: number;
     candidate: BreakCandidate;
@@ -228,7 +323,9 @@ export type KeptEvidence = {
  */
 export function judgeKept(kept: KeptEvidence): ConfirmedBreak[] {
   return kept.heard
-    .flatMap((h) => breaksIn(h.candidate, h.words, h.sound, h.clipStartSeconds, h.surahNumber))
+    .flatMap((h) =>
+      breaksIn(h.candidate, h.words, h.sound, h.clipStartSeconds, h.surahNumber, kept.quietBar ?? MIN_BREAK_SECONDS),
+    )
     .map(rounded);
 }
 
@@ -246,6 +343,7 @@ export function breaksIn(
   sound: { startSeconds: number; endSeconds: number }[],
   clipStartSeconds: number,
   surahNumber: number,
+  quietBar = MIN_BREAK_SECONDS,
 ): ConfirmedBreak[] {
   const lines = wordsToLines(words, clipStartSeconds);
   const fatihah = surahNumber === FATIHAH_SURAH_NUMBER ? [] : findFatihahRecitations(lines);
@@ -259,8 +357,76 @@ export function breaksIn(
     ),
     sound,
     fatihah,
+    quietBar,
   );
 }
+
+/** The level of every FRAME_SECONDS of a whole decoded file, read a piece at a time. */
+async function fileLevels(pcmPath: string): Promise<Float32Array> {
+  const frameBytes = Math.round(SAMPLE_RATE * FRAME_SECONDS) * 2;
+  const size = (await fs.stat(pcmPath)).size;
+  const out = new Float32Array(Math.floor(size / frameBytes));
+  // Whole frames per read, so no frame straddles two. Al-Baqarah decodes to
+  // 200 MB; this holds a megabyte and a bit.
+  const chunk = Buffer.alloc(frameBytes * 640);
+  const file = await fs.open(pcmPath, "r");
+  try {
+    for (let at = 0, frame = 0; frame < out.length; ) {
+      const { bytesRead } = await file.read(chunk, 0, chunk.length, at);
+      if (bytesRead < frameBytes) break;
+      const levels = frameLevels(chunk.subarray(0, bytesRead - (bytesRead % frameBytes)));
+      out.set(levels.subarray(0, out.length - frame), frame);
+      frame += levels.length;
+      at += levels.length * frameBytes;
+    }
+  } finally {
+    await file.close();
+  }
+  return out;
+}
+
+/**
+ * How a recording sounds between its first ayah and its last: how loud the
+ * reciter is, and every pause of PAUSE_MIN_SECONDS or more.
+ *
+ * The voice is the loudest quarter's edge (75th percentile) of that span,
+ * **not** the level under the timeline's ayat: a timeline can be wrong, and
+ * on Mustafa Ismail's mujawwad Al-Qiyamah the whisper-timed ayat sat so much
+ * in his pauses that the median under them was -50dB in a file whose mean is
+ * -17. A pause is a run of frames QUIET_BELOW_DB under that, broken only by a
+ * sound of MIN_SOUND_SECONDS or more.
+ */
+export function recordingShape(
+  levels: Float32Array,
+  timings: GapAyah[],
+): { voiceDb: number; pauses: number[] } {
+  if (timings.length === 0) return { voiceDb: -100, pauses: [] };
+  const a = Math.max(0, Math.floor(Math.min(...timings.map((t) => t.startSeconds)) / FRAME_SECONDS));
+  const b = Math.min(levels.length, Math.ceil(Math.max(...timings.map((t) => t.endSeconds)) / FRAME_SECONDS));
+  const span = Array.from(levels.subarray(a, b)).sort((x, y) => x - y);
+  const voiceDb = span.length ? span[Math.floor(span.length * 0.75)] : -100;
+  const bar = voiceDb - QUIET_BELOW_DB;
+  const soundFrames = Math.ceil(MIN_SOUND_SECONDS / FRAME_SECONDS);
+
+  const pauses: number[] = [];
+  let quietFrom = -1;
+  let soundFrom = -1;
+  for (let f = a; f < b; f++) {
+    if (levels[f] < bar) {
+      if (quietFrom === -1) quietFrom = f;
+      soundFrom = -1;
+      continue;
+    }
+    if (soundFrom === -1) soundFrom = f;
+    if (quietFrom !== -1 && f - soundFrom + 1 >= soundFrames) {
+      const seconds = (soundFrom - quietFrom) * FRAME_SECONDS;
+      if (seconds >= PAUSE_MIN_SECONDS) pauses.push(seconds);
+      quietFrom = -1;
+    }
+  }
+  return { voiceDb, pauses };
+}
+
 
 /** The level of each FRAME_SECONDS of 16-bit mono PCM, in dB below full scale. */
 function frameLevels(pcm: Buffer): Float32Array {

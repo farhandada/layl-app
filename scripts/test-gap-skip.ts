@@ -25,6 +25,7 @@ import {
   gapSkipTarget,
   LAND_BEFORE_SECONDS,
   MIN_BREAK_SECONDS,
+  quietBreakBar,
   type BreakCandidate,
   type GapAyah,
 } from "../lib/gap-skip";
@@ -111,6 +112,38 @@ const between: BreakCandidate = { startSeconds: 100, endSeconds: 160, where: "be
 
   const ending = confirmBreaks({ startSeconds: 300, endSeconds: 320, where: "ending" }, [w(295, 299.9)], [w(290, 299.95)], []);
   check("trailing silence runs to the very end", ending.length === 1 && same(ending[0].endSeconds, 320), spans(ending));
+}
+
+// ---- a reciter whose pauses run long ---------------------------------------
+{
+  // Mustafa Ismail's mujawwad Al-Qiyamah, Nov 22 2026: pauses of 2s and over
+  // median 8.1s, seven of 10-12.5s, every one between two ayat.
+  const ismail = [2.2, 2.6, 3.7, 4.1, 4.7, 5.6, 5.7, 6.0, 6.3, 6.6, 6.9, 7.0, 7.3, 7.7, 8.1, 8.2, 8.5, 8.8, 9.0, 9.6, 10.2, 10.4, 10.6, 10.8, 10.9, 11.4, 12.5];
+  const bar = quietBreakBar(ismail);
+  check("a mujawwad reciter's own pauses set the bar above them", bar > 12.5, `bar ${bar.toFixed(1)}s`);
+  const gap: BreakCandidate = { startSeconds: 100, endSeconds: 112.9, where: "between" };
+  const theirs = confirmBreaks(gap, [w(95, 99.8), w(112.95, 114)], [w(95, 99.9), w(113, 120)], [], bar);
+  check("…so a 12.5s silence between his ayat plays", theirs.length === 0, spans(theirs));
+  check(
+    "…while the same silence in a murattal recording is skipped",
+    confirmBreaks(gap, [w(95, 99.8)], [w(95, 99.9)], [], quietBreakBar([2.1, 2.4, 3.0, 3.3, 3.6])).length === 1,
+  );
+  const long = confirmBreaks({ ...gap, endSeconds: 140 }, [], [], [], bar);
+  check("…and a silence well past his own is still a break", long.length === 1, spans(long));
+  check("a recording with no pauses keeps the ten-second floor", same(quietBreakBar([]), MIN_BREAK_SECONDS) && same(quietBreakBar([2.0, 2.5, 3.0]), MIN_BREAK_SECONDS));
+
+  const fatihah = [{ startSeconds: 104, endSeconds: 150 }];
+  // A takbir after the Fatihah, then 21s of quiet: under this bar, but a rakah's.
+  const rakahs = confirmBreaks({ startSeconds: 100, endSeconds: 175, where: "between" }, [w(152, 153)], [w(104, 150.5), w(152, 153)], fatihah, 60);
+  check(
+    "quiet beside an Al-Fatihah is the rakah's, whatever the bar",
+    rakahs.length === 2 && rakahs[0].holds === "fatihah" && rakahs[1].holds === "quiet",
+    spans(rakahs),
+  );
+  check(
+    "the end of a recording is not held to the bar",
+    confirmBreaks({ startSeconds: 300, endSeconds: 312, where: "ending" }, [], [], [], 60).length === 1,
+  );
 }
 
 // ---- the jump ---------------------------------------------------------------

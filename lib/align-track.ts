@@ -641,7 +641,14 @@ export async function alignTrack(
             lastAyah: located.lastAyah,
             coverage: located.coverage,
             timings,
-            ...(checked ? { breaks: checked.breaks, breaksCheck: BREAK_CHECK_VERSION } : {}),
+            ...(checked
+              ? {
+                  breaks: checked.breaks,
+                  breaksCheck: BREAK_CHECK_VERSION,
+                  readAlong: checked.readAlong,
+                  passes: checked.passes,
+                }
+              : {}),
           },
         },
       }),

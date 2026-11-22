@@ -15,6 +15,7 @@
     "test:edit-map": "tsx scripts/test-edit-map.ts",
     "test:play-queue": "tsx scripts/test-play-queue.ts",
     "test:gap-skip": "tsx scripts/test-gap-skip.ts",
+    "test:missed-passes": "tsx scripts/test-missed-passes.ts",
     "test:push": "tsx scripts/test-push.ts",
     "test:source-url": "tsx scripts/test-source-url.ts",
     "test:recording-map": "tsx scripts/test-recording-map.ts",

@@ -80,7 +80,35 @@ const FATIHAH_SHARE_SECONDS = 5;
 const FATIHAH_VOICE_MARGIN_SECONDS = 0.6;
 
 /** A sound shorter than this is a click, not a voice. */
-const MIN_SOUND_SECONDS = 0.25;
+export const MIN_SOUND_SECONDS = 0.25;
+
+/** The shortest quiet counted as one of a reciter's pauses: under it is a breath. */
+export const PAUSE_MIN_SECONDS = 2;
+
+/**
+ * How many times the recording's own median pause a silence between two ayat
+ * must be before it is a break rather than the reciter's pacing.
+ *
+ * A mujawwad reciter pauses as part of the recitation, and for long. Measured
+ * from whole-file levels, Nov 22 2026 (pauses of 2s and over, median / longest):
+ * Mustafa Ismail's mujawwad Al-Qiyamah 8.1s / 12.5s, seven of them 10s or
+ * more and every one between two ayat, in a recording that is half quiet;
+ * Abdulbasit's mujawwad Al-Qiyamah 3.5 / 5.2; Abualnaja's six-rakah Al-Baqarah
+ * 4.3 / 10.7; his Ash-Shu'ara 3.6 / 3.6. At 3x the first asks for 24s, so his
+ * pauses play, and the others ask for 10.5 to 13 — next to the 10s floor, so
+ * a murattal recording is judged as before.
+ */
+export const PAUSE_STANDS_OUT = 3;
+
+/**
+ * The shortest silence between two ayat that is skipped, given every pause
+ * (PAUSE_MIN_SECONDS or longer) the recording holds.
+ */
+export function quietBreakBar(pauses: number[]): number {
+  const long = pauses.filter((p) => p >= PAUSE_MIN_SECONDS).sort((a, b) => a - b);
+  if (long.length === 0) return MIN_BREAK_SECONDS;
+  return Math.max(MIN_BREAK_SECONDS, PAUSE_STANDS_OUT * long[Math.floor(long.length / 2)]);
+}
 
 type Range = { startSeconds: number; endSeconds: number };
 
@@ -150,12 +178,19 @@ export function breakCandidates(ayat: GapAyah[], durationSeconds: number): Break
  *
  * It ends LAND_BEFORE_SECONDS ahead of whatever stops it — the word, or the
  * next ayah's start — except at the very end of the recording.
+ *
+ * **Quiet between two ayat must stand out** (`quietBar`, from
+ * `quietBreakBar`): where the reciter's own pauses run long, a silence of
+ * the same order is the recitation, not a break from it. Not asked of the
+ * opening or the end, which are outside the recitation, nor of a gap that
+ * holds an Al-Fatihah — there the quiet round it is the rakah's.
  */
 export function confirmBreaks(
   candidate: BreakCandidate,
   words: Range[],
   sound: Range[],
   fatihah: Range[],
+  quietBar = MIN_BREAK_SECONDS,
 ): ConfirmedBreak[] {
   const from = candidate.startSeconds;
   const to = candidate.endSeconds;
@@ -182,18 +217,19 @@ export function confirmBreaks(
     .filter((w) => w.endSeconds > from && w.startSeconds < to)
     .sort((a, b) => a.startSeconds - b.startSeconds);
 
-  const out: ConfirmedBreak[] = [];
-  const keep = (start: number, end: number) => {
-    if (end - start < MIN_BREAK_SECONDS) return;
-    const filled = fatihah.reduce(
+  const fatihahIn = (start: number, end: number) =>
+    fatihah.reduce(
       (n, f) => n + Math.max(0, Math.min(end, f.endSeconds) - Math.max(start, f.startSeconds)),
       0,
     );
-    out.push({
-      startSeconds: start,
-      endSeconds: end,
-      holds: filled >= FATIHAH_SHARE_SECONDS ? "fatihah" : "quiet",
-    });
+  const rakahGap = fatihahIn(from, to) >= FATIHAH_SHARE_SECONDS;
+
+  const out: ConfirmedBreak[] = [];
+  const keep = (start: number, end: number) => {
+    if (end - start < MIN_BREAK_SECONDS) return;
+    const holds = fatihahIn(start, end) >= FATIHAH_SHARE_SECONDS ? "fatihah" : "quiet";
+    if (holds === "quiet" && candidate.where === "between" && !rakahGap && end - start < quietBar) return;
+    out.push({ startSeconds: start, endSeconds: end, holds });
   };
 
   let cursor = from;

@@ -2,6 +2,7 @@ import "server-only";
 import { isNoOp, keepRanges, parseEditMap, toEditedTime } from "@/lib/edit-map";
 import type { AyahTimeline, TimelineBreak } from "@/lib/ayah-timeline";
 import { clearOfAyat } from "@/lib/gap-skip";
+import { withPasses } from "@/lib/missed-passes";
 import { ayahOwnText, basmalaText, loadBySurah } from "@/lib/quran-corpus";
 import { translationOf } from "@/lib/translation";
 
@@ -47,7 +48,8 @@ export function timedAyat(
     ? null
     : keepRanges(map, map.sourceDurationSeconds ?? track.durationSeconds);
 
-  const ayat: TimedAyah[] = timeline.timings
+  // With the repeats the aligner missed and two models heard, in time order.
+  const ayat: TimedAyah[] = withPasses(timeline.timings, timeline.passes)
     .map((t) => {
       const text = t.ayah === 0 ? opening : byAyah.get(t.ayah);
       if (!text) return null;

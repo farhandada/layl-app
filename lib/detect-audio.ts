@@ -989,6 +989,25 @@ export async function transcribeSample(
   }
 }
 
+/**
+ * One short clip, already 16 kHz mono WAV, transcribed by the gate's
+ * **general** model unless told otherwise. For a second opinion on a few
+ * seconds that another model has already named — lib/break-check.ts asks it
+ * whether a stretch the timeline missed is the ayah the CTC model heard. The
+ * general model because the question is how Qur'anic the audio is, which is
+ * the question the fine-tune inflates (see VERIFY_MODEL).
+ * Throws when whisper can't run; the caller decides what that means.
+ */
+export async function transcribeClip(wavPath: string, model: string = VERIFY_MODEL): Promise<string> {
+  const stdout = await runTool(
+    "whisper",
+    WHISPER_BIN,
+    ["-m", model, "-f", wavPath, "-l", "ar", "--no-timestamps", "-np"],
+    { timeout: TRANSCRIBE_TIMEOUT_MS, maxBuffer: 4 * 1024 * 1024 },
+  );
+  return stdout.trim();
+}
+
 /** One attempt at the sample: cut the windows out, transcribe them. */
 async function runSample(
   audioPath: string,

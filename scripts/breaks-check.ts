@@ -10,10 +10,13 @@
  * production, with the usual dotenv override (CLAUDE.md, "Scripts run against
  * production"); check the `--dry-run` count first.
  *
- * Only a recording whose timeline leaves a gap of ten seconds or more is
- * fetched at all — 76 of 1,151 in Nov 2026. The rest have nowhere a break
- * could be and are left exactly as they are: no stamp is written to say so,
- * because the timings already do.
+ * A recording is fetched if its timeline leaves a gap of ten seconds or more
+ * (76 of 1,151 in Nov 2026), or if it was timed by a machine rather than
+ * published — those also get `readAlong`, the share of words heard that
+ * belong to the ayah lit when they were said (lib/read-along.ts), which is
+ * what decides whether follow-along is offered. A published timeline with no gap is left
+ * exactly as it is: no stamp is written to say so, because the timings
+ * already do.
  *
  * A recording already checked by the current checker is skipped unless
  * `--force`. One whose timings were rewritten since by something that builds
@@ -58,7 +61,9 @@ async function main() {
   const all = args.includes("--all");
   const fromAt = args.indexOf("--from");
   const fromDir = fromAt === -1 ? null : args[fromAt + 1];
-  const ids = args.filter((a, i) => !a.startsWith("--") && i !== fromAt + 1);
+  // Not `i !== fromAt + 1`: with no --from that is index 0, and the first id
+  // given was silently dropped.
+  const ids = args.filter((a, i) => !a.startsWith("--") && !(fromAt !== -1 && i === fromAt + 1));
   if ((!all && ids.length === 0) || (fromAt !== -1 && !fromDir)) {
     console.error("usage: pnpm breaks:check <trackId…> | --all  [--dry-run] [--force] [--from <dir>]");
     process.exit(1);
@@ -96,7 +101,7 @@ async function main() {
     if (!force && row.breaksCheck === BREAK_CHECK_VERSION) return [];
     const original = parseEditMap(t.editMap).sourceDurationSeconds ?? t.durationSeconds;
     const candidates = breakCandidates(timeline.timings, original);
-    return candidates.length > 0 ? [{ t, timeline, row, candidates }] : [];
+    return candidates.length > 0 || timeline.method !== "published" ? [{ t, timeline, row, candidates }] : [];
   });
 
   console.log(
@@ -137,7 +142,23 @@ async function main() {
           console.log(`${label}: its timings have changed since it was measured — measure it again`);
           continue;
         }
-        check = { breaks: judgeKept(mine[0]), candidates: now, audioSeconds: mine[0].audioSeconds };
+        if (mine[0].quietBar === undefined) {
+          failed++;
+          console.log(`${label}: kept by an older checker — measure it again`);
+          continue;
+        }
+        check = {
+          breaks: judgeKept(mine[0]),
+          candidates: now,
+          audioSeconds: mine[0].audioSeconds,
+          quietBar: mine[0].quietBar,
+          readAlong: mine[0].readAlong ?? null,
+          wholeWords: mine[0].wholeWords ?? [],
+          passChecks: mine[0].passChecks ?? [],
+          passes: (mine[0].passChecks ?? [])
+            .filter((p) => p.confirmed)
+            .map(({ ayah, startSeconds, endSeconds }) => ({ ayah, startSeconds, endSeconds })),
+        };
       } else {
         const copy = await localCopy(t.originalAudioUrl ?? t.audioUrl);
         if ("reason" in copy) {
@@ -169,13 +190,26 @@ async function main() {
         Math.abs(check.audioSeconds - t.durationSeconds) > 5 && !t.originalAudioUrl
           ? `  [stored length ${Math.round(t.durationSeconds)}s, audio ${check.audioSeconds.toFixed(1)}s]`
           : "";
-      console.log(`${label}: looked at ${looked || "nothing"} → ${kept || "no break"}${length}`);
+      const lit = check.readAlong === null ? "" : `  read-along ${check.readAlong.toFixed(3)}`;
+      const passed = check.passChecks.length
+        ? `  passes ${check.passes.length}/${check.passChecks.length} confirmed (${check.passChecks
+            .map((p) => `${p.confirmed ? "✓" : "✗"}${p.ayah}@${p.startSeconds.toFixed(0)}`)
+            .join(" ")})`
+        : "";
+      const bar = check.quietBar > 10.05 ? `  quiet bar ${check.quietBar.toFixed(1)}s` : "";
+      console.log(`${label}: looked at ${looked || "nothing"} → ${kept || "no break"}${lit}${passed}${bar}${length}`);
       if (!dryRun) {
         backup.push({ id: t.id, ayahTimings: row });
         await prisma.track.update({
           where: { id: t.id },
           data: {
-            ayahTimings: { ...row, breaks: check.breaks, breaksCheck: BREAK_CHECK_VERSION } as Prisma.InputJsonValue,
+            ayahTimings: {
+              ...row,
+              breaks: check.breaks,
+              breaksCheck: BREAK_CHECK_VERSION,
+              readAlong: check.readAlong,
+              passes: check.passes,
+            } as Prisma.InputJsonValue,
           },
         });
       }

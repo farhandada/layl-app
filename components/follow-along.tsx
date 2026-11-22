@@ -68,7 +68,9 @@ export function useAyahTimeline(
     fetch(`/api/tracks/${trackId}/ayat`, { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (!cancelled) setLoaded({ key, data: data?.ayat ? data : null });
+        // `followAlong: false` is the server saying this timeline can't be
+        // read along with (lib/read-along.ts): not offered, as if unaligned.
+        if (!cancelled) setLoaded({ key, data: data?.ayat && data.followAlong !== false ? data : null });
       })
       .catch(() => {
         if (!cancelled) setLoaded({ key, data: null });

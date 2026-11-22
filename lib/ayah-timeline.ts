@@ -109,7 +109,39 @@ export type AyahTimeline = {
    * checker's version; without that stamp a list is not believed.
    */
   breaks: TimelineBreak[] | null;
+  /**
+   * The share of words heard in the recording that belong to the ayah lit
+   * when they were said (lib/read-along.ts), or null where it was never
+   * measured or too little was heard to say. See `followAlongOffered`.
+   */
+  readAlong: number | null;
+  /**
+   * Ayat the reciter said again that the timings miss, each heard by two
+   * models (lib/missed-passes.ts). Kept apart from `timings` so a re-check
+   * measures the gaps of the timings as aligned; merged in where the
+   * timeline is served (lib/track-ayat.ts, `withPasses`).
+   */
+  passes: AyahTiming[] | null;
 };
+
+/**
+ * Under this, follow-along is not offered: the timeline lights the wrong ayah,
+ * or none, through too much of the recitation to be read along with.
+ *
+ * Measured Nov 22 2026 (lib/read-along.ts): real timelines 0.856 to 0.972,
+ * the same timelines one ayah wrong 0.08 to 0.14.
+ * PROVISIONAL until the production distribution is in.
+ */
+export const READ_ALONG_MIN = 0.7;
+
+/**
+ * Whether to offer follow-along on this timeline. Unmeasured is offered, as
+ * everything was before there was a measure; published timelines are the
+ * publisher's and never measured.
+ */
+export function followAlongOffered(timeline: AyahTimeline): boolean {
+  return timeline.readAlong === null || timeline.readAlong >= READ_ALONG_MIN;
+}
 
 const finite = (v: unknown): number | null =>
   typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null;
@@ -161,6 +193,9 @@ export function parseAyahTimeline(value: unknown): AyahTimeline | null {
           .sort((a, b) => a.startSeconds - b.startSeconds)
       : null;
 
+  // Believed only beside the checker's stamp, like the breaks.
+  const checkedV2 = typeof raw.breaksCheck === "number" && raw.breaksCheck >= 2;
+
   return {
     version,
     method:
@@ -171,6 +206,18 @@ export function parseAyahTimeline(value: unknown): AyahTimeline | null {
     coverage: finite(raw.coverage) ?? 0,
     timings,
     breaks,
+    readAlong: checkedV2 ? finite(raw.readAlong) : null,
+    passes:
+      checkedV2 && Array.isArray(raw.passes)
+        ? (raw.passes as Record<string, unknown>[])
+            .map((p) => ({
+              ayah: finite(p?.ayah) ?? -1,
+              startSeconds: finite(p?.startSeconds) ?? -1,
+              endSeconds: finite(p?.endSeconds) ?? -1,
+              confidence: 1,
+            }))
+            .filter((p) => p.ayah >= 1 && p.startSeconds >= 0 && p.endSeconds > p.startSeconds)
+        : null,
   };
 }
 

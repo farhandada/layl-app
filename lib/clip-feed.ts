@@ -1,7 +1,7 @@
 import "server-only";
 import { Prisma } from "@/app/generated/prisma/client";
 import { currentAccount } from "@/lib/account";
-import { MEASURED_METHODS, parseAyahTimeline } from "@/lib/ayah-timeline";
+import { followAlongOffered, MEASURED_METHODS, parseAyahTimeline } from "@/lib/ayah-timeline";
 import { makeClips, tasteWeight } from "@/lib/clips";
 import { prisma } from "@/lib/prisma";
 import { getTracksByIds } from "@/lib/queries";
@@ -166,6 +166,9 @@ export async function getClipFeed({
     // words under the new name.
     if (!timeline || timeline.surahNumber !== row.surahNumber) continue;
     if (!MEASURED_METHODS.includes(timeline.method)) continue;
+    // A clip is the Arabic lit as it is recited: on a timeline that can't be
+    // read along with, it would show the wrong ayah (lib/read-along.ts).
+    if (!followAlongOffered(timeline)) continue;
 
     const ayat = timedAyat(timeline, row);
     const clips = makeClips(ayat);

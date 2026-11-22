@@ -643,6 +643,41 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   `PHONE_PLAIN_SURAH`). `components/gap-skip-loader.tsx` fetches the
   timeline itself — importing follow-along's hook into the layout left
   every play button inert in development, no error.
+- **Mujawwad and repeats are judged by measurement, not by a label**
+  (the owner asked whether follow-along and Skip should be off for them;
+  "Yes, all three", Nov 22 2026). The break check (`BREAK_CHECK_VERSION`
+  2) now measures the whole recording as well as its gaps, and three
+  things come of it. **(1) A quiet stretch between two ayat must stand out
+  from that recording's own pauses** (`quietBreakBar`: 10s and 3x the
+  median pause of 2s+, from whole-file levels): Mustafa Ismail's mujawwad
+  Al-Qiyamah has a median of 8.1s and seven pauses of 10-12.5s, all his
+  pacing; murattal recordings sit at 3.5-4.3, so their bar stays ~10s.
+  Not asked of the opening, the end, or a gap holding an Al-Fatihah. The
+  voice level for this is the span's 75th percentile, **not** the level
+  under the timeline: the whisper-timed Ismail timeline sat in his pauses
+  (-50dB under its ayat in a -17dB file). **(2) Follow-along is offered
+  only where reading along agrees** (`lib/read-along.ts`, `readAlong` on
+  the row, `followAlongOffered`, `READ_ALONG_MIN`): the CTC model hears
+  the whole recording, and a heard word agrees if it belongs to the ayah
+  lit when it was said. Real timelines 0.82-0.98; the same timelines with
+  every label moved one ayah over 0.08-0.14, which is the control. A
+  Minshawi teaching recording (An-Naba, each ayah three times) scored
+  0.191: the aligner drifted an ayah behind from ayah 6, so it lit the
+  wrong ayah, not none, and is refused. "How much voice an ayah covers"
+  was tried first and read 1.000 on every forced timeline, since a wrong
+  ayah lights the voice as well as the right one. The route still sends
+  the ayat with `followAlong: false` (Skip breaks and Check timings need
+  them); Discover skips such a timeline. Published timelines are never
+  measured and always offered. **(3) An ayah said again that the timeline
+  misses becomes a pass** (`lib/missed-passes.ts`, `passes` on the row,
+  merged in by `withPasses` where the timeline is served): in each gap of
+  4s+, the heard words read in order against the ayat round it, named only
+  with no tie (Ar-Rahman's refrain names none), then cut from the decoded
+  audio and confirmed by whisper's **general** model naming the same ayah.
+  A pass running into the same ayah's own entry extends it instead — the
+  first one found was Abualnaja's Al-Baqarah 11 said once from 291.1s with
+  the stored start at 298.1, the late start after a Fatihah noted above.
+  `pnpm test:missed-passes`, `pnpm test:gap-skip`.
 - **A recording's stored length is measured by `pnpm lengths:check`, not
   read off its head.** `Track.durationSeconds` for a streamed recitation was
   ffprobe's reading (`durations:backfill`) or the phone's `audio.duration`

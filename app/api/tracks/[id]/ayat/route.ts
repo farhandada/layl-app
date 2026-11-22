@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getRole } from "@/lib/session-role";
-import { parseAyahTimeline } from "@/lib/ayah-timeline";
+import { followAlongOffered, parseAyahTimeline } from "@/lib/ayah-timeline";
 import { prisma } from "@/lib/prisma";
 import { timedAyat, timedBreaks } from "@/lib/track-ayat";
 
@@ -72,6 +72,11 @@ export async function GET(_req: Request, ctx: Ctx) {
     // How these times were made — forced, published or whisper. Check
     // timings records it beside each verdict.
     method: timeline.method,
+    // False where reading along with the recording showed the timeline
+    // lighting the wrong ayah, or none, too much of the time
+    // (lib/read-along.ts). The ayat are still sent: Skip breaks needs them to
+    // know where not to jump, and Check timings is how the owner looks.
+    followAlong: followAlongOffered(timeline),
     ayat,
     // What Skip breaks may jump: only what was measured and confirmed
     // (lib/break-check.ts). Empty for a timeline nobody has checked.
