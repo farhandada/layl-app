@@ -1,9 +1,9 @@
 "use client";
 
 import { holdNowPlaying, releaseNowPlaying } from "@/lib/now-playing";
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
-import { Activity, Bookmark, Heart, Play } from "lucide-react";
+import { Activity, Bookmark, ChevronUp, Heart, Play } from "lucide-react";
 import PrefetchLink from "@/components/prefetch-link";
 import ReciterAvatar from "@/components/reciter-avatar";
 import SurahArabic from "@/components/surah-arabic";
@@ -502,6 +502,7 @@ function Feed({ mode }: { mode: FeedMode }) {
     const from = activeRef.current;
     const to = Math.min(clipsRef.current.length - 1, Math.max(0, from + by));
     if (to === from || !pager) return;
+    if (!swipedOnce()) markSwiped();
     // The picture first, by CSS alone: the slides as they are, pushed one
     // screen along. React is only told once that has finished, so nothing
     // it has to do — a new slide, the effects below — can sit between the
@@ -1031,6 +1032,7 @@ function Feed({ mode }: { mode: FeedMode }) {
           ),
         )}
       </div>
+      {clips.length > 1 && <SwipeHint />}
       {/* How far through the passage, along the bottom edge; breathing while
           the audio is still on its way, so a wait reads as a wait. Both are
           always there and one is hidden: the bar is written to by ref. */}
@@ -1360,5 +1362,58 @@ function Slide({
         </button>
       </div>
     </>
+  );
+}
+
+/**
+ * "Swipe up", once, until the first swipe. Nothing on a slide says another
+ * is under it: a passage repeats until you swipe, so someone who has not
+ * used Reels hears the same minute go round and takes that to be all there
+ * is (the owner asked for whatever wasn't intuitive to be fixed, Nov 22
+ * 2026). Fades in after a few seconds, so the passage is met first, and is
+ * never drawn again on this phone once a swipe has been made.
+ */
+const SWIPED_KEY = "layl:discover-swiped";
+const swipedListeners = new Set<() => void>();
+
+function swipedOnce(): boolean {
+  try {
+    return localStorage.getItem(SWIPED_KEY) === "1";
+  } catch {
+    // Unreadable storage could never remember a swipe: draw nothing rather
+    // than a hint that comes back on every visit.
+    return true;
+  }
+}
+
+function markSwiped(): void {
+  try {
+    localStorage.setItem(SWIPED_KEY, "1");
+  } catch {
+    /* nothing to remember it in */
+  }
+  for (const f of swipedListeners) f();
+}
+
+function onSwiped(f: () => void): () => void {
+  swipedListeners.add(f);
+  return () => swipedListeners.delete(f);
+}
+
+function SwipeHint() {
+  // The server can't know; it draws none, and the phone draws it if due.
+  const swiped = useSyncExternalStore(onSwiped, swipedOnce, () => true);
+  if (swiped) return null;
+  return (
+    <div
+      aria-hidden
+      className="pointer-events-none absolute inset-x-0 bottom-[180px] z-10 flex justify-center"
+      style={{ animation: "streak-fade 600ms ease-out 3s both" }}
+    >
+      <span className="flex flex-col items-center gap-0.5 rounded-full bg-black/35 px-4 pt-1.5 pb-2 text-[13px] font-semibold text-white/90 backdrop-blur-sm">
+        <ChevronUp size={20} strokeWidth={2.5} className="animate-bounce" />
+        Swipe up
+      </span>
+    </div>
   );
 }

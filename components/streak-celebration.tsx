@@ -14,6 +14,7 @@ import { ReminderOffer } from "@/components/daily-reminder";
 import { FULL_MOON_DAYS, isMilestone, moonFraction } from "@/lib/streak";
 import { trackDisplayTitle } from "@/lib/types";
 import { glade, wavePath } from "@/lib/moon-water";
+import { nowPlayingHeld } from "@/lib/now-playing";
 
 /**
  * The moment the day's goal is met: the screen goes to the night sky, the
@@ -134,6 +135,11 @@ const HIGHLIGHT_FADE_MS = 900;
 
 function Moment({ days, onClose }: { days: number; onClose: () => void }) {
   const { current, isPlaying } = usePlayer();
+  // Earned on Discover, the sound is a passage and the player is whatever it
+  // last held, paused: the line read "Al-Kahf · paused" over a passage that
+  // was playing (seen in the Simulator, Nov 22 2026). The feed holds the
+  // Now Playing tile exactly while its passage sounds, so that says which.
+  const [clipSounding] = useState(nowPlayingHeld);
   const [view] = useStreak();
   const from = moonFraction(days - 1);
   const to = moonFraction(days);
@@ -318,7 +324,7 @@ function Moment({ days, onClose }: { days: number; onClose: () => void }) {
         </button>
         {/* Plain text, not a card: as a rounded box it looked like a second
             button, and a tap on it did nothing. */}
-        {current && (
+        {current && !clipSounding && (
           <p className="truncate text-center text-xs text-[#cfe9df]/80">
             {trackDisplayTitle(current)} · {isPlaying ? "still playing" : "paused"}
           </p>

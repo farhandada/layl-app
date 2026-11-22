@@ -116,21 +116,20 @@ function StreakSheet({ view, onClose }: { view: StreakView; onClose: () => void 
   const goalMin = Math.round(view.goalSeconds / 60);
   const doneToday = view.todaySeconds >= view.goalSeconds;
   const toFull = FULL_MOON_DAYS - days;
-  // One line, or none: the ring beside it already says how far today is, and
-  // the moon is the explanation of the moon.
-  const line =
-    days === 0
-      ? null
-      : days >= FULL_MOON_DAYS
-        ? "Full moon"
-        : `Full moon in ${toFull} ${toFull === 1 ? "day" : "days"}`;
+  // One line, at 0 days too. It was left off there on the view that the moon
+  // explains itself, but at 0 the moon is an empty disc: a grey circle beside
+  // "0 days" with nothing saying it fills (the owner, Nov 22 2026, "the moon
+  // space and circle"). The beads round it are drawn from 0 for the same
+  // reason: fourteen dots to light is the count made visible before the
+  // first one is earned.
+  const line = days >= FULL_MOON_DAYS ? "Full moon" : `Full moon in ${toFull} ${toFull === 1 ? "day" : "days"}`;
 
   return (
     <BottomSheet title="Streak" onClose={onClose}>
       <div className="px-5 pb-2">
         <div className="mt-4 flex items-center gap-6 pl-2">
           <span className="relative shrink-0" style={{ width: 72, height: 72 }}>
-            {days > 0 && days <= FULL_MOON_DAYS && <MoonBeads days={days} size={72} accent={doneToday} still />}
+            {days <= FULL_MOON_DAYS && <MoonBeads days={days} size={72} accent={doneToday} still />}
             <StreakMoon
               fraction={moonFraction(days)}
               size={72}
@@ -176,33 +175,38 @@ function ProgressRing({
   const r = 26;
   const length = 2 * Math.PI * r;
   return (
-    <div className="relative h-[62px] w-[62px] shrink-0" aria-label={done ? "Today's goal met" : `${label} of ${goalMin} minutes today`}>
-      <svg width="62" height="62" viewBox="0 0 62 62" aria-hidden>
-        <circle cx="31" cy="31" r={r} fill="none" stroke="#1c2b3a" strokeWidth="6" />
-        <circle
-          cx="31"
-          cy="31"
-          r={r}
-          fill="none"
-          stroke="var(--color-accent)"
-          strokeWidth="6"
-          strokeLinecap="round"
-          strokeDasharray={length}
-          strokeDashoffset={length * (1 - progress)}
-          transform="rotate(-90 31 31)"
-          className="transition-[stroke-dashoffset] duration-700"
-        />
-      </svg>
-      <span aria-hidden className="absolute inset-0 flex flex-col items-center justify-center leading-none">
-        {done ? (
-          <Check size={24} strokeWidth={3} className="text-accent" />
-        ) : (
-          <>
-            <span className="text-[14px] font-extrabold tabular-nums">{label}</span>
-            <span className="mt-0.5 text-[9px] font-semibold text-muted">of {goalMin} min</span>
-          </>
-        )}
-      </span>
+    // "Today" under it: beside the moon, a second circle with a time in it
+    // read as another streak figure, not as today's minutes toward the goal.
+    <div className="flex shrink-0 flex-col items-center gap-1">
+      <div className="relative h-[62px] w-[62px]" aria-label={done ? "Today's goal met" : `${label} of ${goalMin} minutes today`}>
+        <svg width="62" height="62" viewBox="0 0 62 62" aria-hidden>
+          <circle cx="31" cy="31" r={r} fill="none" stroke="#1c2b3a" strokeWidth="6" />
+          <circle
+            cx="31"
+            cy="31"
+            r={r}
+            fill="none"
+            stroke="var(--color-accent)"
+            strokeWidth="6"
+            strokeLinecap="round"
+            strokeDasharray={length}
+            strokeDashoffset={length * (1 - progress)}
+            transform="rotate(-90 31 31)"
+            className="transition-[stroke-dashoffset] duration-700"
+          />
+        </svg>
+        <span aria-hidden className="absolute inset-0 flex flex-col items-center justify-center leading-none">
+          {done ? (
+            <Check size={24} strokeWidth={3} className="text-accent" />
+          ) : (
+            <>
+              <span className="text-[14px] font-extrabold tabular-nums">{label}</span>
+              <span className="mt-0.5 text-[9px] font-semibold text-muted">of {goalMin} min</span>
+            </>
+          )}
+        </span>
+      </div>
+      <span aria-hidden className="text-[11px] font-semibold text-muted">Today</span>
     </div>
   );
 }
