@@ -31,11 +31,82 @@ export default function ContinueListening({
           {/* Its own heading: straight under the big card, the strip read
               as more of the same thing rather than other recitations. */}
           <h3 className="mt-6 text-sm font-semibold text-muted">Also in progress</h3>
-          {/* The first card is in view on a phone when Home paints. */}
-          <TrackShelf tracks={rest} eagerFirst className="mt-3" />
+          {rest.length <= ROWS_UP_TO ? (
+            <ul className="mt-3 space-y-2">
+              {rest.map((track) => (
+                <li key={track.id}>
+                  <ResumeRow
+                    track={track}
+                    heard={lastPositionOf(track.id)}
+                    playing={current?.id === track.id && isPlaying}
+                    onPlay={() => play(track)}
+                  />
+                </li>
+              ))}
+            </ul>
+          ) : (
+            // The first card is in view on a phone when Home paints.
+            <TrackShelf tracks={rest} eagerFirst className="mt-3" />
+          )}
         </>
       )}
     </>
+  );
+}
+
+/**
+ * Up to this many, the others in progress are rows; past it, the sideways
+ * strip. One 128px card left 240px of the row empty on a 402pt phone and
+ * two still left about 100 (the owner, Nov 22 2026: "fix the also in
+ * progress empty space"); three fill it and a fourth peeks in, which is what
+ * says the strip scrolls.
+ */
+const ROWS_UP_TO = 2;
+
+/**
+ * One of the others in progress, as a row: the resume card above in small,
+ * so the two read as the same kind of thing. The whole row is the target.
+ */
+function ResumeRow({
+  track,
+  heard,
+  playing,
+  onPlay,
+}: {
+  track: PlayerTrack;
+  heard: number | undefined;
+  playing: boolean;
+  onPlay: () => void;
+}) {
+  const { partway, percent, label } = progressOf(track, heard);
+  return (
+    <button
+      onClick={onPlay}
+      className="group flex w-full items-center gap-3 rounded-xl bg-surface p-2 text-left transition active:scale-[0.99]"
+      aria-label={`${playing ? "Pause" : partway ? "Resume" : "Play"} ${trackDisplayTitle(track)}, ${track.reciterName}, ${label}`}
+    >
+      <TrackCover track={track} eager className="h-14 w-14 shrink-0 rounded-lg" />
+      <span className="min-w-0 flex-1">
+        {/* The Arabic beside the title, as on every recitation row. */}
+        <span className={`flex items-baseline gap-2 text-sm font-semibold ${playing ? "text-accent" : ""}`}>
+          <span className="truncate">{trackDisplayTitle(track)}</span>
+          <SurahArabic number={track.surahNumber} className="text-base font-normal text-muted" />
+        </span>
+        <span className="mt-0.5 block truncate text-xs text-muted">
+          {track.reciterName}
+          {label ? ` · ${label}` : ""}
+        </span>
+        {partway && (
+          <span className="mt-2 block h-1 w-full overflow-hidden rounded-full bg-surface-2">
+            <span className="block h-full bg-accent" style={{ width: `${percent}%` }} />
+          </span>
+        )}
+      </span>
+      {/* 40px drawn inside the row's 72px height, which is the target. */}
+      <span className="mr-1 flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent text-black transition group-hover:scale-105">
+        {playing ? <Pause size={16} fill="currentColor" /> : <Play size={16} fill="currentColor" className="ml-0.5" />}
+      </span>
+    </button>
   );
 }
 
