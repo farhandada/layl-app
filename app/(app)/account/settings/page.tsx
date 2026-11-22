@@ -93,6 +93,11 @@ export default async function SettingsPage() {
       </Section>
 
       <Section title="About">
+        {/* What is kept, who sees it, and a tester's way to delete it. */}
+        <PrefetchLink href="/account/privacy" className={row}>
+          <span className="flex-1 text-sm">Privacy</span>
+          <ChevronRight size={18} className="text-muted" />
+        </PrefetchLink>
         <div className={row}>
           <span className="flex-1 text-sm">Version</span>
           <span className="font-mono text-xs text-muted">

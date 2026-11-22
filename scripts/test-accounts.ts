@@ -39,6 +39,9 @@ import * as favorites from "../app/api/favorites/route";
 import * as follows from "../app/api/follows/route";
 import * as clips from "../app/api/clips/route";
 import * as plays from "../app/api/plays/route";
+import * as avatar from "../app/api/account/avatar/route";
+import * as goal from "../app/api/streak/goal/route";
+import * as removeSelf from "../app/api/account/delete/route";
 import * as login from "../app/api/auth/login/route";
 import * as join from "../app/join/[code]/route";
 
@@ -86,6 +89,7 @@ const PERSONAL_WRITES: Record<string, string[]> = {
   "/api/plays": ["POST"],
   "/api/streak/goal": ["POST"],
   "/api/account/avatar": ["POST"],
+  "/api/account/delete": ["POST"],
   "/api/push/subscription": ["POST", "DELETE"],
   "/api/favorites": ["POST"],
   "/api/follows": ["POST"],
@@ -219,6 +223,25 @@ async function main() {
     const hearts = await prisma.favorite.findMany({ where: { trackId: track.id, accountId: { in: [a.id, b.id] } } });
     check("A's heart is A's alone", hearts.length === 1 && hearts[0].accountId === a.id);
 
+    // A's picture and daily goal are settings on A's own row. The owner asked
+    // (Nov 2026) that a tester's everything be theirs alone; these two were
+    // added after the checks around them and had none.
+    const othersBefore = await prisma.account.findMany({
+      where: { id: { in: [b.id, "owner"] } },
+      select: { id: true, avatar: true, dailyGoalSeconds: true },
+      orderBy: { id: "asc" },
+    });
+    await avatar.POST(req("/api/account/avatar", "POST", ta, { avatar: "emblem:crescent:gold" }));
+    await goal.POST(req("/api/streak/goal", "POST", ta, { minutes: 15 }));
+    const rowA = await prisma.account.findUnique({ where: { id: a.id }, select: { avatar: true, dailyGoalSeconds: true } });
+    const othersAfter = await prisma.account.findMany({
+      where: { id: { in: [b.id, "owner"] } },
+      select: { id: true, avatar: true, dailyGoalSeconds: true },
+      orderBy: { id: "asc" },
+    });
+    check("A's picture and daily goal are set on A", rowA?.avatar === "emblem:crescent:gold" && rowA.dailyGoalSeconds === 900, JSON.stringify(rowA));
+    check("…and B's and the owner's are exactly as they were", JSON.stringify(othersAfter) === JSON.stringify(othersBefore));
+
     const followId = (await prisma.track.findUnique({ where: { id: track.id }, select: { reciterId: true } }))!.reciterId;
     await follows.POST(req("/api/follows", "POST", ta, { reciterId: followId, follow: true }));
     const followed = await prisma.reciterFollow.findMany({
@@ -336,8 +359,43 @@ async function main() {
       body: JSON.stringify({ password: a.inviteCode }),
     }));
     check("switched off, the code no longer signs in", refused.status === 401);
+
+    console.log("\n=== a tester deleting their own data ===");
+    // C has one of everything kept under an account, then removes themself.
+    const c = await createTester("test-accounts C");
+    const tc = await createSessionToken("listener", c.id);
+    await favorites.POST(req("/api/favorites", "POST", tc, { trackId: track.id, favorite: true }));
+    await playlists.POST(req("/api/playlists", "POST", tc, { name: "C's" }));
+    await follows.POST(req("/api/follows", "POST", tc, { reciterId: followId, follow: true }));
+    await plays.POST(req("/api/plays", "POST", tc, {
+      trackId: track.id, event: "start", positionSeconds: 5, localDate: "2099-01-02", elapsedSeconds: 10, accountId: c.id,
+    }));
+    await prisma.feedback.create({ data: { accountId: c.id, fromName: "test-accounts C", message: "to be deleted" } });
+    const held = async (id: string) =>
+      (await prisma.favorite.count({ where: { accountId: id } })) +
+      (await prisma.playlist.count({ where: { accountId: id } })) +
+      (await prisma.reciterFollow.count({ where: { accountId: id } })) +
+      (await prisma.listenDay.count({ where: { accountId: id } })) +
+      (await prisma.trackState.count({ where: { accountId: id } })) +
+      (await prisma.feedback.count({ where: { accountId: id } }));
+    const heldBefore = await held(c.id);
+    const othersHeld = [await held(b.id), await held("owner")];
+    const gone = await removeSelf.POST(req("/api/account/delete", "POST", tc));
+    check("C had something of every kind to lose", heldBefore >= 6, `${heldBefore} rows`);
+    check("Delete my data answers and clears the sign-in", gone.status === 200 && (gone.headers.get("set-cookie") ?? "").includes(`${SESSION_COOKIE}=;`));
+    check("C's account is gone", (await prisma.account.count({ where: { id: c.id } })) === 0);
+    check("…and every row kept under it, feedback included", (await held(c.id)) === 0, `${await held(c.id)} left`);
+    check("…and nothing left behind with C's name on it", (await prisma.feedback.count({ where: { fromName: "test-accounts C" } })) === 0);
+    check("B's and the owner's rows are exactly as many as before",
+      JSON.stringify([await held(b.id), await held("owner")]) === JSON.stringify(othersHeld));
+    check("the deleted sign-in no longer gets through", !(await through("/api/playlists", "GET", tc)).next);
+    const ownerTry = await removeSelf.POST(req("/api/account/delete", "POST", owner));
+    check("the owner's account can't be deleted this way", ownerTry.status === 403 && (await prisma.account.count({ where: { id: "owner" } })) === 1);
   } finally {
     await prisma.account.deleteMany({ where: { id: { in: [a.id, b.id] } } });
+    // C removes themself in the test; this is for a run that stopped before that.
+    await prisma.feedback.deleteMany({ where: { fromName: { startsWith: "test-accounts" } } });
+    await prisma.account.deleteMany({ where: { name: { startsWith: "test-accounts" } } });
     await prisma.track.update({
       where: { id: track.id },
       data: { playCount: track.playCount, lastPlayedAt: track.lastPlayedAt },
