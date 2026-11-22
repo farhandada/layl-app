@@ -84,6 +84,7 @@ const PERSONAL_WRITES: Record<string, string[]> = {
   "/api/auth/logout": ["POST"],
   "/api/plays": ["POST"],
   "/api/streak/goal": ["POST"],
+  "/api/account/avatar": ["POST"],
   "/api/push/subscription": ["POST", "DELETE"],
   "/api/favorites": ["POST"],
   "/api/follows": ["POST"],

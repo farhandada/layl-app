@@ -265,6 +265,10 @@ model Account {
   lastSeenAt       DateTime?
   /// Minutes of listening that keep the streak alive today, in seconds.
   dailyGoalSeconds Int       @default(300)
+  /// The picture this account chose for itself: an emblem or an Arabic letter,
+  /// and a colour (lib/account-identity.ts, parseAvatar). Null until they pick
+  /// one, which draws the name's own initial as before.
+  avatar           String?
   createdAt        DateTime  @default(now())
 
   favorites         Favorite[]

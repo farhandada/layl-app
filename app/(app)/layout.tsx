@@ -17,9 +17,9 @@ export default async function AppLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const { role, name, accountId } = await currentProfile();
+  const { role, name, accountId, avatar } = await currentProfile();
   return (
-    <RoleProvider role={role} name={name} accountId={accountId}>
+    <RoleProvider role={role} name={name} accountId={accountId} avatar={avatar}>
     <PlayerProvider>
       {/* Inside the player provider so a toast can sit above the player bar. */}
       <ToastProvider>

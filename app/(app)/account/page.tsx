@@ -5,7 +5,7 @@ import ScrollToHash from "@/components/scroll-to-hash";
 import FeedbackRow from "@/components/feedback-row";
 import ReciterCircles from "@/components/reciter-circles";
 import TrackList from "@/components/track-list";
-import { AccountPicture } from "@/components/account-avatar";
+import AvatarPicker from "@/components/avatar-picker";
 import { StreakFigure } from "@/components/account-client";
 import { identityFor } from "@/lib/account-identity";
 import { currentProfile } from "@/lib/account";
@@ -67,7 +67,8 @@ export default async function AccountPage() {
       <header className="-mx-4 bg-linear-to-b from-accent-soft via-accent-soft/45 to-transparent px-4 pt-1 pb-6 md:-mx-8 md:px-8 md:pt-10">
         <BackButton fallback="/" />
         <div className="mt-3 flex items-end gap-4">
-          <AccountPicture size={112} role={role} name={name} />
+          {/* The picture is also the way to change it (components/avatar-picker.tsx). */}
+          <AvatarPicker size={112} />
           <div className="min-w-0 pb-1">
             <h1 className="truncate text-[40px] leading-none font-black tracking-[-0.045em]">
               {who.name}

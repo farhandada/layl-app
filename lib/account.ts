@@ -50,16 +50,21 @@ export async function requestAccount(req: Request): Promise<Session> {
 }
 
 /**
- * The account with its name, for drawing who you are. One lookup per request
- * (React's cache), and only for a tester: the owner's identity is fixed.
+ * The account with its name and chosen picture, for drawing who you are. One
+ * lookup per request (React's cache). The owner's name is fixed and stays
+ * null; their picture is their own to pick like anyone's, which is why the
+ * owner is looked up now too (it used to be skipped).
  */
 export const currentProfile = cache(
-  async (): Promise<Session & { name: string | null }> => {
+  async (): Promise<Session & { name: string | null; avatar: string | null }> => {
     const session = await currentAccount();
-    if (session.role === "admin") return { ...session, name: null };
     const row = await prisma.account
-      .findUnique({ where: { id: session.accountId }, select: { name: true } })
+      .findUnique({ where: { id: session.accountId }, select: { name: true, avatar: true } })
       .catch(() => null);
-    return { ...session, name: row?.name ?? null };
+    return {
+      ...session,
+      name: session.role === "admin" ? null : (row?.name ?? null),
+      avatar: row?.avatar ?? null,
+    };
   },
 );

@@ -1286,6 +1286,25 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   sent for real (zero rows in `PushSubscription`). The pair now in the VM's
   `.env.production` was generated there; replacing it unsubscribes every
   phone.
+- **An account picks its own picture: an emblem or an Arabic letter, and a
+  colour** (`components/avatar-picker.tsx`, the owner's ask Nov 21 2026, for
+  testers and for themself). Tap the picture on the account screen. Eight
+  emblems, none a person (`components/emblems.tsx`); thirty letters as a grid
+  to tap, since most testers have no Arabic keyboard; six colours. Photos
+  were turned down (nobody else sees a picture here, and it is storage and
+  moderation), so were figures of a brother and a sister, and so was working
+  the letter out from the name: "A" is ا for Ahmad and ع for Aisha.
+  `Account.avatar` holds it as `emblem:crescent:gold` / `arabic:ع:sky` /
+  `initial::rose`; `parseAvatar` in `lib/account-identity.ts` is the only
+  reader and the server's whole validation (`POST /api/account/avatar`, in
+  `TESTER_WRITES` and `pnpm test:accounts`). Null draws what was there
+  before. Every tap saves; saves go out one at a time so the last tap is what
+  is kept. **The letters' `lift` is measured in two parts**: the glyph's own,
+  from canvas metrics, and 0.08em that every letter shares because Amiri is
+  declared for Arabic only, so the line's baseline comes from the fallback
+  serif. Measured in the running app, all thirty sit within a thousandth of
+  an em of the middle; measured in a page with no unicode-range, the 0.08
+  isn't there. The owner's default ف keeps the lift they chose.
 - **The database is backed up nightly by `.github/workflows/backup-db.yml`**,
   encrypted, into R2 under a random name, newest 14 kept — the bucket is
   public through r2.dev, so a plain dump at a dated key would be readable by

@@ -1,7 +1,8 @@
 "use client";
 
-import { createContext, useContext } from "react";
+import { createContext, useContext, useMemo, useState } from "react";
 import type { Role } from "@/lib/auth";
+import { parseAvatar, type Avatar } from "@/lib/account-identity";
 
 /**
  * Who is holding this phone: the owner, or a tester and their name.
@@ -12,23 +13,51 @@ import type { Role } from "@/lib/auth";
  * keeps theirs. Defaults to admin so a component rendered outside the
  * provider behaves as it always did.
  */
-type Who = { role: Role; name: string | null; accountId: string };
-const RoleContext = createContext<Who>({ role: "admin", name: null, accountId: "owner" });
+type Who = {
+  role: Role;
+  name: string | null;
+  accountId: string;
+  /** The picture this account picked, or null for its default initial. */
+  avatar: Avatar | null;
+  setAvatar: (avatar: Avatar | null) => void;
+};
+const RoleContext = createContext<Who>({
+  role: "admin",
+  name: null,
+  accountId: "owner",
+  avatar: null,
+  setAvatar: () => {},
+});
 
 export function RoleProvider({
   role,
   name = null,
   accountId,
+  avatar: storedAvatar = null,
   children,
 }: {
   role: Role;
   name?: string | null;
   accountId: string;
+  /** Account.avatar as stored. */
+  avatar?: string | null;
   children: React.ReactNode;
 }) {
-  return (
-    <RoleContext.Provider value={{ role, name, accountId }}>{children}</RoleContext.Provider>
+  // Held here, seeded from the server, so a pick shows on every picture on
+  // the phone at once — the one on Home is drawn by a layout that is not
+  // re-rendered when the account screen saves.
+  const [avatar, setAvatar] = useState<Avatar | null>(() => parseAvatar(storedAvatar));
+  const value = useMemo(
+    () => ({ role, name, accountId, avatar, setAvatar }),
+    [role, name, accountId, avatar],
   );
+  return <RoleContext.Provider value={value}>{children}</RoleContext.Provider>;
+}
+
+/** The picture this account picked, and how to change it on this phone. */
+export function useAvatar(): [Avatar | null, (avatar: Avatar | null) => void] {
+  const { avatar, setAvatar } = useContext(RoleContext);
+  return [avatar, setAvatar];
 }
 
 /**

@@ -1,8 +1,9 @@
 "use client";
 
 import PrefetchLink from "@/components/prefetch-link";
-import { useAccountName, useRole } from "@/components/role-provider";
-import { identityFor } from "@/lib/account-identity";
+import Emblem from "@/components/emblems";
+import { useAccountName, useAvatar, useRole } from "@/components/role-provider";
+import { identityFor, type Avatar } from "@/lib/account-identity";
 import type { Role } from "@/lib/auth";
 
 /**
@@ -16,19 +17,27 @@ import type { Role } from "@/lib/auth";
  *
  * `role` is passed by the account screen, a server component; everywhere
  * else reads it from the provider.
+ *
+ * Since Nov 2026 an account can pick its own: an emblem or an Arabic letter,
+ * and a colour (components/avatar-picker.tsx). `avatar` is passed only by the
+ * picker, to draw a choice before it is made; `null` there means "the
+ * default", which is not the same as leaving it out.
  */
 export function AccountPicture({
   size,
   role,
   name,
+  avatar,
 }: {
   size: number;
   role?: Role;
   name?: string | null;
+  avatar?: Avatar | null;
 }) {
   const fromContext = useRole();
   const nameFromContext = useAccountName();
-  const who = identityFor(role ?? fromContext, name ?? nameFromContext);
+  const [picked] = useAvatar();
+  const who = identityFor(role ?? fromContext, name ?? nameFromContext, avatar === undefined ? picked : avatar);
   return (
     <span
       aria-hidden
@@ -41,9 +50,13 @@ export function AccountPicture({
         fontSize: Math.round(size * 0.6),
       }}
     >
-      <span style={{ transform: `translateY(${-who.lift}em)` }} className="block">
-        {who.initial}
-      </span>
+      {who.emblem ? (
+        <Emblem id={who.emblem} size={Math.round(size * 0.6)} />
+      ) : (
+        <span style={{ transform: `translateY(${-who.lift}em)` }} className="block">
+          {who.initial}
+        </span>
+      )}
     </span>
   );
 }

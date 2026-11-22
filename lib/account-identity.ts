@@ -56,12 +56,125 @@ export const ACCOUNT_IDENTITY: Record<Role, AccountIdentity> = {
 };
 
 /**
+ * The colours an account can pick for its picture: the letter's or emblem's
+ * ink, and a dark ring of the same hue. `green` and `indigo` are the two the
+ * roles already had, so picking nothing and picking your role's own colour
+ * look the same.
+ */
+export const AVATAR_COLORS = {
+  green: { ink: "var(--color-accent)", ring: "#1d3a31" },
+  indigo: { ink: "#a5b4fc", ring: "#2a3160" },
+  gold: { ink: "#f5c66a", ring: "#4a3a17" },
+  rose: { ink: "#f9a8b8", ring: "#4d2530" },
+  sky: { ink: "#7dd3fc", ring: "#17384d" },
+  sand: { ink: "#e7e2d6", ring: "#3b3a35" },
+} as const;
+export type AvatarColor = keyof typeof AVATAR_COLORS;
+export const AVATAR_COLOR_IDS = Object.keys(AVATAR_COLORS) as AvatarColor[];
+
+/** The emblems, drawn in components/emblems.tsx. None of them is a person. */
+export const EMBLEM_IDS = ["crescent", "moon", "star", "lantern", "dome", "pattern", "waves", "book"] as const;
+export type EmblemId = (typeof EMBLEM_IDS)[number];
+
+/**
+ * The letters an account can pick, each with how far to raise it so its ink
+ * sits in the middle of the circle (see `lift` above). The person picks the
+ * letter: it is never worked out from a name typed in Latin, where "A" is ا
+ * for Ahmad and ع for Aisha and a wrong letter on someone's own name is worse
+ * than the Latin one they had.
+ *
+ * Measured, not judged by eye, and in two parts. The glyph's own share is
+ * canvas text metrics of the app's Amiri file at the weight the picture draws
+ * it: half of (the font's ascent less its descent) less (the glyph's), which
+ * gives ف -0.110 against the -0.107 the owner's letter was set to by hand.
+ * The other 0.08em is the same for every letter and was found in the running
+ * app, where each one sat that much low: Amiri is declared for Arabic only
+ * (its unicode-range), so the line's baseline is laid out from the fallback
+ * serif, not from Amiri. A page that loaded the font without a range showed
+ * no such offset. With both, all thirty land within a thousandth of an em of
+ * the middle, measured in the app. The owner's default ف above is left as
+ * they chose it.
+ */
+export const ARABIC_LETTERS: readonly { letter: string; lift: number }[] = [
+  { letter: "ا", lift: -0.032 }, { letter: "أ", lift: -0.178 }, { letter: "إ", lift: 0.112 },
+  { letter: "ب", lift: 0.265 }, { letter: "ت", lift: 0.081 }, { letter: "ث", lift: 0.029 },
+  { letter: "ج", lift: 0.462 }, { letter: "ح", lift: 0.462 }, { letter: "خ", lift: 0.342 },
+  { letter: "د", lift: 0.131 }, { letter: "ذ", lift: 0.005 }, { letter: "ر", lift: 0.299 },
+  { letter: "ز", lift: 0.145 }, { letter: "س", lift: 0.255 }, { letter: "ش", lift: 0.086 },
+  { letter: "ص", lift: 0.248 }, { letter: "ض", lift: 0.143 }, { letter: "ط", lift: -0.025 },
+  { letter: "ظ", lift: -0.025 }, { letter: "ع", lift: 0.328 }, { letter: "غ", lift: 0.233 },
+  { letter: "ف", lift: -0.03 }, { letter: "ق", lift: 0.1 }, { letter: "ك", lift: -0.068 },
+  { letter: "ل", lift: -0.018 }, { letter: "م", lift: 0.414 }, { letter: "ن", lift: 0.056 },
+  { letter: "ه", lift: 0.169 }, { letter: "و", lift: 0.292 }, { letter: "ي", lift: 0.343 },
+];
+
+/**
+ * What an account chose for its picture. `initial` is the name's own first
+ * letter, as before, in a colour of their choosing.
+ */
+export type Avatar =
+  | { kind: "emblem"; emblem: EmblemId; color: AvatarColor }
+  | { kind: "arabic"; letter: string; color: AvatarColor }
+  | { kind: "initial"; color: AvatarColor };
+
+/** As stored in Account.avatar: `emblem:crescent:gold`, `arabic:ع:sky`, `initial::rose`. */
+export function formatAvatar(a: Avatar): string {
+  const what = a.kind === "emblem" ? a.emblem : a.kind === "arabic" ? a.letter : "";
+  return `${a.kind}:${what}:${a.color}`;
+}
+
+/**
+ * Reads a stored picture, or null for anything that isn't one — an empty
+ * column, or a value from a version that had an emblem this one doesn't.
+ * Null draws the default, so a value that stops parsing costs the person
+ * their pick and never the screen. The server runs what it is sent through
+ * this too, which is the whole of its validation.
+ */
+export function parseAvatar(raw: string | null | undefined): Avatar | null {
+  if (!raw) return null;
+  const [kind, what, color] = raw.split(":");
+  if (!(AVATAR_COLOR_IDS as string[]).includes(color)) return null;
+  const c = color as AvatarColor;
+  if (kind === "emblem" && (EMBLEM_IDS as readonly string[]).includes(what)) {
+    return { kind, emblem: what as EmblemId, color: c };
+  }
+  if (kind === "arabic" && ARABIC_LETTERS.some((l) => l.letter === what)) {
+    return { kind, letter: what, color: c };
+  }
+  if (kind === "initial" && what === "") return { kind, color: c };
+  return null;
+}
+
+/** A picture's default colour: the one its role was drawn in before there was a choice. */
+export function defaultColor(role: Role): AvatarColor {
+  return role === "admin" ? "green" : "indigo";
+}
+
+/**
  * Who this sign-in is. A tester's name is theirs; the initial is its first
  * letter as typed, since there is no Arabic spelling of a name the owner
  * typed in Latin to take one from.
+ *
+ * `avatar` is what the account picked for itself, if anything: a colour, and
+ * an Arabic letter or an emblem in place of the initial.
  */
-export function identityFor(role: Role, name?: string | null): AccountIdentity {
-  if (role === "admin" || !name) return ACCOUNT_IDENTITY[role];
-  const initial = [...name.trim()][0]?.toLocaleUpperCase() ?? "?";
-  return { ...ACCOUNT_IDENTITY.listener, name: name.trim(), initial, lift: 0.05 };
+export function identityFor(
+  role: Role,
+  name?: string | null,
+  avatar?: Avatar | null,
+): AccountIdentity & { emblem?: EmblemId } {
+  let who: AccountIdentity;
+  if (role === "admin" || !name) who = ACCOUNT_IDENTITY[role];
+  else {
+    const initial = [...name.trim()][0]?.toLocaleUpperCase() ?? "?";
+    who = { ...ACCOUNT_IDENTITY.listener, name: name.trim(), initial, lift: 0.05 };
+  }
+  if (!avatar) return who;
+  const tinted = { ...who, ...AVATAR_COLORS[avatar.color] };
+  if (avatar.kind === "emblem") return { ...tinted, emblem: avatar.emblem };
+  if (avatar.kind === "arabic") {
+    const lift = ARABIC_LETTERS.find((l) => l.letter === avatar.letter)?.lift ?? 0;
+    return { ...tinted, initial: avatar.letter, lift };
+  }
+  return tinted;
 }

@@ -125,6 +125,8 @@ export const TESTER_WRITES: readonly RegExp[] = [
   /^\/api\/auth\/logout$/,
   /^\/api\/plays$/,
   /^\/api\/streak\/goal$/,
+  // Their own picture: an emblem or an Arabic letter, and a colour.
+  /^\/api\/account\/avatar$/,
   // The daily reminder for their own streak (lib/push.ts).
   /^\/api\/push\/subscription$/,
   /^\/api\/favorites$/,
