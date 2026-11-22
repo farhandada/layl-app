@@ -1,17 +1,23 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requestAccount } from "@/lib/account";
+import { FEEDBACK_KINDS } from "@/lib/feedback";
 import { prisma } from "@/lib/prisma";
 import { rateLimit } from "@/lib/rate-limit";
 import { MAX_MESSAGE_LENGTH } from "@/lib/suggestions";
 
 export const runtime = "nodejs";
 
-const Body = z.object({ message: z.string().trim().min(1).max(MAX_MESSAGE_LENGTH) });
+const Body = z.object({
+  // Optional: a page kept on a phone from before the sheet asked still sends
+  // a note with none, and that note should arrive, not bounce.
+  kind: z.enum(FEEDBACK_KINDS).optional(),
+  message: z.string().trim().min(1).max(MAX_MESSAGE_LENGTH),
+});
 
 /**
- * A note from the signed-in account to the owner (Account → Send feedback),
- * read under Settings → Testers.
+ * A note from the signed-in account to the owner (Home's Feedback button, or
+ * Account → Send feedback), read under Settings → Testers.
  *
  * Counted per account rather than per address: everyone here is signed in,
  * and two testers in one house share an address. Five in ten minutes is above
@@ -39,7 +45,12 @@ export async function POST(req: Request) {
   }
 
   await prisma.feedback.create({
-    data: { accountId, fromName: account.name, message: parsed.data.message },
+    data: {
+      accountId,
+      fromName: account.name,
+      kind: parsed.data.kind ?? null,
+      message: parsed.data.message,
+    },
   });
   return NextResponse.json({ ok: true });
 }

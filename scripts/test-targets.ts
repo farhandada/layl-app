@@ -160,6 +160,59 @@ async function sweep(page: Page, who: "tester" | "owner") {
     check(`${who}: and it empties it`, (await box.inputValue()) === "");
   }
 
+  // Feedback is a tester's, top right of Home, and opens on what it can be
+  // about. The owner has none: theirs to read, under Settings → Testers.
+  // Nothing is sent from here (pnpm test:accounts sends one).
+  await page.goto(`${BASE}/`);
+  await page.waitForTimeout(1500);
+  const feedback = page.locator("main header").getByRole("button", { name: "Feedback" });
+  if (who === "owner") {
+    check("owner: Home has no Feedback button", (await feedback.count()) === 0);
+  } else {
+    check("tester: Home has a Feedback button", (await feedback.count()) === 1);
+    const at = await feedback.boundingBox();
+    // The letters themselves: the paragraph is as wide as the header allows.
+    const name = await page.locator("main header p").first().evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const r = range.getBoundingClientRect();
+      return { x: r.left, width: r.width };
+    });
+    // Measured against the page, not the 390 the phone is: desktop WebKit
+    // takes a scrollbar's width out of it.
+    const wide = await page.evaluate(() => document.documentElement.clientWidth);
+    check("tester: it is at the top right", !!at && at.x + at.width > wide - 24 && at.y < 90, JSON.stringify(at));
+    check(
+      "tester: and the name is still centred, clear of it",
+      !!at && !!name && Math.abs(name.x + name.width / 2 - wide / 2) <= 3 && at.x > name.x + name.width + 8,
+      `name ${name?.x} to ${name ? name.x + name.width : "?"} of ${wide}, button from ${at?.x}`,
+    );
+    await feedback.click();
+    await page.waitForTimeout(700);
+    const sheet = page.locator('[role="dialog"]');
+    const rows = await sheet.locator("button").evaluateAll((els) => els.map((e) => (e as HTMLElement).innerText.trim()));
+    const kinds = ["Suggest a reciter", "Suggest a feature", "Report a problem"];
+    check("tester: it opens on the three things a note can be", kinds.every((k) => rows.includes(k)), rows.join(", "));
+    check("tester: with no field yet, so no keyboard", (await sheet.locator("textarea").count()) === 0);
+    await screen(page, who, "the Feedback sheet", '[role="dialog"]');
+    await sheet.getByRole("button", { name: "Suggest a reciter" }).click();
+    await page.waitForTimeout(600);
+    check("tester: picking one asks for it by name", (await sheet.getByRole("textbox", { name: "Suggest a reciter" }).count()) === 1);
+    check("tester: Send is off until something is typed", await sheet.getByRole("button", { name: "Send", exact: true }).isDisabled());
+    await screen(page, who, "the Feedback form", '[role="dialog"]');
+    await sheet.getByRole("button", { name: "Back", exact: true }).click();
+    await page.waitForTimeout(400);
+    check("tester: Back returns to the three", (await sheet.getByRole("button", { name: "Report a problem" }).count()) === 1);
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(600);
+  }
+
+  await page.goto(`${BASE}/account/privacy`);
+  await page.waitForTimeout(1300);
+  await screen(page, who, "/account/privacy");
+  const del = page.getByRole("button", { name: "Delete my data" });
+  check(`${who}: Delete my data is ${who === "owner" ? "not offered" : "offered"}`, (await del.count()) === (who === "owner" ? 0 : 1));
+
   // Something playing: the mini player, the full player, and a sheet over it.
   await page.goto(`${BASE}/surah/18`);
   await page.waitForTimeout(1500);

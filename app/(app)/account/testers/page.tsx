@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import BackButton from "@/components/back-button";
 import TestersClient from "@/components/testers-client";
 import { currentAccount } from "@/lib/account";
+import { FEEDBACK_LABELS } from "@/lib/feedback";
 import { listFeedback, listTesters } from "@/lib/testers";
 
 export const dynamic = "force-dynamic";
@@ -24,7 +25,8 @@ export default async function TestersPage() {
             {feedback.map((f) => (
               <li key={f.id} className="py-3">
                 <p className="text-xs text-muted">
-                  {f.fromName} · {formatWhen(f.createdAt)}
+                  {f.fromName}
+                  {f.kind ? ` · ${FEEDBACK_LABELS[f.kind]}` : ""} · {formatWhen(f.createdAt)}
                 </p>
                 <p className="mt-1 text-[15px] leading-relaxed whitespace-pre-wrap">{f.message}</p>
               </li>

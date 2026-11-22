@@ -1,5 +1,6 @@
 import PrefetchLink from "@/components/prefetch-link";
 import AccountAvatar from "@/components/account-avatar";
+import FeedbackButton from "@/components/feedback-button";
 import { Clock, Headphones, History, Repeat, TrendingUp } from "lucide-react";
 import OnRepeat from "@/components/on-repeat";
 import ReciterList from "@/components/reciter-list";
@@ -68,7 +69,7 @@ export default async function HomePage({
         surah or playlist. What's left is the account and the name, so the
         resume card below is what the eye lands on.
       */}
-      <header className="mb-6 flex h-12 items-center gap-3">
+      <header className="relative mb-6 flex h-12 items-center gap-3">
         <h1 className="sr-only">Layl</h1>
         {/* The account, top left, where Spotify's Home has it. */}
         <AccountAvatar />
@@ -81,6 +82,9 @@ export default async function HomePage({
             header keeps the 48px the Shuffle button gave it, which the
             loading skeleton and the launch screen are drawn to. */}
         <span aria-hidden className="w-8 shrink-0" />
+        {/* A tester's Feedback, drawn over the right edge so the name stays
+            centred (components/feedback-button.tsx). Nothing for the owner. */}
+        <FeedbackButton />
       </header>
 
       {/* A brand-new account's one card: play something, start the streak

@@ -1402,6 +1402,39 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   survived a reload and Library showed it; and a screenshot of a page with
   something animating can take half a minute, during which audio plays on,
   which read as the player skipping 31 seconds at a time.
+- **What a tester is told is kept is `/account/privacy`, and it has to stay
+  true** (Settings → Privacy, Nov 21 2026; the owner: "it should be clear
+  like I don't collect any data except … how much they listen"). Three
+  lists: what the owner sees (name, last opened, days and minutes, feedback),
+  what is kept for them, what is never collected. A new per-person table or
+  anything shown under Settings → Testers means a line there. **Delete my
+  data** on that screen (`POST /api/account/delete`, testers only, 403 for
+  the owner) removes the account, every row under it and its feedback, then
+  the phone's downloads and saved pages; `pnpm test:accounts` makes a tester
+  with one of everything and counts zero after. Audited the same day: 59
+  database calls read, the four that cross accounts are owner-only; no
+  tracker or analytics anywhere. **The server log says nothing about who
+  asked**: Caddy writes no access log, but its warnings carried the whole
+  request (address, headers) on every dropped connection, so
+  `deploy/Caddyfile` deletes those fields. The sign-in rate limit holds an
+  address in memory for ten minutes and writes it nowhere. The Caddyfile is
+  bind-mounted, so a change needs `docker compose up -d --force-recreate
+  caddy` after the pull; a deploy alone leaves the old one running.
+- **Feedback is a button at the top right of Home, for testers, and it asks
+  what the note is before it asks for the note** (the owner, Nov 21 2026:
+  "it's hard to find … put maybe on like the top right, something like
+  suggest a feature or suggest a reciter"). `components/feedback-button.tsx`
+  is a labelled pill drawn over the header's right edge (the name stays
+  centred; the owner has none); `components/feedback-sheet.tsx` opens on
+  three rows — Suggest a reciter, Suggest a feature, Report a problem
+  (`lib/feedback.ts`) — and only then a field, so opening it raises no
+  keyboard. Account → Send feedback opens the same sheet. `Feedback.kind`
+  holds which (null on older notes), and the owner's list under Settings →
+  Testers shows it. Nothing about the phone is attached, on purpose: the
+  Privacy screen says what the owner sees. A placeholder with the word
+  "name" in it brought "AutoFill Contact" back, as on the playlist field.
+  Held by `pnpm test:targets` (button, position, the three rows, Back) and
+  `pnpm test:accounts` (kind stored, unknown kind refused).
 - **The database is backed up nightly by `.github/workflows/backup-db.yml`**,
   encrypted, into R2 under a random name, newest 14 kept — the bucket is
   public through r2.dev, so a plain dump at a dated key would be readable by

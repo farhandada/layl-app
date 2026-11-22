@@ -2,6 +2,7 @@
  * Testers as the owner manages them (Settings → Testers) and as sign-in finds
  * them. Server-only: it reads the database.
  */
+import { isFeedbackKind, type FeedbackKind } from "@/lib/feedback";
 import { prisma } from "@/lib/prisma";
 import { newInviteCode, normalizeInviteCode } from "@/lib/invite-code";
 import { met } from "@/lib/streak";
@@ -84,7 +85,14 @@ export async function listTesters(): Promise<TesterRow[]> {
   }));
 }
 
-export type FeedbackRow = { id: string; fromName: string; message: string; createdAt: string };
+export type FeedbackRow = {
+  id: string;
+  fromName: string;
+  /** Null on a note sent before the sheet asked what it was. */
+  kind: FeedbackKind | null;
+  message: string;
+  createdAt: string;
+};
 
 /** What testers have written, newest first, for Settings → Testers. */
 export async function listFeedback(limit = 100): Promise<FeedbackRow[]> {
@@ -92,6 +100,7 @@ export async function listFeedback(limit = 100): Promise<FeedbackRow[]> {
   return rows.map((r) => ({
     id: r.id,
     fromName: r.fromName,
+    kind: isFeedbackKind(r.kind) ? r.kind : null,
     message: r.message,
     createdAt: r.createdAt.toISOString(),
   }));

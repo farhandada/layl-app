@@ -295,6 +295,10 @@ model Feedback {
   accountId String?
   account   Account? @relation(fields: [accountId], references: [id], onDelete: SetNull)
   fromName  String
+  /// What the tester said it was, from the sheet's three rows: "reciter",
+  /// "feature" or "problem" (lib/feedback.ts). Null on notes sent before
+  /// the sheet asked.
+  kind      String?
   /// Capped at MAX_MESSAGE_LENGTH by app/api/feedback/route.ts.
   message   String
 

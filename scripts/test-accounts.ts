@@ -42,6 +42,7 @@ import * as plays from "../app/api/plays/route";
 import * as avatar from "../app/api/account/avatar/route";
 import * as goal from "../app/api/streak/goal/route";
 import * as removeSelf from "../app/api/account/delete/route";
+import * as feedback from "../app/api/feedback/route";
 import * as login from "../app/api/auth/login/route";
 import * as join from "../app/join/[code]/route";
 
@@ -333,6 +334,19 @@ async function main() {
       trackId: track.id, event: "progress", positionSeconds: 96, localDate: today, elapsedSeconds: 5, accountId: a.id,
     }));
     check("…and one naming the account it's sent as still is", own.status === 200);
+
+    console.log("\n=== feedback ===");
+    const note = (body: unknown) => feedback.POST(req("/api/feedback", "POST", ta, body));
+    const said = await note({ kind: "reciter", message: "test-accounts: a reciter" });
+    const kept = await prisma.feedback.findFirst({ where: { accountId: a.id, message: "test-accounts: a reciter" } });
+    check("A's note is kept under A, with what it was about", said.status === 200 && kept?.kind === "reciter" && kept.fromName === a.name,
+      `status ${said.status}, kind ${kept?.kind}`);
+    const bare = await note({ message: "test-accounts: no kind" });
+    const bareKept = await prisma.feedback.findFirst({ where: { accountId: a.id, message: "test-accounts: no kind" } });
+    check("a note with no kind still arrives", bare.status === 200 && !!bareKept && bareKept.kind === null);
+    const odd = await note({ kind: "everything", message: "test-accounts: odd kind" });
+    check("a kind the sheet doesn't offer is refused", odd.status === 400
+      && (await prisma.feedback.count({ where: { message: "test-accounts: odd kind" } })) === 0, `status ${odd.status}`);
 
     console.log("\n=== signing in with a code ===");
     const typed = formatInviteCode(a.inviteCode!).toLowerCase().replace("-", " ");
