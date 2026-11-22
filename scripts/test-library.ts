@@ -20,7 +20,8 @@
  * its own playlists and removes every one it made, whether it passes, fails
  * or throws; it never touches a playlist it did not make.
  */
-import { webkit, type Page } from "playwright";
+import { type Page } from "playwright";
+import { launchWebKit } from "./webkit-ready";
 
 const BASE = process.env.PHONE_BASE ?? "http://localhost:3000";
 let failures = 0;
@@ -54,7 +55,7 @@ const small = (page: Page, scope = "main") =>
 const settle = (page: Page, ms = 1300) => page.waitForTimeout(ms);
 
 async function main() {
-  const browser = await webkit.launch();
+  const browser = await launchWebKit();
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 },
     deviceScaleFactor: 2,

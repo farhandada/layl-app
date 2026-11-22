@@ -23,7 +23,8 @@
  * nothing: it plays, reads and toggles, and the only state it leaves is the
  * English preference in its own throwaway browser profile.
  */
-import { devices, webkit, type Browser, type Page } from "playwright";
+import { devices, type Browser, type Page } from "playwright";
+import { launchWebKit } from "./webkit-ready";
 import { MIN_BREAK_SECONDS, type ConfirmedBreak } from "../lib/gap-skip";
 
 const BASE = process.env.PHONE_BASE_URL ?? "http://localhost:3000";
@@ -958,7 +959,7 @@ async function checkBreaks(browser: Browser) {
 }
 
 async function main() {
-  const browser = await webkit.launch({ headless: !headed });
+  const browser = await launchWebKit({ headless: !headed });
   const want = (name: string) => only.length === 0 || only.includes(name);
   try {
     console.log(`WebKit ${browser.version()} as ${DEVICE.viewport.width}x${DEVICE.viewport.height}, ${BASE}, surah ${SURAH}\n`);

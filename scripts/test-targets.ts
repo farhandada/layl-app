@@ -22,7 +22,8 @@
  * whatever the CSS says; on iOS they take the height they are given, which
  * was looked at in the Simulator.
  */
-import { webkit, type BrowserContext, type Page } from "playwright";
+import { type BrowserContext, type Page } from "playwright";
+import { launchWebKit } from "./webkit-ready";
 
 const BASE = process.env.PHONE_BASE ?? "http://localhost:3000";
 const MIN = 44;
@@ -285,7 +286,7 @@ async function sweep(page: Page, who: "tester" | "owner") {
 }
 
 async function main() {
-  const browser = await webkit.launch();
+  const browser = await launchWebKit();
   const phone = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, colorScheme: "dark" as const, hasTouch: true };
   try {
     for (const who of ["tester", "owner"] as const) {

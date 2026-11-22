@@ -722,7 +722,11 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
 - **The daily reminder is web push, sent from inside the app server.**
   `lib/push.ts` sends; `lib/push-rules.ts` decides (`pnpm test:push`): from
   the phone's chosen time until midnight, once a day, never once the goal is
-  met. `instrumentation.ts` runs a pass every five minutes in the Next
+  met. The time is any minute of the day (Settings → Reminder opens a sheet:
+  Off, Random, 8/9/10 PM, or the phone's own time wheel) or **Random**,
+  stored as `remindAt = -1` and resolved each day by `remindMinuteOn` to a
+  minute between noon and 10 PM on the phone's clock, the same answer on
+  every pass that day (the owner's ask, Nov 22 2026). `instrumentation.ts` runs a pass every five minutes in the Next
   process — the one thing always up on the VM — and only in production with
   `VAPID_PRIVATE_KEY` set (`PUSH_IN_DEV` to try it locally). The public key
   is served by `GET /api/push/subscription`, not built in, since CI builds
@@ -1647,6 +1651,12 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   simulator (`com.apple.webinspectord`), but `safaridriver` still can't reach
   it until `safaridriver --enable` is run on the Mac, which is the owner's to
   do.
+- **Playwright's WebKit refuses every click when the Mac has gone idle**
+  ("<html> intercepts pointer events", even on a bare page; Nov 22 2026,
+  18 minutes without input). It cost an afternoon reading as an app bug.
+  `scripts/webkit-ready.ts` (`launchWebKit`) declares activity with
+  `caffeinate -u` and proves a bare-page click before a phone test starts;
+  use it for any new Playwright test here.
 - **`pnpm test:phone` is the app in WebKit at iPhone size, checked by
   script** (`scripts/test-phone.ts`, Playwright's WebKit, muted). It is where
   playback behaviour is proven: Safari's quarter-second `timeupdate` pace,
