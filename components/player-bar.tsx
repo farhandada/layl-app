@@ -154,20 +154,26 @@ export default function PlayerBar() {
             <button
               onClick={toggle}
               aria-label={isPlaying ? "Pause" : "Play"}
-              className="flex h-10 w-10 items-center justify-center rounded-full bg-text text-bg transition hover:scale-105"
+              // A 48px target around the 40px disc, pulled in by its own
+              // margin so the bar is laid out as it was. The disc alone was
+              // the target, and Next beside it 34px: the two controls most
+              // often reached for with the phone in one hand.
+              className="group -mx-1 flex h-12 w-12 shrink-0 items-center justify-center rounded-full"
             >
-              {isPlaying ? (
-                <Pause size={18} fill="currentColor" />
-              ) : (
-                <Play size={18} fill="currentColor" className="ml-0.5" />
-              )}
+              <span className="flex h-10 w-10 items-center justify-center rounded-full bg-text text-bg transition group-hover:scale-105">
+                {isPlaying ? (
+                  <Pause size={18} fill="currentColor" />
+                ) : (
+                  <Play size={18} fill="currentColor" className="ml-0.5" />
+                )}
+              </span>
             </button>
 
             <button
               onClick={next}
               disabled={index + 1 >= queue.length && repeat !== "all"}
               aria-label="Next"
-              className="rounded-full p-2 text-muted transition hover:text-text disabled:opacity-30"
+              className="-mx-[7px] flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-muted transition hover:text-text disabled:opacity-30"
             >
               <SkipForward size={18} fill="currentColor" />
             </button>

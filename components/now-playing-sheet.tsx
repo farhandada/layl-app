@@ -212,7 +212,8 @@ export default function NowPlayingSheet({
         <button
           onClick={dismiss}
           aria-label="Close now playing"
-          className="rounded-full p-2 text-muted transition hover:text-text"
+          // 48px, pulled out by its margin so the chevron stays where it was (it was 38).
+          className="-m-[5px] flex h-12 w-12 items-center justify-center rounded-full text-muted transition hover:text-text"
         >
           <ChevronDown size={22} />
         </button>
@@ -253,7 +254,9 @@ export default function NowPlayingSheet({
           <Link
             href={`/reciter/${current.reciterId}#track-${current.id}`}
             onClick={onLeave}
-            className="mt-1 inline-flex min-h-8 max-w-full items-center truncate text-muted transition hover:text-text hover:underline"
+            // 48px tall to the thumb and 32 to the layout: the extra is
+            // taken back in margin, so nothing around it moves.
+            className="-mt-1 -mb-2 inline-flex min-h-12 max-w-full items-center truncate text-muted transition hover:text-text hover:underline"
           >
             {current.reciterName}
           </Link>
@@ -284,7 +287,10 @@ export default function NowPlayingSheet({
             value={Math.min(currentTime, max)}
             onChange={(e) => seek(Number(e.target.value))}
             aria-label="Seek"
-            className="h-1 w-full"
+            // The line stays 4px (globals.css draws the track); the field
+            // around it is 44px, taken back in margin, so there is something
+            // to put a thumb on. The field was the line: 4px tall.
+            className="-my-5 h-11 w-full"
             style={{ "--range-progress": `${max > 0 ? (Math.min(currentTime, max) / max) * 100 : 0}%` } as React.CSSProperties}
           />
           <div className="mt-1.5 flex justify-between font-mono text-[11px] text-muted">

@@ -77,7 +77,10 @@ export default function BottomSheet({
           type="button"
           onClick={close}
           aria-label="Close"
-          className="flex w-full justify-center pt-3 pb-2"
+          // 44px to the thumb and 24 to the layout: the extra hangs over the
+          // sheet's own title, which takes no taps. As 24px it was the
+          // smallest target in every sheet in the app.
+          className="relative z-10 -mb-5 flex w-full justify-center pt-3 pb-7"
         >
           <span className="h-1 w-9 rounded-full bg-border" />
         </button>

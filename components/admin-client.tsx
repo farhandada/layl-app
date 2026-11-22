@@ -197,7 +197,8 @@ function TabButton({
   return (
     <button
       onClick={onClick}
-      className={`flex flex-1 items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition ${
+      // 48px tall: these were 36, the only controls on the screen under it.
+      className={`flex min-h-12 flex-1 items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition ${
         active ? "bg-surface-2 text-text" : "text-muted hover:text-text"
       }`}
     >
@@ -2048,7 +2049,7 @@ function LinkImport({
               autoCorrect="off"
               autoCapitalize="off"
               spellCheck={false}
-              className="w-full rounded-lg border border-border bg-surface-2 px-3 py-2 text-sm placeholder:text-muted focus:border-accent focus:outline-none"
+              className="w-full rounded-lg border border-border bg-surface-2 min-h-12 px-3 py-2 text-sm placeholder:text-muted focus:border-accent focus:outline-none"
             />
           </Field>
 
@@ -2213,7 +2214,7 @@ function LinkImport({
                 setTitle(e.target.value);
               }}
               placeholder={analyzeAudio ? "Leave blank to name it after the surah" : undefined}
-              className="w-full rounded-lg border border-border bg-surface-2 px-3 py-2 text-sm focus:border-accent focus:outline-none"
+              className="w-full rounded-lg border border-border bg-surface-2 min-h-12 px-3 py-2 text-sm focus:border-accent focus:outline-none"
             />
           </Field>
 
@@ -3251,7 +3252,7 @@ function FileUpload({
           autoCorrect="off"
           autoCapitalize="off"
           spellCheck={false}
-          className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm placeholder:text-muted focus:border-accent focus:outline-none"
+          className="w-full rounded-lg border border-border bg-surface min-h-12 px-3 py-2 text-sm placeholder:text-muted focus:border-accent focus:outline-none"
         />
         
       </Field>
@@ -3521,7 +3522,7 @@ function ReciterField({
         onChange={(e) => {
           setReciterId(e.target.value);
         }}
-        className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm focus:border-accent focus:outline-none"
+        className="w-full rounded-lg border border-border bg-surface h-12 px-3 py-2 text-sm focus:border-accent focus:outline-none"
       >
         <option value="">Select a reciter…</option>
         {reciters.map((r) => (
@@ -3622,7 +3623,7 @@ function ReciterField({
             autoCapitalize="off"
             spellCheck={false}
             autoFocus
-            className="mt-2 w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm placeholder:text-muted focus:border-accent focus:outline-none"
+            className="mt-2 w-full rounded-lg border border-border bg-surface min-h-12 px-3 py-2 text-sm placeholder:text-muted focus:border-accent focus:outline-none"
           />
           {/* The account that posted it, offered as a tap rather than typed
               into the box. It used to be filled in, which is right when a

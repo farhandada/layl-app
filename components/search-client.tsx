@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { onLibraryChanged } from "@/lib/streak-event";
-import { Search as SearchIcon } from "lucide-react";
+import { Search as SearchIcon, X } from "lucide-react";
 import TrackList from "@/components/track-list";
 import ReciterList from "@/components/reciter-list";
 import {
@@ -72,6 +72,7 @@ export default function SearchClient({
   browse?: React.ReactNode;
 }) {
   const [query, setQuery] = useState(remembered.query);
+  const boxRef = useRef<HTMLInputElement | null>(null);
   const [tracks, setTracks] = useState<PlayerTrack[]>(remembered.tracks);
   const [reciters, setReciters] = useState<ReciterSummary[]>(remembered.reciters);
   const [surahs, setSurahs] = useState<SurahMatch[]>(remembered.surahs);
@@ -267,6 +268,7 @@ export default function SearchClient({
           className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-muted"
         />
         <input
+          ref={boxRef}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Reciter, surah name, or number…"
@@ -286,8 +288,28 @@ export default function SearchClient({
           // No autoFocus: landing on Search is landing on browse, and the
           // recents only come up once you tap in, as on Spotify.
           onFocus={() => setSearching(true)}
-          className="w-full rounded-full border border-border bg-surface py-3 pr-4 pl-11 text-sm placeholder:text-muted focus:border-accent focus:outline-none"
+          className={`w-full rounded-full border border-border bg-surface py-3 pl-11 text-sm placeholder:text-muted focus:border-accent focus:outline-none ${
+            query ? "pr-12" : "pr-4"
+          }`}
         />
+        {/* Empties the box and keeps the keyboard, for starting a different
+            search. There was none: iOS draws no ✕ in a search field here
+            (looked for in the Simulator, Nov 2026), so the only ways to get
+            rid of a query were holding backspace or Cancel, which leaves
+            search altogether. */}
+        {query && (
+          <button
+            type="button"
+            onClick={() => {
+              setQuery("");
+              boxRef.current?.focus();
+            }}
+            aria-label="Clear search"
+            className="absolute top-1/2 right-0 flex h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full text-muted transition active:text-text"
+          >
+            <X size={16} />
+          </button>
+        )}
       </div>
       {searching && (
         <button
@@ -369,7 +391,8 @@ export default function SearchClient({
               type="button"
               onClick={() => setChipFor({ query, chip: c })}
               aria-pressed={chip === c}
-              className={`flex min-h-9 shrink-0 items-center rounded-full px-4 text-sm font-medium transition ${
+              // 44px tall: they were 36, under every other control on the screen.
+              className={`flex min-h-11 shrink-0 items-center rounded-full px-4 text-sm font-medium transition ${
                 chip === c ? "bg-accent text-black" : "bg-surface-2 text-text"
               }`}
             >

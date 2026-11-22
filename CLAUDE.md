@@ -1349,6 +1349,28 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   a hardware keyboard attached the Simulator raises none. And a field whose
   label says "name" gets "AutoFill Contact" over the keyboard whatever
   `autocomplete` says: the playlist fields are labelled "Playlist title".
+- **`pnpm test:targets` walks every screen for both sign-ins, and is what
+  holds the 48px rule.** Nothing checked it until Nov 2026, and a walk of the
+  whole app that month (the owner: "go do all of them") found it broken where
+  thumbs go most: the mini player's Pause (40px) and Next (34), the full
+  player's close (38), reciter link (32) and seek line (the field was the
+  line, 4px tall), Search's chips (36), the Add screen's tabs and fields, and
+  the grab handle on every sheet (24). Each is now 44px or more to the thumb
+  with the extra taken back in margin, so nothing moved. The bar is 44, not
+  48: a 48px control with a hairline border measures a fraction under.
+  `<select>` is not measured there: desktop WebKit draws its own at 23px
+  whatever the CSS says, and on iOS `min-height` did not hold either — they
+  carry a fixed `h-12`, looked at in the Simulator. Same walk, same test:
+  **Log out asks first** and shows a tester their code, which Settings now
+  writes with its hyphen like the invite; **Search has a ✕** (iOS draws none
+  in a search field here); and "khaf" finds Al-Kahf, since two neighbouring
+  letters swapped is one slip in `lib/search-match.ts`, not two.
+  **Two things the test browser gets wrong, so don't chase them**: Playwright's
+  WebKit empties every Cache API cache on a page load (a control cache
+  vanished too), so a download looks lost there — in the Simulator it
+  survived a reload and Library showed it; and a screenshot of a page with
+  something animating can take half a minute, during which audio plays on,
+  which read as the player skipping 31 seconds at a time.
 - **The database is backed up nightly by `.github/workflows/backup-db.yml`**,
   encrypted, into R2 under a random name, newest 14 kept — the bucket is
   public through r2.dev, so a plain dump at a dated key would be readable by

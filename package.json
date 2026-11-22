@@ -22,6 +22,7 @@
     "test:ayah-loop": "tsx scripts/test-ayah-loop.ts",
     "test:phone": "tsx scripts/test-phone.ts",
     "test:library": "tsx scripts/test-library.ts",
+    "test:targets": "tsx scripts/test-targets.ts",
     "timings:bench": "tsx scripts/timing-bench.ts",
     "timings:confirm": "tsx scripts/timing-confirm.ts",
     "test:recent-searches": "tsx scripts/test-recent-searches.ts",

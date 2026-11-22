@@ -1,0 +1,217 @@
+/**
+ * Every screen, as a tester and as the owner, in WebKit at iPhone size: is
+ * each control big enough for a thumb, and does the page stay as wide as the
+ * phone?
+ *
+ *   pnpm test:targets            (the dev server must be running on :3000)
+ *
+ * The app holds itself to 48px targets (CLAUDE.md, "Mobile first") and until
+ * Nov 2026 nothing checked it. A walk of every screen that month found the
+ * rule broken in the places used most: the mini player's Pause (40px) and
+ * Next (34), the full player's close (38), its reciter link (32) and its seek
+ * line (4px tall — the field was the line), the ⋮ on every row (36), Search's
+ * filter chips (36), the Add screen's tabs (36) and fields (38), and the grab
+ * handle on every sheet (24). The bar here is 44px, Apple's own floor: a
+ * 48px control with a hairline border measures a fraction under.
+ *
+ * Also here, because they were found on the same walk and are a tap away:
+ * Log out asks first and shows a tester their code; the code is written with
+ * its hyphen; Search has a way to empty its box.
+ *
+ * Not checked: <select>. Desktop WebKit draws its own control at 23px
+ * whatever the CSS says; on iOS they take the height they are given, which
+ * was looked at in the Simulator.
+ */
+import { webkit, type BrowserContext, type Page } from "playwright";
+
+const BASE = process.env.PHONE_BASE ?? "http://localhost:3000";
+const MIN = 44;
+let failures = 0;
+function check(label: string, ok: boolean, detail = "") {
+  if (ok) console.log(`ok    ${label}`);
+  else {
+    failures++;
+    console.error(`FAIL  ${label}${detail ? ` — ${detail}` : ""}`);
+  }
+}
+
+/** Controls under MIN either way inside `scope`, and how far the page overflows sideways. */
+async function measure(page: Page, scope: string) {
+  return page.evaluate(
+    ([sel, min]) => {
+      const out: string[] = [];
+      const seen = document.querySelectorAll(
+        `${sel} button, ${sel} a[href], ${sel} [role=radio], ${sel} [role=tab], ${sel} input:not([type=hidden]):not([type=file]):not([type=checkbox]):not([type=radio]), ${sel} textarea`,
+      );
+      for (const el of seen) {
+        if (el.closest(".sr-only")) continue;
+        const cs = getComputedStyle(el);
+        if (cs.visibility === "hidden" || cs.display === "none") continue;
+        const r = el.getBoundingClientRect();
+        if (r.width < 2 || r.height < 2) continue;
+        if (r.width >= (min as number) && r.height >= (min as number)) continue;
+        const label = (el.getAttribute("aria-label") || (el as HTMLElement).innerText || (el as HTMLInputElement).placeholder || el.tagName)
+          .trim()
+          .replace(/\s+/g, " ")
+          .slice(0, 26);
+        out.push(`${label} ${Math.round(r.width)}x${Math.round(r.height)}`);
+      }
+      return {
+        small: [...new Set(out)],
+        over: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      };
+    },
+    [scope, MIN] as const,
+  );
+}
+
+async function screen(page: Page, who: string, label: string, scope = "body") {
+  const m = await measure(page, scope);
+  check(`${who}: ${label} has no control under ${MIN}px`, m.small.length === 0, m.small.slice(0, 6).join(", "));
+  if (scope === "body") check(`${who}: ${label} is no wider than the phone`, m.over <= 1, `${m.over}px too wide`);
+}
+
+async function open(context: BrowserContext, role: "tester" | "owner") {
+  // tsx wraps named functions in a helper the page doesn't have.
+  await context.addInitScript("window.__name = (f) => f");
+  const page = await context.newPage();
+  await page.goto(`${BASE}/api/dev/as?role=${role}`);
+  await page.waitForTimeout(1200);
+  return page;
+}
+
+async function sweep(page: Page, who: "tester" | "owner") {
+  const reciter = await page.evaluate(() =>
+    fetch("/api/search?q=a")
+      .then((r) => r.json())
+      .then((d) => (d.tracks?.[0]?.reciterId as string | undefined) ?? null)
+      .catch(() => null),
+  );
+  const routes = [
+    "/",
+    "/search",
+    "/library",
+    "/library/favorites",
+    "/library/downloaded",
+    "/reciters",
+    ...(reciter ? [`/reciter/${reciter}`] : []),
+    "/surah/18",
+    "/account",
+    "/account/history",
+    "/account/settings",
+    ...(who === "owner" ? ["/account/testers", "/account/timings", "/admin"] : []),
+    "/discover",
+  ];
+  for (const route of routes) {
+    await page.goto(BASE + route);
+    await page.waitForTimeout(1500);
+    await screen(page, who, route);
+  }
+
+  // The Add screen's second tab holds most of its fields.
+  if (who === "owner") {
+    await page.goto(`${BASE}/admin`);
+    await page.waitForTimeout(1200);
+    await page.getByRole("button", { name: /Upload a file/ }).click();
+    await page.waitForTimeout(700);
+    await screen(page, who, "/admin, Upload a file");
+  }
+
+  // Search with results on it: the chips only exist then.
+  await page.goto(`${BASE}/search`);
+  await page.waitForTimeout(1200);
+  const box = page.locator("main input:not([type=hidden])").first();
+  await box.click();
+  await box.fill("kahf");
+  await page.waitForTimeout(1500);
+  await screen(page, who, "/search with results");
+  const clear = page.getByRole("button", { name: "Clear search" });
+  check(`${who}: Search has a way to empty its box`, (await clear.count()) === 1);
+  if (await clear.count()) {
+    await clear.click();
+    await page.waitForTimeout(400);
+    check(`${who}: and it empties it`, (await box.inputValue()) === "");
+  }
+
+  // Something playing: the mini player, the full player, and a sheet over it.
+  await page.goto(`${BASE}/surah/18`);
+  await page.waitForTimeout(1500);
+  await page.locator('main [aria-label^="Play"]').first().click();
+  await page.waitForTimeout(2200);
+  await screen(page, who, "the mini player", "[data-bottom-stack]");
+  await page.locator('main button[aria-label^="More"]').first().click();
+  await page.waitForTimeout(700);
+  await screen(page, who, "a recitation's menu", '[role="dialog"]');
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(600);
+  await page.getByRole("button", { name: /Open now playing/ }).click();
+  await page.waitForTimeout(1300);
+  await screen(page, who, "the full player", ".sheet-rise");
+  const covered = await page.evaluate(() =>
+    [...document.querySelectorAll(".sheet-rise button, .sheet-rise a[href], .sheet-rise input")]
+      .filter((e) => e.getBoundingClientRect().width > 1 && !e.closest(".sr-only"))
+      .map((e) => {
+        const r = e.getBoundingClientRect();
+        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        return hit === e || e.contains(hit) ? null : (e.getAttribute("aria-label") || (e as HTMLElement).innerText).trim().slice(0, 24);
+      })
+      .filter(Boolean),
+  );
+  check(`${who}: no control in the full player sits under another`, covered.length === 0, covered.join(", "));
+  // The seek line takes a thumb that lands near it, not only on it.
+  const seek = page.locator('.sheet-rise input[aria-label="Seek"]');
+  const line = (await seek.boundingBox())!;
+  await page.mouse.click(line.x + line.width * 0.5, line.y + line.height / 2 + 16);
+  await page.waitForTimeout(900);
+  const at = await page.evaluate(() => {
+    const a = [...document.querySelectorAll("audio")].find((x) => x.currentSrc);
+    return a && a.duration ? a.currentTime / a.duration : -1;
+  });
+  check(`${who}: a tap 16px off the seek line still seeks`, at > 0.4 && at < 0.6, `landed at ${Math.round(at * 100)}% for a tap at 50%`);
+  await page.getByRole("button", { name: "Close now playing" }).click();
+  await page.waitForTimeout(700);
+  await page.locator("[data-bottom-stack]").getByRole("button", { name: "Pause" }).click().catch(() => {});
+}
+
+async function main() {
+  const browser = await webkit.launch();
+  const phone = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, colorScheme: "dark" as const, hasTouch: true };
+  try {
+    for (const who of ["tester", "owner"] as const) {
+      console.log(`\n=== ${who} ===`);
+      const context = await browser.newContext(phone);
+      const page = await open(context, who);
+      await sweep(page, who);
+
+      // Log out asks first; Cancel leaves you signed in.
+      await page.goto(`${BASE}/account/settings`);
+      await page.waitForTimeout(1300);
+      if (who === "tester") {
+        const text = (await page.locator("main").innerText()).replace(/\s+/g, " ");
+        const code = /Your code ([A-Z0-9-]+)/.exec(text)?.[1] ?? "";
+        // The dev tester is made without a code; a real tester's is written XXXX-XXXX.
+        check("tester: a code on Settings is written with its hyphen", code === "" || /^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(code), `shown as "${code}"`);
+      }
+      await page.getByRole("button", { name: "Log out", exact: true }).click();
+      await page.waitForTimeout(700);
+      const asking = page.locator('[role="dialog"]');
+      check(`${who}: Log out asks before it does anything`, (await asking.count()) === 1 && /\/account\/settings$/.test(page.url()));
+      await screen(page, who, "the Log out sheet", '[role="dialog"]');
+      await asking.getByRole("button", { name: "Cancel" }).click();
+      await page.waitForTimeout(600);
+      await page.reload();
+      await page.waitForTimeout(1200);
+      check(`${who}: Cancel leaves you signed in`, /\/account\/settings$/.test(page.url()), `at ${page.url()}`);
+      await context.close();
+    }
+  } finally {
+    await browser.close();
+  }
+  console.log(failures ? `\n${failures} FAILED` : "\nall target checks passed");
+  process.exit(failures ? 1 : 0);
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

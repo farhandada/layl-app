@@ -63,6 +63,10 @@ check('"36" is a surah number', surahs("36"), ["Ya-Sin"]);
 
 // What forgiveness must not buy.
 check('"kahf" is not Qaf', surahs("kahf").includes("Qaf"), false);
+// Two neighbouring letters swapped is one slip, not two.
+check('"khaf", two letters swapped, is Al-Kahf', surahs("khaf"), ["Al-Kahf"]);
+check('"bqaarah" is Al-Baqarah', surahs("bqaarah").includes("Al-Baqarah"), true);
+check('"khaf" is still not Qaf', surahs("khaf").includes("Qaf"), false);
 check('"qaf" is not Al-Kahf', surahs("qaf").includes("Al-Kahf"), false);
 check('"nas" is not An-Nur', surahs("nas").includes("An-Nur"), false);
 check('"nas" finds An-Nas', surahs("nas").includes("An-Nas"), true);

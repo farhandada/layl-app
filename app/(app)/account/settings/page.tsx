@@ -3,6 +3,7 @@ import BackButton from "@/components/back-button";
 import PrefetchLink from "@/components/prefetch-link";
 import SignOutButton from "@/components/sign-out-button";
 import YourCodeRow from "@/components/your-code-row";
+import { formatInviteCode } from "@/lib/invite-code";
 import { ClearSavedPages, DownloadsRow } from "@/components/account-client";
 import { DailyReminderPicker } from "@/components/daily-reminder";
 import { getSessionExpiry } from "@/lib/session-role";
@@ -31,7 +32,10 @@ export default async function SettingsPage() {
     ? null
     : await prisma.account
         .findUnique({ where: { id: accountId }, select: { inviteCode: true } })
-        .then((row) => row?.inviteCode ?? null)
+        // Written the way the invite wrote it, "K7QM-2XPA": it was shown here
+        // as eight letters run together, a different-looking thing from the
+        // one in their messages.
+        .then((row) => (row?.inviteCode ? formatInviteCode(row.inviteCode) : null))
         .catch(() => null);
   const testerCount = isOwner
     ? await prisma.account.count({ where: { role: "listener", disabledAt: null } })
@@ -80,7 +84,7 @@ export default async function SettingsPage() {
         )}
         {/* Spotify's "Switch account": signing out and back in as someone
             else — the owner's password or a tester's code. */}
-        <SignOutButton label="Switch account" className={`${row} text-sm`} />
+        <SignOutButton label="Switch account" code={ownCode} className={`${row} text-sm`} />
       </Section>
 
       <Section title="This phone">
@@ -100,6 +104,7 @@ export default async function SettingsPage() {
       <div className="mt-10 mb-6 flex justify-center">
         <SignOutButton
           label="Log out"
+          code={ownCode}
           className="min-h-12 rounded-full bg-text px-10 text-sm font-semibold text-bg transition active:scale-[0.98] disabled:opacity-60"
         />
       </div>

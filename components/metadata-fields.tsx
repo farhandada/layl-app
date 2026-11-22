@@ -38,7 +38,7 @@ export function SurahField({
       <select
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm focus:border-accent focus:outline-none"
+        className="w-full rounded-lg border border-border bg-surface h-12 px-3 py-2 text-sm focus:border-accent focus:outline-none"
       >
         <option value="">Not a specific surah</option>
         {SURAH_NAMES.map((name, i) => (
@@ -71,7 +71,7 @@ export function AyahField({
     end ? Number(end) : null,
   );
   const cls =
-    "w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm placeholder:text-muted focus:border-accent focus:outline-none";
+    "w-full rounded-lg border border-border bg-surface min-h-12 px-3 py-2 text-sm placeholder:text-muted focus:border-accent focus:outline-none";
 
   return (
     <Field label="Ayah range (optional)">
