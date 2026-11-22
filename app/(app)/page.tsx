@@ -8,10 +8,12 @@ import TrackList from "@/components/track-list";
 import ContinueListening from "@/components/continue-listening";
 import KahfCard from "@/components/kahf-card";
 import StreakCard from "@/components/streak-card";
+import WelcomeCard from "@/components/welcome-card";
 import SuggestionBox from "@/components/suggestion-sheet";
 import { SUGGESTIONS_ENABLED } from "@/lib/suggestions";
 import {
   getContinueListening,
+  getHasNeverListened,
   getMostListenedReciters,
   getMostPlayedTracks,
   getHomeStreak,
@@ -32,7 +34,7 @@ export default async function HomePage({
   // Al-Kahf card can be checked on any day (getKahfCard ignores it in
   // production).
   const { at } = await searchParams;
-  const [recent, continueListening, mostListened, onRepeat, streak, kahf, popular, popularTracks] = await Promise.all([
+  const [recent, continueListening, mostListened, onRepeat, streak, kahf, popular, popularTracks, neverListened] = await Promise.all([
     // Deliberately few: this used to dominate the page.
     getRecentTracks(4),
     // The signed-in account's own (TrackState), tester or owner.
@@ -46,6 +48,7 @@ export default async function HomePage({
     getPopularReciters(6),
     // Only shown while this account has nothing of its own; see below.
     getPopularTracks(6),
+    getHasNeverListened(),
   ]);
   // A Home with nothing of the account's own — a new tester — leads with what
   // everyone plays most, instead of opening on the streak and lists further
@@ -79,6 +82,15 @@ export default async function HomePage({
             loading skeleton and the launch screen are drawn to. */}
         <span aria-hidden className="w-8 shrink-0" />
       </header>
+
+      {/* A brand-new account's one card: play something, start the streak
+          (components/welcome-card.tsx). Above the streak because the streak
+          is still empty and this is how it stops being. */}
+      {neverListened && popularTracks.length > 0 && (
+        <div className="mb-7">
+          <WelcomeCard tracks={popularTracks} />
+        </div>
+      )}
 
       {/* The streak as a moon that fills in — see components/streak-card.tsx.
           Above "pick up where you left off" because it changes every day you

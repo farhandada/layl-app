@@ -614,6 +614,23 @@ export async function getHomeStreak(): Promise<StreakView | null> {
   return getStreak(accountId, today);
 }
 
+/**
+ * True until this account has played anything at all — no recitation started
+ * and no listening day, which a Discover passage writes too. What Home's
+ * welcome card hangs on (components/welcome-card.tsx). Not the same question
+ * as Home's `isNew`, which is about having nothing to *show*: an account that
+ * heard one recitation to the end has nothing to resume and has still been
+ * welcomed.
+ */
+export async function getHasNeverListened(): Promise<boolean> {
+  const { accountId } = await currentAccount();
+  const [state, day] = await Promise.all([
+    prisma.trackState.findFirst({ where: { accountId }, select: { trackId: true } }),
+    prisma.listenDay.findFirst({ where: { accountId }, select: { date: true } }),
+  ]);
+  return !state && !day;
+}
+
 /** Minutes you've listened to this reciter so far this month. */
 export async function getReciterMinutesThisMonth(reciterId: string): Promise<number> {
   const { accountId } = await currentAccount();

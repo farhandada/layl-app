@@ -76,6 +76,11 @@ export default function TestersClient({ testers }: { testers: TesterRow[] }) {
                   </span>
                   <span className="truncate text-xs text-muted">
                     {enabled ? lastOpened(t.lastSeenAt) : "Off"}
+                    {/* The owner's first question about a round of testers
+                        is whether they come back daily: days the goal was
+                        met, of the last fourteen, and the minutes behind
+                        them. Nothing until there is something to count. */}
+                    {t.minutes > 0 && ` · ${t.daysMet} of 14 days · ${t.minutes} min`}
                   </span>
                 </button>
                 <Switch

@@ -10,6 +10,7 @@ import { useAccountId, useRole } from "@/components/role-provider";
 import { localDateKey } from "@/lib/local-date";
 import { onPlayError, onStreakEarned } from "@/lib/streak-event";
 import { useToast } from "@/components/toast-provider";
+import { ReminderOffer } from "@/components/daily-reminder";
 import { FULL_MOON_DAYS, isMilestone, moonFraction } from "@/lib/streak";
 import { trackDisplayTitle } from "@/lib/types";
 import { glade, wavePath } from "@/lib/moon-water";
@@ -304,6 +305,11 @@ function Moment({ days, onClose }: { days: number; onClose: () => void }) {
       </div>
 
       <div className="streak-late absolute inset-x-6 bottom-[calc(1.25rem+env(safe-area-inset-bottom))] space-y-2.5">
+        {/* Only on a screen tall enough to hold it clear of the week above.
+            The gap between the two is half the screen's height less 380px:
+            20px at 800, 42 at 844, and nothing at all at 760. Shorter phones
+            still have it in Settings. */}
+        <ReminderOffer className="hidden pb-1.5 [@media(min-height:800px)]:flex" />
         <button
           onClick={close}
           className="flex min-h-14 w-full items-center justify-center rounded-full bg-text text-base font-extrabold text-bg outline-none transition active:scale-[0.98]"

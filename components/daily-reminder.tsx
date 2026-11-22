@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useToast } from "@/components/toast-provider";
 
 /** Mirrors REMIND_AT_CHOICES in lib/push.ts (server-only, so not imported). */
@@ -15,16 +15,18 @@ type State =
   // No push here: a Safari tab rather than the home-screen app, or no keys
   // configured on the server.
   | { kind: "unavailable" }
-  | { kind: "ready"; reg: ServiceWorkerRegistration; publicKey: string; remindAt: number | null };
+  // `reg` is null only under `?reminder-demo` in development, where no worker
+  // registers and there would otherwise be no way to look at either control.
+  | { kind: "ready"; reg: ServiceWorkerRegistration | null; publicKey: string; remindAt: number | null };
 
 /**
- * Settings → Listening → Reminder: a notification at the chosen time if
- * today's goal isn't met yet (lib/push.ts). Per phone, like the push
- * subscription it is. iOS only offers web push to the app on the Home
- * Screen, so in a Safari tab this row says so instead of offering a switch
- * that can't work.
+ * This phone's reminder: whether one can be set here, what it is set to, and
+ * how to change it. One implementation for the two places that offer it —
+ * Settings, and the moment a day's goal is met — because the permission
+ * prompt has rules (asked from the tap itself, Home Screen app only) that a
+ * second copy would get wrong separately.
  */
-export function DailyReminderPicker({ className }: { className: string }) {
+function useDailyReminder() {
   const toast = useToast();
   const [state, setState] = useState<State>({ kind: "loading" });
   const [saving, setSaving] = useState<number | "off" | null>(null);
@@ -32,6 +34,17 @@ export function DailyReminderPicker({ className }: { className: string }) {
   useEffect(() => {
     let cancelled = false;
     const unavailable = () => !cancelled && setState({ kind: "unavailable" });
+    if (
+      process.env.NODE_ENV === "development" &&
+      new URLSearchParams(window.location.search).has("reminder-demo")
+    ) {
+      void Promise.resolve().then(
+        () => !cancelled && setState({ kind: "ready", reg: null, publicKey: "", remindAt: null }),
+      );
+      return () => {
+        cancelled = true;
+      };
+    }
     if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
       void Promise.resolve().then(unavailable);
       return;
@@ -60,10 +73,12 @@ export function DailyReminderPicker({ className }: { className: string }) {
   async function pick(at: number | "off") {
     if (state.kind !== "ready" || saving !== null) return;
     if (at === (state.remindAt ?? "off")) return;
+    if (!state.reg) return setState({ ...state, remindAt: at === "off" ? null : at });
+    const reg = state.reg;
     setSaving(at);
     try {
       if (at === "off") {
-        const sub = await state.reg.pushManager.getSubscription();
+        const sub = await reg.pushManager.getSubscription();
         if (sub) {
           await fetch("/api/push/subscription", {
             method: "DELETE",
@@ -84,8 +99,8 @@ export function DailyReminderPicker({ className }: { className: string }) {
         return;
       }
       const sub =
-        (await state.reg.pushManager.getSubscription()) ??
-        (await state.reg.pushManager.subscribe({
+        (await reg.pushManager.getSubscription()) ??
+        (await reg.pushManager.subscribe({
           userVisibleOnly: true,
           applicationServerKey: base64UrlToBytes(state.publicKey),
         }));
@@ -108,6 +123,18 @@ export function DailyReminderPicker({ className }: { className: string }) {
     }
   }
 
+  return { state, saving, pick };
+}
+
+/**
+ * Settings → Listening → Reminder: a notification at the chosen time if
+ * today's goal isn't met yet (lib/push.ts). Per phone, like the push
+ * subscription it is. iOS only offers web push to the app on the Home
+ * Screen, so in a Safari tab this row says so instead of offering a switch
+ * that can't work.
+ */
+export function DailyReminderPicker({ className }: { className: string }) {
+  const { state, saving, pick } = useDailyReminder();
   const current = state.kind === "ready" ? (state.remindAt ?? "off") : null;
   const options: { at: number | "off"; label: string }[] = [{ at: "off", label: "Off" }, ...CHOICES];
 
@@ -138,6 +165,79 @@ export function DailyReminderPicker({ className }: { className: string }) {
           ))}
         </span>
       </span>
+    </div>
+  );
+}
+
+const OFFERS_KEY = "layl:reminder-offers";
+/** How many streak moments carry the offer before it stops asking. */
+const MAX_OFFERS = 2;
+
+function offersSoFar(): number {
+  try {
+    return Number(window.localStorage.getItem(OFFERS_KEY)) || 0;
+  } catch {
+    return 0;
+  }
+}
+
+/**
+ * The reminder, offered on the streak moment (components/streak-celebration)
+ * — the owner's first question for the testers is whether they come back
+ * daily, and a day just earned is when "remind me tomorrow" is a yes. In
+ * Settings it was three screens from anything a new tester would open.
+ *
+ * Nothing is drawn where it can't work or isn't wanted: not in a Safari tab
+ * (iOS gives web push to the Home Screen app only), not once a reminder is
+ * set, and not after it has been shown twice — asked on two days and passed
+ * over is an answer. It stays up after a pick, with the time lit, since that
+ * is the only confirmation the screen has room for.
+ */
+export function ReminderOffer({ className = "" }: { className?: string }) {
+  const { state, saving, pick } = useDailyReminder();
+  // Read once, at the screen's opening: counting this very showing must not
+  // be what hides it.
+  const [allowed] = useState(() => typeof window !== "undefined" && offersSoFar() < MAX_OFFERS);
+  const [picked, setPicked] = useState(false);
+  const counted = useRef(false);
+  const open = state.kind === "ready" && (state.remindAt === null || picked);
+  const show = allowed && open;
+
+  useEffect(() => {
+    if (!show || counted.current) return;
+    counted.current = true;
+    try {
+      window.localStorage.setItem(OFFERS_KEY, String(offersSoFar() + 1));
+    } catch {
+      /* private browsing: it may be offered once more than intended */
+    }
+  }, [show]);
+
+  if (!show || state.kind !== "ready") return null;
+  return (
+    // One row, the label beside the times rather than over them: stacked, it
+    // began 2px under the week's strip on an 812px screen.
+    <div className={`flex items-center gap-2 ${className}`}>
+      <span className="shrink-0 pr-1 text-xs font-semibold text-[#cfe9df]/80">Remind me</span>
+      <div role="radiogroup" aria-label="Daily reminder" className="flex min-w-0 flex-1 gap-2">
+        {CHOICES.map((c) => (
+          <button
+            key={c.at}
+            type="button"
+            role="radio"
+            aria-checked={state.remindAt === c.at}
+            onClick={() => {
+              setPicked(true);
+              void pick(c.at);
+            }}
+            className={`min-h-12 flex-1 rounded-full text-sm font-semibold transition active:scale-95 ${
+              state.remindAt === c.at ? "bg-accent text-black" : "bg-white/10 text-text"
+            } ${saving === c.at ? "opacity-60" : ""}`}
+          >
+            {c.label}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }

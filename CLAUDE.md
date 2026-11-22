@@ -1266,6 +1266,26 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   `Suggestion`: that one is the public, switched-off `/suggest` box with no
   account on it. The row keeps the tester's name and a nullable account, so
   deleting a tester keeps what they said. The owner's Account has no row.
+- **A brand-new account gets one card and one offer, both the owner's picks
+  for the first testers** (Nov 21 2026: listen-only round, iPhone only, two
+  weeks). `components/welcome-card.tsx` sits above the streak on Home until
+  the account has played anything (`getHasNeverListened`: no `TrackState`,
+  no `ListenDay`), and one tap plays what everyone plays most. It says
+  nothing about the streak: the first draft read "Start your streak"
+  directly above the streak card's "Start a streak". `ReminderOffer`
+  (`components/daily-reminder.tsx`) puts the reminder's three times on the
+  streak moment, because coming back daily is the round's first question and
+  Settings was three screens away. It shares `useDailyReminder` with
+  Settings, shows twice at most, never once a reminder is set, never in a
+  Safari tab, and only at 800px tall or more (the gap to the week above is
+  half the height less 380px). `/?streak-demo=1&reminder-demo=1` shows it in
+  development, where no worker registers. Settings → Testers shows each
+  tester's "N of 14 days · M min" (`listTesters`, `met` from `lib/streak.ts`).
+  **Production had no VAPID keys until Nov 21 2026**: the daily and Al-Kahf
+  reminders were built and tested against a stand-in and had never once been
+  sent for real (zero rows in `PushSubscription`). The pair now in the VM's
+  `.env.production` was generated there; replacing it unsubscribes every
+  phone.
 - **The database is backed up nightly by `.github/workflows/backup-db.yml`**,
   encrypted, into R2 under a random name, newest 14 kept — the bucket is
   public through r2.dev, so a plain dump at a dated key would be readable by
