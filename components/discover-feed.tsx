@@ -1,9 +1,9 @@
 "use client";
 
 import { holdNowPlaying, releaseNowPlaying } from "@/lib/now-playing";
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { Activity, Bookmark, ChevronUp, Heart, Play } from "lucide-react";
+import { Activity, Bookmark, Heart, Play } from "lucide-react";
 import PrefetchLink from "@/components/prefetch-link";
 import ReciterAvatar from "@/components/reciter-avatar";
 import SurahArabic from "@/components/surah-arabic";
@@ -68,6 +68,11 @@ const TURN_AT_FRACTION = 0.16;
 const TURN_AT_PX_PER_MS = 0.3;
 /** How long a turn slides; the slides' own transition is the same. */
 const TURN_MS = 260;
+/** The first-visit peek (see `canPeek`): how far, when, and for how long. */
+const PEEK_FRACTION = 0.12;
+const PEEK_FIRST_MS = 2500;
+const PEEK_AGAIN_MS = 4000;
+const PEEK_HOLD_MS = 420;
 /** Slides this far either side of the one on screen are drawn in full. */
 const DRAWN_AROUND = 1;
 
@@ -541,6 +546,39 @@ function Feed({ mode }: { mode: FeedMode }) {
     },
     [],
   );
+  /**
+   * Until the first swipe on this phone, the passage lifts a little and
+   * settles back, twice, showing the edge of the one under it. Nothing on a
+   * slide says another is there, and a passage repeats, so someone who
+   * hasn't used Reels hears the same minute go round and takes it for all
+   * there is (the owner asked for whatever wasn't intuitive, Nov 22 2026).
+   * A "Swipe up" label was tried first: on a 667pt screen there is no gap
+   * for it that a long ayah doesn't fill (the ayah's box ends 22px above the
+   * reciter's row), so a movement it is, which takes no room.
+   */
+  const canPeek = clips.length > 1 && active === 0;
+  useEffect(() => {
+    if (!canPeek || swipedOnce()) return;
+    const timers: number[] = [];
+    const idle = () => !dragRef.current && !settleRef.current && activeRef.current === 0;
+    const peekAt = (ms: number) =>
+      timers.push(
+        window.setTimeout(() => {
+          const pager = pagerRef.current;
+          if (!pager || !idle()) return;
+          place(-Math.round(pager.clientHeight * PEEK_FRACTION), true);
+          timers.push(
+            window.setTimeout(() => {
+              // A finger that landed mid-peek owns the slides now.
+              if (idle()) place(0, true);
+            }, PEEK_HOLD_MS),
+          );
+        }, ms),
+      );
+    peekAt(PEEK_FIRST_MS);
+    peekAt(PEEK_FIRST_MS + PEEK_AGAIN_MS);
+    return () => timers.forEach((t) => window.clearTimeout(t));
+  }, [canPeek]);
   /** A turn still sliding is finished at once: for the next touch. */
   const settleNow = () => {
     const s = settleRef.current;
@@ -1032,7 +1070,6 @@ function Feed({ mode }: { mode: FeedMode }) {
           ),
         )}
       </div>
-      {clips.length > 1 && <SwipeHint />}
       {/* How far through the passage, along the bottom edge; breathing while
           the audio is still on its way, so a wait reads as a wait. Both are
           always there and one is hidden: the bar is written to by ref. */}
@@ -1366,22 +1403,17 @@ function Slide({
 }
 
 /**
- * "Swipe up", once, until the first swipe. Nothing on a slide says another
- * is under it: a passage repeats until you swipe, so someone who has not
- * used Reels hears the same minute go round and takes that to be all there
- * is (the owner asked for whatever wasn't intuitive to be fixed, Nov 22
- * 2026). Fades in after a few seconds, so the passage is met first, and is
- * never drawn again on this phone once a swipe has been made.
+ * Whether a swipe has ever been made on this phone, for the peek (above):
+ * once one has, the feed has nothing more to teach.
  */
 const SWIPED_KEY = "layl:discover-swiped";
-const swipedListeners = new Set<() => void>();
 
 function swipedOnce(): boolean {
   try {
     return localStorage.getItem(SWIPED_KEY) === "1";
   } catch {
-    // Unreadable storage could never remember a swipe: draw nothing rather
-    // than a hint that comes back on every visit.
+    // Unreadable storage could never remember a swipe: no peek, rather than
+    // one on every visit.
     return true;
   }
 }
@@ -1392,28 +1424,4 @@ function markSwiped(): void {
   } catch {
     /* nothing to remember it in */
   }
-  for (const f of swipedListeners) f();
-}
-
-function onSwiped(f: () => void): () => void {
-  swipedListeners.add(f);
-  return () => swipedListeners.delete(f);
-}
-
-function SwipeHint() {
-  // The server can't know; it draws none, and the phone draws it if due.
-  const swiped = useSyncExternalStore(onSwiped, swipedOnce, () => true);
-  if (swiped) return null;
-  return (
-    <div
-      aria-hidden
-      className="pointer-events-none absolute inset-x-0 bottom-[180px] z-10 flex justify-center"
-      style={{ animation: "streak-fade 600ms ease-out 3s both" }}
-    >
-      <span className="flex flex-col items-center gap-0.5 rounded-full bg-black/35 px-4 pt-1.5 pb-2 text-[13px] font-semibold text-white/90 backdrop-blur-sm">
-        <ChevronUp size={20} strokeWidth={2.5} className="animate-bounce" />
-        Swipe up
-      </span>
-    </div>
-  );
 }
