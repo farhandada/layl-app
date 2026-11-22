@@ -6,6 +6,7 @@ import YourCodeRow from "@/components/your-code-row";
 import { formatInviteCode } from "@/lib/invite-code";
 import { ClearSavedPages, DownloadsRow } from "@/components/account-client";
 import { DailyReminderPicker } from "@/components/daily-reminder";
+import SkipBreaksRow from "@/components/skip-breaks-row";
 import { getSessionExpiry } from "@/lib/session-role";
 import { currentProfile } from "@/lib/account";
 import { prisma } from "@/lib/prisma";
@@ -53,6 +54,7 @@ export default async function SettingsPage() {
           streak it changes, and only there (the owner's pick, Nov 2026). */}
       <Section title="Listening">
         <DailyReminderPicker className={row} />
+        <SkipBreaksRow className={row} />
       </Section>
 
       <Section title="Account">

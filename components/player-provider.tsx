@@ -18,7 +18,13 @@ import { shuffled, shuffledFrom } from "@/lib/shuffle";
 import { trackDisplayTitle, type PlayerTrack } from "@/lib/types";
 import { loopStep, msUntilLoopJump, type AyahLoop } from "@/lib/ayah-loop";
 import { gapSkipTarget } from "@/lib/gap-skip";
-import { gapTimelineFor, skipGapsEnabled } from "@/lib/gap-skip-state";
+import {
+  BREAK_SKIPPED_EVENT,
+  gapTimelineFor,
+  hearingBreak,
+  skipGapsEnabled,
+  type BreakSkipped,
+} from "@/lib/gap-skip-state";
 import {
   download,
   downloadsKnown,
@@ -633,12 +639,21 @@ export default function PlayerProvider({
       // ayah timeline. Here, in timeupdate, for the reason the sleep
       // timer below is — it keeps firing with the phone locked. A repeat
       // being played is left alone: it is jumping on purpose.
-      if (!ayahLoopRef.current && skipGapsEnabled()) {
+      // Nor is a break someone tapped to hear.
+      if (
+        !ayahLoopRef.current &&
+        skipGapsEnabled() &&
+        !hearingBreak(currentIdRef.current, audio.currentTime)
+      ) {
         const gaps = gapTimelineFor(currentIdRef.current);
-        const to = gaps ? gapSkipTarget(gaps.ayat, audio.currentTime) : null;
+        const from = audio.currentTime;
+        const to = gaps ? gapSkipTarget(gaps.ayat, from) : null;
         if (to !== null) {
           audio.currentTime = to;
           setCurrentTime(to);
+          window.dispatchEvent(
+            new CustomEvent<BreakSkipped>(BREAK_SKIPPED_EVENT, { detail: { seconds: to - from } }),
+          );
         }
       }
 

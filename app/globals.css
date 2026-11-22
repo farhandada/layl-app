@@ -261,10 +261,15 @@ input[type="range"] {
 input[type="range"]::-webkit-slider-runnable-track {
   height: 4px;
   border-radius: 9999px;
-  background: linear-gradient(
-    to right,
-    var(--color-accent) var(--range-progress, 0%),
-    var(--color-surface-2) var(--range-progress, 0%)
+  /* --range-track replaces the whole line where a caller draws its own: the
+     player cuts the breaks it will skip out of it (now-playing-sheet.tsx). */
+  background: var(
+    --range-track,
+    linear-gradient(
+      to right,
+      var(--color-accent) var(--range-progress, 0%),
+      var(--color-surface-2) var(--range-progress, 0%)
+    )
   );
 }
 input[type="range"]::-webkit-slider-thumb {

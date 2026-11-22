@@ -1,10 +1,10 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import type { GapAyah } from "@/lib/gap-skip";
+import type { GapAyah, SkippedStretch } from "@/lib/gap-skip";
 
 /**
- * Skip gaps: the switch, and the timeline the player skips by.
+ * Skip breaks: the switch, and the timeline the player skips by.
  *
  * Module state rather than context: the player's `timeupdate` handler is
  * where a skip has to happen — it keeps firing with the phone locked, which a
@@ -70,3 +70,37 @@ export function setGapTimeline(next: GapTimeline | null) {
 export function gapTimelineFor(trackId: string | null): GapTimeline | null {
   return timeline && trackId && timeline.trackId === trackId ? timeline : null;
 }
+
+/**
+ * One break being listened to on purpose: tapped in the player's list of
+ * breaks, to hear what Skip breaks leaves out. The skip stands down for that
+ * stretch and that pass only — it ends itself the moment playback is
+ * anywhere else, so nothing has to remember to switch it back.
+ */
+let hearing: { trackId: string; startSeconds: number; endSeconds: number } | null = null;
+
+export function hearBreak(trackId: string, stretch: SkippedStretch) {
+  hearing = { trackId, startSeconds: stretch.startSeconds, endSeconds: stretch.endSeconds };
+}
+
+/** Whether `time` in `trackId` is inside the break being heard. */
+export function hearingBreak(trackId: string | null, time: number): boolean {
+  if (!hearing) return false;
+  // A second of grace before it: a seek lands where the file allows, which
+  // can be a hair ahead of where it was sent.
+  const inside =
+    hearing.trackId === trackId &&
+    time >= hearing.startSeconds - 1 &&
+    time < hearing.endSeconds;
+  if (!inside) hearing = null;
+  return inside;
+}
+
+/**
+ * Sent on `window` when the player jumps a break, with how long it was, so
+ * the jump can be said on screen (components/gap-skip-loader.tsx). An event
+ * and not a callback: the jump happens in the player's `timeupdate`, above
+ * the toast provider in the tree.
+ */
+export const BREAK_SKIPPED_EVENT = "layl:break-skipped";
+export type BreakSkipped = { seconds: number };

@@ -73,11 +73,15 @@ export default function ToastProvider({
 
       {/* Above the player bar so it never lands under the fixed controls —
           the same offset the app layout pads the page by, home-indicator
-          strip included. */}
+          strip included. And above every sheet (z-50 to z-70), under only
+          the streak moment: it was z-50, level with the full player, which
+          is drawn later and so covered it — a toast raised with the player
+          open was never seen (found Nov 2026, when "Skipped a 59s break"
+          counted one toast in the page and the picture showed none). */}
       <div
         role="status"
         aria-live="polite"
-        className="pointer-events-none fixed inset-x-0 bottom-[calc(8.75rem+env(safe-area-inset-bottom))] z-50 flex justify-center px-4 md:bottom-32"
+        className="pointer-events-none fixed inset-x-0 bottom-[calc(8.75rem+env(safe-area-inset-bottom))] z-[80] flex justify-center px-4 md:bottom-32"
       >
         {toast && (
           <div

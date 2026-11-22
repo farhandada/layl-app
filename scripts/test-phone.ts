@@ -860,6 +860,90 @@ async function checkBreaks(browser: Browser) {
     } else {
       console.log("      breaks: no pause of 4s or more between ayat in this recording to try");
     }
+
+    // ---- and what the player says about it
+    const all = skippedStretches(ayat);
+    await page.locator('button[aria-label="Open now playing"]').tap();
+    const chip = page.getByRole("button", { name: /\d+ breaks?$/ });
+    await chip.waitFor({ timeout: 10_000 });
+    const label = (await chip.innerText()).trim();
+    check(
+      "breaks: the player counts them, by the same list",
+      label === `Skipping ${all.length} ${all.length === 1 ? "break" : "breaks"}`,
+      `"${label}", ${all.length} in the list`,
+    );
+    const track = await page
+      .locator('[aria-modal="true"] input[aria-label="Seek"], input[aria-label="Seek"].w-full').first()
+      .evaluate((el) => getComputedStyle(el).getPropertyValue("--range-track"));
+    check(
+      "breaks: each is cut out of the seek line",
+      (track.match(/transparent/g) ?? []).length === all.length,
+      `${(track.match(/transparent/g) ?? []).length} cuts`,
+    );
+    await chip.tap();
+    const rows = page.getByRole("button", { name: /^Hear the break at/ });
+    check("breaks: the panel lists each one", (await rows.count()) === all.length, `${await rows.count()} rows`);
+
+    // Hear it: the break plays, from its start, and is not jumped.
+    await rows.first().tap();
+    await page.waitForTimeout(3000);
+    const hearing = await page.evaluate(() => document.querySelector("audio")!.currentTime);
+    check(
+      "breaks: Hear it plays the break and doesn't skip it",
+      hearing > all[0].startSeconds + 1.5 && hearing < all[0].startSeconds + 6,
+      `3s after the tap at ${hearing.toFixed(1)}s (break ${all[0].startSeconds.toFixed(1)}s to ${all[0].endSeconds.toFixed(1)}s)`,
+    );
+    // …once: left and come back to, it is skipped again, and says so.
+    await seekAndWait(long.startSeconds + 2);
+    const again = await seekAndWait(all[0].startSeconds + 5);
+    const said = await page.getByText(/^Skipped a .+ break$/).count();
+    check(
+      "breaks: a skip says so on screen, over the player",
+      again >= all[0].endSeconds - 0.5 && said === 1,
+      `to ${again.toFixed(1)}s; ${said} toast`,
+    );
+
+    // Off: the same seek plays on, and the line is whole again.
+    await page.getByRole("switch", { name: "Skip breaks" }).tap();
+    const off = await seekAndWait(all[0].startSeconds + 5);
+    const offLabel = (await chip.innerText()).trim();
+    const offTrack = await page
+      .locator('[aria-modal="true"] input[aria-label="Seek"], input[aria-label="Seek"].w-full').first()
+      .evaluate((el) => getComputedStyle(el).getPropertyValue("--range-track"));
+    check(
+      "breaks: switched off, the break plays",
+      off < all[0].startSeconds + 10 && !/^Skipping/.test(offLabel) && !/transparent/.test(offTrack),
+      `from ${(all[0].startSeconds + 5).toFixed(1)}s to ${off.toFixed(1)}s; "${offLabel}"`,
+    );
+    await page.getByRole("switch", { name: "Skip breaks" }).tap();
+
+    // A recording with no break has no such control: it was on every one.
+    await page.evaluate(() => document.querySelector("audio")!.pause());
+    await page.goto(`${BASE}/surah/${SURAH}`);
+    const others = page.locator('button[aria-label^="Play "]');
+    await others.first().waitFor({ timeout: 15_000 });
+    let tried = false;
+    for (let k = 0; k < (await others.count()); k++) {
+      const got = page
+        .waitForResponse((r) => /\/api\/tracks\/[^/]+\/ayat/.test(r.url()), { timeout: 15_000 })
+        .catch(() => null);
+      await others.nth(k).tap();
+      const r = await got;
+      const its: Ayah[] = r?.ok() ? ((await r.json().catch(() => null))?.ayat ?? []) : [];
+      if (its.length === 0 || skippedStretches(its).length > 0) continue;
+      await page.locator('button[aria-label="Open now playing"]').tap();
+      await page.getByText("Sleep timer").waitFor({ timeout: 10_000 });
+      await page.waitForTimeout(2500);
+      check(
+        "breaks: no control on a recording without one",
+        (await page.getByRole("button", { name: /breaks?$/ }).count()) === 0 &&
+          (await page.getByText("Skip gaps").count()) === 0,
+        `surah ${SURAH}, ${its.length} ayat timed`,
+      );
+      tried = true;
+      break;
+    }
+    if (!tried) check("breaks: no control on a recording without one", false, `nothing in surah ${SURAH} to try it on`);
     await page.context().close();
     return;
   }

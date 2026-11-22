@@ -2,11 +2,19 @@
 
 import { useEffect } from "react";
 import { usePlayer } from "@/components/player-provider";
-import { setGapTimeline, useSkipGaps } from "@/lib/gap-skip-state";
+import { useToast } from "@/components/toast-provider";
+import {
+  BREAK_SKIPPED_EVENT,
+  setGapTimeline,
+  useSkipGaps,
+  type BreakSkipped,
+} from "@/lib/gap-skip-state";
+import { breakLength } from "@/lib/gap-skip";
 import type { GapAyah } from "@/lib/gap-skip";
 
 /**
- * Keeps the timeline Skip gaps works from in step with what's playing.
+ * Keeps the timeline Skip breaks works from in step with what's playing,
+ * and says so on screen when a break is jumped.
  * Renders nothing. Fetches only while the switch is on, so the library's
  * every play doesn't cost a request for a feature most plays don't use.
  *
@@ -39,6 +47,22 @@ export default function GapSkipLoader() {
       cancelled = true;
     };
   }, [on, trackId, version]);
+
+  // A jump with nothing said looks like the recording glitching: the time
+  // leaps a minute and the reciter is somewhere else. One line when it
+  // happens is the whole explanation, at the moment it is needed. Only with
+  // the app on screen — a toast raised while the phone is locked would be
+  // waiting, stale, when it is next opened.
+  const toast = useToast();
+  useEffect(() => {
+    const onSkipped = (e: Event) => {
+      if (document.visibilityState !== "visible") return;
+      const { seconds } = (e as CustomEvent<BreakSkipped>).detail;
+      toast(`Skipped a ${breakLength(seconds)} break`);
+    };
+    window.addEventListener(BREAK_SKIPPED_EVENT, onSkipped);
+    return () => window.removeEventListener(BREAK_SKIPPED_EVENT, onSkipped);
+  }, [toast]);
 
   return null;
 }

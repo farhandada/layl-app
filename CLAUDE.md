@@ -609,6 +609,24 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   inert in development, no error. The ~30 recordings whose gaps were
   recitation have a wrong timeline there, so follow-along is wrong there
   too: they belong to the parked re-align.
+- **The player shows Skip breaks only where there is a break, and says what
+  it will do.** It was a bare "Skip gaps" toggle on every recitation with a
+  timeline; on all but a handful there was nothing to skip, so a press
+  showed nothing, and the owner said it wasn't clear what it meant (Nov 21
+  2026). Now, on a recording with breaks, the row under the transport reads
+  "Skipping 4 breaks" and opens a panel: the switch, the count and total,
+  and each break with **Hear it**, which plays that one once with the skip
+  standing down (`hearBreak` in `lib/gap-skip-state.ts`; it ends itself when
+  playback is anywhere else). The seek line is drawn with the breaks cut out
+  of it (`--range-track`, `lineWithBreaks`), and a jump raises "Skipped a
+  59s break" (`BREAK_SKIPPED_EVENT`, said by `gap-skip-loader.tsx`, only
+  with the app on screen). The switch's permanent home is Settings →
+  Listening, since in the player it now appears on few recordings; its one
+  line of explanation there is the owner's ask. All of it reads
+  `skippedStretches`, so what is shown is what is skipped. **Toasts are
+  z-[80] now**: at z-50 they were level with the full player, which is
+  drawn later and covered them, so no toast raised with the player open
+  had ever been seen. `pnpm test:phone breaks` walks all of this.
 - **The daily reminder is web push, sent from inside the app server.**
   `lib/push.ts` sends; `lib/push-rules.ts` decides (`pnpm test:push`): from
   the phone's chosen time until midnight, once a day, never once the goal is

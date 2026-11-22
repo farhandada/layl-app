@@ -134,3 +134,10 @@ export function gapSkipTarget(ayat: GapAyah[], time: number): number | null {
   if (!stretch) return null;
   return stretch.endSeconds - time >= MIN_JUMP_SECONDS ? stretch.endSeconds : null;
 }
+
+/** A break's length as the app writes it: "59s" under a minute, "3:40" over. */
+export function breakLength(seconds: number): string {
+  const whole = Math.max(1, Math.round(seconds));
+  if (whole < 60) return `${whole}s`;
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
+}

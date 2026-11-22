@@ -1,7 +1,7 @@
 "use client";
 
 import TrackArt from "@/components/track-art";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -28,8 +28,9 @@ import SurahArabic from "@/components/surah-arabic";
 import TrackMenu from "@/components/track-menu";
 import { formatTime, trackDisplayTitle } from "@/lib/types";
 import { activeAyahIndex } from "@/lib/ayah-timeline";
-import { setSkipGaps, useSkipGaps } from "@/lib/gap-skip-state";
-import { useToast } from "@/components/toast-provider";
+import { breakLength, skippedStretches, type SkippedStretch } from "@/lib/gap-skip";
+import { hearBreak, setSkipGaps, useSkipGaps } from "@/lib/gap-skip-state";
+import Switch from "@/components/switch";
 import { queueSource } from "@/lib/play-queue";
 import { emitFavoriteChanged, onFavoriteChanged } from "@/lib/streak-event";
 import { scrollBehavior } from "@/lib/motion";
@@ -68,8 +69,7 @@ export default function NowPlayingSheet({
   } = usePlayer();
 
   const skipGaps = useSkipGaps();
-  const toast = useToast();
-  const [panel, setPanel] = useState<"none" | "sleep">("none");
+  const [panel, setPanel] = useState<"none" | "sleep" | "breaks">("none");
   const [queueOpen, setQueueOpen] = useState(false);
   // The heart's own answer for the track it was pressed on, ahead of the
   // server: the queue holds a copy of each track made when it was queued, so
@@ -100,6 +100,11 @@ export default function NowPlayingSheet({
     current?.audioUrl ?? null,
   );
   const showFollowAlong = !!current && followAlongFor === current.id && !!timeline;
+
+  // The breaks in this recording, by the same list the player jumps by
+  // (lib/gap-skip.ts) — so what is counted, listed and cut out of the seek
+  // line here is exactly what will be skipped, and nothing else.
+  const breaks = useMemo(() => (timeline ? skippedStretches(timeline.ayat) : []), [timeline]);
 
   // The controls that open a panel sit near the bottom of the sheet, so on a
   // phone the panel itself lands below the fold — it has to be brought up, or
@@ -156,6 +161,19 @@ export default function NowPlayingSheet({
   if (!open || !current) return null;
 
   const max = duration > 0 ? duration : current.durationSeconds || 0;
+  const breaksTotal = breaks.reduce((n, b) => n + b.endSeconds - b.startSeconds, 0);
+  const breaksLabel = `${breaks.length} ${breaks.length === 1 ? "break" : "breaks"}`;
+  const progress = max > 0 ? (Math.min(currentTime, max) / max) * 100 : 0;
+
+  // Hear one break: play it from its start, once, with the skip standing
+  // down for it. "Skips 4 breaks" is a claim about audio; this is the way to
+  // check it by ear, which is the only check the owner trusts for a cut.
+  function hear(stretch: SkippedStretch) {
+    if (!current) return;
+    hearBreak(current.id, stretch);
+    seek(stretch.startSeconds);
+    if (!isPlaying) toggle();
+  }
   const source = queueSource(queue);
 
   const isFavorite =
@@ -291,7 +309,17 @@ export default function NowPlayingSheet({
             // around it is 44px, taken back in margin, so there is something
             // to put a thumb on. The field was the line: 4px tall.
             className="-my-5 h-11 w-full"
-            style={{ "--range-progress": `${max > 0 ? (Math.min(currentTime, max) / max) * 100 : 0}%` } as React.CSSProperties}
+            style={
+              {
+                "--range-progress": `${progress}%`,
+                // With breaks being skipped, the line is drawn with them cut
+                // out of it: the stretches playback will jump are the places
+                // the line isn't.
+                ...(skipGaps && breaks.length > 0 && max > 0
+                  ? { "--range-track": lineWithBreaks(progress, breaks, max) }
+                  : null),
+              } as React.CSSProperties
+            }
           />
           <div className="mt-1.5 flex justify-between font-mono text-[11px] text-muted">
             <span>{formatTime(currentTime)}</span>
@@ -364,22 +392,22 @@ export default function NowPlayingSheet({
             <Moon size={20} />
             <SleepLabel endsAt={sleepEndsAt} afterTrack={sleepAfterTrack} />
           </button>
-          {/* Skip gaps — over dhikr and long silence (lib/gap-skip.ts).
-              Offered only where there's a measured timeline to skip by, the
-              same condition Follow along has. */}
-          {timeline && (
+          {/* Skip breaks (lib/gap-skip.ts). Only on a recording that has
+              breaks, and saying how many: it was a bare "Skip gaps" toggle on
+              every recitation with a timeline, where on all but a handful
+              there was nothing for it to do and so nothing a press could
+              show. It opens the breaks, not just flips a switch. The switch
+              itself also lives in Settings, where it can always be found. */}
+          {breaks.length > 0 && (
             <button
-              onClick={() => {
-                setSkipGaps(!skipGaps);
-                toast(skipGaps ? "Skip gaps off" : "Skipping dhikr and silence");
-              }}
-              aria-pressed={skipGaps}
+              onClick={() => setPanel(panel === "breaks" ? "none" : "breaks")}
+              aria-expanded={panel === "breaks"}
               className={`flex min-h-12 items-center gap-1.5 rounded-full px-2 text-[13px] transition ${
                 skipGaps ? "text-accent" : "text-muted hover:text-text"
               }`}
             >
               <ChevronsRight size={20} />
-              Skip gaps
+              {skipGaps ? `Skipping ${breaksLabel}` : breaksLabel}
             </button>
           )}
           <button
@@ -426,6 +454,34 @@ export default function NowPlayingSheet({
                 Turn off
               </PanelOption>
             )}
+          </Panel>
+        )}
+
+        {panel === "breaks" && breaks.length > 0 && (
+          <Panel title={`${breaksLabel} · ${breakLength(breaksTotal)}`} ref={panelRef}>
+            <li className="flex min-h-14 items-center gap-3 pr-1 pl-4">
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm">Skip breaks</span>
+                <span className="block text-xs text-balance text-muted">
+                  Rukuh, sujood and Al-Fatihah between rakahs
+                </span>
+              </span>
+              <Switch on={skipGaps} label="Skip breaks" onChange={setSkipGaps} />
+            </li>
+            {breaks.map((b) => (
+              <li key={b.startSeconds}>
+                <button
+                  onClick={() => hear(b)}
+                  aria-label={`Hear the break at ${formatTime(b.startSeconds)}`}
+                  className="flex min-h-12 w-full items-center gap-3 px-4 text-left text-sm transition hover:bg-surface-2"
+                >
+                  <Play size={14} fill="currentColor" className="shrink-0 text-muted" />
+                  <span className="w-12 font-mono text-[13px]">{formatTime(b.startSeconds)}</span>
+                  <span className="flex-1 text-muted">{breakLength(b.endSeconds - b.startSeconds)}</span>
+                  <span className="text-xs text-muted">Hear it</span>
+                </button>
+              </li>
+            ))}
           </Panel>
         )}
 
@@ -519,6 +575,36 @@ function ModeButton({
   );
 }
 
+
+/**
+ * The seek line as a gradient with the breaks cut out of it: played in
+ * accent, the rest in the surface colour, and nothing where a break is.
+ *
+ * Part of the track's own background rather than marks laid over the field,
+ * so the thumb still rides on top of it. A break is drawn at least 0.8% of
+ * the line wide: 55 seconds of a two-hour recording is under 3px, and a cut
+ * that can't be seen explains nothing.
+ */
+function lineWithBreaks(progress: number, breaks: SkippedStretch[], max: number): string {
+  const cuts = breaks.map((b) => {
+    const from = (b.startSeconds / max) * 100;
+    const to = Math.max((b.endSeconds / max) * 100, from + 0.8);
+    return [Math.max(0, from), Math.min(100, to)] as const;
+  });
+  const edges = [...new Set([0, progress, 100, ...cuts.flat()])].sort((x, y) => x - y);
+  const stops: string[] = [];
+  for (let i = 1; i < edges.length; i++) {
+    const [from, to] = [edges[i - 1], edges[i]];
+    const mid = (from + to) / 2;
+    const colour = cuts.some(([a, b]) => mid >= a && mid < b)
+      ? "transparent"
+      : mid < progress
+        ? "var(--color-accent)"
+        : "var(--color-surface-2)";
+    stops.push(`${colour} ${from.toFixed(3)}% ${to.toFixed(3)}%`);
+  }
+  return `linear-gradient(to right, ${stops.join(", ")})`;
+}
 
 function Panel({
   title,
