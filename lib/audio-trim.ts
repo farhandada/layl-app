@@ -7,7 +7,7 @@
  * survives the trim. Cutting those needs the speech recognition in the
  * content-detection feature.
  */
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 
 const execFileAsync = promisify(execFile);
@@ -156,6 +156,39 @@ export async function findSilences(
   // Starts and ends alternate, so they pair by position. A final start with no
   // matching end means the file faded out and stayed quiet.
   return starts.map((start, i) => ({ start, end: ends[i] ?? null }));
+}
+
+/**
+ * A file's length by decoding all of it and counting the samples.
+ *
+ * `probeDuration` below reads the head, which is quick and is a guess: the
+ * size of the file over the bitrate of its first frame, unless a tag says
+ * otherwise. That guess was 148 seconds long on a 300-second recitation
+ * (lib/mp3-length.ts). This is slow — the whole file goes through the
+ * decoder — and cannot be wrong that way. For settling a length, not for
+ * reading one in a request.
+ */
+export function decodedDuration(filePath: string): Promise<number> {
+  const RATE = 16_000;
+  return new Promise((resolve, reject) => {
+    const ffmpeg = spawn(
+      FFMPEG,
+      ["-v", "error", "-nostdin", "-i", filePath, "-vn", "-ac", "1", "-ar", String(RATE), "-f", "s16le", "-"],
+      { stdio: ["ignore", "pipe", "pipe"] },
+    );
+    let bytes = 0;
+    let complaint = "";
+    ffmpeg.stdout.on("data", (chunk: Buffer) => (bytes += chunk.length));
+    ffmpeg.stderr.on("data", (chunk: Buffer) => (complaint += chunk.toString()));
+    ffmpeg.on("error", reject);
+    ffmpeg.on("close", (code) => {
+      if (code !== 0 && bytes === 0) {
+        reject(new Error(complaint.trim().split("\n").pop() || `ffmpeg exited ${code}`));
+      } else {
+        resolve(bytes / 2 / RATE);
+      }
+    });
+  });
 }
 
 /** Total duration in seconds, or 0 if it can't be read. */

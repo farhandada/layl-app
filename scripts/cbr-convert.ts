@@ -19,6 +19,22 @@
  * ayah timing and edit is an offset into this audio.
  *
  *   pnpm tsx scripts/cbr-convert.ts <trackId> [--apply]
+ *   pnpm tsx scripts/cbr-convert.ts <trackId> --adopt [--apply]
+ *
+ * `--adopt` is for a recitation this app only streams, whose file is not
+ * what its head says. One exists (Nov 2026): Maher Al Meaqli's Al-Insan on
+ * mp3quran opens with 4.6 seconds at 128 kbps and is 192 from there, with no
+ * tag. Every player sizes and seeks it by the first frame, so on the phone
+ * it is 7:28 long instead of 5:00 and a seek to 4:10 lands at 2:46 — measured
+ * in WebKit by seeking and timing the play to the end. Resume, a tap on an
+ * ayah, and a Discover passage all land on the wrong part of the surah, and
+ * no stored figure reaches that: the browser reads the file. The only fix is
+ * a file that is what it says, which means keeping a copy. So the copy is
+ * made here at the bitrate the recitation is really at, proven to line up
+ * as below, stored, and the track pointed at it, with its length corrected
+ * to the decode's. The address it was streamed from is printed and stays in
+ * the backup, and pointing back is the undo. `pnpm lengths:check` is what
+ * finds such a file; it refuses one that is constant already.
  */
 import "dotenv/config";
 import { execFile } from "node:child_process";
@@ -27,6 +43,8 @@ import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
+import { decodedDuration } from "@/lib/audio-trim";
+import { surveyLength } from "@/lib/mp3-length";
 import { prisma } from "@/lib/prisma";
 import { putObject, storageKeyFor } from "@/lib/storage";
 
@@ -46,9 +64,28 @@ async function isVbr(file: string): Promise<boolean> {
   return head.includes("Xing") || head.includes("VBRI");
 }
 
-async function toCbr(src: string, dest: string) {
-  await exec(FFMPEG, ["-hide_banner", "-loglevel", "error", "-y", "-i", src, "-map_metadata", "0",
-    "-c:a", "libmp3lame", "-b:a", BITRATE, dest], { timeout: 600_000 });
+/**
+ * Whether a file needs converting, and the bitrate to convert it at.
+ *
+ * A `Xing` head is one of ours from before imports were constant, and goes
+ * to BITRATE as it always did. Otherwise the file is surveyed
+ * (lib/mp3-length.ts): constant all through needs nothing; a head at another
+ * rate than the body is re-encoded at the body's, since that is what the
+ * recitation was made at and more would add size and nothing else.
+ */
+async function conversionFor(file: string): Promise<string | null> {
+  if (await isVbr(file)) return BITRATE;
+  const all = new Uint8Array(await fs.readFile(file));
+  const survey = await surveyLength(async (from, to) => ({ bytes: all.subarray(from, to + 1), size: all.length }));
+  if (!survey || survey.measured.kind === "constant") return null;
+  return survey.measured.kind === "head-differs" ? `${survey.measured.bitrate / 1000}k` : BITRATE;
+}
+
+async function toCbr(src: string, dest: string, bitrate: string) {
+  // -vn: a cover picture embedded in the source is a second stream, and an
+  // MP3 that carries one puts it in a tag in front of the audio.
+  await exec(FFMPEG, ["-hide_banner", "-loglevel", "error", "-y", "-i", src, "-vn", "-map_metadata", "0",
+    "-c:a", "libmp3lame", "-b:a", bitrate, dest], { timeout: 600_000 });
 }
 
 /** 10 ms RMS envelope in dB, from a mono 16 kHz decode. */
@@ -81,22 +118,29 @@ function bestLag(a: Float64Array, b: Float64Array, maxLag = 30): number {
   return best;
 }
 
+/** The decoded length of each file converted this run, by the address it came from. */
+const converted = new Map<string, number>();
+
 async function convert(url: string, dir: string, apply: boolean): Promise<string> {
   const src = path.join(dir, `src-${randomUUID()}.mp3`);
   const dest = path.join(dir, `cbr-${randomUUID()}.mp3`);
   await fetchTo(url, src);
-  if (!(await isVbr(src))) {
+  const bitrate = await conversionFor(src);
+  if (!bitrate) {
     console.log(`  already constant bitrate: ${url}`);
     return url;
   }
-  await toCbr(src, dest);
+  await toCbr(src, dest, bitrate);
   const [a, b] = await Promise.all([envelope(src), envelope(dest)]);
   const lagMs = bestLag(a, b) * 10;
   const lengthMs = Math.abs(a.length - b.length) * 10;
   const [srcSize, destSize] = await Promise.all([fs.stat(src), fs.stat(dest)]);
-  console.log(`  ${url}\n    offset ${lagMs} ms, length differs ${lengthMs} ms, ` +
+  console.log(`  ${url}\n    at ${bitrate}: offset ${lagMs} ms, length differs ${lengthMs} ms, ` +
     `${(srcSize.size / 1e6).toFixed(2)} MB -> ${(destSize.size / 1e6).toFixed(2)} MB`);
   if (Math.abs(lagMs) > 10 || lengthMs > 50) throw new Error("re-encode does not line up; nothing written");
+  // And the copy has to be what the source was not: the same all the way through.
+  if (await conversionFor(dest)) throw new Error("the re-encode is not constant bitrate either; nothing written");
+  converted.set(url, await decodedDuration(dest));
   if (!apply) return url;
   const key = `audio/${randomUUID()}.mp3`;
   return putObject(key, await fs.readFile(dest), "audio/mpeg");
@@ -105,12 +149,17 @@ async function convert(url: string, dir: string, apply: boolean): Promise<string
 async function main() {
   const [trackId] = process.argv.slice(2).filter((a) => !a.startsWith("--"));
   const apply = process.argv.includes("--apply");
-  if (!trackId) throw new Error("usage: tsx scripts/cbr-convert.ts <trackId> [--apply]");
+  const adopt = process.argv.includes("--adopt");
+  if (!trackId) throw new Error("usage: tsx scripts/cbr-convert.ts <trackId> [--adopt] [--apply]");
   const track = await prisma.track.findUniqueOrThrow({
     where: { id: trackId },
-    select: { title: true, audioUrl: true, originalAudioUrl: true },
+    select: { title: true, audioUrl: true, originalAudioUrl: true, durationSeconds: true },
   });
-  if (!storageKeyFor(track.audioUrl)) throw new Error("not one of our stored files");
+  const streamed = !storageKeyFor(track.audioUrl);
+  if (streamed && !adopt) {
+    throw new Error("not one of our stored files (--adopt keeps a corrected copy of a streamed one)");
+  }
+  if (!streamed && adopt) throw new Error("already one of our stored files; --adopt is for a streamed one");
   console.log(`${track.title} ${apply ? "(applying)" : "(dry run)"}`);
 
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "cbr-"));
@@ -124,8 +173,21 @@ async function main() {
         : track.originalAudioUrl
           ? audioUrl
           : null;
-    if (!apply) return;
-    await prisma.track.update({ where: { id: trackId }, data: { audioUrl, originalAudioUrl } });
+    // A streamed file's stored length was its head's reading, which is the
+    // thing that was wrong; the copy's is its decode.
+    const length = streamed ? converted.get(track.audioUrl) : undefined;
+    if (length !== undefined) {
+      console.log(`    length ${length.toFixed(1)}s (stored as ${track.durationSeconds}s)`);
+    }
+    if (!apply || audioUrl === track.audioUrl) return;
+    await prisma.track.update({
+      where: { id: trackId },
+      data: {
+        audioUrl,
+        originalAudioUrl,
+        ...(length !== undefined ? { durationSeconds: Math.round(length) } : {}),
+      },
+    });
     console.log(`  now ${audioUrl}${originalAudioUrl && originalAudioUrl !== audioUrl ? `\n  original ${originalAudioUrl}` : ""}`);
     console.log(`  old files kept: ${track.audioUrl}${track.originalAudioUrl ? `, ${track.originalAudioUrl}` : ""}`);
   } finally {

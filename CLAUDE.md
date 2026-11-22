@@ -616,8 +616,7 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   that says 449s over 300.6s of audio: a seek to 298s returned recitation
   from somewhere earlier, and "150 seconds of recitation after the surah"
   was written into a commit message on the strength of it. It was never
-  there. `Track.durationSeconds` is the header's on those files (his
-  Al-Baqarah says 7212s and holds 6479), which is its own unfixed bug.
+  there. (The stored lengths were then measured: next bullet.)
   **(3) a minute of context, not twenty seconds**, or the surah's words
   before a Fatihah are too few to be placed and are given to the Fatihah.
   Runs where alignment runs: `alignTrack` checks a fresh timeline when
@@ -644,6 +643,28 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   `PHONE_PLAIN_SURAH`). `components/gap-skip-loader.tsx` fetches the
   timeline itself — importing follow-along's hook into the layout left
   every play button inert in development, no error.
+- **A recording's stored length is measured by `pnpm lengths:check`, not
+  read off its head.** `Track.durationSeconds` for a streamed recitation was
+  ffprobe's reading (`durations:backfill`) or the phone's `audio.duration`
+  (`/api/plays`), and both are one guess: file size over the first frame's
+  bitrate. `lib/mp3-length.ts` reads the head, the tail and eight stretches
+  across the file by Range (about 50 KB, by byte offset, never by time) and
+  does the arithmetic where every frame agrees; anything that doesn't add
+  up is downloaded and decoded (`decodedDuration`), and only a decode is
+  reported or written (`--write`, rows backed up). Nov 21 2026, all 1,151:
+  the arithmetic was within 0.06s of a full decode on 18 files, and exactly
+  two stored lengths were wrong, both now corrected. Maher Al Meaqli's
+  Al-Baqarah said 7212s over 6479 (its head is right, so the phone is too).
+  **His Al-Insan is the one file whose own head is wrong**: 177 frames at
+  128 kbps, then 192, no tag. WebKit says 7:28 for 5:00 of audio and a seek
+  to 4:10 lands at 2:46 (measured by timing the play to the end), so resume,
+  a tap on an ayah and a Discover passage (`pnpm test:clip-bytes` fails on
+  it, every passage) are wrong there and no stored figure reaches it.
+  `scripts/cbr-convert.ts <id> --adopt` keeps a corrected constant-bitrate
+  copy and points the track at it; dry-run on that file: 0 ms offset, same
+  length, 7.2 MB. **Not applied: it is a re-encode and a copy of a
+  publisher's file, the owner's call.** `pnpm test:mp3-length` makes its own
+  files, that shape among them.
 - **The player shows Skip breaks only where there is a break, and says what
   it will do.** It was a bare "Skip gaps" toggle on every recitation with a
   timeline; on all but a handful there was nothing to skip, so a press

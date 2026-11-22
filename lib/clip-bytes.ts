@@ -66,10 +66,19 @@ export type Mp3Head = {
   tagged: boolean;
 };
 
-type Frame = { length: number; bitrateIndex: number; version: number; sampleRateIndex: number; seconds: number };
+export type Frame = {
+  length: number;
+  bitrateIndex: number;
+  version: number;
+  sampleRateIndex: number;
+  seconds: number;
+  /** Bits a second, and samples a second: what lib/mp3-length.ts measures by. */
+  bitrate: number;
+  sampleRate: number;
+};
 
 /** The frame starting at `i`, or null when those four bytes aren't a header. */
-function frameAt(b: Uint8Array, i: number): Frame | null {
+export function frameAt(b: Uint8Array, i: number): Frame | null {
   if (i + 4 > b.length || b[i] !== 0xff || (b[i + 1] & 0xe0) !== 0xe0) return null;
   const version = (b[i + 1] >> 3) & 3;
   const layer = (b[i + 1] >> 1) & 3;
@@ -82,7 +91,15 @@ function frameAt(b: Uint8Array, i: number): Frame | null {
   const sampleRate = SAMPLE_RATES[version][sampleRateIndex];
   const length = Math.floor(((version === 3 ? 144 : 72) * bitrate) / sampleRate) + padding;
   // Layer III holds 1152 samples a frame in MPEG-1 and 576 in MPEG-2/2.5.
-  return { length, bitrateIndex, version, sampleRateIndex, seconds: (version === 3 ? 1152 : 576) / sampleRate };
+  return {
+    length,
+    bitrateIndex,
+    version,
+    sampleRateIndex,
+    seconds: (version === 3 ? 1152 : 576) / sampleRate,
+    bitrate,
+    sampleRate,
+  };
 }
 
 /**
