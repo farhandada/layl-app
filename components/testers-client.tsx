@@ -2,10 +2,10 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Copy, Plus, Trash2 } from "lucide-react";
+import { Copy, Plus, Share, Trash2 } from "lucide-react";
 import BottomSheet, { SheetRow } from "@/components/bottom-sheet";
 import { useToast } from "@/components/toast-provider";
-import { formatInviteCode } from "@/lib/invite-code";
+import { formatInviteCode, inviteLink, inviteMessage } from "@/lib/invite-code";
 import type { TesterRow } from "@/lib/testers";
 
 /**
@@ -13,7 +13,7 @@ import type { TesterRow } from "@/lib/testers";
  * an on/off switch — the owner's pick (Nov 2026) of what to see, so whether
  * the link worked and whether it's used, without any of their listening.
  *
- * An invite is a link and a code together, copied as one message: the link
+ * An invite is a link and a code together, shared as one message: the link
  * signs them in where they tap it, and the code is for the installed app on
  * an iPhone, which doesn't share Safari's sign-in (lib/invite-code.ts).
  */
@@ -217,12 +217,35 @@ function TesterSheet({
   );
 }
 
-/** The invite as it is sent: link, then code. */
+/**
+ * The invite as it is sent. Share hands the message to the phone's own share
+ * sheet, so it goes to a person in two taps; Copy is the same words for
+ * anywhere the sheet doesn't reach. What the words must not be is in
+ * inviteMessage.
+ */
 function Invite({ tester }: { tester: TesterRow }) {
   const toast = useToast();
   const code = formatInviteCode(tester.inviteCode);
-  const link = typeof window === "undefined" ? "" : `${window.location.origin}/join/${code}`;
-  const message = `Layl: ${link}\nCode: ${code}`;
+  const link = typeof window === "undefined" ? "" : inviteLink(window.location.origin, tester.inviteCode);
+  const message = inviteMessage(link, tester.inviteCode);
+
+  function copy() {
+    navigator.clipboard
+      .writeText(message)
+      .then(() => toast("Invite copied"))
+      .catch(() => toast("Couldn't copy"));
+  }
+
+  function share() {
+    if (!navigator.share) return copy();
+    // Text alone, the link inside it: given a `url` as well, the sheet
+    // treats the link as the thing shared and some apps drop the words.
+    navigator.share({ text: message }).catch((err: Error) => {
+      // Closing the sheet is an answer, not a failure.
+      if (err.name !== "AbortError") copy();
+    });
+  }
+
   return (
     <div className="px-5 pb-2">
       <div className="rounded-xl bg-surface-2 px-4 py-3">
@@ -231,16 +254,19 @@ function Invite({ tester }: { tester: TesterRow }) {
       </div>
       <button
         type="button"
-        onClick={() =>
-          navigator.clipboard
-            .writeText(message)
-            .then(() => toast("Invite copied"))
-            .catch(() => toast("Couldn't copy"))
-        }
+        onClick={share}
         className="mt-3 flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-text text-sm font-semibold text-bg transition active:scale-[0.98]"
       >
+        <Share size={16} />
+        Share invite
+      </button>
+      <button
+        type="button"
+        onClick={copy}
+        className="mt-1 flex min-h-12 w-full items-center justify-center gap-2 rounded-full text-sm font-semibold text-muted transition active:scale-[0.98]"
+      >
         <Copy size={16} />
-        Copy invite
+        Copy
       </button>
     </div>
   );
@@ -271,7 +297,9 @@ function Switch({
         }`}
       >
         <span
-          className={`absolute top-[3px] h-6 w-6 rounded-full bg-white shadow transition-transform ${
+          // left-0, or the knob sits where text would: a button centres its
+          // text, which put the knob half a track to the right, off its end.
+          className={`absolute top-[3px] left-0 h-6 w-6 rounded-full bg-white shadow transition-transform ${
             on ? "translate-x-[23px]" : "translate-x-[3px]"
           }`}
         />

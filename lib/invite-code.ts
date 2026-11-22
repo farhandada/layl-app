@@ -43,6 +43,61 @@ export function normalizeInviteCode(typed: string): string | null {
   return cleaned;
 }
 
+/**
+ * The code out of whatever followed `/join/` in a link: the code is the first
+ * thing there, and anything after it is not ours to refuse.
+ *
+ * The first invite sent to a real tester (Nov 21 2026) arrived as
+ * `/join/RBV2-KRDH%0ACode:%20RBV2-KRDH`: the copied message was two lines,
+ * "Layl: <link>" and "Code: <code>", and pasted into iMessage the whole of it
+ * became one link, its space and newline percent-encoded. Read strictly that
+ * is sixteen characters and no code, and the tester was told their invite
+ * wasn't active. Messaging apps also take a full stop or a bracket into a
+ * link. So: the first eight characters of the alphabet, separators allowed
+ * between them, ending where a ninth would make it some other code.
+ *
+ * Not for the sign-in box, where "can't be a code" is what says a password
+ * was typed (normalizeInviteCode).
+ */
+export function inviteCodeFromLink(tail: string): string | null {
+  const one = `[${ALPHABET}]`;
+  const found = new RegExp(`^\\s*((?:${one}[\\s\\-–—_.]*){${INVITE_CODE_LENGTH}})(?!${one})`, "i").exec(tail);
+  return found ? normalizeInviteCode(found[1]) : null;
+}
+
+/**
+ * The name invites carry. The site answers on three (deploy/README.md) and
+ * the owner's own Home Screen app was installed from an older one, so a link
+ * built from "wherever this page is" handed a tester the old name.
+ */
+const HAND_OUT = "https://layl-app.duckdns.org";
+const OLDER_NAMES = ["laylapp.duckdns.org", "quran-farhan.duckdns.org"];
+
+/** A tester's link, from the origin the Testers screen is open on. */
+export function inviteLink(origin: string, code: string): string {
+  let base = origin;
+  try {
+    if (OLDER_NAMES.includes(new URL(origin).hostname)) base = HAND_OUT;
+  } catch {}
+  return `${base}/join/${formatInviteCode(code)}`;
+}
+
+/**
+ * The invite as text, for the share sheet and the clipboard.
+ *
+ * **It must not open with a word and a colon, and the link must not come
+ * first.** iOS offers copied text to other apps as a link as well whenever
+ * the whole of it parses as one, and Messages pastes the link: "Layl: <link>
+ * / Code: <code>" has a scheme, `Layl:`, so it arrived as
+ * `Layl:%20https://…/join/RBV2-KRDH%0ACode:%20RBV2-KRDH`, one link to an
+ * address that isn't a code. Reproduced in the Simulator's Messages, where
+ * the clipboard's own text still read correctly. A first line that is a
+ * sentence with spaces in it is no scheme.
+ */
+export function inviteMessage(link: string, code: string): string {
+  return `Try Layl, my Qur'an recitation app.\n${link}\nYour code is ${formatInviteCode(code)}`;
+}
+
 /** "K7QM2XPA" -> "K7QM-2XPA", the way it's shown and sent. */
 export function formatInviteCode(code: string): string {
   return `${code.slice(0, 4)}-${code.slice(4)}`;

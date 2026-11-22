@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { SESSION_COOKIE, SESSION_MAX_AGE, createSessionToken } from "@/lib/auth";
 import { clientKey, rateLimit } from "@/lib/rate-limit";
+import { inviteCodeFromLink } from "@/lib/invite-code";
 import { findTesterByCode } from "@/lib/testers";
 
 export const runtime = "nodejs";
@@ -27,7 +28,14 @@ export async function GET(req: Request, ctx: Ctx) {
     return seeOther("/login?error=limited");
   }
   const { code } = await ctx.params;
-  const tester = await findTesterByCode(decodeURIComponent(code));
+  // Whatever a messaging app glued onto the link is dropped, not refused:
+  // see inviteCodeFromLink. A tail that can't be decoded is read as it came.
+  let tail = code;
+  try {
+    tail = decodeURIComponent(code);
+  } catch {}
+  const typed = inviteCodeFromLink(tail);
+  const tester = typed ? await findTesterByCode(typed) : null;
   if (!tester) {
     await new Promise((r) => setTimeout(r, 600));
     return seeOther("/login?error=invite");

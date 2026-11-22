@@ -40,6 +40,7 @@ import * as follows from "../app/api/follows/route";
 import * as clips from "../app/api/clips/route";
 import * as plays from "../app/api/plays/route";
 import * as login from "../app/api/auth/login/route";
+import * as join from "../app/join/[code]/route";
 
 let failures = 0;
 function check(label: string, ok: boolean, detail = "") {
@@ -313,6 +314,21 @@ async function main() {
     }));
     const cookie = signIn.headers.get("set-cookie") ?? "";
     check("A's code, typed loosely, signs in as A", signIn.status === 200 && cookie.includes(`.t.${a.id}.`));
+
+    // The first invite sent to a real tester: the copied message was pasted
+    // as one link, its second line percent-encoded onto the end of the code.
+    const shown = formatInviteCode(a.inviteCode!);
+    const open = (tail: string, from: string) =>
+      join.GET(new Request("http://localhost:3000/join/x", { headers: { "x-forwarded-for": from } }), {
+        params: Promise.resolve({ code: tail }),
+      });
+    const glued = await open(`${shown}%0ACode:%20${shown}`, "10.9.9.3");
+    check("A's link with the rest of the message glued on signs in as A",
+      glued.headers.get("location") === "/joined" && (glued.headers.get("set-cookie") ?? "").includes(`.t.${a.id}.`),
+      `went to ${glued.headers.get("location")}`);
+    const longer = await open(`${shown}X`, "10.9.9.4");
+    check("…and a ninth character is a different code, not A's",
+      longer.headers.get("location") === "/login?error=invite", `went to ${longer.headers.get("location")}`);
     await prisma.account.update({ where: { id: a.id }, data: { disabledAt: new Date() } });
     const refused = await login.POST(new Request("http://localhost:3000/api/auth/login", {
       method: "POST",

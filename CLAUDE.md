@@ -1258,6 +1258,21 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   **To check both views while building**: `localhost:3000/api/dev/as?role=tester`
   (or `role=owner`) signs this browser in with no password — dev server only,
   localhost only, same in the Simulator's Safari.
+- **An invite is shared, not pasted, and its text must not read as a link.**
+  The first invite sent to a real tester (Nov 21 2026) said "That invite
+  isn't active". The copied message was "Layl: <link>" over "Code: <code>";
+  iOS offers copied text as a link too when the whole of it parses as one,
+  `Layl:` is a scheme, and Messages pasted
+  `Layl:%20https://…/join/RBV2-KRDH%0ACode:%20RBV2-KRDH`. Reproduced in the
+  Simulator's Messages (the clipboard's own text read correctly, which is why
+  `simctl pbpaste` alone shows nothing). So `inviteMessage` in
+  `lib/invite-code.ts` opens with a sentence, Settings → Testers has Share
+  invite (`navigator.share`, text only) above Copy, `/join/` reads the code
+  and drops what follows it (`inviteCodeFromLink`, in `pnpm test:accounts`),
+  and the link carries layl-app whichever name the owner's app is on
+  (`inviteLink`). The Simulator's share sheet has no Messages, so Share was
+  checked into Reminders, not Messages. Every `/join/` open counts toward
+  the ten sign-ins per address per ten minutes, right code or wrong.
 - **Testers write to the owner from Account → Send feedback** (Nov 21
   2026, the owner's pick over "they just message me").
   `components/feedback-row.tsx` posts to `/api/feedback`, which is in
