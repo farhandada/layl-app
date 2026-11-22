@@ -46,18 +46,35 @@ export default function KeyboardWatch() {
       if (vv.height > tallest) tallest = vv.height;
 
       const up = tallest - vv.height > KEYBOARD_MIN_PX;
-      document.documentElement.toggleAttribute("data-keyboard", up);
+      const root = document.documentElement;
+      root.toggleAttribute("data-keyboard", up);
+      // How much of the bottom of the screen the keyboard is standing on,
+      // for anything pinned there that has to stay in sight: a sheet with a
+      // field in it (components/bottom-sheet.tsx). iOS neither moves nor
+      // resizes a fixed element for the keyboard, so the "New playlist" sheet
+      // opened, raised the keyboard and sat entirely behind it — name box,
+      // Create and Cancel (seen in the Simulator, Nov 2026; Playwright has no
+      // keyboard and showed nothing wrong). Measured against the layout's own
+      // height, which is what a fixed element is pinned to, less wherever the
+      // visible part has been panned to.
+      const inset = up ? Math.max(0, root.clientHeight - vv.height - vv.offsetTop) : 0;
+      root.style.setProperty("--keyboard-inset", `${Math.round(inset)}px`);
     };
 
     update();
     // Both: the visual viewport's own event is the one iOS fires for the
     // keyboard, and the window's covers the browsers that only fire that.
     vv.addEventListener("resize", update);
+    // And its scroll: iOS pans the visible part under the keyboard without
+    // resizing it, which moves where the bottom of the screen is.
+    vv.addEventListener("scroll", update);
     window.addEventListener("resize", update);
     return () => {
       vv.removeEventListener("resize", update);
+      vv.removeEventListener("scroll", update);
       window.removeEventListener("resize", update);
       document.documentElement.removeAttribute("data-keyboard");
+      document.documentElement.style.removeProperty("--keyboard-inset");
     };
   }, []);
 

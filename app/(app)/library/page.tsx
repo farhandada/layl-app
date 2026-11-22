@@ -1,7 +1,7 @@
 import { getRole } from "@/lib/session-role";
 import { AlertCircle } from "lucide-react";
 import TrackList from "@/components/track-list";
-import NewPlaylistForm from "@/components/new-playlist-form";
+import NewPlaylistButton from "@/components/new-playlist-form";
 import AccountAvatar from "@/components/account-avatar";
 import LibraryList from "@/components/library-list";
 import { getFavorites, getLibraryItems, getReciterSuggestions, getTracksNeedingReview } from "@/lib/queries";
@@ -26,7 +26,7 @@ export default async function LibraryPage() {
         <AccountAvatar />
         <h1 className="flex-1 text-2xl font-semibold tracking-tight">Library</h1>
         {/* Everyone's own: a tester's playlists and hearts are theirs. */}
-        <NewPlaylistForm compact />
+        <NewPlaylistButton names={items.filter((i) => i.kind === "playlist").map((i) => i.name)} />
       </div>
 
       {/* Drafts are unconfirmed guesses — exactly what a listener must not

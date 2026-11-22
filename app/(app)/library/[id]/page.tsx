@@ -50,7 +50,8 @@ export default async function PlaylistPage({ params }: Props) {
             </div>
           )}
         </div>
-        <div className="min-w-0 flex-1">
+        {/* Full width in the phone's column, or the title has nothing to wrap against. */}
+        <div className="w-full min-w-0 flex-1">
           {/* A heading, so VoiceOver can find it: the title is a rename
               button, and without this the page had no h1 at all. */}
           <h1 className="sr-only">{playlist.name}</h1>

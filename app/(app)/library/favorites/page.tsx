@@ -46,7 +46,9 @@ export default async function FavoritesPage() {
       <TrackList
         tracks={favorites}
         showReciter
-        emptyMessage="Tap the heart on any recitation to save it here."
+        // The heart is inside each recitation's ⋮ now; this still said to
+        // tap one on the row, where there is none.
+        emptyMessage="Nothing yet. Add from ⋮ on any recitation."
       />
     </div>
   );

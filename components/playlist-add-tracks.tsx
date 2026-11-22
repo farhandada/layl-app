@@ -82,7 +82,10 @@ export default function PlaylistAddTracks({
     }).catch(() => null);
 
     setBusyId(null);
-    if (!res?.ok) return;
+    if (!res?.ok) {
+      toast("Couldn't add it. Check your connection and try again.");
+      return;
+    }
 
     // Marked locally so the row updates immediately; the refresh brings the
     // real list along behind it.
@@ -107,7 +110,12 @@ export default function PlaylistAddTracks({
   return (
     <section className="rounded-2xl border border-border bg-surface-2/40 p-3">
       <div className="flex items-center gap-2">
-        <div className="flex min-h-12 flex-1 items-center gap-2 rounded-xl bg-surface px-3">
+        {/* A label, so a tap anywhere in the box lands in the field: the
+            input itself is one line of text, 24px tall. */}
+        {/* min-w-0, or the box can't shrink to make room: once the playlist
+            held anything, "Done" appeared beside it and was pushed 21px off
+            the right edge, and the whole page scrolled sideways. */}
+        <label className="flex min-h-12 min-w-0 flex-1 items-center gap-2 rounded-xl bg-surface px-3">
           <Search size={16} className="shrink-0 text-muted" />
           <input
             value={query}
@@ -130,12 +138,12 @@ export default function PlaylistAddTracks({
               type="button"
               onClick={() => setQuery("")}
               aria-label="Clear search"
-              className="shrink-0 rounded-full p-1.5 text-muted transition hover:text-text"
+              className="-mr-3 flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-muted transition hover:text-text"
             >
               <X size={15} />
             </button>
           )}
-        </div>
+        </label>
         {existingTrackIds.length > 0 && (
           <button
             type="button"

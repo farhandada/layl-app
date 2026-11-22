@@ -156,7 +156,10 @@ export default function TrackMenu({
           openPanels();
         }}
         aria-label={`More options for ${trackTitle}`}
-        className="-mr-1.5 shrink-0 rounded-full p-2.5 text-muted transition hover:text-text"
+        // 48px, pulled right by its own padding so the dots stay where they
+        // were against the row's edge. It was 36px: under the size every other
+        // target here is held to, on the one control each row has.
+        className="-mr-3 flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-muted transition hover:text-text"
       >
         <MoreVertical size={16} />
       </button>

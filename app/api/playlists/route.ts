@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requestAccount } from "@/lib/account";
 import { prisma } from "@/lib/prisma";
+import { DEFAULT_PLAYLIST_PREFIX, nextPlaylistName } from "@/lib/playlist-name";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -25,34 +26,25 @@ export async function GET(req: Request) {
   });
 }
 
-// Name is optional: creating a playlist shouldn't make you think of a name
-// first. One is generated, and renaming happens in place afterwards.
+// Name is optional here, though the app now always asks (the sheet in
+// components/new-playlist-form.tsx, with the next default already typed in).
+// A request without one still gets a generated name rather than a refusal.
 const CreateBody = z.object({
   name: z.string().trim().min(1).max(100).optional(),
 });
 
-const DEFAULT_PREFIX = "My Playlist #";
-
 /**
- * The next free "My Playlist #N".
- *
- * Numbered from the highest that exists rather than from the count, so
- * deleting #2 of three doesn't hand out a name already in use. Done here rather
- * than in the browser so two quick taps can't both decide they're #3.
+ * The next free "My Playlist #N" for this account, for a request that named
+ * none. Decided here rather than trusted from the browser, so two quick taps
+ * can't both decide they're #3; the rule itself is lib/playlist-name.ts,
+ * which the name sheet uses to show the same name before asking.
  */
 async function nextDefaultName(accountId: string): Promise<string> {
   const existing = await prisma.playlist.findMany({
-    where: { accountId, name: { startsWith: DEFAULT_PREFIX } },
+    where: { accountId, name: { startsWith: DEFAULT_PLAYLIST_PREFIX } },
     select: { name: true },
   });
-
-  let highest = 0;
-  for (const { name } of existing) {
-    const n = Number(name.slice(DEFAULT_PREFIX.length));
-    if (Number.isInteger(n) && n > highest) highest = n;
-  }
-
-  return `${DEFAULT_PREFIX}${highest + 1}`;
+  return nextPlaylistName(existing.map((p) => p.name));
 }
 
 export async function POST(req: Request) {

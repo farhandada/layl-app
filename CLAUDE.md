@@ -1320,6 +1320,35 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   serif. Measured in the running app, all thirty sit within a thousandth of
   an em of the middle; measured in a page with no unicode-range, the 0.08
   isn't there. The owner's default ف keeps the lift they chose.
+- **A playlist is named before it exists, and `pnpm test:library` walks the
+  whole of Library.** The owner, Nov 2026: "I didn't even put a name and it
+  creates it … run through it, the back buttons, all of it." + (and "New", the
+  tile, and "New playlist" in a recitation's Add to playlist sheet) opens a
+  sheet with the next free "My Playlist #N" typed in and selected; Create
+  makes it, Cancel makes nothing (`useNewPlaylist`, `PlaylistNameForm`;
+  `lib/playlist-name.ts` is the one numbering rule, the server's fallback
+  too). What the walk found, each a check in the test now: **Back from a
+  playlist just made went to Home** — `router.push` then `router.refresh`
+  made the new page *replace* Library in history (history.length did not
+  grow), so it is refresh first, then push; a long name ran off both edges
+  and made the page 821px wide on a 390px phone (a centring column gave the
+  title nothing to wrap against); "Done" beside the add-recitations search was
+  pushed 21px off the right edge (a flex child with no `min-w-0`); every row's
+  ⋮ was a 36px target; a failed rename or add said nothing; empty Favorites
+  said to tap a heart the rows no longer have. The test needs the dev server,
+  signs in as the dev tester, and deletes every playlist it makes. In
+  development Next's own badge sits over the Home tab: go there by address.
+- **A sheet stands on the keyboard, not behind it.** iOS neither moves nor
+  resizes a fixed element when the keyboard rises, so a bottom sheet with a
+  field in it — New playlist, New tester — opened and was covered whole.
+  `components/keyboard-watch.tsx` sets `--keyboard-inset` on `<html>` (the
+  layout's height less the visual viewport's height and offset) and
+  `BottomSheet` pads itself up by it. **Only the Simulator showed this**:
+  Playwright's WebKit has no keyboard and every check passed with the sheet
+  invisible. Turn the on-screen keyboard on there (`set_keyboard show`); with
+  a hardware keyboard attached the Simulator raises none. And a field whose
+  label says "name" gets "AutoFill Contact" over the keyboard whatever
+  `autocomplete` says: the playlist fields are labelled "Playlist title".
 - **The database is backed up nightly by `.github/workflows/backup-db.yml`**,
   encrypted, into R2 under a random name, newest 14 kept — the bucket is
   public through r2.dev, so a plain dump at a dated key would be readable by

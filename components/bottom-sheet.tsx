@@ -53,7 +53,10 @@ export default function BottomSheet({
 
   return (
     <div
-      className={`fixed inset-0 z-[70] flex items-end justify-center sm:items-center sm:p-6 ${
+      // Padded up by the keyboard's height while it is raised
+      // (components/keyboard-watch.tsx sets --keyboard-inset), so a sheet
+      // with a field in it stands on the keyboard instead of behind it.
+      className={`fixed inset-0 z-[70] flex items-end justify-center pb-[var(--keyboard-inset,0px)] transition-[padding] duration-200 sm:items-center sm:p-6 ${
         leaving ? "sheet-backdrop-out" : "sheet-backdrop-in"
       } bg-black/65`}
       onClick={close}
@@ -79,7 +82,12 @@ export default function BottomSheet({
           <span className="h-1 w-9 rounded-full bg-border" />
         </button>
 
-        <div ref={scroller} className="max-h-[80dvh] overflow-y-auto overscroll-contain">
+        {/* No taller than what is left above the keyboard, or its top goes
+            off the screen instead of its bottom. */}
+        <div
+          ref={scroller}
+          className="max-h-[min(80dvh,calc(100dvh-var(--keyboard-inset,0px)-5rem))] overflow-y-auto overscroll-contain"
+        >
           <h2 className="px-5 pt-1 pb-2 text-sm font-medium text-muted">{title}</h2>
 
           <div className="pb-2">{children}</div>

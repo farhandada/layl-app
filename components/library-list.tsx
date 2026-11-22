@@ -3,7 +3,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowDownToLine, Heart, ListMusic, Loader2, Pause, Play, Plus } from "lucide-react";
+import { ArrowDownToLine, Heart, ListMusic, Pause, Play, Plus } from "lucide-react";
 import PrefetchLink from "@/components/prefetch-link";
 import ReciterAvatar from "@/components/reciter-avatar";
 import { usePlayer } from "@/components/player-provider";
@@ -43,7 +43,7 @@ export default function LibraryList({
   const byRecent = (a: LibraryItem, b: LibraryItem) => b.recent - a.recent;
   const playlists = items.filter((i) => i.kind === "playlist").sort(byRecent);
   const reciters = items.filter((i) => i.kind === "reciter").sort(byRecent);
-  const newPlaylist = useNewPlaylist();
+  const newPlaylist = useNewPlaylist(playlists.map((p) => p.name));
   // The row is never short of faces: the ones followed, then ones to follow.
   const offered = suggestions.slice(0, Math.max(0, FACES - reciters.length));
 
@@ -68,11 +68,10 @@ export default function LibraryList({
           {playlists.length > 0 && (
             <button
               type="button"
-              onClick={newPlaylist.create}
-              disabled={newPlaylist.busy}
+              onClick={newPlaylist.ask}
               className="-mr-2 flex min-h-12 items-center px-2 text-sm font-medium text-muted"
             >
-              {newPlaylist.error ?? "New"}
+              New
             </button>
           )}
         </div>
@@ -87,21 +86,15 @@ export default function LibraryList({
             </PrefetchLink>
           ))}
           {playlists.length === 0 && (
-            <button
-              type="button"
-              onClick={newPlaylist.create}
-              disabled={newPlaylist.busy}
-              className="w-28 shrink-0 text-left"
-            >
+            <button type="button" onClick={newPlaylist.ask} className="w-28 shrink-0 text-left">
               <span className="flex aspect-square w-full items-center justify-center rounded-xl border-[1.5px] border-dashed border-border text-muted">
-                {newPlaylist.busy ? <Loader2 size={22} className="animate-spin" /> : <Plus size={24} />}
+                <Plus size={24} />
               </span>
-              <span className="mt-2 block truncate text-sm font-semibold">
-                {newPlaylist.error ?? "New playlist"}
-              </span>
+              <span className="mt-2 block truncate text-sm font-semibold">New playlist</span>
             </button>
           )}
         </div>
+        {newPlaylist.sheet}
       </section>
 
       {(reciters.length > 0 || offered.length > 0) && (

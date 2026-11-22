@@ -5,6 +5,8 @@ import { useEffect, useState } from "react";
 import { Check, ListMusic, Loader2, Plus } from "lucide-react";
 import BottomSheet, { SheetRow } from "@/components/bottom-sheet";
 import { useToast } from "@/components/toast-provider";
+import { PlaylistNameForm } from "@/components/new-playlist-form";
+import { nextPlaylistName } from "@/lib/playlist-name";
 
 type PlaylistOption = { id: string; name: string; trackCount: number };
 
@@ -28,6 +30,8 @@ export default function AddToPlaylistSheet({
   const [playlists, setPlaylists] = useState<PlaylistOption[] | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // "New playlist" asks for its name here, in this sheet, before making it.
+  const [naming, setNaming] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -74,8 +78,12 @@ export default function AddToPlaylistSheet({
     router.refresh();
   }
 
-  /** Creates a playlist with a generated name and drops the tracks straight in. */
-  async function createAndAdd() {
+  /**
+   * Makes a playlist under the name given and drops the tracks straight in.
+   * It used to make one unasked, called "My Playlist #N" — the same surprise
+   * as Library's + (components/new-playlist-form.tsx), from a different door.
+   */
+  async function createAndAdd(name: string) {
     if (busyId) return;
     setBusyId("new");
     setError(null);
@@ -83,7 +91,7 @@ export default function AddToPlaylistSheet({
     const res = await fetch("/api/playlists", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({}),
+      body: JSON.stringify(name ? { name } : {}),
     }).catch(() => null);
 
     if (!res?.ok) {
@@ -96,17 +104,34 @@ export default function AddToPlaylistSheet({
     await addTo({ id: playlist.id, name: playlist.name, trackCount: 0 });
   }
 
+  if (naming) {
+    return (
+      <BottomSheet title="New playlist" onClose={onClose}>
+        <PlaylistNameForm
+          suggested={nextPlaylistName((playlists ?? []).map((p) => p.name))}
+          busy={busyId !== null}
+          error={error}
+          onSubmit={(name) => void createAndAdd(name)}
+          onCancel={() => {
+            setError(null);
+            setNaming(false);
+          }}
+        />
+      </BottomSheet>
+    );
+  }
+
   return (
     <BottomSheet title={`Add ${noun} to…`} onClose={onClose}>
       <SheetRow
         icon={<Plus size={18} />}
         label="New playlist"
-        hint="Creates one and adds it straight away"
-        disabled={busyId !== null}
-        trailing={
-          busyId === "new" ? <Loader2 size={15} className="animate-spin" /> : null
-        }
-        onClick={createAndAdd}
+        // Not until the list has loaded: the name offered is numbered from it.
+        disabled={busyId !== null || playlists === null}
+        onClick={() => {
+          setError(null);
+          setNaming(true);
+        }}
       />
 
       <div className="my-1 h-px bg-border/60" />

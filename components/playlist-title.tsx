@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Pencil } from "lucide-react";
+import { useToast } from "@/components/toast-provider";
 
 /**
  * The playlist name, edited in place.
@@ -19,6 +20,7 @@ export default function PlaylistTitle({
   name: string;
 }) {
   const router = useRouter();
+  const toast = useToast();
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   const [editing, setEditing] = useState(false);
@@ -53,7 +55,10 @@ export default function PlaylistTitle({
     }).catch(() => null);
 
     if (!res?.ok) {
+      // Back to the name it still has, and said: it used to snap back with
+      // nothing to say why.
       setPending(null);
+      toast("Couldn't rename it. Check your connection and try again.");
       return;
     }
     router.refresh();
@@ -70,7 +75,10 @@ export default function PlaylistTitle({
           if (e.key === "Enter") save();
           if (e.key === "Escape") setEditing(false);
         }}
-        aria-label="Playlist name"
+        // "Title" for the reason the new-playlist box gives: "name" in the
+        // label has iOS offer AutoFill Contact.
+        aria-label="Playlist title"
+        autoComplete="off"
         maxLength={100}
         className="w-full rounded-lg border border-accent bg-surface-2 px-2 py-1 text-3xl font-bold tracking-tight focus:outline-none sm:text-4xl"
       />
@@ -78,13 +86,18 @@ export default function PlaylistTitle({
   }
 
   return (
+    // Wraps to two lines and then clips, inside the page's width. It was one
+    // unbroken line in a column that centres its children, so nothing held
+    // it to the screen: a long name ran off both edges and made the whole
+    // page scroll sideways (821px of page on a 390px phone, Nov 2026).
+    // 48px tall at least, where the text alone was 36.
     <button
       type="button"
       onClick={beginEdit}
       aria-label={`Rename ${name}`}
-      className="group flex w-full items-center gap-2 text-left"
+      className="group inline-flex min-h-12 max-w-full items-center gap-2 text-center sm:text-left"
     >
-      <span className="min-w-0 truncate text-3xl font-bold tracking-tight sm:text-4xl">
+      <span className="line-clamp-2 min-w-0 text-3xl font-bold tracking-tight [overflow-wrap:anywhere] sm:text-4xl">
         {pending ?? name}
       </span>
       <Pencil
