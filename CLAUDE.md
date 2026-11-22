@@ -1303,14 +1303,20 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   phone.
 - **An account picks its own picture: an emblem or an Arabic letter, and a
   colour** (`components/avatar-picker.tsx`, the owner's ask Nov 21 2026, for
-  testers and for themself). Tap the picture on the account screen. Eight
-  emblems, none a person (`components/emblems.tsx`); thirty letters as a grid
-  to tap, since most testers have no Arabic keyboard; six colours. Photos
+  testers and for themself). Tap the picture on the account screen. Six
+  emblems, none a person (`components/emblems.tsx`): crescent, lantern, book,
+  mosque, prayer mat, arch. That is the owner's own set, picked Nov 21 2026
+  from 129 drawings over four rounds (`mockups/avatars/`): they kept three of
+  the first eight, took the full moon, star, dome, pattern and waves out, and
+  turned down every busier drawing and a set of small colour scenes. What
+  they keep is one plain object, Islamic, drawn solid; ask before adding one.
+  Thirty letters as a grid to tap, since most testers have no Arabic
+  keyboard; five colours, the pink having gone at the owner's word. Photos
   were turned down (nobody else sees a picture here, and it is storage and
   moderation), so were figures of a brother and a sister, and so was working
   the letter out from the name: "A" is ا for Ahmad and ع for Aisha.
   `Account.avatar` holds it as `emblem:crescent:gold` / `arabic:ع:sky` /
-  `initial::rose`; `parseAvatar` in `lib/account-identity.ts` is the only
+  `initial::sand`; `parseAvatar` in `lib/account-identity.ts` is the only
   reader and the server's whole validation (`POST /api/account/avatar`, in
   `TESTER_WRITES` and `pnpm test:accounts`). Null draws what was there
   before. Every tap saves; saves go out one at a time so the last tap is what

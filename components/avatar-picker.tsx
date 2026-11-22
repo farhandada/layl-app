@@ -24,19 +24,16 @@ const COLOR_NAMES: Record<AvatarColor, string> = {
   green: "Green",
   indigo: "Indigo",
   gold: "Gold",
-  rose: "Rose",
   sky: "Sky",
   sand: "Sand",
 };
 const EMBLEM_NAMES: Record<EmblemId, string> = {
   crescent: "Crescent",
-  moon: "Full moon",
-  star: "Star",
   lantern: "Lantern",
-  dome: "Dome",
-  pattern: "Pattern",
-  waves: "Waves",
   book: "Book",
+  mosque: "Mosque",
+  mat: "Prayer mat",
+  arch: "Arch",
 };
 
 /**
@@ -172,7 +169,7 @@ export default function AvatarPicker({ size }: { size: number }) {
             </div>
 
             {tab === "emblem" ? (
-              <div className="mt-4 grid grid-cols-4 gap-2.5" style={{ color: ink }}>
+              <div className="mt-4 grid grid-cols-3 gap-2.5" style={{ color: ink }}>
                 {EMBLEM_IDS.map((id) => {
                   const on = current.kind === "emblem" && current.emblem === id;
                   return (
@@ -182,9 +179,9 @@ export default function AvatarPicker({ size }: { size: number }) {
                       aria-label={EMBLEM_NAMES[id]}
                       aria-pressed={on}
                       onClick={() => pick({ kind: "emblem", emblem: id, color: current.color })}
-                      className={`${tile(on)} aspect-square`}
+                      className={`${tile(on)} h-[88px]`}
                     >
-                      <Emblem id={id} size={34} />
+                      <Emblem id={id} size={40} />
                     </button>
                   );
                 })}

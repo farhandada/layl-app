@@ -59,21 +59,24 @@ export const ACCOUNT_IDENTITY: Record<Role, AccountIdentity> = {
  * The colours an account can pick for its picture: the letter's or emblem's
  * ink, and a dark ring of the same hue. `green` and `indigo` are the two the
  * roles already had, so picking nothing and picking your role's own colour
- * look the same.
+ * look the same. There was a pink (`rose`) until the owner took it out, Nov
+ * 2026; a stored `…:rose` now reads as no pick, like any unknown value.
  */
 export const AVATAR_COLORS = {
   green: { ink: "var(--color-accent)", ring: "#1d3a31" },
   indigo: { ink: "#a5b4fc", ring: "#2a3160" },
   gold: { ink: "#f5c66a", ring: "#4a3a17" },
-  rose: { ink: "#f9a8b8", ring: "#4d2530" },
   sky: { ink: "#7dd3fc", ring: "#17384d" },
   sand: { ink: "#e7e2d6", ring: "#3b3a35" },
 } as const;
 export type AvatarColor = keyof typeof AVATAR_COLORS;
 export const AVATAR_COLOR_IDS = Object.keys(AVATAR_COLORS) as AvatarColor[];
 
-/** The emblems, drawn in components/emblems.tsx. None of them is a person. */
-export const EMBLEM_IDS = ["crescent", "moon", "star", "lantern", "dome", "pattern", "waves", "book"] as const;
+/**
+ * The emblems, drawn in components/emblems.tsx, which says how the owner came
+ * to these six. None of them is a person.
+ */
+export const EMBLEM_IDS = ["crescent", "lantern", "book", "mosque", "mat", "arch"] as const;
 export type EmblemId = (typeof EMBLEM_IDS)[number];
 
 /**
@@ -117,7 +120,7 @@ export type Avatar =
   | { kind: "arabic"; letter: string; color: AvatarColor }
   | { kind: "initial"; color: AvatarColor };
 
-/** As stored in Account.avatar: `emblem:crescent:gold`, `arabic:ع:sky`, `initial::rose`. */
+/** As stored in Account.avatar: `emblem:crescent:gold`, `arabic:ع:sky`, `initial::sand`. */
 export function formatAvatar(a: Avatar): string {
   const what = a.kind === "emblem" ? a.emblem : a.kind === "arabic" ? a.letter : "";
   return `${a.kind}:${what}:${a.color}`;
