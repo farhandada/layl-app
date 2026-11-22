@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getRole } from "@/lib/session-role";
 import { parseAyahTimeline } from "@/lib/ayah-timeline";
 import { prisma } from "@/lib/prisma";
-import { timedAyat } from "@/lib/track-ayat";
+import { timedAyat, timedBreaks } from "@/lib/track-ayat";
 
 export const runtime = "nodejs";
 
@@ -73,5 +73,8 @@ export async function GET(_req: Request, ctx: Ctx) {
     // timings records it beside each verdict.
     method: timeline.method,
     ayat,
+    // What Skip breaks may jump: only what was measured and confirmed
+    // (lib/break-check.ts). Empty for a timeline nobody has checked.
+    breaks: timedBreaks(timeline, track, ayat),
   });
 }

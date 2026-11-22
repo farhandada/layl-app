@@ -1,6 +1,7 @@
 import "server-only";
 import { isNoOp, keepRanges, parseEditMap, toEditedTime } from "@/lib/edit-map";
-import type { AyahTimeline } from "@/lib/ayah-timeline";
+import type { AyahTimeline, TimelineBreak } from "@/lib/ayah-timeline";
+import { clearOfAyat } from "@/lib/gap-skip";
 import { ayahOwnText, basmalaText, loadBySurah } from "@/lib/quran-corpus";
 import { translationOf } from "@/lib/translation";
 
@@ -83,6 +84,36 @@ export function timedAyat(
   // larger misses (0.4-0.7s) want snapping to the onset at alignment time.
   if (timeline.method !== "published") leadStarts(ayat);
   return ayat;
+}
+
+/**
+ * The timeline's confirmed breaks as the phone plays them: in **edited**
+ * time, like the ayat beside them, and clear of every one of those ayat.
+ *
+ * A break the edit cut out of collapses here the same way an ayah does — an
+ * import that took the Al-Fatihahs out leaves only the quiet round each one,
+ * and what is left is a break only if it is still a break's length. Clearing
+ * them of the ayat as served is what keeps a break measured before a start
+ * was moved from ever reaching into the ayah (see `clearOfAyat`).
+ *
+ * Empty where nobody has checked: unknown is not skipped.
+ */
+export function timedBreaks(
+  timeline: AyahTimeline,
+  track: { editMap: unknown; durationSeconds: number },
+  ayat: TimedAyah[],
+): TimelineBreak[] {
+  if (!timeline.breaks?.length) return [];
+  const map = parseEditMap(track.editMap);
+  const edited = isNoOp(map)
+    ? null
+    : keepRanges(map, map.sourceDurationSeconds ?? track.durationSeconds);
+  const moved = timeline.breaks.map((b) => ({
+    ...b,
+    startSeconds: edited ? toEditedTime(edited, b.startSeconds) : b.startSeconds,
+    endSeconds: edited ? toEditedTime(edited, b.endSeconds) : b.endSeconds,
+  }));
+  return clearOfAyat(moved, ayat);
 }
 
 /** How much earlier an aligner-made start is served. See its call site. */

@@ -1,66 +1,70 @@
 /**
- * Skip breaks: jump over the long stretches of a recording between two ayat
- * that no ayah accounts for — in a Taraweeh recording, the rukuh and sujood
- * between rakahs and the Al-Fatihah that opens the next one — using the
- * measured ayah timeline (Track.ayahTimings, through /ayat in edited time).
- * Asked for in Nov 2026 as "skip dhikr & silence", and called Skip gaps
- * until the owner found that name didn't say what it does.
+ * Skip breaks: jump over the stretches of a recording that are not the
+ * surah — in a Taraweeh recording, the Al-Fatihah that opens each rakah and
+ * the quiet round it; anywhere, a long silence. Asked for in Nov 2026 as
+ * "skip dhikr & silence", and called Skip gaps until the owner found that
+ * name didn't say what it does.
  *
  * Pure, so the rules can be tested without audio (`pnpm test:gap-skip`).
  *
- * The rule this feature lives by is the library's own: skipping recitation
- * is far worse than playing some dhikr. **A gap in the timeline is only a
- * gap in the timeline** — it is also what a mis-timed ayah looks like, and
- * that is not a caution, it is what was found. On Nov 21 2026 every stretch
- * this file would have skipped in production was listed (76 recordings of
- * 1,151 with a timeline, 84 stretches), and 17 of them, plus the 5 in the
- * local library, were cut out of the audio and transcribed:
+ * **A gap in the timeline is somewhere to look, never something to skip.**
+ * Until Nov 21 2026 it was skipped on sight: any stretch of 10s or more that
+ * no ayah accounted for, with the ayat either side following on. That day
+ * every such stretch in production was listed (84, on 76 of 1,151 recordings)
+ * and 22 were cut out of the audio and their words measured:
  *
  *  - Between ayah n and n+1, 10 to 27s (33 in production, 12 heard): every
- *    one was the surah. Maher Al Meaqli's Al-Hashr lost ayah 21 whole, his
- *    Hud ayah 16, Ahmad Al-Ajmy's An-Nisa ayah 56, each with the ayat either
- *    side in order and nothing to say a line was missing. All studio
+ *    one was the surah. Most were **the reciter saying the ayah again** —
+ *    Maher Al Meaqli recites Al-Hashr 21 twice, Hud 16 twice, Ahmad Al-Ajmy
+ *    An-Nisa 56 twice — and the timeline holds one of the two, so the other
+ *    looks exactly like a gap with n and n+1 either side of it. All studio
  *    recordings, which have no breaks at all.
- *  - After the last ayah (17, 6 heard): three were silence, and two were
- *    recitation — the last ayah of Abu Bakr Al Shatri's Al-Mulk, and the
- *    last 150 seconds of Maher Al Meaqli's Al-Insan.
+ *  - After the last ayah (17, 6 heard): Abu Bakr Al Shatri's Al-Mulk was its
+ *    last ayah recited a second time. Three were silence. Two were nothing
+ *    at all: the file's header claims more audio than it holds (Maher's
+ *    Al-Insan says 449s and decodes to 300.6s), so the "gap" is past the end.
  *  - Before ayah 1 (34, 2 heard, none with a Basmala line): the reciter's
  *    isti'adha and Basmala.
  *  - The real ones, on the six-rakah Al-Baqarah: four of 51 to 60s, each a
- *    whole Al-Fatihah with the dhikr round it.
+ *    whole Al-Fatihah. And on two of the four the next ayah's own first
+ *    words were inside the gap — its stored start is six seconds late — so
+ *    even a real break, skipped by the timeline's edges, clipped the surah.
  *
- * It was on by default the whole time. So what is skipped now is only what
- * that evidence supports, and where it has no answer nothing is skipped:
- * between two ayat that follow on, from MIN_BREAK_SECONDS up; before a
- * Basmala line that was itself measured; never the end.
+ * It was on by default the whole time. For some hours the rule was a bound
+ * (30s between two ayat, nothing else), which took every false one out and
+ * proved nothing. Now a gap is only a **candidate** (`breakCandidates`), and what is
+ * skipped is what `confirmBreaks` can account for: everything that can be
+ * heard in it (lib/break-check.ts measures the words, with the CTC model
+ * forced alignment uses, and the sound level beside them) is either part of
+ * an Al-Fatihah or it ends the break. A break is a run of at least
+ * MIN_BREAK_SECONDS holding nothing else — Al-Fatihah, or quiet. One
+ * unexplained word or one unexplained stretch of sound, and it stops there:
+ * that may be the surah, and all twelve repeats above are refused by exactly
+ * that.
  *
- * What a length cannot do is say what a stretch holds. The loudness can't
- * either — the real breaks are an Al-Fatihah, as loud as the surah. Knowing
- * needs the stretch's own words checked against the surah's at alignment
- * time, and until that exists this rule is a bound, not a proof.
+ * **Sound as well as words, and that is not belt and braces.** The first
+ * version asked the words alone, and called 12 seconds of Maher Al Meaqli's
+ * Al-Ma'idah "quiet" that were ayah 29 at full voice: he says it twice, both
+ * inside one of the model's thirty-second windows, and the model wrote it
+ * once and stayed silent through the other. A model that has learnt the
+ * Qur'an's text can leave out a repeat. No words is not no recitation; a
+ * level meter has no such opinion. Caught by listening to the stretch before
+ * anything was stored.
+ *
+ * The verdicts are stored on the timeline (`breaks`), so the phone is handed
+ * a list and decides nothing. A timeline never checked has no breaks.
  */
 
 export type GapAyah = { ayah: number; startSeconds: number; endSeconds: number };
 
 /**
- * The shortest stretch between two ayat that is skipped.
- *
- * It was 10. Measured Nov 21 2026 (the table is in the file comment): the 33
- * such stretches in production ran 9.9 to 26.7s and all 12 transcribed were
- * recitation; the four real rakah breaks ran 50.7 to 59.7s. Thirty sits
- * between with room on both sides and takes every false one out. The one
- * real stretch it gives up is 16.1s on the Ash-Shu'ara recording — the tail
- * of an Al-Fatihah — which now plays.
+ * The shortest stretch worth looking at, and the shortest confirmed run
+ * skipped. Shorter is a breath, or a mujawwad reciter's pause between ayat,
+ * which is part of the recitation.
  */
-export const MIN_BREAK_SECONDS = 30;
+export const MIN_BREAK_SECONDS = 10;
 
-/**
- * The shortest lead-in skipped before a recording's Basmala line. Shorter is
- * a breath and the isti'adha, which is how a recitation begins.
- */
-export const MIN_LEAD_IN_SECONDS = 10;
-
-/** Landing this far before the next ayah, so its first sound isn't clipped. */
+/** Landing this far before the next word, so its first sound isn't clipped. */
 export const LAND_BEFORE_SECONDS = 0.4;
 
 /**
@@ -69,70 +73,182 @@ export const LAND_BEFORE_SECONDS = 0.4;
  */
 const MIN_JUMP_SECONDS = 2;
 
-/** A stretch the player jumps over, in the same seconds the timeline is in. */
-export type SkippedStretch = {
-  /** Where the recitation before it stops (0 for a lead-in). */
-  startSeconds: number;
-  /** Where playback lands: just ahead of the next line. */
-  endSeconds: number;
-  /** A lead-in before the Basmala, or a break between two ayat. */
-  where: "opening" | "between";
+/** How much of a break an Al-Fatihah has to fill for the break to be called one. */
+const FATIHAH_SHARE_SECONDS = 5;
+
+/** Voice this far outside a Fatihah's words is still its own. */
+const FATIHAH_VOICE_MARGIN_SECONDS = 0.6;
+
+/** A sound shorter than this is a click, not a voice. */
+const MIN_SOUND_SECONDS = 0.25;
+
+type Range = { startSeconds: number; endSeconds: number };
+
+/** A stretch no ayah accounts for. Somewhere to look. */
+export type BreakCandidate = Range & {
+  /** Before the first ayah, between two, or after the last. */
+  where: "opening" | "between" | "ending";
+};
+
+/** A stretch shown, by its own words, not to be the surah. What is skipped. */
+export type ConfirmedBreak = Range & {
+  /** An Al-Fatihah (with whatever quiet is round it), or no words at all. */
+  holds: "fatihah" | "quiet";
 };
 
 /**
- * Every stretch of this recording that would be skipped, in order.
+ * Where a break could be: every stretch of MIN_BREAK_SECONDS or more that the
+ * timeline leaves unaccounted for.
  *
- * The one statement of the rule: `gapSkipTarget` reads its answer off this
- * list, and so does everything that tells a person what Skip breaks does
- * (the player's count, its list, the marks on its seek line). They can't
- * disagree about what a break is, because there is nowhere else it is
- * decided.
+ * `durationSeconds` must be the audio's real length, decoded — not the stored
+ * figure, which is the file header's and was 148 seconds too long on one
+ * recording and 733 on another.
  */
-export function skippedStretches(ayat: GapAyah[]): SkippedStretch[] {
+export function breakCandidates(ayat: GapAyah[], durationSeconds: number): BreakCandidate[] {
   if (ayat.length === 0) return [];
   const sorted = [...ayat].sort((a, b) => a.startSeconds - b.startSeconds);
-  const out: SkippedStretch[] = [];
-  const land = (start: number) => Math.max(0, start - LAND_BEFORE_SECONDS);
+  const out: BreakCandidate[] = [];
 
-  // Before the Basmala line (ayah 0), and only that. A timeline whose first
-  // line is ayah 1 has the reciter's Basmala *inside* its lead-in — all 34
-  // lead-ins in production were that — and one that begins later still has
-  // lost its opening.
+  // Before the opening, where the timeline starts at the surah's start. One
+  // that begins at ayah 7 has lost its opening, and the "gap" is the opening.
   const first = sorted[0];
-  if (first.ayah === 0 && first.startSeconds >= MIN_LEAD_IN_SECONDS) {
-    out.push({ startSeconds: 0, endSeconds: land(first.startSeconds), where: "opening" });
+  if (first.ayah <= 1 && first.startSeconds >= MIN_BREAK_SECONDS) {
+    out.push({ startSeconds: 0, endSeconds: first.startSeconds, where: "opening" });
   }
 
   for (let i = 1; i < sorted.length; i++) {
     const prev = sorted[i - 1];
     const next = sorted[i];
     if (next.startSeconds - prev.endSeconds < MIN_BREAK_SECONDS) continue;
-    // Ayat missing between them may be the stretch itself.
+    // Ayat missing between them may be the stretch itself. The words would
+    // say so too; this is the guard that needs no audio, kept beside it.
     const followsOn =
       next.ayah === prev.ayah + 1 || // the next ayah
       next.ayah <= prev.ayah; // going back: a new pass, or the next rakah starting over
     if (!followsOn) continue;
-    out.push({ startSeconds: prev.endSeconds, endSeconds: land(next.startSeconds), where: "between" });
+    out.push({ startSeconds: prev.endSeconds, endSeconds: next.startSeconds, where: "between" });
   }
 
-  // Nothing after the last ayah. Trailing silence costs a few seconds before
-  // the next recitation; the alternative cost Al-Mulk its last ayah.
+  const lastEnd = Math.max(...sorted.map((a) => a.endSeconds));
+  if (durationSeconds - lastEnd >= MIN_BREAK_SECONDS) {
+    out.push({ startSeconds: lastEnd, endSeconds: durationSeconds, where: "ending" });
+  }
   return out;
 }
 
-/** Where to jump to from `time`, or null to keep playing. */
-export function gapSkipTarget(ayat: GapAyah[], time: number): number | null {
-  // Inside any ayah: recitation, keep playing. Asked of every ayah and not
-  // only the two either side, since a reciter going back can leave one pass
-  // overlapping the stretch between two others.
+/**
+ * The parts of a candidate that its own words account for.
+ *
+ * `words` are the measured words in and around it, each with the time it was
+ * said; `sound` every stretch where the recording is as loud as recitation;
+ * `fatihah` the recitations of Al-Fatihah found among the words. A word or a
+ * sound inside one of those is the Fatihah's. **Everything else heard ends
+ * the break**, whatever it is: it may be the surah, recited again or timed
+ * late. So a break is a run between two such things (or the candidate's own
+ * edges) holding only Fatihah and quiet, and the list can be empty, or
+ * shorter than the candidate, or several pieces of it.
+ *
+ * It ends LAND_BEFORE_SECONDS ahead of whatever stops it — the word, or the
+ * next ayah's start — except at the very end of the recording.
+ */
+export function confirmBreaks(
+  candidate: BreakCandidate,
+  words: Range[],
+  sound: Range[],
+  fatihah: Range[],
+): ConfirmedBreak[] {
+  const from = candidate.startSeconds;
+  const to = candidate.endSeconds;
+  const inFatihah = (w: Range) =>
+    fatihah.some((f) => w.startSeconds >= f.startSeconds - 0.05 && w.endSeconds <= f.endSeconds + 0.05);
+  // The Fatihah's own voice runs a little past the edges of its words — a
+  // held last syllable — and that tail is the Fatihah's, not a stop.
+  const outside = (s: Range): Range[] => {
+    let left: Range[] = [s];
+    for (const f of fatihah) {
+      const a = f.startSeconds - FATIHAH_VOICE_MARGIN_SECONDS;
+      const b = f.endSeconds + FATIHAH_VOICE_MARGIN_SECONDS;
+      left = left.flatMap((p) => {
+        if (b <= p.startSeconds || a >= p.endSeconds) return [p];
+        return [
+          { startSeconds: p.startSeconds, endSeconds: a },
+          { startSeconds: b, endSeconds: p.endSeconds },
+        ];
+      });
+    }
+    return left.filter((p) => p.endSeconds - p.startSeconds >= MIN_SOUND_SECONDS);
+  };
+  const stops = [...words.filter((w) => !inFatihah(w)), ...sound.flatMap(outside)]
+    .filter((w) => w.endSeconds > from && w.startSeconds < to)
+    .sort((a, b) => a.startSeconds - b.startSeconds);
+
+  const out: ConfirmedBreak[] = [];
+  const keep = (start: number, end: number) => {
+    if (end - start < MIN_BREAK_SECONDS) return;
+    const filled = fatihah.reduce(
+      (n, f) => n + Math.max(0, Math.min(end, f.endSeconds) - Math.max(start, f.startSeconds)),
+      0,
+    );
+    out.push({
+      startSeconds: start,
+      endSeconds: end,
+      holds: filled >= FATIHAH_SHARE_SECONDS ? "fatihah" : "quiet",
+    });
+  };
+
+  let cursor = from;
+  for (const stop of stops) {
+    keep(cursor, stop.startSeconds - LAND_BEFORE_SECONDS);
+    cursor = Math.max(cursor, stop.endSeconds);
+  }
+  keep(cursor, candidate.where === "ending" ? to : to - LAND_BEFORE_SECONDS);
+  return out;
+}
+
+/**
+ * Where to jump to from `time`, or null to keep playing.
+ *
+ * `breaks` is the confirmed list as the server sends it, already in the
+ * player's seconds and already clear of every ayah (lib/track-ayat.ts). The
+ * ayat are asked anyway: nothing here jumps from inside one, whatever a
+ * list says.
+ */
+export function gapSkipTarget(ayat: GapAyah[], breaks: Range[], time: number): number | null {
   for (const a of ayat) {
     if (time >= a.startSeconds && time < a.endSeconds) return null;
   }
-  const stretch = skippedStretches(ayat).find(
-    (s) => time >= s.startSeconds && time < s.endSeconds,
-  );
-  if (!stretch) return null;
-  return stretch.endSeconds - time >= MIN_JUMP_SECONDS ? stretch.endSeconds : null;
+  const inside = breaks.find((b) => time >= b.startSeconds && time < b.endSeconds);
+  if (!inside) return null;
+  return inside.endSeconds - time >= MIN_JUMP_SECONDS ? inside.endSeconds : null;
+}
+
+/**
+ * A stored break as the player may use it: outside every ayah.
+ *
+ * The breaks were measured against the timings stored beside them, and a
+ * start can be moved afterwards (`timings:snap`, `timings:confirm`) without
+ * the breaks being measured again. So the list is never trusted over the
+ * ayat: whatever of a break now lies under an ayah is taken off it, and what
+ * is left is kept only if it is still a break's length.
+ */
+export function clearOfAyat<T extends Range>(breaks: T[], ayat: GapAyah[]): T[] {
+  const out: T[] = [];
+  for (const b of breaks) {
+    let pieces: Range[] = [{ startSeconds: b.startSeconds, endSeconds: b.endSeconds }];
+    for (const a of ayat) {
+      pieces = pieces.flatMap((p) => {
+        if (a.endSeconds <= p.startSeconds || a.startSeconds >= p.endSeconds) return [p];
+        return [
+          { startSeconds: p.startSeconds, endSeconds: a.startSeconds - LAND_BEFORE_SECONDS },
+          { startSeconds: a.endSeconds, endSeconds: p.endSeconds },
+        ];
+      });
+    }
+    for (const p of pieces) {
+      if (p.endSeconds - p.startSeconds >= MIN_BREAK_SECONDS) out.push({ ...b, ...p });
+    }
+  }
+  return out;
 }
 
 /** A break's length as the app writes it: "59s" under a minute, "3:40" over. */

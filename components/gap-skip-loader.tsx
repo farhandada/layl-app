@@ -9,8 +9,7 @@ import {
   useSkipGaps,
   type BreakSkipped,
 } from "@/lib/gap-skip-state";
-import { breakLength } from "@/lib/gap-skip";
-import type { GapAyah } from "@/lib/gap-skip";
+import { breakLength, type ConfirmedBreak, type GapAyah } from "@/lib/gap-skip";
 
 /**
  * Keeps the timeline Skip breaks works from in step with what's playing,
@@ -35,11 +34,13 @@ export default function GapSkipLoader() {
     let cancelled = false;
     fetch(`/api/tracks/${trackId}/ayat`, { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
-      .then((data: { ayat: GapAyah[] } | null) => {
-        if (cancelled || !data?.ayat?.length) return;
+      .then((data: { ayat: GapAyah[]; breaks?: ConfirmedBreak[] } | null) => {
+        // No confirmed break, nothing to skip by: most recitations.
+        if (cancelled || !data?.ayat?.length || !data.breaks?.length) return;
         setGapTimeline({
           trackId,
           ayat: data.ayat.map(({ ayah, startSeconds, endSeconds }) => ({ ayah, startSeconds, endSeconds })),
+          breaks: data.breaks,
         });
       })
       .catch(() => {});

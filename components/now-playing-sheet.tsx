@@ -28,7 +28,7 @@ import SurahArabic from "@/components/surah-arabic";
 import TrackMenu from "@/components/track-menu";
 import { formatTime, trackDisplayTitle } from "@/lib/types";
 import { activeAyahIndex } from "@/lib/ayah-timeline";
-import { breakLength, skippedStretches, type SkippedStretch } from "@/lib/gap-skip";
+import { breakLength, type ConfirmedBreak } from "@/lib/gap-skip";
 import { hearBreak, setSkipGaps, useSkipGaps } from "@/lib/gap-skip-state";
 import Switch from "@/components/switch";
 import { queueSource } from "@/lib/play-queue";
@@ -101,10 +101,10 @@ export default function NowPlayingSheet({
   );
   const showFollowAlong = !!current && followAlongFor === current.id && !!timeline;
 
-  // The breaks in this recording, by the same list the player jumps by
-  // (lib/gap-skip.ts) — so what is counted, listed and cut out of the seek
-  // line here is exactly what will be skipped, and nothing else.
-  const breaks = useMemo(() => (timeline ? skippedStretches(timeline.ayat) : []), [timeline]);
+  // The breaks in this recording: the list the server confirmed and the
+  // player jumps by (lib/gap-skip.ts) — so what is counted, listed and cut
+  // out of the seek line here is exactly what will be skipped, nothing else.
+  const breaks = useMemo<ConfirmedBreak[]>(() => timeline?.breaks ?? [], [timeline]);
 
   // The controls that open a panel sit near the bottom of the sheet, so on a
   // phone the panel itself lands below the fold — it has to be brought up, or
@@ -168,7 +168,7 @@ export default function NowPlayingSheet({
   // Hear one break: play it from its start, once, with the skip standing
   // down for it. "Skips 4 breaks" is a claim about audio; this is the way to
   // check it by ear, which is the only check the owner trusts for a cut.
-  function hear(stretch: SkippedStretch) {
+  function hear(stretch: ConfirmedBreak) {
     if (!current) return;
     hearBreak(current.id, stretch);
     seek(stretch.startSeconds);
@@ -463,7 +463,7 @@ export default function NowPlayingSheet({
               <span className="min-w-0 flex-1">
                 <span className="block text-sm">Skip breaks</span>
                 <span className="block text-xs text-balance text-muted">
-                  Rukuh, sujood and Al-Fatihah between rakahs
+                  Al-Fatihah between rakahs, and long silences
                 </span>
               </span>
               <Switch on={skipGaps} label="Skip breaks" onChange={setSkipGaps} />
@@ -477,7 +477,12 @@ export default function NowPlayingSheet({
                 >
                   <Play size={14} fill="currentColor" className="shrink-0 text-muted" />
                   <span className="w-12 font-mono text-[13px]">{formatTime(b.startSeconds)}</span>
-                  <span className="flex-1 text-muted">{breakLength(b.endSeconds - b.startSeconds)}</span>
+                  {/* What it is, because that is what was checked: every
+                      sound in a break is Al-Fatihah, or there is none. */}
+                  <span className="flex-1 truncate">
+                    {b.holds === "fatihah" ? "Al-Fatihah" : "Silence"}
+                    <span className="text-muted"> · {breakLength(b.endSeconds - b.startSeconds)}</span>
+                  </span>
                   <span className="text-xs text-muted">Hear it</span>
                 </button>
               </li>
@@ -585,7 +590,7 @@ function ModeButton({
  * the line wide: 55 seconds of a two-hour recording is under 3px, and a cut
  * that can't be seen explains nothing.
  */
-function lineWithBreaks(progress: number, breaks: SkippedStretch[], max: number): string {
+function lineWithBreaks(progress: number, breaks: ConfirmedBreak[], max: number): string {
   const cuts = breaks.map((b) => {
     const from = (b.startSeconds / max) * 100;
     const to = Math.max((b.endSeconds / max) * 100, from + 0.8);

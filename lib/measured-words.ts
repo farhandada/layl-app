@@ -24,6 +24,33 @@ const TIMEOUT_PER_SECOND_MS = 1_500;
 /** How the words are grouped into lines. Nothing reads the grouping. */
 const LINE_SECONDS = 30;
 
+/** What scripts/ctc_words.py writes: a word and the seconds it was said in. */
+export type CtcWord = { text: string; start: number; end: number };
+
+/**
+ * Measured words as transcript lines, the shape `findFatihahRecitations` and
+ * `placeWords` read. `offsetSeconds` is where the measured clip began in the
+ * recording, for a clip that is only part of one (lib/break-check.ts).
+ */
+export function wordsToLines(raw: CtcWord[], offsetSeconds = 0): TranscriptSegment[] {
+  const lines: TranscriptSegment[] = [];
+  for (const word of raw) {
+    if (!word.text || !Number.isFinite(word.start) || !Number.isFinite(word.end)) continue;
+    const start = word.start + offsetSeconds;
+    const end = word.end + offsetSeconds;
+    const last = lines[lines.length - 1];
+    const item = { text: word.text, startSeconds: start, endSeconds: end };
+    if (last && start < last.startSeconds + LINE_SECONDS) {
+      last.text = `${last.text} ${word.text}`;
+      last.endSeconds = Math.max(last.endSeconds, end);
+      last.words!.push(item);
+    } else {
+      lines.push({ startSeconds: start, endSeconds: end, text: word.text, words: [item] });
+    }
+  }
+  return lines;
+}
+
 export function measuredWordsAvailable(): boolean {
   return Boolean(PYTHON);
 }
@@ -53,30 +80,9 @@ export async function measureWords(
       maxBuffer: 16 * 1024 * 1024,
     });
 
-    const raw = JSON.parse(await fs.readFile(outPath, "utf8")) as {
-      text: string;
-      start: number;
-      end: number;
-    }[];
+    const raw = JSON.parse(await fs.readFile(outPath, "utf8")) as CtcWord[];
 
-    const lines: TranscriptSegment[] = [];
-    for (const word of raw) {
-      if (!word.text || !Number.isFinite(word.start) || !Number.isFinite(word.end)) continue;
-      const last = lines[lines.length - 1];
-      const item = { text: word.text, startSeconds: word.start, endSeconds: word.end };
-      if (last && word.start < last.startSeconds + LINE_SECONDS) {
-        last.text = `${last.text} ${word.text}`;
-        last.endSeconds = Math.max(last.endSeconds, word.end);
-        last.words!.push(item);
-      } else {
-        lines.push({
-          startSeconds: word.start,
-          endSeconds: word.end,
-          text: word.text,
-          words: [item],
-        });
-      }
-    }
+    const lines = wordsToLines(raw);
     return lines.length > 0 ? lines : null;
   } catch (err) {
     // Named for the reason lib/forced-align.ts gives: "it quietly didn't run"

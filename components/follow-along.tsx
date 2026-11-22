@@ -23,6 +23,8 @@ export type AyahTimelineData = {
   surahName: string | null;
   coverage: number;
   ayat: TimedAyah[];
+  /** Confirmed breaks, for Skip breaks (lib/gap-skip.ts). Absent on an old cached answer. */
+  breaks?: { startSeconds: number; endSeconds: number; holds: "fatihah" | "quiet" }[];
 };
 
 /**

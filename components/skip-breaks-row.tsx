@@ -22,7 +22,7 @@ export default function SkipBreaksRow({ className }: { className: string }) {
       <span className="min-w-0 flex-1">
         <span className="block text-sm">Skip breaks</span>
         <span className="block text-xs text-muted">
-          Rukuh, sujood and Al-Fatihah between rakahs
+          Al-Fatihah between rakahs, and long silences
         </span>
       </span>
       <Switch on={on} label="Skip breaks" onChange={setSkipGaps} />

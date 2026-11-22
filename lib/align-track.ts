@@ -31,6 +31,7 @@ import {
 import { forcedAlign, forcedAlignAvailable } from "@/lib/forced-align";
 import { ayahOwnText, basmalaText, loadBySurah } from "@/lib/quran-corpus";
 import { arabicWords } from "@/lib/arabic";
+import { BREAK_CHECK_VERSION, breakCheckAvailable, checkBreaks } from "@/lib/break-check";
 import { findSilences } from "@/lib/audio-trim";
 import { loudnessEnvelope, snapStartsToVoice, startAtOnset } from "@/lib/audio-onset";
 import {
@@ -306,11 +307,12 @@ type Located = {
  * URL — most of the library), and a local path handed straight in by the
  * backfill script.
  */
-type LocalCopy =
+export type LocalCopy =
   | { filePath: string; cleanup: () => Promise<void> }
   | { reason: string };
 
-async function localCopy(url: string): Promise<LocalCopy> {
+/** Exported for `pnpm breaks:check`, which needs the same file the same way. */
+export async function localCopy(url: string): Promise<LocalCopy> {
   const key = storageKeyFor(url);
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "quran-align-"));
   const filePath = path.join(dir, "audio.mp3");
@@ -618,6 +620,15 @@ export async function alignTrack(
       }
     }
 
+    // Which of the gaps these timings leave are breaks (lib/break-check.ts),
+    // measured now while the file is here. Best effort, and its own failure:
+    // a timeline with no verdict simply skips nothing, and `pnpm breaks:check`
+    // picks it up. The gaps belong to *these* timings, which is why a fresh
+    // timeline never inherits the old one's breaks.
+    const checked = breakCheckAvailable()
+      ? await checkBreaks(copy.filePath, timings, located.surahNumber).catch(() => null)
+      : null;
+
     await withRetry("storing the timings", () =>
       prisma.track.update({
         where: { id: trackId },
@@ -630,6 +641,7 @@ export async function alignTrack(
             lastAyah: located.lastAyah,
             coverage: located.coverage,
             timings,
+            ...(checked ? { breaks: checked.breaks, breaksCheck: BREAK_CHECK_VERSION } : {}),
           },
         },
       }),

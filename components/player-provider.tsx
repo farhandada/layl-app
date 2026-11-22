@@ -647,7 +647,7 @@ export default function PlayerProvider({
       ) {
         const gaps = gapTimelineFor(currentIdRef.current);
         const from = audio.currentTime;
-        const to = gaps ? gapSkipTarget(gaps.ayat, from) : null;
+        const to = gaps ? gapSkipTarget(gaps.ayat, gaps.breaks, from) : null;
         if (to !== null) {
           audio.currentTime = to;
           setCurrentTime(to);

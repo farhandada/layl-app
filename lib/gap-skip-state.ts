@@ -1,7 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import type { GapAyah, SkippedStretch } from "@/lib/gap-skip";
+import type { ConfirmedBreak, GapAyah } from "@/lib/gap-skip";
 
 /**
  * Skip breaks: the switch, and the timeline the player skips by.
@@ -58,7 +58,8 @@ export function useSkipGaps(): boolean {
   );
 }
 
-export type GapTimeline = { trackId: string; ayat: GapAyah[] };
+/** What's playing, as the skip needs it: its ayat, and its confirmed breaks. */
+export type GapTimeline = { trackId: string; ayat: GapAyah[]; breaks: ConfirmedBreak[] };
 
 let timeline: GapTimeline | null = null;
 
@@ -79,7 +80,7 @@ export function gapTimelineFor(trackId: string | null): GapTimeline | null {
  */
 let hearing: { trackId: string; startSeconds: number; endSeconds: number } | null = null;
 
-export function hearBreak(trackId: string, stretch: SkippedStretch) {
+export function hearBreak(trackId: string, stretch: ConfirmedBreak) {
   hearing = { trackId, startSeconds: stretch.startSeconds, endSeconds: stretch.endSeconds };
 }
 

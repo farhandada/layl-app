@@ -23,6 +23,12 @@ them, and a word cut by a window edge comes back as two fragments, which the
 matcher treats as the noise they are.
 
 Writes [{"text", "start", "end"}], seconds from the start of the file.
+
+    python scripts/ctc_words.py --batch <jobs.json>
+
+does the same for many files with the model loaded once: jobs.json is
+[{"audio", "out"}]. Loading is most of a short clip's cost, and checking a
+recording's breaks (lib/break-check.ts) measures a clip per break.
 """
 import json, subprocess, sys
 import numpy as np
@@ -43,12 +49,19 @@ def load(path):
 
 
 def main():
-    audio_path, out_path = sys.argv[1:3]
+    if sys.argv[1] == "--batch":
+        jobs = json.load(open(sys.argv[2]))
+    else:
+        jobs = [{"audio": sys.argv[1], "out": sys.argv[2]}]
     processor = AutoProcessor.from_pretrained(MODEL)
     model = AutoModelForCTC.from_pretrained(MODEL).eval()
     device = "mps" if torch.backends.mps.is_available() else "cpu"
     model.to(device)
+    for job in jobs:
+        measure(processor, model, device, job["audio"], job["out"])
 
+
+def measure(processor, model, device, audio_path, out_path):
     audio = load(audio_path)
     step = WINDOW_SECONDS * SR
     words = []

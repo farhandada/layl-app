@@ -24,12 +24,14 @@
  * English preference in its own throwaway browser profile.
  */
 import { devices, webkit, type Browser, type Page } from "playwright";
-import { MIN_BREAK_SECONDS, skippedStretches } from "../lib/gap-skip";
+import { MIN_BREAK_SECONDS, type ConfirmedBreak } from "../lib/gap-skip";
 
 const BASE = process.env.PHONE_BASE_URL ?? "http://localhost:3000";
 const SURAH = Number(process.env.PHONE_SURAH ?? 26);
 /** A surah with a recording that has a rakah break in it, for `breaks`. */
 const BREAK_SURAH = Number(process.env.PHONE_BREAK_SURAH ?? 2);
+/** And one with a timeline and no break at all, which is most of them. */
+const PLAIN_SURAH = Number(process.env.PHONE_PLAIN_SURAH ?? 55);
 const args = process.argv.slice(2);
 const headed = args.includes("--headed");
 const only = args.filter((a) => !a.startsWith("--"));
@@ -790,10 +792,10 @@ async function checkDiscoverSlow(browser: Browser) {
  * Skip breaks, in the player itself: a rakah break is jumped to the ayah
  * after it, and nothing shorter is touched.
  *
- * The rule is `pnpm test:gap-skip`; this is that the player obeys it, on a
- * real recording, at Safari's timeupdate pace. The two controls are what the
- * rule skipped before Nov 21 2026 and must not: the inside of an ayah, and a
- * pause between two ayat too short to be a break.
+ * What a break is, is `pnpm test:gap-skip`; this is that the player obeys
+ * the list it is handed, on a real recording, at Safari's timeupdate pace.
+ * The two controls are the inside of an ayah, and a pause between two ayat
+ * too short to be a break.
  */
 async function checkBreaks(browser: Browser) {
   const page = await signedInPage(browser);
@@ -806,8 +808,12 @@ async function checkBreaks(browser: Browser) {
       .catch(() => null);
     await buttons.nth(i).tap();
     const res = await ayatResponse;
-    const ayat: Ayah[] = res?.ok() ? ((await res.json().catch(() => null))?.ayat ?? []) : [];
-    const stretch = skippedStretches(ayat).find((s) => s.where === "between");
+    const body = res?.ok() ? await res.json().catch(() => null) : null;
+    const ayat: Ayah[] = body?.ayat ?? [];
+    // The breaks are the server's: measured and confirmed (lib/break-check.ts,
+    // `pnpm breaks:check`), never worked out from the ayat on the phone.
+    const all: ConfirmedBreak[] = body?.breaks ?? [];
+    const stretch = all[0];
     if (!stretch) continue;
 
     await page.waitForFunction(() => {
@@ -862,7 +868,6 @@ async function checkBreaks(browser: Browser) {
     }
 
     // ---- and what the player says about it
-    const all = skippedStretches(ayat);
     await page.locator('button[aria-label="Open now playing"]').tap();
     const chip = page.getByRole("button", { name: /\d+ breaks?$/ });
     await chip.waitFor({ timeout: 10_000 });
@@ -919,7 +924,7 @@ async function checkBreaks(browser: Browser) {
 
     // A recording with no break has no such control: it was on every one.
     await page.evaluate(() => document.querySelector("audio")!.pause());
-    await page.goto(`${BASE}/surah/${SURAH}`);
+    await page.goto(`${BASE}/surah/${PLAIN_SURAH}`);
     const others = page.locator('button[aria-label^="Play "]');
     await others.first().waitFor({ timeout: 15_000 });
     let tried = false;
@@ -929,8 +934,9 @@ async function checkBreaks(browser: Browser) {
         .catch(() => null);
       await others.nth(k).tap();
       const r = await got;
-      const its: Ayah[] = r?.ok() ? ((await r.json().catch(() => null))?.ayat ?? []) : [];
-      if (its.length === 0 || skippedStretches(its).length > 0) continue;
+      const theirs = r?.ok() ? await r.json().catch(() => null) : null;
+      const its: Ayah[] = theirs?.ayat ?? [];
+      if (its.length === 0 || (theirs?.breaks ?? []).length > 0) continue;
       await page.locator('button[aria-label="Open now playing"]').tap();
       await page.getByText("Sleep timer").waitFor({ timeout: 10_000 });
       await page.waitForTimeout(2500);
@@ -938,17 +944,17 @@ async function checkBreaks(browser: Browser) {
         "breaks: no control on a recording without one",
         (await page.getByRole("button", { name: /breaks?$/ }).count()) === 0 &&
           (await page.getByText("Skip gaps").count()) === 0,
-        `surah ${SURAH}, ${its.length} ayat timed`,
+        `surah ${PLAIN_SURAH}, ${its.length} ayat timed`,
       );
       tried = true;
       break;
     }
-    if (!tried) check("breaks: no control on a recording without one", false, `nothing in surah ${SURAH} to try it on`);
+    if (!tried) check("breaks: no control on a recording without one", false, `nothing in surah ${PLAIN_SURAH} to try it on; set PHONE_PLAIN_SURAH`);
     await page.context().close();
     return;
   }
   await page.context().close();
-  throw new Error(`No recitation of surah ${BREAK_SURAH} here has a break of ${MIN_BREAK_SECONDS}s; set PHONE_BREAK_SURAH.`);
+  throw new Error(`No recitation of surah ${BREAK_SURAH} here has a confirmed break; run pnpm breaks:check, or set PHONE_BREAK_SURAH.`);
 }
 
 async function main() {

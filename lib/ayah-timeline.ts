@@ -84,6 +84,17 @@ export type TimingMethod = "forced" | "whisper" | "published";
  */
 export const MEASURED_METHODS: TimingMethod[] = ["forced", "published"];
 
+/**
+ * A stretch between ayat shown, by the words in it, not to be the surah:
+ * what Skip breaks may jump. Written by lib/break-check.ts; lib/gap-skip.ts
+ * says what it takes to be one. Original offsets, like the timings.
+ */
+export type TimelineBreak = {
+  startSeconds: number;
+  endSeconds: number;
+  holds: "fatihah" | "quiet";
+};
+
 export type AyahTimeline = {
   version: number;
   method: TimingMethod;
@@ -92,6 +103,12 @@ export type AyahTimeline = {
   lastAyah: number;
   coverage: number;
   timings: AyahTiming[];
+  /**
+   * The breaks measured against these timings, or **null where nobody has
+   * looked** — which is not "none". Stored beside `breaksCheck`, the
+   * checker's version; without that stamp a list is not believed.
+   */
+  breaks: TimelineBreak[] | null;
 };
 
 const finite = (v: unknown): number | null =>
@@ -132,6 +149,18 @@ export function parseAyahTimeline(value: unknown): AyahTimeline | null {
 
   if (timings.length === 0) return null;
 
+  const breaks =
+    typeof raw.breaksCheck === "number" && Array.isArray(raw.breaks)
+      ? (raw.breaks as Record<string, unknown>[])
+          .map((b) => ({
+            startSeconds: finite(b?.startSeconds) ?? -1,
+            endSeconds: finite(b?.endSeconds) ?? -1,
+            holds: b?.holds === "fatihah" ? ("fatihah" as const) : ("quiet" as const),
+          }))
+          .filter((b) => b.startSeconds >= 0 && b.endSeconds > b.startSeconds)
+          .sort((a, b) => a.startSeconds - b.startSeconds)
+      : null;
+
   return {
     version,
     method:
@@ -141,6 +170,7 @@ export function parseAyahTimeline(value: unknown): AyahTimeline | null {
     lastAyah: finite(raw.lastAyah) ?? Math.max(...timings.map((t) => t.ayah)),
     coverage: finite(raw.coverage) ?? 0,
     timings,
+    breaks,
   };
 }
 

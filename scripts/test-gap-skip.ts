@@ -1,145 +1,165 @@
 /**
- * Skip breaks (lib/gap-skip.ts), without audio.
+ * Skip breaks (lib/gap-skip.ts, lib/break-check.ts), without audio.
  *
- * Mostly the refusals: every case where a gap in the timeline might be
- * recitation the timeline lost or mis-timed, and so must be played. Skipping
- * dhikr is the convenience; never skipping an ayah is the requirement.
+ * Mostly the refusals: every case where a gap in the timeline is recitation
+ * the timeline does not show — an ayah recited a second time, a start timed
+ * late, a Basmala — and so must be played. Skipping a break is the
+ * convenience; never skipping an ayah is the requirement.
  *
- * The cases under "production" are real: each is a stretch the rule before
- * Nov 21 2026 skipped, cut out of the recording and transcribed, with the
- * times the stored timeline gave. They are here as times because that is all
- * the rule ever sees — the lesson being that times were not enough.
+ * Two halves. The first is the rules on made-up times. The second is
+ * **real**: scripts/fixtures/breaks-heard.json holds the words the CTC model
+ * measured round stretches of real recordings on Nov 21 2026, each with what
+ * a person-checked transcript said was there, and they go through the same
+ * `breaksIn` the checker calls. So a change to the rule, or to the Fatihah
+ * finder under it, is tried against the twelve repeats that the first
+ * version of this feature skipped, with no audio and no model.
+ * (`BREAKS_KEEP_WORDS=<dir> pnpm breaks:check …` is how a new case is kept.)
  */
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { breaksIn } from "../lib/break-check";
 import {
+  breakCandidates,
+  clearOfAyat,
+  confirmBreaks,
   gapSkipTarget,
   LAND_BEFORE_SECONDS,
   MIN_BREAK_SECONDS,
-  skippedStretches,
+  type BreakCandidate,
   type GapAyah,
 } from "../lib/gap-skip";
+import type { CtcWord } from "../lib/measured-words";
 
 const a = (ayah: number, start: number, end: number): GapAyah => ({ ayah, startSeconds: start, endSeconds: end });
+const w = (start: number, end: number) => ({ startSeconds: start, endSeconds: end });
 
 let failures = 0;
-function expect(name: string, got: number | null, want: number | null) {
-  const ok = got === want || (got !== null && want !== null && Math.abs(got - want) < 1e-9);
+function check(name: string, ok: boolean, detail = "") {
   if (!ok) failures++;
-  console.log(`${ok ? "ok  " : "FAIL"}  ${name}${ok ? "" : ` — got ${got}, want ${want}`}`);
+  console.log(`${ok ? "ok  " : "FAIL"}  ${name}${ok ? "" : ` — ${detail}`}`);
+}
+const same = (x: number, y: number) => Math.abs(x - y) < 1e-6;
+const spans = (list: { startSeconds: number; endSeconds: number }[]) =>
+  list.map((b) => `${b.startSeconds.toFixed(1)}–${b.endSeconds.toFixed(1)}`).join(", ") || "none";
+
+// ---- where to look ---------------------------------------------------------
+const rakah = [a(9, 80, 90), a(10, 90, 100), a(11, 160, 170), a(12, 170, 180)];
+{
+  const c = breakCandidates(rakah, 180);
+  check("a gap between ayah n and n+1 is a candidate", c.length === 1 && c[0].where === "between" && same(c[0].startSeconds, 100) && same(c[0].endSeconds, 160), spans(c));
+}
+for (const len of [MIN_BREAK_SECONDS - 0.1, MIN_BREAK_SECONDS, MIN_BREAK_SECONDS + 0.1]) {
+  const c = breakCandidates([a(1, 0, 10), a(2, 10 + len, 20 + len)], 20 + len);
+  check(`a gap of ${len.toFixed(1)}s ${len >= MIN_BREAK_SECONDS ? "is" : "is not"} looked at`, c.length === (len >= MIN_BREAK_SECONDS ? 1 : 0), spans(c));
+}
+check("ayah 10 then ayah 14: the gap may hold 11-13, not looked at", breakCandidates([a(10, 90, 100), a(14, 160, 170)], 170).length === 0);
+check("ayah 5 then ayah 1 again: a new pass, looked at", breakCandidates([a(5, 40, 50), a(1, 90, 100)], 100).length === 1);
+check("a lead-in before ayah 1 is looked at", breakCandidates([a(1, 30, 40), a(2, 40, 50)], 50)[0]?.where === "opening");
+check("a timeline starting at ayah 7 lost its opening: not looked at", breakCandidates([a(7, 30, 40), a(8, 40, 50)], 50).length === 0);
+check("the end is looked at", breakCandidates([a(6, 30, 40), a(7, 40, 50)], 65)[0]?.where === "ending");
+check(
+  "a header that runs past the audio makes no ending: the length is the decoded one",
+  // Maher Al Meaqli's Al-Insan: last ayah ends 298.4, audio is 300.6s, header says 448.6.
+  breakCandidates([a(30, 270, 284.6), a(31, 284.6, 298.4)], 300.6).length === 0 &&
+    breakCandidates([a(30, 270, 284.6), a(31, 284.6, 298.4)], 448.6).length === 1,
+);
+
+// ---- what the words say ----------------------------------------------------
+const between: BreakCandidate = { startSeconds: 100, endSeconds: 160, where: "between" };
+{
+  const quiet = confirmBreaks(between, [w(95, 99.8), w(160.2, 161)], [w(95, 99.9), w(160.1, 175)], []);
+  check("no words at all: the whole gap, to just before the next ayah", quiet.length === 1 && same(quiet[0].startSeconds, 100) && same(quiet[0].endSeconds, 160 - LAND_BEFORE_SECONDS) && quiet[0].holds === "quiet", spans(quiet));
+
+  const dense = Array.from({ length: 20 }, (_, i) => w(101 + i * 2.9, 103 + i * 2.9));
+  check("words all through it and no Fatihah: nothing", confirmBreaks(between, dense, dense, []).length === 0);
+
+  // What the first version got wrong. Maher Al Meaqli says Al-Ma'idah 29
+  // twice inside one of the model's windows, and the model wrote it once: no
+  // words for 12 seconds of an ayah at full voice. The level says otherwise.
+  check(
+    "no words, but as loud as recitation: nothing (a repeat the model left out)",
+    confirmBreaks(between, [w(95, 99.8), w(160.2, 161)], [w(95, 175)], []).length === 0,
+  );
+  const partLoud = confirmBreaks(between, [], [w(100, 112)], []);
+  check("sound, then quiet: only the quiet", partLoud.length === 1 && same(partLoud[0].startSeconds, 112), spans(partLoud));
+  check(
+    "a click is not a voice",
+    confirmBreaks(between, [], [w(130, 130.1)], []).length === 1,
+  );
+
+  const fatihah = [{ startSeconds: 104, endSeconds: 150 }];
+  const inIt = Array.from({ length: 20 }, (_, i) => w(104.5 + i * 2.2, 106 + i * 2.2));
+  // The Fatihah is as loud as the surah: its sound is its own, and a held
+  // last syllable running half a second past its last word is too.
+  const itsSound = [w(104, 150.5)];
+  const whole = confirmBreaks(between, inIt, itsSound, fatihah);
+  check("an Al-Fatihah fills it: skipped whole, and called one", whole.length === 1 && whole[0].holds === "fatihah" && same(whole[0].endSeconds, 160 - LAND_BEFORE_SECONDS), spans(whole));
+
+  // The next ayah's first words inside the gap: its stored start is late.
+  const late = confirmBreaks(between, [...inIt, w(152, 153), w(153.2, 154), w(154.5, 156)], [...itsSound, w(152, 160)], fatihah);
+  check("the next ayah's opening inside the gap ends the break before it", late.length === 1 && same(late[0].endSeconds, 152 - LAND_BEFORE_SECONDS), spans(late));
+
+  // A second recitation of the ayah before the Fatihah: only what follows it.
+  const repeatThen = confirmBreaks({ ...between, endSeconds: 200 }, [w(101, 103), w(103.5, 108), ...inIt.map((x) => w(x.startSeconds + 20, x.endSeconds + 20))], [w(101, 108), w(124, 170.4)], [{ startSeconds: 124, endSeconds: 170 }]);
+  check("words, then a Fatihah: the break starts after the words", repeatThen.length === 1 && same(repeatThen[0].startSeconds, 108), spans(repeatThen));
+
+  const one = confirmBreaks(between, [w(128, 129)], [], []);
+  check("one unexplained word in the middle splits it, and it is not skipped over", one.length === 2 && same(one[0].endSeconds, 128 - LAND_BEFORE_SECONDS) && same(one[1].startSeconds, 129), spans(one));
+
+  const short = confirmBreaks(between, [w(108, 109), w(117, 118), w(126, 127), w(135, 136), w(144, 145), w(153, 154)], [], []);
+  check("pieces under ten seconds are pauses, none kept", short.length === 0, spans(short));
+
+  const ending = confirmBreaks({ startSeconds: 300, endSeconds: 320, where: "ending" }, [w(295, 299.9)], [w(290, 299.95)], []);
+  check("trailing silence runs to the very end", ending.length === 1 && same(ending[0].endSeconds, 320), spans(ending));
 }
 
-// A rakah break: ayah 10 ends at 100, rukuh, sujood and the next Fatihah,
-// ayah 11 starts at 160.
-const rakah = [a(9, 80, 90), a(10, 90, 100), a(11, 160, 170), a(12, 170, 180)];
-expect("a rakah break between ayah n and n+1 is skipped", gapSkipTarget(rakah, 110), 160 - LAND_BEFORE_SECONDS);
-expect("inside an ayah plays on", gapSkipTarget(rakah, 95), null);
-expect("nearly at the next ayah, no jump", gapSkipTarget(rakah, 158.5), null);
-expect("a pause of eight seconds is played", gapSkipTarget([a(1, 0, 10), a(2, 18, 30)], 12), null);
+// ---- the jump ---------------------------------------------------------------
+const confirmed = [{ startSeconds: 100, endSeconds: 159.6, holds: "fatihah" as const }];
+check("inside a confirmed break: to its end", gapSkipTarget(rakah, confirmed, 110) === 159.6);
+check("inside an ayah plays on", gapSkipTarget(rakah, confirmed, 95) === null);
+check("nearly at the end of it, no jump", gapSkipTarget(rakah, confirmed, 158.5) === null);
+check("a gap nobody confirmed is played", gapSkipTarget(rakah, [], 110) === null);
+check("an ayah is never jumped from, whatever the list says", gapSkipTarget(rakah, [{ startSeconds: 85, endSeconds: 159.6 }], 95) === null);
 
-// The bound itself, swept: what flips, and where.
-for (const len of [MIN_BREAK_SECONDS - 0.1, MIN_BREAK_SECONDS, MIN_BREAK_SECONDS + 0.1]) {
-  const t = [a(1, 0, 10), a(2, 10 + len, 20 + len)];
-  expect(
-    `a stretch of ${len.toFixed(1)}s is ${len >= MIN_BREAK_SECONDS ? "skipped" : "played"}`,
-    gapSkipTarget(t, 12),
-    len >= MIN_BREAK_SECONDS ? 10 + len - LAND_BEFORE_SECONDS : null,
+// ---- a break measured before a start was moved -----------------------------
+{
+  const moved = clearOfAyat(confirmed, [a(10, 90, 100), a(11, 150, 170)]);
+  check("a start moved into a stored break takes that part off it", moved.length === 1 && same(moved[0].endSeconds, 150 - LAND_BEFORE_SECONDS), spans(moved));
+  check("…and if what is left is a pause, it is not a break", clearOfAyat(confirmed, [a(11, 105, 170)]).length === 0);
+  check("untouched where nothing overlaps", same(clearOfAyat(confirmed, rakah)[0].endSeconds, 159.6));
+}
+
+// ---- real recordings --------------------------------------------------------
+type Heard = {
+  name: string;
+  /** What a transcript of the stretch, read by a person, showed it to hold. */
+  heard: string;
+  surahNumber: number;
+  candidate: BreakCandidate;
+  clipStartSeconds: number;
+  words: [string, number, number][];
+  /** Where the clip is as loud as the reciter, in the recording's seconds. */
+  sound: [number, number][];
+  /** The breaks that are really there: none, for anything that is recitation. */
+  want: [number, number][];
+};
+const fixture = JSON.parse(
+  readFileSync(path.join(process.cwd(), "scripts", "fixtures", "breaks-heard.json"), "utf8"),
+) as Heard[];
+console.log(`\n${fixture.length} stretches of real recordings, by their measured words:`);
+for (const f of fixture) {
+  const words: CtcWord[] = f.words.map(([text, start, end]) => ({ text, start, end }));
+  const sound = f.sound.map(([startSeconds, endSeconds]) => ({ startSeconds, endSeconds }));
+  const got = breaksIn(f.candidate, words, sound, f.clipStartSeconds, f.surahNumber);
+  const ok =
+    got.length === f.want.length &&
+    got.every((g, i) => Math.abs(g.startSeconds - f.want[i][0]) < 0.6 && Math.abs(g.endSeconds - f.want[i][1]) < 0.6);
+  check(
+    `${f.name}: ${f.heard} → ${f.want.length ? `break ${f.want.map(([s, e]) => `${s.toFixed(1)}–${e.toFixed(1)}`).join(", ")}` : "played"}`,
+    ok,
+    `got ${spans(got)}`,
   );
 }
-
-// Missing ayat between: the gap may be the ayat themselves.
-expect(
-  "ayah 10 then ayah 14: the gap may hold 11-13, played",
-  gapSkipTarget([a(10, 90, 100), a(14, 160, 170)], 110),
-  null,
-);
-
-// The reciter going back — a new pass, or the next rakah opening again.
-expect(
-  "ayah 5 then ayah 1 again after a long break: a new pass, skipped",
-  gapSkipTarget([a(5, 40, 50), a(1, 90, 100)], 60),
-  90 - LAND_BEFORE_SECONDS,
-);
-
-// The opening.
-expect(
-  "lead-in before the Basmala line (ayah 0) is skipped",
-  gapSkipTarget([a(0, 25, 30), a(1, 30, 40)], 2),
-  25 - LAND_BEFORE_SECONDS,
-);
-expect("a short lead-in before the Basmala is played", gapSkipTarget([a(0, 6, 10), a(1, 10, 20)], 1), null);
-expect(
-  "a timeline starting at ayah 7 lost its opening: played",
-  gapSkipTarget([a(7, 30, 40), a(8, 40, 50)], 2),
-  null,
-);
-
-// The end: never.
-expect("after the surah's last ayah plays on", gapSkipTarget([a(6, 30, 40), a(7, 40, 50)], 52), null);
-expect("empty timeline does nothing", gapSkipTarget([], 10), null);
-
-// ---- production, Nov 21 2026: all of these were skipped, and were recitation
-expect(
-  "Maher Al Meaqli, Al-Hashr: 18.8s between ayat 20 and 21 was ayah 21 itself",
-  gapSkipTarget([a(20, 418.9, 430.7), a(21, 449.9, 471.1)], 435),
-  null,
-);
-expect(
-  "Ahmad Al-Ajmy, Al-Insan: 26.7s between 21 and 22, the longest of the 33",
-  gapSkipTarget([a(21, 248.5, 265.9), a(22, 293.0, 303.9)], 270),
-  null,
-);
-expect(
-  "Ahmad Al-Ajmy, An-Nisa: 25.2s between 56 and 57 was ayah 56",
-  gapSkipTarget([a(56, 1649.6, 1674.0), a(57, 1699.6, 1730.4)], 1680),
-  null,
-);
-expect(
-  "Mishary Alafasi, Al-Mulk: 13.9s before ayah 1 is his isti'adha and Basmala",
-  gapSkipTarget([a(1, 13.9, 24.1), a(2, 24.1, 30)], 1),
-  null,
-);
-expect(
-  "Youssef Gebril, Al-Qasas: 31.8s before ayah 1 ends in the Basmala",
-  gapSkipTarget([a(1, 31.8, 49), a(2, 49, 60)], 1),
-  null,
-);
-expect(
-  "Abu Bakr Al Shatri, Al-Mulk: the 18s after ayah 30's end was ayah 30",
-  gapSkipTarget([a(29, 340, 357.7), a(30, 357.7, 372)], 375),
-  null,
-);
-expect(
-  "Maher Al Meaqli, Al-Insan: 150s after ayah 31's end was recitation",
-  gapSkipTarget([a(30, 270, 284.6), a(31, 284.6, 298.4)], 300),
-  null,
-);
-
-// ---- and the real ones: the six-rakah Al-Baqarah's four breaks
-const sixRakah = [
-  a(10, 152.9, 183.7), a(11, 242.8, 248.1),
-  a(16, 325.1, 348.9), a(17, 402.3, 425.9),
-  a(27, 660.2, 703.5), a(28, 754.6, 777.5),
-  a(39, 1077, 1097.8), a(40, 1157.9, 1178),
-];
-// Only consecutive pairs here are n, n+1; the pairs between (11 → 16) are
-// what a timeline with ayat missing looks like, and are played.
-const found = skippedStretches(sixRakah);
-expect("six-rakah Al-Baqarah: four breaks found", found.length, 4);
-expect(
-  "…of 50.7 to 59.7s, 3:40 in all",
-  Math.round(found.reduce((n, s) => n + s.endSeconds - s.startSeconds, 0)),
-  Math.round(58.6 + 52.9 + 50.7 + 59.7),
-);
-
-// The list and the jump are one rule: from anywhere inside a listed stretch
-// (but its last two seconds) the jump lands on its end, and nowhere else jumps.
-let agree = true;
-for (let t = 0; t < 1200; t += 0.5) {
-  const inside = found.find((s) => t >= s.startSeconds && t < s.endSeconds);
-  const to = gapSkipTarget(sixRakah, t);
-  const want = inside && inside.endSeconds - t >= 2 ? inside.endSeconds : null;
-  if (to !== want) agree = false;
-}
-expect("the list and the jump agree at every half second", agree ? 1 : 0, 1);
 
 if (failures) {
   console.error(`\n${failures} gap-skip check(s) failed`);
