@@ -10,6 +10,7 @@
  */
 import { SURAH_NAMES, SURAH_NAMES_ARABIC } from "../lib/surahs";
 import { surahAlsoKnownAs } from "../lib/surah-aliases";
+import { reciterAlsoKnownAs } from "../lib/reciter-aliases";
 import { juzSurahs, nameOf, queryTokens, scoreName, scoreTrack, worthShowing } from "../lib/search-match";
 
 let failures = 0;
@@ -39,7 +40,7 @@ function surahs(query: string): string[] {
   );
 }
 const reciters = (query: string) =>
-  RECITERS.filter((r) => scoreName(queryTokens(query), nameOf(r)) > 0);
+  RECITERS.filter((r) => scoreName(queryTokens(query), nameOf(r), reciterAlsoKnownAs(r).map(nameOf)) > 0);
 
 // The report that started this: the name without its hyphen.
 check('"al kahf"', surahs("al kahf"), ["Al-Kahf"]);
@@ -82,6 +83,17 @@ check('"abdul basit"', reciters("abdul basit"), ["Abdulbasit Abdulsamad"]);
 check('"minshawi"', reciters("minshawi"), ["Mohammed Siddiq Al-Minshawi"]);
 check('"muhammad" finds Mohammed', reciters("muhammad"), ["Mohammed Siddiq Al-Minshawi"]);
 check('"ali" is one reciter, not every Al-', reciters("ali"), ["Ahmed Ali"]);
+// Spellings and Arabic names from lib/reciter-aliases.ts; each found
+// nothing before it (Nov 22 2026). Production's names, as stored.
+check('"muaiqly" is Maher', reciters("muaiqly"), ["Maher Al Meaqli"]);
+check('"maher al muaiqly"', reciters("maher al muaiqly"), ["Maher Al Meaqli"]);
+check('"ماهر" is Maher', reciters("ماهر"), ["Maher Al Meaqli"]);
+check('"العفاسي" is Mishary', reciters("العفاسي"), ["Mishary Alafasi"]);
+check('"عبد الباسط" is Abdulbasit', reciters("عبد الباسط"), ["Abdulbasit Abdulsamad"]);
+check('"abdel basset" is Abdulbasit', reciters("abdel basset"), ["Abdulbasit Abdulsamad"]);
+// A slip in the first letter makes another name.
+check('"husary", not in the library, is not Al-Dosari', reciters("husary"), []);
+check('"dossari" is still Al-Dosari', reciters("dossari"), ["Yasser Al-Dosari"]);
 
 // Words from two fields make one recitation.
 {
@@ -141,6 +153,7 @@ check('"zilzal" is Az-Zalzalah', shown("zilzal"), ["Az-Zalzalah"]);
 check('"zariyat" is Adh-Dhariyat', shown("zariyat"), ["Adh-Dhariyat"]);
 check('"mudassir" is Al-Muddaththir', shown("mudassir"), ["Al-Muddaththir"]);
 check('"qadar" is Al-Qadr, not Al-Qamar', shown("qadar"), ["Al-Qadr"]);
+check('"zuha" is Ad-Duha', shown("zuha"), ["Ad-Duha"]);
 // And what the other names must not take.
 check('"nas" does not reach Ash-Sharh through Nashrah', shown("nas").includes("Ash-Sharh"), false);
 check('"mumin" is Al-Mu\'minun alone', shown("mumin"), ["Al-Mu'minun"]);

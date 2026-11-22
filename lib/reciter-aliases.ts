@@ -1,0 +1,33 @@
+/**
+ * Other spellings of a reciter's name, and the name in Arabic, for search
+ * only. Never shown, and never a source for the name itself: reciter names
+ * are what the owner typed (CLAUDE.md, "no reciter name is inferred").
+ *
+ * The stored spelling is one of several in use, and some of the common ones
+ * sit past the one slip search forgives: "muaiqly", the usual English
+ * spelling of Maher Al Meaqli, found nothing, nor did "jibril" for Youssef
+ * Gebril or "abdel basset" for Abdulbasit Abdulsamad. Nor did any Arabic,
+ * since no Arabic names are stored. Found by putting 57 spellings through
+ * the real matcher against production's reciters (Nov 22 2026).
+ *
+ * Keyed by the stored name, so a renamed reciter quietly loses these: the
+ * failure is the old "nothing matched", never a wrong match. Only the
+ * spellings and Arabic names in wide use for these men.
+ */
+export const RECITER_ALSO_KNOWN_AS: Readonly<Record<string, readonly string[]>> = {
+  "Maher Al Meaqli": ["Maher Al-Muaiqly", "Muaiqly", "Muaiqli", "ماهر المعيقلي"],
+  "Mishary Alafasi": ["Mishary Rashid Alafasy", "مشاري العفاسي", "مشاري راشد العفاسي"],
+  "Abdulbasit Abdulsamad": ["Abdel Basset Abdel Samad", "Abd al-Basit Abd as-Samad", "عبد الباسط عبد الصمد"],
+  "Mohammed Siddiq Al-Minshawi": ["محمد صديق المنشاوي"],
+  "Saud Al-Shuraim": ["سعود الشريم"],
+  "Yasser Al-Dosari": ["ياسر الدوسري"],
+  "Abu Bakr Al Shatri": ["أبو بكر الشاطري"],
+  "Hani Arrifai": ["Hani Ar-Rifai", "هاني الرفاعي"],
+  "Ahmad Al-Ajmy": ["أحمد العجمي"],
+  "Saad Al-Ghamdi": ["سعد الغامدي"],
+  "Youssef Gebril": ["Jibril", "Jibreel"],
+};
+
+export function reciterAlsoKnownAs(name: string | null | undefined): readonly string[] {
+  return name ? (RECITER_ALSO_KNOWN_AS[name] ?? []) : [];
+}

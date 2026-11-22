@@ -1,6 +1,7 @@
 import { artworkUrlFor, initialsArtworkUrlFor } from "@/lib/artwork-url";
 import { surahArtUrl, trackArtUrl } from "@/lib/surah-art";
 import { juzSurahs, nameOf, queryTokens, scoreName, scoreTrack, worthShowing } from "@/lib/search-match";
+import { reciterAlsoKnownAs } from "@/lib/reciter-aliases";
 import { surahAlsoKnownAs } from "@/lib/surah-aliases";
 import { SURAH_AYAH_COUNTS, SURAH_NAMES, SURAH_NAMES_ARABIC } from "@/lib/surahs";
 import "server-only";
@@ -294,6 +295,7 @@ export async function searchTracks(query: string): Promise<PlayerTrack[]> {
         surahAlso: surahAlsoKnownAs(t.surahNumber).map(nameOf),
         title: nameOf(t.title),
         reciter: nameOf(t.reciter.name),
+        reciterAlso: reciterAlsoKnownAs(t.reciter.name).map(nameOf),
         surahNumber: t.surahNumber,
       }),
     }))
@@ -372,7 +374,7 @@ export async function searchReciters(query: string): Promise<ReciterSummary[]> {
   });
 
   const scored = rows
-    .map((r) => ({ r, score: scoreName(tokens, nameOf(r.name)) }))
+    .map((r) => ({ r, score: scoreName(tokens, nameOf(r.name), reciterAlsoKnownAs(r.name).map(nameOf)) }))
     // Nobody with nothing to play: see getReciters' withRecitations.
     .filter((x) => x.score > 0 && x.r._count.tracks > 0);
   const best = Math.max(0, ...scored.map((x) => x.score));

@@ -155,9 +155,12 @@ export function matchWord(token: string, name: Name): number {
       // Abdulbasit, "afasy" in Alafasi, where the article or the first half
       // is glued on and no amount of splitting on hyphens finds the seam.
       best = Math.max(best, 1);
-    } else if (token.length >= 4) {
+    } else if (token.length >= 4 && token[0] === candidate[0]) {
       // Against the same-length start of the candidate too, so a slip in a
-      // half-typed word ("baqra" for "baqarah") is still forgiven.
+      // half-typed word ("baqra" for "baqarah") is still forgiven. Only from
+      // the same first letter: a slip there makes another name, and
+      // "husary", a reciter not in the library, came back as Yasser
+      // Al-Dosari, one letter from "dusari" (Nov 22 2026).
       const head = candidate.slice(0, token.length + 1);
       if (distance(token, candidate, 1) <= 1 || distance(token, head, 1) <= 1) {
         best = Math.max(best, 1);
@@ -175,6 +178,8 @@ export type Searchable = {
   surahAlso?: Name[];
   title: Name;
   reciter: Name;
+  /** Other spellings of the reciter's name (lib/reciter-aliases.ts). */
+  reciterAlso?: Name[];
   surahNumber: number | null;
 };
 
@@ -203,6 +208,7 @@ export function scoreTrack(tokens: string[], track: Searchable): number {
       }),
       matchWord(token, track.title),
       matchWord(token, track.reciter),
+      ...(track.reciterAlso ?? []).map((n) => matchWord(token, n)),
     );
     if (score === 0) return 0;
     total += score;
@@ -210,12 +216,15 @@ export function scoreTrack(tokens: string[], track: Searchable): number {
   return total;
 }
 
-/** The same test for a reciter: every typed word has to be part of the name. */
-export function scoreName(tokens: string[], name: Name): number {
+/**
+ * The same test for a reciter: every typed word has to be part of the name,
+ * or of one of its other spellings (`also`).
+ */
+export function scoreName(tokens: string[], name: Name, also: Name[] = []): number {
   if (tokens.length === 0) return 0;
   let total = 0;
   for (const token of tokens) {
-    const score = matchWord(token, name);
+    const score = Math.max(matchWord(token, name), ...also.map((n) => matchWord(token, n)));
     if (score === 0) return 0;
     total += score;
   }

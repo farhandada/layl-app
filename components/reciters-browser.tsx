@@ -5,6 +5,7 @@ import { Search, X } from "lucide-react";
 import ReciterList from "@/components/reciter-list";
 import type { ReciterSummary } from "@/lib/types";
 import { nameOf, queryTokens, scoreName } from "@/lib/search-match";
+import { reciterAlsoKnownAs } from "@/lib/reciter-aliases";
 
 /**
  * First letter to file a reciter under. Names arrive transliterated and often
@@ -34,7 +35,7 @@ export default function RecitersBrowser({
     // from the first, and missed both.
     const tokens = queryTokens(query);
     const matched = tokens.length
-      ? reciters.filter((r) => scoreName(tokens, nameOf(r.name)) > 0)
+      ? reciters.filter((r) => scoreName(tokens, nameOf(r.name), reciterAlsoKnownAs(r.name).map(nameOf)) > 0)
       : reciters;
 
     // Map preserves insertion order, and the server already sorted by name,

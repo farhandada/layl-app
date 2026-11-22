@@ -31,6 +31,7 @@ export const SURAH_ALSO_KNOWN_AS: Readonly<Record<number, readonly string[]>> = 
   76: ["Ad-Dahr", "الدهر"],
   78: ["Amma", "عم"],
   83: ["At-Tatfif"],
+  93: ["Zuha", "Az-Zuha"],
   94: ["Al-Inshirah", "Inshirah", "Alam Nashrah", "ألم نشرح"],
   97: ["Al-Qadar"],
   99: ["Zilzal", "Zilzaal", "Az-Zilzal"],
