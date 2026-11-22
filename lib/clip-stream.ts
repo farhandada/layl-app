@@ -141,7 +141,11 @@ export function createStream(el: HTMLAudioElement) {
       for (let i = 0; i < gone.length; i++) r.push(`${gone.start(i).toFixed(1)}-${gone.end(i).toFixed(1)}`);
       note(`  buffer lost ${r.join(" ")} (page ${document.hidden ? "hidden" : "shown"})`);
     });
-  });
+    // Its own handler: `.then` makes a second promise, which rejects with
+    // `source` and which the catch below does not cover, so a stream that
+    // never opened was an unhandled rejection on every such page (seen in
+    // the dev log, Nov 22 2026). The failure itself is recorded below.
+  }, () => {});
   source.catch((err) => {
     broken = true;
     note(`MEDIA SOURCE FAILED: ${String((err as Error)?.message ?? err)}`);

@@ -1,8 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import Link from "next/link";
 import { Bug, Check, ChevronRight, Lightbulb, Loader2, Mic } from "lucide-react";
 import BottomSheet, { SheetRow } from "@/components/bottom-sheet";
+import ReciterAvatar from "@/components/reciter-avatar";
+import type { ReciterSummary } from "@/lib/types";
 import { FEEDBACK_KINDS, FEEDBACK_LABELS, FEEDBACK_PROMPTS, type FeedbackKind } from "@/lib/feedback";
 import { MAX_MESSAGE_LENGTH } from "@/lib/suggestions";
 
@@ -72,6 +75,7 @@ function FeedbackForm({ kind, onBack, onClose }: { kind: FeedbackKind; onBack: (
   const [status, setStatus] = useState<"idle" | "sending" | "sent">("idle");
   const [error, setError] = useState<string | null>(null);
   const trimmed = message.trim();
+  const alreadyHere = useAlreadyHere(kind === "reciter" ? trimmed : "");
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -127,6 +131,28 @@ function FeedbackForm({ kind, onBack, onClose }: { kind: FeedbackKind; onBack: (
         autoComplete="off"
         className="w-full resize-none rounded-xl border border-border bg-surface-2 px-4 py-3 text-[16px] leading-relaxed placeholder:text-muted focus:border-accent focus:outline-none"
       />
+      {alreadyHere.length > 0 && (
+        <div>
+          <p className="px-1 pb-1 text-xs font-medium text-muted">Already in Layl</p>
+          {alreadyHere.map((r) => (
+            <Link
+              key={r.id}
+              href={`/reciter/${r.id}`}
+              onClick={onClose}
+              className="flex min-h-14 items-center gap-3 rounded-xl px-1 py-1.5 transition active:bg-surface-2"
+            >
+              <ReciterAvatar name={r.name} src={r.photoUrl} className="size-10 shrink-0 rounded-full" />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[15px] font-medium">{r.name}</span>
+                <span className="block text-xs text-muted">
+                  {r.trackCount} {r.trackCount === 1 ? "recitation" : "recitations"}
+                </span>
+              </span>
+              <ChevronRight size={18} className="shrink-0 text-muted" />
+            </Link>
+          ))}
+        </div>
+      )}
       {error && (
         <p role="status" className="text-sm text-red-400">
           {error}
@@ -150,4 +176,36 @@ function FeedbackForm({ kind, onBack, onClose }: { kind: FeedbackKind; onBack: (
       </button>
     </form>
   );
+}
+
+/**
+ * Reciters already in the library that what's being typed names, so a
+ * tester asking for Mishary finds him one tap away instead of waiting on a
+ * request for someone they can already play. Only for a short first line,
+ * the shape of a name: a sentence about a reciter would match nobody anyway
+ * (every word has to land, lib/search-match.ts), and asking costs a search.
+ * Asked of /api/search, the screen's own matcher, so the two never disagree.
+ */
+function useAlreadyHere(text: string): ReciterSummary[] {
+  const line = (text.split("\n")[0] ?? "").replace(/https?:\/\/\S+/g, "").trim();
+  const query = line.length >= 3 && line.length <= 40 ? line : "";
+  const [found, setFound] = useState<{ query: string; reciters: ReciterSummary[] }>({ query: "", reciters: [] });
+  useEffect(() => {
+    if (!query) return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      fetch(`/api/search?q=${encodeURIComponent(query)}`, { signal: controller.signal })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((body: { reciters?: ReciterSummary[] } | null) => {
+          if (body) setFound({ query, reciters: (body.reciters ?? []).slice(0, 2) });
+        })
+        .catch(() => {});
+    }, 350);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [query]);
+  // What was found for what is typed now, never for what was typed before.
+  return query && found.query === query ? found.reciters : [];
 }
