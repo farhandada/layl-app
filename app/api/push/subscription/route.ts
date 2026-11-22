@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { requestAccount } from "@/lib/account";
 import { prisma } from "@/lib/prisma";
-import { REMIND_AT_CHOICES, vapidPublicKey } from "@/lib/push";
+import { vapidPublicKey } from "@/lib/push";
+import { isRemindAt } from "@/lib/push-rules";
 import { dateKeyIn } from "@/lib/time-zone";
 
 export const runtime = "nodejs";
@@ -41,8 +42,8 @@ export async function POST(req: Request) {
   if (!endpoint || !/^https:\/\//.test(endpoint) || !p256dh || !auth) {
     return NextResponse.json({ error: "Not a push subscription" }, { status: 400 });
   }
-  if (!(REMIND_AT_CHOICES as readonly number[]).includes(remindAt as number)) {
-    return NextResponse.json({ error: "Not an offered time" }, { status: 400 });
+  if (!isRemindAt(remindAt)) {
+    return NextResponse.json({ error: "Not a time of day" }, { status: 400 });
   }
   if (!timeZone || !dateKeyIn(timeZone)) {
     return NextResponse.json({ error: "Unknown time zone" }, { status: 400 });

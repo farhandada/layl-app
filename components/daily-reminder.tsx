@@ -1,14 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { Check, ChevronRight } from "lucide-react";
+import BottomSheet, { SheetRow } from "@/components/bottom-sheet";
 import { useToast } from "@/components/toast-provider";
-
-/** Mirrors REMIND_AT_CHOICES in lib/push.ts (server-only, so not imported). */
-const CHOICES = [
-  { at: 20 * 60, label: "8 PM" },
-  { at: 21 * 60, label: "9 PM" },
-  { at: 22 * 60, label: "10 PM" },
-] as const;
+import { RANDOM_REMIND_AT, REMIND_AT_PRESETS, remindAtLabel } from "@/lib/push-rules";
 
 type State =
   | { kind: "loading" }
@@ -70,10 +66,13 @@ function useDailyReminder() {
     };
   }, []);
 
-  async function pick(at: number | "off") {
-    if (state.kind !== "ready" || saving !== null) return;
-    if (at === (state.remindAt ?? "off")) return;
-    if (!state.reg) return setState({ ...state, remindAt: at === "off" ? null : at });
+  async function pick(at: number | "off"): Promise<boolean> {
+    if (state.kind !== "ready" || saving !== null) return false;
+    if (at === (state.remindAt ?? "off")) return true;
+    if (!state.reg) {
+      setState({ ...state, remindAt: at === "off" ? null : at });
+      return true;
+    }
     const reg = state.reg;
     setSaving(at);
     try {
@@ -89,14 +88,14 @@ function useDailyReminder() {
         }
         setState({ ...state, remindAt: null });
         toast("Reminder off");
-        return;
+        return true;
       }
       // Asked from the tap itself: iOS refuses a permission prompt that
       // doesn't come straight from a gesture.
       const permission = await Notification.requestPermission();
       if (permission !== "granted") {
         toast("Notifications are off for Layl in iPhone Settings");
-        return;
+        return false;
       }
       const sub =
         (await reg.pushManager.getSubscription()) ??
@@ -115,9 +114,11 @@ function useDailyReminder() {
       });
       if (!res.ok) throw new Error();
       setState({ ...state, remindAt: at });
-      toast(`Reminder at ${CHOICES.find((c) => c.at === at)?.label}`);
+      toast(at === RANDOM_REMIND_AT ? "Reminder at a random time each day" : `Reminder at ${remindAtLabel(at)}`);
+      return true;
     } catch {
       toast("Couldn't change the reminder. Try again.");
+      return false;
     } finally {
       setSaving(null);
     }
@@ -132,42 +133,125 @@ function useDailyReminder() {
  * subscription it is. iOS only offers web push to the app on the Home
  * Screen, so in a Safari tab this row says so instead of offering a switch
  * that can't work.
+ *
+ * One row with the choice on it, and a sheet to change it. It was a strip of
+ * four chips (Off, 8, 9, 10 PM) until Nov 22 2026, when the owner asked for
+ * other times and a Random; six choices and a clock don't fit a strip, and
+ * sheets are how this app offers choices.
  */
 export function DailyReminderPicker({ className }: { className: string }) {
-  const { state, saving, pick } = useDailyReminder();
-  const current = state.kind === "ready" ? (state.remindAt ?? "off") : null;
-  const options: { at: number | "off"; label: string }[] = [{ at: "off", label: "Off" }, ...CHOICES];
+  const reminder = useDailyReminder();
+  const { state } = reminder;
+  const [open, setOpen] = useState(false);
+  const value = state.kind === "ready" ? (state.remindAt === null ? "Off" : remindAtLabel(state.remindAt)) : null;
 
   return (
-    <div className={className}>
-      <span className="min-w-0 flex-1">
-        <span className="flex items-baseline justify-between gap-3">
-          <span className="text-sm">Reminder</span>
-          {state.kind === "unavailable" && (
-            <span className="text-xs text-muted">Home Screen app only</span>
-          )}
-        </span>
-        <span role="radiogroup" aria-label="Daily reminder" className="mt-2.5 flex gap-2">
-          {options.map((o) => (
-            <button
-              key={o.label}
-              type="button"
-              role="radio"
-              aria-checked={current === o.at}
-              disabled={state.kind !== "ready"}
-              onClick={() => pick(o.at)}
-              className={`min-h-12 flex-1 rounded-full text-sm font-semibold transition active:scale-95 disabled:opacity-40 ${
-                current === o.at ? "bg-accent text-black" : "bg-surface-2 text-text"
-              } ${saving === o.at ? "opacity-60" : ""}`}
-            >
-              {o.label}
-            </button>
-          ))}
-        </span>
-      </span>
-    </div>
+    <>
+      <button
+        type="button"
+        disabled={state.kind !== "ready"}
+        onClick={() => setOpen(true)}
+        className={className}
+      >
+        <span className="min-w-0 flex-1 text-sm">Reminder</span>
+        {state.kind === "unavailable" ? (
+          <span className="text-xs text-muted">Home Screen app only</span>
+        ) : (
+          <span className="flex items-center gap-1 text-sm text-muted">
+            {value}
+            <ChevronRight size={16} />
+          </span>
+        )}
+      </button>
+      {open && <ReminderSheet reminder={reminder} onClose={() => setOpen(false)} />}
+    </>
   );
 }
+
+/** Minutes into the day as an <input type="time"> value, and back. */
+const toClock = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+const fromClock = (v: string) => {
+  const [h, m] = v.split(":").map(Number);
+  return Number.isInteger(h) && Number.isInteger(m) ? h * 60 + m : null;
+};
+
+/**
+ * Off, Random, the three evening times, and any other time from the phone's
+ * own time wheel. A row's tap is the choice — the permission prompt has to
+ * come straight from a tap — so a chosen clock time waits for its own Set.
+ */
+function ReminderSheet({
+  reminder,
+  onClose,
+}: {
+  reminder: ReturnType<typeof useDailyReminder>;
+  onClose: () => void;
+}) {
+  const { state, saving, pick } = reminder;
+  const current = state.kind === "ready" ? (state.remindAt ?? "off") : null;
+  const isPreset = (v: number | "off" | null) =>
+    v === "off" || v === RANDOM_REMIND_AT || (REMIND_AT_PRESETS as readonly number[]).includes(v as number);
+  const [clock, setClock] = useState(() =>
+    toClock(typeof current === "number" && current >= 0 ? current : 7 * 60),
+  );
+  const choose = (at: number | "off") => void pick(at).then((ok) => ok && onClose());
+  const mark = (at: number | "off") =>
+    current === at ? <Check size={18} className="text-accent" /> : saving === at ? <span className="text-xs text-muted">…</span> : null;
+
+  return (
+    <BottomSheet title="Daily reminder" onClose={onClose}>
+      <div className="pb-2">
+        <SheetRow label="Off" trailing={mark("off")} onClick={() => choose("off")} />
+        <SheetRow
+          label="Random"
+          hint="A different time each day, noon to 10 PM"
+          trailing={mark(RANDOM_REMIND_AT)}
+          onClick={() => choose(RANDOM_REMIND_AT)}
+        />
+        {REMIND_AT_PRESETS.map((at) => (
+          <SheetRow key={at} label={remindAtLabel(at)} trailing={mark(at)} onClick={() => choose(at)} />
+        ))}
+        <div className="flex min-h-12 items-center gap-3 px-5 py-3">
+          <label htmlFor="reminder-clock" className="min-w-0 flex-1 text-[15px]">
+            Another time
+            {typeof current === "number" && !isPreset(current) && (
+              <Check size={16} className="ml-2 inline text-accent" />
+            )}
+          </label>
+          {/* The phone's own time wheel. */}
+          <input
+            id="reminder-clock"
+            type="time"
+            value={clock}
+            onChange={(e) => setClock(e.target.value)}
+            className="h-12 rounded-xl bg-surface-2 px-3 text-[15px] text-text [color-scheme:dark]"
+          />
+          <button
+            type="button"
+            disabled={fromClock(clock) === null}
+            onClick={() => {
+              const at = fromClock(clock);
+              if (at !== null) choose(at);
+            }}
+            className="h-12 rounded-full bg-accent px-5 text-sm font-semibold text-black transition active:scale-95 disabled:opacity-40"
+          >
+            Set
+          </button>
+        </div>
+      </div>
+    </BottomSheet>
+  );
+}
+
+/**
+ * The streak moment's three: two evening times and Random, the owner's
+ * addition (Nov 22 2026). Every other time is in Settings.
+ */
+const OFFER_CHOICES = [
+  { at: 20 * 60, label: "8 PM" },
+  { at: 21 * 60, label: "9 PM" },
+  { at: RANDOM_REMIND_AT, label: "Random" },
+] as const;
 
 const OFFERS_KEY = "layl:reminder-offers";
 /** How many streak moments carry the offer before it stops asking. */
@@ -220,7 +304,7 @@ export function ReminderOffer({ className = "" }: { className?: string }) {
     <div className={`flex items-center gap-2 ${className}`}>
       <span className="shrink-0 pr-1 text-xs font-semibold text-[#cfe9df]/80">Remind me</span>
       <div role="radiogroup" aria-label="Daily reminder" className="flex min-w-0 flex-1 gap-2">
-        {CHOICES.map((c) => (
+        {OFFER_CHOICES.map((c) => (
           <button
             key={c.at}
             type="button"

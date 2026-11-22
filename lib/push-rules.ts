@@ -1,4 +1,63 @@
-/** The daily reminder's rules, pure — lib/push.ts sends; `pnpm test:push` holds these. */
+/**
+ * The daily reminder's rules, pure — lib/push.ts sends; `pnpm test:push`
+ * holds these. Imports nothing, so the phone's picker reads the same choices.
+ */
+
+/**
+ * The quick picks. Any minute of the day can be chosen besides (Settings →
+ * Reminder → Pick a time): three evening times were all there was until
+ * Nov 22 2026, and the owner asked for "a different timing … or another
+ * button … random".
+ */
+export const REMIND_AT_PRESETS = [20 * 60, 21 * 60, 22 * 60] as const;
+
+/**
+ * Stored in `remindAt` for "a random time each day". A sentinel rather than
+ * a column: the row already says when, and this is one more answer to that.
+ */
+export const RANDOM_REMIND_AT = -1;
+/**
+ * Random falls between noon and 10 PM on the phone's own clock — the owner's
+ * window ("from like 12 to … 10 p.m."), in each phone's own zone rather than
+ * Central for everyone, since the phone says where it is.
+ */
+export const RANDOM_FROM_MINUTES = 12 * 60;
+export const RANDOM_UNTIL_MINUTES = 22 * 60;
+const RANDOM_STEP_MINUTES = 5;
+
+/** A value the server will store: any minute of the day, or Random. */
+export function isRemindAt(value: unknown): value is number {
+  return (
+    value === RANDOM_REMIND_AT ||
+    (typeof value === "number" && Number.isInteger(value) && value >= 0 && value < 24 * 60)
+  );
+}
+
+/**
+ * The minute today's reminder is due from. For Random, a minute in the
+ * window picked from the phone and the date, so it moves day to day and is
+ * the same answer on every pass of the sender that day — nothing to store.
+ */
+export function remindMinuteOn(remindAt: number, endpoint: string, today: string): number {
+  if (remindAt !== RANDOM_REMIND_AT) return remindAt;
+  // FNV-1a: spread, cheap, and the same in every process.
+  let h = 0x811c9dc5;
+  for (const ch of `${endpoint}|${today}`) {
+    h ^= ch.charCodeAt(0);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  const slots = (RANDOM_UNTIL_MINUTES - RANDOM_FROM_MINUTES) / RANDOM_STEP_MINUTES;
+  return RANDOM_FROM_MINUTES + (h % slots) * RANDOM_STEP_MINUTES;
+}
+
+/** How a choice is written in the app: "9 PM", "6:30 AM", "Random". */
+export function remindAtLabel(remindAt: number): string {
+  if (remindAt === RANDOM_REMIND_AT) return "Random";
+  const h = Math.floor(remindAt / 60);
+  const m = remindAt % 60;
+  const hour = h % 12 === 0 ? 12 : h % 12;
+  return `${hour}${m ? `:${String(m).padStart(2, "0")}` : ""} ${h < 12 ? "AM" : "PM"}`;
+}
 
 /**
  * Whether a reminder is due — pure, so `pnpm test:push` can hold the rules.

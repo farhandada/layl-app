@@ -314,7 +314,8 @@ model PushSubscription {
   endpoint   String   @unique
   p256dh     String
   auth       String
-  /// Minutes after the phone's own midnight: 21 * 60 for 9 PM.
+  /// Minutes after the phone's own midnight: 21 * 60 for 9 PM. -1 is a
+  /// random time each day between noon and 10 PM (lib/push-rules.ts).
   remindAt   Int
   /// The phone's IANA zone, so 9 PM is the phone's 9 PM.
   timeZone   String

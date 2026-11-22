@@ -9,6 +9,7 @@ import {
   kahfReminderText,
   minutesSinceJumuahBegan,
   reminderDue,
+  remindMinuteOn,
   reminderText,
 } from "@/lib/push-rules";
 
@@ -27,8 +28,6 @@ import {
  * only if it hasn't been played that Jumu'ah (lib/push-rules.ts).
  */
 
-/** The reminder times Settings offers, as minutes after the phone's midnight. */
-export const REMIND_AT_CHOICES = [20 * 60, 21 * 60, 22 * 60] as const;
 
 function keys() {
   const publicKey = process.env.VAPID_PUBLIC_KEY;
@@ -103,11 +102,13 @@ export async function sendDueReminders(now = new Date()): Promise<number> {
       }
     }
 
-    if (sub.lastSentOn === today || minutesNow < sub.remindAt) continue;
+    // Random is a different minute each day (lib/push-rules.ts).
+    const remindAt = remindMinuteOn(sub.remindAt, sub.endpoint, today);
+    if (sub.lastSentOn === today || minutesNow < remindAt) continue;
 
     const streak = await getStreak(sub.accountId, today);
     const goalMet = streak.todaySeconds >= streak.goalSeconds;
-    if (!reminderDue({ minutesNow, remindAt: sub.remindAt, today, lastSentOn: sub.lastSentOn, goalMet })) {
+    if (!reminderDue({ minutesNow, remindAt, today, lastSentOn: sub.lastSentOn, goalMet })) {
       continue;
     }
 
