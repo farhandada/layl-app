@@ -36,8 +36,15 @@ const ICONS: Record<FeedbackKind, React.ReactNode> = {
  * It says "Sent" in place rather than closing, so there is a moment to see
  * that it went.
  */
-export default function FeedbackSheet({ onClose }: { onClose: () => void }) {
-  const [kind, setKind] = useState<FeedbackKind | null>(null);
+export default function FeedbackSheet({
+  onClose,
+  startOn = null,
+}: {
+  onClose: () => void;
+  /** Open straight on one kind's field: Home's Reciter button. Back still leads to the three rows. */
+  startOn?: FeedbackKind | null;
+}) {
+  const [kind, setKind] = useState<FeedbackKind | null>(startOn);
   return (
     <BottomSheet title={kind ? FEEDBACK_LABELS[kind] : "Feedback"} onClose={onClose}>
       {kind ? (

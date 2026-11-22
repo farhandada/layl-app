@@ -166,8 +166,10 @@ async function sweep(page: Page, who: "tester" | "owner") {
   await page.goto(`${BASE}/`);
   await page.waitForTimeout(1500);
   const feedback = page.locator("main header").getByRole("button", { name: "Feedback" });
+  const reciterAsk = page.locator("main header").getByRole("button", { name: "Reciter" });
   if (who === "owner") {
     check("owner: Home has no Feedback button", (await feedback.count()) === 0);
+    check("owner: nor a Reciter one", (await reciterAsk.count()) === 0);
   } else {
     check("tester: Home has a Feedback button", (await feedback.count()) === 1);
     const at = await feedback.boundingBox();
@@ -182,22 +184,47 @@ async function sweep(page: Page, who: "tester" | "owner") {
     // takes a scrollbar's width out of it.
     const wide = await page.evaluate(() => document.documentElement.clientWidth);
     check("tester: it is at the top right", !!at && at.x + at.width > wide - 24 && at.y < 90, JSON.stringify(at));
+    check("tester: and a Reciter button beside it", (await reciterAsk.count()) === 1);
+    const rat = await reciterAsk.boundingBox();
+    // Beside the picture, not centred: two buttons leave no middle for it.
     check(
-      "tester: and the name is still centred, clear of it",
-      !!at && !!name && Math.abs(name.x + name.width / 2 - wide / 2) <= 3 && at.x > name.x + name.width + 8,
-      `name ${name?.x} to ${name ? name.x + name.width : "?"} of ${wide}, button from ${at?.x}`,
+      "tester: the name sits clear of both",
+      !!rat && !!name && rat.x > name.x + name.width + 8 && !!at && at.x > rat.x + rat.width,
+      `name ${name?.x} to ${name ? name.x + name.width : "?"} of ${wide}, Reciter from ${rat?.x}, Feedback from ${at?.x}`,
     );
+    // The narrowest iPhone in use: nothing may run off the edge or wrap.
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.waitForTimeout(300);
+    const narrow = await page.evaluate(() => {
+      const h = document.querySelector("main header")!;
+      const r = h.getBoundingClientRect();
+      const kids = [...h.querySelectorAll("button, p")].map((e) => e.getBoundingClientRect());
+      return { ok: kids.every((k) => k.right <= r.right + 0.5 && k.height <= 49), header: r.height };
+    });
+    check("tester: at 375pt both buttons still fit on the one row", narrow.ok && narrow.header <= 49, JSON.stringify(narrow));
+    await page.setViewportSize({ width: 390, height: 844 });
+    await reciterAsk.click();
+    await page.waitForTimeout(700);
+    {
+      const sheet = page.locator('[role="dialog"]');
+      check("tester: Reciter opens straight on the request", (await sheet.getByRole("textbox", { name: "Request a reciter" }).count()) === 1);
+      await sheet.getByRole("button", { name: "Back", exact: true }).click();
+      await page.waitForTimeout(400);
+      check("tester: and Back from it offers the other two", (await sheet.getByRole("button", { name: "Report a problem" }).count()) === 1);
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(600);
+    }
     await feedback.click();
     await page.waitForTimeout(700);
     const sheet = page.locator('[role="dialog"]');
     const rows = await sheet.locator("button").evaluateAll((els) => els.map((e) => (e as HTMLElement).innerText.trim()));
-    const kinds = ["Suggest a reciter", "Suggest a feature", "Report a problem"];
+    const kinds = ["Request a reciter", "Suggest a feature", "Report a problem"];
     check("tester: it opens on the three things a note can be", kinds.every((k) => rows.includes(k)), rows.join(", "));
     check("tester: with no field yet, so no keyboard", (await sheet.locator("textarea").count()) === 0);
     await screen(page, who, "the Feedback sheet", '[role="dialog"]');
-    await sheet.getByRole("button", { name: "Suggest a reciter" }).click();
+    await sheet.getByRole("button", { name: "Request a reciter" }).click();
     await page.waitForTimeout(600);
-    check("tester: picking one asks for it by name", (await sheet.getByRole("textbox", { name: "Suggest a reciter" }).count()) === 1);
+    check("tester: picking one asks for it by name", (await sheet.getByRole("textbox", { name: "Request a reciter" }).count()) === 1);
     check("tester: Send is off until something is typed", await sheet.getByRole("button", { name: "Send", exact: true }).isDisabled());
     await screen(page, who, "the Feedback form", '[role="dialog"]');
     await sheet.getByRole("button", { name: "Back", exact: true }).click();

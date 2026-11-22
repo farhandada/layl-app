@@ -16,7 +16,9 @@ export const FEEDBACK_KINDS = ["reciter", "feature", "problem"] as const;
 export type FeedbackKind = (typeof FEEDBACK_KINDS)[number];
 
 export const FEEDBACK_LABELS: Record<FeedbackKind, string> = {
-  reciter: "Suggest a reciter",
+  // "Request", the owner's word for it when they asked for its own button
+  // on Home (Nov 22 2026).
+  reciter: "Request a reciter",
   feature: "Suggest a feature",
   problem: "Report a problem",
 };

@@ -12,6 +12,7 @@ import StreakCard from "@/components/streak-card";
 import WelcomeCard from "@/components/welcome-card";
 import SuggestionBox from "@/components/suggestion-sheet";
 import { SUGGESTIONS_ENABLED } from "@/lib/suggestions";
+import { getRole } from "@/lib/session-role";
 import {
   getContinueListening,
   getHasNeverListened,
@@ -35,6 +36,7 @@ export default async function HomePage({
   // Al-Kahf card can be checked on any day (getKahfCard ignores it in
   // production).
   const { at } = await searchParams;
+  const tester = (await getRole()) !== "admin";
   const [recent, continueListening, mostListened, onRepeat, streak, kahf, popular, popularTracks, neverListened] = await Promise.all([
     // Deliberately few: this used to dominate the page.
     getRecentTracks(4),
@@ -74,17 +76,24 @@ export default async function HomePage({
         {/* The account, top left, where Spotify's Home has it. */}
         <AccountAvatar />
         {/* The name, small, where Spotify keeps its logo: spaced green
-            capitals, the same as on the sign-in screen. */}
-        <p aria-hidden className="min-w-0 flex-1 text-center text-[15px] font-bold tracking-[0.25em] text-accent">
+            capitals, the same as on the sign-in screen. Centred for the
+            owner; beside the picture for a tester, whose two buttons on the
+            right leave no room for it in the middle on a 375pt phone. */}
+        <p
+          aria-hidden
+          className={`min-w-0 flex-1 text-[15px] font-bold tracking-[0.25em] text-accent ${tester ? "text-left" : "text-center"}`}
+        >
           LAYL
         </p>
-        {/* As wide as the picture opposite, so the name stays centred. The
-            header keeps the 48px the Shuffle button gave it, which the
-            loading skeleton and the launch screen are drawn to. */}
-        <span aria-hidden className="w-8 shrink-0" />
-        {/* A tester's Feedback, drawn over the right edge so the name stays
-            centred (components/feedback-button.tsx). Nothing for the owner. */}
-        <FeedbackButton />
+        {tester ? (
+          // Request a reciter and Feedback (components/feedback-button.tsx).
+          <FeedbackButton />
+        ) : (
+          // As wide as the picture opposite, so the name stays centred. The
+          // header keeps the 48px the Shuffle button gave it, which the
+          // loading skeleton and the launch screen are drawn to.
+          <span aria-hidden className="w-8 shrink-0" />
+        )}
       </header>
 
       {/* A brand-new account's one card: play something, start the streak

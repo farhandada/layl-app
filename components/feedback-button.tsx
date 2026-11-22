@@ -1,44 +1,49 @@
 "use client";
 
 import { useState } from "react";
-import { MessageSquarePlus } from "lucide-react";
+import { MessageSquarePlus, Mic } from "lucide-react";
 import FeedbackSheet from "@/components/feedback-sheet";
-import { useRole } from "@/components/role-provider";
+import type { FeedbackKind } from "@/lib/feedback";
 
 /**
- * Feedback, top right of Home, for a tester: the owner's ask the day the
- * first one was invited ("it's hard to find … put maybe on like the top
- * right"). It had been one row on the account screen, two taps and a scroll
- * from where anyone is when they have something to say.
+ * A tester's two buttons, top right of Home: Reciter and Feedback.
  *
- * A word and not an icon alone, the way a test build of most apps carries a
- * labelled Feedback button on its main screen: this is the one control whose
+ * Feedback was the owner's ask the day the first tester was invited ("it's
+ * hard to find … put maybe on like the top right"); it had been one row on
+ * the account screen, two taps and a scroll from where anyone is when they
+ * have something to say. Reciter was the next day's ("another one, that
+ * would say like request a reciter"): a request for a reciter is the note a
+ * listener is likeliest to have, and the app's library is what a test round
+ * most needs told about. It opens the same sheet straight on that field.
+ *
+ * Words and not icons alone, the way a test build of most apps carries a
+ * labelled Feedback button on its main screen: these are the controls whose
  * whole job in a test round is to be found, and a speech bubble in a corner
- * reads as messages. The owner sees none; their notes arrive under Settings →
- * Testers.
- *
- * Positioned over the header's right edge, not laid out in it, so the name
- * stays centred between the picture and nothing, as it is for the owner.
- * A 36px pill inside a 48px target.
+ * reads as messages. One word each, so both fit beside the name on a 375pt
+ * phone. Home renders this for a tester only; the owner's notes arrive under
+ * Settings → Testers. 36px pills inside 48px targets.
  */
 export default function FeedbackButton() {
-  const role = useRole();
-  const [open, setOpen] = useState(false);
-  if (role === "admin") return null;
+  const [open, setOpen] = useState<{ startOn: FeedbackKind | null } | null>(null);
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="absolute top-0 right-0 flex h-12 items-center transition active:scale-95"
-      >
-        <span className="flex h-9 items-center gap-1.5 rounded-full bg-accent-soft px-3 text-[13px] font-semibold text-accent">
-          <MessageSquarePlus size={16} />
-          Feedback
-        </span>
-      </button>
-      {/* Unmounted while closed, so each opening starts on the three rows. */}
-      {open && <FeedbackSheet onClose={() => setOpen(false)} />}
+      <div className="flex shrink-0 items-center gap-2">
+        <Pill icon={<Mic size={16} />} label="Reciter" onClick={() => setOpen({ startOn: "reciter" })} />
+        <Pill icon={<MessageSquarePlus size={16} />} label="Feedback" onClick={() => setOpen({ startOn: null })} />
+      </div>
+      {/* Unmounted while closed, so each opening starts where its button says. */}
+      {open && <FeedbackSheet startOn={open.startOn} onClose={() => setOpen(null)} />}
     </>
+  );
+}
+
+function Pill({ icon, label, onClick }: { icon: React.ReactNode; label: string; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} className="flex h-12 items-center transition active:scale-95">
+      <span className="flex h-9 items-center gap-1.5 rounded-full bg-accent-soft px-3 text-[13px] font-semibold text-accent">
+        {icon}
+        {label}
+      </span>
+    </button>
   );
 }
