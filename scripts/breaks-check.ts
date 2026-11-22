@@ -213,6 +213,11 @@ async function main() {
           },
         });
       }
+    } catch (err) {
+      // One recording's failure is that recording's: a DNS blip reaching R2
+      // ended a whole dry run 14 recordings in (Nov 22 2026).
+      failed++;
+      console.log(`${label}: failed — ${err instanceof Error ? err.message : String(err)}`);
     } finally {
       await cleanup();
     }

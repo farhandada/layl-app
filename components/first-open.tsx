@@ -92,11 +92,15 @@ export default function FirstOpen() {
           </div>
         </>
       ) : (
-        <div className="mx-auto flex w-full max-w-md flex-1 flex-col px-5 pt-[calc(1.5rem+env(safe-area-inset-top))] pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
+        <div className="mx-auto flex w-full max-w-md flex-1 flex-col px-5 pt-[calc(1.5rem+env(safe-area-inset-top))]">
           <p className="text-[15px] font-bold tracking-[0.25em] text-accent">LAYL</p>
           <h1 className="mt-2 mb-5 text-3xl font-black tracking-[-0.03em]">Pick your picture</h1>
           <AvatarChooser previewSize={104} />
-          <div className="mt-auto pt-6">
+          {/* Pinned: the Letter tab's thirty letters pushed Done and Skip
+              off the bottom of the screen (seen walking a new tester through
+              in the Simulator, Nov 22 2026), and a step with no visible way
+              on is a dead end. */}
+          <div className="sticky bottom-0 -mx-5 mt-auto bg-bg/95 px-5 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))] backdrop-blur">
             <button
               type="button"
               onClick={finish}
