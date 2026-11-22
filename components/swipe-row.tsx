@@ -53,8 +53,13 @@ export default function SwipeRow({
     // Sheets opened from this row (its menu, Edit, Trim, Review) render
     // inside it or bubble through it as React children, so a sideways drag
     // in one of them used to swipe the row underneath and queue the track.
+    // Only a dialog *inside* the row, though: the queue is itself a dialog,
+    // and asking for any dialog above the touch made every queue row refuse
+    // to swipe, so "swipe left to remove" did nothing at all (found in the
+    // Simulator, Nov 22 2026).
     const target = e.target as Element;
-    if (!e.currentTarget.contains(target) || target.closest('[role="dialog"]')) return;
+    const dialog = target.closest('[role="dialog"]');
+    if (!e.currentTarget.contains(target) || (dialog && e.currentTarget.contains(dialog))) return;
     start.current = { x: e.clientX, y: e.clientY, id: e.pointerId };
     swiping.current = false;
     swallowClick.current = false;
