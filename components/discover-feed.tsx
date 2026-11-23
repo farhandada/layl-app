@@ -36,6 +36,7 @@ import {
   seekClip,
   setFeedMode,
   unlockClips,
+  clipsUnlocked,
   type FeedMode,
 } from "@/lib/clip-audio";
 import { framesStart, framesStop, heard, mark, note, report, thirdTap, timed, waited } from "@/lib/clip-diag";
@@ -940,12 +941,24 @@ function Feed({ mode }: { mode: FeedMode }) {
     }
     const at = performance.now();
     if (!isSounding()) {
-      // This tap is every element's permission to play from here on:
-      // reached without the tab's tap (a reload, a link), nothing had been
-      // unlocked, and the first swipe sat silent.
-      resume();
-      unlockClips();
-      tapRef.current = { at, again: false };
+      // Reached without the tab's tap (a reload, a link), nothing has been
+      // unlocked: this tap is every element's permission to play from here
+      // on, and without it the first swipe sat silent. The passage plays
+      // inside it, first, and the unlock after (see startFromTap).
+      if (!clipsUnlocked()) {
+        resume();
+        unlockClips();
+        tapRef.current = { at, again: false };
+        return;
+      }
+      // Otherwise it waits as a pause does, for a second finger: played at
+      // once, a like on a paused passage started it too (Nov 2026).
+      const timer = window.setTimeout(() => {
+        if (tapRef.current?.timer !== timer) return;
+        tapRef.current = { at, again: false };
+        if (!isSounding()) resume();
+      }, PAUSE_AFTER_MS);
+      tapRef.current = { at, timer, again: false };
       return;
     }
     const timer = window.setTimeout(() => {

@@ -80,7 +80,19 @@ type PersistedState = {
   position: number;
   repeat: RepeatMode;
   shuffle: boolean;
+  origin?: PlayOrigin | null;
 };
+
+/**
+ * Where a recitation was started, when that is not what the queue says. A
+ * surah page plays the one recitation and then its reciter's following
+ * surahs, so the queue reads as one reciter's and the player said "Playing
+ * from reciter" over a play started from Al-Mulk's page (found walking the
+ * app as a tester, Nov 2026). Spotify names where you pressed play; this is
+ * that, for the recitation it was pressed on only — once the queue moves on
+ * to the reciter's next surah, "Playing from reciter" is the true answer.
+ */
+export type PlayOrigin = { trackId: string; kind: "surah"; name: string };
 
 type PlayerContextValue = {
   queue: QueueEntry[];
@@ -102,6 +114,14 @@ type PlayerContextValue = {
     startAtSeconds?: number,
   ) => void;
   playTrack: (track: PlayerTrack, queue?: PlayerTrack[]) => void;
+  /** Where the current play was started; see PlayOrigin. */
+  origin: PlayOrigin | null;
+  /**
+   * Names where a play was started. Call it in the same tap, after the play:
+   * every playQueue clears it, so a later play from anywhere else can't
+   * inherit the surah.
+   */
+  setOrigin: (origin: PlayOrigin) => void;
   /** Turns shuffle on and starts the list from a random track. */
   shuffleQueue: (tracks: PlayerTrack[]) => void;
   /**
@@ -198,6 +218,7 @@ export default function PlayerProvider({
   const [duration, setDuration] = useState(0);
   const [repeat, setRepeat] = useState<RepeatMode>("off");
   const [shuffle, setShuffle] = useState(false);
+  const [origin, setOriginState] = useState<PlayOrigin | null>(null);
   /**
    * The order the queue was built in, kept only while shuffle is on so it can
    * be put back. Null while shuffle is off — and also right after a reload,
@@ -419,6 +440,9 @@ export default function PlayerProvider({
         setRepeat(saved.repeat);
       }
       if (typeof saved.shuffle === "boolean") setShuffle(saved.shuffle);
+      if (saved.origin?.kind === "surah" && typeof saved.origin.trackId === "string") {
+        setOriginState(saved.origin);
+      }
 
       // Correct the snapshot behind the first paint: a title (or reciter,
       // photo, ayah range...) edited after this queue was saved would
@@ -496,12 +520,13 @@ export default function PlayerProvider({
         position: pendingSeekRef.current ?? audioRef.current?.currentTime ?? 0,
         repeat,
         shuffle,
+        origin,
       };
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch {
       // Quota errors are survivable — resume is a convenience, not a guarantee.
     }
-  }, [queue, index, repeat, shuffle, accountId]);
+  }, [queue, index, repeat, shuffle, origin, accountId]);
 
   // Save on meaningful changes, on a timer while playing, and before unload.
   useEffect(() => {
@@ -879,6 +904,7 @@ export default function PlayerProvider({
       pendingSeekRef.current = startAtSeconds ?? null;
       // Let the same track be counted again when explicitly restarted.
       countedStartRef.current = null;
+      setOriginState(null);
       const at = Math.min(Math.max(startIndex, 0), tracks.length - 1);
 
       // Nothing below reaches the element when the track asked for is the one
@@ -1455,6 +1481,8 @@ export default function PlayerProvider({
       sleepAfterTrack,
       playQueue,
       playTrack,
+      origin: origin && origin.trackId === current?.id ? origin : null,
+      setOrigin: setOriginState,
       shuffleQueue,
       primePlayback,
       playAt,
@@ -1493,6 +1521,7 @@ export default function PlayerProvider({
       sleepAfterTrack,
       playQueue,
       playTrack,
+      origin,
       shuffleQueue,
       primePlayback,
       playAt,

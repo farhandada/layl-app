@@ -3,6 +3,7 @@
 import TrackList from "@/components/track-list";
 import { followingSurahs } from "@/lib/following-surahs";
 import { usePlayer } from "@/components/player-provider";
+import { SURAH_NAMES } from "@/lib/surahs";
 import type { PlayerTrack } from "@/lib/types";
 
 /**
@@ -13,13 +14,20 @@ import type { PlayerTrack } from "@/lib/types";
  * and then its reciter's next surahs, the way resuming from Home does.
  */
 export default function SurahTrackList({ tracks }: { tracks: PlayerTrack[] }) {
-  const { continueAfter } = usePlayer();
+  const { continueAfter, setOrigin, current } = usePlayer();
   return (
     <TrackList
       tracks={tracks}
       byReciter
       queueFor={(track) => [track]}
       onPlay={(track) => {
+        // TrackList plays after this returns; a tap on the one already
+        // loaded only pauses it, and its origin stands as it was.
+        if (current?.id !== track.id && track.surahNumber) {
+          queueMicrotask(() =>
+            setOrigin({ trackId: track.id, kind: "surah", name: SURAH_NAMES[track.surahNumber! - 1] }),
+          );
+        }
         fetch(`/api/reciters/${track.reciterId}`)
           .then((res) => (res.ok ? res.json() : null))
           .then((data: { tracks: PlayerTrack[] } | null) => {

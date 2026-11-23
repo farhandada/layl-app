@@ -582,6 +582,24 @@ async function checkDiscover(browser: Browser) {
   await page.waitForTimeout(700);
   check("one tap pauses", (await audio()).paused, "paused after the tap");
 
+  // A double tap on a paused passage likes it and leaves it paused. The
+  // first tap used to play at once, so a like on a paused passage started
+  // it too (found Nov 20 2026, fixed Nov 22).
+  await page.waitForTimeout(400);
+  if ((await heart.getAttribute("aria-pressed")) === "true") { await heart.tap(); await page.waitForTimeout(300); }
+  // By the clock, not by play events: the feed's unlock is a play() paused
+  // at once, and fires them.
+  const pausedAt = (await audio()).t;
+  await page.touchscreen.tap(150, 300);
+  await page.waitForTimeout(120);
+  await page.touchscreen.tap(150, 300);
+  await page.waitForTimeout(600);
+  const pausedLiked = (await heart.getAttribute("aria-pressed")) === "true";
+  const afterLike = await audio();
+  check("a double tap on a paused passage likes it and leaves it paused", pausedLiked && afterLike.paused && Math.abs(afterLike.t - pausedAt) < 0.05,
+    `${pausedLiked ? "liked" : "not liked"}, ${afterLike.paused ? "paused" : "playing"}, clock ${pausedAt.toFixed(2)} → ${afterLike.t.toFixed(2)}`);
+  await page.waitForTimeout(400);
+
   // Continue full surah: the full player opens over the feed and carries on
   // from where the passage was, and the passage stops.
   await page.touchscreen.tap(150, 300);
@@ -958,6 +976,43 @@ async function checkBreaks(browser: Browser) {
   throw new Error(`No recitation of surah ${BREAK_SURAH} here has a confirmed break; run pnpm breaks:check, or set PHONE_BREAK_SURAH.`);
 }
 
+/**
+ * A play started on a surah page says so. The queue goes on with that
+ * reciter's following surahs, so the player named the reciter over a play
+ * started from the surah (found walking the app as a tester, Nov 2026);
+ * once it moves on to his next surah, the reciter is the right name.
+ */
+async function checkPlayingFrom(browser: Browser) {
+  const page = await signedInPage(browser);
+  await page.goto(`${BASE}/surah/${SURAH}`);
+  const name = (await page.locator("h1").first().textContent())?.trim() ?? "";
+  await page.locator("button", { hasText: /^Play$/ }).first().tap();
+  await page.waitForFunction(() => {
+    const a = document.querySelector<HTMLAudioElement>("audio:not([data-clip-audio])");
+    return a && !a.paused;
+  }, null, { timeout: 30_000 });
+  await page.evaluate(() => {
+    document.querySelector<HTMLAudioElement>("audio:not([data-clip-audio])")!.muted = true;
+  });
+  await page.locator('button[aria-label="Open now playing"]').tap();
+  const header = page.locator("header p").filter({ hasText: /Playing from|Now playing/ }).first();
+  await header.waitFor();
+  // The reciter's following surahs arrive behind the play.
+  await page.waitForTimeout(2500);
+  const first = (await header.innerText()).replace(/\s+/g, " ").trim();
+  check("a play from a surah page names the surah", /playing from surah/i.test(first) && first.includes(name), `"${first}"`);
+  const next = page.locator('button[aria-label="Next"]:not([disabled])').last();
+  if (!(await next.count())) {
+    check("and the reciter once it moves on", true, "nothing after it in this library");
+  } else {
+    await next.tap();
+    await page.waitForTimeout(800);
+    const after = (await header.innerText()).replace(/\s+/g, " ").trim();
+    check("and the reciter once it moves on", !/playing from surah/i.test(after), `"${after}"`);
+  }
+  await page.context().close();
+}
+
 async function main() {
   const browser = await launchWebKit({ headless: !headed });
   const want = (name: string) => only.length === 0 || only.includes(name);
@@ -966,6 +1021,7 @@ async function main() {
     if (want("streak")) await checkStreakFirstPaint(browser);
     if (want("seeall")) await checkSeeAllLands(browser);
     if (want("breaks")) await checkBreaks(browser);
+    if (want("from")) await checkPlayingFrom(browser);
     if (want("discover")) await checkDiscover(browser);
     if (want("discover") || want("slow")) await checkDiscoverSlow(browser);
     if (want("english") || want("repeat")) {

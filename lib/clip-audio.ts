@@ -500,6 +500,19 @@ export function startFromTap(): boolean {
   return started;
 }
 
+/** Elements already given a gesture's play: WebKit lifts the rule for good. */
+const unlocked = new WeakSet<HTMLAudioElement>();
+
+/**
+ * Whether every element may be played outside a tap. Until it is, a tap
+ * that plays must play inside itself, so it can't wait to see whether it
+ * is the first of a double tap.
+ */
+export function clipsUnlocked(): boolean {
+  const els = clipAudio();
+  return els.length > 0 && els.every((el) => unlocked.has(el));
+}
+
 /**
  * Lets the elements be played later without a tap, from inside one: a
  * play() that is paused at once. Their events are marked so the feed
@@ -507,6 +520,7 @@ export function startFromTap(): boolean {
  */
 export function unlockClips(): void {
   for (const el of clipAudio()) {
+    unlocked.add(el);
     if (!el.paused || el.dataset.priming) continue;
     el.dataset.priming = "1";
     const attempt = el.play();

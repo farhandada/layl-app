@@ -3,6 +3,7 @@
 import { Pause, Play } from "lucide-react";
 import { usePlayer } from "@/components/player-provider";
 import { useResumeThenReciter } from "@/components/track-shelf";
+import { SURAH_NAMES } from "@/lib/surahs";
 import type { PlayerTrack } from "@/lib/types";
 
 /**
@@ -13,14 +14,20 @@ import type { PlayerTrack } from "@/lib/types";
  * nobody opens Al-Kahf to hear it ten times over.
  */
 export default function SurahPlayButton({ tracks }: { tracks: PlayerTrack[] }) {
-  const { current, isPlaying, toggle } = usePlayer();
+  const { current, isPlaying, toggle, setOrigin } = usePlayer();
   const play = useResumeThenReciter();
   const first = tracks[0];
   if (!first) return null;
   const playingHere = isPlaying && current !== null && tracks.some((t) => t.id === current.id);
   return (
     <button
-      onClick={() => (playingHere ? toggle() : play(first))}
+      onClick={() => {
+        if (playingHere) return toggle();
+        play(first);
+        if (first.surahNumber) {
+          setOrigin({ trackId: first.id, kind: "surah", name: SURAH_NAMES[first.surahNumber - 1] });
+        }
+      }}
       aria-label={playingHere ? "Pause" : `Play ${first.reciterName}`}
       className="flex min-h-12 items-center gap-2 rounded-full bg-accent px-6 text-sm font-semibold text-black transition active:scale-95"
     >

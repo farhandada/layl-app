@@ -49,6 +49,7 @@ export default function NowPlayingSheet({
   const router = useRouter();
   const {
     queue,
+    origin,
     index,
     current,
     isPlaying,
@@ -239,10 +240,12 @@ export default function NowPlayingSheet({
             place Spotify names its playlist or album. */}
         <p className="min-w-0 px-2 text-center leading-tight">
           <span className="block text-[10px] font-semibold tracking-[0.12em] text-muted uppercase">
-            {source ? "Playing from reciter" : "Now playing"}
+            {origin ? "Playing from surah" : source ? "Playing from reciter" : "Now playing"}
           </span>
-          {source && (
-            <span className="block truncate text-[13px] font-semibold">{source.reciterName}</span>
+          {(origin || source) && (
+            <span className="block truncate text-[13px] font-semibold">
+              {origin ? origin.name : source!.reciterName}
+            </span>
           )}
         </p>
         {/* Everyone has the menu now: Add to queue and Go to reciter are a
