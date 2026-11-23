@@ -25,6 +25,7 @@ import {
   gapSkipTarget,
   LAND_BEFORE_SECONDS,
   MIN_BREAK_SECONDS,
+  MIN_QUIET_SECONDS,
   quietBreakBar,
   type BreakCandidate,
   type GapAyah,
@@ -124,13 +125,21 @@ const between: BreakCandidate = { startSeconds: 100, endSeconds: 160, where: "be
   const gap: BreakCandidate = { startSeconds: 100, endSeconds: 112.9, where: "between" };
   const theirs = confirmBreaks(gap, [w(95, 99.8), w(112.95, 114)], [w(95, 99.9), w(113, 120)], [], bar);
   check("…so a 12.5s silence between his ayat plays", theirs.length === 0, spans(theirs));
+  // 16s: past the owner's 15s line for any silence (MIN_QUIET_SECONDS), and
+  // still short of the 24s his own pacing asks for.
+  const sixteen: BreakCandidate = { startSeconds: 100, endSeconds: 116.4, where: "between" };
+  check("…and a 16s one too", confirmBreaks(sixteen, [w(95, 99.8)], [w(95, 99.9)], [], bar).length === 0);
   check(
-    "…while the same silence in a murattal recording is skipped",
-    confirmBreaks(gap, [w(95, 99.8)], [w(95, 99.9)], [], quietBreakBar([2.1, 2.4, 3.0, 3.3, 3.6])).length === 1,
+    "…while the same 16s in a murattal recording is skipped",
+    confirmBreaks(sixteen, [w(95, 99.8)], [w(95, 99.9)], [], quietBreakBar([2.1, 2.4, 3.0, 3.3, 3.6])).length === 1,
+  );
+  check(
+    "a silence under 15s is never skipped, even where the reciter barely pauses",
+    confirmBreaks(gap, [w(95, 99.8)], [w(95, 99.9)], [], quietBreakBar([2.1, 2.4, 3.0, 3.3, 3.6])).length === 0,
   );
   const long = confirmBreaks({ ...gap, endSeconds: 140 }, [], [], [], bar);
   check("…and a silence well past his own is still a break", long.length === 1, spans(long));
-  check("a recording with no pauses keeps the ten-second floor", same(quietBreakBar([]), MIN_BREAK_SECONDS) && same(quietBreakBar([2.0, 2.5, 3.0]), MIN_BREAK_SECONDS));
+  check("a recording with no pauses keeps the fifteen-second floor", same(quietBreakBar([]), MIN_QUIET_SECONDS) && same(quietBreakBar([2.0, 2.5, 3.0]), MIN_QUIET_SECONDS));
 
   const fatihah = [{ startSeconds: 104, endSeconds: 150 }];
   // A takbir after the Fatihah, then 21s of quiet: under this bar, but a rakah's.
@@ -142,7 +151,11 @@ const between: BreakCandidate = { startSeconds: 100, endSeconds: 160, where: "be
   );
   check(
     "the end of a recording is not held to the bar",
-    confirmBreaks({ startSeconds: 300, endSeconds: 312, where: "ending" }, [], [], [], 60).length === 1,
+    confirmBreaks({ startSeconds: 300, endSeconds: 318, where: "ending" }, [], [], [], 60).length === 1,
+  );
+  check(
+    "…but is held to 15s: 12s of silence at the end plays",
+    confirmBreaks({ startSeconds: 300, endSeconds: 312, where: "ending" }, [], [], [], 60).length === 0,
   );
 }
 

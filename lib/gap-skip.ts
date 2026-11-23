@@ -64,6 +64,16 @@ export type GapAyah = { ayah: number; startSeconds: number; endSeconds: number }
  */
 export const MIN_BREAK_SECONDS = 10;
 
+/**
+ * The shortest silence skipped, wherever it is — the opening, between two
+ * ayat, the end. The owner's line, Nov 22 2026: "it depends how long it is …
+ * 15 plus seconds, I think that's sufficient enough to skip". An Al-Fatihah
+ * between rakahs keeps MIN_BREAK_SECONDS; it is never as short as that
+ * anyway. Every silence break in production then was 10 to 14s at the end of
+ * a file, so this took all seven off.
+ */
+export const MIN_QUIET_SECONDS = 15;
+
 /** Landing this far before the next word, so its first sound isn't clipped. */
 export const LAND_BEFORE_SECONDS = 0.4;
 
@@ -106,8 +116,8 @@ export const PAUSE_STANDS_OUT = 3;
  */
 export function quietBreakBar(pauses: number[]): number {
   const long = pauses.filter((p) => p >= PAUSE_MIN_SECONDS).sort((a, b) => a - b);
-  if (long.length === 0) return MIN_BREAK_SECONDS;
-  return Math.max(MIN_BREAK_SECONDS, PAUSE_STANDS_OUT * long[Math.floor(long.length / 2)]);
+  if (long.length === 0) return MIN_QUIET_SECONDS;
+  return Math.max(MIN_QUIET_SECONDS, PAUSE_STANDS_OUT * long[Math.floor(long.length / 2)]);
 }
 
 type Range = { startSeconds: number; endSeconds: number };
@@ -228,6 +238,7 @@ export function confirmBreaks(
   const keep = (start: number, end: number) => {
     if (end - start < MIN_BREAK_SECONDS) return;
     const holds = fatihahIn(start, end) >= FATIHAH_SHARE_SECONDS ? "fatihah" : "quiet";
+    if (holds === "quiet" && end - start < MIN_QUIET_SECONDS) return;
     if (holds === "quiet" && candidate.where === "between" && !rakahGap && end - start < quietBar) return;
     out.push({ startSeconds: start, endSeconds: end, holds });
   };
@@ -280,8 +291,12 @@ export function clearOfAyat<T extends Range>(breaks: T[], ayat: GapAyah[]): T[] 
         ];
       });
     }
+    // A silence is held to MIN_QUIET_SECONDS here too, so a stored break
+    // judged under an older, shorter line stops being skipped the moment the
+    // line moves, without waiting for it to be measured again.
+    const shortest = "holds" in b && b.holds === "quiet" ? MIN_QUIET_SECONDS : MIN_BREAK_SECONDS;
     for (const p of pieces) {
-      if (p.endSeconds - p.startSeconds >= MIN_BREAK_SECONDS) out.push({ ...b, ...p });
+      if (p.endSeconds - p.startSeconds >= shortest) out.push({ ...b, ...p });
     }
   }
   return out;

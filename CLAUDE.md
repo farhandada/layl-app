@@ -646,6 +646,14 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   `PHONE_PLAIN_SURAH`). `components/gap-skip-loader.tsx` fetches the
   timeline itself — importing follow-along's hook into the layout left
   every play button inert in development, no error.
+- **A silence is skipped only from 15 seconds** (`MIN_QUIET_SECONDS`, the
+  owner's line, Nov 22 2026: "15 plus seconds, I think that's sufficient
+  enough to skip"), wherever it is; an Al-Fatihah between rakahs keeps 10.
+  `clearOfAyat` holds served breaks to it too, and `BREAK_CHECK_VERSION` is
+  3. All seven silence breaks in production were 10-14s at a file's end, so
+  production has none now; Skip breaks waits on rakah recordings. The owner
+  also wants rukuh/sujood, takbirs and talk before and after skipped: not
+  built, since no recording here holds one to measure a rule against.
 - **Mujawwad and repeats are judged by measurement, not by a label**
   (the owner asked whether follow-along and Skip should be off for them;
   "Yes, all three", Nov 22 2026). The break check (`BREAK_CHECK_VERSION`

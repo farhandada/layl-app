@@ -56,8 +56,9 @@ const execFileAsync = promisify(execFile);
 /**
  * Stamped on a timeline beside its breaks. Bump it when what a stored break
  * means changes, so `pnpm breaks:check` measures the old ones again.
+ * 3: silences skipped only from 15s (MIN_QUIET_SECONDS), Nov 22 2026.
  */
-export const BREAK_CHECK_VERSION = 2;
+export const BREAK_CHECK_VERSION = 3;
 
 const SAMPLE_RATE = 16_000;
 /** 16-bit mono. */
