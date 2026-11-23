@@ -1,15 +1,16 @@
-import { ChevronRight, History, Settings } from "lucide-react";
+import { ChevronRight, Settings } from "lucide-react";
 import BackButton from "@/components/back-button";
 import PrefetchLink from "@/components/prefetch-link";
 import ScrollToHash from "@/components/scroll-to-hash";
-import FeedbackRow from "@/components/feedback-row";
+import ShowAll from "@/components/show-all";
+import { TrackShelf } from "@/components/track-shelf";
 import ReciterCircles from "@/components/reciter-circles";
 import TrackList from "@/components/track-list";
 import AvatarPicker from "@/components/avatar-picker";
 import { StreakFigure } from "@/components/account-client";
 import { identityFor } from "@/lib/account-identity";
 import { currentProfile } from "@/lib/account";
-import { getMostListenedReciters, getMostPlayedTracks } from "@/lib/queries";
+import { getListeningHistory, getMostListenedReciters, getMostPlayedTracks } from "@/lib/queries";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
@@ -18,7 +19,8 @@ export const metadata = { title: "Account · Layl" };
 /**
  * The account as a listening profile, after Spotify's: who you are, then who
  * you listened to most this month and what you play most — the full lists
- * behind Home's "See all" — then Recently played and Settings. Favorites, Playlists and "Recently
+ * behind Home's "See all" — then Recently played as cards; Settings is the
+ * gear at the top right. Favorites, Playlists and "Recently
  * played reciters" were here too until Nov 2026 and went at the owner's
  * pick: the first two are Library's, the last was Home's recents again.
  * Before that it was a centred "Test account" over three figure tiles and a
@@ -36,7 +38,7 @@ const HOME_SEE_ALL = ["top-reciters", "most-played"];
 
 export default async function AccountPage() {
   const { role, accountId, name } = await currentProfile();
-  const [totals, firstDay, topReciters, mostPlayed] =
+  const [totals, firstDay, topReciters, mostPlayed, history] =
     await Promise.all([
       prisma.listenDay.aggregate({
         where: { accountId },
@@ -51,13 +53,13 @@ export default async function AccountPage() {
       // all" lands.
       getMostListenedReciters(10),
       getMostPlayedTracks(10),
+      getListeningHistory(8),
     ]);
   const who = identityFor(role, name);
   const seconds = totals._sum.secondsListened ?? 0;
   const plays = totals._sum.playCount ?? 0;
 
-  const row =
-    "flex min-h-14 w-full items-center gap-3 px-1 py-3 text-left transition hover:bg-surface-2/40";
+  const recent = history.flatMap((d) => d.tracks);
 
   return (
     <div data-page className="page-push mx-auto max-w-2xl px-4 md:px-8">
@@ -65,7 +67,19 @@ export default async function AccountPage() {
       <ScrollToHash ids={HOME_SEE_ALL} />
       {/* Full-bleed: the green runs edge to edge and fades into the page. */}
       <header className="-mx-4 bg-linear-to-b from-accent-soft via-accent-soft/45 to-transparent px-4 pt-1 pb-6 md:-mx-8 md:px-8 md:pt-10">
-        <BackButton fallback="/" />
+        <div className="flex items-center justify-between">
+          <BackButton fallback="/" />
+          {/* Settings is what this screen is opened for, so it is one tap
+              from the top, where Spotify and Instagram keep it, not under
+              every list (the owner's pick, H, Nov 23 2026). */}
+          <PrefetchLink
+            href="/account/settings"
+            aria-label="Settings"
+            className="-mr-1 flex size-11 items-center justify-center rounded-full bg-text/10 transition active:scale-95"
+          >
+            <Settings size={21} />
+          </PrefetchLink>
+        </div>
         <div className="mt-3 flex items-end gap-4">
           {/* The picture is also the way to change it (components/avatar-picker.tsx). */}
           <AvatarPicker size={112} />
@@ -114,7 +128,9 @@ export default async function AccountPage() {
         >
           {/* No number column: in this list it would be surah numbers (2, 6, 1, 1)
               beside a ranking, which read as a broken order. */}
-          <TrackList tracks={mostPlayed} showReciter showNumber={false} />
+          <ShowAll count={mostPlayed.length} openOn="most-played">
+            <TrackList tracks={mostPlayed} showReciter showNumber={false} />
+          </ShowAll>
         </Block>
       )}
 
@@ -124,25 +140,23 @@ export default async function AccountPage() {
         </p>
       )}
 
-      <div className="mt-8 mb-10 divide-y divide-border/60 border-y border-border/60">
-        <PrefetchLink href="/account/history" className={row}>
-          <History size={18} className="text-muted" />
-          <span className="flex-1 text-sm">Recently played</span>
-          <ChevronRight size={18} className="text-muted" />
-        </PrefetchLink>
-        {/* The owner has nobody to send it to. */}
-        {role !== "admin" && <FeedbackRow className={`${row} w-full text-left`} />}
-        <PrefetchLink href="/account/settings" className={row}>
-          <Settings size={18} className="text-muted" />
-          <span className="min-w-0 flex-1">
-            <span className="block text-sm">Settings</span>
-            <span className="block truncate text-xs text-muted">
-              Account, this phone, version, log out
-            </span>
-          </span>
-          <ChevronRight size={18} className="text-muted" />
-        </PrefetchLink>
-      </div>
+      {/* What was played last, as cards that play, rather than a row that
+          only says it is there. The whole history is behind See all. */}
+      {recent.length > 0 && (
+        <section className="mt-8 mb-10">
+          <div className="flex items-baseline justify-between">
+            <h2 className="text-lg font-bold tracking-tight">Recently played</h2>
+            <PrefetchLink
+              href="/account/history"
+              className="-mr-2 flex min-h-11 items-center gap-0.5 px-2 text-sm font-semibold text-muted"
+            >
+              See all
+              <ChevronRight size={16} />
+            </PrefetchLink>
+          </div>
+          <TrackShelf tracks={recent} className="mt-2" />
+        </section>
+      )}
     </div>
   );
 }

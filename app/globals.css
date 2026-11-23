@@ -528,3 +528,8 @@ input[type="range"]:active::-moz-range-thumb {
 html:has([data-scrub]) [data-stack-fade] {
   display: none;
 }
+
+/* components/show-all.tsx: the rows past the first five, until Show all. */
+[data-show-all="5"] li:nth-child(n + 6) {
+  display: none;
+}

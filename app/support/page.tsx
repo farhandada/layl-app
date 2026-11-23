@@ -25,7 +25,7 @@ export default function SupportPage() {
         >
           {POLICY_CONTACT}
         </a>
-        <p className="mt-1 text-sm text-muted">Inside the app, Account → Send feedback reaches us too.</p>
+        <p className="mt-1 text-sm text-muted">Inside the app, Feedback at the top of Home reaches us too.</p>
 
         <Question title="How do I sign in?">
           Layl is invite only for now. Open the invite link you were sent, or type the code from it on the sign-in

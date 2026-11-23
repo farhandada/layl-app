@@ -17,7 +17,7 @@ const Body = z.object({
 
 /**
  * A note from the signed-in account to the owner (Home's Feedback button, or
- * Account → Send feedback), read under Settings → Testers.
+ * Account → Send feedback until Nov 23 2026), read under Settings → Testers.
  *
  * Counted per account rather than per address: everyone here is signed in,
  * and two testers in one house share an address. Five in ten minutes is above

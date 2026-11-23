@@ -822,8 +822,13 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   screen keeps the full lists under the same names (`ScrollToHash` lands
   them, since Next's own jump misses a page that streams in behind its
   skeleton). Library is collections and reciters, with no recents. Account is
-  the profile, those two lists, and Settings: its Favorites and Playlists
-  rows and "Recently played reciters" went. A one-grid Home that merged the
+  the profile, those two lists, and Recently played as a shelf of cards
+  (See all → `/account/history`); its Favorites and Playlists rows and
+  "Recently played reciters" went. **Settings is a gear at the top right**
+  (H, the owner's pick, Nov 23 2026: the two rows at the bottom sat under
+  ten rows of On repeat). On repeat shows five with Show all
+  (`components/show-all.tsx`, rows hidden by CSS so a tap's queue is still
+  the whole list), and opens whole when Home's See all brings you. A one-grid Home that merged the
   sections was shipped and reverted the same day; the owner wanted the
   sections, not fewer of them.
 - **Jumu'ah is maghrib to maghrib, by the phone's time zone**
@@ -1476,9 +1481,9 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   before the change had their links marked used by the migration. The
   invite text still carries the code, so a group chat that has the message
   has the code; the link alone no longer signs anyone in.
-- **Testers write to the owner from Account → Send feedback** (Nov 21
-  2026, the owner's pick over "they just message me").
-  `components/feedback-row.tsx` posts to `/api/feedback`, which is in
+- **Testers write to the owner from Home's Feedback button** (Nov 21
+  2026, the owner's pick over "they just message me"; Account's Send
+  feedback row went with the Nov 23 redesign). `components/feedback-sheet.tsx` posts to `/api/feedback`, which is in
   `TESTER_WRITES` and `pnpm test:accounts`; the owner reads them under
   Settings → Testers (`listFeedback`). Its own `Feedback` table, not
   `Suggestion`: that one is the public, switched-off `/suggest` box with no
@@ -1649,7 +1654,7 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   typed. The field focuses with `preventScroll`: plain `autoFocus` fired
   while the screen was still below the edge mid-slide, and Safari panned
   the page so the header arrived scrolled off the top (Simulator only).
-  Account → Send feedback opens the same screen. `Feedback.kind`
+  `Feedback.kind`
   holds which (null on older notes), and the owner's list under Settings →
   Testers shows it. Nothing about the phone is attached, on purpose: the
   Privacy screen says what the owner sees. A placeholder with the word
