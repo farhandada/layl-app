@@ -189,7 +189,13 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   Ar-Rahman 1, the "wa liman" of 46 and the end of 61. It may pass one only
   where the surah's words show nothing is missing (`firstOfAyah` /
   `lastOfAyah` on `placeWords`): the Ash-Shu'ara Taraweeh's 9.2s "ad-dallin
-  … aameen", followed by 49 from its first word, is still cut whole. Skip
+  … aameen", followed by 49 from its first word, is still cut whole.
+  **Where the surah resumes whole** (`resumesWhole`: ayah 1's first word, or
+  the next ayah's after the last one heard) the cut runs right up to it, not
+  to the widest pause: two Abualnaja uploads (Nov 23 2026) left "ad-dallin
+  aameen" in, one an opening Fatihah before Al-A'la 1 (nothing before, so no
+  passing), one with a fused aameen whose quiet after was shorter than
+  before. The six-rakah Al-Baqarah and Ash-Shu'ara cut identically. Skip
   breaks uses the same rule (`recordingFatihahs`, `BREAK_CHECK_VERSION` 5).
   No production recording holds a Fatihah inside another surah. Proven by
   cutting and re-measuring: Al-Baqarah 150 Fatihah words before and 0 after,

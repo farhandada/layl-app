@@ -858,8 +858,30 @@ export function findFatihahRecitations(
       const after = k < words.length ? placed[k]! : null;
       const startMayPass = !before || before.lastOfAyah;
       const endMayPass = !after || (!!before && after.firstOfAyah);
+      // The surah resumes whole: at the first word of ayah 1, or of the ayah
+      // after the last one heard before the Fatihah. Then nothing between the
+      // Fatihah and that word can be the surah's, and the cut runs right up
+      // to it rather than to the widest pause, which is wrong whenever the
+      // aameen is fused into "ad-dallin" and the quiet after it is short.
+      // Measured Nov 23 2026 on two Abdullah Abualnaja Taraweeh uploads: an
+      // opening Fatihah's 9.1s "ad-dallin aameen" before Al-A'la 1 (barred
+      // by MAX_EDGE_WORD_SECONDS, nothing being before), and As-Saffat 24
+      // after a 6.9s one whose pauses ran 1.26s before and 0.91s after. Both
+      // left the aameen in. Ta-Ha resuming at its ayah 2 is not "whole", so a
+      // fused "aameen Ta-Ha" still stays.
+      // Only over a few words no matcher placed: a Basmala said before the
+      // surah places as Al-Fatihah 1 and must stop it, and a long unplaced run
+      // may be recitation that merely transcribed badly.
+      const between = words.slice(last + 1, k);
+      const resumesWhole =
+        !!after &&
+        after.firstOfAyah &&
+        between.length <= FATIHAH_EDGE_WORDS &&
+        placed.slice(last + 1, k).every((p) => p === null) &&
+        (after.ayah === 1 ||
+          (!!before && before.surah === after.surah && before.ayah >= after.ayah - 1 && before.ayah < after.ayah));
       const opens = widestPause(words, placed, first, -1, startMayPass);
-      const closes = widestPause(words, placed, last, 1, endMayPass);
+      const closes = resumesWhole ? k - 1 : widestPause(words, placed, last, 1, endMayPass);
       const prevEnd = opens > 0 ? words[opens - 1].endSeconds! : 0;
       startSeconds = Math.min(
         words[opens].startSeconds,

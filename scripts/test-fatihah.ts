@@ -159,6 +159,51 @@ check("an empty transcript has none", findFatihahRecitations([]).length === 0);
   const ash = findFatihahRecitations(ashLines);
   check("a long aameen with the surah resuming at an ayah's first word is cut with the Fatihah",
     ash.length === 1 && ash[0].endSeconds >= (ashToken.endSeconds ?? 0), `${show(ash)}, token to ${ashToken.endSeconds?.toFixed(1)}s`);
+
+  // Two of Abdullah Abualnaja's Taraweeh uploads, measured Nov 23 2026: both
+  // cuts stopped short and left "…ad-dallin, aameen" in front of the surah.
+  // Exact gaps and lengths as the CTC model wrote them.
+  const timed = (...parts: (string[] | { text: string; gapBefore: number; seconds: number; gapAfter?: number })[]) => {
+    const out: W[] = [];
+    let t = 0;
+    for (const part of parts) {
+      if (!Array.isArray(part)) {
+        const from = (out[out.length - 1]?.end ?? 0) + part.gapBefore;
+        out.push({ text: part.text, start: from, end: from + part.seconds });
+        // The next word adds its own 0.15s.
+        t = out[out.length - 1].end + (part.gapAfter ?? 0.15) - 0.15;
+        continue;
+      }
+      for (const ayah of part) for (const word of ayah.split(" ")) {
+        t += 0.15;
+        out.push({ text: word, start: t, end: t + 0.6 });
+        t += 0.6;
+      }
+    }
+    return wordsToLines(out);
+  };
+  // Al-A'la: the recording opens on the Fatihah, then a 9.1s "ad-dallin +
+  // aameen", 3.4s of quiet, and the surah from the first word of ayah 1.
+  // Nothing of the surah is before ayah 1, so nothing can be in the token.
+  const alaLines = timed(fatihah, { text: "وذقوا", gapBefore: 0.14, seconds: 1.27 }, { text: "ال", gapBefore: 0.04, seconds: 9.06, gapAfter: 3.38 },
+    text(87, 1, 8));
+  const alaToken = alaLines.flatMap((l) => l.words ?? []).find((w) => w.text === "ال")!;
+  const ala = findFatihahRecitations(alaLines);
+  check("an opening Fatihah's long aameen goes when the surah begins at ayah 1",
+    ala.length === 1 && ala[0].endSeconds >= (alaToken.endSeconds ?? 0), `${show(ala)}, token to ${alaToken.endSeconds?.toFixed(1)}s`);
+  // As-Saffat 20-23, Fatihah, "ad-dal" then a 6.9s "-leen aameen": the pause
+  // before the token (1.26s) is wider than the one after it (0.91s), so the
+  // widest pause put the cut in front of the aameen. Ayah 24 resumes from its
+  // first word and 23 was heard before: everything between is the Fatihah's.
+  const saffatLines = timed(text(37, 20, 23), fatihah, { text: "الضا", gapBefore: 0.1, seconds: 0.74 },
+    { text: "الينليم", gapBefore: 1.26, seconds: 6.9, gapAfter: 0.91 }, text(37, 24, 30));
+  const saffatToken = saffatLines.flatMap((l) => l.words ?? []).find((w) => w.text === "الينليم")!;
+  const saffat = findFatihahRecitations(saffatLines);
+  check("a fused aameen goes when the surah resumes at the next ayah, whichever pause is wider",
+    saffat.length === 1 && saffat[0].endSeconds >= (saffatToken.endSeconds ?? 0), `${show(saffat)}, token to ${saffatToken.endSeconds?.toFixed(1)}s`);
+  const ayah24 = saffatLines.flatMap((l) => l.words ?? []).find((w) => w.text === text(37, 24, 24)[0].split(" ")[0])!;
+  check("…and stops before the surah", saffat.length === 1 && saffat[0].endSeconds <= ayah24.startSeconds,
+    `${show(saffat)}, ayah 24 at ${ayah24.startSeconds.toFixed(1)}s`);
 }
 
 // ---- which Fatihahs are a rakah's (rakahFatihahs) ----------------------------
