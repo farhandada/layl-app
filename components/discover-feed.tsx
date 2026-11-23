@@ -294,7 +294,13 @@ function Feed({ mode }: { mode: FeedMode }) {
   useEffect(() => {
     const el = document.querySelector<HTMLElement>("[data-bottom-stack]");
     if (!el) return;
-    const measure = () => setStack(el.offsetHeight);
+    // Rounded down, never to the nearest: offsetHeight rounds, and in the
+    // Home Screen app the home-indicator padding makes the bar's height
+    // fractional, so the feed could stop short of it and leave a sliver
+    // with the screen underneath showing through — white specks along the
+    // bar's top edge on the owner's iPhone (Nov 22 2026). Down, the feed
+    // runs under the bar by less than a pixel, where the bar covers it.
+    const measure = () => setStack(Math.floor(el.getBoundingClientRect().height));
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();

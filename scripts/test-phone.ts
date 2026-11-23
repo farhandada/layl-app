@@ -1013,6 +1013,50 @@ async function checkPlayingFrom(browser: Browser) {
   await page.context().close();
 }
 
+/**
+ * The feed meets the tab bar with nothing between them. Its bottom was the
+ * bar's height rounded to a whole pixel, and in the Home Screen app the
+ * home-indicator padding makes that height fractional: on the owner's
+ * iPhone a sliver under a point tall was left open, with the screen
+ * underneath showing through as white specks (Nov 22 2026). Playwright has
+ * no safe area, so a fractional one is given to the bar here.
+ */
+async function checkFeedMeetsBar(browser: Browser) {
+  const page = await signedInPage(browser);
+  await page.goto(`${BASE}/`);
+  await page.waitForTimeout(1500);
+  await page.locator("nav a[href='/discover']").first().tap();
+  await page.waitForSelector("[data-pager]");
+  // Every fraction of a pixel, since which ones open a gap depends on the
+  // bar's own height.
+  let worst = -Infinity;
+  let at = 0;
+  for (let tenth = 0; tenth < 10; tenth++) {
+    const pad = 34 + tenth / 10;
+    // A spacer, not padding: the feed's ResizeObserver watches the bar's
+    // content box, which padding doesn't change.
+    await page.evaluate((pad) => {
+      const bar = document.querySelector<HTMLElement>("[data-bottom-stack]")!;
+      let spacer = bar.querySelector<HTMLElement>("[data-test-spacer]");
+      if (!spacer) {
+        spacer = document.createElement("div");
+        spacer.dataset.testSpacer = "";
+        bar.append(spacer);
+      }
+      spacer.style.height = `${pad}px`;
+    }, pad);
+    await page.waitForTimeout(250);
+    const gap = await page.evaluate(() => {
+      const feed = document.querySelector<HTMLElement>("[data-pager]")!.parentElement!;
+      const bar = document.querySelector<HTMLElement>("[data-bottom-stack]")!;
+      return bar.getBoundingClientRect().top - feed.getBoundingClientRect().bottom;
+    });
+    if (gap > worst) [worst, at] = [gap, pad];
+  }
+  check("the feed meets the tab bar, no gap", worst <= 0, `worst ${worst.toFixed(2)}px between them, with a ${at}px spacer in the bar`);
+  await page.context().close();
+}
+
 async function main() {
   const browser = await launchWebKit({ headless: !headed });
   const want = (name: string) => only.length === 0 || only.includes(name);
@@ -1022,6 +1066,7 @@ async function main() {
     if (want("seeall")) await checkSeeAllLands(browser);
     if (want("breaks")) await checkBreaks(browser);
     if (want("from")) await checkPlayingFrom(browser);
+    if (want("discover") || want("gap")) await checkFeedMeetsBar(browser);
     if (want("discover")) await checkDiscover(browser);
     if (want("discover") || want("slow")) await checkDiscoverSlow(browser);
     if (want("english") || want("repeat")) {
