@@ -1099,8 +1099,28 @@ async function runSample(
  * Thin on one side, and worth knowing: one real positive brought this in. It
  * cannot let in what the detection model cannot place, so its failure mode is
  * doing nothing.
+ *
+ * **Lowered to 0.35, and "nothing to judge" asked too** (Nov 23 2026). Over 40
+ * of Abdullah Abualnaja's own Instagram reels — studio reverb, maqam — five
+ * real recitations were refused. The import's 160k re-encode was enough to
+ * move one from 0.545 to 0.400 with near-identical transcripts: these sit on
+ * the edge, not far from it. Asked the second question, through the import's
+ * own extraction:
+ *
+ *   Ya-Sin 55-61          gate 0.400            placed 0.77
+ *   barber-chair Mursalat gate 0.414            placed 0.61
+ *   An-Naml 15-16         1 pair (nothing)      placed 0.64
+ *   Hud 120-121           gate 0.462            placed 0.27  (still refused)
+ *   Al-Furqan 45-49       gate 0.367            placed 0.35  (still refused)
+ *   a qunut dua           gate 0.432            placed 0.00
+ *   a tajweed lesson      gate 0.111            placed 0.00
+ *   an English app ad     gate 0.700            placed 0.13
+ *   an Arabic app ad      gate 0.806            placed 0.00
+ *   31 accepted imports   placed 0.68-0.98, one Taraweeh night 0.23
+ *
+ * The bar for the second answer is unchanged; only who gets asked widened.
  */
-const NEAR_MISS_COVERAGE = 0.45;
+const NEAR_MISS_COVERAGE = 0.35;
 const PLACED_AS_RECITATION = 0.5;
 /** Under this there is too little to call a share of. */
 const MIN_WORDS_TO_PLACE = 12;
@@ -1206,8 +1226,7 @@ async function verifyByWords(
   const first = verdict(sample.transcript);
   if (
     first.ok ||
-    first.reason !== "not-recitation" ||
-    first.coverage < NEAR_MISS_COVERAGE
+    (first.reason === "not-recitation" && first.coverage < NEAR_MISS_COVERAGE)
   ) {
     return first;
   }

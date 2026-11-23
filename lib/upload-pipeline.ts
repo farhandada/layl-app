@@ -340,13 +340,15 @@ async function uploadPipeline(
         });
         // And every Al-Fatihah, where its edges can be measured — see
         // lib/auto-cleanup.ts for when that is and why not otherwise.
-        const fatihahCuts = await measuredFatihahCuts(
+        const measured = await measuredFatihahCuts(
           buffer,
           segments,
           durationSeconds,
           body.surahNumber,
+          talkTrim.excludeRanges,
         );
-        cutSeconds = mergeRanges([...talkTrim.excludeRanges, ...fatihahCuts]);
+        const fatihahCuts = measured.cuts;
+        cutSeconds = mergeRanges([...measured.talkCuts, ...fatihahCuts]);
         declinedReason = cutSeconds.length > 0 ? null : talkTrim.declinedReason;
         logTalkTrim(label(body), talkTrim);
         if (fatihahCuts.length > 0) {

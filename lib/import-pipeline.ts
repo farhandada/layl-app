@@ -487,8 +487,15 @@ async function importPipeline(
   let fatihahCuts: { startSeconds: number; endSeconds: number }[] = [];
   if (talkTrimPossible && transcript && sections) {
     talkTrim = planTalkTrim({ segments: transcript, sections, durationSeconds });
-    fatihahCuts = await measuredFatihahCuts(raw, transcript, durationSeconds, body.surahNumber);
-    const planned = mergeRanges([...talkTrim.excludeRanges, ...fatihahCuts]);
+    const measured = await measuredFatihahCuts(
+      raw,
+      transcript,
+      durationSeconds,
+      body.surahNumber,
+      talkTrim.excludeRanges,
+    );
+    fatihahCuts = measured.cuts;
+    const planned = mergeRanges([...measured.talkCuts, ...fatihahCuts]);
     if (planned.length > 0) {
       // `durationSeconds` is rounded (see extractAudio), so a tail cut planned
       // against it stops short of the real end and leaves a fraction of a

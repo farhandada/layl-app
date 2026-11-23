@@ -750,6 +750,31 @@ const FATIHAH_TAIL_WORDS = 6;
  */
 export const FATIHAH_ALONE_WORDS_AROUND = 20;
 
+/**
+ * The talk trim's cuts, with any edge that lands inside a measured Al-Fatihah
+ * moved out to that Fatihah's own edge.
+ *
+ * The talk trim cuts on whisper's thirty-second windows, and it only ever cuts
+ * a recording it has filed as one surah other than Al-Fatihah — so a Fatihah
+ * in its lead-in is padding it has already decided to remove, and the only
+ * question is where. On an Abualnaja reel of Al-Fatihah then An-Nasr (Nov 23
+ * 2026) the window edge fell at 0:40, inside ayah 7, and the track opened on
+ * "ghayril maghdubi ... aameen"; measured, the Fatihah ran to 55.57s and An-Nasr
+ * began at 55.82. Moving an edge outward can only take more of a Fatihah, never
+ * the surah: a cut that doesn't reach into one, or already runs past it, is
+ * returned as it was.
+ */
+export function snapToFatihahs(
+  cuts: { startSeconds: number; endSeconds: number }[],
+  fatihahs: { startSeconds: number; endSeconds: number }[],
+): { startSeconds: number; endSeconds: number }[] {
+  const inside = (t: number) => fatihahs.find((f) => t > f.startSeconds && t < f.endSeconds);
+  return cuts.map((c) => ({
+    startSeconds: inside(c.startSeconds)?.startSeconds ?? c.startSeconds,
+    endSeconds: inside(c.endSeconds)?.endSeconds ?? c.endSeconds,
+  }));
+}
+
 export function rakahFatihahs<T extends { startSeconds: number; endSeconds: number }>(
   fatihahs: T[],
   words: { startSeconds: number; endSeconds?: number }[],

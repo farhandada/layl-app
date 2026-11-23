@@ -14,7 +14,7 @@
  * of 6, and 1 of 1 in an Ash-Shu'ara that has one between ayat 48 and 49.
  */
 import type { TranscriptSegment } from "@/lib/detect-audio";
-import { FATIHAH_ALONE_WORDS_AROUND, findFatihahRecitations, rakahFatihahs } from "@/lib/detect-boundaries";
+import { FATIHAH_ALONE_WORDS_AROUND, findFatihahRecitations, rakahFatihahs, snapToFatihahs } from "@/lib/detect-boundaries";
 import { wordsToLines } from "@/lib/measured-words";
 import { loadBySurah } from "@/lib/quran-corpus";
 import yusufNight from "./fixtures/fatihah-yusuf-42-43-words.json";
@@ -230,6 +230,23 @@ check("an empty transcript has none", findFatihahRecitations([]).length === 0);
   const ayah24 = saffatLines.flatMap((l) => l.words ?? []).find((w) => w.text === text(37, 24, 24)[0].split(" ")[0])!;
   check("…and stops before the surah", saffat.length === 1 && saffat[0].endSeconds <= ayah24.startSeconds,
     `${show(saffat)}, ayah 24 at ${ayah24.startSeconds.toFixed(1)}s`);
+}
+
+// ---- a talk-trim edge inside a Fatihah (snapToFatihahs) ----------------------
+// The talk trim cuts on whisper's 30s windows. On an Abualnaja reel of Al-Fatihah
+// then An-Nasr (Nov 23 2026) it cut 0-40s, mid ayah 7, leaving "ghayril
+// maghdubi ... aameen" in front of the surah; the measured Fatihah ran to 55.57.
+{
+  const r = (a: number, b: number) => ({ startSeconds: a, endSeconds: b });
+  const fat = [r(0.2, 55.57)];
+  const head = snapToFatihahs([r(0, 40)], fat);
+  check("a head cut ending inside a Fatihah runs to its end", head.length === 1 && head[0].endSeconds === 55.57, show(head));
+  const tail = snapToFatihahs([r(120, 180)], [r(100, 140)]);
+  check("a tail cut starting inside a Fatihah starts at its start", tail[0].startSeconds === 100 && tail[0].endSeconds === 180, show(tail));
+  const clear = snapToFatihahs([r(0, 12)], [r(30, 80)]);
+  check("a cut that never touches a Fatihah is left alone", clear[0].endSeconds === 12, show(clear));
+  const whole = snapToFatihahs([r(0, 90)], fat);
+  check("a cut already past the Fatihah is left alone", whole[0].endSeconds === 90, show(whole));
 }
 
 // ---- which Fatihahs are a rakah's (rakahFatihahs) ----------------------------

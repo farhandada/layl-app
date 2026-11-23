@@ -12,7 +12,7 @@ import {
   withAudioFile,
   type TranscriptSegment,
 } from "@/lib/detect-audio";
-import { findFatihahRecitations, rakahFatihahs } from "@/lib/detect-boundaries";
+import { findFatihahRecitations, rakahFatihahs, snapToFatihahs } from "@/lib/detect-boundaries";
 import { measureWords, measuredWordsAvailable } from "@/lib/measured-words";
 import { FATIHAH_SURAH_NUMBER } from "@/lib/surahs";
 
@@ -44,26 +44,39 @@ export async function measuredFatihahCuts(
   transcript: TranscriptSegment[],
   durationSeconds: number,
   titledSurah: number | null | undefined,
-): Promise<{ startSeconds: number; endSeconds: number }[]> {
-  if (!measuredWordsAvailable()) return [];
-  if (titledSurah === FATIHAH_SURAH_NUMBER) return [];
-  // Whisper names the recording; the measured words only say when.
-  if (detectFromTranscript(transcript)?.surahNumber === FATIHAH_SURAH_NUMBER) return [];
+  /**
+   * The talk trim's own cuts, returned with any edge that lands inside a
+   * measured Fatihah moved out to it (`snapToFatihahs`).
+   */
+  talkCuts: Range[] = [],
+): Promise<{ cuts: Range[]; talkCuts: Range[] }> {
+  const unchanged = { cuts: [], talkCuts };
+  if (!measuredWordsAvailable()) return unchanged;
+  if (titledSurah === FATIHAH_SURAH_NUMBER) return unchanged;
   // No Fatihah in what whisper heard means nothing to measure for.
-  if (findFatihahRecitations(transcript).length === 0) return [];
+  if (findFatihahRecitations(transcript).length === 0) return unchanged;
+  // Whisper names the recording; the measured words only say when. A recording
+  // it calls Al-Fatihah is not cut here — but the talk trim may still have
+  // filed it as the short surah after a long Fatihah (Al-Fatihah then An-Nasr
+  // reads as Al-Fatihah whole), and then its edge is worth measuring.
+  const isFatihah = detectFromTranscript(transcript)?.surahNumber === FATIHAH_SURAH_NUMBER;
+  if (isFatihah && talkCuts.length === 0) return unchanged;
 
   const measured = await withAudioFile(raw, (audioPath) => measureWords(audioPath, durationSeconds));
-  if (!measured) return [];
+  if (!measured) return unchanged;
+
+  const found = findFatihahRecitations(measured);
+  const snapped = snapToFatihahs(talkCuts, found);
+  if (isFatihah) return { cuts: [], talkCuts: snapped };
 
   // Only a rakah's: two or more, or one with the surah either side of it.
-  const cuts = rakahFatihahs(
-    findFatihahRecitations(measured),
-    measured.flatMap((l) => l.words ?? []),
-  );
+  const cuts = rakahFatihahs(found, measured.flatMap((l) => l.words ?? []));
   const total = cuts.reduce((n, r) => n + (r.endSeconds - r.startSeconds), 0);
-  if (total > durationSeconds * MAX_AUTOMATIC_CUT_FRACTION) return [];
-  return cuts;
+  if (total > durationSeconds * MAX_AUTOMATIC_CUT_FRACTION) return { cuts: [], talkCuts: snapped };
+  return { cuts, talkCuts: snapped };
 }
+
+type Range = { startSeconds: number; endSeconds: number };
 
 /** More than this cut unasked and the recording is not what it was taken for. */
 const MAX_AUTOMATIC_CUT_FRACTION = 0.5;
