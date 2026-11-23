@@ -201,6 +201,24 @@ check("an empty transcript has none", findFatihahRecitations([]).length === 0);
   const saffat = findFatihahRecitations(saffatLines);
   check("a fused aameen goes when the surah resumes at the next ayah, whichever pause is wider",
     saffat.length === 1 && saffat[0].endSeconds >= (saffatToken.endSeconds ?? 0), `${show(saffat)}, token to ${saffatToken.endSeconds?.toFixed(1)}s`);
+  // Yusuf 7-22, Nov 23 2026: the CTC model wrote the Fatihah's last ayah as
+  // "صراط الذين انعمت عليهم ويل البرضو عليه" and a 13.7s "ولا الضالين
+  // آمين", and the matcher placed none of it, so the run ended at ayah 6
+  // and the cut left all of ayah 7 in. Ayah 18 was heard before it; 19 after.
+  const yusufLines = timed(text(12, 15, 18), text(1, 2, 6), ["صراط الذين انعمت عليهم ويل البرضو عليه"],
+    { text: "ولاطاليلوجات", gapBefore: 0.32, seconds: 13.71, gapAfter: 1.2 }, text(12, 19, 24));
+  const yusufToken = yusufLines.flatMap((l) => l.words ?? []).find((w) => w.text === "ولاطاليلوجات")!;
+  const yusuf = findFatihahRecitations(yusufLines);
+  check("ayah 7 heard too garbled to place is still the Fatihah's",
+    yusuf.length === 1 && yusuf[0].endSeconds >= (yusufToken.endSeconds ?? 0), `${show(yusuf)}, token to ${yusufToken.endSeconds?.toFixed(1)}s`);
+  // …but a surah resuming on "الذين" after a Fatihah that really ended is
+  // not taken as ayah 7: Al-Baqarah 3 opens on it.
+  const baqLines = timed(text(1, 1, 7), { text: "امين", gapBefore: 0.3, seconds: 1.5, gapAfter: 2.5 }, text(2, 3, 8));
+  const baqWords = baqLines.flatMap((l) => l.words ?? []);
+  const baq3 = baqWords[baqWords.findIndex((w) => w.text === "امين") + 1];
+  const baq = findFatihahRecitations(baqLines);
+  check("…and a surah opening on 'alladhina' after the Fatihah keeps it",
+    baq.length === 1 && baq[0].endSeconds <= baq3.startSeconds, `${show(baq)}, Al-Baqarah 3 at ${baq3.startSeconds.toFixed(1)}s`);
   const ayah24 = saffatLines.flatMap((l) => l.words ?? []).find((w) => w.text === text(37, 24, 24)[0].split(" ")[0])!;
   check("…and stops before the surah", saffat.length === 1 && saffat[0].endSeconds <= ayah24.startSeconds,
     `${show(saffat)}, ayah 24 at ${ayah24.startSeconds.toFixed(1)}s`);

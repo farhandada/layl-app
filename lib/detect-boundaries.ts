@@ -844,6 +844,31 @@ export function findFatihahRecitations(
       // by what the words in between are. See `widestPause`.
       if (words[last].endSeconds! - words[first].startSeconds > MAX_FATIHAH_SECONDS) continue;
 
+      // Ayah 7 heard but left unplaced. The matcher drops a passage's tail
+      // once it garbles: on a Yusuf Taraweeh (Nov 23 2026) the CTC model
+      // wrote "صراط الذين انعمت عليهم ويل البرضو عليه" and a 13.7s "ad-dallin
+      // aameen", none of it placed, so the run ended at ayah 6 and the cut
+      // left the whole of ayah 7 in. Unplaced words that read as ayah 7's
+      // opening, in order, two or more, are the Fatihah's. Two because a
+      // surah resuming on "الذين" (Al-Baqarah 3) matches one of them.
+      if (placed[last]?.ayah === 6) {
+        const seventh = fatihah[6]?.words ?? [];
+        let at = 0;
+        let matched = 0;
+        let end = last;
+        for (let j = last + 1; j < words.length && placed[j] === null && at < seventh.length; j++) {
+          if (wordsMatch(seventh[at], words[j].word)) at += 1;
+          else if (at + 1 < seventh.length && wordsMatch(seventh[at + 1], words[j].word)) at += 2;
+          else break;
+          matched++;
+          end = j;
+        }
+        if (matched >= 2) {
+          last = end;
+          i = last + 1;
+        }
+      }
+
       // Whether a long unplaced word at either edge may be passed: only where
       // nothing of the surah can be inside it (MAX_EDGE_WORD_SECONDS). Before
       // the Fatihah, the surah's last word heard must end its ayah; after,
