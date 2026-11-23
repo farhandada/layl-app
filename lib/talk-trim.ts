@@ -165,12 +165,15 @@ export type TalkTrim = {
   recitation: { startSeconds: number; endSeconds: number } | null;
   /** Why nothing is being cut, when nothing is. Null when a trim was planned. */
   declinedReason: string | null;
+  /** The surah the lines were scored against, for `guardTalkCuts`. */
+  surahNumber: number | null;
 };
 
 const DECLINE = (declinedReason: string): TalkTrim => ({
   excludeRanges: [],
   recitation: null,
   declinedReason,
+  surahNumber: null,
 });
 
 /**
@@ -254,5 +257,6 @@ export function planTalkTrim({
     excludeRanges,
     recitation: { startSeconds: startsAt, endSeconds: endsAt },
     declinedReason: null,
+    surahNumber,
   };
 }

@@ -1250,6 +1250,27 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   Al-Ikhlas, Al-Falaq and An-Nas together are neighbours in the text, so
   every word aligns and it came back "Al-Falaq 1-5" at 0.829 —
   `MIN_SINGLE_SURAH_SHARE` holds it for a person.
+- **A talk cut is made on measured words, and only ever smaller than
+  whisper planned** (`lib/talk-trim-guard.ts`, Nov 23 2026). The talk trim
+  cut 0:00-0:10 off a YouTube Al-Qalam by Youssef Gebril — the Basmala and
+  the held "نٓ" — and the owner heard it start at "wal qalami": a surah's
+  first word gone, the hard rule. Its 20s hold-back was whisper's time, which
+  sits up to a window out. Now a head cut stops before the surah's first
+  measured word and anything chained into it — a Basmala, an isti'adha, a
+  rakah's Fatihah and aameen, unplaceable sound (the muqatta'at, which the
+  CTC model can't place and `arabicWords` drops when one letter) — and lands
+  in a real pause in the envelope; a recording from ayah 1 with no opener
+  measured keeps its front; with no measured words there is no talk cut at
+  all. The CTC model wrote that Basmala as "بسم الله الرح" and nothing for
+  the "نٓ", which is why the walk-back is by sound as well as by word.
+  Checked against the four library recordings whose fronts were real talk:
+  three keep the same cut, one was a Fatihah that its own cut removes.
+  `pnpm test:talk-guard` runs the real recording's words. The same words
+  **widen a range whisper cut short** (`widenToMeasured`, never narrower):
+  that Al-Qalam was filed 6-52, and alignment floors at `ayahStart`, so ayat
+  1-5 would never have lit. Every import is now measured where the CTC model
+  is (`FORCED_ALIGN_PYTHON`), cut or not. Audited the same day: all 18
+  stored cuts, word by word, edges included — none holds a word of its surah.
 - **A clip too short to have sections is one section.** `findSections` needs
   a run of windows to agree, so every TikTok and most reels came back with
   none, and `needsReview` read that as "nothing identified" — eight of nine

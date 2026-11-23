@@ -29,7 +29,8 @@ import {
   type TranscriptSegment,
 } from "@/lib/detect-audio";
 import { rangeThatFits, surahName } from "@/lib/surahs";
-import { measuredFatihahCuts, mergeRanges } from "@/lib/auto-cleanup";
+import { measuredFatihahCuts, mergeRanges, rangeFromMeasured } from "@/lib/auto-cleanup";
+import type { GuardWord } from "@/lib/talk-trim-guard";
 import {
   SECTION_FLOOR_SECONDS,
   findSections,
@@ -485,6 +486,9 @@ async function importPipeline(
 
   let talkTrim: TalkTrim | null = null;
   let fatihahCuts: { startSeconds: number; endSeconds: number }[] = [];
+  // What the CTC model measured, kept for the range below, and what was cut.
+  let measuredWords: GuardWord[] | null = null;
+  let removedRanges: { startSeconds: number; endSeconds: number }[] = [];
   if (talkTrimPossible && transcript && sections) {
     talkTrim = planTalkTrim({ segments: transcript, sections, durationSeconds });
     const measured = await measuredFatihahCuts(
@@ -493,9 +497,12 @@ async function importPipeline(
       durationSeconds,
       body.surahNumber,
       talkTrim.excludeRanges,
+      talkTrim.surahNumber,
     );
     fatihahCuts = measured.cuts;
+    measuredWords = measured.words;
     const planned = mergeRanges([...measured.talkCuts, ...fatihahCuts]);
+    removedRanges = planned;
     if (planned.length > 0) {
       // `durationSeconds` is rounded (see extractAudio), so a tail cut planned
       // against it stops short of the real end and leaves a fraction of a
@@ -524,6 +531,13 @@ async function importPipeline(
       }
     }
     logTalkTrim(sourceUrl, talkTrim);
+    // What the plan became once measured (lib/talk-trim-guard.ts): the plan
+    // above is whisper's, and is not what was cut.
+    if (talkTrim.excludeRanges.length > 0) {
+      console.log(
+        `[talk-trim] measured: ${measured.talkCuts.length ? measured.talkCuts.map((r) => `cut ${r.startSeconds.toFixed(1)}-${r.endSeconds.toFixed(1)}s`).join(", ") : "nothing cut"}`,
+      );
+    }
     if (fatihahCuts.length > 0) {
       console.log(
         `[cleanup] ${sourceUrl}\n    removed ${fatihahCuts.length} Al-Fatihah: ` +
@@ -610,11 +624,21 @@ async function importPipeline(
     : (body.surahNumber ?? detection.surahNumber);
   // A caption's "1-7" on a four-ayah surah is dropped, not clamped: it says
   // the caption meant something else. See `rangeThatFits`.
-  const finalRange = rangeThatFits(
+  const heardRange = rangeThatFits(
     finalSurah,
     labelFromChain ? detection.ayahStart : (ayahStart ?? detection.ayahStart),
     labelFromChain ? detection.ayahEnd : (ayahEnd ?? detection.ayahEnd),
   );
+  // Widened to what the measured words heard, unless somebody typed it: an
+  // opening whisper mangled is the commonest wrong range (lib/talk-trim-guard.ts).
+  const typedRange = body.surahSource === "manual" && ayahStart !== null;
+  const finalRange = typedRange
+    ? heardRange
+    : rangeFromMeasured(finalSurah, heardRange, measuredWords, removedRanges);
+  if (finalRange.ayahStart !== heardRange.ayahStart || finalRange.ayahEnd !== heardRange.ayahEnd) {
+    const show = (r: typeof heardRange) => (r.ayahStart ? `${r.ayahStart}-${r.ayahEnd}` : "whole");
+    console.log(`[range] ${sourceUrl}\n    ${show(heardRange)} heard by whisper, ${show(finalRange)} by measured words`);
+  }
 
   const track = await prisma.track.create({
     data: {
@@ -768,7 +792,7 @@ function logTalkTrim(url: string, plan: TalkTrim): void {
       : [
           ...plan.excludeRanges.map(
             (r) =>
-              `    cut  ${formatTime(r.startSeconds)}-${formatTime(r.endSeconds)}` +
+              `    planned ${formatTime(r.startSeconds)}-${formatTime(r.endSeconds)}` +
               ` (${Math.round(r.endSeconds - r.startSeconds)}s)`,
           ),
           `    kept ${formatTime(kept.startSeconds)}-${formatTime(kept.endSeconds)}`,

@@ -14,6 +14,9 @@ import {
 } from "@/lib/detect-audio";
 import { findFatihahRecitations, rakahFatihahs, snapToFatihahs } from "@/lib/detect-boundaries";
 import { measureWords, measuredWordsAvailable } from "@/lib/measured-words";
+import { loudnessEnvelope } from "@/lib/audio-onset";
+import { guardTalkCuts, widenToMeasured, type GuardWord } from "@/lib/talk-trim-guard";
+import { ayahCount, rangeThatFits } from "@/lib/surahs";
 import { FATIHAH_SURAH_NUMBER } from "@/lib/surahs";
 
 /**
@@ -45,35 +48,59 @@ export async function measuredFatihahCuts(
   durationSeconds: number,
   titledSurah: number | null | undefined,
   /**
-   * The talk trim's own cuts, returned with any edge that lands inside a
-   * measured Fatihah moved out to it (`snapToFatihahs`).
+   * The talk trim's own cuts, returned only as far as measured words allow
+   * (`guardTalkCuts`): any edge that lands inside a measured Fatihah moved out
+   * to it, then held back off the surah and whatever leads into it.
    */
   talkCuts: Range[] = [],
-): Promise<{ cuts: Range[]; talkCuts: Range[] }> {
-  const unchanged = { cuts: [], talkCuts };
-  if (!measuredWordsAvailable()) return unchanged;
-  if (titledSurah === FATIHAH_SURAH_NUMBER) return unchanged;
-  // No Fatihah in what whisper heard means nothing to measure for.
-  if (findFatihahRecitations(transcript).length === 0) return unchanged;
-  // Whisper names the recording; the measured words only say when. A recording
-  // it calls Al-Fatihah is not cut here — but the talk trim may still have
-  // filed it as the short surah after a long Fatihah (Al-Fatihah then An-Nasr
-  // reads as Al-Fatihah whole), and then its edge is worth measuring.
-  const isFatihah = detectFromTranscript(transcript)?.surahNumber === FATIHAH_SURAH_NUMBER;
-  if (isFatihah && talkCuts.length === 0) return unchanged;
+  /** The surah the talk trim scored against; with none, no talk cut. */
+  talkSurah: number | null = null,
+): Promise<{ cuts: Range[]; talkCuts: Range[]; words: GuardWord[] | null }> {
+  // **No measured words, no talk cut.** Whisper's times alone cut the Basmala
+  // and the "نٓ" off an Al-Qalam (Nov 23 2026); see lib/talk-trim-guard.ts.
+  const wantTalk = talkCuts.length > 0 && talkSurah !== null;
+  const nothing = { cuts: [], talkCuts: [], words: null };
+  if (!measuredWordsAvailable()) return nothing;
+  const wantFatihahs =
+    titledSurah !== FATIHAH_SURAH_NUMBER && findFatihahRecitations(transcript).length > 0;
+  // Measured even with nothing to cut: the words also widen a range whisper
+  // cut short (`rangeFromMeasured`), which is the commonest wrong label.
 
-  const measured = await withAudioFile(raw, (audioPath) => measureWords(audioPath, durationSeconds));
-  if (!measured) return unchanged;
+  const measuredBoth = await withAudioFile(raw, async (audioPath) => {
+    const lines = await measureWords(audioPath, durationSeconds);
+    const env = wantTalk && lines ? await loudnessEnvelope(audioPath).catch(() => null) : null;
+    return lines ? { lines, env } : null;
+  });
+  if (!measuredBoth) return nothing;
+  const { lines: measured, env } = measuredBoth;
+  const words: GuardWord[] = measured
+    .flatMap((l) => l.words ?? [])
+    .map((w) => ({ text: w.text, startSeconds: w.startSeconds, endSeconds: w.endSeconds ?? w.startSeconds }));
 
   const found = findFatihahRecitations(measured);
-  const snapped = snapToFatihahs(talkCuts, found);
-  if (isFatihah) return { cuts: [], talkCuts: snapped };
+  const guardedTalk =
+    wantTalk && env
+      ? guardTalkCuts({
+          cuts: snapToFatihahs(talkCuts, found),
+          words,
+          env,
+          surahNumber: talkSurah!,
+          durationSeconds,
+        })
+      : [];
+
+  if (!wantFatihahs) return { cuts: [], talkCuts: guardedTalk, words };
+  // Whisper names the recording; the measured words only say when. A recording
+  // it calls Al-Fatihah is not cut here.
+  if (detectFromTranscript(transcript)?.surahNumber === FATIHAH_SURAH_NUMBER) {
+    return { cuts: [], talkCuts: guardedTalk, words };
+  }
 
   // Only a rakah's: two or more, or one with the surah either side of it.
-  const cuts = rakahFatihahs(found, measured.flatMap((l) => l.words ?? []));
+  const cuts = rakahFatihahs(found, words);
   const total = cuts.reduce((n, r) => n + (r.endSeconds - r.startSeconds), 0);
-  if (total > durationSeconds * MAX_AUTOMATIC_CUT_FRACTION) return { cuts: [], talkCuts: snapped };
-  return { cuts, talkCuts: snapped };
+  if (total > durationSeconds * MAX_AUTOMATIC_CUT_FRACTION) return { cuts: [], talkCuts: guardedTalk, words };
+  return { cuts, talkCuts: guardedTalk, words };
 }
 
 type Range = { startSeconds: number; endSeconds: number };
@@ -95,4 +122,22 @@ export function mergeRanges(
     }
   }
   return out;
+}
+
+/**
+ * A stored range, widened to what the measured words heard of the surah in
+ * the audio that's kept — see `widenToMeasured`. Unchanged without measured
+ * words, without a surah, or for a range somebody typed.
+ */
+export function rangeFromMeasured(
+  surah: number | null | undefined,
+  range: { ayahStart: number | null; ayahEnd: number | null },
+  words: GuardWord[] | null,
+  removed: Range[],
+): { ayahStart: number | null; ayahEnd: number | null } {
+  const count = ayahCount(surah);
+  if (!surah || !count || !words?.length) return range;
+  const kept = words.filter((w) => !removed.some((r) => w.startSeconds >= r.startSeconds && w.endSeconds <= r.endSeconds));
+  const widened = widenToMeasured({ ...range, ayahCount: count, words: kept, surahNumber: surah });
+  return rangeThatFits(surah, widened.ayahStart, widened.ayahEnd);
 }

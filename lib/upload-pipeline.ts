@@ -44,7 +44,8 @@ import { resolveReciter } from "@/lib/reciter-resolve";
 import { splitRecording, type SplitPiece } from "@/lib/split-recording";
 import { PipelineRollback } from "@/lib/pipeline-rollback";
 import { planTalkTrim, type TalkTrim } from "@/lib/talk-trim";
-import { measuredFatihahCuts, mergeRanges } from "@/lib/auto-cleanup";
+import { measuredFatihahCuts, mergeRanges, rangeFromMeasured } from "@/lib/auto-cleanup";
+import type { GuardWord } from "@/lib/talk-trim-guard";
 import { formatTime } from "@/lib/types";
 import { MAX_UPLOAD_SECONDS, tooLongMessage } from "@/lib/upload-limits";
 import type { Track } from "@/app/generated/prisma/client";
@@ -243,6 +244,9 @@ async function uploadPipeline(
   const sourceDurationSeconds = durationSeconds;
   let originalAudioUrl: string | null = null;
   let trim: { applied: boolean; offsetSeconds: number; reason: string | null } | null = null;
+  // What the CTC model measured, kept for the range below, and what was cut.
+  let measuredWords: GuardWord[] | null = null;
+  let removedRanges: { startSeconds: number; endSeconds: number }[] = [];
 
   // Not when splitting, the same rule the import pipeline keeps: the split
   // works on the whole recording and drops each Fatihah per piece itself, so
@@ -346,11 +350,19 @@ async function uploadPipeline(
           durationSeconds,
           body.surahNumber,
           talkTrim.excludeRanges,
+          talkTrim.surahNumber,
         );
         const fatihahCuts = measured.cuts;
         cutSeconds = mergeRanges([...measured.talkCuts, ...fatihahCuts]);
+        measuredWords = measured.words;
+        removedRanges = cutSeconds;
         declinedReason = cutSeconds.length > 0 ? null : talkTrim.declinedReason;
         logTalkTrim(label(body), talkTrim);
+        if (talkTrim.excludeRanges.length > 0) {
+          console.log(
+            `[talk-trim] measured: ${measured.talkCuts.length ? measured.talkCuts.map((r) => `cut ${r.startSeconds.toFixed(1)}-${r.endSeconds.toFixed(1)}s`).join(", ") : "nothing cut"}`,
+          );
+        }
         if (fatihahCuts.length > 0) {
           console.log(
             `[cleanup] ${label(body)}\n    removed ${fatihahCuts.length} Al-Fatihah: ` +
@@ -537,11 +549,20 @@ async function uploadPipeline(
       surahName: body.surahName || detection?.surahName || null,
       surahNumber: body.surahNumber ?? detection?.surahNumber ?? null,
       // Dropped, not clamped, when the surah can't hold it: see `rangeThatFits`.
-      ...rangeThatFits(
-        body.surahNumber ?? detection?.surahNumber ?? null,
-        body.ayahStart ?? detection?.ayahStart ?? null,
-        body.ayahEnd ?? detection?.ayahEnd ?? null,
-      ),
+      // Widened to what the measured words heard, unless somebody typed it
+      // (lib/talk-trim-guard.ts, widenToMeasured).
+      ...(body.ayahStart != null
+        ? rangeThatFits(body.surahNumber ?? detection?.surahNumber ?? null, body.ayahStart, body.ayahEnd ?? null)
+        : rangeFromMeasured(
+            body.surahNumber ?? detection?.surahNumber ?? null,
+            rangeThatFits(
+              body.surahNumber ?? detection?.surahNumber ?? null,
+              detection?.ayahStart ?? null,
+              detection?.ayahEnd ?? null,
+            ),
+            measuredWords,
+            removedRanges,
+          )),
       detectionMethod: detection?.method ?? null,
       detectionConfidence: detection?.confidence ?? null,
       // Only ever true for a label nobody typed: a low score, a structurally
@@ -604,7 +625,7 @@ function logTalkTrim(title: string, plan: TalkTrim): void {
       : [
           ...plan.excludeRanges.map(
             (r) =>
-              `    cut  ${formatTime(r.startSeconds)}-${formatTime(r.endSeconds)}` +
+              `    planned ${formatTime(r.startSeconds)}-${formatTime(r.endSeconds)}` +
               ` (${Math.round(r.endSeconds - r.startSeconds)}s)`,
           ),
           `    kept ${formatTime(kept.startSeconds)}-${formatTime(kept.endSeconds)}`,
