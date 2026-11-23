@@ -312,9 +312,8 @@ export default function NowPlayingSheet({
             style={
               {
                 "--range-progress": `${progress}%`,
-                // With breaks being skipped, the line is drawn with them cut
-                // out of it: the stretches playback will jump are the places
-                // the line isn't.
+                // With breaks being skipped, each is marked on the line in
+                // the colour of the row that names them (lineWithBreaks).
                 ...(skipGaps && breaks.length > 0 && max > 0
                   ? { "--range-track": lineWithBreaks(progress, breaks, max) }
                   : null),
@@ -385,7 +384,7 @@ export default function NowPlayingSheet({
           <button
             onClick={() => setPanel(panel === "sleep" ? "none" : "sleep")}
             aria-label="Sleep timer"
-            className={`-ml-2 flex min-h-12 items-center gap-2 rounded-full px-2 text-[13px] transition ${
+            className={`-ml-2 flex min-h-12 items-center gap-2 rounded-full px-2 text-[13px] whitespace-nowrap transition ${
               sleepEndsAt !== null || sleepAfterTrack ? "text-accent" : "text-muted hover:text-text"
             }`}
           >
@@ -402,9 +401,12 @@ export default function NowPlayingSheet({
             <button
               onClick={() => setPanel(panel === "breaks" ? "none" : "breaks")}
               aria-expanded={panel === "breaks"}
-              className={`flex min-h-12 items-center gap-1.5 rounded-full px-2 text-[13px] transition ${
-                skipGaps ? "text-accent" : "text-muted hover:text-text"
+              className={`flex min-h-12 items-center gap-1.5 rounded-full px-2 text-[13px] whitespace-nowrap transition ${
+                skipGaps ? "" : "text-muted hover:text-text"
               }`}
+              // The marks' own colour, so the row says which stretches of
+              // the line it means.
+              style={skipGaps ? { color: SKIP_COLOUR } : undefined}
             >
               <ChevronsRight size={20} />
               {skipGaps ? `Skipping ${breaksLabel}` : breaksLabel}
@@ -582,14 +584,21 @@ function ModeButton({
 
 
 /**
- * The seek line as a gradient with the breaks cut out of it: played in
- * accent, the rest in the surface colour, and nothing where a break is.
+ * The seek line as a gradient with the breaks marked on it: played in
+ * accent, the rest in the surface colour, and each break in `SKIP_COLOUR`,
+ * the colour the player's "Skipping…" row is written in. Each break was a
+ * transparent gap until Nov 22 2026, and on a 4px line a gap reads as
+ * nothing at all; the owner asked for marks on the line showing what is
+ * cut out.
  *
  * Part of the track's own background rather than marks laid over the field,
  * so the thumb still rides on top of it. A break is drawn at least 0.8% of
  * the line wide: 55 seconds of a two-hour recording is under 3px, and a cut
  * that can't be seen explains nothing.
  */
+/** What Skip breaks marks: the breaks on the line and the row that names them. */
+const SKIP_COLOUR = "#f5c66a";
+
 function lineWithBreaks(progress: number, breaks: ConfirmedBreak[], max: number): string {
   const cuts = breaks.map((b) => {
     const from = (b.startSeconds / max) * 100;
@@ -602,7 +611,7 @@ function lineWithBreaks(progress: number, breaks: ConfirmedBreak[], max: number)
     const [from, to] = [edges[i - 1], edges[i]];
     const mid = (from + to) / 2;
     const colour = cuts.some(([a, b]) => mid >= a && mid < b)
-      ? "transparent"
+      ? SKIP_COLOUR
       : mid < progress
         ? "var(--color-accent)"
         : "var(--color-surface-2)";

@@ -712,8 +712,10 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   and each break named for what it holds (Al-Fatihah or Silence) with
   **Hear it**, which plays that one once with the skip
   standing down (`hearBreak` in `lib/gap-skip-state.ts`; it ends itself when
-  playback is anywhere else). The seek line is drawn with the breaks cut out
-  of it (`--range-track`, `lineWithBreaks`), and a jump raises "Skipped a
+  playback is anywhere else). Each break is marked on the seek line in gold,
+  the colour the "Skipping" row is written in (`--range-track`,
+  `lineWithBreaks`, `SKIP_COLOUR`; they were transparent gaps until Nov 22
+  2026, which on a 4px line read as nothing), and a jump raises "Skipped a
   59s break" (`BREAK_SKIPPED_EVENT`, said by `gap-skip-loader.tsx`, only
   with the app on screen). The switch's permanent home is Settings →
   Listening, since in the player it now appears on few recordings; its one

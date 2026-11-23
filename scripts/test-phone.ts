@@ -881,11 +881,11 @@ async function checkBreaks(browser: Browser) {
     const track = await page
       .locator('[aria-modal="true"] input[aria-label="Seek"], input[aria-label="Seek"].w-full').first()
       .evaluate((el) => getComputedStyle(el).getPropertyValue("--range-track"));
-    check(
-      "breaks: each is cut out of the seek line",
-      (track.match(/transparent/g) ?? []).length === all.length,
-      `${(track.match(/transparent/g) ?? []).length} cuts`,
-    );
+    // Marked in the "Skipping" row's own gold (the owner, Nov 22 2026: marks
+    // on the line showing what is cut out). A mark the playhead is inside of
+    // is two stretches of the gradient, so at least one per break.
+    const marks = (track.match(/#f5c66a/gi) ?? []).length;
+    check("breaks: each is marked on the seek line", marks >= all.length, `${marks} marked stretches`);
     await chip.tap();
     const rows = page.getByRole("button", { name: /^Hear the break at/ });
     check("breaks: the panel lists each one", (await rows.count()) === all.length, `${await rows.count()} rows`);
@@ -918,7 +918,7 @@ async function checkBreaks(browser: Browser) {
       .evaluate((el) => getComputedStyle(el).getPropertyValue("--range-track"));
     check(
       "breaks: switched off, the break plays",
-      off < all[0].startSeconds + 10 && !/^Skipping/.test(offLabel) && !/transparent/.test(offTrack),
+      off < all[0].startSeconds + 10 && !/^Skipping/.test(offLabel) && !/#f5c66a/i.test(offTrack),
       `from ${(all[0].startSeconds + 5).toFixed(1)}s to ${off.toFixed(1)}s; "${offLabel}"`,
     );
     await page.getByRole("switch", { name: "Skip breaks" }).tap();
