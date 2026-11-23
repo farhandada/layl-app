@@ -31,12 +31,12 @@ export const dynamic = "force-dynamic";
 export default async function HomePage({
   searchParams,
 }: {
-  searchParams: Promise<{ at?: string }>;
+  searchParams: Promise<{ at?: string; welcomed?: string }>;
 }) {
   // `?at=thu-21` stands in for the phone's clock in development only, so the
   // Al-Kahf card can be checked on any day (getKahfCard ignores it in
   // production).
-  const { at } = await searchParams;
+  const { at, welcomed } = await searchParams;
   const tester = (await getRole()) !== "admin";
   const [recent, continueListening, mostListened, onRepeat, streak, kahf, popular, popularTracks, neverListened] = await Promise.all([
     // Deliberately few: this used to dominate the page.
@@ -73,7 +73,7 @@ export default async function HomePage({
         resume card below is what the eye lands on.
       */}
       {/* A new tester's welcome and picture, once (components/first-open.tsx). */}
-      {tester && <FirstOpen />}
+      {tester && <FirstOpen welcomed={welcomed === "1"} />}
       <header className="relative mb-6 flex h-12 items-center gap-3">
         <h1 className="sr-only">Layl</h1>
         {/* The account, top left, where Spotify's Home has it. */}

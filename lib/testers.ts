@@ -18,6 +18,32 @@ export async function findTesterByCode(typed: string) {
 }
 
 /**
+ * The switched-on tester an invite link names, and whether the link has been
+ * used. A link works once (app/join/[code]); the code goes on working when
+ * typed (`findTesterByCode`). The owner's ask, Nov 22 2026: an invite sent
+ * into a group chat let everyone in it sign in as that one tester.
+ */
+export async function findTesterForLink(code: string) {
+  return prisma.account.findFirst({
+    where: { inviteCode: code, role: "listener", disabledAt: null },
+    select: { id: true, name: true, inviteLinkUsedAt: true },
+  });
+}
+
+/**
+ * Spends a tester's link, once. True for the one request that did; false
+ * when it was already spent, however close together two taps arrive — the
+ * condition is in the write, not read beforehand.
+ */
+export async function spendInviteLink(accountId: string): Promise<boolean> {
+  const { count } = await prisma.account.updateMany({
+    where: { id: accountId, role: "listener", disabledAt: null, inviteLinkUsedAt: null },
+    data: { inviteLinkUsedAt: new Date() },
+  });
+  return count === 1;
+}
+
+/**
  * A new tester and their code. The code is unique by index; a collision at
  * 31^8 is not going to happen, but the retry costs nothing and means a
  * database error is never what the owner sees for it.
@@ -40,6 +66,8 @@ export type TesterRow = {
   inviteCode: string;
   enabled: boolean;
   lastSeenAt: string | null;
+  /** When their link was used to join: it works once (app/join/[code]). */
+  linkUsedAt: string | null;
   createdAt: string;
   /** Of the last 14 days, how many they met their goal on. */
   daysMet: number;
@@ -79,6 +107,7 @@ export async function listTesters(): Promise<TesterRow[]> {
     inviteCode: r.inviteCode ?? "",
     enabled: r.disabledAt === null,
     lastSeenAt: r.lastSeenAt?.toISOString() ?? null,
+    linkUsedAt: r.inviteLinkUsedAt?.toISOString() ?? null,
     createdAt: r.createdAt.toISOString(),
     daysMet: habit.get(r.id)?.daysMet ?? 0,
     minutes: Math.round((habit.get(r.id)?.seconds ?? 0) / 60),

@@ -258,6 +258,10 @@ model Account {
   /// What a tester types, or what their invite link carries. Null for the owner,
   /// who signs in with ADMIN_PASSWORD.
   inviteCode       String?   @unique
+  /// When the invite *link* was used to sign in. A link works once; the code
+  /// goes on working when typed (app/join/[code]). The owner's ask, Nov 22
+  /// 2026, after an invite went to a group chat.
+  inviteLinkUsedAt DateTime?
   /// Switched off: signed out everywhere within a minute (proxy.ts), and kept
   /// so switching back on restores their streak, hearts and playlists.
   disabledAt       DateTime?

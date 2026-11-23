@@ -1415,6 +1415,18 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   (`inviteLink`). The Simulator's share sheet has no Messages, so Share was
   checked into Reminders, not Messages. Every `/join/` open counts toward
   the ten sign-ins per address per ten minutes, right code or wrong.
+  **A link works once; the code works always** (the owner, Nov 22 2026,
+  after an invite went into a group chat and was everyone's). `/join/<code>`
+  is a page, the first-open welcome's own words with Get started, and only
+  that button's POST (`/join/<code>/go`) signs in and spends the link
+  (`spendInviteLink`, `Account.inviteLinkUsedAt`); after that the link
+  lands on sign-in saying so, and the code typed there still signs in.
+  Opening the link must not be what spends it: Messages opens it on the
+  *sender's* phone to draw the preview bubble. Arriving by link, Home skips
+  its own welcome (`?welcomed=1`) and goes to the picture. Testers seen
+  before the change had their links marked used by the migration. The
+  invite text still carries the code, so a group chat that has the message
+  has the code; the link alone no longer signs anyone in.
 - **Testers write to the owner from Account → Send feedback** (Nov 21
   2026, the owner's pick over "they just message me").
   `components/feedback-row.tsx` posts to `/api/feedback`, which is in

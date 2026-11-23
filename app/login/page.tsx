@@ -45,7 +45,9 @@ export default async function LoginPage({
               : error
                 ? error === "invite"
                   ? "That invite isn't active"
-                  : "Incorrect password or code"
+                  : error === "invite-used"
+                    ? "That invite link has been used. Sign in with your code."
+                    : "Incorrect password or code"
                 : null
           }
         />

@@ -75,7 +75,10 @@ export default function TestersClient({ testers }: { testers: TesterRow[] }) {
                   <span className={`truncate text-[15px] ${enabled ? "" : "text-muted"}`}>
                     {t.name}
                   </span>
-                  <span className="truncate text-xs text-muted">
+                  {/* "Opened 4 min ago" is worked out on the server and again
+                      on the phone, and a minute can turn between the two: React
+                      threw away the whole screen over it (seen Nov 22 2026). */}
+                  <span suppressHydrationWarning className="truncate text-xs text-muted">
                     {enabled ? lastOpened(t.lastSeenAt) : "Off"}
                     {/* The owner's first question about a round of testers
                         is whether they come back daily: days the goal was
@@ -250,7 +253,12 @@ function Invite({ tester }: { tester: TesterRow }) {
   return (
     <div className="px-5 pb-2">
       <div className="rounded-xl bg-surface-2 px-4 py-3">
-        <p className="truncate font-mono text-xs text-muted">{link}</p>
+        {/* A link works once, then only the code does: said here, so the
+            owner knows a used link sent again will land on sign-in. */}
+        <p className="flex items-center gap-2 text-xs text-muted">
+          <span className={`min-w-0 truncate font-mono ${tester.linkUsedAt ? "line-through" : ""}`}>{link}</span>
+          {tester.linkUsedAt && <span className="shrink-0 font-semibold">Link used</span>}
+        </p>
         <p className="mt-1 font-mono text-lg tracking-[0.15em]">{code}</p>
       </div>
       <button

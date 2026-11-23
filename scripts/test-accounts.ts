@@ -44,7 +44,7 @@ import * as goal from "../app/api/streak/goal/route";
 import * as removeSelf from "../app/api/account/delete/route";
 import * as feedback from "../app/api/feedback/route";
 import * as login from "../app/api/auth/login/route";
-import * as join from "../app/join/[code]/route";
+import * as join from "../app/join/[code]/go/route";
 
 let failures = 0;
 function check(label: string, ok: boolean, detail = "") {
@@ -361,17 +361,36 @@ async function main() {
     // The first invite sent to a real tester: the copied message was pasted
     // as one link, its second line percent-encoded onto the end of the code.
     const shown = formatInviteCode(a.inviteCode!);
+    // The invite page's Join button: the tap that signs in and spends the link.
     const open = (tail: string, from: string) =>
-      join.GET(new Request("http://localhost:3000/join/x", { headers: { "x-forwarded-for": from } }), {
+      join.POST(new Request("http://localhost:3000/join/x/go", { method: "POST", headers: { "x-forwarded-for": from } }), {
         params: Promise.resolve({ code: tail }),
       });
+    const longer = await open(`${shown}X`, "10.9.9.4");
+    check("a ninth character is a different code, not A's",
+      longer.headers.get("location") === "/login?error=invite", `went to ${longer.headers.get("location")}`);
+    check("…and spends nothing of A's", (await prisma.account.findUnique({ where: { id: a.id } }))?.inviteLinkUsedAt === null);
     const glued = await open(`${shown}%0ACode:%20${shown}`, "10.9.9.3");
     check("A's link with the rest of the message glued on signs in as A",
       glued.headers.get("location") === "/joined" && (glued.headers.get("set-cookie") ?? "").includes(`.t.${a.id}.`),
       `went to ${glued.headers.get("location")}`);
-    const longer = await open(`${shown}X`, "10.9.9.4");
-    check("…and a ninth character is a different code, not A's",
-      longer.headers.get("location") === "/login?error=invite", `went to ${longer.headers.get("location")}`);
+    // The owner's ask, Nov 22 2026: an invite sent to a group chat was
+    // everyone's. A link works once; the code goes on working.
+    check("…and the link is spent", (await prisma.account.findUnique({ where: { id: a.id } }))?.inviteLinkUsedAt != null);
+    const again = await open(shown, "10.9.9.5");
+    check("A's link a second time signs nobody in",
+      again.headers.get("location") === "/login?error=invite-used" && !(again.headers.get("set-cookie") ?? "").includes(SESSION_COOKIE),
+      `went to ${again.headers.get("location")}`);
+    const twice = await Promise.all([open(formatInviteCode(b.inviteCode!), "10.9.9.6"), open(formatInviteCode(b.inviteCode!), "10.9.9.7")]);
+    check("two taps on B's link at once sign in one of them",
+      twice.filter((r) => r.headers.get("location") === "/joined").length === 1, twice.map((r) => r.headers.get("location")).join(", "));
+    const codeAfter = await login.POST(new Request("http://localhost:3000/api/auth/login", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-forwarded-for": "10.9.9.8" },
+      body: JSON.stringify({ password: a.inviteCode }),
+    }));
+    check("A's code, typed, still signs in after the link is spent",
+      codeAfter.status === 200 && (codeAfter.headers.get("set-cookie") ?? "").includes(`.t.${a.id}.`));
     await prisma.account.update({ where: { id: a.id }, data: { disabledAt: new Date() } });
     const refused = await login.POST(new Request("http://localhost:3000/api/auth/login", {
       method: "POST",

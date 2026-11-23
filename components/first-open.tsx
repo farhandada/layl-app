@@ -26,13 +26,25 @@ import { lockScroll } from "@/lib/scroll-lock";
  * the app for half a second until Nov 2026 and the owner disliked it; this
  * is once, and it is the welcome, not a wait.
  */
-export default function FirstOpen() {
+export default function FirstOpen({ welcomed = false }: { welcomed?: boolean }) {
   const role = useRole();
   const name = useAccountName();
   const [avatar] = useAvatar();
+  // `welcomed`: they came in by their invite link, whose page is this same
+  // welcome with its own Get started (app/join/[code]) — so straight to the
+  // picture, rather than the same moon and the same button twice running.
   const [step, setStep] = useState<"welcome" | "picture" | null>(() =>
-    role !== "admin" && avatar === null ? "welcome" : null,
+    role !== "admin" && avatar === null ? (welcomed ? "picture" : "welcome") : null,
   );
+
+  // The marker is for this one arrival: off the address, so a reload or a
+  // copy of the address doesn't carry it.
+  useEffect(() => {
+    if (!welcomed) return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete("welcomed");
+    window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+  }, [welcomed]);
   const [leaving, setLeaving] = useState(false);
   const open = step !== null && !leaving;
 
