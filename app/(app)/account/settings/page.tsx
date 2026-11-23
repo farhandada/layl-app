@@ -77,6 +77,14 @@ export default async function SettingsPage() {
             <ChevronRight size={18} className="text-muted" />
           </PrefetchLink>
         )}
+        {/* What this phone's audio did, for whether another app's sound
+            interrupts Layl (lib/audio-session.ts). */}
+        {isOwner && (
+          <PrefetchLink href="/account/audio-log" className={row}>
+            <span className="flex-1 text-sm">Audio log</span>
+            <ChevronRight size={18} className="text-muted" />
+          </PrefetchLink>
+        )}
         {ownCode && <YourCodeRow code={ownCode} className={row} />}
         {expiresAt && (
           <div className={row}>

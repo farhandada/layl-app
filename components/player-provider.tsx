@@ -34,6 +34,7 @@ import {
   removeDownload,
 } from "@/lib/downloads";
 import { emitPlayError, onFavoriteChanged } from "@/lib/streak-event";
+import { claimPlaybackSession } from "@/lib/audio-session";
 import {
   addToQueue as queueAdd,
   carryQueued,
@@ -410,6 +411,10 @@ export default function PlayerProvider({
     },
     [],
   );
+
+  // ---- the phone's audio session ----------------------------------------
+  // Playback, so another app's sound pauses a recitation (lib/audio-session.ts).
+  useEffect(() => claimPlaybackSession(), []);
 
   // ---- restore the previous session ------------------------------------
   useEffect(() => {

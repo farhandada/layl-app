@@ -1071,6 +1071,15 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   did. `pnpm test:phone discover` does both. Its "sound starts with the
   tab's tap" check is flaky in dev (React's double mount; 0.2-5s) with or
   without this change.
+- **Layl claims the "playback" audio session on its first play**
+  (`lib/audio-session.ts`, Nov 22 2026), so another app's sound should
+  pause it as it pauses Spotify; the owner heard a recitation and an
+  Instagram reel play over each other. Not reproduced: the Simulator has no
+  Instagram, and Photos re-mutes and stops its video off screen. Settings →
+  Audio log (owner) keeps every play, pause and session change on the
+  phone; read a paste of it before changing this. `audioSession.state`
+  reads undefined in the Simulator, so the interruption handler may be
+  dead weight.
 - **The Now Playing tile is held by whatever sounds** (`lib/now-playing.ts`,
   Nov 20 2026). The player owned the Media Session alone, so with a Discover
   passage playing the Dynamic Island showed the player's last recitation,
