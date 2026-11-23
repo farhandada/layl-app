@@ -35,6 +35,19 @@ export type FeedClip = {
 const SPARE = 2;
 
 /**
+ * What counts as newly added, and how much of a page it gets. The owner, Nov
+ * 23 2026: Discover "only has old stuff" after 107 recitations were added that
+ * day. They were in it — 7 of 64 passages sampled — at exactly the share two
+ * reciters of fifteen get, since the draw is by reciter; nothing in it knew
+ * what was new. Spotify answers that with new releases up front. So a quarter
+ * of each page, every fourth passage, is drawn from what was published in the
+ * last two weeks, one reciter at a time like the rest; with nothing new it is
+ * the ordinary draw.
+ */
+const NEW_DAYS = 14;
+const NEW_EVERY = 4;
+
+/**
  * Clips for the feed, picked fresh on every call.
  *
  * **Half from reciters this person already listens to, half from the rest**
@@ -72,7 +85,7 @@ export async function getClipFeed({
   const [candidates, follows, listened, tastes] = await Promise.all([
     prisma.track.findMany({
       where: { publishedAt: { not: null }, surahNumber: { not: null }, ayahTimings: { not: Prisma.DbNull } },
-      select: { id: true, reciterId: true, surahNumber: true },
+      select: { id: true, reciterId: true, surahNumber: true, publishedAt: true },
     }),
     prisma.reciterFollow.findMany({ where: { accountId }, select: { reciterId: true } }),
     prisma.reciterListenDay.groupBy({ by: ["reciterId"], where: { accountId } }),
@@ -130,6 +143,26 @@ export async function getClipFeed({
       }
     }
   };
+  // Newly added first: a reciter at a time, so a day's import of one voice
+  // doesn't take the whole quarter.
+  const since = Date.now() - NEW_DAYS * 86_400_000;
+  const newByReciter = new Map<string, string[]>();
+  for (const c of pool) {
+    if (c.publishedAt && c.publishedAt.getTime() >= since) {
+      newByReciter.set(c.reciterId, [...(newByReciter.get(c.reciterId) ?? []), c.id]);
+    }
+  }
+  const added: string[] = [];
+  const freshWanted = Math.ceil(wanted / NEW_EVERY);
+  const rounds = [...newByReciter.values()].map((ids) => [...ids].sort(() => Math.random() - 0.5));
+  while (added.length < freshWanted && rounds.some((r) => r.length > 0)) {
+    for (const r of rounds.sort(() => Math.random() - 0.5)) {
+      const id = r.pop();
+      if (id && added.length < freshWanted) added.push(id);
+    }
+  }
+  picked.push(...added);
+
   const all = [...byReciter.keys()];
   const known = all.filter((r) => familiar.has(r));
   const unknown = all.filter((r) => !familiar.has(r));
@@ -140,10 +173,19 @@ export async function getClipFeed({
   draw(unknown, wanted - picked.length);
   if (picked.length < wanted) draw(known, wanted - picked.length);
   // The two halves were drawn one after the other; the feed alternates
-  // nothing, it is shuffled.
-  for (let i = picked.length - 1; i > 0; i--) {
+  // nothing, it is shuffled — and then the new ones are dealt back in at
+  // every NEW_EVERY-th place, so a page that stops early still holds them.
+  const rest = picked.filter((id) => !added.includes(id));
+  for (let i = rest.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
-    [picked[i], picked[j]] = [picked[j], picked[i]];
+    [rest[i], rest[j]] = [rest[j], rest[i]];
+  }
+  picked.length = 0;
+  let f = 0;
+  for (let i = 0; rest.length || f < added.length; i++) {
+    if (i % NEW_EVERY === 1 && f < added.length) picked.push(added[f++]);
+    else if (rest.length) picked.push(rest.shift()!);
+    else picked.push(added[f++]);
   }
 
   // Asked for (development only): every recording of that surah ahead of

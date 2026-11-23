@@ -867,6 +867,11 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   doesn't follow on, so none can end up inside one. Measured timelines only.
   `lib/clip-feed.ts` draws a page: half from reciters this account follows or
   listens to, half from the rest, reciter first and recitation second.
+  **A quarter of each page is new** (`NEW_DAYS`, `NEW_EVERY`, Nov 23
+  2026): after 107 recitations were added in a day the owner said Discover
+  "only has old stuff" — they were there, at the share two reciters of
+  fifteen get, since the draw is by reciter. Every fourth passage is now
+  drawn from what was published in the last two weeks, a reciter at a time.
   **It learns with no buttons** (the owner's pick): heard through once counts
   for the reciter, swiped past inside five seconds counts against
   (`ClipTaste`, `tasteWeight`, bounded so nobody is shut out).
