@@ -1465,9 +1465,12 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   save one (Skip the default, drawn the same as none), so it is once per
   account on every phone. **Then a tutorial, the way listening apps do one**
   (the owner, Nov 22 2026: "as soon as they click the link … a whole
-  tutorial … the normal practice"): welcome, **What's here** (four rows,
-  each with the icon the real screen uses: streak, Discover, follow along,
-  Tell us anything), the picture, then **Pick reciters you like** (Spotify's
+  tutorial … the normal practice"): welcome, **What's here** — three pages
+  in the owner's order of emphasis (`components/first-open-tour.tsx`): the
+  streak explained over its own moon filling, Discover over a card being
+  swiped, and adding from a YouTube/Instagram/TikTok link marked "🔨 Coming
+  soon" (surah and ayat from the audio; never the reciter, which is not
+  inferred) — then the picture, then **Pick reciters you like** (Spotify's
   artists step: `getPopularReciters(12)` from Home, only fetched while the
   account has no picture; a tap is `writeFollow`). Picks fill Discover's
   Following tab, and the welcome card plays one of them
@@ -1499,8 +1502,11 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   `initial::sand`; `parseAvatar` in `lib/account-identity.ts` is the only
   reader and the server's whole validation (`POST /api/account/avatar`, in
   `TESTER_WRITES` and `pnpm test:accounts`). Null draws what was there
-  before. Every tap saves; saves go out one at a time so the last tap is what
-  is kept. **The letters' `lift` is measured in two parts**: the glyph's own,
+  before. **Nothing is kept until Save** (the owner, Nov 22 2026: "it's not
+  pressing save … we don't want them to be locked in"): taps change a draft
+  the preview draws (`useAvatarDraft`), Save keeps it, Cancel or a swipe
+  down leaves the picture as it was. It saved on every tap until then. Each
+  emblem is offered as the picture it would make, in the colour picked. **The letters' `lift` is measured in two parts**: the glyph's own,
   from canvas metrics, and 0.08em that every letter shares because Amiri is
   declared for Arabic only, so the line's baseline comes from the fallback
   serif. Measured in the running app, all thirty sit within a thousandth of

@@ -1,10 +1,9 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { Pencil } from "lucide-react";
+import { useState } from "react";
+import { Check, Pencil } from "lucide-react";
 import { AccountPicture } from "@/components/account-avatar";
 import BottomSheet from "@/components/bottom-sheet";
-import Emblem from "@/components/emblems";
 import { useAccountName, useAvatar, useRole } from "@/components/role-provider";
 import { useToast } from "@/components/toast-provider";
 import {
@@ -41,12 +40,14 @@ const EMBLEM_NAMES: Record<EmblemId, string> = {
  * letter, and a colour (the owner's ask, Nov 2026, ahead of the first
  * testers). Everyone's own — a tester's as much as the owner's.
  *
- * Every tap is the choice: there is no Save, because there is nothing to
- * weigh up before committing a picture only you see, and a sheet you have to
- * confirm is one more step than changing your mind is worth. The picture
- * changes at once everywhere on the phone (the provider holds it) and the
- * server is told behind it; if that fails it goes back to what it was, with
- * a toast, rather than showing a pick that isn't kept.
+ * **Nothing is kept until Save** (the owner, Nov 22 2026: "it's not pressing
+ * save … we don't want them to be locked in on that until they press save").
+ * It saved on every tap until then, so a tap to see how something looked was
+ * already the choice, closing the sheet couldn't undo it, and nothing on the
+ * screen said a choice had been kept. Now taps change a draft the preview
+ * draws, Save keeps it (shown at once everywhere, put back with a toast if
+ * the server refuses), and Cancel, a swipe down or a tap outside leave the
+ * picture as it was.
  *
  * The Arabic letters are a grid to tap, not a field to type in: most of the
  * people this is for have no Arabic keyboard set up.
@@ -68,112 +69,153 @@ export default function AvatarPicker({ size }: { size: number }) {
         </span>
       </button>
 
-      {open && (
-        <BottomSheet title="Profile picture" onClose={() => setOpen(false)}>
-          <div className="px-5 pb-3">
-            <AvatarChooser previewSize={88} />
-          </div>
-        </BottomSheet>
-      )}
+      {open && <PictureSheet onClose={() => setOpen(false)} />}
     </>
   );
 }
 
+function PictureSheet({ onClose }: { onClose: () => void }) {
+  const { draft, setDraft, changed, save } = useAvatarDraft();
+  return (
+    <BottomSheet title="Profile picture" onClose={onClose}>
+      <div className="px-5">
+        <AvatarChooser value={draft} onChange={setDraft} previewSize={96} />
+      </div>
+      {/* Pinned to the sheet's foot: the letters' grid is taller than the
+          sheet on a short phone, and Save must not scroll away under it. */}
+      <div className="sticky bottom-0 mt-4 flex gap-3 border-t border-border/60 bg-surface px-5 pt-3 pb-2">
+        <button
+          type="button"
+          onClick={onClose}
+          className="h-12 flex-1 rounded-full bg-surface-2 text-sm font-semibold transition active:scale-[0.98]"
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          disabled={!changed}
+          onClick={() => {
+            save();
+            onClose();
+          }}
+          className="h-12 flex-1 rounded-full bg-accent text-sm font-semibold text-black transition active:scale-[0.98] disabled:opacity-40"
+        >
+          Save
+        </button>
+      </div>
+    </BottomSheet>
+  );
+}
+
 /**
- * The picture, its colours, and the emblems and letters to pick from: the
- * Profile picture sheet's body, and the welcome's second step
- * (components/first-open.tsx). Every tap saves.
+ * A picture being chosen, and the one way it is kept. `draft` starts as the
+ * saved picture (or the default a picture-less account is drawn with);
+ * `save` shows it everywhere at once and tells the server behind it, putting
+ * the old one back with a toast if that fails, rather than showing a pick
+ * that isn't kept. Also the welcome's picture step (components/first-open.tsx).
  */
-export function AvatarChooser({ previewSize }: { previewSize: number }) {
+export function useAvatarDraft() {
   const [avatar, setAvatar] = useAvatar();
   const role = useRole();
-  const name = useAccountName();
   const toast = useToast();
-  // What the server last agreed to, to go back to if a save fails. A ref: it
-  // is read in a callback and never drawn.
-  const saved = useRef(avatar);
+  const [start] = useState<Avatar>(() => avatar ?? { kind: "initial", color: defaultColor(role) });
+  const [draft, setDraft] = useState<Avatar>(start);
+  const changed = formatAvatar(draft) !== formatAvatar(start) || avatar === null;
 
-  const current: Avatar = avatar ?? {
-    kind: "initial",
-    color: defaultColor(role),
-  };
-  // Opens on the emblems, which are what the sheet is mostly for, unless a
-  // letter is what they have picked.
-  const [tab, setTab] = useState<"emblem" | "letter">(
-    current.kind === "arabic" ? "letter" : "emblem",
-  );
-  const { ink } = AVATAR_COLORS[current.color];
+  function save(): Promise<boolean> {
+    const before = avatar;
+    const keep = draft;
+    setAvatar(keep);
+    return fetch("/api/account/avatar", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ avatar: formatAvatar(keep) }),
+    })
+      .then((res) => {
+        if (!res.ok) throw new Error();
+        return true;
+      })
+      .catch(() => {
+        setAvatar(before);
+        toast("Couldn't save your picture. Try again.");
+        return false;
+      });
+  }
+
+  return { draft, setDraft, changed, save };
+}
+
+/**
+ * The picture, its colours, and the emblems and letters to pick from. Draws
+ * and changes `value` only; keeping it is the caller's (`useAvatarDraft`).
+ *
+ * Each emblem is offered as the picture it would make, in the colour picked,
+ * rather than as a bare shape on a tile: what is tapped is what is kept, and
+ * the colour row reads at once across all six.
+ */
+export function AvatarChooser({
+  value,
+  onChange,
+  previewSize,
+}: {
+  value: Avatar;
+  onChange: (avatar: Avatar) => void;
+  previewSize: number;
+}) {
+  const role = useRole();
+  const name = useAccountName();
+  // Opens on the emblems, which are what this is mostly for, unless a letter
+  // is what they have.
+  const [tab, setTab] = useState<"emblem" | "letter">(value.kind === "arabic" ? "letter" : "emblem");
+  const { ink, ring } = AVATAR_COLORS[value.color];
   // The name's own initial, whatever is picked now: what the "Initial" tile offers.
   const initial = identityFor(role, name).initial;
 
-  // Saves go out one at a time, in the order tapped. A colour tapped straight
-  // after an emblem is two requests, and whichever the server finished last
-  // would have been what it kept; queued, the last tap is. Only the newest
-  // pick's failure puts the picture back — an older one failing has already
-  // been replaced on screen.
-  const queue = useRef<Promise<void>>(Promise.resolve());
-  const newest = useRef(0);
-
-  function pick(next: Avatar) {
-    setAvatar(next);
-    const mine = ++newest.current;
-    queue.current = queue.current.then(() =>
-      fetch("/api/account/avatar", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ avatar: formatAvatar(next) }),
-      })
-        .then((res) => {
-          if (!res.ok) throw new Error();
-          saved.current = next;
-        })
-        .catch(() => {
-          if (mine !== newest.current) return;
-          setAvatar(saved.current);
-          toast("Couldn't save. Try again.");
-        }),
-    );
-  }
-
   const tile = (on: boolean) =>
-    `flex items-center justify-center rounded-2xl transition active:scale-95 ${
-      on ? "bg-surface-2 ring-2 ring-accent" : "bg-surface-2/60"
+    `relative flex items-center justify-center rounded-2xl transition active:scale-95 ${
+      on ? "bg-surface-2 ring-2 ring-accent" : "bg-surface-2/50"
     }`;
 
   return (
     <>
-      <div className="flex justify-center pt-1 pb-4">
-        <AccountPicture size={previewSize} />
+      {/* The preview, with a glow in its own colour behind it. */}
+      <div className="relative flex justify-center pt-2 pb-5">
+        <span
+          aria-hidden
+          className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full opacity-60 blur-2xl transition-colors"
+          style={{ width: previewSize * 1.4, height: previewSize * 1.4, background: ring }}
+        />
+        <span className="relative">
+          <AccountPicture size={previewSize} avatar={value} />
+        </span>
       </div>
 
-      <div
-        role="radiogroup"
-        aria-label="Color"
-        className="flex justify-between"
-      >
-        {AVATAR_COLOR_IDS.map((id) => (
-          <button
-            key={id}
-            type="button"
-            role="radio"
-            aria-checked={current.color === id}
-            aria-label={COLOR_NAMES[id]}
-            onClick={() => pick({ ...current, color: id })}
-            className="flex h-12 w-12 items-center justify-center rounded-full transition active:scale-90"
-          >
-            <span
-              className={`block h-8 w-8 rounded-full ${
-                current.color === id
-                  ? "ring-2 ring-text ring-offset-[3px] ring-offset-surface"
-                  : ""
-              }`}
-              style={{ background: AVATAR_COLORS[id].ink }}
-            />
-          </button>
-        ))}
+      <div role="radiogroup" aria-label="Color" className="flex justify-between px-1">
+        {AVATAR_COLOR_IDS.map((id) => {
+          const on = value.color === id;
+          return (
+            <button
+              key={id}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              aria-label={COLOR_NAMES[id]}
+              onClick={() => onChange({ ...value, color: id })}
+              className="flex h-12 w-12 items-center justify-center rounded-full transition active:scale-90"
+            >
+              <span
+                className={`flex items-center justify-center rounded-full transition-all ${on ? "h-10 w-10" : "h-8 w-8"}`}
+                style={{ background: AVATAR_COLORS[id].ink }}
+              >
+                {on && <Check size={18} strokeWidth={3} className="text-black/70" />}
+              </span>
+            </button>
+          );
+        })}
       </div>
 
-      <div role="tablist" aria-label="Picture" className="mt-4 flex gap-2">
+      {/* One track with two segments, as iOS draws a choice of two. */}
+      <div role="tablist" aria-label="Picture" className="mt-4 flex rounded-full bg-surface-2/70 p-1">
         {(
           [
             ["emblem", "Emblem"],
@@ -186,8 +228,8 @@ export function AvatarChooser({ previewSize }: { previewSize: number }) {
             role="tab"
             aria-selected={tab === id}
             onClick={() => setTab(id)}
-            className={`min-h-12 flex-1 rounded-full text-sm font-semibold transition active:scale-95 ${
-              tab === id ? "bg-accent text-black" : "bg-surface-2 text-text"
+            className={`min-h-11 flex-1 rounded-full text-sm font-semibold transition ${
+              tab === id ? "bg-text text-bg shadow-sm" : "text-muted"
             }`}
           >
             {label}
@@ -196,52 +238,48 @@ export function AvatarChooser({ previewSize }: { previewSize: number }) {
       </div>
 
       {tab === "emblem" ? (
-        <div className="mt-4 grid grid-cols-3 gap-2.5" style={{ color: ink }}>
+        <div className="mt-4 grid grid-cols-3 gap-2.5">
           {EMBLEM_IDS.map((id) => {
-            const on = current.kind === "emblem" && current.emblem === id;
+            const on = value.kind === "emblem" && value.emblem === id;
+            const option: Avatar = { kind: "emblem", emblem: id, color: value.color };
             return (
               <button
                 key={id}
                 type="button"
                 aria-label={EMBLEM_NAMES[id]}
                 aria-pressed={on}
-                onClick={() =>
-                  pick({ kind: "emblem", emblem: id, color: current.color })
-                }
-                className={`${tile(on)} h-[88px]`}
+                onClick={() => onChange(option)}
+                className={`${tile(on)} h-[92px]`}
               >
-                <Emblem id={id} size={40} />
+                <AccountPicture size={60} avatar={option} />
+                {on && <Tick />}
               </button>
             );
           })}
         </div>
       ) : (
         <div className="mt-4" style={{ color: ink }}>
-          {/* The name's own first letter: what the picture was before
-                    there was a choice, and still the default. */}
+          {/* The name's own first letter: what the picture was before there
+              was a choice, and still the default. */}
           <button
             type="button"
-            aria-pressed={current.kind === "initial"}
-            onClick={() => pick({ kind: "initial", color: current.color })}
-            className={`${tile(current.kind === "initial")} min-h-12 w-full gap-3 px-4`}
+            aria-pressed={value.kind === "initial"}
+            onClick={() => onChange({ kind: "initial", color: value.color })}
+            className={`${tile(value.kind === "initial")} min-h-12 w-full gap-3 px-4`}
           >
-            <span className="font-arabic text-xl leading-none font-bold">
-              {initial}
-            </span>
+            <span className="font-arabic text-xl leading-none font-bold">{initial}</span>
             <span className="text-sm font-semibold text-text">Initial</span>
           </button>
           <div dir="rtl" className="mt-2.5 grid grid-cols-6 gap-2">
             {ARABIC_LETTERS.map(({ letter }) => {
-              const on = current.kind === "arabic" && current.letter === letter;
+              const on = value.kind === "arabic" && value.letter === letter;
               return (
                 <button
                   key={letter}
                   type="button"
                   aria-label={letter}
                   aria-pressed={on}
-                  onClick={() =>
-                    pick({ kind: "arabic", letter, color: current.color })
-                  }
+                  onClick={() => onChange({ kind: "arabic", letter, color: value.color })}
                   className={`${tile(on)} h-12 font-arabic text-2xl leading-none font-bold`}
                 >
                   {letter}
@@ -252,5 +290,13 @@ export function AvatarChooser({ previewSize }: { previewSize: number }) {
         </div>
       )}
     </>
+  );
+}
+
+function Tick() {
+  return (
+    <span className="absolute top-1.5 right-1.5 flex size-5 items-center justify-center rounded-full bg-accent text-black">
+      <Check size={12} strokeWidth={3.5} />
+    </span>
   );
 }

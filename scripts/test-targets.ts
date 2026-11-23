@@ -22,7 +22,9 @@
  * whatever the CSS says; on iOS they take the height they are given, which
  * was looked at in the Simulator.
  */
+import "dotenv/config";
 import { type BrowserContext, type Page } from "playwright";
+import { prisma } from "@/lib/prisma";
 import { launchWebKit } from "./webkit-ready";
 
 const BASE = process.env.PHONE_BASE ?? "http://localhost:3000";
@@ -109,8 +111,17 @@ async function firstOpen(page: Page) {
     await page.getByRole("button", { name: "Get started" }).click();
     await page.waitForTimeout(500);
     check("tester: Get started shows what's here", (await page.getByRole("dialog", { name: "What's here" }).count()) === 1);
-    await screen(page, "tester", "what's here", '[role="dialog"]');
-    await page.getByRole("button", { name: "Continue" }).click();
+    await screen(page, "tester", "what's here: the streak", '[role="dialog"]');
+    check("tester: the streak comes first", (await page.getByRole("heading", { name: "Build a streak" }).count()) === 1);
+    await page.getByRole("dialog", { name: "What's here" }).getByRole("button", { name: "Next", exact: true }).click();
+    await page.waitForTimeout(500);
+    check("tester: then Discover", (await page.getByRole("heading", { name: "Discover" }).count()) === 1);
+    await page.getByRole("dialog", { name: "What's here" }).getByRole("button", { name: "Next", exact: true }).click();
+    await page.waitForTimeout(500);
+    check("tester: then adding, marked coming soon",
+      (await page.getByRole("heading", { name: "Add any recitation" }).count()) === 1 && (await page.getByText("Coming soon").count()) === 1);
+    await screen(page, "tester", "what's here: adding", '[role="dialog"]');
+    await page.getByRole("dialog", { name: "What's here" }).getByRole("button", { name: "Continue", exact: true }).click();
     await page.waitForTimeout(500);
     check("tester: Continue asks for a picture", (await page.getByRole("dialog", { name: "Pick your picture" }).count()) === 1);
     await screen(page, "tester", "the picture step", '[role="dialog"]');
@@ -126,6 +137,31 @@ async function firstOpen(page: Page) {
     await page.goto(`${BASE}/`);
     await page.waitForTimeout(1300);
     check("tester: and it doesn't come back", (await page.getByRole("dialog", { name: "Welcome" }).count()) === 0);
+  }
+  {
+    // The owner, Nov 22 2026: a picture is kept on Save, not on every tap.
+    const stored = () =>
+      prisma.account.findFirst({ where: { name: "Dev tester", role: "listener" }, select: { avatar: true } });
+    await post("emblem:lantern:sky");
+    await page.goto(`${BASE}/account`);
+    await page.waitForTimeout(1300);
+    await page.getByRole("button", { name: "Change profile picture" }).click();
+    await page.waitForTimeout(500);
+    const sheet = page.getByRole("dialog", { name: "Profile picture" });
+    await screen(page, "tester", "the picture sheet", '[role="dialog"]');
+    check("tester: Save waits for a change", await sheet.getByRole("button", { name: "Save" }).isDisabled());
+    await sheet.getByRole("button", { name: "Mosque" }).click();
+    await sheet.getByRole("button", { name: "Cancel" }).click();
+    await page.waitForTimeout(600);
+    const afterCancel = await stored();
+    check("tester: Cancel keeps the picture as it was", afterCancel?.avatar === "emblem:lantern:sky", String(afterCancel?.avatar));
+    await page.getByRole("button", { name: "Change profile picture" }).click();
+    await page.waitForTimeout(500);
+    await sheet.getByRole("button", { name: "Mosque" }).click();
+    await sheet.getByRole("button", { name: "Save" }).click();
+    await page.waitForTimeout(900);
+    const afterSave = await stored();
+    check("tester: Save keeps the new one", afterSave?.avatar === "emblem:mosque:sky", String(afterSave?.avatar));
   }
 }
 

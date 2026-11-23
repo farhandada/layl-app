@@ -2,11 +2,11 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { BookOpenText, Check, MessageSquarePlus, SquarePlay } from "lucide-react";
-import { AvatarChooser } from "@/components/avatar-picker";
+import { Check } from "lucide-react";
+import { AvatarChooser, useAvatarDraft } from "@/components/avatar-picker";
+import FirstOpenTour from "@/components/first-open-tour";
 import MoonScene from "@/components/moon-scene";
 import ReciterAvatar from "@/components/reciter-avatar";
-import StreakMoon from "@/components/streak-moon";
 import { useAccountName, useAvatar, useRole } from "@/components/role-provider";
 import { defaultColor, formatAvatar } from "@/lib/account-identity";
 import { followPending, forget } from "@/lib/clip-audio";
@@ -81,15 +81,10 @@ export default function FirstOpen({
 
   if (step === null) return null;
 
-  const pictureDone = () => {
-    // A picture saved either way: that is what says this has been seen.
-    if (avatar === null) {
-      void fetch("/api/account/avatar", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ avatar: formatAvatar({ kind: "initial", color: defaultColor(role) }) }),
-      }).catch(() => {});
-    }
+  // The picture step's own: Done keeps what was picked (the default, if
+  // nothing was), Skip the default. Either way the account now has a
+  // picture, which is what says all of this has been seen.
+  const nextAfterPicture = () => {
     if (reciters.length > 0) setStep("reciters");
     else setLeaving(true);
   };
@@ -125,11 +120,9 @@ export default function FirstOpen({
           </div>
         </>
       ) : step === "tour" ? (
-        <Tour onContinue={() => setStep("picture")} />
+        <FirstOpenTour onDone={() => setStep("picture")} />
       ) : step === "picture" ? (
-        <StepFrame title="Pick your picture" footer={<Footer done="Done" onDone={pictureDone} onSkip={pictureDone} />}>
-          <AvatarChooser previewSize={104} />
-        </StepFrame>
+        <PictureStep onNext={nextAfterPicture} />
       ) : (
         <PickReciters reciters={reciters} onDone={() => setLeaving(true)} />
       )}
@@ -145,51 +138,36 @@ const LABELS: Record<Step, string> = {
 };
 
 /**
- * Four things, an icon and a line each, as an app's first launch lists them.
- * Each icon is the one the real screen uses, so it is recognised when met:
- * the streak's own moon, the Discover tab's mark, follow-along's book, the
- * Feedback pill's bubble. Lines kept to what a thumb does, not how it works.
+ * The picture, as the account screen's sheet offers it but kept on Done
+ * rather than Save, since this is a step and not a sheet to back out of.
  */
-function Tour({ onContinue }: { onContinue: () => void }) {
+function PictureStep({ onNext }: { onNext: () => void }) {
+  const role = useRole();
+  const { draft, setDraft, save } = useAvatarDraft();
   return (
-    <StepFrame title="What's here" footer={<PrimaryButton onClick={onContinue}>Continue</PrimaryButton>}>
-      <ul className="mt-2 space-y-6">
-        <TourRow
-          icon={<StreakMoon fraction={0.55} size={30} />}
-          title="A daily streak"
-          line="Listen 5 minutes a day and the moon fills."
+    <StepFrame
+      title="Pick your picture"
+      footer={
+        <Footer
+          done="Done"
+          onDone={() => {
+            void save();
+            onNext();
+          }}
+          onSkip={() => {
+            // The default a picture-less account is drawn with anyway.
+            void fetch("/api/account/avatar", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ avatar: formatAvatar({ kind: "initial", color: defaultColor(role) }) }),
+            }).catch(() => {});
+            onNext();
+          }}
         />
-        <TourRow
-          icon={<SquarePlay size={24} className="text-accent" />}
-          title="Discover"
-          line="A passage from every reciter. Swipe up for the next."
-        />
-        <TourRow
-          icon={<BookOpenText size={24} className="text-accent" />}
-          title="Follow along"
-          line="Read each ayah as it's recited, from the player."
-        />
-        <TourRow
-          icon={<MessageSquarePlus size={24} className="text-accent" />}
-          title="Tell us anything"
-          line="Request a reciter or send feedback, top right of Home."
-        />
-      </ul>
+      }
+    >
+      <AvatarChooser value={draft} onChange={setDraft} previewSize={104} />
     </StepFrame>
-  );
-}
-
-function TourRow({ icon, title, line }: { icon: React.ReactNode; title: string; line: string }) {
-  return (
-    <li className="flex items-start gap-4">
-      <span aria-hidden className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-surface-2">
-        {icon}
-      </span>
-      <span className="min-w-0 pt-0.5">
-        <span className="block text-[17px] font-bold">{title}</span>
-        <span className="mt-0.5 block text-[15px] leading-snug text-muted">{line}</span>
-      </span>
-    </li>
   );
 }
 

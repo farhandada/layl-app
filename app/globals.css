@@ -185,6 +185,25 @@ html[data-keyboard] [data-bottom-stack] {
 }
 .glyph-in { animation: glyph-in 90ms ease-out both; }
 
+/* First open's tour (components/first-open-tour.tsx): each page eases in;
+   the Discover card lifts as a swipe does, holds, and comes back; the Add
+   page's sparkle breathes. Still for anyone who asks for less motion. */
+@keyframes tour-in {
+  from { opacity: 0; transform: translateY(8px); }
+}
+@keyframes tour-swipe {
+  0%, 35% { transform: translateY(0); }
+  55%, 80% { transform: translateY(-100%); }
+  100% { transform: translateY(0); }
+}
+@keyframes tour-pulse {
+  50% { opacity: 0.45; transform: scale(0.85); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tour-in { animation: tour-in 320ms ease-out both; }
+  .tour-swipe { animation: tour-swipe 3.6s cubic-bezier(0.22, 0.8, 0.2, 1) infinite; }
+  .tour-pulse { animation: tour-pulse 1.8s ease-in-out infinite; }
+}
 @keyframes meaning-in {
   from { opacity: 0; transform: translateY(-4px); }
 }
