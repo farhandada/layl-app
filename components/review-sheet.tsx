@@ -14,7 +14,9 @@ import {
   Pencil,
   Play,
   Scissors,
+  Trash2,
 } from "lucide-react";
+import BottomSheet, { SheetRow } from "@/components/bottom-sheet";
 import { usePlayer } from "@/components/player-provider";
 import ReciterAvatar from "@/components/reciter-avatar";
 import SurahArabic from "@/components/surah-arabic";
@@ -88,6 +90,7 @@ export default function ReviewSheet({
   const [pieces, setPieces] = useState<Piece[] | null>(null);
   const [initial, setInitial] = useState<string>("");
   const [tuning, setTuning] = useState<number | null>(null);
+  const [leaving, setLeaving] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const audio = useListen(track.originalAudioUrl ?? track.audioUrl);
@@ -98,9 +101,14 @@ export default function ReviewSheet({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Escape takes off the top layer only. It used to close the whole review
+  // from anywhere, so with "Adjust the cut" open it dropped the edges just
+  // moved with no word (found adding a real import, Nov 23 2026). Read
+  // through a ref so the listener isn't re-bound on every edge nudge.
+  const escapeRef = useRef<() => void>(() => {});
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose(false);
+      if (e.key === "Escape") escapeRef.current();
     };
     document.addEventListener("keydown", onKey);
     const previous = document.body.style.overflow;
@@ -109,7 +117,7 @@ export default function ReviewSheet({
       document.removeEventListener("keydown", onKey);
       document.body.style.overflow = previous;
     };
-  }, [onClose]);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -145,6 +153,27 @@ export default function ReviewSheet({
   }, [track.id, track.durationSeconds, track.editMap]);
 
   const dirty = pieces !== null && JSON.stringify(segmentsFromPieces(pieces)) !== initial;
+
+  // Leaving with cuts or edges changed and not saved asks first: those are
+  // listened-to decisions, and a stray swipe or Escape shouldn't cost them.
+  function requestClose() {
+    audio.stop();
+    if (dirty) setLeaving(true);
+    else onClose(false);
+  }
+
+  useEffect(() => {
+    escapeRef.current = () => {
+      if (tuning !== null) {
+        audio.stop();
+        setTuning(null);
+      } else if (leaving) {
+        setLeaving(false);
+      } else {
+        requestClose();
+      }
+    };
+  });
 
   // While the worker is still mapping a fresh import, ask again now and then
   // and fill the screen in when it lands — unless something has already been
@@ -224,10 +253,7 @@ export default function ReviewSheet({
     >
       <header className="flex items-center px-2 py-1">
         <button
-          onClick={() => {
-            audio.stop();
-            onClose(false);
-          }}
+          onClick={requestClose}
           aria-label="Close review"
           className="flex h-12 w-12 items-center justify-center rounded-full text-muted transition hover:text-text"
         >
@@ -369,6 +395,21 @@ export default function ReviewSheet({
             setTuning(null);
           }}
         />
+      )}
+
+      {leaving && (
+        <BottomSheet title="Discard changes?" onClose={() => setLeaving(false)}>
+          <SheetRow
+            icon={<Trash2 size={18} />}
+            label="Discard changes"
+            danger
+            onClick={() => {
+              setLeaving(false);
+              onClose(false);
+            }}
+          />
+          <SheetRow label="Keep editing" onClick={() => setLeaving(false)} />
+        </BottomSheet>
       )}
     </div>,
     document.body,
