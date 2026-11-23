@@ -8,8 +8,19 @@
 # Postgres is deliberately NOT here. It would cost ~150MB resident on a box that
 # doesn't have it to spare, and putting the database on the same disk as its own
 # backups isn't a backup. Neon's free tier holds it instead, off the box.
+# Container logs rotate: Docker's default keeps a container's output until the
+# container is recreated, which is both unbounded retention of whatever the app
+# prints and a share of the disk that keeps filling (Nov 22 2026). Three files
+# of 10MB each per service is days of debugging, then gone.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   app:
+    logging: *logging
     # Defaults to the image GitHub Actions builds and pushes on every commit to
     # main (.github/workflows/build-image.yml). The VM then only has to pull it:
     # this same build takes over three hours on an e2-micro's quarter-vCPU, and
@@ -44,6 +55,7 @@ services:
   # --drain rather than --once because a single-job cycle would clear a queue of
   # five over five minutes; see the script's header.
   worker:
+    logging: *logging
     # Same image as app, and now genuinely pullable — which is what the shared
     # tag originally implied and didn't have. Before the registry existed,
     # naming a tag app hadn't built yet made Compose try to pull it in parallel
@@ -79,6 +91,7 @@ services:
   # own, which is the whole reason it's here rather than nginx — nothing to
   # remember to renew, on a box with no one watching it.
   caddy:
+    logging: *logging
     image: caddy:2-alpine
     restart: unless-stopped
     depends_on:

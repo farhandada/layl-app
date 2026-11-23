@@ -17,6 +17,9 @@ const buildId = process.env.BUILD_ID?.slice(0, 12) || Date.now().toString(36);
 
 const nextConfig: NextConfig = {
   env: { NEXT_PUBLIC_BUILD_ID: buildId },
+  // No "X-Powered-By: Next.js" on every response: it tells a stranger what
+  // to try, and nothing here reads it (deploy/Caddyfile strips it too).
+  poweredByHeader: false,
   experimental: {
     /**
      * How long a page already rendered on this phone stays reusable, in

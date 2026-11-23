@@ -30,6 +30,26 @@
 {$APP_DOMAIN} {
 	encode zstd gzip
 
+	# Security headers on every response, the app's and Caddy's own (Nov 22
+	# 2026: the site sent none). HTTPS only for a year; never drawn inside
+	# another site's frame; no guessing a file's type; no camera,
+	# microphone, location or payment, none of which Layl uses (the screen
+	# wake lock follow-along holds is left alone). No full script policy:
+	# Next's inline scripts would need a nonce on every page, so the CSP is
+	# limited to what can't break anything. Deferred so it also covers the
+	# proxied responses' own headers.
+	header {
+		defer
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+		Content-Security-Policy "frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'"
+		-Server
+		-X-Powered-By
+	}
+
 	# Uploads are whole recitations. Caddy's default request body cap is far
 	# below that, and the failure looks like a silent 413 from the phone.
 	request_body {
