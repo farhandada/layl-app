@@ -23,15 +23,20 @@ import type { FeedbackKind } from "@/lib/feedback";
  * owner found it unclear ("make the recital button a little more
  * intuitive"), so it says what it does and the name gave way on a tester's
  * Home. Home renders this for a tester only; the owner's notes arrive under
- * Settings → Testers. 36px pills inside 48px targets.
+ * Settings → Testers. 32px pills inside 48px targets.
+ *
+ * Outlined since Nov 22 2026 (the owner's pick, B of three mock-ups): filled
+ * green they were the loudest thing on Home, above the streak and the
+ * recitation they were there to serve. Outlined like Follow, so the app has
+ * one secondary button.
  */
 export default function FeedbackButton() {
   const [open, setOpen] = useState<{ startOn: FeedbackKind | null } | null>(null);
   return (
     <>
       <div className="flex shrink-0 items-center gap-2">
-        <Pill icon={<Mic size={16} />} label="Request a reciter" onClick={() => setOpen({ startOn: "reciter" })} />
-        <Pill icon={<MessageSquarePlus size={16} />} label="Feedback" onClick={() => setOpen({ startOn: null })} />
+        <Pill icon={<Mic size={14} />} label="Request a reciter" onClick={() => setOpen({ startOn: "reciter" })} />
+        <Pill icon={<MessageSquarePlus size={14} />} label="Feedback" onClick={() => setOpen({ startOn: null })} />
       </div>
       {/* Unmounted while closed, so each opening starts where its button says. */}
       {open && <FeedbackSheet startOn={open.startOn} onClose={() => setOpen(null)} />}
@@ -42,7 +47,7 @@ export default function FeedbackButton() {
 function Pill({ icon, label, onClick }: { icon: React.ReactNode; label: string; onClick: () => void }) {
   return (
     <button type="button" onClick={onClick} className="flex h-12 shrink-0 items-center transition active:scale-95">
-      <span className="flex h-9 items-center gap-1.5 rounded-full bg-accent-soft px-3 text-[13px] font-semibold whitespace-nowrap text-accent">
+      <span className="flex h-8 items-center gap-1.5 rounded-full border border-text/25 px-3 text-[13px] font-medium whitespace-nowrap text-text/85">
         {icon}
         {label}
       </span>
