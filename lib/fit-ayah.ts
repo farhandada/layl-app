@@ -18,7 +18,7 @@ const STEP = 0.05;
 const SMALLEST_WITH_MEANING = 0.75;
 const SMALLEST_ALONE = 0.6;
 
-export function fitAyah(el: HTMLElement | null): void {
+export function fitAyah(el: HTMLElement | null): (() => void) | void {
   const box = el?.parentElement;
   if (!el || !box) return;
   // For `pnpm test:phone`, which can't import this module.
@@ -46,4 +46,20 @@ export function fitAyah(el: HTMLElement | null): void {
   run();
   // Amiri arriving after the first paint changes every line's height.
   void document.fonts?.ready.then(run);
+  // And the space itself can change after the fit. On the owner's iPhone the
+  // feed's bottom moves up once it has measured the tab bar plus the home
+  // indicator, and Al-Ahzab 35's meaning lost its last two lines (Nov 22
+  // 2026); the test browser has no home indicator, so its box never moved.
+  // Only a change of the box's own height runs it again: the box is sized by
+  // the slide, not by what is in it, so a fit can't feed back into this.
+  if (typeof ResizeObserver === "undefined") return;
+  let height = box.clientHeight;
+  const watch = new ResizeObserver(() => {
+    if (box.clientHeight === height) return;
+    height = box.clientHeight;
+    run();
+  });
+  watch.observe(box);
+  // A ref callback's cleanup (React 19): the slide is gone or redrawn.
+  return () => watch.disconnect();
 }

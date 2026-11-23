@@ -525,12 +525,30 @@ async function checkDiscover(browser: Browser) {
     meaning.textContent = "Indeed, the Muslim men and Muslim women, the believing men and believing women, the obedient men and obedient women, the truthful men and truthful women, the patient men and patient women, the humble men and humble women, the charitable men and charitable women, the fasting men and fasting women, the men who guard their private parts and the women who do so, and the men who remember Allah often and the women who do so - for them Allah has prepared forgiveness and a great reward.";
     const overBy = () => box.scrollHeight - box.clientHeight;
     const before = overBy();
+    (window as unknown as { __fitBox?: HTMLElement }).__fitBox = box;
     w.__fitAyah(el);
     const top = arabic.getBoundingClientRect().top - box.getBoundingClientRect().top;
     return { before, after: overBy(), top: Math.round(top), zoom: el.style.getPropertyValue("zoom") || "1", meaning: meaning.style.display !== "none" };
   });
   check("a long ayah fits its space, top and bottom", !!fitted && fitted.before > 1 && fitted.after <= 1 && fitted.top >= 0,
     fitted ? `over by ${fitted.before}px before, ${fitted.after}px after, first line ${fitted.top}px below the top, zoom ${fitted.zoom}, meaning ${fitted.meaning ? "shown" : "left out"}` : "no slide to try it on");
+  // …and still fits when its space shrinks after the fit. On the owner's
+  // iPhone the feed's bottom moves up once it has measured the tab bar plus
+  // the home indicator, which this browser has none of, and Al-Ahzab 35's
+  // meaning lost its last two lines (Nov 22 2026). A taller bar stands in.
+  const shrunk = await page.evaluate(async () => {
+    const box = (window as unknown as { __fitBox?: HTMLElement }).__fitBox;
+    const bar = document.querySelector<HTMLElement>("[data-bottom-stack]");
+    if (!box || !bar) return null;
+    const spacer = document.createElement("div");
+    spacer.style.height = "60px";
+    bar.append(spacer);
+    await new Promise((r) => setTimeout(r, 500));
+    const over = box.scrollHeight - box.clientHeight;
+    spacer.remove();
+    return over;
+  });
+  check("a long ayah still fits when its space shrinks after", shrunk !== null && shrunk <= 1, shrunk === null ? "no slide to try it on" : `over by ${shrunk}px with the bar 60px taller`);
 
   // One tap pauses, and says so promptly: the play mark waited out the whole
   // double-tap window (280 ms, then its own animation) and the owner felt
