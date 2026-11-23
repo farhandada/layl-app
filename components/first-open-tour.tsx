@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Heart, Link2, Sparkles } from "lucide-react";
+import { Heart } from "lucide-react";
 import StreakMoon, { MoonBeads } from "@/components/streak-moon";
 import { FULL_MOON_DAYS, moonFraction } from "@/lib/streak";
 
@@ -10,7 +10,7 @@ import { FULL_MOON_DAYS, moonFraction } from "@/lib/streak";
  * owner's order of emphasis (Nov 22 2026): the streak, "something new … an
  * explanation", so it is told how it works rather than named; Discover, "one
  * functionality other apps don't have"; and adding a recitation from a link,
- * which is coming, shown as coming ("a hammer emoji"), so a tester knows
+ * which is coming, shown as coming (a hammer, the owner's idea), so a tester knows
  * what to expect of the round after this one.
  *
  * Each page leads with a picture of the thing itself — the streak's own moon
@@ -85,18 +85,18 @@ const PAGES: { picture: () => React.ReactNode; badge?: React.ReactNode; title: s
   },
   {
     picture: AddPicture,
-    badge: (
-      <span className="w-fit rounded-full bg-surface-2 px-3 py-1 text-[13px] font-semibold text-text">
-        <span aria-hidden>🔨 </span>Coming soon
-      </span>
-    ),
-    title: "Add any recitation",
-    lines: [
-      "Paste a link from YouTube, Instagram or TikTok. Layl listens, works out which surah and ayat it is, and files it for you.",
-      "Until then, ask for a reciter from the top right of Home.",
-    ],
+    badge: <ComingSoon />,
+    title: "Paste a link. Layl names it.",
+    lines: ["Any recitation on YouTube, Instagram or TikTok."],
   },
 ];
+
+/**
+ * The owner's pick for this page (B of three, Nov 23 2026), after calling
+ * the first one "too vibe coded": a sparkle, a row of pills, an emoji in the
+ * badge and two paragraphs explaining it. Now one picture of what happens —
+ * a link, its sound being heard, the surah it is — and one line.
+ */
 
 /** The streak's own moon and beads, filling to the eighth day while you watch. */
 function StreakPicture() {
@@ -168,31 +168,61 @@ function Card({ hue, ayah, meaning, top }: { hue: string; ayah: string; meaning:
   );
 }
 
-/** A link going in and a surah coming out. */
+/** Heights of the waveform's bars, a recitation's rise and fall. */
+const BARS = [18, 30, 46, 26, 58, 40, 22, 50, 64, 34, 20, 44, 56, 30, 16, 38, 60, 48, 24, 36, 52, 28, 14, 42, 62, 32, 20, 46, 26, 12];
+
+/** A link, its sound being swept as it is heard, and the surah it turns out to be. */
 function AddPicture() {
   return (
-    <div className="w-full max-w-[300px] space-y-3">
-      <div className="flex items-center gap-3 rounded-2xl border border-border bg-surface px-4 py-3.5">
-        <Link2 size={18} className="shrink-0 text-muted" />
-        <span className="truncate font-mono text-[13px] text-muted">youtube.com/watch?v=…</span>
+    <div className="flex flex-col items-center gap-7">
+      <p className="font-mono text-[13px] text-muted">instagram.com/reel/…</p>
+      <div aria-hidden className="relative overflow-hidden px-1.5">
+        <div className="flex h-[72px] items-center gap-[3px]">
+          {BARS.map((h, i) => (
+            <span key={i} className="w-1 rounded-full bg-[#2a3644]" style={{ height: h }} />
+          ))}
+        </div>
+        <span className="tour-scan absolute inset-y-0 w-[30%] bg-linear-to-r from-transparent via-accent/20 to-transparent" />
       </div>
-      <div className="flex justify-center gap-2 text-[12px] font-semibold text-muted">
-        <span className="rounded-full bg-surface-2 px-2.5 py-1">YouTube</span>
-        <span className="rounded-full bg-surface-2 px-2.5 py-1">Instagram</span>
-        <span className="rounded-full bg-surface-2 px-2.5 py-1">TikTok</span>
-      </div>
-      <div className="flex justify-center py-1">
-        <Sparkles size={22} className="tour-pulse text-accent" />
-      </div>
-      <div className="flex items-center gap-3 rounded-2xl border border-accent/30 bg-accent/10 px-4 py-3">
-        <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-surface-2 font-arabic text-lg text-accent">
-          الكهف
+      <div className="tour-reveal flex flex-col items-center gap-1">
+        <span dir="rtl" lang="ar" className="font-arabic text-[44px] leading-[1.3]">
+          الإسراء
         </span>
-        <span className="min-w-0">
-          <span className="block text-[15px] font-semibold">Al-Kahf · 1–10</span>
-          <span className="block text-[13px] text-muted">Found from the audio</span>
+        <span className="text-[15px] font-semibold">
+          Al-Isra <span className="font-medium text-muted">· Ayat 1–14</span>
         </span>
       </div>
     </div>
+  );
+}
+
+/**
+ * Coming soon, with a claw hammer that winds up, strikes and sparks. The
+ * owner liked the motion and not the first drawing ("not obvious it's a
+ * hammer"), and picked this one, steel and wood, of three (Nov 23 2026).
+ * Drawn upright in its own units, set at 40°, swung about the end of the
+ * handle (globals.css, `.hammer-swing`).
+ */
+function ComingSoon() {
+  return (
+    <span className="flex h-[38px] w-fit items-center gap-2 rounded-full bg-surface-2 pr-3.5 pl-1.5 text-sm font-bold text-text">
+      <svg aria-hidden width="40" height="30" viewBox="-6 0 110 80" className="overflow-visible">
+        <g className="hammer-spark" stroke="#ffd166" strokeWidth="5" strokeLinecap="round">
+          <path d="M88 56l7-5" />
+          <path d="M91 62l8 0" />
+        </g>
+        <g className="hammer-swing">
+          <g transform="rotate(40 30 72)">
+            <rect x="26" y="26" width="8" height="46" rx="4" fill="#c68a52" />
+            <rect x="26" y="52" width="8" height="20" rx="4" fill="#8b5a33" />
+            <path d="M23 14C14 14 7 17 3 25c-1 2.5 1.5 4 3.5 2.5C10 22 15 20.5 23 21z" fill="#c9d2dc" />
+            <rect x="22" y="12" width="16" height="17" rx="3" fill="#dfe6ee" />
+            <rect x="37" y="14" width="16" height="13" rx="2" fill="#c9d2dc" />
+            <rect x="51" y="12.5" width="5.5" height="16" rx="1.8" fill="#9aa7b4" />
+          </g>
+        </g>
+      </svg>
+      Coming soon
+    </span>
   );
 }

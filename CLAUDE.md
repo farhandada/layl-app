@@ -1640,10 +1640,16 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   "it's hard to find … put maybe on like the top right, something like
   suggest a feature or suggest a reciter"). `components/feedback-button.tsx`
   is a labelled pill drawn over the header's right edge (the name stays
-  centred; the owner has none); `components/feedback-sheet.tsx` opens on
-  three rows — Suggest a reciter, Suggest a feature, Report a problem
-  (`lib/feedback.ts`) — and only then a field, so opening it raises no
-  keyboard. Account → Send feedback opens the same sheet. `Feedback.kind`
+  centred; the owner has none). **Since Nov 23 2026 it is a full screen,
+  not a sheet** (`components/feedback-sheet.tsx`, F of two mock-ups, the
+  owner: "do whatever is best, most intuitive"): Cancel / title / Send at
+  the top, where the keyboard never reaches, and Reciter | Feature | Problem
+  as a switch under them (`lib/feedback.ts`). A reciter request is two
+  fields, who and a link, with "Already in Layl" matches as the name is
+  typed. The field focuses with `preventScroll`: plain `autoFocus` fired
+  while the screen was still below the edge mid-slide, and Safari panned
+  the page so the header arrived scrolled off the top (Simulator only).
+  Account → Send feedback opens the same screen. `Feedback.kind`
   holds which (null on older notes), and the owner's list under Settings →
   Testers shows it. Nothing about the phone is attached, on purpose: the
   Privacy screen says what the owner sees. A placeholder with the word

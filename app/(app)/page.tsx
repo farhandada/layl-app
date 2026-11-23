@@ -84,7 +84,7 @@ export default async function HomePage({
       {tester && (
         <FirstOpen
           welcomed={welcomed === "1"}
-          reciters={firstOpenReciters.map(({ id, name, photoUrl }) => ({ id, name, photoUrl }))}
+          reciters={firstOpenReciters.map(({ id, name, photoUrl, trackCount }) => ({ id, name, photoUrl, trackCount }))}
         />
       )}
       <header className="relative mb-6 flex h-12 items-center gap-3">

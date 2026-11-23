@@ -119,7 +119,7 @@ async function firstOpen(page: Page) {
     await page.getByRole("dialog", { name: "What's here" }).getByRole("button", { name: "Next", exact: true }).click();
     await page.waitForTimeout(500);
     check("tester: then adding, marked coming soon",
-      (await page.getByRole("heading", { name: "Add any recitation" }).count()) === 1 && (await page.getByText("Coming soon").count()) === 1);
+      (await page.getByRole("heading", { name: "Paste a link. Layl names it." }).count()) === 1 && (await page.getByText("Coming soon").count()) === 1);
     await screen(page, "tester", "what's here: adding", '[role="dialog"]');
     await page.getByRole("dialog", { name: "What's here" }).getByRole("button", { name: "Continue", exact: true }).click();
     await page.waitForTimeout(500);
@@ -130,10 +130,12 @@ async function firstOpen(page: Page) {
     const pick = page.getByRole("dialog", { name: "Pick reciters" });
     check("tester: then reciters to follow", (await pick.count()) === 1);
     await screen(page, "tester", "the reciters step", '[role="dialog"]');
-    check("tester: Done waits for a pick", await pick.getByRole("button", { name: "Done" }).isDisabled());
-    await pick.getByRole("button", { name: "Skip", exact: true }).click();
+    // E (Nov 23 2026): a Follow on each row, and Continue always there.
+    check("tester: each reciter has its own Follow", (await pick.getByRole("button", { name: /^Follow / }).count()) > 0);
+    check("tester: Continue needs no pick", await pick.getByRole("button", { name: "Continue", exact: true }).isEnabled());
+    await pick.getByRole("button", { name: "Continue", exact: true }).click();
     await page.waitForTimeout(800);
-    check("tester: Skip leaves for Home", (await page.locator('[role="dialog"]').count()) === 0);
+    check("tester: Continue leaves for Home", (await page.locator('[role="dialog"]').count()) === 0);
     await page.goto(`${BASE}/`);
     await page.waitForTimeout(1300);
     check("tester: and it doesn't come back", (await page.getByRole("dialog", { name: "Welcome" }).count()) === 0);
@@ -292,35 +294,43 @@ async function sweep(page: Page, who: "tester" | "owner") {
     });
     check("tester: at 375pt both buttons still fit on the one row", narrow.ok && narrow.header <= 49, JSON.stringify(narrow));
     await page.setViewportSize({ width: 390, height: 844 });
+    // F (Nov 23 2026): a full-screen note, Cancel / title / Send along the
+    // top, the three kinds as a switch under them.
     await reciterAsk.click();
-    await page.waitForTimeout(700);
+    await page.waitForTimeout(800);
     {
-      const sheet = page.locator('[role="dialog"]');
-      check("tester: Request a reciter opens straight on the request", (await sheet.getByRole("textbox", { name: "Request a reciter" }).count()) === 1);
-      await sheet.getByRole("button", { name: "Back", exact: true }).click();
-      await page.waitForTimeout(400);
-      check("tester: and Back from it offers the other two", (await sheet.getByRole("button", { name: "Report a problem" }).count()) === 1);
-      await page.keyboard.press("Escape");
-      await page.waitForTimeout(600);
+      const sheet = page.getByRole("dialog", { name: "Request a reciter" });
+      check("tester: Request a reciter opens straight on the request", (await sheet.getByRole("textbox", { name: "Reciter" }).count()) === 1);
+      check("tester: with the Reciter kind picked", (await sheet.getByRole("tab", { name: "Reciter", selected: true }).count()) === 1);
+      check("tester: Send is off until a reciter is typed", await sheet.getByRole("button", { name: "Send", exact: true }).isDisabled());
+      await sheet.getByRole("textbox", { name: "Reciter" }).fill("Islam Sobhi");
+      await page.waitForTimeout(200);
+      check("tester: and on once one is", await sheet.getByRole("button", { name: "Send", exact: true }).isEnabled());
+      await screen(page, who, "the reciter request", '[role="dialog"]');
+      const full = await sheet.evaluate((e) => {
+        const r = e.getBoundingClientRect();
+        return r.top <= 0.5 && r.bottom >= window.innerHeight - 0.5;
+      });
+      check("tester: it fills the screen, so no Home shows under it", full);
+      await sheet.getByRole("button", { name: "Cancel", exact: true }).click();
+      await page.waitForTimeout(700);
+      check("tester: Cancel puts it away", (await page.locator('[role="dialog"]').count()) === 0);
     }
     await feedback.click();
-    await page.waitForTimeout(700);
-    const sheet = page.locator('[role="dialog"]');
-    const rows = await sheet.locator("button").evaluateAll((els) => els.map((e) => (e as HTMLElement).innerText.trim()));
-    const kinds = ["Request a reciter", "Suggest a feature", "Report a problem"];
-    check("tester: it opens on the three things a note can be", kinds.every((k) => rows.includes(k)), rows.join(", "));
-    check("tester: with no field yet, so no keyboard", (await sheet.locator("textarea").count()) === 0);
-    await screen(page, who, "the Feedback sheet", '[role="dialog"]');
-    await sheet.getByRole("button", { name: "Request a reciter" }).click();
-    await page.waitForTimeout(600);
-    check("tester: picking one asks for it by name", (await sheet.getByRole("textbox", { name: "Request a reciter" }).count()) === 1);
-    check("tester: Send is off until something is typed", await sheet.getByRole("button", { name: "Send", exact: true }).isDisabled());
-    await screen(page, who, "the Feedback form", '[role="dialog"]');
-    await sheet.getByRole("button", { name: "Back", exact: true }).click();
-    await page.waitForTimeout(400);
-    check("tester: Back returns to the three", (await sheet.getByRole("button", { name: "Report a problem" }).count()) === 1);
-    await page.keyboard.press("Escape");
-    await page.waitForTimeout(600);
+    await page.waitForTimeout(800);
+    {
+      const sheet = page.locator('[role="dialog"]');
+      const tabs = await sheet.getByRole("tab").allInnerTexts();
+      check("tester: Feedback offers the three kinds", ["Reciter", "Feature", "Problem"].every((k) => tabs.includes(k)), tabs.join(", "));
+      check("tester: and opens on a suggestion, ready to write", (await sheet.locator("textarea").count()) === 1);
+      await screen(page, who, "the Feedback note", '[role="dialog"]');
+      await sheet.getByRole("tab", { name: "Problem" }).click();
+      await page.waitForTimeout(300);
+      check("tester: switching kind stays on the one screen", (await page.getByRole("dialog", { name: "Report a problem" }).count()) === 1);
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(700);
+      check("tester: Escape puts it away", (await page.locator('[role="dialog"]').count()) === 0);
+    }
   }
 
   await page.goto(`${BASE}/account/privacy`);

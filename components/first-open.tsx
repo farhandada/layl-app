@@ -14,6 +14,9 @@ import { writeFollow } from "@/lib/follow-state";
 import { lockScroll } from "@/lib/scroll-lock";
 import type { ReciterSuggestion } from "@/lib/types";
 
+/** A reciter to follow, with how many recitations of theirs are here. */
+type PickableReciter = ReciterSuggestion & { trackCount?: number };
+
 type Step = "welcome" | "tour" | "picture" | "reciters";
 
 /**
@@ -51,7 +54,7 @@ export default function FirstOpen({
 }: {
   welcomed?: boolean;
   /** Most played by everyone, for the last step; none skips it. */
-  reciters?: ReciterSuggestion[];
+  reciters?: PickableReciter[];
 }) {
   const role = useRole();
   const name = useAccountName();
@@ -178,7 +181,7 @@ function PictureStep({ onNext }: { onNext: () => void }) {
  * dropped to be fetched again once the writes have landed — its first page
  * may have been fetched before any of them, when the app opened.
  */
-function PickReciters({ reciters, onDone }: { reciters: ReciterSuggestion[]; onDone: () => void }) {
+function PickReciters({ reciters, onDone }: { reciters: PickableReciter[]; onDone: () => void }) {
   const [picked, setPicked] = useState<Set<string>>(() => new Set());
   const [writes, setWrites] = useState<Promise<unknown>[]>([]);
   const router = useRouter();
@@ -215,35 +218,50 @@ function PickReciters({ reciters, onDone }: { reciters: ReciterSuggestion[]; onD
     onDone();
   };
 
+  // Rows with a Follow each, the owner's pick of two (E, Nov 23 2026) after
+  // the grid of faces "isn't intuitive": nothing said a face could be
+  // tapped or what a tap did, and Done sat greyed out over a second Skip.
+  // Now each row says what it does, and one Continue is always there.
   return (
     <StepFrame
-      title="Pick reciters you like"
-      footer={<Footer done={picked.size > 0 ? "Done" : null} onDone={done} onSkip={done} />}
+      title="Follow a few reciters"
+      subtitle="They lead your Discover and Home. Change it any time."
+      footer={
+        <>
+          <PrimaryButton onClick={done}>Continue</PrimaryButton>
+          <p aria-live="polite" className="mt-2 h-4 text-center text-xs text-muted">
+            {picked.size > 0 ? `Following ${picked.size}` : ""}
+          </p>
+        </>
+      }
     >
-      <ul className="grid grid-cols-3 gap-x-3 gap-y-5">
+      <ul className="pb-2">
         {reciters.map((r) => {
           const on = picked.has(r.id);
           return (
-            <li key={r.id}>
+            <li key={r.id} className="flex min-h-16 items-center gap-3">
+              <ReciterAvatar name={r.name} src={r.photoUrl} className="size-12 shrink-0 rounded-full" />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[15px] font-semibold">{r.name}</span>
+                {r.trackCount != null && (
+                  <span className="block text-xs text-muted">
+                    {r.trackCount} {r.trackCount === 1 ? "recitation" : "recitations"}
+                  </span>
+                )}
+              </span>
+              {/* The app's one Follow (components/follow-button.tsx), kept
+                  inline because this step collects its writes for Home. */}
               <button
                 type="button"
                 onClick={() => toggle(r.id)}
                 aria-pressed={on}
-                className="flex w-full flex-col items-center gap-2 text-center"
+                aria-label={`${on ? "Following" : "Follow"} ${r.name}`}
+                className={`flex min-h-12 min-w-[7.5rem] shrink-0 items-center justify-center gap-1.5 rounded-full border px-4 text-sm font-semibold transition active:scale-95 ${
+                  on ? "border-transparent bg-surface-2 text-muted" : "border-text/30 text-text"
+                }`}
               >
-                <span className="relative block w-full max-w-24">
-                  <ReciterAvatar
-                    name={r.name}
-                    src={r.photoUrl}
-                    className={`aspect-square w-full rounded-full transition ${on ? "ring-3 ring-accent" : ""}`}
-                  />
-                  {on && (
-                    <span className="absolute right-0 bottom-0 flex size-7 items-center justify-center rounded-full border-2 border-bg bg-accent text-black">
-                      <Check size={16} strokeWidth={3} />
-                    </span>
-                  )}
-                </span>
-                <span className="line-clamp-2 text-[13px] leading-tight font-medium">{r.name}</span>
+                {on && <Check size={15} strokeWidth={3} />}
+                {on ? "Following" : "Follow"}
               </button>
             </li>
           );
@@ -254,11 +272,22 @@ function PickReciters({ reciters, onDone }: { reciters: ReciterSuggestion[]; onD
 }
 
 /** A step below the welcome: the wordmark, a title, its body, and a pinned footer. */
-function StepFrame({ title, footer, children }: { title: string; footer: React.ReactNode; children: React.ReactNode }) {
+function StepFrame({
+  title,
+  subtitle,
+  footer,
+  children,
+}: {
+  title: string;
+  subtitle?: string;
+  footer: React.ReactNode;
+  children: React.ReactNode;
+}) {
   return (
     <div className="mx-auto flex w-full max-w-md flex-1 flex-col px-5 pt-[calc(1.5rem+env(safe-area-inset-top))]">
       <p className="text-[15px] font-bold tracking-[0.25em] text-accent">LAYL</p>
-      <h1 className="mt-2 mb-5 text-3xl font-black tracking-[-0.03em]">{title}</h1>
+      <h1 className={`mt-2 text-3xl font-black tracking-[-0.03em] ${subtitle ? "mb-2" : "mb-5"}`}>{title}</h1>
+      {subtitle && <p className="mb-4 text-[15px] leading-snug text-muted">{subtitle}</p>}
       {children}
       {/* Pinned: the Letter tab's thirty letters pushed Done and Skip off the
           bottom of the screen (seen walking a new tester through in the
