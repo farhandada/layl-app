@@ -12,7 +12,15 @@ import { useToast } from "@/components/toast-provider";
  * not share Safari's sign-in either, so the code is needed a second time on
  * the day it is installed.
  */
-export default function YourCodeRow({ code, className }: { code: string; className: string }) {
+export default function YourCodeRow({
+  code,
+  className,
+  icon,
+}: {
+  code: string;
+  className: string;
+  icon?: React.ReactNode;
+}) {
   const toast = useToast();
   return (
     <button
@@ -25,8 +33,9 @@ export default function YourCodeRow({ code, className }: { code: string; classNa
       }
       className={className}
     >
-      <span className="flex-1 text-sm">Your code</span>
-      <span className="font-mono text-sm tracking-[0.12em] text-muted">{code}</span>
+      {icon}
+      <span className="flex-1 text-base">Your code</span>
+      <span className="font-mono text-base tracking-[0.12em] text-muted">{code}</span>
       <Copy size={16} className="text-muted" />
     </button>
   );

@@ -1,7 +1,7 @@
 "use client";
 /* eslint-disable @next/next/no-img-element */
 
-import { ArrowDownToLine, Heart, ListMusic, Pause, Play, Plus } from "lucide-react";
+import { ArrowDownToLine, Check, Heart, ListMusic, Pause, Play, Plus } from "lucide-react";
 import PrefetchLink from "@/components/prefetch-link";
 import ReciterAvatar from "@/components/reciter-avatar";
 import { usePlayer } from "@/components/player-provider";
@@ -12,8 +12,8 @@ import { useNewPlaylist } from "@/components/new-playlist-form";
 import { trackArtUrl } from "@/lib/surah-art";
 import type { LibraryItem, PlayerTrack, ReciterSuggestion } from "@/lib/types";
 
-/** Faces in a row of reciters; fewer followed than this and the rest are offered. */
-const FACES = 4;
+/** Cards in the row of reciters; fewer followed than this and the rest are offered. */
+const CARDS = 8;
 
 /**
  * Library in sections: Favorites as a banner that plays, Downloaded under
@@ -43,8 +43,8 @@ export default function LibraryList({
   const playlists = items.filter((i) => i.kind === "playlist").sort(byRecent);
   const reciters = items.filter((i) => i.kind === "reciter").sort(byRecent);
   const newPlaylist = useNewPlaylist(playlists.map((p) => p.name));
-  // The row is never short of faces: the ones followed, then ones to follow.
-  const offered = suggestions.slice(0, Math.max(0, FACES - reciters.length));
+  // The row is never short of cards: the ones followed, then ones to follow.
+  const offered = suggestions.slice(0, Math.max(0, CARDS - reciters.length));
 
   return (
     <>
@@ -106,15 +106,15 @@ export default function LibraryList({
               See all
             </PrefetchLink>
           </div>
-          <ul className="grid grid-cols-4 gap-x-2 gap-y-4 sm:grid-cols-6">
+          <ul className="-mx-4 flex gap-2.5 overflow-x-auto px-4 pt-1 [scrollbar-width:none] md:mx-0 md:flex-wrap md:px-0">
             {reciters.map((r) => (
-              <li key={r.id}>
-                <Face id={r.id} name={r.name} photoUrl={r.imageUrl} />
+              <li key={r.id} className="shrink-0">
+                <ReciterCard id={r.id} name={r.name} photoUrl={r.imageUrl} following />
               </li>
             ))}
             {offered.map((r) => (
-              <li key={r.id}>
-                <Face id={r.id} name={r.name} photoUrl={r.photoUrl} offer />
+              <li key={r.id} className="shrink-0">
+                <ReciterCard id={r.id} name={r.name} photoUrl={r.photoUrl} />
               </li>
             ))}
           </ul>
@@ -196,47 +196,62 @@ function PlaylistCover({ item }: { item: LibraryItem }) {
 }
 
 /**
- * A reciter's face and name. One being offered has a Follow pill under it,
- * Instagram's suggested-account card: a tap turns it into a grey Following
- * that stays put, and a tap on that unfollows. It used to re-fetch Library
- * on the tap, which moved the reciter up into the followed row (no button
- * there) and slid another suggestion under the thumb — the owner: "you press
- * follow … the follow button goes away" (Nov 22 2026). The row is redrawn
- * the next time Library loads; until then lib/follow-state.ts keeps every
- * screen's button agreeing with the tap.
+ * A reciter on a card, with Follow at its foot: Spotify's "artists you might
+ * like" row. The owner's pick from four mock-ups (Nov 22 2026), after saying
+ * of the faces with a green pill under each that they didn't like it: four
+ * solid green pills outshouted the screen, and a name on two lines put its
+ * pill lower than the next one's. Here every name has two lines' room, so
+ * every button sits on one line, and Follow is a quiet grey that turns to a
+ * ✓ Following.
+ *
+ * A tap turns it into Following that stays put, and a tap on that unfollows.
+ * It used to re-fetch Library on the tap, which moved the reciter up into the
+ * followed row and slid another suggestion under the thumb — the owner: "you
+ * press follow … the follow button goes away" (Nov 22 2026). The row is
+ * redrawn the next time Library loads; until then lib/follow-state.ts keeps
+ * every screen's button agreeing with the tap. A followed reciter shows
+ * Following too, so it can be undone here.
  */
-function Face({ id, name, photoUrl, offer = false }: { id: string; name: string; photoUrl: string | null; offer?: boolean }) {
-  const followed = useFollowed(id, false);
+function ReciterCard({
+  id,
+  name,
+  photoUrl,
+  following = false,
+}: {
+  id: string;
+  name: string;
+  photoUrl: string | null;
+  following?: boolean;
+}) {
+  const followed = useFollowed(id, following);
   const toast = useToast();
   const toggle = () =>
     void writeFollow(id, !followed, () => toast("Couldn't update. Check your connection and try again."));
 
   return (
-    <div className="flex flex-col items-center text-center">
+    <div className="flex w-32 flex-col items-center rounded-2xl border border-border/70 bg-surface px-2.5 pt-3.5 pb-1 text-center">
       <PrefetchLink href={`/reciter/${id}`} className="flex w-full flex-col items-center">
-        <ReciterAvatar name={name} src={photoUrl} className="h-[70px] w-[70px] rounded-full" />
-        <span className="mt-1.5 line-clamp-2 text-xs leading-tight font-medium">{name}</span>
+        <ReciterAvatar name={name} src={photoUrl} className="h-[72px] w-[72px] rounded-full" />
+        <span className="mt-2 line-clamp-2 flex min-h-[2.5em] items-start text-[13px] leading-tight font-semibold">
+          {name}
+        </span>
       </PrefetchLink>
-      {offer && (
-        // A 32px pill as wide as its column, in a 48px target. Filled to
-        // ask, grey once done: the two states read apart at a glance, as on
-        // Instagram, where the old green word changed only its text.
-        <button
-          type="button"
-          onClick={toggle}
-          aria-pressed={followed}
-          aria-label={`${followed ? "Unfollow" : "Follow"} ${name}`}
-          className="flex min-h-12 w-full items-center justify-center transition active:scale-95"
+      <button
+        type="button"
+        onClick={toggle}
+        aria-pressed={followed}
+        aria-label={`${followed ? "Unfollow" : "Follow"} ${name}`}
+        className="flex min-h-12 w-full items-center justify-center transition active:scale-95"
+      >
+        <span
+          className={`flex h-8 w-full items-center justify-center gap-1 rounded-full text-[13px] font-semibold transition-colors ${
+            followed ? "text-muted" : "bg-surface-2 text-text"
+          }`}
         >
-          <span
-            className={`flex h-8 w-full max-w-[88px] items-center justify-center rounded-full text-xs font-semibold transition-colors ${
-              followed ? "bg-surface-2 text-text" : "bg-accent text-black"
-            }`}
-          >
-            {followed ? "Following" : "Follow"}
-          </span>
-        </button>
-      )}
+          {followed && <Check size={13} strokeWidth={3} />}
+          {followed ? "Following" : "Follow"}
+        </span>
+      </button>
     </div>
   );
 }

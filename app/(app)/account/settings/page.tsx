@@ -1,8 +1,21 @@
-import { ChevronRight } from "lucide-react";
+import {
+  AudioLines,
+  Bell,
+  ChevronRight,
+  Download,
+  FastForward,
+  KeyRound,
+  RotateCcw,
+  ScrollText,
+  Shield,
+  Users,
+} from "lucide-react";
 import BackButton from "@/components/back-button";
 import PrefetchLink from "@/components/prefetch-link";
 import SignOutButton from "@/components/sign-out-button";
 import YourCodeRow from "@/components/your-code-row";
+import { AccountPicture } from "@/components/account-avatar";
+import { SETTINGS_ROW as row, SettingsGroup, SettingsIcon } from "@/components/settings-group";
 import { formatInviteCode } from "@/lib/invite-code";
 import { ClearSavedPages, DownloadsRow } from "@/components/account-client";
 import { DailyReminderPicker } from "@/components/daily-reminder";
@@ -19,7 +32,8 @@ export const metadata = { title: "Settings · Layl" };
  * this is, when it runs out, switching, clearing saved pages, the version,
  * Log out — on a screen of its own behind one "Settings" row, the way
  * Spotify's profile keeps its settings a tap away rather than underneath.
- * Moved in Nov 2026 when the account screen became about listening.
+ * Moved in Nov 2026 when the account screen became about listening; drawn
+ * as grouped cards since Nov 22 (components/settings-group.tsx).
  */
 export default async function SettingsPage() {
   const [{ role, name, accountId }, expiresAt] = await Promise.all([
@@ -42,100 +56,110 @@ export default async function SettingsPage() {
     ? await prisma.account.count({ where: { role: "listener", disabledAt: null } })
     : 0;
 
-  const row =
-    "flex min-h-14 w-full items-center gap-3 px-1 py-3 text-left transition hover:bg-surface-2/40 disabled:opacity-50";
+  // Which sign-in this is and when it runs out, folded into the card at the
+  // top: they were two rows of their own ("Account · Owner", "Signed in
+  // until") in a list that read as a form.
+  const until = expiresAt ? `signed in until ${formatDay(expiresAt)}` : null;
+  // "Owner" once: as the title when the owner's account has no name of its
+  // own, else ahead of the date.
+  const title = name && name !== "Owner" ? name : isOwner ? "Owner" : "Listener";
+  const subtitle =
+    isOwner && title !== "Owner" ? ["Owner", until].filter(Boolean).join(" · ") : until ? capitalize(until) : "";
 
   return (
-    <div data-page className="page-push mx-auto max-w-2xl px-4 pt-1 md:px-8 md:pt-10">
+    <div data-page className="page-push mx-auto max-w-2xl px-4 pt-1 pb-6 md:px-8 md:pt-10">
       <BackButton fallback="/account" />
-      <h1 className="mt-2 mb-6 text-2xl font-bold tracking-tight">Settings</h1>
+      <h1 className="mt-1 mb-5 text-3xl font-bold tracking-tight">Settings</h1>
+
+      <PrefetchLink
+        href="/account"
+        className="flex items-center gap-3.5 rounded-2xl bg-surface px-3.5 py-3.5 transition active:bg-surface-2/60"
+      >
+        <AccountPicture size={56} role={role} name={name} />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-lg font-semibold">{title}</span>
+          {subtitle && <span className="mt-0.5 block truncate text-sm text-muted">{subtitle}</span>}
+        </span>
+        <ChevronRight size={18} className="text-muted" />
+      </PrefetchLink>
 
       {/* The daily goal isn't here: it's in the streak sheet beside the
           streak it changes, and only there (the owner's pick, Nov 2026). */}
-      <Section title="Listening">
-        <DailyReminderPicker className={row} />
-        <SkipBreaksRow className={row} />
-      </Section>
+      <SettingsGroup title="Listening" footer="Skip breaks: Al-Fatihah between rakahs, and long silences.">
+        <DailyReminderPicker className={row} icon={<SettingsIcon icon={Bell} tint="#5b4bd6" />} />
+        <SkipBreaksRow className={row} icon={<SettingsIcon icon={FastForward} tint="#0f8f6a" />} />
+      </SettingsGroup>
 
-      <Section title="Account">
-        {/* Label and value, the way a phone's own settings read: the row
-            says what it is, not what it means. */}
-        <div className={row}>
-          <span className="flex-1 text-sm">Account</span>
-          <span className="text-sm text-muted">{isOwner ? "Owner" : (name ?? "Listener")}</span>
-        </div>
-        {isOwner && (
-          <PrefetchLink href="/account/timings" className={row}>
-            <span className="flex-1 text-sm">Check timings</span>
-            <ChevronRight size={18} className="text-muted" />
-          </PrefetchLink>
-        )}
-        {isOwner && (
+      {isOwner ? (
+        <SettingsGroup title="Owner">
           <PrefetchLink href="/account/testers" className={row}>
-            <span className="flex-1 text-sm">Testers</span>
-            <span className="text-sm text-muted">{testerCount === 0 ? "None" : testerCount}</span>
+            <SettingsIcon icon={Users} tint="#2f6fe0" />
+            <span className="flex-1 text-base">Testers</span>
+            <span className="text-base text-muted">{testerCount === 0 ? "None" : testerCount}</span>
             <ChevronRight size={18} className="text-muted" />
           </PrefetchLink>
-        )}
-        {/* What this phone's audio did, for whether another app's sound
-            interrupts Layl (lib/audio-session.ts). */}
-        {isOwner && (
+          <PrefetchLink href="/account/timings" className={row}>
+            <SettingsIcon icon={AudioLines} tint="#d9822b" />
+            <span className="flex-1 text-base">Check timings</span>
+            <ChevronRight size={18} className="text-muted" />
+          </PrefetchLink>
+          {/* What this phone's audio did, for whether another app's sound
+              interrupts Layl (lib/audio-session.ts). */}
           <PrefetchLink href="/account/audio-log" className={row}>
-            <span className="flex-1 text-sm">Audio log</span>
+            <SettingsIcon icon={ScrollText} tint="#56606c" />
+            <span className="flex-1 text-base">Audio log</span>
             <ChevronRight size={18} className="text-muted" />
           </PrefetchLink>
-        )}
-        {ownCode && <YourCodeRow code={ownCode} className={row} />}
-        {expiresAt && (
-          <div className={row}>
-            <span className="flex-1 text-sm">Signed in until</span>
-            <span className="text-sm text-muted">{formatDay(expiresAt)}</span>
-          </div>
-        )}
-        {/* Spotify's "Switch account": signing out and back in as someone
-            else — the owner's password or a tester's code. */}
-        <SignOutButton label="Switch account" code={ownCode} className={`${row} text-sm`} />
-      </Section>
+        </SettingsGroup>
+      ) : (
+        ownCode && (
+          <SettingsGroup title="Account">
+            <YourCodeRow code={ownCode} className={row} icon={<SettingsIcon icon={KeyRound} tint="#b7791f" />} />
+          </SettingsGroup>
+        )
+      )}
 
-      <Section title="This phone">
-        <DownloadsRow className={row} />
-        <ClearSavedPages className={row} />
-      </Section>
+      <SettingsGroup title="This phone">
+        <DownloadsRow className={row} icon={<SettingsIcon icon={Download} tint="#2a9d8f" />} />
+        <ClearSavedPages className={row} icon={<SettingsIcon icon={RotateCcw} tint="#56606c" />} />
+      </SettingsGroup>
 
-      <Section title="About">
+      <SettingsGroup title="About">
         {/* What is kept, who sees it, and a tester's way to delete it. */}
         <PrefetchLink href="/account/privacy" className={row}>
-          <span className="flex-1 text-sm">Privacy</span>
+          <SettingsIcon icon={Shield} tint="#3a4756" />
+          <span className="flex-1 text-base">Privacy</span>
           <ChevronRight size={18} className="text-muted" />
         </PrefetchLink>
-        <div className={row}>
-          <span className="flex-1 text-sm">Version</span>
-          <span className="font-mono text-xs text-muted">
-            {(process.env.NEXT_PUBLIC_BUILD_ID ?? "dev").slice(0, 7)}
-          </span>
-        </div>
-      </Section>
+      </SettingsGroup>
 
-      <div className="mt-10 mb-6 flex justify-center">
+      {/* Spotify's "Switch account": signing out and back in as someone
+          else — the owner's password or a tester's code. Log out in red, on
+          its own card at the foot, as iOS sets apart what ends a session. */}
+      <SettingsGroup inset={false}>
+        <SignOutButton
+          label="Switch account"
+          code={ownCode}
+          className="flex min-h-[52px] w-full items-center justify-center text-base transition active:bg-surface-2/60 disabled:opacity-50"
+        />
         <SignOutButton
           label="Log out"
           code={ownCode}
-          className="min-h-12 rounded-full bg-text px-10 text-sm font-semibold text-bg transition active:scale-[0.98] disabled:opacity-60"
+          className="flex min-h-[52px] w-full items-center justify-center text-base font-semibold text-red-400 transition active:bg-surface-2/60 disabled:opacity-50"
         />
-      </div>
-    </div>
-  );
-}
+      </SettingsGroup>
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <section className="mb-6">
-      <h2 className="mb-1 text-base font-semibold">{title}</h2>
-      <div className="divide-y divide-border/60">{children}</div>
-    </section>
+      <p className="mt-5 text-center text-xs text-muted">
+        Layl · version <span className="font-mono">{(process.env.NEXT_PUBLIC_BUILD_ID ?? "dev").slice(0, 7)}</span>
+      </p>
+    </div>
   );
 }
 
 function formatDay(date: Date): string {
   return date.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+}
+
+function capitalize(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }

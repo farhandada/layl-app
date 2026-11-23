@@ -15,16 +15,14 @@ import { setSkipGaps, useSkipGaps } from "@/lib/gap-skip-state";
  * the owner's ask, and the reason this row has a sentence when the rest of
  * Settings is labels and values.
  */
-export default function SkipBreaksRow({ className }: { className: string }) {
+export default function SkipBreaksRow({ className, icon }: { className: string; icon?: React.ReactNode }) {
   const on = useSkipGaps();
   return (
     <div className={className}>
-      <span className="min-w-0 flex-1">
-        <span className="block text-sm">Skip breaks</span>
-        <span className="block text-xs text-muted">
-          Al-Fatihah between rakahs, and long silences
-        </span>
-      </span>
+      {icon}
+      {/* The one line saying what a break is sits under the group in
+          Settings, as a footer, the way iOS explains a switch. */}
+      <span className="min-w-0 flex-1 text-base">Skip breaks</span>
       <Switch on={on} label="Skip breaks" onChange={setSkipGaps} />
     </div>
   );

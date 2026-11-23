@@ -48,7 +48,7 @@ export function StreakFigure() {
  * left alone, so nothing has to be fetched again but the pages. The fix for a
  * phone showing a screen that looks stale, without signing out.
  */
-export function ClearSavedPages({ className }: { className: string }) {
+export function ClearSavedPages({ className, icon }: { className: string; icon?: React.ReactNode }) {
   const toast = useToast();
   const [pending, setPending] = useState(false);
 
@@ -65,7 +65,8 @@ export function ClearSavedPages({ className }: { className: string }) {
         });
       }}
     >
-      <span className="min-w-0 flex-1 text-sm">Clear saved pages</span>
+      {icon}
+      <span className="min-w-0 flex-1 text-base">Clear saved pages</span>
       <span className="text-xs text-muted">{pending ? "Clearing…" : ""}</span>
     </button>
   );
@@ -147,16 +148,17 @@ export function DailyGoalPicker({ className }: { className: string }) {
  * one place to clear it. Nothing downloads on its own (lib/downloads.ts), so
  * this is the whole of the storage story.
  */
-export function DownloadsRow({ className }: { className: string }) {
+export function DownloadsRow({ className, icon }: { className: string; icon?: React.ReactNode }) {
   const toast = useToast();
   const { saved, bytes } = useDownloads();
   const [confirm, setConfirm] = useState(false);
   const count = saved.size;
   return (
     <div className={className}>
-      <span className="flex-1 text-sm">Downloads</span>
+      {icon}
+      <span className="flex-1 text-base">Downloads</span>
       {/* The value on the right, like every other row here. */}
-      <span className="text-sm text-muted">
+      <span className="text-base text-muted">
         {count === 0 ? "None" : `${count} · ${formatBytes(bytes)}`}
       </span>
       {count > 0 && (

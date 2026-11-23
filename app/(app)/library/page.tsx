@@ -15,7 +15,8 @@ export default async function LibraryPage() {
     getFavorites(),
     // Each account's own: a tester's playlists and follows are theirs.
     getLibraryItems(),
-    getReciterSuggestions(),
+    // A scrolling row of cards (components/library-list.tsx): room for more than four.
+    getReciterSuggestions(8),
     // Drafts are the owner's to confirm; a tester never sees them.
     canEdit ? getTracksNeedingReview() : [],
   ]);

@@ -139,7 +139,7 @@ function useDailyReminder() {
  * other times and a Random; six choices and a clock don't fit a strip, and
  * sheets are how this app offers choices.
  */
-export function DailyReminderPicker({ className }: { className: string }) {
+export function DailyReminderPicker({ className, icon }: { className: string; icon?: React.ReactNode }) {
   const reminder = useDailyReminder();
   const { state } = reminder;
   const [open, setOpen] = useState(false);
@@ -153,11 +153,12 @@ export function DailyReminderPicker({ className }: { className: string }) {
         onClick={() => setOpen(true)}
         className={className}
       >
-        <span className="min-w-0 flex-1 text-sm">Reminder</span>
+        {icon}
+        <span className="min-w-0 flex-1 text-base">Daily reminder</span>
         {state.kind === "unavailable" ? (
           <span className="text-xs text-muted">Home Screen app only</span>
         ) : (
-          <span className="flex items-center gap-1 text-sm text-muted">
+          <span className="flex items-center gap-1 text-base text-muted">
             {value}
             <ChevronRight size={16} />
           </span>
