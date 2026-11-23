@@ -856,7 +856,15 @@ export function findFatihahRecitations(
         let at = 0;
         let matched = 0;
         let end = last;
-        for (let j = last + 1; j < words.length && placed[j] === null && at < seventh.length; j++) {
+        // A word the matcher put somewhere else is let through when it is
+        // exactly ayah 7's next word: on the same night's Yusuf 22-57 its
+        // "الذين" was placed as Yusuf 42 and stopped the run after "صراط".
+        const fits = (j: number, k: number) => k < seventh.length && wordsMatch(seventh[k], words[j].word);
+        for (
+          let j = last + 1;
+          j < words.length && at < seventh.length && (placed[j] === null || (matched > 0 && fits(j, at)));
+          j++
+        ) {
           if (wordsMatch(seventh[at], words[j].word)) at += 1;
           else if (at + 1 < seventh.length && wordsMatch(seventh[at + 1], words[j].word)) at += 2;
           else break;

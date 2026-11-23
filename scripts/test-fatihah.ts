@@ -17,6 +17,7 @@ import type { TranscriptSegment } from "@/lib/detect-audio";
 import { FATIHAH_ALONE_WORDS_AROUND, findFatihahRecitations, rakahFatihahs } from "@/lib/detect-boundaries";
 import { wordsToLines } from "@/lib/measured-words";
 import { loadBySurah } from "@/lib/quran-corpus";
+import yusufNight from "./fixtures/fatihah-yusuf-42-43-words.json";
 
 const bySurah = loadBySurah();
 const text = (surah: number, from: number, to: number) =>
@@ -219,6 +220,13 @@ check("an empty transcript has none", findFatihahRecitations([]).length === 0);
   const baq = findFatihahRecitations(baqLines);
   check("…and a surah opening on 'alladhina' after the Fatihah keeps it",
     baq.length === 1 && baq[0].endSeconds <= baq3.startSeconds, `${show(baq)}, Al-Baqarah 3 at ${baq3.startSeconds.toFixed(1)}s`);
+  // The same night's Yusuf 22-57, real measured words between ayat 42 and 43
+  // (scripts/fixtures/fatihah-yusuf-42-43-words.json). Ayah 7's "الذين" was
+  // placed as Yusuf 42, which stopped the run there and ended the cut in the
+  // middle of the Fatihah, at 700.8s. "وقال" (Yusuf 43) is at 722.14.
+  const night = findFatihahRecitations(wordsToLines(yusufNight));
+  check("a stray placement inside ayah 7 doesn't end the Fatihah there",
+    night.length === 1 && night[0].endSeconds > 718.6 && night[0].endSeconds <= 722.14, show(night));
   const ayah24 = saffatLines.flatMap((l) => l.words ?? []).find((w) => w.text === text(37, 24, 24)[0].split(" ")[0])!;
   check("…and stops before the surah", saffat.length === 1 && saffat[0].endSeconds <= ayah24.startSeconds,
     `${show(saffat)}, ayah 24 at ${ayah24.startSeconds.toFixed(1)}s`);
