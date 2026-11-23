@@ -15,7 +15,14 @@ export async function GET(req: Request) {
   const url = new URL(req.url);
   const seen = (url.searchParams.get("seen") ?? "").split(",").filter(Boolean).slice(0, 200);
   const following = url.searchParams.get("only") === "following";
-  return NextResponse.json({ clips: await getClipFeed({ seen, following }) });
+  // Development only (lib/clip-audio.ts): "33:35" puts that ayah's passage
+  // first. DEV_CLIP does the same for a first page with no ?clip, which is
+  // how a Home Screen app in the Simulator gets one: it can't be given an
+  // address.
+  const wanted = url.searchParams.get("clip") ?? (seen.length === 0 ? process.env.DEV_CLIP : null);
+  const asked = process.env.NODE_ENV === "development" ? /^(\d{1,3}):(\d{1,3})$/.exec(wanted ?? "") : null;
+  const pick = asked ? { surah: Number(asked[1]), ayah: Number(asked[2]) } : undefined;
+  return NextResponse.json({ clips: await getClipFeed({ seen, following, pick }) });
 }
 
 const Body = z.object({ trackId: z.string().min(1), kind: z.enum(["heard", "skipped"]) });

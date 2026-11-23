@@ -59,17 +59,20 @@ export async function getClipFeed({
   count = 8,
   seen = [],
   following = false,
+  pick,
 }: {
   count?: number;
   seen?: string[];
   /** Only reciters this account follows: the feed's Following tab. */
   following?: boolean;
+  /** Development only: the passage holding this ayah first (app/api/clips). */
+  pick?: { surah: number; ayah: number };
 } = {}): Promise<FeedClip[]> {
   const { accountId } = await currentAccount();
   const [candidates, follows, listened, tastes] = await Promise.all([
     prisma.track.findMany({
       where: { publishedAt: { not: null }, surahNumber: { not: null }, ayahTimings: { not: Prisma.DbNull } },
-      select: { id: true, reciterId: true },
+      select: { id: true, reciterId: true, surahNumber: true },
     }),
     prisma.reciterFollow.findMany({ where: { accountId }, select: { reciterId: true } }),
     prisma.reciterListenDay.groupBy({ by: ["reciterId"], where: { accountId } }),
@@ -143,7 +146,10 @@ export async function getClipFeed({
     [picked[i], picked[j]] = [picked[j], picked[i]];
   }
 
-  const ids = picked;
+  // Asked for (development only): every recording of that surah ahead of
+  // the draw, since the first may have no measured timeline.
+  const asked = pick ? eligible.filter((c) => c.surahNumber === pick.surah).map((c) => c.id) : [];
+  const ids = [...asked, ...picked.filter((id) => !asked.includes(id))];
   const [timings, tracks] = await Promise.all([
     prisma.track.findMany({
       where: { id: { in: ids }, publishedAt: { not: null } },
@@ -173,7 +179,13 @@ export async function getClipFeed({
     const ayat = timedAyat(timeline, row);
     const clips = makeClips(ayat);
     if (clips.length === 0) continue;
-    const clip = clips[Math.floor(Math.random() * clips.length)];
+    const holding = pick && row.surahNumber === pick.surah
+      ? clips.find((c) => c.ayahFrom <= pick.ayah && c.ayahTo >= pick.ayah)
+      : undefined;
+    // Only the first asked-for recording that has the ayah leads; the rest
+    // fall back to the ordinary draw.
+    if (pick && row.surahNumber === pick.surah && !holding) continue;
+    const clip = holding && feed.length === 0 ? holding : clips[Math.floor(Math.random() * clips.length)];
 
     // By time, not by number: a reciter who goes back has an ayah twice.
     const inside = ayat.filter(

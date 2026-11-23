@@ -73,7 +73,16 @@ export function forget(mode: FeedMode): void {
 
 async function fetchClips(mode: FeedMode, seen: string[]): Promise<FeedClip[]> {
   const only = mode === "following" ? "&only=following" : "";
-  const res = await fetch(`/api/clips?seen=${seen.join(",")}${only}`);
+  // Development only: /discover?clip=33:35 puts the passage holding that
+  // ayah first, for checking a particular one (a long ayah's fit) on a
+  // phone without swiping until it comes round. The route ignores it in
+  // production.
+  const wanted =
+    process.env.NODE_ENV === "development" && seen.length === 0
+      ? new URLSearchParams(window.location.search).get("clip")
+      : null;
+  const pick = wanted ? `&clip=${encodeURIComponent(wanted)}` : "";
+  const res = await fetch(`/api/clips?seen=${seen.join(",")}${only}${pick}`);
   if (!res.ok) throw new Error(`clips answered ${res.status}`);
   return ((await res.json()) as { clips: FeedClip[] }).clips;
 }
