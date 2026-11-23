@@ -1198,6 +1198,14 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   passage: measured, five news clips, an adhan and mosque ambience each
   placed 0.00, against 0.54 and up for real recitation. See
   `NEAR_MISS_COVERAGE` in `lib/detect-audio.ts`.
+- **A pass is then asked what language it is in** (`mostlyNotArabic`).
+  Forcing `-l ar` writes English as Arabic gibberish that forms almost no
+  word pairs, so an English ad that quoted one ayah scored 0.700 and was
+  stored (Nov 23 2026). Whisper's own `-dl` over the sampled windows, most of
+  them not Arabic, refuses it. Measured on 79 real recitations (bench,
+  mujawwad, reels, whole Taraweeh nights): every window Arabic. Arabic talk
+  around a recitation still passes — that is the talk trim's job — and a
+  language check that can't run leaves the verdict by words standing.
 - **A title is a guess and the audio is a measurement.** A surah *parsed* from
   a caption is overruled by the audio when the audio clears the bar and names
   another (`titleOverruled` in `lib/detect-chain.ts`); a surah somebody typed

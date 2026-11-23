@@ -1117,6 +1117,89 @@ export async function verifyRecitation(
   audioPath: string,
   durationSeconds: number,
 ): Promise<RecitationCheck> {
+  const accepted = await verifyByWords(audioPath, durationSeconds);
+  if (!accepted.ok) return accepted;
+  return (await mostlyNotArabic(audioPath, durationSeconds))
+    ? { ok: false, reason: "not-recitation", coverage: accepted.coverage, pairs: accepted.pairs }
+    : accepted;
+}
+
+/**
+ * Whether most of the recording is spoken in a language other than Arabic.
+ *
+ * The gate forces Arabic (`-l ar`) so that recitation is written as Arabic, and
+ * that is what lets English talk through: whisper writes English as Arabic
+ * gibberish, which forms almost no word pairs, so the few pairs that survive
+ * are whatever ayah the speaker quoted. An English ad for a memorisation app
+ * (Nov 23 2026, off a reciter's own Instagram) quoted Al-Qamar 17 once and
+ * scored 0.700 — 7 of its 10 pairs were the ayah — and was stored.
+ *
+ * Asking whisper's own language detection is the plain answer: recitation is
+ * Arabic. Measured with the general `small` over three 30s windows spread
+ * across each file, the way the sample spreads: 48 bench recordings (six
+ * reciters, Abdul Basit's mujawwad among them) and 31 real imports (reels,
+ * TikToks, whole Taraweeh nights with dua and mosque echo) — 191 windows, every
+ * one detected Arabic, lowest p 0.31. The ad: English, p 0.88. Refused only when
+ * *most* windows aren't Arabic, so a reel that opens on an English line and
+ * then recites is not turned away for its first seconds.
+ *
+ * It does not catch Arabic talk around a recitation — a Ramadan ad that recites
+ * Al-Baqarah 185 and then speaks Arabic is mostly recitation by this measure and
+ * by the words. That is the talk trim's job, not the gate's.
+ *
+ * A check that cannot run answers "no" here, so the verdict by words stands:
+ * this exists to take back a wrong "yes", never to refuse on its own failure.
+ */
+async function mostlyNotArabic(audioPath: string, durationSeconds: number): Promise<boolean> {
+  const offsets = sampleOffsets(durationSeconds);
+  const starts = offsets.length > 0
+    ? offsets
+    : [0, SAMPLE_WINDOW_SECONDS, SAMPLE_WINDOW_SECONDS * 2].filter(
+        (s) => s === 0 || s + LANGUAGE_WINDOW_MIN_SECONDS < durationSeconds,
+      );
+  const workDir = await fs.mkdtemp(path.join(os.tmpdir(), "quran-lang-"));
+  try {
+    const languages: string[] = [];
+    for (const start of starts) {
+      const wav = path.join(workDir, `w${start}.wav`);
+      await execFileAsync(
+        FFMPEG,
+        ["-v", "error", "-y", "-ss", String(start), "-t", String(LANGUAGE_WINDOW_SECONDS), "-i", audioPath, "-ar", "16000", "-ac", "1", wav],
+        { timeout: 60_000 },
+      );
+      // -dl prints its answer to stderr and exits before transcribing.
+      const { stderr } = await execFileAsync(
+        WHISPER_BIN,
+        ["-m", VERIFY_MODEL, "-l", "auto", "-dl", "-f", wav],
+        { timeout: 120_000, maxBuffer: 4 * 1024 * 1024 },
+      );
+      const found = /auto-detected language: ([a-z]+)/.exec(stderr);
+      if (found) languages.push(found[1]);
+    }
+    if (languages.length === 0) return false;
+    const notArabic = languages.filter((l) => l !== "ar").length;
+    if (notArabic * 2 > languages.length) {
+      console.log(`[recitation gate] heard as ${languages.join(", ")}, not Arabic — refused.`);
+      return true;
+    }
+    return false;
+  } catch (err) {
+    console.error("language check couldn't run; the verdict by words stands", err);
+    return false;
+  } finally {
+    await fs.rm(workDir, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
+/** Whisper's language detection reads 30 seconds; a window shorter than this says little. */
+const LANGUAGE_WINDOW_SECONDS = 30;
+const LANGUAGE_WINDOW_MIN_SECONDS = 15;
+
+/** The gate by what was said: pair coverage, then the near-miss second opinion. */
+async function verifyByWords(
+  audioPath: string,
+  durationSeconds: number,
+): Promise<RecitationCheck> {
   const sample = await transcribeSample(audioPath, durationSeconds);
   if (!sample.ok) return sample;
 
