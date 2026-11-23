@@ -15,7 +15,7 @@ export default function SurahGrid({ counts }: { counts: number[] }) {
   const usual = mostCommon(counts);
   return (
     <section>
-      <h2 className="mb-3 px-1 text-sm font-medium tracking-wide text-muted uppercase">
+      <h2 className="mb-3 px-1 text-lg font-bold tracking-tight">
         Surahs
       </h2>
       <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">

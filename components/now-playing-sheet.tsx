@@ -323,7 +323,7 @@ export default function NowPlayingSheet({
               } as React.CSSProperties
             }
           />
-          <div className="mt-1.5 flex justify-between font-mono text-[11px] text-muted">
+          <div className="mt-1.5 flex justify-between text-xs text-muted tabular-nums">
             <span>{formatTime(currentTime)}</span>
             {/* "--:--" until the length is known: "-0:00" read as finished. */}
             <span>{max > 0 ? `-${formatTime(Math.max(0, max - currentTime))}` : "--:--"}</span>

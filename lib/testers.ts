@@ -123,6 +123,13 @@ export type FeedbackRow = {
   createdAt: string;
 };
 
+/** Testers' notes from the last week, for the Settings row that leads to them. */
+export async function countRecentFeedback(days = 7): Promise<number> {
+  return prisma.feedback
+    .count({ where: { createdAt: { gte: new Date(Date.now() - days * 24 * 3600 * 1000) } } })
+    .catch(() => 0);
+}
+
 /** What testers have written, newest first, for Settings → Testers. */
 export async function listFeedback(limit = 100): Promise<FeedbackRow[]> {
   const rows = await prisma.feedback.findMany({ orderBy: { createdAt: "desc" }, take: limit });

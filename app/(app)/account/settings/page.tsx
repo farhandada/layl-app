@@ -27,6 +27,7 @@ import SkipBreaksRow from "@/components/skip-breaks-row";
 import { getSessionExpiry } from "@/lib/session-role";
 import { currentProfile } from "@/lib/account";
 import { prisma } from "@/lib/prisma";
+import { countRecentFeedback } from "@/lib/testers";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Settings · Layl" };
@@ -59,6 +60,10 @@ export default async function SettingsPage() {
   const testerCount = isOwner
     ? await prisma.account.count({ where: { role: "listener", disabledAt: null } })
     : 0;
+  // Testers' notes from the last week, on the row that leads to them: the
+  // owner asked where suggestions go, having seen none (Nov 22 2026). There
+  // were none, and nothing anywhere said when one arrived.
+  const recentNotes = isOwner ? await countRecentFeedback() : 0;
 
   // Which sign-in this is and when it runs out, folded into the card at the
   // top: they were two rows of their own ("Account · Owner", "Signed in
@@ -99,6 +104,11 @@ export default async function SettingsPage() {
           <PrefetchLink href="/account/testers" className={row}>
             <SettingsIcon icon={Users} tint="#2f6fe0" />
             <span className="flex-1 text-base">Testers</span>
+            {recentNotes > 0 && (
+              <span className="rounded-full bg-accent px-2 py-0.5 text-xs font-semibold text-black">
+                {recentNotes} new {recentNotes === 1 ? "note" : "notes"}
+              </span>
+            )}
             <span className="text-base text-muted">{testerCount === 0 ? "None" : testerCount}</span>
             <ChevronRight size={18} className="text-muted" />
           </PrefetchLink>

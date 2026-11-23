@@ -244,8 +244,10 @@ function ReciterCard({
         className="flex min-h-12 w-full items-center justify-center transition active:scale-95"
       >
         <span
+          // Outlined, as Follow is on Discover and on a reciter's page: one
+          // Follow button across the app.
           className={`flex h-8 w-full items-center justify-center gap-1 rounded-full text-[13px] font-semibold transition-colors ${
-            followed ? "text-muted" : "bg-surface-2 text-text"
+            followed ? "text-muted" : "border border-text/30 text-text"
           }`}
         >
           {followed && <Check size={13} strokeWidth={3} />}

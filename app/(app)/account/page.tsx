@@ -161,7 +161,7 @@ function Block({
   return (
     // scroll-mt clears the status-bar strip when Home's "See all" lands here.
     <section id={id} className="mt-7 scroll-mt-16">
-      <h2 className="text-xl font-extrabold tracking-tight">{title}</h2>
+      <h2 className="text-lg font-bold tracking-tight">{title}</h2>
       {sub && <p className="mt-0.5 text-xs text-muted">{sub}</p>}
       <div className="mt-3">{children}</div>
     </section>

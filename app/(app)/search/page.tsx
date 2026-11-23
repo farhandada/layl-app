@@ -32,13 +32,13 @@ export default async function SearchPage() {
           ordered.length > 0 && (
             <section>
               <div className="mb-3 flex items-center justify-between gap-3 px-1">
-                <h2 className="text-sm font-medium tracking-wide text-muted uppercase">Reciters</h2>
+                <h2 className="text-lg font-bold tracking-tight">Reciters</h2>
                 {/* Padded out to a 48px target; the text alone was ~20px tall. */}
                 <PrefetchLink
                   href="/reciters"
                   className="-my-3 -mr-2 flex min-h-12 shrink-0 items-center px-2 text-sm text-muted hover:text-text"
                 >
-                  See all →
+                  See all
                 </PrefetchLink>
               </div>
               <ReciterCircles

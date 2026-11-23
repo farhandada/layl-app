@@ -3,7 +3,7 @@
 import { holdNowPlaying, releaseNowPlaying } from "@/lib/now-playing";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { Activity, Bookmark, Heart, Play } from "lucide-react";
+import { Activity, Bookmark, Check, Heart, Play } from "lucide-react";
 import PrefetchLink from "@/components/prefetch-link";
 import ReciterAvatar from "@/components/reciter-avatar";
 import SurahArabic from "@/components/surah-arabic";
@@ -1393,10 +1393,11 @@ function Slide({
             className="pointer-events-auto flex h-12 shrink-0 items-center active:scale-95"
           >
             <span
-              className={`flex h-8 items-center rounded-lg border px-3 text-[13px] font-semibold ${
-                following ? "border-white/25 text-text/70" : "border-white/70 text-white"
+              className={`flex h-8 items-center gap-1 rounded-full border px-3.5 text-[13px] font-semibold ${
+                following ? "border-transparent text-white/70" : "border-white/70 text-white"
               }`}
             >
+              {following && <Check size={13} strokeWidth={3} />}
               {following ? "Following" : "Follow"}
             </span>
           </button>

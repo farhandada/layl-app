@@ -1,5 +1,6 @@
 "use client";
 
+import { Check } from "lucide-react";
 import { useState } from "react";
 import { useToast } from "@/components/toast-provider";
 import { useFollowed, writeFollow } from "@/lib/follow-state";
@@ -30,10 +31,13 @@ export default function FollowButton({ reciterId, initial }: { reciterId: string
       type="button"
       onClick={toggle}
       aria-pressed={following}
-      className={`flex min-h-12 items-center rounded-full border px-5 text-sm font-semibold transition active:scale-95 ${
-        following ? "border-accent text-accent" : "border-border text-text"
+      // One Follow across the app (Library's cards, Discover, here): an
+      // outlined pill to ask, a quiet ✓ Following once done (Nov 22 2026).
+      className={`flex min-h-12 items-center gap-1.5 rounded-full border px-5 text-sm font-semibold transition active:scale-95 ${
+        following ? "border-transparent text-muted" : "border-text/30 text-text"
       }`}
     >
+      {following && <Check size={15} strokeWidth={3} />}
       {following ? "Following" : "Follow"}
     </button>
   );

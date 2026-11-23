@@ -330,7 +330,7 @@ export default function SearchClient({
       {searching && !hasQuery && recents.length > 0 && (
         <section>
           <div className="mb-3 flex items-center justify-between gap-3 px-1">
-            <h2 className="text-sm font-medium tracking-wide text-muted uppercase">
+            <h2 className="text-lg font-bold tracking-tight">
               Recent
             </h2>
             {/* One Clear for the list rather than a ✕ per row: a track row's
@@ -406,7 +406,7 @@ export default function SearchClient({
 
       {hasQuery && (chip === "all" || chip === "surahs") && listedSurahs.length > 0 && (
         <section className="mb-8">
-          <h2 className="mb-2 text-sm font-medium tracking-wide text-muted uppercase">Surahs</h2>
+          <h2 className="mb-2 text-lg font-bold tracking-tight">Surahs</h2>
           <ul className="divide-y divide-border/60">
             {(chip === "all" ? listedSurahs.slice(0, 3) : listedSurahs).map((s) => (
               <li key={s.number}>
@@ -445,7 +445,7 @@ export default function SearchClient({
 
       {(chip === "all" || chip === "reciters") && listedReciters.length > 0 && (
         <section className="mb-8">
-          <h2 className="mb-3 text-sm font-medium tracking-wide text-muted uppercase">
+          <h2 className="mb-3 text-lg font-bold tracking-tight">
             Reciters
           </h2>
           <ReciterList
@@ -459,7 +459,7 @@ export default function SearchClient({
 
       {(chip === "all" || chip === "recitations") && listedTracks.length > 0 && (
         <section>
-          <h2 className="mb-2 text-sm font-medium tracking-wide text-muted uppercase">
+          <h2 className="mb-2 text-lg font-bold tracking-tight">
             Recitations
           </h2>
           {/* A handful, then the rest on request. A surah's name matches one

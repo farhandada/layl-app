@@ -149,7 +149,7 @@ export default async function HomePage({
 
       {continueListening.length > 0 && (
         <section className="mb-8 md:mb-10">
-          <h2 className="mb-3 flex items-center gap-2 text-lg font-semibold">
+          <h2 className="mb-3 flex items-center gap-2 text-lg font-bold tracking-tight">
             <Clock size={18} className="text-accent" />
             Pick up where you left off
           </h2>
@@ -200,7 +200,7 @@ export default async function HomePage({
           only covers the import you're still standing in front of. */}
       {recent.length > 0 && (
         <section className="mb-8 md:mb-10">
-          <h2 className="mb-3 flex items-center gap-2 text-lg font-semibold">
+          <h2 className="mb-3 flex items-center gap-2 text-lg font-bold tracking-tight">
             <History size={18} className="text-accent" />
             Recently added
           </h2>
@@ -255,7 +255,7 @@ function SectionHeading({
 }) {
   return (
     <div className="mb-3 flex items-center justify-between gap-3">
-      <h2 className="flex items-center gap-2 text-lg font-semibold">
+      <h2 className="flex items-center gap-2 text-lg font-bold tracking-tight">
         {icon}
         {children}
       </h2>
@@ -265,7 +265,7 @@ function SectionHeading({
           href={seeAll}
           className="-my-3 -mr-2 flex min-h-12 shrink-0 items-center px-2 text-sm text-muted hover:text-text"
         >
-          See all →
+          See all
         </PrefetchLink>
       )}
     </div>
