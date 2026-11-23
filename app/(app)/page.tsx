@@ -14,6 +14,7 @@ import WelcomeCard from "@/components/welcome-card";
 import SuggestionBox from "@/components/suggestion-sheet";
 import { SUGGESTIONS_ENABLED } from "@/lib/suggestions";
 import { getRole } from "@/lib/session-role";
+import { currentProfile } from "@/lib/account";
 import {
   getContinueListening,
   getHasNeverListened,
@@ -22,6 +23,7 @@ import {
   getHomeStreak,
   getPopularReciters,
   getPopularTracks,
+  getWelcomeTracks,
   getRecentTracks,
   getKahfCard,
 } from "@/lib/queries";
@@ -38,7 +40,11 @@ export default async function HomePage({
   // production).
   const { at, welcomed } = await searchParams;
   const tester = (await getRole()) !== "admin";
-  const [recent, continueListening, mostListened, onRepeat, streak, kahf, popular, popularTracks, neverListened] = await Promise.all([
+  // The reciters first-open offers to follow, fetched only for the one Home
+  // that will show it: a tester with no picture yet (components/first-open.tsx).
+  const firstOpen = tester && (await currentProfile()).avatar === null;
+  const firstOpenReciters = firstOpen ? await getPopularReciters(12) : [];
+  const [recent, continueListening, mostListened, onRepeat, streak, kahf, popular, popularTracks, neverListened, welcomeTracks] = await Promise.all([
     // Deliberately few: this used to dominate the page.
     getRecentTracks(4),
     // The signed-in account's own (TrackState), tester or owner.
@@ -53,6 +59,8 @@ export default async function HomePage({
     // Only shown while this account has nothing of its own; see below.
     getPopularTracks(6),
     getHasNeverListened(),
+    // The welcome card's, led by the reciters first-open had them pick.
+    getWelcomeTracks(6),
   ]);
   // A Home with nothing of the account's own — a new tester — leads with what
   // everyone plays most, instead of opening on the streak and lists further
@@ -72,8 +80,13 @@ export default async function HomePage({
         surah or playlist. What's left is the account and the name, so the
         resume card below is what the eye lands on.
       */}
-      {/* A new tester's welcome and picture, once (components/first-open.tsx). */}
-      {tester && <FirstOpen welcomed={welcomed === "1"} />}
+      {/* A new tester's welcome, tour, picture and reciters, once (components/first-open.tsx). */}
+      {tester && (
+        <FirstOpen
+          welcomed={welcomed === "1"}
+          reciters={firstOpenReciters.map(({ id, name, photoUrl }) => ({ id, name, photoUrl }))}
+        />
+      )}
       <header className="relative mb-6 flex h-12 items-center gap-3">
         <h1 className="sr-only">Layl</h1>
         {/* The account, top left, where Spotify's Home has it. */}
@@ -105,9 +118,9 @@ export default async function HomePage({
       {/* A brand-new account's one card: play something, start the streak
           (components/welcome-card.tsx). Above the streak because the streak
           is still empty and this is how it stops being. */}
-      {neverListened && popularTracks.length > 0 && (
+      {neverListened && welcomeTracks.length > 0 && (
         <div className="mb-7">
-          <WelcomeCard tracks={popularTracks} />
+          <WelcomeCard tracks={welcomeTracks} />
         </div>
       )}
 

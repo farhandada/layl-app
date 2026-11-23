@@ -85,8 +85,8 @@ async function open(context: BrowserContext, role: "tester" | "owner") {
  * A new tester's welcome (components/first-open.tsx): shown while the account
  * has no picture, so the dev tester's is cleared for the walk; Skip leaves
  * it on the default, which is drawn the same as none. The welcome, Get
- * started, the picture step, Skip saving that default so it never shows
- * again — and `screen` holds each step to 44px.
+ * started, what's here, the picture step (Skip saving that default so it
+ * never shows again), the reciters step — and `screen` holds each to 44px.
  */
 async function firstOpen(page: Page) {
   const post = (avatar: string | null) =>
@@ -108,9 +108,19 @@ async function firstOpen(page: Page) {
     await screen(page, "tester", "the welcome", '[role="dialog"]');
     await page.getByRole("button", { name: "Get started" }).click();
     await page.waitForTimeout(500);
-    check("tester: Get started asks for a picture", (await page.getByRole("dialog", { name: "Pick your picture" }).count()) === 1);
+    check("tester: Get started shows what's here", (await page.getByRole("dialog", { name: "What's here" }).count()) === 1);
+    await screen(page, "tester", "what's here", '[role="dialog"]');
+    await page.getByRole("button", { name: "Continue" }).click();
+    await page.waitForTimeout(500);
+    check("tester: Continue asks for a picture", (await page.getByRole("dialog", { name: "Pick your picture" }).count()) === 1);
     await screen(page, "tester", "the picture step", '[role="dialog"]');
     await page.getByRole("button", { name: "Skip", exact: true }).click();
+    await page.waitForTimeout(500);
+    const pick = page.getByRole("dialog", { name: "Pick reciters" });
+    check("tester: then reciters to follow", (await pick.count()) === 1);
+    await screen(page, "tester", "the reciters step", '[role="dialog"]');
+    check("tester: Done waits for a pick", await pick.getByRole("button", { name: "Done" }).isDisabled());
+    await pick.getByRole("button", { name: "Skip", exact: true }).click();
     await page.waitForTimeout(800);
     check("tester: Skip leaves for Home", (await page.locator('[role="dialog"]').count()) === 0);
     await page.goto(`${BASE}/`);

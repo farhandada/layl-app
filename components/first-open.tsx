@@ -1,40 +1,66 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { BookOpenText, Check, MessageSquarePlus, SquarePlay } from "lucide-react";
 import { AvatarChooser } from "@/components/avatar-picker";
 import MoonScene from "@/components/moon-scene";
+import ReciterAvatar from "@/components/reciter-avatar";
+import StreakMoon from "@/components/streak-moon";
 import { useAccountName, useAvatar, useRole } from "@/components/role-provider";
 import { defaultColor, formatAvatar } from "@/lib/account-identity";
+import { followPending, forget } from "@/lib/clip-audio";
+import { writeFollow } from "@/lib/follow-state";
 import { lockScroll } from "@/lib/scroll-lock";
+import type { ReciterSuggestion } from "@/lib/types";
+
+type Step = "welcome" | "tour" | "picture" | "reciters";
 
 /**
- * A new tester's first open: the sign-in scene with their name on it, then
- * their picture to pick, then Home. The owner's ask, Nov 22 2026: a first
- * open landed straight on Home as if they had always been there, and the
- * picture — "the best part" — was a pencil on the account screen nobody had
- * reason to open.
+ * A new tester's first open: the sign-in scene with their name on it, what
+ * the app holds, their picture, the reciters they like, then Home. The
+ * owner's asks, Nov 22 2026: first the picture — "the best part", a pencil on
+ * the account screen nobody had reason to open — and then "as soon as they
+ * click the link … a whole tutorial", the way these apps do it.
+ *
+ * How these apps do it is short, full-screen and mostly *about you*, not a
+ * tour of buttons: Spotify asks which artists you like and builds Home from
+ * them; Apple's first launch is one screen of three or four things with an
+ * icon each and Continue. So: one such screen ("What's here", the four things
+ * a tester would otherwise find by accident or not at all — the streak,
+ * Discover, follow-along, and where to tell the owner things, which is the
+ * point of a test round), then the picture, then reciters to follow, which
+ * fills Discover's Following tab and leans For you their way. Not coach marks
+ * pointing at the real screen: they hang on positions that move with every
+ * screen size and every Home that has more or less on it.
  *
  * Shown while the account has no picture saved, which is exactly a new
- * account. Done saves one if nothing was tapped, and so does Skip (the
+ * account. Leaving the picture step saves one if nothing was tapped (the
  * default a picture-less account is drawn with anyway), so the server knows
  * it has been seen and it never comes back, on this phone or another. Read
  * from the picture the page was drawn with, so it is in the first paint
- * rather than over it, and held open through step two even though the
- * first tap there gives the account a picture.
+ * rather than over it.
  *
  * It costs nothing on any later open. The launch screen held a logo over
  * the app for half a second until Nov 2026 and the owner disliked it; this
  * is once, and it is the welcome, not a wait.
  */
-export default function FirstOpen({ welcomed = false }: { welcomed?: boolean }) {
+export default function FirstOpen({
+  welcomed = false,
+  reciters = [],
+}: {
+  welcomed?: boolean;
+  /** Most played by everyone, for the last step; none skips it. */
+  reciters?: ReciterSuggestion[];
+}) {
   const role = useRole();
   const name = useAccountName();
   const [avatar] = useAvatar();
   // `welcomed`: they came in by their invite link, whose page is this same
-  // welcome with its own Get started (app/join/[code]) — so straight to the
-  // picture, rather than the same moon and the same button twice running.
-  const [step, setStep] = useState<"welcome" | "picture" | null>(() =>
-    role !== "admin" && avatar === null ? (welcomed ? "picture" : "welcome") : null,
+  // welcome with its own Get started (app/join/[code]) — so on to the next
+  // step, rather than the same moon and the same button twice running.
+  const [step, setStep] = useState<Step | null>(() =>
+    role !== "admin" && avatar === null ? (welcomed ? "tour" : "welcome") : null,
   );
 
   // The marker is for this one arrival: off the address, so a reload or a
@@ -55,7 +81,7 @@ export default function FirstOpen({ welcomed = false }: { welcomed?: boolean }) 
 
   if (step === null) return null;
 
-  const finish = () => {
+  const pictureDone = () => {
     // A picture saved either way: that is what says this has been seen.
     if (avatar === null) {
       void fetch("/api/account/avatar", {
@@ -64,7 +90,8 @@ export default function FirstOpen({ welcomed = false }: { welcomed?: boolean }) 
         body: JSON.stringify({ avatar: formatAvatar({ kind: "initial", color: defaultColor(role) }) }),
       }).catch(() => {});
     }
-    setLeaving(true);
+    if (reciters.length > 0) setStep("reciters");
+    else setLeaving(true);
   };
   const first = name?.trim().split(/\s+/)[0];
 
@@ -72,7 +99,7 @@ export default function FirstOpen({ welcomed = false }: { welcomed?: boolean }) 
     <div
       role="dialog"
       aria-modal="true"
-      aria-label={step === "picture" ? "Pick your picture" : "Welcome"}
+      aria-label={LABELS[step]}
       onTransitionEnd={() => leaving && setStep(null)}
       className={`fixed inset-0 z-[75] flex flex-col overflow-y-auto bg-bg transition-opacity duration-300 ${
         leaving ? "pointer-events-none opacity-0" : "opacity-100"
@@ -94,42 +121,209 @@ export default function FirstOpen({ welcomed = false }: { welcomed?: boolean }) 
                 "Welcome."
               )}
             </h1>
-            <button
-              type="button"
-              onClick={() => setStep("picture")}
-              className="h-14 w-full rounded-full bg-accent text-base font-semibold text-black transition active:scale-[0.98]"
-            >
-              Get started
-            </button>
+            <PrimaryButton onClick={() => setStep("tour")}>Get started</PrimaryButton>
           </div>
         </>
-      ) : (
-        <div className="mx-auto flex w-full max-w-md flex-1 flex-col px-5 pt-[calc(1.5rem+env(safe-area-inset-top))]">
-          <p className="text-[15px] font-bold tracking-[0.25em] text-accent">LAYL</p>
-          <h1 className="mt-2 mb-5 text-3xl font-black tracking-[-0.03em]">Pick your picture</h1>
+      ) : step === "tour" ? (
+        <Tour onContinue={() => setStep("picture")} />
+      ) : step === "picture" ? (
+        <StepFrame title="Pick your picture" footer={<Footer done="Done" onDone={pictureDone} onSkip={pictureDone} />}>
           <AvatarChooser previewSize={104} />
-          {/* Pinned: the Letter tab's thirty letters pushed Done and Skip
-              off the bottom of the screen (seen walking a new tester through
-              in the Simulator, Nov 22 2026), and a step with no visible way
-              on is a dead end. */}
-          <div className="sticky bottom-0 -mx-5 mt-auto bg-bg/95 px-5 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))] backdrop-blur">
-            <button
-              type="button"
-              onClick={finish}
-              className="h-14 w-full rounded-full bg-accent text-base font-semibold text-black transition active:scale-[0.98]"
-            >
-              Done
-            </button>
-            <button
-              type="button"
-              onClick={finish}
-              className="mt-1 h-12 w-full text-sm font-semibold text-muted"
-            >
-              Skip
-            </button>
-          </div>
-        </div>
+        </StepFrame>
+      ) : (
+        <PickReciters reciters={reciters} onDone={() => setLeaving(true)} />
       )}
     </div>
+  );
+}
+
+const LABELS: Record<Step, string> = {
+  welcome: "Welcome",
+  tour: "What's here",
+  picture: "Pick your picture",
+  reciters: "Pick reciters",
+};
+
+/**
+ * Four things, an icon and a line each, as an app's first launch lists them.
+ * Each icon is the one the real screen uses, so it is recognised when met:
+ * the streak's own moon, the Discover tab's mark, follow-along's book, the
+ * Feedback pill's bubble. Lines kept to what a thumb does, not how it works.
+ */
+function Tour({ onContinue }: { onContinue: () => void }) {
+  return (
+    <StepFrame title="What's here" footer={<PrimaryButton onClick={onContinue}>Continue</PrimaryButton>}>
+      <ul className="mt-2 space-y-6">
+        <TourRow
+          icon={<StreakMoon fraction={0.55} size={30} />}
+          title="A daily streak"
+          line="Listen 5 minutes a day and the moon fills."
+        />
+        <TourRow
+          icon={<SquarePlay size={24} className="text-accent" />}
+          title="Discover"
+          line="A passage from every reciter. Swipe up for the next."
+        />
+        <TourRow
+          icon={<BookOpenText size={24} className="text-accent" />}
+          title="Follow along"
+          line="Read each ayah as it's recited, from the player."
+        />
+        <TourRow
+          icon={<MessageSquarePlus size={24} className="text-accent" />}
+          title="Tell us anything"
+          line="Request a reciter or send feedback, top right of Home."
+        />
+      </ul>
+    </StepFrame>
+  );
+}
+
+function TourRow({ icon, title, line }: { icon: React.ReactNode; title: string; line: string }) {
+  return (
+    <li className="flex items-start gap-4">
+      <span aria-hidden className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-surface-2">
+        {icon}
+      </span>
+      <span className="min-w-0 pt-0.5">
+        <span className="block text-[17px] font-bold">{title}</span>
+        <span className="mt-0.5 block text-[15px] leading-snug text-muted">{line}</span>
+      </span>
+    </li>
+  );
+}
+
+/**
+ * Reciters to follow, as Spotify asks for artists: faces to tap, nothing
+ * required. A follow here is the same as anywhere (`writeFollow`), so
+ * Library's Follow buttons agree with it, and Discover's Following tab is
+ * dropped to be fetched again once the writes have landed — its first page
+ * may have been fetched before any of them, when the app opened.
+ */
+function PickReciters({ reciters, onDone }: { reciters: ReciterSuggestion[]; onDone: () => void }) {
+  const [picked, setPicked] = useState<Set<string>>(() => new Set());
+  const [writes, setWrites] = useState<Promise<unknown>[]>([]);
+  const router = useRouter();
+
+  const toggle = (id: string) => {
+    const on = !picked.has(id);
+    setPicked((was) => {
+      const next = new Set(was);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+    const write = writeFollow(id, on, () =>
+      setPicked((was) => {
+        const next = new Set(was);
+        if (on) next.delete(id);
+        else next.add(id);
+        return next;
+      }),
+    );
+    setWrites((w) => [...w, write]);
+  };
+
+  const done = () => {
+    if (writes.length > 0) {
+      const landed = Promise.all(writes);
+      forget("following");
+      followPending(landed);
+      // Home was drawn before any of these: drawn again once they're in, so
+      // its welcome card plays one of the reciters just picked
+      // (getWelcomeTracks). Once, here, never per navigation.
+      void landed.then(() => router.refresh());
+    }
+    onDone();
+  };
+
+  return (
+    <StepFrame
+      title="Pick reciters you like"
+      footer={<Footer done={picked.size > 0 ? "Done" : null} onDone={done} onSkip={done} />}
+    >
+      <ul className="grid grid-cols-3 gap-x-3 gap-y-5">
+        {reciters.map((r) => {
+          const on = picked.has(r.id);
+          return (
+            <li key={r.id}>
+              <button
+                type="button"
+                onClick={() => toggle(r.id)}
+                aria-pressed={on}
+                className="flex w-full flex-col items-center gap-2 text-center"
+              >
+                <span className="relative block w-full max-w-24">
+                  <ReciterAvatar
+                    name={r.name}
+                    src={r.photoUrl}
+                    className={`aspect-square w-full rounded-full transition ${on ? "ring-3 ring-accent" : ""}`}
+                  />
+                  {on && (
+                    <span className="absolute right-0 bottom-0 flex size-7 items-center justify-center rounded-full border-2 border-bg bg-accent text-black">
+                      <Check size={16} strokeWidth={3} />
+                    </span>
+                  )}
+                </span>
+                <span className="line-clamp-2 text-[13px] leading-tight font-medium">{r.name}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </StepFrame>
+  );
+}
+
+/** A step below the welcome: the wordmark, a title, its body, and a pinned footer. */
+function StepFrame({ title, footer, children }: { title: string; footer: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <div className="mx-auto flex w-full max-w-md flex-1 flex-col px-5 pt-[calc(1.5rem+env(safe-area-inset-top))]">
+      <p className="text-[15px] font-bold tracking-[0.25em] text-accent">LAYL</p>
+      <h1 className="mt-2 mb-5 text-3xl font-black tracking-[-0.03em]">{title}</h1>
+      {children}
+      {/* Pinned: the Letter tab's thirty letters pushed Done and Skip off the
+          bottom of the screen (seen walking a new tester through in the
+          Simulator, Nov 22 2026), and a step with no visible way on is a
+          dead end. */}
+      <div className="sticky bottom-0 -mx-5 mt-auto bg-bg/95 px-5 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))] backdrop-blur">
+        {footer}
+      </div>
+    </div>
+  );
+}
+
+/** Done (or nothing yet to be done) over Skip. */
+function Footer({ done, onDone, onSkip }: { done: string | null; onDone: () => void; onSkip: () => void }) {
+  return (
+    <>
+      <PrimaryButton onClick={onDone} disabled={done === null}>
+        {done ?? "Done"}
+      </PrimaryButton>
+      <button type="button" onClick={onSkip} className="mt-1 h-12 w-full text-sm font-semibold text-muted">
+        Skip
+      </button>
+    </>
+  );
+}
+
+function PrimaryButton({
+  onClick,
+  disabled = false,
+  children,
+}: {
+  onClick: () => void;
+  disabled?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      className="h-14 w-full rounded-full bg-accent text-base font-semibold text-black transition active:scale-[0.98] disabled:opacity-40"
+    >
+      {children}
+    </button>
   );
 }

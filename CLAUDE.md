@@ -1463,7 +1463,18 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   (`AvatarChooser`, the Profile picture sheet's body) with Done and Skip.
   Shown on Home while the account's `avatar` is null; Done and Skip both
   save one (Skip the default, drawn the same as none), so it is once per
-  account on every phone. The iOS launch screen became the logo the same
+  account on every phone. **Then a tutorial, the way listening apps do one**
+  (the owner, Nov 22 2026: "as soon as they click the link … a whole
+  tutorial … the normal practice"): welcome, **What's here** (four rows,
+  each with the icon the real screen uses: streak, Discover, follow along,
+  Tell us anything), the picture, then **Pick reciters you like** (Spotify's
+  artists step: `getPopularReciters(12)` from Home, only fetched while the
+  account has no picture; a tap is `writeFollow`). Picks fill Discover's
+  Following tab, and the welcome card plays one of them
+  (`getWelcomeTracks`), Home being refreshed once the follows land. No
+  coach marks over the real screens: they hang on positions every phone
+  and every Home moves. Arriving by invite link skips the welcome, which
+  the link's page already was. The iOS launch screen became the logo the same
   day (`scripts/build-splash.ts`: the icon and LAYL), after being a grey
   copy of Home that read as loading; nothing in the page repeats it, which
   was what made the logo of before feel slow. iOS reads launch images once,

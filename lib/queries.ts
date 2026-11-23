@@ -1149,3 +1149,33 @@ export async function getPopularTracks(limit = 6): Promise<PlayerTrack[]> {
     .slice(0, limit)
     .map(toPlayerTrack);
 }
+
+/**
+ * What a brand-new account's welcome card plays (components/welcome-card.tsx):
+ * the most played of the reciters it just picked in first-open, one per
+ * surah, then everyone's most played behind them. Asking which reciters
+ * someone likes and then offering a different one was the walk's first
+ * catch (Nov 22 2026). With nobody followed it is `getPopularTracks`.
+ */
+export async function getWelcomeTracks(limit = 6): Promise<PlayerTrack[]> {
+  const { accountId } = await currentAccount();
+  const [follows, popular] = await Promise.all([
+    prisma.reciterFollow.findMany({ where: { accountId }, select: { reciterId: true } }),
+    getPopularTracks(limit),
+  ]);
+  if (follows.length === 0) return popular;
+  const rows = await prisma.track.findMany({
+    where: { ...publishedWhere(), reciterId: { in: follows.map((f) => f.reciterId) } },
+    include: await trackInclude(),
+    omit: TRACK_OMIT,
+    orderBy: [{ playCount: "desc" }, { lastPlayedAt: "desc" }, { createdAt: "desc" }],
+    take: limit * 5,
+  });
+  const seen = new Set<number>();
+  const theirs = rows
+    .filter((r) => r.surahNumber === null || (!seen.has(r.surahNumber) && seen.add(r.surahNumber)))
+    .slice(0, limit)
+    .map(toPlayerTrack);
+  const ids = new Set(theirs.map((t) => t.id));
+  return [...theirs, ...popular.filter((t) => !ids.has(t.id))].slice(0, limit);
+}
