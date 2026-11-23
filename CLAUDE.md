@@ -1598,12 +1598,17 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   survived a reload and Library showed it; and a screenshot of a page with
   something animating can take half a minute, during which audio plays on,
   which read as the player skipping 31 seconds at a time.
-- **What a tester is told is kept is `/account/privacy`, and it has to stay
-  true** (Settings → Privacy, Nov 21 2026; the owner: "it should be clear
-  like I don't collect any data except … how much they listen"). Three
-  lists: what the owner sees (name, last opened, days and minutes, feedback),
-  what is kept for them, what is never collected. A new per-person table or
-  anything shown under Settings → Testers means a line there. **Delete my
+- **The privacy policy is `components/privacy-policy.tsx`, and it has to
+  stay true.** One text, drawn public at `/privacy` (the App Store asks for
+  a link that opens signed out; public in `proxy.ts`, linked from sign-in)
+  and in the app at Settings → Privacy, with a tester's Delete my data under
+  it. Written Nov 22 2026 to the App Store's checklist at the owner's ask
+  ("super duper official … in compliance"), contact the owner's own address
+  at their word. It replaced three short lists (Nov 21: "it should be clear
+  like I don't collect any data except … how much they listen"). The
+  component's comment says which file proves each section; a new
+  per-person table, tracker, cookie or service, or anything new under
+  Settings → Testers, means a line in it and a new date. **Delete my
   data** on that screen (`POST /api/account/delete`, testers only, 403 for
   the owner) removes the account, every row under it and its feedback, then
   the phone's downloads and saved pages; `pnpm test:accounts` makes a tester

@@ -30,6 +30,9 @@ const PUBLIC_PATHS = [
   // only for an address signed by lib/artwork-url.ts, which only a signed-in
   // page is given.
   "/api/artwork",
+  // The privacy policy: the App Store asks for a link anyone can open, and
+  // it reads nothing of anyone's (app/privacy/page.tsx).
+  "/privacy",
   // Carved out deliberately: a way for someone other than the admin to leave
   // a note without the rest of the library — a password-gated single-user
   // app — ever opening up. See app/suggest/page.tsx.

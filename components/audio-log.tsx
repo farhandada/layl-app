@@ -64,6 +64,9 @@ export default function AudioLog() {
   );
 }
 
+// To the tenth of a second: "app shown" and a play in the same second was
+// the one question the first paste couldn't settle.
 function clock(at: number): string {
-  return new Date(at).toLocaleTimeString("en-GB", { hour12: false });
+  const d = new Date(at);
+  return `${d.toLocaleTimeString("en-GB", { hour12: false })}.${Math.floor(d.getMilliseconds() / 100)}`;
 }

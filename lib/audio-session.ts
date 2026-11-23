@@ -97,7 +97,13 @@ export function claimPlaybackSession(): () => void {
         // An older WebKit that knows the object and not the type.
       }
     }
-    log("play", `${describe(el)}${s ? `, session ${s.type}/${s.state ?? "?"}` : ""}`);
+    // Whether a finger started it: a play with no tap behind it, the moment
+    // the app comes back after an interruption, is WebKit resuming on its
+    // own, which Spotify doesn't do. The lock screen's play has no tap
+    // either, so read it beside "app hidden".
+    const tapped = (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation?.isActive;
+    const by = tapped === undefined ? "" : tapped ? ", after a tap" : ", no tap";
+    log("play", `${describe(el)}${by}${s ? `, session ${s.type}/${s.state ?? "?"}` : ""}`);
   };
   const onPause = (e: Event) => {
     const el = e.target as HTMLMediaElement;

@@ -128,7 +128,7 @@ export default async function SettingsPage() {
         {/* What is kept, who sees it, and a tester's way to delete it. */}
         <PrefetchLink href="/account/privacy" className={row}>
           <SettingsIcon icon={Shield} tint="#3a4756" />
-          <span className="flex-1 text-base">Privacy</span>
+          <span className="flex-1 text-base">Privacy Policy</span>
           <ChevronRight size={18} className="text-muted" />
         </PrefetchLink>
       </SettingsGroup>
