@@ -253,7 +253,12 @@ async function runJob(job: Job): Promise<void> {
     console.log(`[import] done — "${result.track.title}" (${result.track.id})`);
     await alignAll(result.tracks);
   } catch (err) {
-    const message = isExpected(err) ? err.message : "Import failed";
+    // The reason travels with the failure, as uploads' already does: an An-Naml
+    // import in Nov 2026 said only "Import failed" on the phone while the
+    // cause (Neon dropping the connection mid-job) sat in a log on this Mac.
+    const message = isExpected(err)
+      ? err.message
+      : `Import failed: ${((err as Error)?.message ?? "unknown error").split("\n")[0].slice(0, 200)}`;
     await settle(job, { status: "failed", error: message });
     console.error(`[import] failed — ${message}`);
     if (!isExpected(err)) console.error(err);
