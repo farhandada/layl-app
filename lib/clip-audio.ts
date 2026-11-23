@@ -30,7 +30,8 @@ import { clipRange, cutClip } from "@/lib/clip-bytes";
 import { headOf, rangeOf } from "@/lib/clip-fetch";
 import { createStream, streamSupported, type ClipStream } from "@/lib/clip-stream";
 import { intent, note } from "@/lib/clip-diag";
-import { playbackVolumeFor } from "@/lib/loudness";
+import { levelSteps, levelledUrl } from "@/lib/levelled-audio";
+import { levelBuffer } from "@/lib/mp3-gain";
 
 type Source = {
   url: string;
@@ -203,7 +204,7 @@ function sourceFor(clip: FeedClip): Promise<Source> {
   let source = sources.get(clip.id);
   if (!source) {
     const whole: Source = {
-      url: `${clip.track.audioUrl}#t=${clip.startSeconds.toFixed(2)}`,
+      url: `${levelledUrl(clip.track.audioUrl, levelSteps(clip.track))}#t=${clip.startSeconds.toFixed(2)}`,
       offset: 0,
       blob: false,
     };
@@ -219,7 +220,9 @@ function sourceFor(clip: FeedClip): Promise<Source> {
       note(`  file: whole passage ${Math.round((to - from) / 1024)} KB in ${Math.round(performance.now() - t0)} ms`);
       const cut = bytes && cutClip(head, bytes, from);
       if (!cut) return whole;
-      const url = URL.createObjectURL(new Blob([cut.audio as BlobPart], { type: "audio/mpeg" }));
+      // Levelled here, by the bytes, as the worker levels a whole recitation.
+      const audio = levelBuffer(cut.audio.slice(), levelSteps(clip.track));
+      const url = URL.createObjectURL(new Blob([audio as BlobPart], { type: "audio/mpeg" }));
       return { url, offset: cut.offsetSeconds, blob: true };
     })()
       .catch(() => whole)
@@ -295,9 +298,6 @@ export function clipReady(clip: FeedClip): boolean {
 export function playClip(clip: FeedClip): Promise<void> {
   const a = ensure();
   if (!a) return Promise.reject(new Error("no audio here"));
-  const volume = playbackVolumeFor(clip.track.loudnessLufs, clip.track.truePeakDb);
-  a.stream.volume = volume;
-  a.file.volume = volume;
   const engine = streamFor(clip);
   const label = `${clip.track.surahName ?? "?"} ${clip.ayahFrom}-${clip.ayahTo} ${Math.round(clip.endSeconds - clip.startSeconds)}s`;
   // A whole recitation to be sought into has nothing in hand, whatever

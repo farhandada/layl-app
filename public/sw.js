@@ -1,6 +1,8 @@
 /**
  * Minimal service worker: enough for installability and fast static assets,
- * deliberately staying out of the way of audio.
+ * and staying out of the way of audio except where it is asked by name —
+ * `/offline-audio` (a saved copy) and `/level-audio` (a recitation levelled to
+ * the library's loudness, lib/levelled-audio.ts).
  *
  * Audio is served with HTTP Range requests, and partial (206) responses cannot
  * be stored in the Cache API — caching them breaks seeking on iOS. So media and
@@ -62,16 +64,136 @@ const MEDIA_MAX_ENTRIES = 60;
 const DOWNLOADS = "layl-downloads";
 
 /**
+ * Levelling, in the bytes (lib/mp3-gain.ts; this copy is generated from it by
+ * scripts/build-mp3-gain.ts). iOS ignores `HTMLMediaElement.volume` and a Web
+ * Audio gain goes silent when the phone locks, so the one place left to make
+ * every recitation the same loudness is the audio itself, as it passes
+ * through here. Each frame's global_gain moves by whole 1.5 dB steps: no
+ * decode, no re-encode, the original times a constant.
+ */
+importScripts("/mp3-gain.js");
+
+/**
+ * Where a recitation's address redirected to. mp3quran answers server8.… with
+ * a 301 to its CDN, and an iPhone drops the Range header across a redirect
+ * (lib/clip-fetch.ts, `moved`): asking the CDN directly keeps it.
+ */
+const moved = new Map();
+
+/**
+ * `body` levelled by `steps`, with its first `skip` bytes dropped and at most
+ * `take` passed on — the padded read cut back to the bytes asked for
+ * (Mp3Gain.paddedRange).
+ */
+function levelledBody(body, steps, skip, take) {
+  const gain = new self.Mp3Gain.Mp3GainStream(steps);
+  const reader = body.getReader();
+  let toSkip = skip;
+  let left = take;
+  const emit = (controller, bytes) => {
+    if (left <= 0 || bytes.length === 0) return;
+    let b = bytes;
+    if (toSkip > 0) {
+      const n = Math.min(toSkip, b.length);
+      toSkip -= n;
+      b = b.subarray(n);
+    }
+    if (b.length > left) b = b.subarray(0, left);
+    left -= b.length;
+    if (b.length) controller.enqueue(b);
+  };
+  return new ReadableStream({
+    async pull(controller) {
+      const { done, value } = await reader.read();
+      if (done) {
+        emit(controller, gain.end());
+        controller.close();
+        return;
+      }
+      emit(controller, gain.push(new Uint8Array(value)));
+      if (left <= 0) {
+        controller.close();
+        reader.cancel().catch(() => {});
+      }
+    },
+    cancel() {
+      reader.cancel().catch(() => {});
+    },
+  });
+}
+
+/**
+ * A recitation from wherever it lives, levelled by `steps`, as the <audio>
+ * element asks for it. The range asked for is read with RANGE_PAD either side
+ * so every frame in it is levelled exactly as in the whole file
+ * (`pnpm test:mp3-gain`), then cut back. Anything that goes wrong plays the
+ * recitation as it is rather than not at all.
+ */
+async function levelledAudio(request, target, steps) {
+  const wanted = request.headers.get("range");
+  const plain = () => fetch(moved.get(target) || target, { headers: wanted ? { Range: wanted } : {} });
+  try {
+    const m = wanted && /bytes=(\d+)-(\d*)/.exec(wanted);
+    // A suffix range ("the last N bytes") is too rare to level: as it is.
+    if (wanted && !m) return plain();
+    const from = m ? Number(m[1]) : 0;
+    const askedTo = m && m[2] !== "" ? Number(m[2]) : null;
+    const readFrom = Math.max(0, from - self.Mp3Gain.RANGE_PAD);
+    const readTo = askedTo === null ? "" : askedTo + self.Mp3Gain.RANGE_PAD;
+    const ask = (url) => fetch(url, { mode: "cors", headers: { Range: `bytes=${readFrom}-${readTo}` } });
+
+    let res = await ask(moved.get(target) || target);
+    if (res.status === 200 && res.redirected) {
+      // The range was lost on the way: ask where it led.
+      moved.set(target, res.url);
+      res.body && res.body.cancel().catch(() => {});
+      res = await ask(res.url);
+    }
+    if (!res.ok || !res.body) return plain();
+
+    let size;
+    let gotFrom = 0;
+    if (res.status === 206) {
+      const cr = /bytes (\d+)-(\d+)\/(\d+)/.exec(res.headers.get("content-range") || "");
+      if (!cr) return plain();
+      gotFrom = Number(cr[1]);
+      size = Number(cr[3]);
+    } else {
+      size = Number(res.headers.get("content-length"));
+      if (!size) return plain();
+    }
+    const to = askedTo === null ? size - 1 : Math.min(askedTo, size - 1);
+    if (from >= size || from > to) {
+      res.body.cancel().catch(() => {});
+      return new Response(null, { status: 416, headers: { "Content-Range": `bytes */${size}` } });
+    }
+    const take = to - from + 1;
+    const body = levelledBody(res.body, steps, from - gotFrom, take);
+    const headers = {
+      "Content-Type": "audio/mpeg",
+      "Content-Length": String(take),
+      "Accept-Ranges": "bytes",
+      "Cache-Control": "no-store",
+    };
+    if (!wanted) return new Response(body, { status: 200, headers });
+    headers["Content-Range"] = `bytes ${from}-${to}/${size}`;
+    return new Response(body, { status: 206, headers });
+  } catch (err) {
+    return plain();
+  }
+}
+
+/**
  * A saved recitation, as the <audio> element asks for it: whole, or the byte
  * range in its Range header. The Cache API holds whole files and cannot store
  * a 206, which is why audio stayed out of this worker; answering a range by
  * slicing the stored body is what lets iOS seek in a downloaded file.
  */
-async function savedAudio(request, url) {
+async function savedAudio(request, url, steps) {
   const cache = await caches.open(DOWNLOADS);
   const hit = await cache.match(url);
   // Not saved (removed, or cleared by iOS): play it from where it lives.
-  if (!hit) return Response.redirect(url, 302);
+  if (!hit) return steps ? levelledAudio(request, url, steps) : Response.redirect(url, 302);
 
   const blob = await hit.blob();
   const size = blob.size;
@@ -79,7 +201,7 @@ async function savedAudio(request, url) {
   const range = request.headers.get("range");
   const m = range && /bytes=(\d*)-(\d*)/.exec(range);
   if (!m) {
-    return new Response(blob, {
+    return new Response(steps ? levelledBody(blob.stream(), steps, 0, size) : blob, {
       status: 200,
       headers: { "Content-Type": type, "Content-Length": String(size), "Accept-Ranges": "bytes" },
     });
@@ -95,7 +217,13 @@ async function savedAudio(request, url) {
   if (start >= size || start > end) {
     return new Response(null, { status: 416, headers: { "Content-Range": `bytes */${size}` } });
   }
-  return new Response(blob.slice(start, end + 1), {
+  let body = blob.slice(start, end + 1);
+  if (steps) {
+    // Read padded, levelled, cut back: as levelledAudio does over the network.
+    const p = self.Mp3Gain.paddedRange(start, end, size);
+    body = levelledBody(blob.slice(p.readFrom, p.readTo + 1).stream(), steps, p.skip, p.take);
+  }
+  return new Response(body, {
     status: 206,
     headers: {
       "Content-Type": type,
@@ -271,7 +399,18 @@ self.addEventListener("fetch", (event) => {
   if (url.pathname === "/offline-audio") {
     const target = url.searchParams.get("u");
     if (target) {
-      event.respondWith(savedAudio(request, target));
+      event.respondWith(savedAudio(request, target, Number(url.searchParams.get("g")) || 0));
+      return;
+    }
+  }
+
+  // A recitation, levelled (lib/levelled-audio.ts) — ranges included, like the
+  // saved copies above and for the same reason.
+  if (url.pathname === "/level-audio") {
+    const target = url.searchParams.get("u");
+    const steps = Number(url.searchParams.get("g")) || 0;
+    if (target && /^https?:/.test(target)) {
+      event.respondWith(steps ? levelledAudio(request, target, steps) : fetch(target, { headers: request.headers.has("range") ? { Range: request.headers.get("range") } : {} }));
       return;
     }
   }

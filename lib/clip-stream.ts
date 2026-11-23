@@ -37,6 +37,8 @@
  */
 import type { FeedClip } from "@/lib/clip-feed";
 import { TAGGED_DELAY_SECONDS, clipRange, findFrame, wholeFrames, type Mp3Head } from "@/lib/clip-bytes";
+import { levelSteps } from "@/lib/levelled-audio";
+import { levelBuffer } from "@/lib/mp3-gain";
 import { headOf, rangeOf, rangeResponse } from "@/lib/clip-fetch";
 import { mark, note } from "@/lib/clip-diag";
 
@@ -211,7 +213,9 @@ export function createStream(el: HTMLAudioElement) {
       w = wholeFrames(slot.left, from);
     }
     if (w.end <= from) return;
-    const piece = slot.left.slice(from, w.end);
+    // Levelled by the bytes before it's appended (lib/mp3-gain.ts): a piece
+    // is whole frames, so it starts on a header.
+    const piece = levelBuffer(slot.left.slice(from, w.end), levelSteps(slot.clip.track));
     slot.left = slot.left.slice(w.end);
     await append(slot, piece, w.seconds);
   };

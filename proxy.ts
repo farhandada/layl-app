@@ -24,6 +24,10 @@ const PUBLIC_PATHS = [
   "/api/auth/login",
   "/manifest.webmanifest",
   "/sw.js",
+  // The worker's levelling code (lib/mp3-gain.ts), loaded by its importScripts.
+  // Behind the gate, a worker installing before sign-in got the login page
+  // instead, failed to install, and took offline downloads down with it.
+  "/mp3-gain.js",
   "/favicon.ico",
   // The lock screen's artwork. iOS fetches it with no cookies, so behind the
   // gate it never loaded. Public here, and still not open: the route answers

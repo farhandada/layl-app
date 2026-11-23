@@ -10,7 +10,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { playbackVolumeFor } from "@/lib/loudness";
+import { levelSteps } from "@/lib/levelled-audio";
 import { localDateKey } from "@/lib/local-date";
 import { useAccountId, useRole } from "@/components/role-provider";
 import { emitStreakEarned, type StreakEarned } from "@/lib/streak-event";
@@ -323,22 +323,10 @@ export default function PlayerProvider({
   }, [current]);
 
   /**
-   * Levels the current track against the rest, on the element itself.
-   *
-   * Deliberately not a Web Audio gain node: routing this element through an
-   * AudioContext is what stops playback when Safari is backgrounded or the
-   * phone locks, since iOS suspends the context and a suspended context is
-   * silent. See playbackVolumeFor — the cost is that levelling can only turn
-   * loud tracks down, never lift quiet ones.
-   *
-   * Assigned rather than ramped: `volume` changes as the track itself changes,
-   * so there is no continuous stream for a step to click in.
+   * Levelling is in the bytes now (lib/levelled-audio.ts), not the element:
+   * iOS ignores `HTMLMediaElement.volume`, so setting it levelled nothing on
+   * the phone and would only double the gain everywhere else.
    */
-  useEffect(() => {
-    const audio = audioRef.current;
-    if (!audio) return;
-    audio.volume = playbackVolumeFor(current?.loudnessLufs, current?.truePeakDb);
-  }, [current]);
 
   /**
    * Fire-and-forget listening telemetry. Failures are swallowed: recommendation
@@ -582,7 +570,7 @@ export default function PlayerProvider({
     const load = () => {
       if (loadedTrackRef.current !== track.audioUrl) {
         loadedTrackRef.current = track.audioUrl;
-        audio.src = new URL(playableUrl(track.audioUrl), window.location.origin).href;
+        audio.src = new URL(playableUrl(track.audioUrl, levelSteps(track)), window.location.origin).href;
         audio.load();
         setCurrentTime(pendingSeekRef.current ?? 0);
         setDuration(track.durationSeconds || 0);

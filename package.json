@@ -46,6 +46,8 @@
     "test:needs-review": "tsx scripts/test-needs-review.ts",
     "test:talk-trim": "tsx --conditions=react-server scripts/test-talk-trim.ts",
     "test:talk-guard": "tsx scripts/test-talk-trim-guard.ts",
+    "test:mp3-gain": "tsx scripts/test-mp3-gain.ts",
+    "test:level-audio": "tsx scripts/test-level-audio.ts",
     "test:talk-sweep": "tsx --conditions=react-server scripts/test-talk-sweep.ts",
     "test:reattribute": "tsx scripts/test-reattribute.ts",
     "test:track-cleanup": "tsx scripts/test-track-cleanup.ts",

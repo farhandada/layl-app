@@ -183,6 +183,8 @@ function load({
     // The real Response, for the offline page the worker builds itself.
     Response,
   };
+  // The worker loads the levelling code with importScripts (public/mp3-gain.js).
+  context.importScripts = (path: string) => runInContext(readFileSync(`public${path}`, "utf8"), context);
   context.globalThis = context;
   createContext(context);
   runInContext(readFileSync("public/sw.js", "utf8"), context);

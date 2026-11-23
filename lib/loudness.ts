@@ -71,37 +71,12 @@ export function dbToLinear(db: number): number {
   return Math.pow(10, db / 20);
 }
 
-/**
- * The gain actually applied at playback, which is never a lift.
- *
- * Boosting above unity needs a Web Audio gain node, and on iOS routing the
- * audio element through an AudioContext ends background playback: the context
- * is suspended the moment Safari is backgrounded or the screen locks, and a
- * suspended context outputs silence. On a library used almost entirely from a
- * phone, audio that stops at the lock screen is a worse failure than a quiet
- * track, so the element's own `volume` does the levelling instead — and that
- * can only attenuate.
- *
- * Most of what levelling was for survives: the loud studio downloads still come
- * down toward TARGET_LUFS, which is what made them jarring next to everything
- * else. A soft phone capture now plays at its own level rather than being
- * lifted to meet them. Same direction as Spotify's normalisation, which pulls
- * loud masters down rather than pushing quiet ones up.
+/*
+ * How the gain is applied: in the bytes, by whole 1.5 dB steps
+ * (lib/mp3-gain.ts, `stepsForGain`), served through the service worker
+ * (lib/levelled-audio.ts). Until Nov 2026 it was `HTMLMediaElement.volume`,
+ * clamped to cuts only since a lift needed Web Audio, which goes silent when
+ * the phone locks — and iOS ignores `volume` anyway, so on the phone it did
+ * nothing at all. In the bytes it can lift as well as cut, within the headroom
+ * `gainDbFor` allows.
  */
-export function playbackGainDb(
-  loudnessLufs: number | null | undefined,
-  truePeakDb?: number | null,
-): number {
-  return Math.min(0, gainDbFor(loudnessLufs, truePeakDb));
-}
-
-/**
- * What to assign to HTMLMediaElement.volume for a track: 0–1, where 1 is the
- * file's own level. Unmeasured tracks land on exactly 1 and play untouched.
- */
-export function playbackVolumeFor(
-  loudnessLufs: number | null | undefined,
-  truePeakDb?: number | null,
-): number {
-  return dbToLinear(playbackGainDb(loudnessLufs, truePeakDb));
-}

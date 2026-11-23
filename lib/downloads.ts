@@ -1,5 +1,6 @@
 "use client";
 
+import { levelledUrl } from "@/lib/levelled-audio";
 import type { PlayerTrack } from "@/lib/types";
 
 /**
@@ -111,10 +112,13 @@ export function isDownloaded(url: string): boolean {
   return typeof window !== "undefined" && state.saved.has(absolute(url));
 }
 
-/** The address to play: the saved copy when there is one. */
-export function playableUrl(url: string): string {
-  if (!isDownloaded(url)) return url;
-  return `/offline-audio?u=${encodeURIComponent(absolute(url))}`;
+/**
+ * The address to play: the saved copy when there is one, levelled by `steps`
+ * (lib/levelled-audio.ts) either way.
+ */
+export function playableUrl(url: string, steps = 0): string {
+  if (!isDownloaded(url)) return levelledUrl(url, steps);
+  return `/offline-audio?u=${encodeURIComponent(absolute(url))}${steps ? `&g=${steps}` : ""}`;
 }
 
 /**
