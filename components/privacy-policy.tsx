@@ -1,5 +1,3 @@
-import { Check, Shield } from "lucide-react";
-
 /**
  * Layl's privacy policy, written the way the App Store wants one read: who,
  * what is collected and why, who else handles it, how long, how to delete it,
@@ -23,11 +21,10 @@ export const POLICY_UPDATED = "22 November 2026";
 export const POLICY_CONTACT = "farhanmdada@gmail.com";
 
 const SUMMARY = [
-  "Layl keeps only what it needs to work: your listening, your lists and your settings.",
-  "No ads, no tracking, no analytics. Nothing is sold or shared for marketing.",
-  "We never ask for your email, phone number, location or contacts.",
-  "You can delete your account and everything in it from the app, at any time.",
-];
+  "What we keep: what you listen to, your lists and your settings.",
+  "What we never ask for: your email, phone number, location or contacts.",
+  "You can delete your account, and everything in it, from the app at any time.",
+]
 
 const SERVICES: [string, string][] = [
   ["Google Cloud", "Runs Layl’s server"],
@@ -54,32 +51,23 @@ const SECTIONS = [
 
 export default function PrivacyPolicy() {
   return (
-    <article className="text-[15px] leading-relaxed text-text/85">
-      <div className="mt-2 flex items-center gap-2.5">
-        <span className="flex size-[34px] items-center justify-center rounded-[9px] border border-accent/30 bg-accent-soft/40 text-accent">
-          <Shield size={18} />
-        </span>
-        <span className="text-[13px] font-semibold tracking-[0.12em] text-muted uppercase">Layl</span>
-      </div>
-      <h1 className="mt-3.5 text-[34px] leading-tight font-bold tracking-tight text-text">Privacy Policy</h1>
-      <p className="mt-1 text-sm text-muted">
-        Effective {POLICY_UPDATED}
+    // Set like a published legal page, not an app screen: type and rules,
+    // no badges, ticks or cards. The first version had all three (a shield
+    // in a green tile, a boxed summary with green ticks, a small-caps label)
+    // and the owner said it looked like AI made it.
+    <article className="text-[15.5px] leading-[1.7] text-text/80">
+      <h1 className="text-[32px] leading-tight font-semibold tracking-[-0.02em] text-text">Privacy Policy</h1>
+      <p className="mt-2 text-sm text-muted">Effective {POLICY_UPDATED}</p>
+
+      <p className="mt-7 text-[17px] leading-relaxed text-text">
+        Layl is for listening to the Quran. It keeps only what it needs to do that for you, and nothing about you
+        is sold, shared for advertising, or tracked.
       </p>
-
-      <section className="mt-6 rounded-2xl border border-border/70 bg-surface px-4.5 pt-4 pb-2">
-        <h2 className="mb-2.5 text-base font-bold text-text">The short version</h2>
-        <ul>
-          {SUMMARY.map((line) => (
-            <li key={line} className="mb-2.5 flex gap-2.5">
-              <Check size={16} strokeWidth={3} className="mt-1 shrink-0 text-accent" />
-              <span>{line}</span>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-
-      <hr className="mt-6 border-border/70" />
+      <ul className="mt-4 list-disc space-y-1.5 pl-5 marker:text-muted">
+        {SUMMARY.map((line) => (
+          <li key={line}>{line}</li>
+        ))}
+      </ul>
 
       <Section n={1}>
         <p>
@@ -135,26 +123,16 @@ export default function PrivacyPolicy() {
       </Section>
 
       <Section n={5}>
-        <p className="mb-3">These companies process data only to provide their service to us:</p>
-        <table className="w-full overflow-hidden rounded-xl text-left text-sm leading-snug [border-collapse:separate] [border-spacing:0] outline outline-1 outline-border/70">
-          <thead className="bg-surface text-xs font-semibold tracking-[0.06em] text-muted uppercase">
-            <tr>
-              <th scope="col" className="px-3 py-2.5 font-semibold">Service</th>
-              <th scope="col" className="px-3 py-2.5 font-semibold">What it does</th>
-            </tr>
-          </thead>
-          <tbody>
-            {SERVICES.map(([who, what]) => (
-              <tr key={who}>
-                <th scope="row" className="border-t border-border/70 px-3 py-2.5 align-top font-semibold text-text">
-                  {who}
-                </th>
-                <td className="border-t border-border/70 px-3 py-2.5">{what}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <p className="mt-3">
+        <p className="mb-4">These companies process data only to provide their service to us:</p>
+        <dl className="text-[15px]">
+          {SERVICES.map(([who, what]) => (
+            <div key={who} className="flex gap-4 border-t border-border/60 py-2.5 first:border-t-0 first:pt-0">
+              <dt className="w-28 shrink-0 font-medium text-text">{who}</dt>
+              <dd>{what}</dd>
+            </div>
+          ))}
+        </dl>
+        <p className="mt-4">
           When your phone loads audio from Cloudflare or mp3quran.net, those services see your device’s network
           (IP) address, as any website you visit does. Each is covered by its own privacy policy.
         </p>
@@ -214,35 +192,37 @@ export default function PrivacyPolicy() {
       </Section>
 
       <Section n={12}>
-        <div className="rounded-2xl border border-border/70 bg-surface px-4 py-3.5">
-          <p className="font-semibold text-text">Layl</p>
-          <a
-            href={`mailto:${POLICY_CONTACT}`}
-            className="-my-2.5 inline-flex min-h-11 items-center text-accent underline underline-offset-2"
-          >
-            {POLICY_CONTACT}
-          </a>
-        </div>
+        <p>Questions, requests or anything else about your data:</p>
+        <a
+          href={`mailto:${POLICY_CONTACT}`}
+          className="inline-flex min-h-11 items-center font-medium text-text underline decoration-muted underline-offset-4"
+        >
+          {POLICY_CONTACT}
+        </a>
       </Section>
+
+      <p className="mt-12 text-xs text-muted">© 2026 Layl</p>
     </article>
   );
 }
 
 function Section({ n, children }: { n: number; children: React.ReactNode }) {
   return (
-    <section id={`s${n}`} className="scroll-mt-16">
-      <h2 className="mt-7 mb-2 text-[19px] font-bold text-text">
-        {n}. {SECTIONS[n - 1]}
+    <section id={`s${n}`} className="mt-9 border-t border-border/60 pt-6">
+      <h2 className="mb-3 flex gap-3 text-[17px] font-semibold text-text">
+        <span className="w-5 shrink-0 text-muted tabular-nums">{n}</span>
+        {SECTIONS[n - 1]}
       </h2>
-      {children}
+      <div className="pl-8">{children}</div>
     </section>
   );
 }
 
 function Item({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <p className="mb-2.5 last:mb-0">
-      <strong className="font-semibold text-text">{title}</strong> {children}
-    </p>
+    <div className="mb-4 last:mb-0">
+      <p className="font-medium text-text">{title.replace(/\.$/, "")}</p>
+      <p>{children}</p>
+    </div>
   );
 }

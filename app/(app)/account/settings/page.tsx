@@ -1,3 +1,4 @@
+import Link from "next/link";
 import {
   AudioLines,
   Bell,
@@ -5,12 +6,15 @@ import {
   Download,
   FastForward,
   KeyRound,
+  LifeBuoy,
   RotateCcw,
   ScrollText,
+  Trash2,
   Shield,
   Users,
 } from "lucide-react";
 import BackButton from "@/components/back-button";
+import DeleteMyData from "@/components/delete-my-data";
 import PrefetchLink from "@/components/prefetch-link";
 import SignOutButton from "@/components/sign-out-button";
 import YourCodeRow from "@/components/your-code-row";
@@ -112,11 +116,19 @@ export default async function SettingsPage() {
           </PrefetchLink>
         </SettingsGroup>
       ) : (
-        ownCode && (
-          <SettingsGroup title="Account">
+        <SettingsGroup title="Account">
+          {ownCode && (
             <YourCodeRow code={ownCode} className={row} icon={<SettingsIcon icon={KeyRound} tint="#b7791f" />} />
-          </SettingsGroup>
-        )
+          )}
+          {/* Where Apple asks account deletion to be found: in the
+              account's settings, named as what it does (5.1.1(v)). The
+              same as Privacy → Delete my data. */}
+          <DeleteMyData
+            label="Delete account"
+            className={`${row} text-base text-red-400`}
+            icon={<SettingsIcon icon={Trash2} tint="#c2413b" />}
+          />
+        </SettingsGroup>
       )}
 
       <SettingsGroup title="This phone">
@@ -131,6 +143,12 @@ export default async function SettingsPage() {
           <span className="flex-1 text-base">Privacy Policy</span>
           <ChevronRight size={18} className="text-muted" />
         </PrefetchLink>
+        {/* The public support page the App Store asks for (app/support). */}
+        <Link href="/support" className={row}>
+          <SettingsIcon icon={LifeBuoy} tint="#3a4756" />
+          <span className="flex-1 text-base">Help &amp; support</span>
+          <ChevronRight size={18} className="text-muted" />
+        </Link>
       </SettingsGroup>
 
       {/* Spotify's "Switch account": signing out and back in as someone

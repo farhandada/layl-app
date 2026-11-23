@@ -1,3 +1,4 @@
+import Link from "next/link";
 import LoginForm from "@/components/login-form";
 import MoonScene from "@/components/moon-scene";
 
@@ -53,9 +54,9 @@ export default async function LoginPage({
         />
         {/* The policy is public (app/privacy), and the App Store expects a
             way to it from where an account begins. */}
-        <a href="/privacy" className="mt-5 flex min-h-11 items-center justify-center text-xs text-muted">
+        <Link href="/privacy" className="mt-5 flex min-h-11 items-center justify-center text-xs text-muted">
           Privacy Policy
-        </a>
+        </Link>
       </div>
     </main>
   );

@@ -33,6 +33,8 @@ const PUBLIC_PATHS = [
   // The privacy policy: the App Store asks for a link anyone can open, and
   // it reads nothing of anyone's (app/privacy/page.tsx).
   "/privacy",
+  // Support, the other address the App Store asks for (app/support/page.tsx).
+  "/support",
   // Carved out deliberately: a way for someone other than the admin to leave
   // a note without the rest of the library — a password-gated single-user
   // app — ever opening up. See app/suggest/page.tsx.

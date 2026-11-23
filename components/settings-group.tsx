@@ -31,8 +31,8 @@ export function SettingsGroup({
       )}
       {/* Dividers start after the icon, as iOS draws them. */}
       <div
-        className={`overflow-hidden rounded-2xl bg-surface [&>*+*]:border-t [&>*+*]:border-border/70 ${
-          inset ? "[&>*+*]:[border-image:linear-gradient(to_right,transparent_56px,var(--color-border)_56px)_1]" : ""
+        className={`overflow-hidden rounded-2xl bg-surface [&>*+*:not(.fixed)]:border-t [&>*+*:not(.fixed)]:border-border/70 ${
+          inset ? "[&>*+*:not(.fixed)]:[border-image:linear-gradient(to_right,transparent_56px,var(--color-border)_56px)_1]" : ""
         }`}
       >
         {children}

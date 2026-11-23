@@ -15,7 +15,16 @@ import { forgetLastPerson } from "@/lib/forget-pages";
  * Asked first, in a sheet, and the row says what goes: it can't be undone,
  * and their code stops working with it.
  */
-export default function DeleteMyData({ className }: { className?: string }) {
+export default function DeleteMyData({
+  className,
+  label = "Delete my data",
+  icon,
+}: {
+  className?: string;
+  /** "Delete account" in Settings, where Apple asks for it to be found (5.1.1(v)). */
+  label?: string;
+  icon?: React.ReactNode;
+}) {
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -44,7 +53,8 @@ export default function DeleteMyData({ className }: { className?: string }) {
         }}
         className={className}
       >
-        Delete my data
+        {icon}
+        <span className="flex-1">{label}</span>
       </button>
       {asking && (
         <BottomSheet title="Delete your data?" onClose={() => !busy && setAsking(false)}>
