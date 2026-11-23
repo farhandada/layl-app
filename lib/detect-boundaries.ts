@@ -713,6 +713,37 @@ const FATIHAH_EDGE_WORDS = 6;
 const FATIHAH_TAIL_WORDS = 6;
 
 /**
+ * Of the Al-Fatihahs found in a recording, the ones that are a rakah's
+ * opening and so safe to take out unasked (an import's cut,
+ * lib/auto-cleanup.ts) or skip (Skip breaks, lib/break-check.ts).
+ *
+ * The owner, Nov 22 2026: "we don't want to make any mistakes … if you hear
+ * it twice, I think that's what would make sense". Two or more in one
+ * recording is a prayer, so all of them go. One alone goes only when the
+ * surah is heard on both sides of it (FATIHAH_ALONE_WORDS_AROUND): a
+ * Fatihah between two ayat of another surah can only be a new rakah, while
+ * one at the very start or end may be what the person meant to keep — a
+ * reel of Al-Fatihah then At-Tin. Measured Nov 22 2026: of 208 production
+ * recordings none held a Fatihah inside another surah; the six-rakah
+ * Al-Baqarah from YouTube held 6, and the Ash-Shu'ara Taraweeh from YouTube
+ * held 1, between ayat 48 and 49, starting after the first rakah's Fatihah
+ * — the case "twice" alone would have left in.
+ */
+export const FATIHAH_ALONE_WORDS_AROUND = 20;
+
+export function rakahFatihahs<T extends { startSeconds: number; endSeconds: number }>(
+  fatihahs: T[],
+  words: { startSeconds: number; endSeconds?: number }[],
+): T[] {
+  if (fatihahs.length >= 2) return fatihahs;
+  return fatihahs.filter((f) => {
+    const before = words.filter((w) => (w.endSeconds ?? w.startSeconds) <= f.startSeconds).length;
+    const after = words.filter((w) => w.startSeconds >= f.endSeconds).length;
+    return before >= FATIHAH_ALONE_WORDS_AROUND && after >= FATIHAH_ALONE_WORDS_AROUND;
+  });
+}
+
+/**
  * Every recitation of Al-Fatihah in a transcript.
  *
  * Deliberately not derived from `findSections`. Segmentation is built to

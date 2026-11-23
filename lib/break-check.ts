@@ -33,7 +33,7 @@ import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
-import { findFatihahRecitations } from "@/lib/detect-boundaries";
+import { findFatihahRecitations, rakahFatihahs } from "@/lib/detect-boundaries";
 import {
   breakCandidates,
   confirmBreaks,
@@ -57,8 +57,9 @@ const execFileAsync = promisify(execFile);
  * Stamped on a timeline beside its breaks. Bump it when what a stored break
  * means changes, so `pnpm breaks:check` measures the old ones again.
  * 3: silences skipped only from 15s (MIN_QUIET_SECONDS), Nov 22 2026.
+ * 4: an Al-Fatihah skipped only as a rakah's (rakahFatihahs), Nov 22 2026.
  */
-export const BREAK_CHECK_VERSION = 3;
+export const BREAK_CHECK_VERSION = 4;
 
 const SAMPLE_RATE = 16_000;
 /** 16-bit mono. */
@@ -220,12 +221,18 @@ export async function checkBreaks(
       maxBuffer: 16 * 1024 * 1024,
     });
 
+    const wholeWords = (JSON.parse(await fs.readFile(wholeOut, "utf8")) as CtcWord[]).map(
+      (w): HeardWord => ({ text: w.text, startSeconds: w.start, endSeconds: w.end }),
+    );
+    // Which Fatihahs are a rakah's is a question about the whole recording:
+    // how many there are, and whether a lone one has the surah either side.
+    const rakahs = recordingFatihahs(wholeWords, surahNumber);
     const breaks: ConfirmedBreak[] = [];
     const heard: KeptEvidence["heard"] = [];
     for (const clip of clips) {
       const raw = JSON.parse(await fs.readFile(clip.out, "utf8")) as CtcWord[];
       const { sound, voiceDb } = soundIn(clip.levels, raw, clip.from);
-      const found = breaksIn(clip.candidate, raw, sound, clip.from, surahNumber, quietBar);
+      const found = breaksIn(clip.candidate, raw, sound, clip.from, surahNumber, quietBar, rakahs);
       breaks.push(...found);
       heard.push({
         surahNumber,
@@ -240,9 +247,6 @@ export async function checkBreaks(
         found,
       });
     }
-    const wholeWords = (JSON.parse(await fs.readFile(wholeOut, "utf8")) as CtcWord[]).map(
-      (w): HeardWord => ({ text: w.text, startSeconds: w.start, endSeconds: w.end }),
-    );
     const text = ayahWords(surahNumber);
     const passChecks = await secondOpinion(
       pcmPath,
@@ -323,11 +327,23 @@ export type KeptEvidence = {
  * and for trying a changed rule against everything already measured.
  */
 export function judgeKept(kept: KeptEvidence): ConfirmedBreak[] {
+  const surah = kept.heard[0]?.surahNumber ?? 0;
+  const rakahs = kept.wholeWords ? recordingFatihahs(kept.wholeWords, surah) : undefined;
   return kept.heard
     .flatMap((h) =>
-      breaksIn(h.candidate, h.words, h.sound, h.clipStartSeconds, h.surahNumber, kept.quietBar ?? MIN_BREAK_SECONDS),
+      breaksIn(h.candidate, h.words, h.sound, h.clipStartSeconds, h.surahNumber, kept.quietBar ?? MIN_BREAK_SECONDS, rakahs),
     )
     .map(rounded);
+}
+
+/** The Al-Fatihahs of a whole recording that are a rakah's (`rakahFatihahs`). */
+export function recordingFatihahs(
+  whole: HeardWord[],
+  surahNumber: number,
+): { startSeconds: number; endSeconds: number }[] {
+  if (surahNumber === FATIHAH_SURAH_NUMBER) return [];
+  const lines = wordsToLines(whole.map((w) => ({ text: w.text, start: w.startSeconds, end: w.endSeconds })));
+  return rakahFatihahs(findFatihahRecitations(lines), whole);
 }
 
 /**
@@ -345,9 +361,18 @@ export function breaksIn(
   clipStartSeconds: number,
   surahNumber: number,
   quietBar = MIN_BREAK_SECONDS,
+  /**
+   * The recording's rakah Fatihahs, from its whole-file words
+   * (`recordingFatihahs`): a Fatihah in this clip counts only if it is one of
+   * them. Left out (a test's single clip), every Fatihah found here counts.
+   */
+  rakahs?: { startSeconds: number; endSeconds: number }[],
 ): ConfirmedBreak[] {
   const lines = wordsToLines(words, clipStartSeconds);
-  const fatihah = surahNumber === FATIHAH_SURAH_NUMBER ? [] : findFatihahRecitations(lines);
+  const found = surahNumber === FATIHAH_SURAH_NUMBER ? [] : findFatihahRecitations(lines);
+  const fatihah = rakahs
+    ? found.filter((f) => rakahs.some((r) => f.startSeconds < r.endSeconds && f.endSeconds > r.startSeconds))
+    : found;
   return confirmBreaks(
     candidate,
     lines.flatMap((l) =>

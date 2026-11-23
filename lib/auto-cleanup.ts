@@ -12,7 +12,7 @@ import {
   withAudioFile,
   type TranscriptSegment,
 } from "@/lib/detect-audio";
-import { findFatihahRecitations } from "@/lib/detect-boundaries";
+import { findFatihahRecitations, rakahFatihahs } from "@/lib/detect-boundaries";
 import { measureWords, measuredWordsAvailable } from "@/lib/measured-words";
 import { FATIHAH_SURAH_NUMBER } from "@/lib/surahs";
 
@@ -55,7 +55,11 @@ export async function measuredFatihahCuts(
   const measured = await withAudioFile(raw, (audioPath) => measureWords(audioPath, durationSeconds));
   if (!measured) return [];
 
-  const cuts = findFatihahRecitations(measured);
+  // Only a rakah's: two or more, or one with the surah either side of it.
+  const cuts = rakahFatihahs(
+    findFatihahRecitations(measured),
+    measured.flatMap((l) => l.words ?? []),
+  );
   const total = cuts.reduce((n, r) => n + (r.endSeconds - r.startSeconds), 0);
   if (total > durationSeconds * MAX_AUTOMATIC_CUT_FRACTION) return [];
   return cuts;

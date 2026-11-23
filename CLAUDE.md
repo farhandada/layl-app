@@ -175,7 +175,15 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   against 1.3-2.2s before an aameen. All fourteen edges of seven real
   Fatihahs landed within 0.4s of the truth.
   `lib/auto-cleanup.ts` then takes them out on import, link or upload, through
-  the same `cutRanges` an edit uses — original kept, one undo. Proven by
+  the same `cutRanges` an edit uses — original kept, one undo. **Only a
+  rakah's** (`rakahFatihahs`, the owner's "if you hear it twice", Nov 22
+  2026): two or more in a recording all go; one alone goes only with 20+
+  measured words of the surah either side, so a lone Fatihah at the start
+  or end (a reel of Al-Fatihah then At-Tin) is kept. Skip breaks uses the
+  same rule over the whole recording's words (`recordingFatihahs`,
+  `BREAK_CHECK_VERSION` 4). Measured: the YouTube six-rakah Al-Baqarah 6 of
+  6 taken, the YouTube Ash-Shu'ara its 1 (between ayat 48 and 49) taken,
+  and no production recording holds one inside another surah. Proven by
   cutting and re-measuring: Al-Baqarah 150 Fatihah words before and 0 after,
   711 of the surah before and 717 after; Ash-Shu'ara 22 and 0, 587 and 587.
   Without measured times nothing is cut unasked and the form goes on offering

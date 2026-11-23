@@ -14,7 +14,7 @@
  * of 6, and 1 of 1 in an Ash-Shu'ara that has one between ayat 48 and 49.
  */
 import type { TranscriptSegment } from "@/lib/detect-audio";
-import { findFatihahRecitations } from "@/lib/detect-boundaries";
+import { FATIHAH_ALONE_WORDS_AROUND, findFatihahRecitations, rakahFatihahs } from "@/lib/detect-boundaries";
 import { loadBySurah } from "@/lib/quran-corpus";
 
 const bySurah = loadBySurah();
@@ -115,6 +115,31 @@ for (const [surah, from, to, why] of [
 }
 
 check("an empty transcript has none", findFatihahRecitations([]).length === 0);
+
+// ---- which Fatihahs are a rakah's (rakahFatihahs) ----------------------------
+// The owner, Nov 22 2026: take a Fatihah out only when it is surely a rakah's.
+{
+  // One word a second, everywhere but inside the Fatihahs given.
+  const wordsAround = (from: number, to: number, fatihahs: { startSeconds: number; endSeconds: number }[]) =>
+    Array.from({ length: to - from }, (_, i) => ({ startSeconds: from + i, endSeconds: from + i + 0.6 })).filter(
+      (w) => !fatihahs.some((f) => w.startSeconds >= f.startSeconds && w.startSeconds < f.endSeconds),
+    );
+  const at = (a: number, b: number) => ({ startSeconds: a, endSeconds: b });
+  const opening = [at(0, 40)];
+  check("a lone Al-Fatihah at the very start stays (a reel of Al-Fatihah then At-Tin)",
+    rakahFatihahs(opening, wordsAround(0, 200, opening)).length === 0);
+  const ending = [at(160, 200)];
+  check("a lone Al-Fatihah at the very end stays", rakahFatihahs(ending, wordsAround(0, 200, ending)).length === 0);
+  const middle = [at(375, 422)];
+  check("a lone Al-Fatihah between two ayat of the surah goes (the Ash-Shu'ara Taraweeh)",
+    rakahFatihahs(middle, wordsAround(0, 773, middle)).length === 1);
+  const thin = [at(FATIHAH_ALONE_WORDS_AROUND - 5, FATIHAH_ALONE_WORDS_AROUND + 35)];
+  check("…but not with only a few words of the surah before it",
+    rakahFatihahs(thin, wordsAround(0, 300, thin)).length === 0);
+  const two = [at(0, 70), at(231, 291)];
+  check("two in one recording is a prayer: both go, the one at the start too",
+    rakahFatihahs(two, wordsAround(0, 400, two)).length === 2);
+}
 
 console.log(failures === 0 ? "\nAll checks passed." : `\n${failures} check(s) failed.`);
 process.exit(failures === 0 ? 0 : 1);
