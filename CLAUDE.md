@@ -176,14 +176,22 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   Fatihahs landed within 0.4s of the truth.
   `lib/auto-cleanup.ts` then takes them out on import, link or upload, through
   the same `cutRanges` an edit uses — original kept, one undo. **Only a
-  rakah's** (`rakahFatihahs`, the owner's "if you hear it twice", Nov 22
-  2026): two or more in a recording all go; one alone goes only with 20+
-  measured words of the surah either side, so a lone Fatihah at the start
-  or end (a reel of Al-Fatihah then At-Tin) is kept. Skip breaks uses the
-  same rule over the whole recording's words (`recordingFatihahs`,
-  `BREAK_CHECK_VERSION` 4). Measured: the YouTube six-rakah Al-Baqarah 6 of
-  6 taken, the YouTube Ash-Shu'ara its 1 (between ayat 48 and 49) taken,
-  and no production recording holds one inside another surah. Proven by
+  rakah's** (`rakahFatihahs`; the owner, Nov 22 2026: "we don't want to make
+  any mistakes", then "up to you, do hella research"): two or more in a
+  recording all go; one alone goes when the surah follows it (20+ measured
+  words after), and one with nothing of the surah after it stays. Researched
+  on seven YouTube Taraweeh uploads: one held four, three none, and three
+  were single rakahs (Fatihah, aameen, surah) — the commonest shape, which
+  "twice" alone would have left in. **An edge never passes a long fused
+  word that may hold the surah** (`MAX_EDGE_WORD_SECONDS`, 6s; aameens
+  measure 1-3s): the CTC model wrote "aameen + Ta-Ha" as one 10.6s token and
+  the old cut took Ta-Ha 1 with the Fatihah; on a YouTube Ar-Rahman it took
+  Ar-Rahman 1, the "wa liman" of 46 and the end of 61. It may pass one only
+  where the surah's words show nothing is missing (`firstOfAyah` /
+  `lastOfAyah` on `placeWords`): the Ash-Shu'ara Taraweeh's 9.2s "ad-dallin
+  … aameen", followed by 49 from its first word, is still cut whole. Skip
+  breaks uses the same rule (`recordingFatihahs`, `BREAK_CHECK_VERSION` 5).
+  No production recording holds a Fatihah inside another surah. Proven by
   cutting and re-measuring: Al-Baqarah 150 Fatihah words before and 0 after,
   711 of the surah before and 717 after; Ash-Shu'ara 22 and 0, 587 and 587.
   Without measured times nothing is cut unasked and the form goes on offering

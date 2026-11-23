@@ -58,8 +58,10 @@ const execFileAsync = promisify(execFile);
  * means changes, so `pnpm breaks:check` measures the old ones again.
  * 3: silences skipped only from 15s (MIN_QUIET_SECONDS), Nov 22 2026.
  * 4: an Al-Fatihah skipped only as a rakah's (rakahFatihahs), Nov 22 2026.
+ * 5: a lone Fatihah followed by the surah is a rakah's too, and an edge never
+ *    passes a long fused word that may hold the surah (MAX_EDGE_WORD_SECONDS).
  */
-export const BREAK_CHECK_VERSION = 4;
+export const BREAK_CHECK_VERSION = 5;
 
 const SAMPLE_RATE = 16_000;
 /** 16-bit mono. */

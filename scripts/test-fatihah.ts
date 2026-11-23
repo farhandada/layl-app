@@ -15,6 +15,7 @@
  */
 import type { TranscriptSegment } from "@/lib/detect-audio";
 import { FATIHAH_ALONE_WORDS_AROUND, findFatihahRecitations, rakahFatihahs } from "@/lib/detect-boundaries";
+import { wordsToLines } from "@/lib/measured-words";
 import { loadBySurah } from "@/lib/quran-corpus";
 
 const bySurah = loadBySurah();
@@ -116,6 +117,50 @@ for (const [surah, from, to, why] of [
 
 check("an empty transcript has none", findFatihahRecitations([]).length === 0);
 
+// ---- a word fused across the edge (measured words) ----------------------------
+// The CTC model can write the end of a Fatihah, the aameen and the surah's
+// opening as one long token. Both shapes are from real YouTube Taraweeh
+// uploads, Nov 22 2026; the cut may pass such a token only where nothing of
+// the surah can be in it.
+{
+  type W = { text: string; start: number; end: number };
+  const run = (...parts: (string[] | W)[]) => {
+    const out: W[] = [];
+    let t = 0;
+    for (const part of parts) {
+      if (!Array.isArray(part)) {
+        // Close behind the last word and a real pause after, as measured on
+        // both recordings: 0.5s before the token, 1.1-2.6s after it.
+        const from = (out[out.length - 1]?.end ?? 0) + 0.5;
+        out.push({ text: part.text, start: from, end: from + (part.end - part.start) });
+        t = out[out.length - 1].end + 2.6;
+        continue;
+      }
+      for (const ayah of part) for (const word of ayah.split(" ")) {
+        out.push({ text: word, start: t, end: t + 0.6 });
+        t += 0.8;
+      }
+      t += 2.5;
+    }
+    return wordsToLines(out);
+  };
+  const fatihah = text(1, 2, 7);
+  // Fatihah, then "aameen + Ta-Ha" as one 10.6s token, then Ta-Ha 2 from its
+  // second word: the token holds Ta-Ha 1 and the "ma" of ayah 2.
+  const tahaLines = run(fatihah, { text: "آمطها", start: 0, end: 10.6 }, [text(20, 2, 2)[0].split(" ").slice(1).join(" "), ...text(20, 3, 6)]);
+  const tahaToken = tahaLines.flatMap((l) => l.words ?? []).find((w) => w.text === "آمطها")!;
+  const taha = findFatihahRecitations(tahaLines);
+  check("a fused 'aameen Ta-Ha' is not cut with the Fatihah", taha.length === 1 && taha[0].endSeconds <= tahaToken.startSeconds,
+    `${show(taha)}, token from ${tahaToken.startSeconds.toFixed(1)}s`);
+  // Ash-Shu'ara 30-48, Fatihah, a 9.2s drawn-out "ad-dallin" with its aameen,
+  // then ayah 49 from its first word: nothing of the surah is missing.
+  const ashLines = run(text(26, 30, 48), fatihah, { text: "الطالّيلين", start: 0, end: 9.2 }, text(26, 49, 60));
+  const ashToken = ashLines.flatMap((l) => l.words ?? []).find((w) => w.text === "الطالّيلين")!;
+  const ash = findFatihahRecitations(ashLines);
+  check("a long aameen with the surah resuming at an ayah's first word is cut with the Fatihah",
+    ash.length === 1 && ash[0].endSeconds >= (ashToken.endSeconds ?? 0), `${show(ash)}, token to ${ashToken.endSeconds?.toFixed(1)}s`);
+}
+
 // ---- which Fatihahs are a rakah's (rakahFatihahs) ----------------------------
 // The owner, Nov 22 2026: take a Fatihah out only when it is surely a rakah's.
 {
@@ -126,16 +171,16 @@ check("an empty transcript has none", findFatihahRecitations([]).length === 0);
     );
   const at = (a: number, b: number) => ({ startSeconds: a, endSeconds: b });
   const opening = [at(0, 40)];
-  check("a lone Al-Fatihah at the very start stays (a reel of Al-Fatihah then At-Tin)",
-    rakahFatihahs(opening, wordsAround(0, 200, opening)).length === 0);
+  check("a lone Al-Fatihah then the surah goes (a single rakah: the YouTube Ta-Ha, An-Nisa, Al-Fath)",
+    rakahFatihahs(opening, wordsAround(0, 200, opening)).length === 1);
   const ending = [at(160, 200)];
-  check("a lone Al-Fatihah at the very end stays", rakahFatihahs(ending, wordsAround(0, 200, ending)).length === 0);
+  check("a lone Al-Fatihah with nothing of the surah after it stays", rakahFatihahs(ending, wordsAround(0, 200, ending)).length === 0);
   const middle = [at(375, 422)];
   check("a lone Al-Fatihah between two ayat of the surah goes (the Ash-Shu'ara Taraweeh)",
     rakahFatihahs(middle, wordsAround(0, 773, middle)).length === 1);
-  const thin = [at(FATIHAH_ALONE_WORDS_AROUND - 5, FATIHAH_ALONE_WORDS_AROUND + 35)];
-  check("…but not with only a few words of the surah before it",
-    rakahFatihahs(thin, wordsAround(0, 300, thin)).length === 0);
+  const thin = [at(240, 290)];
+  check("…but not with only a few words of the surah after it",
+    rakahFatihahs(thin, wordsAround(0, 290 + FATIHAH_ALONE_WORDS_AROUND - 5, thin)).length === 0);
   const two = [at(0, 70), at(231, 291)];
   check("two in one recording is a prayer: both go, the one at the start too",
     rakahFatihahs(two, wordsAround(0, 400, two)).length === 2);

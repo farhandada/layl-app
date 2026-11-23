@@ -114,7 +114,8 @@ export async function forcedAlign(
       ayat: spec.lines.map((l) => ({ ayah: l.ayah, startSeconds: l.startSeconds ?? null })),
     }), "utf8");
 
-    const timeout = Math.max(MIN_TIMEOUT_MS, durationSeconds * TIMEOUT_PER_SECOND_MS);
+    // Whole milliseconds, as lib/measured-words.ts explains.
+    const timeout = Math.ceil(Math.max(MIN_TIMEOUT_MS, durationSeconds * TIMEOUT_PER_SECOND_MS));
     await execFileAsync(PYTHON, [script, audioPath, corpus, specPath, outPath], {
       timeout,
       maxBuffer: 16 * 1024 * 1024,

@@ -708,6 +708,20 @@ const CUT_PRE_ROLL_SECONDS = 0.25;
 const CUT_POST_ROLL_SECONDS = 0.4;
 /** Unplaced words either side of a measured Fatihah that may belong to it. */
 const FATIHAH_EDGE_WORDS = 6;
+/**
+ * The longest unplaced word a cut may pass on its way to the widest pause,
+ * unless nothing of the surah can be inside it (the caller works that out
+ * from where the surah's words fall in their ayat: see findFatihahRecitations).
+ * An aameen is a word: measured on real Taraweeh uploads, Nov 22 2026, 1.0 to
+ * 3.0 seconds. On a YouTube Ta-Ha rakah the model wrote the aameen and the
+ * surah's opening letters, "Ta-Ha" drawn out, as one token 10.6 seconds long
+ * ("آمطها"), and the widest pause came after it: the cut would have taken
+ * Ta-Ha 1 with the Fatihah. Anything this long is more than an aameen, so the
+ * cut stops before it and leaves the aameen in — the direction it may be
+ * wrong in. Surahs that open on letters (Alif-Lam-Mim, Ya-Sin, Ha-Mim…) are
+ * the ones that fuse like this, being read as letter names, slowly.
+ */
+const MAX_EDGE_WORD_SECONDS = 6;
 
 /** "Aameen", and the words of its last ayah a transcript drops off the end. */
 const FATIHAH_TAIL_WORDS = 6;
@@ -718,16 +732,21 @@ const FATIHAH_TAIL_WORDS = 6;
  * lib/auto-cleanup.ts) or skip (Skip breaks, lib/break-check.ts).
  *
  * The owner, Nov 22 2026: "we don't want to make any mistakes … if you hear
- * it twice, I think that's what would make sense". Two or more in one
- * recording is a prayer, so all of them go. One alone goes only when the
- * surah is heard on both sides of it (FATIHAH_ALONE_WORDS_AROUND): a
- * Fatihah between two ayat of another surah can only be a new rakah, while
- * one at the very start or end may be what the person meant to keep — a
- * reel of Al-Fatihah then At-Tin. Measured Nov 22 2026: of 208 production
- * recordings none held a Fatihah inside another surah; the six-rakah
- * Al-Baqarah from YouTube held 6, and the Ash-Shu'ara Taraweeh from YouTube
- * held 1, between ayat 48 and 49, starting after the first rakah's Fatihah
- * — the case "twice" alone would have left in.
+ * it twice, I think that's what would make sense", then "up to you, do hella
+ * research". Two or more in one recording is a prayer, so all of them go.
+ * One alone goes when the surah follows it (FATIHAH_ALONE_WORDS_AROUND words
+ * after): that is a rakah, the Fatihah then the surah. One with nothing of
+ * the surah after it — at the very end — stays.
+ *
+ * Measured Nov 22 2026, by placing every word: none of production's 208
+ * measured recordings held a Fatihah inside another surah. Of seven YouTube
+ * Taraweeh uploads, one held four (all a rakah's), three held none (trimmed
+ * by whoever uploaded them), and three were one rakah each — a single
+ * Fatihah, its aameen, then Ta-Ha, An-Nisa or Al-Fath, each checked by
+ * transcribing the join. "Twice" alone would have left those three in, and
+ * the Ash-Shu'ara Taraweeh too (one Fatihah, between ayat 48 and 49). What
+ * made a lone opening Fatihah risky was its edge, not the Fatihah: see
+ * MAX_EDGE_WORD_SECONDS, which keeps a fused "aameen Ta-Ha" out of the cut.
  */
 export const FATIHAH_ALONE_WORDS_AROUND = 20;
 
@@ -736,11 +755,9 @@ export function rakahFatihahs<T extends { startSeconds: number; endSeconds: numb
   words: { startSeconds: number; endSeconds?: number }[],
 ): T[] {
   if (fatihahs.length >= 2) return fatihahs;
-  return fatihahs.filter((f) => {
-    const before = words.filter((w) => (w.endSeconds ?? w.startSeconds) <= f.startSeconds).length;
-    const after = words.filter((w) => w.startSeconds >= f.endSeconds).length;
-    return before >= FATIHAH_ALONE_WORDS_AROUND && after >= FATIHAH_ALONE_WORDS_AROUND;
-  });
+  return fatihahs.filter(
+    (f) => words.filter((w) => w.startSeconds >= f.endSeconds).length >= FATIHAH_ALONE_WORDS_AROUND,
+  );
 }
 
 /**
@@ -827,12 +844,26 @@ export function findFatihahRecitations(
       // by what the words in between are. See `widestPause`.
       if (words[last].endSeconds! - words[first].startSeconds > MAX_FATIHAH_SECONDS) continue;
 
-      const opens = widestPause(words, placed, first, -1);
-      const closes = widestPause(words, placed, last, 1);
-      const before = opens > 0 ? words[opens - 1].endSeconds! : 0;
+      // Whether a long unplaced word at either edge may be passed: only where
+      // nothing of the surah can be inside it (MAX_EDGE_WORD_SECONDS). Before
+      // the Fatihah, the surah's last word heard must end its ayah; after,
+      // the surah must resume at the first word of an ayah, having been heard
+      // before the Fatihah too — with nothing before, a fused word after it
+      // may hold the surah's opening (Ta-Ha, Ar-Rahman 1).
+      let p = first - 1;
+      while (p >= 0 && (placed[p] === null || placed[p]!.surah === FATIHAH_SURAH_NUMBER)) p--;
+      let k = last + 1;
+      while (k < words.length && (placed[k] === null || placed[k]!.surah === FATIHAH_SURAH_NUMBER)) k++;
+      const before = p >= 0 ? placed[p]! : null;
+      const after = k < words.length ? placed[k]! : null;
+      const startMayPass = !before || before.lastOfAyah;
+      const endMayPass = !after || (!!before && after.firstOfAyah);
+      const opens = widestPause(words, placed, first, -1, startMayPass);
+      const closes = widestPause(words, placed, last, 1, endMayPass);
+      const prevEnd = opens > 0 ? words[opens - 1].endSeconds! : 0;
       startSeconds = Math.min(
         words[opens].startSeconds,
-        before + Math.min((words[opens].startSeconds - before) / 2, CUT_POST_ROLL_SECONDS),
+        prevEnd + Math.min((words[opens].startSeconds - prevEnd) / 2, CUT_POST_ROLL_SECONDS),
       );
       endSeconds =
         closes + 1 < words.length
@@ -905,6 +936,8 @@ function widestPause(
   placed: ({ surah: number; ayah: number } | null)[],
   from: number,
   direction: 1 | -1,
+  /** Whether an unplaced word over MAX_EDGE_WORD_SECONDS may be passed. */
+  mayPassLong = true,
 ): number {
   let edge = from;
   let widest = -1;
@@ -926,6 +959,9 @@ function widestPause(
     }
     // A placed neighbour is the surah itself; nothing past it is in question.
     if (placed[next] !== null) break;
+    // Nor past an unplaced "word" too long to be an aameen, unless the
+    // caller knows nothing of the surah is missing there (MAX_EDGE_WORD_SECONDS).
+    if (!mayPassLong && (words[next].endSeconds ?? words[next].startSeconds) - words[next].startSeconds > MAX_EDGE_WORD_SECONDS) break;
     i = next;
   }
 

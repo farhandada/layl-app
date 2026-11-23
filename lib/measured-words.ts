@@ -76,7 +76,10 @@ export async function measureWords(
 
   try {
     await execFileAsync(PYTHON, [script, audioPath, outPath], {
-      timeout: Math.max(MIN_TIMEOUT_MS, durationSeconds * TIMEOUT_PER_SECOND_MS),
+      // Whole milliseconds: Node refuses a fractional timeout outright
+      // (ERR_OUT_OF_RANGE), so a length read off ffprobe, which is never whole,
+      // measured nothing. Every pipeline rounds first; this doesn't depend on it.
+      timeout: Math.ceil(Math.max(MIN_TIMEOUT_MS, durationSeconds * TIMEOUT_PER_SECOND_MS)),
       maxBuffer: 16 * 1024 * 1024,
     });
 

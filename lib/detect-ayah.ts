@@ -343,6 +343,8 @@ type Placement = {
    * unplaced like any other.
    */
   placed: Int32Array;
+  /** For each placed word, its position in the corpus's word stream; -1 where unplaced. */
+  placedAt: Int32Array;
 };
 
 /**
@@ -451,6 +453,7 @@ function locatePassage(words: string[]): Placement | null {
 
   const heardOf = new Map<number, number>();
   const placed = new Int32Array(words.length).fill(-1);
+  const placedAt = new Int32Array(words.length).fill(-1);
   let aligned = 0;
   for (let i = topI, j = topJ; i > 0 && j > 0 && step[i * width + j] !== 0; ) {
     const via = step[i * width + j];
@@ -459,6 +462,7 @@ function locatePassage(words: string[]): Placement | null {
       if (wordsMatch(words[i - 1], entry.word)) {
         aligned++;
         placed[i - 1] = entry.ayahIndex;
+        placedAt[i - 1] = from + j - 1;
         heardOf.set(entry.ayahIndex, (heardOf.get(entry.ayahIndex) ?? 0) + 1);
       }
       i--;
@@ -491,7 +495,10 @@ function locatePassage(words: string[]): Placement | null {
 
   const counts = new Set(mine);
   for (let i = 0; i < placed.length; i++) {
-    if (placed[i] !== -1 && !counts.has(placed[i])) placed[i] = -1;
+    if (placed[i] !== -1 && !counts.has(placed[i])) {
+      placed[i] = -1;
+      placedAt[i] = -1;
+    }
   }
 
   let spanned = 0;
@@ -510,6 +517,7 @@ function locatePassage(words: string[]): Placement | null {
     margin: runnerUp === 0 ? Infinity : best / runnerUp,
     share,
     placed,
+    placedAt,
     matches: mine.map((a) => ({
       surah,
       ayah: corpus[a].ayah,
@@ -617,7 +625,13 @@ export function detectAyahRange(text: string): DetectionResult | null {
 }
 
 /** Where a heard word sits in the Qur'an. */
-export type PlacedWord = { surah: number; ayah: number };
+export type PlacedWord = {
+  surah: number;
+  ayah: number;
+  /** Where in its ayah: the first word, the last, both (a one-word ayah) or neither. */
+  firstOfAyah: boolean;
+  lastOfAyah: boolean;
+};
 
 /**
  * A stretch this short, left over between two placed passages, is not looked
@@ -650,6 +664,7 @@ const MIN_PLACED_DENSITY = 0.4;
  */
 export function placeWords(words: string[]): (PlacedWord | null)[] {
   const corpus = loadCorpus();
+  const { stream } = loadStream();
   const out: (PlacedWord | null)[] = new Array(words.length).fill(null);
 
   const solve = (from: number, to: number) => {
@@ -680,7 +695,13 @@ export function placeWords(words: string[]): (PlacedWord | null)[] {
     for (let i = first; i <= last; i++) {
       const ayahIndex = placement.placed[i];
       if (ayahIndex === -1) continue;
-      out[from + i] = { surah: corpus[ayahIndex].surah, ayah: corpus[ayahIndex].ayah };
+      const at = placement.placedAt[i];
+      out[from + i] = {
+        surah: corpus[ayahIndex].surah,
+        ayah: corpus[ayahIndex].ayah,
+        firstOfAyah: at === 0 || stream[at - 1].ayahIndex !== ayahIndex,
+        lastOfAyah: at === stream.length - 1 || stream[at + 1].ayahIndex !== ayahIndex,
+      };
     }
 
     // What came before, what came after, and anything long enough inside that
