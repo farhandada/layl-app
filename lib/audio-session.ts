@@ -75,7 +75,20 @@ function log(what: string, detail?: string): void {
 function describe(el: HTMLMediaElement): string {
   const which = el.hasAttribute("data-clip-audio") ? "discover" : "player";
   const app = document.hidden ? "app hidden" : "app on screen";
-  return `${which} at ${el.currentTime.toFixed(1)}s, ${app}`;
+  return `${which} at ${el.currentTime.toFixed(1)}s, ${app}${levelling(el)}`;
+}
+
+/**
+ * Whether what's playing is being levelled (lib/levelled-audio.ts), read off
+ * the address: the one place to see it on the owner's phone, where nothing
+ * else says whether the service worker is serving the audio.
+ */
+function levelling(el: HTMLMediaElement): string {
+  if (el.hasAttribute("data-clip-audio")) return "";
+  const m = /\/level-audio\?.*[?&]g=(-?\d+)/.exec(el.src) ?? /\/offline-audio\?.*[?&]g=(-?\d+)/.exec(el.src);
+  if (!m) return ", not levelled";
+  const db = Number(m[1]) * 1.5;
+  return `, levelled ${db > 0 ? "+" : ""}${db.toFixed(1)} dB`;
 }
 
 /** Installs the session claim, the interruption pause and the log. */
