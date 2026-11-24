@@ -119,7 +119,14 @@ export default function FeedbackSheet({
       aria-modal="true"
       aria-label={FEEDBACK_LABELS[kind]}
       className="fixed inset-0 z-[70] flex flex-col bg-surface pt-safe motion-safe:transition-transform motion-safe:ease-[cubic-bezier(0.32,0.72,0,1)]"
-      style={{ transform: shown ? "translateY(0)" : "translateY(100%)", transitionDuration: `${SLIDE_MS}ms` }}
+      // Not tappable while it is out of place: on the way out it covered the
+      // screen for the whole slide, and a tab tapped right after Cancel did
+      // nothing (Simulator, Nov 24 2026).
+      style={{
+        transform: shown ? "translateY(0)" : "translateY(100%)",
+        transitionDuration: `${SLIDE_MS}ms`,
+        pointerEvents: shown ? undefined : "none",
+      }}
     >
       <header className="grid h-14 shrink-0 grid-cols-[5.5rem_1fr_5.5rem] items-center px-2">
         <button type="button" onClick={close} className="min-h-12 px-2 text-left text-[16px] text-text">

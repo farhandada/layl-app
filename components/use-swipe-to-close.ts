@@ -145,6 +145,15 @@ export function useSwipeToClose({
       const ms = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : SETTLE_MS;
       el.style.transition = `transform ${ms}ms cubic-bezier(0.2, 0.8, 0.2, 1)`;
       el.style.transform = to === "closed" ? "translateY(100%)" : "translateY(0)";
+      // Closed is closed the moment it is decided: taps go through while it
+      // slides away. A tab tapped straight after closing a sheet landed on
+      // the sheet on its way out and did nothing (Simulator, Nov 24 2026).
+      // The backdrop too, where there is one (bottom-sheet.tsx).
+      if (to === "closed") {
+        el.style.pointerEvents = "none";
+        const backdrop = el.parentElement?.closest<HTMLElement>('[role="presentation"]');
+        if (backdrop) backdrop.style.pointerEvents = "none";
+      }
       window.setTimeout(() => {
         if (to === "closed") {
           close.current();
