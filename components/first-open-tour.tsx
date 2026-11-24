@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Heart } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ChevronLeft, Heart } from "lucide-react";
 import StreakMoon, { MoonBeads } from "@/components/streak-moon";
 import { FULL_MOON_DAYS, moonFraction } from "@/lib/streak";
 
@@ -18,15 +18,51 @@ import { FULL_MOON_DAYS, moonFraction } from "@/lib/streak";
  * filling, a passage card being swiped, a link turning into a surah — and two
  * short lines under it. Next and a dot per page; Skip goes straight on.
  */
-export default function FirstOpenTour({ onDone }: { onDone: () => void }) {
-  const [page, setPage] = useState(0);
+export default function FirstOpenTour({
+  onDone,
+  onBack,
+  startAtEnd = false,
+}: {
+  onDone: () => void;
+  /** Back from the first page; none when there is nothing before it. */
+  onBack?: () => void;
+  /** Coming back from the step after: open on the last page. */
+  startAtEnd?: boolean;
+}) {
+  const [page, setPage] = useState(startAtEnd ? PAGES.length - 1 : 0);
   const last = page === PAGES.length - 1;
   const { picture: Picture, badge, title, lines } = PAGES[page];
+  const back = page > 0 ? () => setPage(page - 1) : onBack;
+  const next = () => (last ? onDone() : setPage(page + 1));
+
+  // A sideways swipe turns the page, as onboarding does everywhere; the
+  // owner found no way back at all (Nov 23 2026). Only a clearly sideways
+  // move counts, so a slightly crooked tap is still a tap. Leftward past the
+  // last page does nothing: going on to the picture stays a button press.
+  const swipe = useRef<{ x: number; y: number } | null>(null);
+  const onPointerDown = (e: React.PointerEvent) => {
+    swipe.current = { x: e.clientX, y: e.clientY };
+  };
+  const onPointerUp = (e: React.PointerEvent) => {
+    const from = swipe.current;
+    swipe.current = null;
+    if (!from) return;
+    const dx = e.clientX - from.x;
+    const dy = e.clientY - from.y;
+    if (Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+    if (dx < 0 && !last) setPage(page + 1);
+    else if (dx > 0) back?.();
+  };
 
   return (
-    <div className="mx-auto flex w-full max-w-md flex-1 flex-col px-5 pt-[calc(1.5rem+env(safe-area-inset-top))]">
+    <div
+      className="mx-auto flex w-full max-w-md flex-1 touch-pan-y flex-col px-5 pt-[calc(1.5rem+env(safe-area-inset-top))]"
+      onPointerDown={onPointerDown}
+      onPointerUp={onPointerUp}
+      onPointerCancel={() => (swipe.current = null)}
+    >
       <div className="flex items-center justify-between">
-        <p className="text-[15px] font-bold tracking-[0.25em] text-accent">LAYL</p>
+        <StepBack onBack={back} />
         <button type="button" onClick={onDone} className="-mr-3 h-12 px-3 text-sm font-semibold text-muted">
           Skip
         </button>
@@ -57,13 +93,32 @@ export default function FirstOpenTour({ onDone }: { onDone: () => void }) {
         </div>
         <button
           type="button"
-          onClick={() => (last ? onDone() : setPage(page + 1))}
+          onClick={next}
           className="h-14 w-full rounded-full bg-accent text-base font-semibold text-black transition active:scale-[0.98]"
         >
           {last ? "Continue" : "Next"}
         </button>
       </div>
     </div>
+  );
+}
+
+/**
+ * The top-left of a first-open step: Back where there is somewhere to go
+ * back to, the wordmark where there isn't. In the wordmark's place rather
+ * than beside it, so nothing shifts as the pages turn.
+ */
+export function StepBack({ onBack }: { onBack?: () => void }) {
+  if (!onBack) return <p className="flex h-12 items-center text-[15px] font-bold tracking-[0.25em] text-accent">LAYL</p>;
+  return (
+    <button
+      type="button"
+      onClick={onBack}
+      aria-label="Back"
+      className="-ml-3 flex h-12 w-12 items-center justify-center text-text transition active:scale-95"
+    >
+      <ChevronLeft size={26} />
+    </button>
   );
 }
 

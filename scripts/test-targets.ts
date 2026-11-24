@@ -125,9 +125,20 @@ async function firstOpen(page: Page) {
     await page.waitForTimeout(500);
     check("tester: then follow along, last", (await page.getByRole("heading", { name: "Follow along" }).count()) === 1);
     await screen(page, "tester", "what's here: follow along", '[role="dialog"]');
+    // Back, which there was none of until Nov 23 2026.
+    await page.getByRole("button", { name: "Back", exact: true }).click();
+    await page.waitForTimeout(500);
+    check("tester: Back goes to the page before", (await page.getByRole("heading", { name: "Paste a link. Layl names it." }).count()) === 1);
+    await page.getByRole("dialog", { name: "What's here" }).getByRole("button", { name: "Next", exact: true }).click();
+    await page.waitForTimeout(500);
     await page.getByRole("dialog", { name: "What's here" }).getByRole("button", { name: "Continue", exact: true }).click();
     await page.waitForTimeout(500);
     check("tester: Continue asks for a picture", (await page.getByRole("dialog", { name: "Pick your picture" }).count()) === 1);
+    await page.getByRole("button", { name: "Back", exact: true }).click();
+    await page.waitForTimeout(500);
+    check("tester: Back from the picture is the tour's last page", (await page.getByRole("heading", { name: "Follow along" }).count()) === 1);
+    await page.getByRole("dialog", { name: "What's here" }).getByRole("button", { name: "Continue", exact: true }).click();
+    await page.waitForTimeout(500);
     await screen(page, "tester", "the picture step", '[role="dialog"]');
     await page.getByRole("button", { name: "Skip", exact: true }).click();
     await page.waitForTimeout(500);

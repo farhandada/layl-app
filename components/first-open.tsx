@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check } from "lucide-react";
 import { AvatarChooser, useAvatarDraft } from "@/components/avatar-picker";
-import FirstOpenTour from "@/components/first-open-tour";
+import FirstOpenTour, { StepBack } from "@/components/first-open-tour";
 import MoonScene from "@/components/moon-scene";
 import ReciterAvatar from "@/components/reciter-avatar";
 import { useAccountName, useAvatar, useRole } from "@/components/role-provider";
@@ -75,6 +75,8 @@ export default function FirstOpen({
     window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
   }, [welcomed]);
   const [leaving, setLeaving] = useState(false);
+  // Back from the picture lands on the tour's last page, not its first.
+  const [tourAtEnd, setTourAtEnd] = useState(false);
   const open = step !== null && !leaving;
 
   useEffect(() => {
@@ -123,11 +125,23 @@ export default function FirstOpen({
           </div>
         </>
       ) : step === "tour" ? (
-        <FirstOpenTour onDone={() => setStep("picture")} />
+        <FirstOpenTour
+          key={tourAtEnd ? "end" : "start"}
+          startAtEnd={tourAtEnd}
+          onDone={() => setStep("picture")}
+          // Arriving by invite link skipped the welcome: nothing before the tour.
+          onBack={welcomed ? undefined : () => setStep("welcome")}
+        />
       ) : step === "picture" ? (
-        <PictureStep onNext={nextAfterPicture} />
+        <PictureStep
+          onNext={nextAfterPicture}
+          onBack={() => {
+            setTourAtEnd(true);
+            setStep("tour");
+          }}
+        />
       ) : (
-        <PickReciters reciters={reciters} onDone={() => setLeaving(true)} />
+        <PickReciters reciters={reciters} onDone={() => setLeaving(true)} onBack={() => setStep("picture")} />
       )}
     </div>
   );
@@ -144,12 +158,13 @@ const LABELS: Record<Step, string> = {
  * The picture, as the account screen's sheet offers it but kept on Done
  * rather than Save, since this is a step and not a sheet to back out of.
  */
-function PictureStep({ onNext }: { onNext: () => void }) {
+function PictureStep({ onNext, onBack }: { onNext: () => void; onBack: () => void }) {
   const role = useRole();
   const { draft, setDraft, save } = useAvatarDraft();
   return (
     <StepFrame
       title="Pick your picture"
+      onBack={onBack}
       footer={
         <Footer
           done="Done"
@@ -181,7 +196,15 @@ function PictureStep({ onNext }: { onNext: () => void }) {
  * dropped to be fetched again once the writes have landed — its first page
  * may have been fetched before any of them, when the app opened.
  */
-function PickReciters({ reciters, onDone }: { reciters: PickableReciter[]; onDone: () => void }) {
+function PickReciters({
+  reciters,
+  onDone,
+  onBack,
+}: {
+  reciters: PickableReciter[];
+  onDone: () => void;
+  onBack: () => void;
+}) {
   const [picked, setPicked] = useState<Set<string>>(() => new Set());
   const [writes, setWrites] = useState<Promise<unknown>[]>([]);
   const router = useRouter();
@@ -225,6 +248,7 @@ function PickReciters({ reciters, onDone }: { reciters: PickableReciter[]; onDon
   return (
     <StepFrame
       title="Follow a few reciters"
+      onBack={onBack}
       subtitle="They lead your Discover and Home. Change it any time."
       footer={
         <>
@@ -275,17 +299,19 @@ function PickReciters({ reciters, onDone }: { reciters: PickableReciter[]; onDon
 function StepFrame({
   title,
   subtitle,
+  onBack,
   footer,
   children,
 }: {
   title: string;
   subtitle?: string;
+  onBack?: () => void;
   footer: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
     <div className="mx-auto flex w-full max-w-md flex-1 flex-col px-5 pt-[calc(1.5rem+env(safe-area-inset-top))]">
-      <p className="text-[15px] font-bold tracking-[0.25em] text-accent">LAYL</p>
+      <StepBack onBack={onBack} />
       <h1 className={`mt-2 text-3xl font-black tracking-[-0.03em] ${subtitle ? "mb-2" : "mb-5"}`}>{title}</h1>
       {subtitle && <p className="mb-4 text-[15px] leading-snug text-muted">{subtitle}</p>}
       {children}
