@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import BackButton from "@/components/back-button";
 import TestersClient from "@/components/testers-client";
+import TestersRanking from "@/components/testers-ranking";
 import { currentAccount } from "@/lib/account";
 import { FEEDBACK_LABELS } from "@/lib/feedback";
 import { listFeedback, listTesters, rankTestersByListening } from "@/lib/testers";
@@ -20,22 +21,7 @@ export default async function TestersPage() {
     <div data-page className="page-push mx-auto max-w-2xl px-4 pt-1 md:px-8 md:pt-10">
       <BackButton fallback="/account/settings" />
       <h1 className="mt-2 mb-6 text-2xl font-bold tracking-tight">Testers</h1>
-      {ranking.length > 0 && (
-        <section className="mb-8">
-          <h2 className="text-base font-semibold">Most listening</h2>
-          <p className="mb-2 text-xs text-muted">This week</p>
-          <ol className="divide-y divide-border/60 border-y border-border/60">
-            {ranking.map((name, i) => (
-              <li key={`${i}-${name}`} className="flex min-h-12 items-center gap-3 px-1">
-                <span className={`w-6 text-sm font-semibold tabular-nums ${i === 0 ? "text-accent" : "text-muted"}`}>
-                  {i + 1}
-                </span>
-                <span className="truncate text-[15px]">{name}</span>
-              </li>
-            ))}
-          </ol>
-        </section>
-      )}
+      {ranking.length > 0 && <TestersRanking ranking={ranking} />}
       <TestersClient testers={testers} />
 
       {feedback.length > 0 && (

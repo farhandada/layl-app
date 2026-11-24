@@ -93,6 +93,8 @@ export async function listTesters(): Promise<TesterRow[]> {
   }));
 }
 
+export type RankedTester = { name: string; avatar: string | null };
+
 /**
  * Testers in order of how much they listened over the last seven days, as
  * names alone, for the owner (the owner, Nov 24 2026: "I can just see who
@@ -105,23 +107,24 @@ export async function listTesters(): Promise<TesterRow[]> {
  * ranked under the first tester for good. `date` is each phone's own date,
  * so the window's edge is a few hours out either way across time zones.
  */
-export async function rankTestersByListening(days = 7): Promise<string[]> {
+export async function rankTestersByListening(days = 7): Promise<RankedTester[]> {
   const since = addDays(new Date().toISOString().slice(0, 10), -(days - 1));
   const sums = await prisma.listenDay.groupBy({
     by: ["accountId"],
     where: { date: { gte: since }, secondsListened: { gt: 0 }, account: { role: "listener" } },
     _sum: { secondsListened: true },
   });
-  const names = await prisma.account.findMany({
+  const accounts = await prisma.account.findMany({
     where: { id: { in: sums.map((s) => s.accountId) } },
-    select: { id: true, name: true },
+    select: { id: true, name: true, avatar: true },
   });
-  const nameOf = new Map(names.map((a) => [a.id, a.name]));
+  const byId = new Map(accounts.map((a) => [a.id, a]));
   return sums
-    .map((s) => ({ name: nameOf.get(s.accountId), seconds: s._sum.secondsListened ?? 0 }))
-    .filter((r): r is { name: string; seconds: number } => !!r.name && r.seconds > 0)
-    .sort((a, b) => b.seconds - a.seconds || a.name.localeCompare(b.name))
-    .map((r) => r.name);
+    .map((s) => ({ who: byId.get(s.accountId), seconds: s._sum.secondsListened ?? 0 }))
+    .filter((r): r is { who: { id: string; name: string; avatar: string | null }; seconds: number } => !!r.who && r.seconds > 0)
+    .sort((a, b) => b.seconds - a.seconds || a.who.name.localeCompare(b.who.name))
+    // The picture they chose, so the board reads as people; still no figure.
+    .map((r) => ({ name: r.who.name, avatar: r.who.avatar }));
 }
 
 export type FeedbackRow = {
