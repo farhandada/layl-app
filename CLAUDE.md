@@ -1565,12 +1565,14 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   save one (Skip the default, drawn the same as none), so it is once per
   account on every phone. **Then a tutorial, the way listening apps do one**
   (the owner, Nov 22 2026: "as soon as they click the link … a whole
-  tutorial … the normal practice"): welcome, **What's here** — three pages
+  tutorial … the normal practice"): welcome, **What's here** — four pages
   in the owner's order of emphasis (`components/first-open-tour.tsx`): the
-  streak explained over its own moon filling, Discover over a card being
-  swiped, and adding from a YouTube/Instagram/TikTok link marked "🔨 Coming
-  soon" (surah and ayat from the audio; never the reciter, which is not
-  inferred) — then the picture, then **Pick reciters you like** (Spotify's
+  streak explained over its own moon filling to full on a loop, Discover
+  over a feed swiped three on and one back, adding from a
+  YouTube/Instagram/TikTok link marked "🔨 Available soon" (surah and ayat
+  from the audio; never the reciter, which is not inferred), and Follow
+  along over Al-Ikhlas lit ayah by ayah (Nov 23 2026: every picture keeps
+  moving, the owner's ask) — then the picture, then **Pick reciters you like** (Spotify's
   artists step: `getPopularReciters(12)` from Home, only fetched while the
   account has no picture; a tap is `writeFollow`). Picks fill Discover's
   Following tab, and the welcome card plays one of them
