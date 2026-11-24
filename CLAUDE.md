@@ -1742,6 +1742,29 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   Encrypting the rows was weighed and turned down: the owner runs the
   server, so it would stop nobody, and every per-person screen sorts and
   filters on those columns.
+  **One exception, the owner's own (Nov 24 2026):** Settings → Testers
+  opens with "Most listening", the week's testers in order **by name
+  alone** — "I can just see who listened the most", no minutes, no times.
+  `rankTestersByListening` (`lib/testers.ts`) sums and sorts and returns
+  names only; keep it that way. The same day "Opened 4 min ago" came off
+  that screen and `Account.lastSeenAt` was dropped, so it is not recorded.
+- **Circles are the one place someone else's listening is shown, and only
+  to a member** (`lib/circles.ts`, Nov 24 2026). The owner asked for a daily
+  leaderboard like the step-count apps, then: "it shouldn't be where everyone
+  can see, there should be a shared link". So a circle is made from Home
+  ("Start a circle" under the streak), joined only by its link (`/c/<code>`,
+  which shows and changes nothing until Join is tapped — Messages opens links
+  to draw previews), and its board at `/circles/[id]` is a 404 to anyone not
+  in it. It shows a name, a picture and today's minutes, nothing else. The
+  board is the owner's pick E from `mockups/leaderboard/circles.html`: the
+  sign-in sky, each member a star rising toward the moon with minutes
+  (`skyPlaces` in `lib/circle-sky.ts`, square-root scale), leader gold, you
+  green, the viewer's goal a dashed line; the list under it. "Today" is the
+  viewer's date for every member, since a member's zone isn't stored. Unlike a
+  tester's invite, the link works for any number of people (a group chat is
+  the point); 12 members, 5 circles each; the last one out takes the circle.
+  `pnpm test:circles` (the numbers), `pnpm test:accounts` (who can read it),
+  `pnpm test:listening-private` names the file.
 - **The database is backed up nightly by `.github/workflows/backup-db.yml`**,
   encrypted, into R2 under a random name, newest 14 kept — the bucket is
   public through r2.dev, so a plain dump at a dated key would be readable by
