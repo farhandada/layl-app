@@ -22,7 +22,7 @@ export async function PATCH(req: Request, ctx: Ctx) {
     where: { id, accountId },
     data: { name: parsed.data.name },
   });
-  const playlist = count ? await prisma.playlist.findUnique({ where: { id } }) : null;
+  const playlist = count ? await prisma.playlist.findFirst({ where: { id, accountId } }) : null;
 
   if (!playlist) {
     return NextResponse.json({ error: "Playlist not found" }, { status: 404 });

@@ -1550,8 +1550,8 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   Settings, shows twice at most, never once a reminder is set, never in a
   Safari tab, and only at 800px tall or more (the gap to the week above is
   half the height less 380px). `/?streak-demo=1&reminder-demo=1` shows it in
-  development, where no worker registers. Settings → Testers shows each
-  tester's "N of 14 days · M min" (`listTesters`, `met` from `lib/streak.ts`).
+  development, where no worker registers. Settings → Testers showed each
+  tester's "N of 14 days · M min" until Nov 23 2026; see Hilal.
   **Production had no VAPID keys until Nov 21 2026**: the daily and Al-Kahf
   reminders were built and tested against a stand-in and had never once been
   sent for real (zero rows in `PushSubscription`). The pair now in the VM's
@@ -1722,6 +1722,15 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   per reciter, not per surah, and TrackState's count has no date.
   `components/live-refresh.tsx` re-reads every 30s while on screen.
   `pnpm test:insights` holds the arithmetic (`lib/insights-summary.ts`).
+  **No one's listening is shown as theirs, the owner included** (the
+  owner, same day: only "in the insights"). The rows stay per account — a
+  streak or a resume point is one person's — so the roadblock is in what
+  reads them: `pnpm test:listening-private` reads app/, lib/ and components/
+  and fails on any read of a listening table not limited to the caller's
+  own `accountId`, unless the file is on its short list with a reason.
+  Encrypting the rows was weighed and turned down: the owner runs the
+  server, so it would stop nobody, and every per-person screen sorts and
+  filters on those columns.
 - **The database is backed up nightly by `.github/workflows/backup-db.yml`**,
   encrypted, into R2 under a random name, newest 14 kept — the bucket is
   public through r2.dev, so a plain dump at a dated key would be readable by

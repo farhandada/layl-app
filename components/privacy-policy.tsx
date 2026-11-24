@@ -116,10 +116,11 @@ export default function PrivacyPolicy() {
           purposes.
         </p>
         <p>
-          The developer can see each account’s name, when it last opened Layl, how many days and minutes it
-          listened, and the feedback it sent, to understand how Layl is used and to fix problems. How often each
-          recitation is played is also counted, as a total with no account attached. It also sees totals across
-          everyone (minutes listened, goals met, the reciters and surahs listened to most) with no account named.
+          The developer can see each account’s name, when it last opened Layl, and the feedback it sent. What you
+          listen to is never shown to the developer as yours: they see only totals across everyone (minutes
+          listened, goals met, the reciters and surahs listened to most), with no account named, to understand
+          how Layl is used. How often each recitation is played is also counted, as a total with no account
+          attached.
         </p>
       </Section>
 

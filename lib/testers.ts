@@ -5,7 +5,6 @@
 import { isFeedbackKind, type FeedbackKind } from "@/lib/feedback";
 import { prisma } from "@/lib/prisma";
 import { newInviteCode, normalizeInviteCode } from "@/lib/invite-code";
-import { met } from "@/lib/streak";
 
 /** A switched-on tester whose invite code this is, however it was typed. */
 export async function findTesterByCode(typed: string) {
@@ -69,38 +68,20 @@ export type TesterRow = {
   /** When their link was used to join: it works once (app/join/[code]). */
   linkUsedAt: string | null;
   createdAt: string;
-  /** Of the last 14 days, how many they met their goal on. */
-  daysMet: number;
-  /** Minutes listened over those 14 days. */
-  minutes: number;
 };
 
-/** The window the owner reads a tester's habit over: the length of a round. */
-const HABIT_DAYS = 14;
-
-/** Every tester, newest first, as the Testers screen draws them. */
+/**
+ * Every tester, newest first, as the Testers screen draws them. Nothing about
+ * their listening: until Nov 23 2026 each row carried "N of 14 days · M min",
+ * and the owner then asked that no one's listening be shown as theirs —
+ * Hilal (lib/insights.ts) shows it as totals instead.
+ * `pnpm test:listening-private` holds this.
+ */
 export async function listTesters(): Promise<TesterRow[]> {
   const rows = await prisma.account.findMany({
     where: { role: "listener" },
     orderBy: { createdAt: "desc" },
   });
-  // ListenDay is keyed by each phone's own date, so "14 days ago" is taken a
-  // day wide of the server's: a tester ahead of UTC must not lose today.
-  const since = new Date(Date.now() - (HABIT_DAYS + 1) * 86_400_000).toISOString().slice(0, 10);
-  const days = await prisma.listenDay.findMany({
-    where: { accountId: { in: rows.map((r) => r.id) }, date: { gte: since } },
-    orderBy: { date: "desc" },
-    select: { accountId: true, date: true, secondsListened: true, goalSeconds: true },
-  });
-  const habit = new Map<string, { daysMet: number; seconds: number; seen: number }>();
-  for (const d of days) {
-    const h = habit.get(d.accountId) ?? { daysMet: 0, seconds: 0, seen: 0 };
-    // Newest first, and no more than the window's worth of them.
-    if (h.seen++ >= HABIT_DAYS) continue;
-    h.seconds += d.secondsListened;
-    if (met(d)) h.daysMet++;
-    habit.set(d.accountId, h);
-  }
   return rows.map((r) => ({
     id: r.id,
     name: r.name,
@@ -109,8 +90,6 @@ export async function listTesters(): Promise<TesterRow[]> {
     lastSeenAt: r.lastSeenAt?.toISOString() ?? null,
     linkUsedAt: r.inviteLinkUsedAt?.toISOString() ?? null,
     createdAt: r.createdAt.toISOString(),
-    daysMet: habit.get(r.id)?.daysMet ?? 0,
-    minutes: Math.round((habit.get(r.id)?.seconds ?? 0) / 60),
   }));
 }
 
