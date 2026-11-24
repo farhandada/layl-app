@@ -230,6 +230,16 @@ html[data-keyboard] [data-bottom-stack] {
 @media (prefers-reduced-motion: no-preference) {
   .feedback-pop { animation: feedback-pop 450ms cubic-bezier(0.3, 1.4, 0.5, 1) both; }
 }
+/* Scale only: a drop-shadow here was clipped to the layer's square in
+   WebKit, a box round the moon for a beat. The moon draws its own glow. */
+@keyframes tour-moon-full {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.06); }
+  100% { transform: scale(1.02); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tour-moon-full { animation: tour-moon-full 1.2s ease-out both; }
+}
 .tour-scan { left: -30%; }
 .hammer-swing { transform-box: view-box; transform-origin: 30px 72px; }
 .hammer-spark { transform-box: fill-box; transform-origin: center; opacity: 0; }

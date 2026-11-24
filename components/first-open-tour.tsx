@@ -98,29 +98,59 @@ const PAGES: { picture: () => React.ReactNode; badge?: React.ReactNode; title: s
  * a link, its sound being heard, the surah it is — and one line.
  */
 
-/** The streak's own moon and beads, filling to the eighth day while you watch. */
+/**
+ * The streak's own moon and beads, filling to full while you watch, over and
+ * over. It filled to day 8 once and stopped until Nov 23 2026; the owner
+ * read a page that goes still after two seconds as having too little on it.
+ * Now: a bead a beat to fourteen, the full moon glows and breathes, fades,
+ * and it starts again from a new moon.
+ */
+const BEAD_MS = 170;
+const FULL_HOLD_MS = 1800;
+const FADE_MS = 400;
+
 function StreakPicture() {
-  const target = 8;
   const [days, setDays] = useState(0);
+  const [faded, setFaded] = useState(false);
   useEffect(() => {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      const t = window.setTimeout(() => setDays(target), 0);
+      const t = window.setTimeout(() => setDays(8), 0);
       return () => window.clearTimeout(t);
     }
+    let timer = 0;
     let d = 0;
-    const timer = window.setInterval(() => {
+    const step = () => {
       d += 1;
       setDays(d);
-      if (d >= target) window.clearInterval(timer);
-    }, 170);
-    return () => window.clearInterval(timer);
+      if (d < FULL_MOON_DAYS) {
+        timer = window.setTimeout(step, BEAD_MS);
+        return;
+      }
+      timer = window.setTimeout(() => {
+        setFaded(true);
+        timer = window.setTimeout(() => {
+          d = 0;
+          setDays(0);
+          setFaded(false);
+          timer = window.setTimeout(step, FADE_MS + 200);
+        }, FADE_MS);
+      }, FULL_HOLD_MS);
+    };
+    timer = window.setTimeout(step, BEAD_MS);
+    return () => window.clearTimeout(timer);
   }, []);
   const size = 150;
+  const full = days >= FULL_MOON_DAYS;
   return (
-    <div className="flex flex-col items-center">
+    <div
+      className="flex flex-col items-center transition-opacity ease-out"
+      style={{ opacity: faded ? 0 : 1, transitionDuration: `${FADE_MS}ms` }}
+    >
       <span className="relative" style={{ width: size, height: size }}>
-        <MoonBeads days={days} size={size} still={days >= target} accent={days > 0} />
-        <StreakMoon fraction={moonFraction(days)} size={size} />
+        <MoonBeads days={days} size={size} still={full} accent={days > 0} />
+        <span className={`block ${full ? "tour-moon-full" : ""}`}>
+          <StreakMoon fraction={moonFraction(days)} size={size} glow={full ? 1 : 0} />
+        </span>
       </span>
       <p className="mt-9 text-[15px] font-semibold tabular-nums">
         Day {days} <span className="text-muted">of {FULL_MOON_DAYS}</span>
