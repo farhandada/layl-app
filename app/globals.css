@@ -186,7 +186,7 @@ html[data-keyboard] [data-bottom-stack] {
 .glyph-in { animation: glyph-in 90ms ease-out both; }
 
 /* First open's tour (components/first-open-tour.tsx): each page eases in;
-   the Discover card lifts as a swipe does, holds, and comes back; on the Add
+   Discover's feed is swiped three on and one back; on the Add
    page a light sweeps the waveform and the surah it heard comes into focus,
    and the Coming soon hammer winds up, strikes and sparks (the owner's pick
    of three mock-ups, Nov 23 2026). Still for anyone who asks for less
@@ -194,11 +194,21 @@ html[data-keyboard] [data-bottom-stack] {
 @keyframes tour-in {
   from { opacity: 0; transform: translateY(8px); }
 }
-@keyframes tour-swipe {
-  0%, 35% { transform: translateY(0); }
-  55%, 80% { transform: translateY(-100%); }
-  100% { transform: translateY(0); }
+/* The fingertip of a swipe: lands low, drags up and lifts off (or the other
+   way for a swipe back), in step with the card's glide. */
+@keyframes tour-finger-up {
+  0% { top: 72%; opacity: 0; transform: translateX(-50%) scale(0.8); }
+  15% { opacity: 1; transform: translateX(-50%) scale(1); }
+  70% { opacity: 1; }
+  100% { top: 22%; opacity: 0; transform: translateX(-50%) scale(0.9); }
 }
+@keyframes tour-finger-down {
+  0% { top: 22%; opacity: 0; transform: translateX(-50%) scale(0.8); }
+  15% { opacity: 1; transform: translateX(-50%) scale(1); }
+  70% { opacity: 1; }
+  100% { top: 72%; opacity: 0; transform: translateX(-50%) scale(0.9); }
+}
+@keyframes tour-progress { from { width: 0; } to { width: 70%; } }
 @keyframes tour-scan {
   0% { left: -30%; }
   55%, 100% { left: 105%; }
@@ -245,7 +255,9 @@ html[data-keyboard] [data-bottom-stack] {
 .hammer-spark { transform-box: fill-box; transform-origin: center; opacity: 0; }
 @media (prefers-reduced-motion: no-preference) {
   .tour-in { animation: tour-in 320ms ease-out both; }
-  .tour-swipe { animation: tour-swipe 3.6s cubic-bezier(0.22, 0.8, 0.2, 1) infinite; }
+  .tour-finger-up { animation: tour-finger-up 560ms ease-out both; }
+  .tour-finger-down { animation: tour-finger-down 560ms ease-out both; }
+  .tour-progress { animation: tour-progress 2s linear both; }
   .tour-scan { animation: tour-scan 5s ease-in-out infinite; }
   .tour-reveal { animation: tour-reveal 5s ease-out infinite; }
   .hammer-swing { animation: hammer-swing 2.4s cubic-bezier(0.45, 0, 0.3, 1) infinite; }

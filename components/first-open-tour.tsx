@@ -159,19 +159,84 @@ function StreakPicture() {
   );
 }
 
-/** A passage card, the next one under it, lifting as a swipe does. */
+/**
+ * A few passages a feed would serve, ayah text from data/quran-uthmani.txt.
+ * Each its own hue, as Discover's glow is the surah's own (`hueOf`).
+ */
+const TOUR_PASSAGES = [
+  { hue: "160", ayah: "ٱلْحَمْدُ لِلَّهِ رَبِّ ٱلْعَٰلَمِينَ", meaning: "All praise is for Allah, Lord of all worlds" },
+  { hue: "265", ayah: "فَبِأَىِّ ءَالَآءِ رَبِّكُمَا تُكَذِّبَانِ", meaning: "So which of the favours of your Lord would you deny?" },
+  { hue: "35", ayah: "إِنَّ مَعَ ٱلْعُسْرِ يُسْرًا", meaning: "Indeed, with hardship comes ease" },
+  { hue: "205", ayah: "قُلْ هُوَ ٱللَّهُ أَحَدٌ", meaning: "Say, He is Allah, the One" },
+];
+
+/**
+ * Three swipes on, then one back, as someone would scroll a feed (the owner,
+ * Nov 23 2026: "2 or 3 scrolls down and then scroll up … to showcase this is
+ * real"). It was one card lifting and dropping back on a CSS loop. The
+ * position only ever counts on — a cycle is +3 −1 — and the cards are drawn
+ * from the list by position, so it never jumps back to the first to loop.
+ */
+const SWIPES = [1, 1, 1, -1];
+const HOLD_MS = 1500;
+const GLIDE_MS = 480;
+
 function DiscoverPicture() {
+  const [pos, setPos] = useState(0);
+  const [dir, setDir] = useState(1);
+  const [turn, setTurn] = useState(0);
+  useEffect(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    let p = 0;
+    let n = 0;
+    const timer = window.setInterval(() => {
+      const d = SWIPES[n % SWIPES.length];
+      n += 1;
+      p += d;
+      setDir(d);
+      setPos(p);
+      setTurn(n);
+    }, HOLD_MS + GLIDE_MS);
+    return () => window.clearInterval(timer);
+  }, []);
+  const mod = (i: number) => ((i % TOUR_PASSAGES.length) + TOUR_PASSAGES.length) % TOUR_PASSAGES.length;
   return (
     <div className="relative h-[280px] w-[190px] overflow-hidden rounded-[28px] border border-border bg-bg shadow-2xl">
-      <div className="tour-swipe absolute inset-0">
-        <Card hue="160" ayah="ٱلْحَمْدُ لِلَّهِ رَبِّ ٱلْعَٰلَمِينَ" meaning="All praise is for Allah, Lord of all worlds" top={0} />
-        <Card hue="265" ayah="فَبِأَىِّ ءَالَآءِ رَبِّكُمَا تُكَذِّبَانِ" meaning="So which of the favours of your Lord would you deny?" top={100} />
+      <div
+        className="absolute inset-0"
+        style={{
+          transform: `translateY(${-pos * 100}%)`,
+          transition: `transform ${GLIDE_MS}ms cubic-bezier(0.22, 0.8, 0.2, 1)`,
+        }}
+      >
+        {[pos - 1, pos, pos + 1].map((i) => (
+          <Card key={i} {...TOUR_PASSAGES[mod(i)]} top={i * 100} playing={i === pos} />
+        ))}
       </div>
+      {turn > 0 && (
+        <span
+          key={turn}
+          aria-hidden
+          className={`pointer-events-none absolute left-1/2 size-9 rounded-full bg-white/25 ring-1 ring-white/40 ${dir > 0 ? "tour-finger-up" : "tour-finger-down"}`}
+        />
+      )}
     </div>
   );
 }
 
-function Card({ hue, ayah, meaning, top }: { hue: string; ayah: string; meaning: string; top: number }) {
+function Card({
+  hue,
+  ayah,
+  meaning,
+  top,
+  playing = false,
+}: {
+  hue: string;
+  ayah: string;
+  meaning: string;
+  top: number;
+  playing?: boolean;
+}) {
   return (
     <div
       className="absolute inset-x-0 flex h-full flex-col px-4 pt-6 pb-4"
@@ -192,7 +257,7 @@ function Card({ hue, ayah, meaning, top }: { hue: string; ayah: string; meaning:
         <Heart size={16} className="ml-auto text-text" />
       </div>
       <span className="mt-3 block h-[3px] w-full rounded-full bg-white/20">
-        <span className="block h-full w-2/5 rounded-full bg-accent" />
+        <span className={`block h-full w-2/5 rounded-full bg-accent ${playing ? "tour-progress" : ""}`} />
       </span>
     </div>
   );
