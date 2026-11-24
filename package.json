@@ -20,6 +20,7 @@
     "test:source-url": "tsx scripts/test-source-url.ts",
     "test:recording-map": "tsx scripts/test-recording-map.ts",
     "test:streak": "tsx scripts/test-streak.ts",
+    "test:insights": "tsx scripts/test-insights.ts",
     "test:ayah-loop": "tsx scripts/test-ayah-loop.ts",
     "test:phone": "tsx scripts/test-phone.ts",
     "test:library": "tsx scripts/test-library.ts",

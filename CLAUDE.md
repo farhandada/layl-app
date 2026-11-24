@@ -1709,6 +1709,17 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   "name" in it brought "AutoFill Contact" back, as on the playlist field.
   Held by `pnpm test:targets` (button, position, the three rows, Back) and
   `pnpm test:accounts` (kind stored, unknown kind refused).
+- **Hilal is the owner's view of tester listening, as totals only**
+  (Settings → Hilal, `/account/insights`, Nov 23 2026). The owner asked
+  for averages, goals and top reciters and said "I don't necessarily want to
+  know like by person", so `lib/insights.ts` returns no name or account id
+  and the owner's own listening is left out. Average a day counts only days
+  something was heard (a 0-second row is a play stopped at once); only the
+  7-day range is compared, since today against a whole yesterday read as a
+  fall every morning. Surahs rank by plays over all time: minutes are kept
+  per reciter, not per surah, and TrackState's count has no date.
+  `components/live-refresh.tsx` re-reads every 30s while on screen.
+  `pnpm test:insights` holds the arithmetic (`lib/insights-summary.ts`).
 - **The database is backed up nightly by `.github/workflows/backup-db.yml`**,
   encrypted, into R2 under a random name, newest 14 kept — the bucket is
   public through r2.dev, so a plain dump at a dated key would be readable by

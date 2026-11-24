@@ -17,7 +17,7 @@
  * .github/workflows/backup-db.yml; "no access logs" is deploy/Caddyfile. A
  * new per-person table, tracker or service means a line here first.
  */
-export const POLICY_UPDATED = "22 November 2026";
+export const POLICY_UPDATED = "23 November 2026";
 export const POLICY_CONTACT = "farhanmdada@gmail.com";
 
 const SUMMARY = [
@@ -118,7 +118,8 @@ export default function PrivacyPolicy() {
         <p>
           The developer can see each account’s name, when it last opened Layl, how many days and minutes it
           listened, and the feedback it sent, to understand how Layl is used and to fix problems. How often each
-          recitation is played is also counted, as a total with no account attached.
+          recitation is played is also counted, as a total with no account attached. It also sees totals across
+          everyone (minutes listened, goals met, the reciters and surahs listened to most) with no account named.
         </p>
       </Section>
 
