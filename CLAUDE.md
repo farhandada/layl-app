@@ -745,8 +745,10 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   it, every passage) are wrong there and no stored figure reaches it.
   `scripts/cbr-convert.ts <id> --adopt` keeps a corrected constant-bitrate
   copy and points the track at it; dry-run on that file: 0 ms offset, same
-  length, 7.2 MB. **Not applied: it is a re-encode and a copy of a
-  publisher's file, the owner's call.** `pnpm test:mp3-length` makes its own
+  length, 7.2 MB. **Applied**: the track now plays our copy on R2 (192
+  kbps constant, `Info` head, 300.59s by header and by decode), and on Nov
+  24 2026 `pnpm test:clip-bytes` cut it at +0.0 ms. The owner OK'd it the
+  same day, after it had already gone live. `pnpm test:mp3-length` makes its own
   files, that shape among them.
 - **The player shows Skip breaks only where there is a break, and says what
   it will do.** It was a bare "Skip gaps" toggle on every recitation with a
