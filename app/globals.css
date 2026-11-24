@@ -188,7 +188,7 @@ html[data-keyboard] [data-bottom-stack] {
 /* First open's tour (components/first-open-tour.tsx): each page eases in;
    Discover's feed is swiped three on and one back; on the Add
    page a light sweeps the waveform and the surah it heard comes into focus,
-   and the Coming soon hammer winds up, strikes and sparks (the owner's pick
+   and the Available soon hammer (hammer-soon.tsx) strikes its pill (the owner's pick
    of three mock-ups, Nov 23 2026). Still for anyone who asks for less
    motion: the sweep is parked off the strip, the surah simply shown. */
 @keyframes tour-in {
@@ -223,33 +223,71 @@ html[data-keyboard] [data-bottom-stack] {
   72%, 92% { opacity: 1; transform: none; }
   100% { opacity: 0; }
 }
-/* The tester's Add tab (components/add-soon.tsx): a link typed in, its
-   sources arriving, and talk and silence folding out of a recording. */
+/* The tester's Add tab (components/add-soon.tsx): as each step lights, its
+   number pings; the link types in; the waveform turns green as it is heard
+   and the surah resolves out of a blur; the recitation plays, its ayat
+   lighting on the line as the progress passes them. */
+@keyframes add-ping {
+  from { opacity: 0.55; transform: scale(1); }
+  to { opacity: 0; transform: scale(2.1); }
+}
 @keyframes add-type {
-  0%, 8% { max-width: 0; }
-  55%, 100% { max-width: 22ch; }
+  0%, 12% { max-width: 0; }
+  100% { max-width: 22ch; }
 }
 @keyframes add-caret { 50% { opacity: 0; } }
-@keyframes add-chip { from { opacity: 0; transform: translateY(6px) scale(0.9); } }
-@keyframes add-fold {
-  0%, 30% { opacity: 1; }
-  50%, 85% { width: 0; opacity: 0; }
-  100% { opacity: 1; }
+@keyframes add-bar {
+  from { background-color: #2a3644; transform: scaleY(0.6); }
+  60% { transform: scaleY(1.25); }
+  to { transform: none; }
+}
+@keyframes add-name {
+  0%, 55% { opacity: 0; filter: blur(6px); transform: translateY(6px); }
+  100% { opacity: 1; filter: blur(0); transform: none; }
+}
+@keyframes add-ayat {
+  0%, 70% { opacity: 0; transform: scale(0.8); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes add-eq {
+  0%, 100% { height: 30%; }
+  50% { height: 100%; }
+}
+@keyframes add-progress { from { width: 0; } to { width: 100%; } }
+@keyframes add-mark {
+  from { background-color: var(--color-border); transform: translate(-50%, -50%) scale(1); }
+  50% { background-color: var(--color-accent); transform: translate(-50%, -50%) scale(1.6); }
+  to { background-color: var(--color-accent); transform: translate(-50%, -50%) scale(1); }
+}
+/* The hammer (components/hammer-soon.tsx): winds back, holds, swings through
+   onto the pill at 58°, rebounds and settles. Sparks and the ring go off at
+   the instant of contact (48%) and the pill is knocked. One clock for all. */
+@keyframes hs-swing {
+  0% { transform: rotate(46deg); }
+  30% { transform: rotate(-20deg); }
+  41% { transform: rotate(-26deg); }
+  48% { transform: rotate(58deg); }
+  53% { transform: rotate(44deg); }
+  58% { transform: rotate(55deg); }
+  72%, 100% { transform: rotate(46deg); }
+}
+@keyframes hs-spark {
+  0%, 47.5% { opacity: 0; transform: translateX(-6px); }
+  49% { opacity: 1; transform: translateX(0); }
+  66%, 100% { opacity: 0; transform: translateX(20px); }
+}
+@keyframes hs-ring {
+  0%, 47.5% { opacity: 0; transform: scale(0.2); }
+  49% { opacity: 1; }
+  62%, 100% { opacity: 0; transform: scale(2); }
+}
+@keyframes hs-pill {
+  0%, 47.5%, 70%, 100% { transform: none; }
+  50% { transform: translateX(5px) rotate(1.5deg); }
+  56% { transform: translateX(-1.5px); }
+  62% { transform: translateX(1px); }
 }
 @keyframes tour-follow-progress { from { width: 0; } to { width: 100%; } }
-@keyframes hammer-swing {
-  0% { transform: rotate(0); }
-  34% { transform: rotate(-34deg); }
-  45% { transform: rotate(18deg); }
-  51% { transform: rotate(12deg); }
-  57% { transform: rotate(16deg); }
-  70%, 100% { transform: rotate(0); }
-}
-@keyframes hammer-spark {
-  0%, 44% { opacity: 0; transform: scale(0.3); }
-  47% { opacity: 1; transform: scale(1); }
-  62%, 100% { opacity: 0; transform: scale(1.4); }
-}
 /* Feedback's Sent (components/feedback-sheet.tsx): the tick pops in. */
 @keyframes feedback-pop {
   0% { transform: scale(0.4); opacity: 0; }
@@ -270,8 +308,9 @@ html[data-keyboard] [data-bottom-stack] {
   .tour-moon-full { animation: tour-moon-full 1.2s ease-out both; }
 }
 .tour-scan { left: -30%; }
-.hammer-swing { transform-box: view-box; transform-origin: 30px 72px; }
-.hammer-spark { transform-box: fill-box; transform-origin: center; opacity: 0; }
+.hs-swing { transform-box: view-box; transform-origin: 22px 92px; transform: rotate(46deg); }
+.hs-spark { opacity: 0; }
+.hs-ring { transform-box: fill-box; transform-origin: center; opacity: 0; }
 @media (prefers-reduced-motion: no-preference) {
   .tour-in { animation: tour-in 320ms ease-out both; }
   .tour-finger-up { animation: tour-finger-up 560ms ease-out both; }
@@ -281,12 +320,19 @@ html[data-keyboard] [data-bottom-stack] {
   .tour-reveal { animation: tour-reveal 5s ease-out infinite; }
   .tour-reveal-late { animation: tour-reveal-late 5s cubic-bezier(0.3, 1.4, 0.5, 1) infinite; }
   .tour-follow-progress { animation: tour-follow-progress linear both; }
-  .add-type { animation: add-type 6s steps(22, end) both; }
+  .add-ping { animation: add-ping 1.1s ease-out 2 both; }
+  .add-type { animation: add-type 1.7s steps(22, end) both; }
   .add-caret { animation: add-caret 0.9s steps(1) infinite; }
-  .add-chip { animation: add-chip 400ms cubic-bezier(0.3, 1.4, 0.5, 1) both; }
-  .add-fold { animation: add-fold 4.5s cubic-bezier(0.65, 0, 0.35, 1) infinite; }
-  .hammer-swing { animation: hammer-swing 2.4s cubic-bezier(0.45, 0, 0.3, 1) infinite; }
-  .hammer-spark { animation: hammer-spark 2.4s ease-out infinite; }
+  .add-bar { animation: add-bar 320ms ease-out both; }
+  .add-name { animation: add-name 1.6s ease-out both; }
+  .add-ayat { animation: add-ayat 2.1s cubic-bezier(0.3, 1.4, 0.5, 1) both; }
+  .add-eq { animation: add-eq 0.7s ease-in-out infinite; }
+  .add-progress { animation: add-progress 3.6s linear 0.3s both; }
+  .add-mark { animation: add-mark 450ms ease-out both; }
+  .hs-swing { animation: hs-swing 2.8s cubic-bezier(0.5, 0, 0.3, 1) infinite; }
+  .hs-spark { animation: hs-spark 2.8s ease-out infinite; }
+  .hs-ring { animation: hs-ring 2.8s ease-out infinite; }
+  .hs-pill { animation: hs-pill 2.8s ease-out infinite; }
 }
 @keyframes meaning-in {
   from { opacity: 0; transform: translateY(-4px); }

@@ -242,12 +242,12 @@ async function sweep(page: Page, who: "tester" | "owner") {
     check("owner: /add goes on to the Add screen", new URL(page.url()).pathname === "/admin", page.url());
   } else {
     check("tester: the Add tab says Available soon", landed === "/add" && /Available soon/.test(main), `${landed}: ${main.slice(0, 60)}`);
-    // Nothing that adds: no field, no file picker, no link out, no form. The
-    // only buttons are the cards' own dots (Nov 23 2026), which turn a card.
-    const controls = await page.locator("main a[href], main input, main textarea, main form, main button:not([aria-current])").count();
+    // Nothing that adds, and since Nov 24 2026 nothing to press at all: the
+    // five turning cards and their dots became three steps on one line.
+    const controls = await page.locator("main a[href], main input, main textarea, main form, main button").count();
     check("tester: nothing to add with on it", controls === 0, `${controls} controls`);
-    const dots = await page.locator("main button[aria-current]").count();
-    check("tester: the cards turn by their dots", dots === 5, `${dots} dots`);
+    const steps = await page.locator("main ol > li").count();
+    check("tester: how it works is three steps", steps === 3, `${steps} steps`);
     await page.goto(`${BASE}/admin`);
     await page.waitForTimeout(1200);
     check("tester: /admin still goes Home", new URL(page.url()).pathname === "/", page.url());

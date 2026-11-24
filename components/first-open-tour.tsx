@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, Heart } from "lucide-react";
+import HammerSoon from "@/components/hammer-soon";
 import StreakMoon, { MoonBeads } from "@/components/streak-moon";
 import { FULL_MOON_DAYS, moonFraction } from "@/lib/streak";
 
@@ -141,7 +142,7 @@ const PAGES: { picture: () => React.ReactNode; badge?: React.ReactNode; title: s
   },
   {
     picture: AddPicture,
-    badge: <AvailableSoon />,
+    badge: <HammerSoon size={64} />,
     title: "Paste a link. Layl names it.",
     lines: ["Any recitation on YouTube, Instagram or TikTok."],
   },
@@ -460,34 +461,3 @@ export function AddPicture() {
   );
 }
 
-/**
- * Available soon (it said "Coming soon" until the owner's word, Nov 23
- * 2026), with a claw hammer that winds up, strikes and sparks. The
- * owner liked the motion and not the first drawing ("not obvious it's a
- * hammer"), and picked this one, steel and wood, of three (Nov 23 2026).
- * Drawn upright in its own units, set at 40°, swung about the end of the
- * handle (globals.css, `.hammer-swing`).
- */
-export function AvailableSoon() {
-  return (
-    <span className="flex h-[38px] w-fit items-center gap-2 rounded-full bg-surface-2 pr-3.5 pl-1.5 text-sm font-bold text-text">
-      <svg aria-hidden width="40" height="30" viewBox="-6 0 110 80" className="overflow-visible">
-        <g className="hammer-spark" stroke="#ffd166" strokeWidth="5" strokeLinecap="round">
-          <path d="M88 56l7-5" />
-          <path d="M91 62l8 0" />
-        </g>
-        <g className="hammer-swing">
-          <g transform="rotate(40 30 72)">
-            <rect x="26" y="26" width="8" height="46" rx="4" fill="#c68a52" />
-            <rect x="26" y="52" width="8" height="20" rx="4" fill="#8b5a33" />
-            <path d="M23 14C14 14 7 17 3 25c-1 2.5 1.5 4 3.5 2.5C10 22 15 20.5 23 21z" fill="#c9d2dc" />
-            <rect x="22" y="12" width="16" height="17" rx="3" fill="#dfe6ee" />
-            <rect x="37" y="14" width="16" height="13" rx="2" fill="#c9d2dc" />
-            <rect x="51" y="12.5" width="5.5" height="16" rx="1.8" fill="#9aa7b4" />
-          </g>
-        </g>
-      </svg>
-      Available soon
-    </span>
-  );
-}

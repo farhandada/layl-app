@@ -1498,9 +1498,12 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   localhost only, same in the Simulator's Safari.
 - **A tester has the Add tab too, and it says Available soon** (the owner's
   ask, Nov 21 2026, on seeing the tester view with four tabs). Theirs goes
-  to `/add` (`app/(app)/add/page.tsx`), five moving cards on how adding
-  works (`components/add-soon.tsx`, Nov 23 2026), each something the
-  pipeline really does, with nothing to add with; the
+  to `/add` (`app/(app)/add/page.tsx`), three steps down one line on how
+  adding works (`components/add-soon.tsx`; five turning cards until Nov 24
+  2026, "a little bit too much"), green running down the line as each step
+  acts itself out, under a big struck hammer (`components/hammer-soon.tsx`,
+  shared with the tour); each step something the pipeline really does,
+  with nothing to add with; the
   owner's still goes to `/admin`, and `/add` sends the owner on to it. Not
   `/admin` drawn differently, on purpose: `proxy.ts` refusing a tester
   `/admin` and `/api/admin` stays the whole of what keeps them from adding,

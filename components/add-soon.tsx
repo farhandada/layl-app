@@ -1,261 +1,213 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { Check } from "lucide-react";
-import { AddPicture, AvailableSoon, BARS } from "@/components/first-open-tour";
+import { useEffect, useState } from "react";
+import { Link2 } from "lucide-react";
+import HammerSoon from "@/components/hammer-soon";
+import { BARS } from "@/components/first-open-tour";
 
 /**
- * A tester's Add tab: what adding your own recitation will do, a card at a
- * time, before it is theirs to use. The owner, Nov 23 2026, on the plain
- * "Coming soon" screen it replaced ("this just looks straight up AI"): cards
- * to go through, each a moving picture like the first-open tour's, saying
- * how it works.
+ * A tester's Add tab: how adding your own recitation will work, before it is
+ * theirs to use.
  *
- * Every card is something the pipeline does today, for the owner: the gate
- * that refuses anything but the Qur'an (lib/detect-audio.ts), the surah and
- * ayat named from the audio and never from the caption (lib/detect-chain.ts),
- * the talk trim and the silences Skip breaks passes over (lib/talk-trim-guard,
- * lib/gap-skip.ts), and every ayah's start and end measured
- * (lib/forced-align.ts). Nothing here is a promise the code doesn't keep.
+ * Three steps down one line, all on the screen at once (A of three mock-ups,
+ * Nov 24 2026). It was five cards that turned by themselves every six
+ * seconds; the owner found it "a little bit too much", and a card turning
+ * under you took the explanation away before it was read ("it goes to the
+ * other page"). They asked for arrows and connectors, simple and condensed,
+ * and for the motion to be solid — so the line itself is what moves: green
+ * runs down it a step at a time, and each step acts itself out as it lights
+ * (the link types in; the sound is heard and the surah named; the
+ * recitation plays and its ayat light). Then it starts again.
  *
- * The cards turn by themselves, by a swipe, or by a dot; a turn by hand
- * restarts the clock so the card you chose isn't taken away under you.
+ * Each step is still something the pipeline does today, for the owner:
+ * links and uploads (lib/import-pipeline.ts, lib/upload-pipeline.ts), the
+ * Qur'an-only gate and the surah and ayat named from the audio
+ * (lib/detect-audio.ts, lib/detect-chain.ts), and every ayah timed for
+ * follow-along (lib/forced-align.ts). The talk trim is real too and is left
+ * out on purpose: "Talk cut out" was the owner's example of a line that
+ * isn't clear.
  */
-const CARDS = [
-  {
-    picture: LinkPicture,
-    title: "Paste a link, or pick a file",
-    line: "YouTube, Instagram, TikTok, or a recording on your phone.",
-  },
-  {
-    picture: GatePicture,
-    title: "Only recitation gets in",
-    line: "Layl listens first. Anything that isn't the Qur'an is turned away.",
-  },
-  {
-    picture: AddPicture,
-    title: "It names the surah and ayat",
-    line: "From what it hears, not from the title. Nothing to type.",
-  },
-  {
-    picture: CleanPicture,
-    title: "The extra comes out",
-    line: "Talk before and after is cut. Long silences are skipped.",
-  },
-  {
-    picture: TimedPicture,
-    title: "Every ayah, timed",
-    line: "Where each one starts and ends, so you can follow along.",
-  },
+const STEPS = [
+  { title: "Paste a link", line: "YouTube, Instagram, TikTok, or a file", picture: LinkStep },
+  { title: "Layl listens", line: "Qur'an only. It names the surah and ayat.", picture: ListenStep },
+  { title: "Ready to play", line: "Follow along, ayah by ayah.", picture: PlayStep },
 ];
 
-const CARD_MS = 6000;
+/** How long each step stays lit; the last holds longer, being the payoff. */
+const STEP_MS = [2600, 3000, 4200];
+
+type StepState = "next" | "on" | "done";
 
 export default function AddSoon() {
-  const [card, setCard] = useState(0);
-  // Bumped by a turn by hand, so the clock starts again from that card.
-  const [manual, setManual] = useState(0);
-  useEffect(() => {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const timer = window.setInterval(() => setCard((c) => (c + 1) % CARDS.length), CARD_MS);
-    return () => window.clearInterval(timer);
-  }, [manual]);
-  const go = (i: number) => {
-    setCard((i + CARDS.length) % CARDS.length);
-    setManual((m) => m + 1);
-  };
-
-  const swipe = useRef<{ x: number; y: number } | null>(null);
-  const onPointerUp = (e: React.PointerEvent) => {
-    const from = swipe.current;
-    swipe.current = null;
-    if (!from) return;
-    const dx = e.clientX - from.x;
-    if (Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(e.clientY - from.y) * 1.5) return;
-    go(card + (dx < 0 ? 1 : -1));
-  };
-
-  const { picture: Picture, title, line } = CARDS[card];
-  return (
-    <div
-      className="mx-auto flex min-h-[calc(100dvh-10rem)] w-full max-w-md touch-pan-y flex-col px-5 pt-[calc(1.25rem+env(safe-area-inset-top))]"
-      onPointerDown={(e) => (swipe.current = { x: e.clientX, y: e.clientY })}
-      onPointerUp={onPointerUp}
-      onPointerCancel={() => (swipe.current = null)}
-    >
-      <AvailableSoon />
-      <h1 className="mt-3 text-[32px] leading-[1.05] font-black tracking-[-0.03em]">Add your own recitations</h1>
-
-      <div key={card} className="tour-in flex flex-1 flex-col">
-        <div className="flex min-h-[300px] flex-1 items-center justify-center py-4">
-          <Picture />
-        </div>
-        <p className="text-xs font-bold tracking-[0.14em] text-accent tabular-nums">
-          {card + 1} / {CARDS.length}
-        </p>
-        <h2 className="mt-1 text-[22px] leading-tight font-extrabold tracking-[-0.02em]">{title}</h2>
-        <p className="mt-1.5 min-h-[2.75rem] text-[15px] leading-snug text-muted">{line}</p>
-      </div>
-
-      <div className="mt-2 mb-4 flex justify-center">
-        {CARDS.map((c, i) => (
-          <button
-            key={c.title}
-            type="button"
-            onClick={() => go(i)}
-            aria-label={`${i + 1}: ${c.title}`}
-            aria-current={i === card}
-            className="flex h-11 w-11 items-center justify-center"
-          >
-            <span className={`h-1.5 rounded-full transition-all ${i === card ? "w-5 bg-accent" : "w-1.5 bg-border"}`} />
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-/** A link typing itself into a field, and where links can come from. */
-function LinkPicture() {
-  return (
-    <div className="flex flex-col items-center gap-5">
-      <div className="flex h-12 w-[270px] items-center rounded-full border border-border bg-surface px-4">
-        <span className="add-type overflow-hidden font-mono text-[13px] whitespace-nowrap text-text">
-          instagram.com/reel/C9x…
-        </span>
-        <span className="add-caret ml-0.5 h-4 w-[2px] bg-accent" />
-      </div>
-      <div className="flex flex-wrap justify-center gap-2">
-        {["YouTube", "Instagram", "TikTok", "Your files"].map((s, i) => (
-          <span
-            key={s}
-            className="add-chip rounded-full bg-surface-2 px-3 py-1.5 text-[13px] font-semibold text-text"
-            style={{ animationDelay: `${300 + i * 120}ms` }}
-          >
-            {s}
-          </span>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-/** Its sound swept, and the verdict: the Qur'an, so it's let in. */
-function GatePicture() {
-  return (
-    <div className="flex flex-col items-center gap-7">
-      <div aria-hidden className="relative overflow-hidden px-1.5">
-        <div className="flex h-[72px] items-center gap-[3px]">
-          {BARS.map((h, i) => (
-            <span key={i} className="w-1 rounded-full bg-[#2a3644]" style={{ height: h }} />
-          ))}
-        </div>
-        <span className="tour-scan absolute inset-y-0 w-[30%] bg-linear-to-r from-transparent via-accent/20 to-transparent" />
-      </div>
-      <span className="tour-reveal-late flex items-center gap-2 rounded-full bg-accent/12 py-2 pr-4 pl-2 text-[15px] font-bold text-accent">
-        <span className="flex size-6 items-center justify-center rounded-full bg-accent text-black">
-          <Check size={15} strokeWidth={3} />
-        </span>
-        Qur&apos;an recitation
-      </span>
-    </div>
-  );
-}
-
-/**
- * A recording laid out in a strip, talk at the front and a long silence in
- * the middle, which fold away and leave the recitation joined up.
- */
-function CleanPicture() {
-  const recite = (n: number, from: number) =>
-    BARS.slice(from, from + n).map((h, i) => (
-      <span key={i} className="w-[3px] shrink-0 rounded-full bg-accent" style={{ height: Math.round(h * 0.75) }} />
-    ));
-  return (
-    <div aria-hidden className="flex h-[110px] w-[290px] items-center justify-center whitespace-nowrap">
-      <span className="add-fold flex h-full shrink-0 flex-col items-center justify-center gap-2 overflow-hidden" style={{ width: "26%" }}>
-        <span className="text-[11px] font-semibold tracking-wide text-muted uppercase">Talk</span>
-        <span className="flex h-12 items-center gap-[3px]">
-          {[14, 22, 10, 26, 18, 12, 24, 16].map((h, i) => (
-            <span key={i} className="w-[3px] rounded-full bg-[#3a4756]" style={{ height: h }} />
-          ))}
-        </span>
-      </span>
-      <span className="flex h-12 shrink-0 items-center gap-[3px] px-1">{recite(11, 0)}</span>
-      <span className="add-fold flex h-full shrink-0 flex-col items-center justify-center gap-2 overflow-hidden" style={{ width: "24%" }}>
-        <span className="text-[11px] font-semibold tracking-wide text-muted uppercase">Silence</span>
-        <span className="flex h-12 w-full items-center px-2">
-          <span className="h-[2px] w-full rounded-full bg-[#2a3644]" />
-        </span>
-      </span>
-      <span className="flex h-12 shrink-0 items-center gap-[3px] px-1">{recite(11, 12)}</span>
-    </div>
-  );
-}
-
-/** Where each ayah begins, dropped on the recording as a playhead passes it. */
-const MARKS = [0.06, 0.29, 0.5, 0.74];
-const TIMED_MS = 5000;
-
-function TimedPicture() {
-  const [p, setP] = useState(0);
+  // `run` counts loops, so each time round every picture remounts and
+  // starts its motion from the top. With less motion asked for, all three
+  // steps simply show done.
+  const [{ active, run }, setPhase] = useState({ active: 0, run: 0 });
   useEffect(() => {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      const t = window.setTimeout(() => setP(0.6), 0);
+      const t = window.setTimeout(() => setPhase({ active: STEPS.length, run: 0 }), 0);
       return () => window.clearTimeout(t);
     }
-    const start = performance.now();
-    let frame = 0;
-    const tick = (now: number) => {
-      setP(((now - start) % TIMED_MS) / TIMED_MS);
-      frame = requestAnimationFrame(tick);
-    };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, []);
-  const lit = MARKS.filter((m) => p >= m).length;
+    const t = window.setTimeout(
+      () =>
+        setPhase((p) =>
+          p.active + 1 < STEPS.length ? { active: p.active + 1, run: p.run } : { active: 0, run: p.run + 1 },
+        ),
+      STEP_MS[Math.min(active, STEPS.length - 1)],
+    );
+    return () => window.clearTimeout(t);
+  }, [active, run]);
+
   return (
-    <div aria-hidden className="flex flex-col items-center gap-5">
-      <div className="relative w-[290px] pt-9">
-        {MARKS.map((m, i) => (
-          <span
-            key={m}
-            className={`absolute top-0 flex flex-col items-center transition-all duration-300 ${p >= m ? "opacity-100" : "translate-y-1 opacity-0"}`}
-            style={{ left: `${m * 100}%`, transform: "translateX(-50%)" }}
-          >
-            <span
-              className={`flex size-6 items-center justify-center rounded-full text-[11px] font-bold ${i === lit - 1 ? "bg-accent text-black" : "bg-surface-2 text-text"}`}
-            >
-              {i + 1}
-            </span>
-            <span className={`h-[86px] w-px ${i === lit - 1 ? "bg-accent" : "bg-white/20"}`} />
-          </span>
-        ))}
-        <div className="flex h-[72px] items-center justify-between">
-          {BARS.map((h, i) => (
-            <span
-              key={i}
-              className={`w-1 rounded-full ${i / BARS.length < p ? "bg-accent" : "bg-[#2a3644]"}`}
-              style={{ height: h }}
-            />
-          ))}
-        </div>
-        <span className="absolute bottom-0 h-[72px] w-[2px] rounded-full bg-text" style={{ left: `${p * 100}%` }} />
-      </div>
-      <p className="h-5 text-[15px] font-semibold tabular-nums">
-        {lit > 0 ? (
-          <>
-            Ayah {lit} <span className="font-medium text-muted">· starts {formatTime(MARKS[lit - 1] * 74)}</span>
-          </>
-        ) : (
-          <span className="text-muted">Listening…</span>
-        )}
-      </p>
+    <div className="mx-auto flex w-full max-w-md flex-col px-5 pt-[calc(1.5rem+env(safe-area-inset-top))] pb-8">
+      <HammerSoon size={120} />
+      <h1 className="mt-4 text-[30px] leading-[1.05] font-black tracking-[-0.03em]">Add your own recitations</h1>
+
+      <ol className="mt-6">
+        {STEPS.map(({ title, line, picture: Picture }, i) => {
+          const state: StepState = i < active ? "done" : i === active ? "on" : "next";
+          const last = i === STEPS.length - 1;
+          return (
+            <li key={title} className="grid grid-cols-[28px_minmax(0,1fr)] gap-x-3.5">
+              <div className="flex flex-col items-center">
+                <span
+                  className={`relative flex size-7 shrink-0 items-center justify-center rounded-full text-[13px] font-extrabold transition-colors duration-300 ${
+                    state === "next" ? "border-2 border-border text-muted" : "bg-accent text-black"
+                  }`}
+                >
+                  {state === "on" && <span key={run} aria-hidden className="add-ping absolute inset-0 rounded-full bg-accent" />}
+                  {i + 1}
+                </span>
+                {!last && (
+                  <span aria-hidden className="relative mt-1.5 w-0.5 flex-1 overflow-hidden rounded-full bg-border">
+                    <span
+                      className={`absolute inset-x-0 top-0 bg-accent transition-[height] ease-in-out ${
+                        state === "done" ? "h-full duration-500" : "h-0 duration-200"
+                      }`}
+                    />
+                  </span>
+                )}
+                {!last && (
+                  <svg aria-hidden width="12" height="8" viewBox="0 0 12 8" className="-mt-px mb-1">
+                    <path
+                      d="M1 1l5 5 5-5"
+                      fill="none"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      className={`transition-colors delay-300 duration-200 ${state === "done" ? "stroke-accent" : "stroke-border"}`}
+                    />
+                  </svg>
+                )}
+              </div>
+              <div className={last ? "" : "pb-5"}>
+                <h2 className="mt-0.5 text-[17px] leading-tight font-extrabold tracking-[-0.01em]">{title}</h2>
+                <p className="mt-0.5 mb-3 text-[14px] leading-snug text-muted">{line}</p>
+                <Picture key={`${run}-${state}`} state={state} />
+              </div>
+            </li>
+          );
+        })}
+      </ol>
     </div>
   );
 }
 
-function formatTime(seconds: number) {
-  const s = Math.round(seconds);
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+const card = "rounded-[14px] border border-border bg-surface";
+
+/** The link typing itself in. */
+function LinkStep({ state }: { state: StepState }) {
+  return (
+    <div aria-hidden className={`${card} flex h-[44px] items-center gap-2 px-3`}>
+      <Link2 size={16} className="shrink-0 text-muted" />
+      <span
+        className={`overflow-hidden font-mono text-[12.5px] whitespace-nowrap ${state === "on" ? "add-type" : ""} ${
+          state === "next" ? "max-w-0" : ""
+        }`}
+      >
+        instagram.com/reel/C9x…
+      </span>
+      {state === "on" && <span className="add-caret h-4 w-0.5 shrink-0 bg-accent" />}
+    </div>
+  );
+}
+
+/** The sound swept as it is heard, then the surah and the ayat it is. */
+function ListenStep({ state }: { state: StepState }) {
+  const bars = BARS.slice(0, 26);
+  return (
+    <div aria-hidden className={`${card} flex items-center gap-3.5 p-3.5`}>
+      <div className="relative flex h-10 min-w-0 flex-1 items-center gap-[2px] overflow-hidden">
+        {bars.map((h, i) => (
+          <span
+            key={i}
+            className={`w-[3px] shrink-0 rounded-full ${state === "next" ? "bg-[#2a3644]" : "bg-accent"} ${
+              state === "on" ? "add-bar" : ""
+            }`}
+            style={{ height: Math.round(h * 0.62), animationDelay: `${i * 34}ms` }}
+          />
+        ))}
+      </div>
+      <div className="flex w-[84px] shrink-0 flex-col items-end">
+        <span
+          dir="rtl"
+          lang="ar"
+          className={`font-arabic text-[24px] leading-[1.15] ${state === "next" ? "opacity-0" : ""} ${state === "on" ? "add-name" : ""}`}
+        >
+          الإسراء
+        </span>
+        <span
+          className={`text-[12px] font-bold text-accent ${state === "next" ? "opacity-0" : ""} ${state === "on" ? "add-ayat" : ""}`}
+        >
+          Ayat 1–14
+        </span>
+      </div>
+    </div>
+  );
+}
+
+/** The finished recitation playing, its ayat lighting on the line as they pass. */
+const AYAH_MARKS = [0, 0.27, 0.52, 0.78];
+
+function PlayStep({ state }: { state: StepState }) {
+  const playing = state === "on";
+  return (
+    <div aria-hidden className={`${card} p-2.5`}>
+      <div className="flex items-center gap-3">
+        <span className="flex size-12 shrink-0 items-center justify-center rounded-lg bg-surface-2">
+          <span dir="rtl" lang="ar" className="font-arabic text-[17px]">
+            الإسراء
+          </span>
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-[15px] font-bold">Al-Isra · 1–14</p>
+          <p className="mt-px text-[13px] text-muted">Youssef Gebril</p>
+        </div>
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-accent">
+          {playing ? (
+            <span className="flex h-3.5 items-end gap-[2px]">
+              {[0, 1, 2].map((b) => (
+                <span key={b} className="add-eq w-[3px] rounded-full bg-black" style={{ animationDelay: `${b * 140}ms` }} />
+              ))}
+            </span>
+          ) : (
+            <svg width="13" height="13" viewBox="0 0 24 24" className="ml-0.5">
+              <path d="M6 3.5l15 8.5-15 8.5z" fill="black" />
+            </svg>
+          )}
+        </span>
+      </div>
+      <div className="relative mx-1 mt-3 mb-1.5 h-[3px] rounded-full bg-border">
+        <span className={`absolute inset-y-0 left-0 rounded-full bg-accent ${playing ? "add-progress" : "w-0"}`} />
+        {/* In step with add-progress: it runs 3.6s after a 0.3s wait. */}
+        {AYAH_MARKS.map((m) => (
+          <span
+            key={m}
+            className={`absolute top-1/2 size-[7px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-border ${playing ? "add-mark" : ""}`}
+            style={{ left: `${m * 100}%`, animationDelay: `${300 + m * 3600}ms` }}
+          />
+        ))}
+      </div>
+    </div>
+  );
 }
