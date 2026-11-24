@@ -37,40 +37,25 @@ export default function NightSky({ className = "" }: { className?: string }) {
   }, [key]);
 
   const lit = useLitWord(ayah.words.length, key);
-  const size = ayah.words.length <= 5 ? "text-[30px]" : ayah.words.length <= 9 ? "text-[25px]" : "text-[20px]";
+  // Sized by how much there is to read, so a long ayah takes two lines, not
+  // four, and the moon keeps its sky (the owner, Nov 24 2026, on Al-Qamar 17
+  // running into the moon's glow: "it's like bleeding in the translation").
+  const chars = ayah.words.join(" ").length;
+  const size = chars <= 26 ? "text-[30px]" : chars <= 46 ? "text-[24px]" : "text-[20px]";
+  const long = meaning(ayah).length > 70;
 
   return (
     <div className={`night-sky relative flex w-full flex-col overflow-hidden ${className}`}>
-      <svg aria-hidden viewBox="0 0 390 470" preserveAspectRatio="xMidYMin slice" className="absolute inset-0 h-full w-full">
-        <defs>
-          <linearGradient id="night-tail" x1="0" y1="0" x2="1" y2="0">
-            <stop offset="0" stopColor="#fff" />
-            <stop offset="1" stopColor="#fff" stopOpacity="0" />
-          </linearGradient>
-        </defs>
-        {STARS.map((s, i) => (
-          <circle
-            key={i}
-            cx={s.x}
-            cy={s.y}
-            r={s.r}
-            fill="#ffffff"
-            className="night-twinkle"
-            style={{ animationDuration: `${s.d}s`, animationDelay: `-${s.delay}s` }}
-          />
-        ))}
-        <g className="night-shoot">
-          <line x1="300" y1="40" x2="358" y2="6" stroke="url(#night-tail)" strokeWidth="2" strokeLinecap="round" />
-        </g>
-      </svg>
-
-      <div className="relative flex flex-col items-center gap-1.5 px-6 pt-[calc(env(safe-area-inset-top)+1.25rem)] text-center">
+      {/* The ayah's own band: nothing drawn behind it, since a star beside
+          Arabic reads as a vowel mark and one inside an English word reads
+          as a speck on the page. */}
+      <div className="relative flex shrink-0 flex-col items-center gap-1.5 px-6 pt-[calc(env(safe-area-inset-top)+1.25rem)] pb-2 text-center">
         <span className="text-[11px] font-bold tracking-[0.16em] text-accent uppercase">Today&apos;s ayah</span>
         <p
           key={key}
           dir="rtl"
           lang="ar"
-          className={`night-ayah-in flex flex-wrap justify-center gap-x-3 font-arabic leading-[1.7] ${size}`}
+          className={`night-ayah-in flex flex-wrap justify-center gap-x-3 font-arabic leading-[1.65] ${size}`}
         >
           {ayah.words.map((w, i) => (
             <span
@@ -81,12 +66,48 @@ export default function NightSky({ className = "" }: { className?: string }) {
             </span>
           ))}
         </p>
-        <p className="max-w-[320px] text-[13px] leading-snug text-[#c0c9d3]">
-          {meaning(ayah)} <span className="text-muted">· {reference(ayah)}</span>
+        <p className={`max-w-[330px] leading-snug text-[#c0c9d3] ${long ? "text-[12px]" : "text-[13px]"}`}>
+          {meaning(ayah)} <span className="whitespace-nowrap text-muted">· {reference(ayah)}</span>
         </p>
       </div>
 
-      <MoonOverWater />
+      {/* The sky under the ayah, and the moon and water at its foot. In the
+          flow, so the moon is always below the words however long they run;
+          the scene keeps its own shape and is anchored to the bottom, so a
+          tall screen gets more sky above the moon and a short one loses sky,
+          never the waterline. */}
+      <div
+        className="relative flex flex-1 flex-col justify-end overflow-hidden"
+        // Never shorter than the scene and a gap: below that the moon was
+        // cropped from the top and came up against the translation, which
+        // is what the owner saw on a long ayah (Nov 24 2026). The page
+        // scrolls before the moon touches the words.
+        style={{ minHeight: `calc(100vw * ${SCENE.h / SCENE.w} + 1.5rem)` }}
+      >
+        <svg aria-hidden viewBox="0 0 390 400" preserveAspectRatio="xMidYMax slice" className="absolute inset-0 h-full w-full">
+          <defs>
+            <linearGradient id="night-tail" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0" stopColor="#fff" />
+              <stop offset="1" stopColor="#fff" stopOpacity="0" />
+            </linearGradient>
+          </defs>
+          {STARS.map((s, i) => (
+            <circle
+              key={i}
+              cx={s.x}
+              cy={s.y}
+              r={s.r}
+              fill="#ffffff"
+              className="night-twinkle"
+              style={{ animationDuration: `${s.d}s`, animationDelay: `-${s.delay}s` }}
+            />
+          ))}
+          <g className="night-shoot">
+            <line x1="310" y1="60" x2="366" y2="28" stroke="url(#night-tail)" strokeWidth="2" strokeLinecap="round" />
+          </g>
+        </svg>
+        <MoonOverWater />
+      </div>
     </div>
   );
 }
@@ -98,9 +119,9 @@ export default function NightSky({ className = "" }: { className?: string }) {
  * sea under a full moon): the icon's scene (lib/moon-water.ts, the geometry the streak
  * moment shares), at a size that leaves room above it for the ayah.
  */
-const SCENE = { w: 390, h: 300 };
-const MOON = { cx: 195, cy: 150, r: 74 };
-const WATER = 186;
+const SCENE = { w: 390, h: 260 };
+const MOON = { cx: 195, cy: 124, r: 64 };
+const WATER = 158;
 const CRATERS: [number, number, number][] = [
   [-0.42, -0.38, 0.17], [0.3, -0.55, 0.11], [0.05, -0.18, 0.08], [0.52, -0.12, 0.14],
   [-0.68, 0.05, 0.09], [-0.15, -0.7, 0.07], [0.7, -0.42, 0.06], [-0.3, 0.22, 0.12],
@@ -108,19 +129,20 @@ const CRATERS: [number, number, number][] = [
 ];
 const WAVES = [
   { top: WATER, amp: 2.5, len: 130, phase: 0.4, fill: "#13243a", drift: 26 },
-  { top: WATER + 28, amp: 4.5, len: 170, phase: 1.8, fill: "#0f1e31", drift: 21 },
-  { top: WATER + 60, amp: 6.5, len: 220, phase: 3.1, fill: "#0c1828", drift: 17 },
-  { top: WATER + 88, amp: 8, len: 260, phase: 0.9, fill: "#0a1422", drift: 14 },
+  { top: WATER + 24, amp: 4, len: 170, phase: 1.8, fill: "#0f1e31", drift: 21 },
+  { top: WATER + 50, amp: 6, len: 220, phase: 3.1, fill: "#0c1828", drift: 17 },
+  { top: WATER + 74, amp: 7.5, len: 260, phase: 0.9, fill: "#0a1422", drift: 14 },
 ].map((w) => ({ ...w, d: wavePath(w.top, w.amp, w.len, w.phase, SCENE.w, SCENE.h) }));
-const GLADE = [glade(2, WATER + 5, WATER + 26, 110, 56, MOON.cx), glade(3, WATER + 33, WATER + 58, 72, 40, MOON.cx)];
+const GLADE = [glade(2, WATER + 4, WATER + 22, 96, 48, MOON.cx), glade(3, WATER + 28, WATER + 48, 64, 36, MOON.cx)];
 
 function MoonOverWater() {
   return (
     <svg
       aria-hidden
       viewBox={`0 0 ${SCENE.w} ${SCENE.h}`}
-      preserveAspectRatio="xMidYMax slice"
-      className="relative block min-h-0 w-full flex-1"
+      className="relative block w-full shrink-0"
+      // Its own shape at any width; the box above it crops sky, not this.
+      style={{ aspectRatio: `${SCENE.w} / ${SCENE.h}` }}
     >
       <defs>
         <radialGradient id="night-glow" cx="50%" cy="50%" r="50%">
@@ -184,7 +206,7 @@ function MoonOverWater() {
         </g>
       ))}
       {/* Into the page under it, so the welcome sits on night, not on a band. */}
-      <rect y={SCENE.h - 80} width={SCENE.w} height="84" fill="url(#night-fade)" />
+      <rect y={SCENE.h - 72} width={SCENE.w} height="76" fill="url(#night-fade)" />
     </svg>
   );
 }
@@ -255,8 +277,9 @@ function todayIn(zone: string | undefined, dateKey: string): Today {
 }
 
 /**
- * A fixed scatter, so the sky is the same picture on every open, kept clear
- * of the ayah at the top.
+ * A fixed scatter, so the sky is the same picture on every open. In the sky
+ * box's units (390 x 400, bottom-anchored, the scene's top at 140): above the
+ * water, and clear of the moon and its glow.
  */
 const STARS = (() => {
   let seed = 7;
@@ -264,13 +287,11 @@ const STARS = (() => {
   const out: { x: number; y: number; r: number; d: number; delay: number }[] = [];
   while (out.length < 30) {
     const x = rnd() * 390;
-    const y = 10 + rnd() * 450;
+    const y = 8 + rnd() * 282;
     const r = 0.5 + rnd() * 1.2;
     const d = 2.5 + rnd() * 3;
     const delay = rnd() * 4;
-    // None behind the ayah at the top: a white dot beside Arabic reads as a
-    // vowel mark. Those behind the moon are hidden by it, and by the water.
-    if (y < 175 && x > 12 && x < 378) continue;
+    if (Math.hypot(x - 195, y - 264) < 100) continue;
     out.push({ x: +x.toFixed(1), y: +y.toFixed(1), r: +r.toFixed(2), d: +d.toFixed(2), delay: +delay.toFixed(2) });
   }
   return out;

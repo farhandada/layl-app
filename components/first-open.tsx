@@ -107,8 +107,10 @@ export default function FirstOpen({
     >
       {step === "welcome" ? (
         <>
-          <NightSky className="h-[64dvh] max-h-[580px] min-h-[200px] shrink" />
-          <div className="login-copy mx-auto flex w-full max-w-md flex-1 flex-col justify-end px-7 pt-8 pb-[calc(2.5rem+env(safe-area-inset-bottom))]">
+          {/* The sky fills everything above the words and button (no band of
+              flat black under the water); they sit on the water's fade. */}
+          <NightSky className="flex-1" />
+          <div className="login-copy relative mx-auto -mt-10 flex w-full max-w-md flex-col px-7 pb-[calc(2.5rem+env(safe-area-inset-bottom))]">
             <p className="text-[15px] font-bold tracking-[0.25em] text-accent">LAYL</p>
             <h1 className="mt-3 mb-7 text-[44px] leading-none font-black tracking-[-0.04em]">
               {first ? (

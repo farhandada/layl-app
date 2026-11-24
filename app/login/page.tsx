@@ -25,13 +25,12 @@ export default async function LoginPage({
 
   return (
     <main className="flex min-h-dvh flex-col bg-bg">
-      <NightSky
-        // Shrinks before the form does, so a short screen (or the keyboard)
-        // costs sky, never the password field.
-        className="h-[52dvh] max-h-[500px] min-h-[200px] shrink"
-      />
+      {/* Fills everything above the form, which sits on the water's fade.
+          The scene keeps the moon clear of the ayah at any length (it has a
+          floor of its own height), so on a short screen the page scrolls. */}
+      <NightSky className="flex-1" />
 
-      <div className="login-copy mx-auto flex w-full max-w-md flex-1 flex-col justify-end px-7 pt-8 pb-[calc(2.5rem+env(safe-area-inset-bottom))]">
+      <div className="login-copy relative mx-auto -mt-10 flex w-full max-w-md flex-col px-7 pb-[calc(2.5rem+env(safe-area-inset-bottom))]">
         <p className="text-[15px] font-bold tracking-[0.25em] text-accent">LAYL</p>
         <h1 className="mt-3 mb-7 text-[44px] leading-none font-black tracking-[-0.04em]">
           Your reciters.
