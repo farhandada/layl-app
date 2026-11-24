@@ -1029,6 +1029,13 @@ export async function getLibraryItems(): Promise<LibraryItem[]> {
   ];
 }
 
+/** The reciters this account follows, for lists that put them first. */
+export async function getFollowedReciterIds(): Promise<string[]> {
+  const { accountId } = await currentAccount();
+  const rows = await prisma.reciterFollow.findMany({ where: { accountId }, select: { reciterId: true } });
+  return rows.map((r) => r.reciterId);
+}
+
 /**
  * Reciters Library offers to follow: the most played across everyone that
  * this account doesn't follow yet. Popularity, not this account's own

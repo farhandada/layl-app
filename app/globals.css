@@ -421,6 +421,12 @@ input[type="range"]:active::-moz-range-thumb {
   }
 }
 
+/* /reciters (components/reciters-browser.tsx): each letter's card rises in. */
+@keyframes rec-in { from { opacity: 0; transform: translateY(10px); } }
+@media (prefers-reduced-motion: no-preference) {
+  .rec-in { animation: rec-in 450ms ease-out both; }
+}
+
 /* ---- Pick reciters (components/first-open.tsx): faces pop in, float, and
    ring green with a tick when tapped. */
 @keyframes pick-in { from { opacity: 0; transform: scale(0.3); } }

@@ -35,7 +35,10 @@ export default function ReciterList({
   // "card": a grid of large avatars. Only for a short, capped set meant to be
   //   looked at rather than scanned for a name — the home page's opening
   //   picker, not a library listing.
-  variant?: "list" | "row" | "card";
+  // "grouped": the list as one rounded card, rows divided inside it, the way
+  //   iOS Settings groups a section (X, the owner's pick for /reciters, Nov 23
+  //   2026, after the flat list "just looks like a contact list").
+  variant?: "list" | "row" | "card" | "grouped";
 }) {
   if (reciters.length === 0) {
     return (
@@ -115,14 +118,19 @@ export default function ReciterList({
     );
   }
 
+  const grouped = variant === "grouped";
   return (
-    <ul className="divide-y divide-border/60">
+    <ul className={grouped ? "divide-y divide-border/50 overflow-hidden rounded-2xl bg-surface" : "divide-y divide-border/60"}>
       {reciters.map((reciter) => (
         <li key={reciter.id}>
           <PrefetchLink
             href={`/reciter/${reciter.id}`}
             onClick={onSelect && (() => onSelect(reciter))}
-            className="flex items-center gap-3 rounded-lg px-2 py-2.5 transition hover:bg-surface-2/40"
+            className={
+              grouped
+                ? "flex min-h-[60px] items-center gap-3 px-3.5 py-2 transition active:bg-surface-2"
+                : "flex items-center gap-3 rounded-lg px-2 py-2.5 transition hover:bg-surface-2/40"
+            }
           >
             <ReciterAvatar
               name={reciter.name}
@@ -131,7 +139,7 @@ export default function ReciterList({
             />
 
             <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium">{reciter.name}</p>
+              <p className={`truncate font-medium ${grouped ? "text-[15px] font-semibold" : "text-sm"}`}>{reciter.name}</p>
               <p className="truncate text-xs text-muted">
                 {reciter.trackCount}{" "}
                 {reciter.trackCount === 1 ? "recitation" : "recitations"}

@@ -23,8 +23,11 @@ function initialOf(name: string): string {
 
 export default function RecitersBrowser({
   reciters,
+  followed = [],
 }: {
   reciters: ReciterSummary[];
+  /** Reciter ids this account follows: a Following card first, unsearched. */
+  followed?: string[];
 }) {
   const [query, setQuery] = useState("");
 
@@ -47,10 +50,14 @@ export default function RecitersBrowser({
       if (bucket) bucket.push(reciter);
       else byLetter.set(letter, [reciter]);
     }
-    return [...byLetter.entries()];
-  }, [reciters, query]);
+    const sections = [...byLetter.entries()];
+    // Who you follow, first, as its own card; searching shows plain letters,
+    // since a match is a match wherever it's filed.
+    const mine = tokens.length ? [] : reciters.filter((r) => followed.includes(r.id));
+    return mine.length ? [["Following", mine] as [string, ReciterSummary[]], ...sections] : sections;
+  }, [reciters, query, followed]);
 
-  const matchCount = groups.reduce((n, [, list]) => n + list.length, 0);
+  const matchCount = groups.reduce((n, [label, list]) => n + (label === "Following" ? 0 : list.length), 0);
 
   return (
     <>
@@ -100,12 +107,10 @@ export default function RecitersBrowser({
           No reciter matched “{query.trim()}”.
         </p>
       ) : (
-        groups.map(([letter, list]) => (
-          <section key={letter} className="mb-4">
-            <h2 className="mb-1 px-2 text-xs font-semibold tracking-widest text-muted">
-              {letter}
-            </h2>
-            <ReciterList reciters={list} />
+        groups.map(([letter, list], i) => (
+          <section key={letter} className="rec-in mb-5" style={{ animationDelay: `${Math.min(i, 8) * 60}ms` }}>
+            <h2 className="mb-2 px-1 text-[13px] font-bold text-muted">{letter}</h2>
+            <ReciterList reciters={list} variant="grouped" />
           </section>
         ))
       )}
