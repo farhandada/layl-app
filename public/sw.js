@@ -561,8 +561,9 @@ self.addEventListener("fetch", (event) => {
   }
 });
 
-// The daily reminder (lib/push.ts). The server sends a title, a body and where
-// to open; nothing here decides whether to remind — a push that arrives is
+// Every notification (lib/push.ts). The server sends a title, a body, where
+// to open and a tag — one per kind, so a weekly summary doesn't replace an
+// unread streak reminder, and tomorrow's of a kind does replace today's; nothing here decides whether to remind — a push that arrives is
 // shown, since iOS revokes push from a worker that receives one and shows
 // nothing.
 self.addEventListener("push", (event) => {
@@ -577,7 +578,7 @@ self.addEventListener("push", (event) => {
       body: data.body || "",
       icon: "/icons/icon-192.png",
       badge: "/icons/icon-192.png",
-      tag: "daily-reminder",
+      tag: data.tag || "layl",
       data: { url: data.url || "/" },
     }),
   );

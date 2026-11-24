@@ -6,6 +6,7 @@ import BottomSheet from "@/components/bottom-sheet";
 import StreakMoon, { MoonBeads } from "@/components/streak-moon";
 import StreakWeek from "@/components/streak-week";
 import { DailyGoalPicker } from "@/components/account-client";
+import { RemindMeRow } from "@/components/daily-reminder";
 import { useStreak } from "@/components/use-streak";
 import { FULL_MOON_DAYS, moonFraction, type StreakView } from "@/lib/streak";
 
@@ -157,6 +158,9 @@ function StreakSheet({ view, onClose }: { view: StreakView; onClose: () => void 
         <StreakWeek week={view.week} streakDays={days} className="mt-5 rounded-2xl bg-bg/60 px-2 py-3" />
       </div>
       <DailyGoalPicker className="flex w-full items-center gap-3 border-t border-border/60 px-5 pt-4 pb-2" />
+      {/* The reminder beside the goal it is about (the owner, Nov 24 2026:
+          "more easily accessible"); it was gear → Settings → Listening. */}
+      <RemindMeRow className="mx-5 mt-2 mb-2 flex min-h-12 items-center gap-3 border-t border-border/60 pt-1 transition active:opacity-60" />
     </BottomSheet>
   );
 }

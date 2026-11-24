@@ -512,6 +512,36 @@ export async function getContinueListening(limit = 6): Promise<PlayerTrack[]> {
     .map(toPlayerTrack);
 }
 
+/**
+ * The recitation this account is partway through, for the streak reminder's
+ * words (lib/push.ts): the last one played since `since` that is neither a
+ * false start nor as good as finished — the same rule as Pick up, which is
+ * where the notification's tap lands. Takes the account, since the sender
+ * runs outside any request.
+ */
+export async function getResumeFor(
+  accountId: string,
+  since: Date,
+): Promise<{ name: string; secondsLeft: number } | null> {
+  const states = await prisma.trackState.findMany({
+    where: {
+      accountId,
+      lastPlayedAt: { gte: since },
+      resumePositionSeconds: { gte: MIN_RESUME_SECONDS },
+      track: publishedWhere(),
+    },
+    orderBy: { lastPlayedAt: "desc" },
+    take: 10,
+    select: { resumePositionSeconds: true, track: { select: { title: true, surahName: true, durationSeconds: true } } },
+  });
+  for (const s of states) {
+    const at = s.resumePositionSeconds ?? 0;
+    if (!s.track.durationSeconds || isFinishedAt(at, s.track.durationSeconds)) continue;
+    return { name: s.track.surahName ?? s.track.title, secondsLeft: s.track.durationSeconds - at };
+  }
+  return null;
+}
+
 /** Whether a recitation stopped `at` seconds in counts as heard to the end. */
 function isFinishedAt(at: number, durationSeconds: number): boolean {
   // Duration 0 means unknown, so there's no percentage to judge by.

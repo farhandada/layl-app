@@ -23,7 +23,7 @@ import { AccountPicture } from "@/components/account-avatar";
 import { SETTINGS_ROW as row, SettingsGroup, SettingsIcon } from "@/components/settings-group";
 import { formatInviteCode } from "@/lib/invite-code";
 import { ClearSavedPages, DownloadsRow } from "@/components/account-client";
-import { DailyReminderPicker } from "@/components/daily-reminder";
+import { NotificationsRow } from "@/components/daily-reminder";
 import SkipBreaksRow from "@/components/skip-breaks-row";
 import { getSessionExpiry } from "@/lib/session-role";
 import { currentProfile } from "@/lib/account";
@@ -96,7 +96,7 @@ export default async function SettingsPage() {
       {/* The daily goal isn't here: it's in the streak sheet beside the
           streak it changes, and only there (the owner's pick, Nov 2026). */}
       <SettingsGroup title="Listening" footer="Skip breaks: Al-Fatihah between rakahs, and long silences.">
-        <DailyReminderPicker className={row} icon={<SettingsIcon icon={Bell} tint="#5b4bd6" />} />
+        <NotificationsRow className={row} icon={<SettingsIcon icon={Bell} tint="#5b4bd6" />} />
         <SkipBreaksRow className={row} icon={<SettingsIcon icon={FastForward} tint="#0f8f6a" />} />
       </SettingsGroup>
 

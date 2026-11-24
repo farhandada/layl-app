@@ -76,12 +76,140 @@ export function reminderDue(opts: {
   return opts.minutesNow >= opts.remindAt;
 }
 
-/** The words. Labels, not explanations — the app's copy rule. */
-export function reminderText(streakDays: number, goalMinutes: number) {
+/**
+ * The words. Labels, not explanations — the app's copy rule. With a
+ * recitation partway through, it is named first (the owner's pick, Nov 24
+ * 2026): "Al-Mulk · 6 min left" is a reason to open the app that "5 minutes
+ * keeps it going" is not, and the tap lands on Home's Pick up.
+ */
+export function reminderText(
+  streakDays: number,
+  goalMinutes: number,
+  resume?: { name: string; secondsLeft: number } | null,
+) {
+  const goal = `${goalMinutes} minutes ${streakDays > 0 ? "keeps it going" : "starts a streak"}`;
+  const lead = resume ? `${resume.name} · ${Math.max(1, Math.round(resume.secondsLeft / 60))} min left — ` : "";
   return {
     title: streakDays > 0 ? `${streakDays}-day streak` : "Layl",
-    body: `${goalMinutes} minutes ${streakDays > 0 ? "keeps it going" : "starts a streak"}`,
+    body: lead + goal,
   };
+}
+
+/**
+ * The kinds of notification, each its own switch (Settings → Notifications).
+ * Every kind but the streak reminder is a plain switch; the reminder is its
+ * time, null when off.
+ */
+export const NOTIFY_KINDS = ["kahf", "followed", "circles", "weekly"] as const;
+export type NotifyKind = (typeof NOTIFY_KINDS)[number];
+
+/**
+ * When the ones nobody set a time for may arrive: 9 AM to 10 PM on the
+ * phone's clock. A recitation published at 3 AM by the worker, or a friend
+ * passing you at midnight, waits for the morning rather than lighting a
+ * phone on a nightstand.
+ */
+export const DAYTIME_FROM_MINUTES = 9 * 60;
+export const DAYTIME_UNTIL_MINUTES = 22 * 60;
+const isDaytime = (m: number) => m >= DAYTIME_FROM_MINUTES && m < DAYTIME_UNTIL_MINUTES;
+
+/**
+ * How long the newest recitation must have been out before "new from"
+ * goes: imports arrive in bursts (107 in one day, Nov 23 2026), and a
+ * notification at the first of them would tell of one and hold the rest a
+ * day, once-a-day being the other rule here.
+ */
+export const FOLLOWED_SETTLE_MINUTES = 30;
+
+/**
+ * New from reciters you follow: one notification a day at most, in the
+ * daytime, once the burst it reports has settled.
+ */
+export function followedDue(opts: {
+  minutesNow: number;
+  today: string;
+  followedSentOn: string | null;
+  /** Minutes since the newest unannounced recitation was published; null for none. */
+  newestMinutesAgo: number | null;
+}): boolean {
+  if (opts.newestMinutesAgo === null) return false;
+  if (opts.followedSentOn === opts.today) return false;
+  if (!isDaytime(opts.minutesNow)) return false;
+  return opts.newestMinutesAgo >= FOLLOWED_SETTLE_MINUTES;
+}
+
+/** One reciter's new recitations, oldest first, by the names they're shown with. */
+export type NewFrom = { reciter: string; titles: string[] };
+
+export function followedText(groups: NewFrom[]) {
+  const total = groups.reduce((n, g) => n + g.titles.length, 0);
+  if (groups.length === 1) {
+    const [{ reciter, titles }] = groups;
+    if (titles.length === 1) return { title: `New from ${reciter}`, body: titles[0] };
+    const shown = titles.slice(0, 3).join(" · ");
+    return {
+      title: `${titles.length} new from ${reciter}`,
+      body: titles.length > 3 ? `${shown} +${titles.length - 3}` : shown,
+    };
+  }
+  const names = groups.map((g) => g.reciter);
+  const listed =
+    names.length <= 3
+      ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`
+      : `${names.slice(0, 2).join(", ")} and ${names.length - 2} more`;
+  return { title: `${total} new recitations`, body: listed };
+}
+
+/**
+ * Circles: who passed you since the last pass. `before` is who was ahead
+ * then, null where nothing was recorded today (first pass of the day, or
+ * the switch just turned on) — which records and tells of nobody, since
+ * someone already ahead at that moment didn't pass you then.
+ */
+export function passedSince(before: string[] | null, now: string[]): string[] {
+  if (before === null) return [];
+  const was = new Set(before);
+  return now.filter((id) => !was.has(id));
+}
+
+/**
+ * Once a day at most, in the daytime, and only when you've listened today:
+ * at 0 minutes everyone who listens "passes" you, and that is the streak
+ * reminder's job, with its own time.
+ */
+export function circleDue(opts: { minutesNow: number; today: string; circleSentOn: string | null; mySeconds: number }): boolean {
+  if (opts.circleSentOn === opts.today) return false;
+  if (opts.mySeconds < 60) return false;
+  return isDaytime(opts.minutesNow);
+}
+
+export function circleText(circle: string, who: string, theirMinutes: number, myMinutes: number) {
+  return { title: circle, body: `${who} passed you · ${theirMinutes} min to your ${myMinutes}` };
+}
+
+/** Sunday, from 6 PM: the week is all but over. */
+const SUNDAY = 0;
+export const WEEKLY_FROM_MINUTES = 18 * 60;
+
+export function weeklyDue(opts: { weekday: number; minutesNow: number; today: string; weeklySentOn: string | null }): boolean {
+  if (opts.weekday !== SUNDAY) return false;
+  if (opts.weeklySentOn === opts.today) return false;
+  return opts.minutesNow >= WEEKLY_FROM_MINUTES;
+}
+
+/** "2 h 40 min", "45 min", "1 h". */
+export function hoursAndMinutes(seconds: number): string {
+  const total = Math.round(seconds / 60);
+  const h = Math.floor(total / 60);
+  const m = total % 60;
+  if (h === 0) return `${m} min`;
+  return m ? `${h} h ${m} min` : `${h} h`;
+}
+
+export function weeklyText(week: { seconds: number; daysMet: number; topReciter: string | null }) {
+  const parts = [hoursAndMinutes(week.seconds), `${week.daysMet} of 7 days`];
+  if (week.topReciter) parts.push(`${week.topReciter} most`);
+  return { title: "Your week", body: parts.join(" · ") };
 }
 
 /** Friday, on the phone's calendar (0 is Sunday). */

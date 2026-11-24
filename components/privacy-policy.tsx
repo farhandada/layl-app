@@ -32,7 +32,7 @@ const SERVICES: [string, string][] = [
   ["Neon", "Stores the database"],
   ["Cloudflare", "Stores and delivers audio and images; keeps encrypted backups"],
   ["mp3quran.net", "Streams many recitations straight to your phone"],
-  ["Apple", "Delivers reminders, if you turn them on"],
+  ["Apple", "Delivers notifications, if you turn them on"],
 ];
 
 const SECTIONS = [
@@ -90,12 +90,14 @@ export default function PrivacyPolicy() {
         <Item title="Your lists.">Favorites, playlists and the reciters you follow.</Item>
         <Item title="Circles.">The circles you make or join, and their names.</Item>
         <Item title="Your settings.">
-          Your daily goal, your reminder time, and your phone’s time zone, so a reminder set for 9 PM arrives at 9
-          PM where you are.
+          Your daily goal, which notifications you switched on and your reminder time, and your phone’s time zone,
+          so a reminder set for 9 PM arrives at 9 PM where you are.
         </Item>
-        <Item title="Reminders.">
-          If you turn reminders on, the delivery address your phone’s push service gives us. It identifies the app
-          on your phone, not you.
+        <Item title="Notifications.">
+          If you turn notifications on, the delivery address your phone’s push service gives us. It identifies the
+          app on your phone, not you. If you turn on Circles notifications, we keep who was ahead of you today, so we
+          tell you only when someone passes you; a Circles notification shows what the circle’s board already shows
+          its members.
         </Item>
         <Item title="Feedback.">Anything you choose to send us from the app.</Item>
       </Section>
@@ -110,7 +112,7 @@ export default function PrivacyPolicy() {
 
       <Section n={4}>
         <p className="mb-2.5">
-          Only to run Layl for you: to keep your place, count your streak, send the reminders you asked for, suggest
+          Only to run Layl for you: to keep your place, count your streak, send the notifications you asked for, suggest
           passages you may like, and read your feedback.
         </p>
         <p className="mb-2.5">
@@ -175,7 +177,8 @@ export default function PrivacyPolicy() {
           Settings → Privacy → Delete my data removes your account and everything in it at once.
         </Item>
         <Item title="Turn things off.">
-          Reminders can be switched off in Settings, or in your phone’s notification settings.
+          Each kind of notification can be switched off in Settings → Notifications, or all of them in your phone’s
+          notification settings.
         </Item>
         <Item title="Ask us.">
           For a copy of your data, a correction, or any other request, write to the address below. We answer within

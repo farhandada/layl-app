@@ -319,8 +319,11 @@ model PushSubscription {
   p256dh     String
   auth       String
   /// Minutes after the phone's own midnight: 21 * 60 for 9 PM. -1 is a
-  /// random time each day between noon and 10 PM (lib/push-rules.ts).
-  remindAt   Int
+  /// random time each day between noon and 10 PM (lib/push-rules.ts). Null
+  /// is the streak reminder switched off while another kind is on: since
+  /// Nov 2026 a subscription is "this phone takes notifications", not
+  /// "this phone has a reminder".
+  remindAt   Int?
   /// The phone's IANA zone, so 9 PM is the phone's 9 PM.
   timeZone   String
   /// The phone's date the last reminder went out on — at most one a day.
@@ -328,6 +331,24 @@ model PushSubscription {
   /// The phone's date the Friday Al-Kahf reminder last went out on, apart
   /// from lastSentOn so one never uses up the other (lib/push-rules.ts).
   kahfSentOn String?
+  /// Settings → Notifications, one switch a kind (lib/push-rules.ts). The
+  /// defaults are the owner's picks, Nov 24 2026: Al-Kahf and new
+  /// recitations on, Circles and the weekly summary asked for.
+  kahf       Boolean  @default(true)
+  followed   Boolean  @default(true)
+  circles    Boolean  @default(false)
+  weekly     Boolean  @default(false)
+  /// New from reciters you follow: recitations published after this have
+  /// not been told yet. Starts at the subscription, so turning it on never
+  /// announces the back catalogue.
+  followedSeenAt DateTime @default(now())
+  followedSentOn String?
+  /// Circles: the phone's date one went out, and who was ahead of you at
+  /// the last pass, per circle ({ date, ahead: { circleId: accountId[] } }),
+  /// which is how "passed you" is told from "was already ahead".
+  circleSentOn String?
+  circleAhead  Json?
+  weeklySentOn String?
   createdAt  DateTime @default(now())
 
   account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)

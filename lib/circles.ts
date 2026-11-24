@@ -19,7 +19,7 @@ import { prisma } from "@/lib/prisma";
 import { newInviteCode, normalizeInviteCode } from "@/lib/invite-code";
 import { identityFor, parseAvatar } from "@/lib/account-identity";
 import { getGoalSeconds } from "@/lib/listen-days";
-import { MAX_CIRCLES, MAX_MEMBERS, MAX_NAME_LENGTH, rankStandings, type Ranked, type Standing } from "@/lib/circle-sky";
+import { MAX_CIRCLES, MAX_MEMBERS, MAX_NAME_LENGTH, minutesOf, rankStandings, type Ranked, type Standing } from "@/lib/circle-sky";
 import type { Role } from "@/lib/auth";
 
 export class CircleError extends Error {
@@ -145,6 +145,35 @@ export async function getMyCircles(accountId: string, today: string): Promise<Ci
       count: ranked.length,
       top: ranked.slice(0, 3),
     };
+  });
+}
+
+/**
+ * For the Circles notification (lib/push.ts): in each of the viewer's own
+ * circles, who has more minutes than them today. Starts from the viewer's
+ * CircleMember rows like Home's, so it reads nothing a member couldn't see
+ * on the board itself.
+ */
+export async function getCirclesAhead(
+  accountId: string,
+  today: string,
+): Promise<{ id: string; name: string; mySeconds: number; ahead: { accountId: string; name: string; seconds: number }[] }[]> {
+  const mine = await prisma.circleMember.findMany({
+    where: { accountId },
+    select: { circle: { select: { id: true, name: true } } },
+  });
+  if (mine.length === 0) return [];
+  const standings = await standingsFor(
+    mine.map((m) => m.circle.id),
+    today,
+  );
+  return mine.map(({ circle }) => {
+    const list = standings.get(circle.id) ?? [];
+    const mySeconds = list.find((s) => s.accountId === accountId)?.seconds ?? 0;
+    const ahead = list
+      .filter((s) => s.accountId !== accountId && minutesOf(s.seconds) > minutesOf(mySeconds))
+      .map((s) => ({ accountId: s.accountId, name: s.name, seconds: s.seconds }));
+    return { id: circle.id, name: circle.name, mySeconds, ahead };
   });
 }
 

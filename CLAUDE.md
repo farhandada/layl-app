@@ -789,6 +789,31 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   Al-Kahf was played since 6 PM Thursday. Its own `kahfSentOn`, so it
   never uses up the streak reminder. Proven the same way: one send, none
   on the second pass, none after hearing Al-Kahf Thursday night.
+- **Notifications are five kinds, a switch each, on one screen** (Settings →
+  Notifications, `/account/notifications`, also the streak sheet's Remind
+  me; the owner picked 3, 4 and 5 from `mockups/notifications`, Nov 24
+  2026). A `PushSubscription` is now "this phone takes notifications": the
+  streak reminder is `remindAt` (null off), and `kahf`, `followed`,
+  `circles`, `weekly` are switches; a POST that leaves nothing on deletes
+  the row. A phone's first "on" also turns Al-Kahf and new recitations on,
+  visibly; Circles and the weekly summary are asked for. Each kind is its
+  own pass in `lib/push.ts` and its own `tag`, so one never replaces
+  another. **The streak reminder names what you're partway through**
+  (`getResumeFor`, Pick up's rule, last 7 days). **New from reciters you
+  follow** waits until the newest recitation has been out 30 minutes
+  (imports come in bursts), goes once a day and only 9 AM-10 PM, and
+  tells everything since `followedSeenAt` in one notification. **Circles**
+  tells you when someone passed you: who is ahead is recorded every pass
+  (`circleAhead`), and only someone newly ahead counts, once a day, in
+  daytime, and only once you've listened today. It reads through
+  `getCirclesAhead` in `lib/circles.ts`, the file allowed to read others'
+  minutes. **Weekly summary** is Sunday from 6 PM, and nothing is sent for
+  an empty week. Grace-day and Ramadan notifications were offered and not
+  picked. In a Safari tab the screen shows how to add Layl to the Home
+  Screen (newer Safari keeps Share under ⋯). `pnpm test:push` holds the
+  rules; `pnpm test:push-send` sends every kind for real into a stand-in
+  push service over HTTPS and decrypts what arrives (it writes throwaway
+  rows and refuses to run if any other subscription exists).
 - **Check timings is how follow-along complaints arrive.** Settings → Check
   timings (owner only) plays each ayah exactly as the stored timeline cuts it
   and records Right / Early / Late / Cut off / Wrong ayah in `TimingFeedback`.

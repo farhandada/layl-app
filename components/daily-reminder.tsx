@@ -1,82 +1,148 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Check, ChevronRight } from "lucide-react";
-import BottomSheet, { SheetRow } from "@/components/bottom-sheet";
+import { ChevronRight } from "lucide-react";
+import PrefetchLink from "@/components/prefetch-link";
 import { useToast } from "@/components/toast-provider";
-import { RANDOM_REMIND_AT, REMIND_AT_PRESETS, remindAtLabel } from "@/lib/push-rules";
+import { RANDOM_REMIND_AT, remindAtLabel, type NotifyKind } from "@/lib/push-rules";
 
-type State =
+/** This phone's choices: the streak reminder's time (null off) and a switch a kind. */
+export type NotifyPrefs = { remindAt: number | null } & Record<NotifyKind, boolean>;
+export type NotifyChange = Partial<NotifyPrefs>;
+
+export type NotifyState =
   | { kind: "loading" }
-  // No push here: a Safari tab rather than the home-screen app, or no keys
-  // configured on the server.
+  // A Safari tab on an iPhone: iOS gives web push to the Home Screen app
+  // only, so the screen says how to get there instead of offering switches
+  // that can't work. It was a grey "Home Screen app only" until Nov 24 2026.
+  | { kind: "install" }
+  // Said no to the permission prompt, or switched off in iPhone Settings:
+  // only the phone's own Settings can undo it, and a web page can't open them.
+  | { kind: "denied" }
+  // No push here at all (no keys on the server, a browser without it).
   | { kind: "unavailable" }
-  // `reg` is null only under `?reminder-demo` in development, where no worker
-  // registers and there would otherwise be no way to look at either control.
-  | { kind: "ready"; reg: ServiceWorkerRegistration | null; publicKey: string; remindAt: number | null };
+  // `reg` is null only under `?reminder-demo` in development, where no
+  // worker registers and there would otherwise be no way to look at it.
+  | {
+      kind: "ready";
+      reg: ServiceWorkerRegistration | null;
+      publicKey: string;
+      prefs: NotifyPrefs;
+      preview: { title: string; body: string } | null;
+    };
 
 /**
- * This phone's reminder: whether one can be set here, what it is set to, and
- * how to change it. One implementation for the two places that offer it —
- * Settings, and the moment a day's goal is met — because the permission
- * prompt has rules (asked from the tap itself, Home Screen app only) that a
- * second copy would get wrong separately.
+ * What a phone gets on its first "on": the owner's picks, Nov 24 2026 —
+ * Al-Kahf and new recitations come with whatever was switched on, and flip
+ * on beside it where they can be seen; Circles and the weekly summary are
+ * asked for.
  */
-function useDailyReminder() {
+const DEFAULTS: NotifyPrefs = { remindAt: null, kahf: true, followed: true, circles: false, weekly: false };
+/** A phone not subscribed is sent nothing, and its switches say so. */
+const ALL_OFF: NotifyPrefs = { remindAt: null, kahf: false, followed: false, circles: false, weekly: false };
+
+/** Whether anything at all would be sent to this phone. */
+export function anyOn(p: NotifyPrefs): boolean {
+  return p.remindAt !== null || p.kahf || p.followed || p.circles || p.weekly;
+}
+
+function standalone(): boolean {
+  return (
+    window.matchMedia("(display-mode: standalone)").matches ||
+    (navigator as Navigator & { standalone?: boolean }).standalone === true
+  );
+}
+
+/**
+ * This phone's notifications: whether they can be had here, what is on, and
+ * how to change it. One implementation for every place that offers them —
+ * Settings → Notifications, the streak sheet, and the moment a day's goal is
+ * met — because the permission prompt has rules (asked from the tap itself,
+ * Home Screen app only) that a second copy would get wrong separately.
+ *
+ * Until the phone is subscribed nothing is on, whatever the switches show:
+ * they show the defaults a first tap would keep. "Subscribed" is the server's
+ * row, and it goes when the last thing is switched off.
+ */
+export function useNotifications() {
   const toast = useToast();
-  const [state, setState] = useState<State>({ kind: "loading" });
-  const [saving, setSaving] = useState<number | "off" | null>(null);
+  const [state, setState] = useState<NotifyState>({ kind: "loading" });
+  const [subscribed, setSubscribed] = useState(false);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
-    const unavailable = () => !cancelled && setState({ kind: "unavailable" });
-    if (
-      process.env.NODE_ENV === "development" &&
-      new URLSearchParams(window.location.search).has("reminder-demo")
-    ) {
-      void Promise.resolve().then(
-        () => !cancelled && setState({ kind: "ready", reg: null, publicKey: "", remindAt: null }),
+    const set = (s: NotifyState) => !cancelled && setState(s);
+    if (process.env.NODE_ENV === "development" && new URLSearchParams(window.location.search).has("reminder-demo")) {
+      void Promise.resolve().then(() =>
+        set({ kind: "ready", reg: null, publicKey: "", prefs: ALL_OFF, preview: { title: "12-day streak", body: "Al-Mulk · 6 min left — 5 minutes keeps it going" } }),
       );
       return () => {
         cancelled = true;
       };
     }
     if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
-      void Promise.resolve().then(unavailable);
-      return;
+      void Promise.resolve().then(() => set({ kind: standalone() ? "unavailable" : "install" }));
+      return () => {
+        cancelled = true;
+      };
     }
     // No worker registers in development, and `ready` would wait forever.
     const timeout = new Promise<null>((r) => setTimeout(() => r(null), 3000));
     Promise.race([navigator.serviceWorker.ready, timeout])
       .then(async (reg) => {
-        if (!reg) return unavailable();
+        if (!reg) return set({ kind: "unavailable" });
         const sub = await reg.pushManager.getSubscription();
-        const q = sub ? `?endpoint=${encodeURIComponent(sub.endpoint)}` : "";
-        const data = (await fetch(`/api/push/subscription${q}`).then((r) => r.json())) as {
+        const q = new URLSearchParams({ tz: Intl.DateTimeFormat().resolvedOptions().timeZone });
+        if (sub) q.set("endpoint", sub.endpoint);
+        const data = (await fetch(`/api/push/subscription?${q}`).then((r) => r.json())) as NotifyPrefs & {
           publicKey: string | null;
-          remindAt: number | null;
+          subscribed: boolean;
+          preview: { title: string; body: string } | null;
         };
         if (cancelled) return;
-        if (!data.publicKey) return unavailable();
-        setState({ kind: "ready", reg, publicKey: data.publicKey, remindAt: sub ? data.remindAt : null });
+        if (!data.publicKey) return set({ kind: "unavailable" });
+        if (Notification.permission === "denied") return set({ kind: "denied" });
+        const on = Boolean(sub) && data.subscribed;
+        setSubscribed(on);
+        set({
+          kind: "ready",
+          reg,
+          publicKey: data.publicKey,
+          prefs: on
+            ? { remindAt: data.remindAt, kahf: data.kahf, followed: data.followed, circles: data.circles, weekly: data.weekly }
+            : ALL_OFF,
+          preview: data.preview,
+        });
       })
-      .catch(unavailable);
+      .catch(() => set({ kind: "unavailable" }));
     return () => {
       cancelled = true;
     };
   }, []);
 
-  async function pick(at: number | "off"): Promise<boolean> {
-    if (state.kind !== "ready" || saving !== null) return false;
-    if (at === (state.remindAt ?? "off")) return true;
+  /**
+   * Change some of the choices. Must be called straight from a tap: on a
+   * phone not yet subscribed the permission prompt is the first thing it
+   * does, and iOS refuses one that doesn't come from a gesture.
+   */
+  async function update(change: NotifyChange): Promise<boolean> {
+    if (state.kind !== "ready" || saving) return false;
+    const before = state.prefs;
+    const turningOn = Object.entries(change).some(([k, v]) => (k === "remindAt" ? v !== null : v === true));
+    // Nothing is on yet, and switching something off changes nothing.
+    if (!subscribed && !turningOn) return true;
+    const next = { ...(subscribed ? before : DEFAULTS), ...change };
     if (!state.reg) {
-      setState({ ...state, remindAt: at === "off" ? null : at });
+      setState({ ...state, prefs: next });
+      setSubscribed(anyOn(next));
       return true;
     }
     const reg = state.reg;
-    setSaving(at);
-    try {
-      if (at === "off") {
+    if (!anyOn(next)) {
+      setSaving(true);
+      setState({ ...state, prefs: next });
+      try {
         const sub = await reg.pushManager.getSubscription();
         if (sub) {
           await fetch("/api/push/subscription", {
@@ -86,17 +152,26 @@ function useDailyReminder() {
           });
           await sub.unsubscribe().catch(() => {});
         }
-        setState({ ...state, remindAt: null });
-        toast("Reminder off");
+        setSubscribed(false);
         return true;
-      }
-      // Asked from the tap itself: iOS refuses a permission prompt that
-      // doesn't come straight from a gesture.
-      const permission = await Notification.requestPermission();
-      if (permission !== "granted") {
-        toast("Notifications are off for Layl in iPhone Settings");
+      } catch {
+        setState({ ...state, prefs: before });
+        toast("Couldn't change notifications. Try again.");
         return false;
+      } finally {
+        setSaving(false);
       }
+    }
+
+    // The prompt first, before any other await: iOS asks only from a tap.
+    const permission = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
+    if (permission !== "granted") {
+      if (permission === "denied") setState({ kind: "denied" });
+      return false;
+    }
+    setSaving(true);
+    setState({ ...state, prefs: next });
+    try {
       const sub =
         (await reg.pushManager.getSubscription()) ??
         (await reg.pushManager.subscribe({
@@ -106,141 +181,68 @@ function useDailyReminder() {
       const res = await fetch("/api/push/subscription", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          subscription: sub.toJSON(),
-          remindAt: at,
-          timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-        }),
+        // Everything, not only the change: a phone subscribing for the first
+        // time keeps the defaults it was shown, not the server's.
+        body: JSON.stringify({ subscription: sub.toJSON(), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, ...next }),
       });
       if (!res.ok) throw new Error();
-      setState({ ...state, remindAt: at });
-      toast(at === RANDOM_REMIND_AT ? "Reminder at a random time each day" : `Reminder at ${remindAtLabel(at)}`);
+      setSubscribed(true);
       return true;
     } catch {
-      toast("Couldn't change the reminder. Try again.");
+      setState({ ...state, prefs: before });
+      toast("Couldn't change notifications. Try again.");
       return false;
     } finally {
-      setSaving(null);
+      setSaving(false);
     }
   }
 
-  return { state, saving, pick };
+  return { state, subscribed, saving, update };
+}
+
+/** "9 PM", "Random", "Off": the streak reminder in a row's value. */
+export function reminderValue(state: NotifyState, subscribed: boolean): string | null {
+  if (state.kind !== "ready") return null;
+  return subscribed && state.prefs.remindAt !== null ? remindAtLabel(state.prefs.remindAt) : "Off";
 }
 
 /**
- * Settings → Listening → Reminder: a notification at the chosen time if
- * today's goal isn't met yet (lib/push.ts). Per phone, like the push
- * subscription it is. iOS only offers web push to the app on the Home
- * Screen, so in a Safari tab this row says so instead of offering a switch
- * that can't work.
- *
- * One row with the choice on it, and a sheet to change it. It was a strip of
- * four chips (Off, 8, 9, 10 PM) until Nov 22 2026, when the owner asked for
- * other times and a Random; six choices and a clock don't fit a strip, and
- * sheets are how this app offers choices.
+ * Settings → Listening → Notifications. It was "Daily reminder", a sheet of
+ * times, until Nov 24 2026; now that there are five kinds it opens a screen
+ * (components/notifications-settings.tsx), and says the reminder's time.
  */
-export function DailyReminderPicker({ className, icon }: { className: string; icon?: React.ReactNode }) {
-  const reminder = useDailyReminder();
-  const { state } = reminder;
-  const [open, setOpen] = useState(false);
-  const value = state.kind === "ready" ? (state.remindAt === null ? "Off" : remindAtLabel(state.remindAt)) : null;
-
+export function NotificationsRow({ className, icon }: { className: string; icon?: React.ReactNode }) {
+  const { state, subscribed } = useNotifications();
+  const value =
+    state.kind === "install" ? "Set up" : state.kind === "denied" ? "Off" : reminderValue(state, subscribed);
   return (
-    <>
-      <button
-        type="button"
-        disabled={state.kind !== "ready"}
-        onClick={() => setOpen(true)}
-        className={className}
-      >
-        {icon}
-        <span className="min-w-0 flex-1 text-base">Daily reminder</span>
-        {state.kind === "unavailable" ? (
-          <span className="text-xs text-muted">Home Screen app only</span>
-        ) : (
-          <span className="flex items-center gap-1 text-base text-muted">
-            {value}
-            <ChevronRight size={16} />
-          </span>
-        )}
-      </button>
-      {open && <ReminderSheet reminder={reminder} onClose={() => setOpen(false)} />}
-    </>
+    <PrefetchLink href="/account/notifications" className={className}>
+      {icon}
+      <span className="min-w-0 flex-1 text-base">Notifications</span>
+      <span className="flex items-center gap-1 text-base text-muted">
+        {value}
+        <ChevronRight size={18} />
+      </span>
+    </PrefetchLink>
   );
 }
 
-/** Minutes into the day as an <input type="time"> value, and back. */
-const toClock = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
-const fromClock = (v: string) => {
-  const [h, m] = v.split(":").map(Number);
-  return Number.isInteger(h) && Number.isInteger(m) ? h * 60 + m : null;
-};
-
 /**
- * Off, Random, the three evening times, and any other time from the phone's
- * own time wheel. A row's tap is the choice — the permission prompt has to
- * come straight from a tap — so a chosen clock time waits for its own Set.
+ * The streak sheet's way to the reminder, under the daily goal: the owner
+ * asked for it to be easier to reach (Nov 24 2026), and the streak is where
+ * the reminder is thought of. It was gear → Settings → Listening.
  */
-function ReminderSheet({
-  reminder,
-  onClose,
-}: {
-  reminder: ReturnType<typeof useDailyReminder>;
-  onClose: () => void;
-}) {
-  const { state, saving, pick } = reminder;
-  const current = state.kind === "ready" ? (state.remindAt ?? "off") : null;
-  const isPreset = (v: number | "off" | null) =>
-    v === "off" || v === RANDOM_REMIND_AT || (REMIND_AT_PRESETS as readonly number[]).includes(v as number);
-  const [clock, setClock] = useState(() =>
-    toClock(typeof current === "number" && current >= 0 ? current : 7 * 60),
-  );
-  const choose = (at: number | "off") => void pick(at).then((ok) => ok && onClose());
-  const mark = (at: number | "off") =>
-    current === at ? <Check size={18} className="text-accent" /> : saving === at ? <span className="text-xs text-muted">…</span> : null;
-
+export function RemindMeRow({ className }: { className: string }) {
+  const { state, subscribed } = useNotifications();
+  const value = state.kind === "install" ? "Set up" : (reminderValue(state, subscribed) ?? "");
   return (
-    <BottomSheet title="Daily reminder" onClose={onClose}>
-      <div className="pb-2">
-        <SheetRow label="Off" trailing={mark("off")} onClick={() => choose("off")} />
-        <SheetRow
-          label="Random"
-          hint="A different time each day, noon to 10 PM"
-          trailing={mark(RANDOM_REMIND_AT)}
-          onClick={() => choose(RANDOM_REMIND_AT)}
-        />
-        {REMIND_AT_PRESETS.map((at) => (
-          <SheetRow key={at} label={remindAtLabel(at)} trailing={mark(at)} onClick={() => choose(at)} />
-        ))}
-        <div className="flex min-h-12 items-center gap-3 px-5 py-3">
-          <label htmlFor="reminder-clock" className="min-w-0 flex-1 text-[15px]">
-            Another time
-            {typeof current === "number" && !isPreset(current) && (
-              <Check size={16} className="ml-2 inline text-accent" />
-            )}
-          </label>
-          {/* The phone's own time wheel. */}
-          <input
-            id="reminder-clock"
-            type="time"
-            value={clock}
-            onChange={(e) => setClock(e.target.value)}
-            className="h-12 rounded-xl bg-surface-2 px-3 text-[15px] text-text [color-scheme:dark]"
-          />
-          <button
-            type="button"
-            disabled={fromClock(clock) === null}
-            onClick={() => {
-              const at = fromClock(clock);
-              if (at !== null) choose(at);
-            }}
-            className="h-12 rounded-full bg-accent px-5 text-sm font-semibold text-black transition active:scale-95 disabled:opacity-40"
-          >
-            Set
-          </button>
-        </div>
-      </div>
-    </BottomSheet>
+    <PrefetchLink href="/account/notifications" className={className}>
+      <span className="min-w-0 flex-1 text-sm">Remind me</span>
+      <span className="flex items-center gap-1 text-sm text-muted">
+        {value}
+        <ChevronRight size={16} />
+      </span>
+    </PrefetchLink>
   );
 }
 
@@ -279,13 +281,14 @@ function offersSoFar(): number {
  * is the only confirmation the screen has room for.
  */
 export function ReminderOffer({ className = "" }: { className?: string }) {
-  const { state, saving, pick } = useDailyReminder();
+  const { state, subscribed, saving, update } = useNotifications();
   // Read once, at the screen's opening: counting this very showing must not
   // be what hides it.
   const [allowed] = useState(() => typeof window !== "undefined" && offersSoFar() < MAX_OFFERS);
-  const [picked, setPicked] = useState(false);
+  const [picked, setPicked] = useState<number | null>(null);
   const counted = useRef(false);
-  const open = state.kind === "ready" && (state.remindAt === null || picked);
+  const remindAt = state.kind === "ready" && subscribed ? state.prefs.remindAt : null;
+  const open = state.kind === "ready" && (remindAt === null || picked !== null);
   const show = allowed && open;
 
   useEffect(() => {
@@ -298,7 +301,7 @@ export function ReminderOffer({ className = "" }: { className?: string }) {
     }
   }, [show]);
 
-  if (!show || state.kind !== "ready") return null;
+  if (!show) return null;
   return (
     // One row, the label beside the times rather than over them: stacked, it
     // began 2px under the week's strip on an 812px screen.
@@ -310,14 +313,14 @@ export function ReminderOffer({ className = "" }: { className?: string }) {
             key={c.at}
             type="button"
             role="radio"
-            aria-checked={state.remindAt === c.at}
+            aria-checked={remindAt === c.at}
             onClick={() => {
-              setPicked(true);
-              void pick(c.at);
+              setPicked(c.at);
+              void update({ remindAt: c.at }).then((ok) => !ok && setPicked(null));
             }}
             className={`min-h-12 flex-1 rounded-full text-sm font-semibold transition active:scale-95 ${
-              state.remindAt === c.at ? "bg-accent text-black" : "bg-white/10 text-text"
-            } ${saving === c.at ? "opacity-60" : ""}`}
+              remindAt === c.at ? "bg-accent text-black" : "bg-white/10 text-text"
+            } ${saving && picked === c.at ? "opacity-60" : ""}`}
           >
             {c.label}
           </button>

@@ -15,6 +15,14 @@ import {
   reminderDue,
   reminderText,
   remindMinuteOn,
+  circleDue,
+  circleText,
+  followedDue,
+  followedText,
+  hoursAndMinutes,
+  passedSince,
+  weeklyDue,
+  weeklyText,
 } from "../lib/push-rules";
 
 let failures = 0;
@@ -85,6 +93,70 @@ expect("a chosen time is due from that time", remindMinuteOn(6 * 60 + 30, "https
   expect("random reaches every hour from noon to 9 PM", hours.size, 10);
 }
 expect("labels", [21 * 60, 6 * 60 + 30, 0, 12 * 60 + 5, RANDOM_REMIND_AT].map(remindAtLabel), ["9 PM", "6:30 AM", "12 AM", "12:05 PM", "Random"]);
+
+// ---- the streak reminder names what you're partway through -------------------
+expect(
+  "words with a recitation partway through",
+  reminderText(12, 5, { name: "Al-Mulk", secondsLeft: 6 * 60 + 10 }),
+  { title: "12-day streak", body: "Al-Mulk · 6 min left — 5 minutes keeps it going" },
+);
+expect("under a minute left still says 1", reminderText(0, 5, { name: "An-Nas", secondsLeft: 20 }).body, "An-Nas · 1 min left — 5 minutes starts a streak");
+
+// ---- new from reciters you follow ---------------------------------------------
+const nf = { minutesNow: 14 * 60, today: "2026-11-24", followedSentOn: null, newestMinutesAgo: 45 };
+expect("2 PM, settled 45 min: due", followedDue(nf), true);
+expect("nothing new: not due", followedDue({ ...nf, newestMinutesAgo: null }), false);
+expect("published 10 min ago, burst may go on: not yet", followedDue({ ...nf, newestMinutesAgo: 10 }), false);
+expect("already one today: not due", followedDue({ ...nf, followedSentOn: "2026-11-24" }), false);
+expect("3 AM: waits for the morning", followedDue({ ...nf, minutesNow: 3 * 60 }), false);
+expect("9 AM: the morning", followedDue({ ...nf, minutesNow: 9 * 60 }), true);
+expect("10 PM: night", followedDue({ ...nf, minutesNow: 22 * 60 }), false);
+expect("one recitation", followedText([{ reciter: "Yasser Al-Dosari", titles: ["Ar-Rahman"] }]), {
+  title: "New from Yasser Al-Dosari",
+  body: "Ar-Rahman",
+});
+expect("several from one reciter", followedText([{ reciter: "Maher Al Meaqli", titles: ["Al-Mulk", "Ya-Sin", "Al-Kahf", "Maryam", "Ta-Ha"] }]), {
+  title: "5 new from Maher Al Meaqli",
+  body: "Al-Mulk · Ya-Sin · Al-Kahf +2",
+});
+expect(
+  "two reciters",
+  followedText([
+    { reciter: "A", titles: ["x", "y"] },
+    { reciter: "B", titles: ["z"] },
+  ]),
+  { title: "3 new recitations", body: "A and B" },
+);
+expect(
+  "five reciters",
+  followedText(["A", "B", "C", "D", "E"].map((r) => ({ reciter: r, titles: ["x"] }))),
+  { title: "5 new recitations", body: "A, B and 3 more" },
+);
+
+// ---- circles ------------------------------------------------------------------
+expect("first look of the day tells of nobody", passedSince(null, ["a", "b"]), []);
+expect("someone new ahead passed you", passedSince(["a"], ["a", "b"]), ["b"]);
+expect("someone already ahead didn't", passedSince(["a", "b"], ["a", "b"]), []);
+expect("you passed someone: nothing", passedSince(["a", "b"], ["a"]), []);
+const cd = { minutesNow: 15 * 60, today: "2026-11-24", circleSentOn: null, mySeconds: 22 * 60 };
+expect("3 PM, you've listened: due", circleDue(cd), true);
+expect("you haven't listened: the streak reminder's job", circleDue({ ...cd, mySeconds: 0 }), false);
+expect("already one today", circleDue({ ...cd, circleSentOn: "2026-11-24" }), false);
+expect("11 PM: not at night", circleDue({ ...cd, minutesNow: 23 * 60 }), false);
+expect("circle words", circleText("Brothers", "Ahmad", 34, 22), { title: "Brothers", body: "Ahmad passed you · 34 min to your 22" });
+
+// ---- weekly summary -----------------------------------------------------------
+const wk = { weekday: 0, minutesNow: 18 * 60 + 5, today: "2026-11-29", weeklySentOn: null };
+expect("Sunday 6:05 PM: due", weeklyDue(wk), true);
+expect("Sunday 5 PM: not yet", weeklyDue({ ...wk, minutesNow: 17 * 60 }), false);
+expect("Saturday evening: no", weeklyDue({ ...wk, weekday: 6 }), false);
+expect("sent tonight already", weeklyDue({ ...wk, weeklySentOn: "2026-11-29" }), false);
+expect("time words", [45 * 60, 60 * 60, 160 * 60, 59].map(hoursAndMinutes), ["45 min", "1 h", "2 h 40 min", "1 min"]);
+expect("weekly words", weeklyText({ seconds: 160 * 60, daysMet: 6, topReciter: "Maher Al Meaqli" }), {
+  title: "Your week",
+  body: "2 h 40 min · 6 of 7 days · Maher Al Meaqli most",
+});
+expect("weekly with no reciter", weeklyText({ seconds: 600, daysMet: 1, topReciter: null }).body, "10 min · 1 of 7 days");
 
 if (failures) {
   console.error(`\n${failures} push check(s) failed`);

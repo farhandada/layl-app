@@ -1,0 +1,12 @@
+-- AlterTable
+ALTER TABLE "PushSubscription" ADD COLUMN     "circleAhead" JSONB,
+ADD COLUMN     "circleSentOn" TEXT,
+ADD COLUMN     "circles" BOOLEAN NOT NULL DEFAULT false,
+ADD COLUMN     "followed" BOOLEAN NOT NULL DEFAULT true,
+ADD COLUMN     "followedSeenAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ADD COLUMN     "followedSentOn" TEXT,
+ADD COLUMN     "kahf" BOOLEAN NOT NULL DEFAULT true,
+ADD COLUMN     "weekly" BOOLEAN NOT NULL DEFAULT false,
+ADD COLUMN     "weeklySentOn" TEXT,
+ALTER COLUMN "remindAt" DROP NOT NULL;
+
