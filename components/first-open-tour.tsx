@@ -6,12 +6,13 @@ import StreakMoon, { MoonBeads } from "@/components/streak-moon";
 import { FULL_MOON_DAYS, moonFraction } from "@/lib/streak";
 
 /**
- * The three things a new tester is shown before Home, a page each, in the
- * owner's order of emphasis (Nov 22 2026): the streak, "something new … an
+ * What a new tester is shown before Home, a page each, in the owner's order
+ * of emphasis (Nov 22 2026): the streak, "something new … an
  * explanation", so it is told how it works rather than named; Discover, "one
  * functionality other apps don't have"; and adding a recitation from a link,
  * which is coming, shown as coming (a hammer, the owner's idea), so a tester knows
- * what to expect of the round after this one.
+ * what to expect of the round after this one. Follow along came fourth on
+ * Nov 23 2026, at the owner's ask, with the ayat lighting as they're recited.
  *
  * Each page leads with a picture of the thing itself — the streak's own moon
  * filling, a passage card being swiped, a link turning into a surah — and two
@@ -85,9 +86,17 @@ const PAGES: { picture: () => React.ReactNode; badge?: React.ReactNode; title: s
   },
   {
     picture: AddPicture,
-    badge: <ComingSoon />,
+    badge: <AvailableSoon />,
     title: "Paste a link. Layl names it.",
     lines: ["Any recitation on YouTube, Instagram or TikTok."],
+  },
+  {
+    picture: FollowPicture,
+    title: "Follow along",
+    lines: [
+      "The ayat light up as they're recited.",
+      "Tap an ayah to hear it from there.",
+    ],
   },
 ];
 
@@ -263,6 +272,105 @@ function Card({
   );
 }
 
+/**
+ * Al-Ikhlas from data/quran-uthmani.txt, the Basmala its own line with no
+ * number as follow-along draws it (ayah 0), and roughly how long each takes
+ * a reciter, so the light keeps a recitation's pace rather than a metronome's.
+ */
+const FOLLOW_LINES = [
+  { n: 0, text: "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ", ms: 1700 },
+  { n: 1, text: "قُلْ هُوَ ٱللَّهُ أَحَدٌ", ms: 1300 },
+  { n: 2, text: "ٱللَّهُ ٱلصَّمَدُ", ms: 1000 },
+  { n: 3, text: "لَمْ يَلِدْ وَلَمْ يُولَدْ", ms: 1300 },
+  { n: 4, text: "وَلَمْ يَكُن لَّهُۥ كُفُوًا أَحَدٌۢ", ms: 1700 },
+];
+const FOLLOW_LINE_PX = 46;
+const FOLLOW_TOTAL_MS = FOLLOW_LINES.reduce((t, l) => t + l.ms, 0);
+
+/**
+ * Follow-along as it is: the ayat right-aligned, the one being recited lit in
+ * the accent and held in the middle, the rest dimmed, the list moving up under
+ * it. Lit at once and dimmed with a fade, as `components/follow-along.tsx`
+ * does. Round again after the last ayah, from the Basmala.
+ */
+function FollowPicture() {
+  const [lit, setLit] = useState(-1);
+  const [round, setRound] = useState(0);
+  useEffect(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      const t = window.setTimeout(() => setLit(1), 0);
+      return () => window.clearTimeout(t);
+    }
+    let timer = 0;
+    let i = -1;
+    const next = () => {
+      i += 1;
+      if (i >= FOLLOW_LINES.length) {
+        i = -1;
+        setLit(-1);
+        setRound((r) => r + 1);
+        timer = window.setTimeout(next, 700);
+        return;
+      }
+      setLit(i);
+      timer = window.setTimeout(next, FOLLOW_LINES[i].ms);
+    };
+    timer = window.setTimeout(next, 500);
+    return () => window.clearTimeout(timer);
+  }, []);
+  // The lit line sits in the middle of the window; before the first, the
+  // Basmala waits there unlit.
+  const centre = Math.max(lit, 0);
+  return (
+    <div className="relative flex h-[280px] w-[230px] flex-col overflow-hidden rounded-[28px] border border-border bg-bg shadow-2xl">
+      <div className="relative flex-1 overflow-hidden">
+        <ul
+          className="absolute inset-x-0 px-5"
+          style={{
+            top: `calc(50% - ${FOLLOW_LINE_PX / 2}px)`,
+            transform: `translateY(${-centre * FOLLOW_LINE_PX}px)`,
+            transition: "transform 500ms cubic-bezier(0.22, 0.8, 0.2, 1)",
+          }}
+        >
+          {FOLLOW_LINES.map((l, i) => (
+            <li
+              key={l.n}
+              dir="rtl"
+              lang="ar"
+              className={`flex items-center text-right ${i === lit ? "text-accent" : "text-muted/50 transition-colors duration-300"}`}
+              style={{ height: FOLLOW_LINE_PX }}
+            >
+              <span className="font-arabic text-[17px] leading-none whitespace-nowrap">{l.text}</span>
+              {l.n > 0 && (
+                <span className={`ms-2 text-[10px] ${i === lit ? "text-accent/70" : "text-muted/40"}`}>{l.n}</span>
+              )}
+            </li>
+          ))}
+        </ul>
+        <span className="pointer-events-none absolute inset-x-0 top-0 h-14 bg-linear-to-b from-bg to-transparent" />
+        <span className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-linear-to-t from-bg to-transparent" />
+      </div>
+      <div className="px-5 pb-4">
+        <span className="block h-[3px] w-full overflow-hidden rounded-full bg-white/20">
+          <span
+            key={round}
+            className="tour-follow-progress block h-full rounded-full bg-accent"
+            style={{ animationDuration: `${FOLLOW_TOTAL_MS + 500}ms` }}
+          />
+        </span>
+        <div className="mt-3 flex items-center justify-center">
+          <span className="flex size-9 items-center justify-center rounded-full bg-text text-bg">
+            <svg aria-hidden width="12" height="12" viewBox="0 0 12 12" fill="currentColor">
+              <rect x="2" y="1.5" width="3" height="9" rx="1" />
+              <rect x="7" y="1.5" width="3" height="9" rx="1" />
+            </svg>
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /** Heights of the waveform's bars, a recitation's rise and fall. */
 const BARS = [18, 30, 46, 26, 58, 40, 22, 50, 64, 34, 20, 44, 56, 30, 16, 38, 60, 48, 24, 36, 52, 28, 14, 42, 62, 32, 20, 46, 26, 12];
 
@@ -279,12 +387,18 @@ function AddPicture() {
         </div>
         <span className="tour-scan absolute inset-y-0 w-[30%] bg-linear-to-r from-transparent via-accent/20 to-transparent" />
       </div>
-      <div className="tour-reveal flex flex-col items-center gap-1">
-        <span dir="rtl" lang="ar" className="font-arabic text-[44px] leading-[1.3]">
-          الإسراء
+      {/* Two beats: which surah, then which ayat — the second is the part
+          a title almost never says (the owner, Nov 23 2026: "it gets the
+          Aya as well"). */}
+      <div className="flex flex-col items-center gap-1">
+        <span className="tour-reveal flex flex-col items-center gap-1">
+          <span dir="rtl" lang="ar" className="font-arabic text-[44px] leading-[1.3]">
+            الإسراء
+          </span>
+          <span className="text-[15px] font-semibold">Al-Isra</span>
         </span>
-        <span className="text-[15px] font-semibold">
-          Al-Isra <span className="font-medium text-muted">· Ayat 1–14</span>
+        <span className="tour-reveal-late mt-1 rounded-full bg-accent/12 px-3 py-1 text-[13px] font-semibold text-accent">
+          Ayat 1–14
         </span>
       </div>
     </div>
@@ -292,13 +406,14 @@ function AddPicture() {
 }
 
 /**
- * Coming soon, with a claw hammer that winds up, strikes and sparks. The
+ * Available soon (it said "Coming soon" until the owner's word, Nov 23
+ * 2026), with a claw hammer that winds up, strikes and sparks. The
  * owner liked the motion and not the first drawing ("not obvious it's a
  * hammer"), and picked this one, steel and wood, of three (Nov 23 2026).
  * Drawn upright in its own units, set at 40°, swung about the end of the
  * handle (globals.css, `.hammer-swing`).
  */
-function ComingSoon() {
+function AvailableSoon() {
   return (
     <span className="flex h-[38px] w-fit items-center gap-2 rounded-full bg-surface-2 pr-3.5 pl-1.5 text-sm font-bold text-text">
       <svg aria-hidden width="40" height="30" viewBox="-6 0 110 80" className="overflow-visible">
@@ -317,7 +432,7 @@ function ComingSoon() {
           </g>
         </g>
       </svg>
-      Coming soon
+      Available soon
     </span>
   );
 }

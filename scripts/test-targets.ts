@@ -118,9 +118,13 @@ async function firstOpen(page: Page) {
     check("tester: then Discover", (await page.getByRole("heading", { name: "Discover" }).count()) === 1);
     await page.getByRole("dialog", { name: "What's here" }).getByRole("button", { name: "Next", exact: true }).click();
     await page.waitForTimeout(500);
-    check("tester: then adding, marked coming soon",
-      (await page.getByRole("heading", { name: "Paste a link. Layl names it." }).count()) === 1 && (await page.getByText("Coming soon").count()) === 1);
+    check("tester: then adding, marked available soon",
+      (await page.getByRole("heading", { name: "Paste a link. Layl names it." }).count()) === 1 && (await page.getByText("Available soon").count()) === 1);
     await screen(page, "tester", "what's here: adding", '[role="dialog"]');
+    await page.getByRole("dialog", { name: "What's here" }).getByRole("button", { name: "Next", exact: true }).click();
+    await page.waitForTimeout(500);
+    check("tester: then follow along, last", (await page.getByRole("heading", { name: "Follow along" }).count()) === 1);
+    await screen(page, "tester", "what's here: follow along", '[role="dialog"]');
     await page.getByRole("dialog", { name: "What's here" }).getByRole("button", { name: "Continue", exact: true }).click();
     await page.waitForTimeout(500);
     check("tester: Continue asks for a picture", (await page.getByRole("dialog", { name: "Pick your picture" }).count()) === 1);

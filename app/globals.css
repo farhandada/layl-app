@@ -218,6 +218,12 @@ html[data-keyboard] [data-bottom-stack] {
   64%, 92% { opacity: 1; transform: none; filter: blur(0); }
   100% { opacity: 0; }
 }
+@keyframes tour-reveal-late {
+  0%, 64% { opacity: 0; transform: scale(0.85); }
+  72%, 92% { opacity: 1; transform: none; }
+  100% { opacity: 0; }
+}
+@keyframes tour-follow-progress { from { width: 0; } to { width: 100%; } }
 @keyframes hammer-swing {
   0% { transform: rotate(0); }
   34% { transform: rotate(-34deg); }
@@ -260,6 +266,8 @@ html[data-keyboard] [data-bottom-stack] {
   .tour-progress { animation: tour-progress 2s linear both; }
   .tour-scan { animation: tour-scan 5s ease-in-out infinite; }
   .tour-reveal { animation: tour-reveal 5s ease-out infinite; }
+  .tour-reveal-late { animation: tour-reveal-late 5s cubic-bezier(0.3, 1.4, 0.5, 1) infinite; }
+  .tour-follow-progress { animation: tour-follow-progress linear both; }
   .hammer-swing { animation: hammer-swing 2.4s cubic-bezier(0.45, 0, 0.3, 1) infinite; }
   .hammer-spark { animation: hammer-spark 2.4s ease-out infinite; }
 }
