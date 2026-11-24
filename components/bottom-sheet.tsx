@@ -67,7 +67,16 @@ export default function BottomSheet({
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="sheet-rise w-full rounded-t-2xl border-t border-border bg-surface pb-safe sm:max-w-md sm:rounded-2xl sm:border"
+        // Two things for the keyboard, both seen on the owner's iPhone (Nov 24
+        // 2026, "New circle"). The home-bar padding goes while it is up: the
+        // keyboard covers the home bar, and the padding stood as an empty
+        // band under Cancel. And the sheet's colour carries on below its own
+        // edge (`after:`): the inset lands a few points short of iOS's
+        // floating ⌃ ⌄ ✓ bar, which is glass with open corners, so Home
+        // showed through between the sheet and the keyboard. Below the
+        // screen's edge when there is no keyboard; phones only, since on a
+        // wider screen the sheet is centred and it would hang under it.
+        className="sheet-rise relative w-full rounded-t-2xl border-t border-border bg-surface pb-safe [html[data-keyboard]_&]:pb-0 max-sm:after:pointer-events-none max-sm:after:absolute max-sm:after:inset-x-0 max-sm:after:top-full max-sm:after:h-[100vh] max-sm:after:bg-surface sm:max-w-md sm:rounded-2xl sm:border"
       >
         {/* The grab handle is the universal "this drags down to dismiss" mark,
             and doubles as somewhere to tap to close. */}
