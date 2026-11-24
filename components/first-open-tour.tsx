@@ -427,10 +427,10 @@ function FollowPicture() {
 }
 
 /** Heights of the waveform's bars, a recitation's rise and fall. */
-const BARS = [18, 30, 46, 26, 58, 40, 22, 50, 64, 34, 20, 44, 56, 30, 16, 38, 60, 48, 24, 36, 52, 28, 14, 42, 62, 32, 20, 46, 26, 12];
+export const BARS = [18, 30, 46, 26, 58, 40, 22, 50, 64, 34, 20, 44, 56, 30, 16, 38, 60, 48, 24, 36, 52, 28, 14, 42, 62, 32, 20, 46, 26, 12];
 
 /** A link, its sound being swept as it is heard, and the surah it turns out to be. */
-function AddPicture() {
+export function AddPicture() {
   return (
     <div className="flex flex-col items-center gap-7">
       <p className="font-mono text-[13px] text-muted">instagram.com/reel/…</p>
@@ -468,7 +468,7 @@ function AddPicture() {
  * Drawn upright in its own units, set at 40°, swung about the end of the
  * handle (globals.css, `.hammer-swing`).
  */
-function AvailableSoon() {
+export function AvailableSoon() {
   return (
     <span className="flex h-[38px] w-fit items-center gap-2 rounded-full bg-surface-2 pr-3.5 pl-1.5 text-sm font-bold text-text">
       <svg aria-hidden width="40" height="30" viewBox="-6 0 110 80" className="overflow-visible">

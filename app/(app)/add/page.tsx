@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { Upload } from "lucide-react";
+import AddSoon from "@/components/add-soon";
 import { currentAccount } from "@/lib/account";
 
 export const dynamic = "force-dynamic";
@@ -18,22 +18,13 @@ export const metadata = { title: "Add · Layl" };
  * keeps a tester from adding. Nothing here loosens it; this page reads
  * nothing and posts nothing. The owner's tab still goes to /admin, and the
  * owner landing here by address is sent on to it.
+ *
+ * What it shows is components/add-soon.tsx: how adding will work, a moving
+ * card at a time (Nov 23 2026; it was an icon and "Coming soon").
  */
 export default async function AddSoonPage() {
   const { role } = await currentAccount();
   if (role === "admin") redirect("/admin");
 
-  return (
-    <div className="mx-auto flex min-h-[70dvh] max-w-md flex-col items-center justify-center px-6 text-center">
-      <div className="mb-5 flex h-16 w-16 items-center justify-center rounded-2xl bg-surface-2 text-accent">
-        <Upload size={28} aria-hidden />
-      </div>
-      <h1 className="text-2xl font-semibold tracking-tight">Add your own recitations</h1>
-      <p className="mt-2 text-sm text-muted">From a file or a link</p>
-      <span className="mt-5 inline-flex items-center gap-2 rounded-full bg-accent-soft/60 px-3.5 py-1.5 text-xs font-semibold text-accent">
-        <span className="h-1.5 w-1.5 rounded-full bg-accent" aria-hidden />
-        Coming soon
-      </span>
-    </div>
-  );
+  return <AddSoon />;
 }

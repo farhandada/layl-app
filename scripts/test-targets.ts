@@ -220,7 +220,7 @@ async function sweep(page: Page, who: "tester" | "owner") {
   }
 
   // Add is the last tab for both. The owner's is the Add screen; a tester's
-  // says it's coming and offers nothing to press.
+  // says it's coming and offers nothing to add with.
   await page.goto(`${BASE}/library`);
   await page.waitForTimeout(1200);
   const tabs = await page
@@ -238,9 +238,13 @@ async function sweep(page: Page, who: "tester" | "owner") {
     await page.waitForTimeout(1200);
     check("owner: /add goes on to the Add screen", new URL(page.url()).pathname === "/admin", page.url());
   } else {
-    check("tester: the Add tab says Coming soon", landed === "/add" && /Coming soon/.test(main), `${landed}: ${main.slice(0, 60)}`);
-    const controls = await page.locator("main button, main a[href], main input").count();
-    check("tester: nothing to press on it", controls === 0, `${controls} controls`);
+    check("tester: the Add tab says Available soon", landed === "/add" && /Available soon/.test(main), `${landed}: ${main.slice(0, 60)}`);
+    // Nothing that adds: no field, no file picker, no link out, no form. The
+    // only buttons are the cards' own dots (Nov 23 2026), which turn a card.
+    const controls = await page.locator("main a[href], main input, main textarea, main form, main button:not([aria-current])").count();
+    check("tester: nothing to add with on it", controls === 0, `${controls} controls`);
+    const dots = await page.locator("main button[aria-current]").count();
+    check("tester: the cards turn by their dots", dots === 5, `${dots} dots`);
     await page.goto(`${BASE}/admin`);
     await page.waitForTimeout(1200);
     check("tester: /admin still goes Home", new URL(page.url()).pathname === "/", page.url());

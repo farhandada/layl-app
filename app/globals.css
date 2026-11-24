@@ -223,6 +223,19 @@ html[data-keyboard] [data-bottom-stack] {
   72%, 92% { opacity: 1; transform: none; }
   100% { opacity: 0; }
 }
+/* The tester's Add tab (components/add-soon.tsx): a link typed in, its
+   sources arriving, and talk and silence folding out of a recording. */
+@keyframes add-type {
+  0%, 8% { max-width: 0; }
+  55%, 100% { max-width: 22ch; }
+}
+@keyframes add-caret { 50% { opacity: 0; } }
+@keyframes add-chip { from { opacity: 0; transform: translateY(6px) scale(0.9); } }
+@keyframes add-fold {
+  0%, 30% { opacity: 1; }
+  50%, 85% { width: 0; opacity: 0; }
+  100% { opacity: 1; }
+}
 @keyframes tour-follow-progress { from { width: 0; } to { width: 100%; } }
 @keyframes hammer-swing {
   0% { transform: rotate(0); }
@@ -268,6 +281,10 @@ html[data-keyboard] [data-bottom-stack] {
   .tour-reveal { animation: tour-reveal 5s ease-out infinite; }
   .tour-reveal-late { animation: tour-reveal-late 5s cubic-bezier(0.3, 1.4, 0.5, 1) infinite; }
   .tour-follow-progress { animation: tour-follow-progress linear both; }
+  .add-type { animation: add-type 6s steps(22, end) both; }
+  .add-caret { animation: add-caret 0.9s steps(1) infinite; }
+  .add-chip { animation: add-chip 400ms cubic-bezier(0.3, 1.4, 0.5, 1) both; }
+  .add-fold { animation: add-fold 4.5s cubic-bezier(0.65, 0, 0.35, 1) infinite; }
   .hammer-swing { animation: hammer-swing 2.4s cubic-bezier(0.45, 0, 0.3, 1) infinite; }
   .hammer-spark { animation: hammer-spark 2.4s ease-out infinite; }
 }
