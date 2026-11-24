@@ -64,7 +64,6 @@ export type TesterRow = {
   name: string;
   inviteCode: string;
   enabled: boolean;
-  lastSeenAt: string | null;
   /** When their link was used to join: it works once (app/join/[code]). */
   linkUsedAt: string | null;
   createdAt: string;
@@ -72,7 +71,8 @@ export type TesterRow = {
 
 /**
  * Every tester, newest first, as the Testers screen draws them. Nothing about
- * their listening: until Nov 23 2026 each row carried "N of 14 days · M min",
+ * when they last opened the app (the owner, Nov 24 2026: "I just want to see
+ * their name"), and nothing about their listening: until Nov 23 2026 each row carried "N of 14 days · M min",
  * and the owner then asked that no one's listening be shown as theirs —
  * Hilal (lib/insights.ts) shows it as totals instead.
  * `pnpm test:listening-private` holds this.
@@ -87,7 +87,6 @@ export async function listTesters(): Promise<TesterRow[]> {
     name: r.name,
     inviteCode: r.inviteCode ?? "",
     enabled: r.disabledAt === null,
-    lastSeenAt: r.lastSeenAt?.toISOString() ?? null,
     linkUsedAt: r.inviteLinkUsedAt?.toISOString() ?? null,
     createdAt: r.createdAt.toISOString(),
   }));

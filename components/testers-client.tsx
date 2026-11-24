@@ -75,12 +75,7 @@ export default function TestersClient({ testers }: { testers: TesterRow[] }) {
                   <span className={`truncate text-[15px] ${enabled ? "" : "text-muted"}`}>
                     {t.name}
                   </span>
-                  {/* "Opened 4 min ago" is worked out on the server and again
-                      on the phone, and a minute can turn between the two: React
-                      threw away the whole screen over it (seen Nov 22 2026). */}
-                  <span suppressHydrationWarning className="truncate text-xs text-muted">
-                    {enabled ? lastOpened(t.lastSeenAt) : "Off"}
-                  </span>
+                  {!enabled && <span className="truncate text-xs text-muted">Off</span>}
                 </button>
                 <Switch
                   on={enabled}
@@ -274,13 +269,4 @@ function Invite({ tester }: { tester: TesterRow }) {
       </button>
     </div>
   );
-}
-
-function lastOpened(iso: string | null): string {
-  if (!iso) return "Never opened";
-  const minutes = Math.round((Date.now() - new Date(iso).getTime()) / 60_000);
-  if (minutes < 2) return "Opened just now";
-  if (minutes < 60) return `Opened ${minutes} min ago`;
-  if (minutes < 24 * 60) return `Opened ${Math.round(minutes / 60)}h ago`;
-  return `Opened ${new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`;
 }

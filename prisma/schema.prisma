@@ -265,8 +265,6 @@ model Account {
   /// Switched off: signed out everywhere within a minute (proxy.ts), and kept
   /// so switching back on restores their streak, hearts and playlists.
   disabledAt       DateTime?
-  /// The owner's view of a tester: whether the link worked and is used.
-  lastSeenAt       DateTime?
   /// Minutes of listening that keep the streak alive today, in seconds.
   dailyGoalSeconds Int       @default(300)
   /// The picture this account chose for itself: an emblem or an Arabic letter,

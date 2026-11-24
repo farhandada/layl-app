@@ -8,13 +8,13 @@
  * answer is kept here for a minute: switching someone off takes effect
  * everywhere within that, and Settings clears its own entry at once.
  *
- * The same pass records when a tester was last seen, at most every ten
- * minutes, which is all "last opened" on the Testers screen needs.
+ * It records nothing. Until Nov 24 2026 the same pass wrote when a tester was
+ * last seen, for "Opened 4 min ago" on the Testers screen; the owner asked
+ * not to see it, and the column went with it.
  */
 import { prisma } from "@/lib/prisma";
 
 const TTL_MS = 60_000;
-const SEEN_EVERY_MS = 10 * 60_000;
 
 type Entry = { active: boolean; checkedAt: number };
 
@@ -26,16 +26,15 @@ type Entry = { active: boolean; checkedAt: number };
  * minute. The process is one, so its global object is the one shared place.
  */
 const shared = globalThis as typeof globalThis & {
-  __laylTesterAccess?: { cache: Map<string, Entry>; lastTouched: Map<string, number> };
+  __laylTesterAccess?: { cache: Map<string, Entry> };
 };
-shared.__laylTesterAccess ??= { cache: new Map(), lastTouched: new Map() };
-const { cache, lastTouched } = shared.__laylTesterAccess;
+shared.__laylTesterAccess ??= { cache: new Map() };
+const { cache } = shared.__laylTesterAccess;
 
 export async function testerIsActive(accountId: string): Promise<boolean> {
   const now = Date.now();
   const hit = cache.get(accountId);
   if (hit && now - hit.checkedAt < TTL_MS) {
-    if (hit.active) touch(accountId, now);
     return hit.active;
   }
   const row = await prisma.account
@@ -47,7 +46,6 @@ export async function testerIsActive(accountId: string): Promise<boolean> {
   if (row === undefined) return hit?.active ?? true;
   const active = row !== null && row.role === "listener" && row.disabledAt === null;
   cache.set(accountId, { active, checkedAt: now });
-  if (active) touch(accountId, now);
   return active;
 }
 
@@ -56,10 +54,3 @@ export function forgetTester(accountId: string): void {
   cache.delete(accountId);
 }
 
-function touch(accountId: string, now: number) {
-  if (now - (lastTouched.get(accountId) ?? 0) < SEEN_EVERY_MS) return;
-  lastTouched.set(accountId, now);
-  void prisma.account
-    .update({ where: { id: accountId }, data: { lastSeenAt: new Date(now) } })
-    .catch(() => {});
-}
