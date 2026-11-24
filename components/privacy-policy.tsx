@@ -116,8 +116,9 @@ export default function PrivacyPolicy() {
           purposes.
         </p>
         <p>
-          The developer can see each account’s name and the feedback it sent, and not when it last opened Layl, which is not recorded. What you
-          listen to is never shown to the developer as yours: they see only totals across everyone (minutes
+          The developer can see each account’s name and the feedback it sent, and not when it last opened Layl, which is not recorded. The
+          developer also sees testers’ names in order of how much each listened in the past week, with no minutes or
+          times. What you listen to is never otherwise shown to the developer as yours: they see totals across everyone (minutes
           listened, goals met, the reciters and surahs listened to most), with no account named, to understand
           how Layl is used. How often each recitation is played is also counted, as a total with no account
           attached.

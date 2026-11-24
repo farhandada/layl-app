@@ -44,6 +44,14 @@ const ALLOWED: Record<string, { models: string[]; why: string }> = {
     models: ["listenDay", "trackState", "reciterListenDay"],
     why: "Hilal: totals over all testers; returns no name or account id",
   },
+  "lib/clip-feed.ts": {
+    models: ["clipTaste", "favorite"],
+    why: "Discover's crowd weights: heard/skipped per reciter and hearts per recitation, summed over everyone, no account kept",
+  },
+  "lib/testers.ts": {
+    models: ["listenDay"],
+    why: "the owner's Most listening: testers' names in order of the week's seconds; no figure leaves the function",
+  },
   "lib/queries.ts": {
     models: ["playlistTrack"],
     why: "counts tracks in the caller's own playlists (playlistId in their ids)",
@@ -81,6 +89,9 @@ function body(src: string, start: number): string {
  */
 function scopedToOne(text: string): boolean {
   if (/accountId\s*:\s*\{/.test(text)) return false;
+  // Grouping by account is a figure per person, whatever else it says: this
+  // passed as "scoped" until Nov 24 2026 because it names accountId.
+  if (/\bby\s*:\s*\[[^\]]*["']accountId["']/.test(text)) return false;
   return /\baccountId\b/.test(text);
 }
 
@@ -141,10 +152,12 @@ for (const [file, { models, why }] of Object.entries(ALLOWED)) {
 // The detector itself.
 const bad = `prisma.listenDay.findMany({ where: { accountId: { in: ids } } })`;
 const badRel = `include: { trackStates: true }`;
+const badGroup = `prisma.listenDay.groupBy({ by: ["accountId"], _sum: { secondsListened: true } })`;
 const good = `prisma.trackState.findMany({ where: { accountId, playCount: { gt: 0 } } })`;
 const controls: [string, string, boolean][] = [
   ["control: across accounts is flagged", bad, true],
   ["control: a relation taken whole is flagged", badRel, true],
+  ["control: grouped by account is flagged", badGroup, true],
   ["control: own rows pass", good, false],
 ];
 for (const [label, src, flagged] of controls) {

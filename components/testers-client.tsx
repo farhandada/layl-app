@@ -10,9 +10,9 @@ import { formatInviteCode, inviteLink, inviteMessage } from "@/lib/invite-code";
 import type { TesterRow } from "@/lib/testers";
 
 /**
- * Settings → Testers: each tester's name, when they last opened the app, and
- * an on/off switch — the owner's pick (Nov 2026) of what to see, so whether
- * the link worked and whether it's used, without any of their listening.
+ * Settings → Testers: each tester's name and an on/off switch — the owner's
+ * pick (Nov 24 2026: "I just want to see their name"). The page above it
+ * ranks them by listening, as names only (`rankTestersByListening`).
  *
  * An invite is a link and a code together, shared as one message: the link
  * signs them in where they tap it, and the code is for the installed app on

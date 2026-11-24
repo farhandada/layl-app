@@ -4,6 +4,7 @@
  */
 import { isFeedbackKind, type FeedbackKind } from "@/lib/feedback";
 import { prisma } from "@/lib/prisma";
+import { addDays } from "@/lib/streak";
 import { newInviteCode, normalizeInviteCode } from "@/lib/invite-code";
 
 /** A switched-on tester whose invite code this is, however it was typed. */
@@ -90,6 +91,37 @@ export async function listTesters(): Promise<TesterRow[]> {
     linkUsedAt: r.inviteLinkUsedAt?.toISOString() ?? null,
     createdAt: r.createdAt.toISOString(),
   }));
+}
+
+/**
+ * Testers in order of how much they listened over the last seven days, as
+ * names alone, for the owner (the owner, Nov 24 2026: "I can just see who
+ * listened the most", with no minutes and no times). The seconds are summed
+ * here and never leave this function, so the screen has nothing to print but
+ * the order. Only testers who listened at all are ranked: a list ending in
+ * everyone who heard nothing would be a second, unasked-for report.
+ *
+ * Seven days rather than all time, so someone who joined last week isn't
+ * ranked under the first tester for good. `date` is each phone's own date,
+ * so the window's edge is a few hours out either way across time zones.
+ */
+export async function rankTestersByListening(days = 7): Promise<string[]> {
+  const since = addDays(new Date().toISOString().slice(0, 10), -(days - 1));
+  const sums = await prisma.listenDay.groupBy({
+    by: ["accountId"],
+    where: { date: { gte: since }, secondsListened: { gt: 0 }, account: { role: "listener" } },
+    _sum: { secondsListened: true },
+  });
+  const names = await prisma.account.findMany({
+    where: { id: { in: sums.map((s) => s.accountId) } },
+    select: { id: true, name: true },
+  });
+  const nameOf = new Map(names.map((a) => [a.id, a.name]));
+  return sums
+    .map((s) => ({ name: nameOf.get(s.accountId), seconds: s._sum.secondsListened ?? 0 }))
+    .filter((r): r is { name: string; seconds: number } => !!r.name && r.seconds > 0)
+    .sort((a, b) => b.seconds - a.seconds || a.name.localeCompare(b.name))
+    .map((r) => r.name);
 }
 
 export type FeedbackRow = {
