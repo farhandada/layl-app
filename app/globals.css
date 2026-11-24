@@ -446,7 +446,7 @@ input[type="range"]:active::-moz-range-thumb {
 
 /* ---- Night sky (components/night-sky.tsx): welcome, sign-in, invite ----
    Stars twinkle each at their own pace, a shooting star crosses every few
-   seconds, the moon eases in, and each day's ayah fades up. Transforms and
+   seconds, the moon rises out of the water, and each day's ayah fades up. Transforms and
    opacity only; still under Reduce Motion, where the stars simply shine. */
 .night-sky { background: linear-gradient(180deg, #0c1e33 0%, #0a1524 55%, #080d13 100%); }
 .night-twinkle { opacity: 0.7; }
@@ -457,12 +457,12 @@ input[type="range"]:active::-moz-range-thumb {
   80% { opacity: 1; }
   92%, 100% { opacity: 0; transform: translate(-220px, 130px); }
 }
-@keyframes night-moon { from { opacity: 0; transform: translateY(18px); } }
+@keyframes night-rise { from { transform: translateY(70px); } }
 @keyframes night-ayah-in { from { opacity: 0; transform: translateY(8px); } }
 @media (prefers-reduced-motion: no-preference) {
   .night-twinkle { animation: night-twinkle 3s ease-in-out infinite; }
   .night-shoot { animation: night-shoot 7s ease-out 2s infinite; }
-  .night-moon { animation: night-moon 1.2s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+  .night-rise { animation: night-rise 1.8s cubic-bezier(0.22, 0.61, 0.36, 1) both; }
   .night-ayah-in { animation: night-ayah-in 700ms ease-out both; }
 }
 

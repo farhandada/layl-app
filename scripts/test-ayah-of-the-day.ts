@@ -1,14 +1,12 @@
 /**
- * The welcome sky's ayah of the day and its moon (lib/ayah-of-the-day.ts,
- * lib/moon-phase.ts). Three things a mistake here would quietly get wrong:
- * the Qur'an's own words (every ayah checked against the corpus and the
- * translation file), which day gets which set, and the moon against
- * published new and full moons.
+ * The welcome sky's ayah of the day (lib/ayah-of-the-day.ts). Two things a
+ * mistake here would quietly get wrong: the Qur'an's own words (every ayah
+ * checked against the corpus and the translation file), and which day gets
+ * which set.
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ayahOfTheDay, hijriOf, meaning, occasionOf, POOLS, reference, type Today } from "../lib/ayah-of-the-day";
-import { moonPhase } from "../lib/moon-phase";
 
 let failed = 0;
 function check(name: string, ok: boolean, detail = "") {
@@ -88,15 +86,6 @@ const ram = hijriOf(new Date(Date.UTC(2025, 2, 5, 12)), "UTC");
 check("5 Mar 2025 is in Ramadan (1446)", ram?.month === 9, JSON.stringify(ram));
 const dh = hijriOf(new Date(Date.UTC(2025, 5, 2, 12)), "UTC");
 check("2 Jun 2025 is early Dhul Hijjah", dh?.month === 12 && dh.day <= 10, JSON.stringify(dh));
-
-const full = moonPhase(new Date(Date.UTC(2024, 0, 25, 17, 54)));
-check("25 Jan 2024 is a full moon", full.lit > 0.97 && full.name === "Full moon", JSON.stringify(full));
-const fresh = moonPhase(new Date(Date.UTC(2024, 1, 9, 22, 59)));
-check("9 Feb 2024 is a new moon", fresh.lit < 0.03 && fresh.name === "New moon", JSON.stringify(fresh));
-const quarter = moonPhase(new Date(Date.UTC(2024, 1, 16, 15, 1)));
-check("16 Feb 2024 is the first quarter", quarter.waxing && Math.abs(quarter.lit - 0.5) < 0.08 && quarter.name === "First quarter", JSON.stringify(quarter));
-const last = moonPhase(new Date(Date.UTC(2024, 2, 3, 15, 23)));
-check("3 Mar 2024 is the last quarter", !last.waxing && Math.abs(last.lit - 0.5) < 0.08 && last.name === "Last quarter", JSON.stringify(last));
 
 if (failed) {
   console.log(`\n${failed} failed`);

@@ -1560,12 +1560,11 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
 - **A new tester's first open is a welcome, then their picture**
   (`components/first-open.tsx`, the owner's ask Nov 22 2026: "some type of
   logo screen … pick their own logo … is the best part"). The sign-in
-  screen's night sky (`components/night-sky.tsx`, shared with `app/login`
-  and `/join/`; it replaced the moon over water on Nov 23 2026: tonight's
-  real moon phase, `lib/moon-phase.ts`, and an ayah chosen for the day,
-  `lib/ayah-of-the-day.ts` — Al-Kahf on Jumu'ah, Ramadan's own, the ten
-  nights; `pnpm test:ayah-of-the-day` checks every word against the
-  corpus) with "Welcome, <name>", Get started, then Pick your picture
+  screen's scene (`components/night-sky.tsx`, shared with `app/login`
+  and `/join/`; since Nov 23 2026 the moon over water under a starry sky,
+  with an ayah chosen for the day, `lib/ayah-of-the-day.ts` — Al-Kahf on
+  Jumu'ah, Ramadan's own, the ten nights; `pnpm test:ayah-of-the-day`
+  checks every word against the corpus) with "Welcome, <name>", Get started, then Pick your picture
   (`AvatarChooser`, the Profile picture sheet's body) with Done and Skip.
   Shown on Home while the account's `avatar` is null; Done and Skip both
   save one (Skip the default, drawn the same as none), so it is once per

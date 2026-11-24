@@ -41,7 +41,7 @@ export default async function JoinPage({ params }: { params: Promise<{ code: str
 
   return (
     <main className="flex min-h-dvh flex-col bg-bg">
-      <NightSky className="h-[52dvh] max-h-[470px] min-h-[200px] shrink" />
+      <NightSky className="h-[64dvh] max-h-[580px] min-h-[200px] shrink" />
       <div className="login-copy mx-auto flex w-full max-w-md flex-1 flex-col justify-end px-7 pt-8 pb-[calc(2.5rem+env(safe-area-inset-bottom))]">
         <p className="text-[15px] font-bold tracking-[0.25em] text-accent">LAYL</p>
         {/* The first-open welcome's own words and button: this page is that
