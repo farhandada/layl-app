@@ -278,8 +278,10 @@ export default function SearchClient({
           autoCorrect="off"
           autoCapitalize="off"
           spellCheck={false}
-          // `search` gives iOS a Search key instead of Return.
+          // `type="search"` alone does not give iOS a Search key: outside a
+          // <form> it drew Return (Simulator, Nov 24 2026). enterKeyHint does.
           type="search"
+          enterKeyHint="search"
           // Return on a phone means "I'm done typing", and there is nothing
           // to submit — results are already on screen. Put the keyboard away.
           onKeyDown={(e) => {
