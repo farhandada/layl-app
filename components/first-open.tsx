@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check } from "lucide-react";
+import { Check, Plus } from "lucide-react";
 import { AvatarChooser, useAvatarDraft } from "@/components/avatar-picker";
 import FirstOpenTour, { StepBack } from "@/components/first-open-tour";
 import NightSky from "@/components/night-sky";
@@ -241,15 +241,19 @@ function PickReciters({
     onDone();
   };
 
-  // Rows with a Follow each, the owner's pick of two (E, Nov 23 2026) after
-  // the grid of faces "isn't intuitive": nothing said a face could be
-  // tapped or what a tap did, and Done sat greyed out over a second Skip.
-  // Now each row says what it does, and one Continue is always there.
+  // Faces to tap, floating, the owner's pick (L, Nov 23 2026) over the rows
+  // with a Follow each (E) that came before. The grid of faces turned down
+  // earlier (D) "isn't intuitive": nothing said a face could be tapped. So
+  // each one here wears a + until tapped and a tick after, says its name,
+  // and the title says to tap. The reciters are the most listened to by
+  // everyone (getPopularReciters), most first, and the most listened to gets
+  // the biggest bubble, so the screen follows what people actually play.
+  const shown = reciters.slice(0, BUBBLES.length);
   return (
     <StepFrame
-      title="Follow a few reciters"
+      title="Tap the reciters you like"
+      subtitle="Change it any time."
       onBack={onBack}
-      subtitle="They lead your Discover and Home. Change it any time."
       footer={
         <>
           <PrimaryButton onClick={done}>Continue</PrimaryButton>
@@ -259,40 +263,85 @@ function PickReciters({
         </>
       }
     >
-      <ul className="pb-2">
-        {reciters.map((r) => {
-          const on = picked.has(r.id);
-          return (
-            <li key={r.id} className="flex min-h-16 items-center gap-3">
-              <ReciterAvatar name={r.name} src={r.photoUrl} className="size-12 shrink-0 rounded-full" />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-[15px] font-semibold">{r.name}</span>
-                {r.trackCount != null && (
-                  <span className="block text-xs text-muted">
-                    {r.trackCount} {r.trackCount === 1 ? "recitation" : "recitations"}
-                  </span>
-                )}
-              </span>
-              {/* The app's one Follow (components/follow-button.tsx), kept
-                  inline because this step collects its writes for Home. */}
-              <button
-                type="button"
-                onClick={() => toggle(r.id)}
-                aria-pressed={on}
-                aria-label={`${on ? "Following" : "Follow"} ${r.name}`}
-                className={`flex min-h-12 min-w-[7.5rem] shrink-0 items-center justify-center gap-1.5 rounded-full border px-4 text-sm font-semibold transition active:scale-95 ${
-                  on ? "border-transparent bg-surface-2 text-muted" : "border-text/30 text-text"
-                }`}
+      <div className="@container w-full">
+        <ul className="relative mx-auto" style={{ width: cq(FIELD_WIDTH), height: cq(FIELD_HEIGHT) }}>
+          {shown.map((r, i) => {
+            const on = picked.has(r.id);
+            const b = BUBBLES[i];
+            return (
+              <li
+                key={r.id}
+                className="pick-in absolute flex justify-center"
+                style={{ left: cq(b.x - 10), top: cq(b.y), width: cq(b.size + 20), animationDelay: `${250 + i * 80}ms` }}
               >
-                {on && <Check size={15} strokeWidth={3} />}
-                {on ? "Following" : "Follow"}
-              </button>
-            </li>
-          );
-        })}
-      </ul>
+                <span className="pick-float block" style={{ animationDuration: `${3.2 + (i % 4) * 0.55}s`, animationDelay: `-${i * 0.7}s` }}>
+                  <button
+                    type="button"
+                    onClick={() => toggle(r.id)}
+                    aria-pressed={on}
+                    aria-label={`${on ? "Following" : "Follow"} ${r.name}`}
+                    className="flex flex-col items-center gap-2"
+                  >
+                    <span
+                      className={`relative block rounded-full transition-[transform,filter] duration-300 ${
+                        on ? "pick-ring scale-110" : "saturate-[.85]"
+                      }`}
+                      style={{ width: cq(b.size), height: cq(b.size) }}
+                    >
+                      <ReciterAvatar name={r.name} src={r.photoUrl} className="size-full rounded-full" />
+                      <span
+                        className={`absolute -right-0.5 -bottom-0.5 flex size-[26px] items-center justify-center rounded-full border-2 border-bg ${
+                          on ? "pick-badge bg-accent text-black" : "bg-surface-2 text-text"
+                        }`}
+                      >
+                        {on ? <Check size={13} strokeWidth={3} /> : <Plus size={13} strokeWidth={2.6} />}
+                      </span>
+                    </span>
+                    <span
+                      className={`line-clamp-2 text-center text-xs leading-tight font-semibold transition-colors ${on ? "text-accent" : "text-text/85"}`}
+                    >
+                      {/* A non-breaking hyphen: "Al-" alone at a line's end read as a typo. */}
+                      {r.name.replace(/-/g, "\u2011")}
+                    </span>
+                  </button>
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
     </StepFrame>
   );
+}
+
+/**
+ * Where the faces float, in units of a 350-wide field, biggest first: the
+ * most listened-to reciter gets the first. Placed by hand from the mock-up
+ * so no two touch and every name has room under its face; scaled to the
+ * screen's width (container units), so a narrower phone gets the same picture
+ * smaller rather than a different one.
+ */
+const BUBBLES = [
+  { x: 126, y: 0, size: 104 },
+  { x: 50, y: 146, size: 96 },
+  { x: 14, y: 14, size: 92 },
+  { x: 6, y: 282, size: 88 },
+  { x: 258, y: 22, size: 84 },
+  { x: 254, y: 276, size: 84 },
+  { x: 204, y: 156, size: 80 },
+  { x: 140, y: 292, size: 76 },
+];
+const FIELD_WIDTH = 350;
+const FIELD_HEIGHT = 410;
+
+/**
+ * A length in the field's units. The field takes the screen's width, or as
+ * much height as is left between the title and Continue (about 330px of the
+ * screen is theirs), whichever runs out first: at full width the bottom row
+ * went under Continue in Safari, whose bars take a slice of the height.
+ */
+function cq(units: number): string {
+  return `calc(${units} * min(100cqw / ${FIELD_WIDTH}, (100dvh - 330px) / ${FIELD_HEIGHT}))`;
 }
 
 /** A step below the welcome: the wordmark, a title, its body, and a pinned footer. */

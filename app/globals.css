@@ -421,6 +421,23 @@ input[type="range"]:active::-moz-range-thumb {
   }
 }
 
+/* ---- Pick reciters (components/first-open.tsx): faces pop in, float, and
+   ring green with a tick when tapped. */
+@keyframes pick-in { from { opacity: 0; transform: scale(0.3); } }
+@keyframes pick-float { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(3px, -7px); } }
+@keyframes pick-badge { 0% { transform: scale(0); } 60% { transform: scale(1.25); } }
+@keyframes pick-ring {
+  0% { box-shadow: 0 0 0 3px var(--color-accent), 0 0 0 3px rgba(52, 211, 153, 0.6); }
+  100% { box-shadow: 0 0 0 3px var(--color-accent), 0 0 0 18px rgba(52, 211, 153, 0); }
+}
+.pick-ring { box-shadow: 0 0 0 3px var(--color-accent); }
+@media (prefers-reduced-motion: no-preference) {
+  .pick-in { animation: pick-in 600ms cubic-bezier(0.3, 1.4, 0.5, 1) both; }
+  .pick-float { animation: pick-float 3.5s ease-in-out infinite; }
+  .pick-badge { animation: pick-badge 350ms ease-out both; }
+  .pick-ring { animation: pick-ring 700ms ease-out; }
+}
+
 /* ---- Night sky (components/night-sky.tsx): welcome, sign-in, invite ----
    Stars twinkle each at their own pace, a shooting star crosses every few
    seconds, the moon eases in, and each day's ayah fades up. Transforms and

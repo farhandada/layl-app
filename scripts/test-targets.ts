@@ -144,6 +144,9 @@ async function firstOpen(page: Page) {
     await page.waitForTimeout(500);
     const pick = page.getByRole("dialog", { name: "Pick reciters" });
     check("tester: then reciters to follow", (await pick.count()) === 1);
+    // The faces pop in from a third of their size, the last about 1.4s in
+    // (L, Nov 23 2026): measured before that, they read as small targets.
+    await page.waitForTimeout(1600);
     await screen(page, "tester", "the reciters step", '[role="dialog"]');
     // E (Nov 23 2026): a Follow on each row, and Continue always there.
     check("tester: each reciter has its own Follow", (await pick.getByRole("button", { name: /^Follow / }).count()) > 0);
