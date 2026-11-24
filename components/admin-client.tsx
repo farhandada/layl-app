@@ -540,7 +540,9 @@ function useAyahDetection(form: {
             ? "Couldn't detect the ayah range."
             : detected.ayahStart === null
               ? "Heard the whole surah, so no range is needed."
-              : `Ayat ${detected.ayahStart}–${detected.ayahEnd}, from the audio.`,
+              : detected.ayahStart === detected.ayahEnd
+                ? `Ayah ${detected.ayahStart}, from the audio.`
+                : `Ayat ${detected.ayahStart}–${detected.ayahEnd}, from the audio.`,
         );
       } catch {
         // Reaching here means the request never came back at all — the phone
