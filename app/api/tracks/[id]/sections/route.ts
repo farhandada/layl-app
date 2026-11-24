@@ -1,3 +1,4 @@
+import { ownerOnly } from "@/lib/owner-only";
 import { NextResponse } from "next/server";
 import { promises as fs } from "node:fs";
 import os from "node:os";
@@ -119,7 +120,9 @@ function analyse(key: string, filePath: string): Promise<Analysis> {
  *
  * Offsets are against the original audio, matching the waveform and edit map.
  */
-export async function GET(_req: Request, ctx: Ctx) {
+export async function GET(req: Request, ctx: Ctx) {
+  const denied = await ownerOnly(req);
+  if (denied) return denied;
   const { id } = await ctx.params;
 
   const track = await prisma.track.findUnique({

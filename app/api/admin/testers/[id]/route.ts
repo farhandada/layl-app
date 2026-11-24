@@ -1,3 +1,4 @@
+import { ownerOnly } from "@/lib/owner-only";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { forgetTester } from "@/lib/account-access";
@@ -19,6 +20,8 @@ const Body = z.object({
  * is dropped here so that happens now rather than within the minute.
  */
 export async function PATCH(req: Request, ctx: Ctx) {
+  const denied = await ownerOnly(req);
+  if (denied) return denied;
   const { id } = await ctx.params;
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
@@ -36,7 +39,9 @@ export async function PATCH(req: Request, ctx: Ctx) {
 }
 
 /** Removes a tester and, by cascade, everything of theirs. Asked first on the phone. */
-export async function DELETE(_req: Request, ctx: Ctx) {
+export async function DELETE(req: Request, ctx: Ctx) {
+  const denied = await ownerOnly(req);
+  if (denied) return denied;
   const { id } = await ctx.params;
   // role: "listener" so a crafted request can never reach the owner's row.
   const { count } = await prisma.account.deleteMany({ where: { id, role: "listener" } });

@@ -1,3 +1,4 @@
+import { ownerOnly } from "@/lib/owner-only";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
@@ -17,6 +18,8 @@ const CreateBody = z.object({
 });
 
 export async function POST(req: Request) {
+  const denied = await ownerOnly(req);
+  if (denied) return denied;
   const parsed = CreateBody.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
     return NextResponse.json({ error: "Name is required" }, { status: 400 });

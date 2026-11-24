@@ -1,3 +1,4 @@
+import { ownerOnly } from "@/lib/owner-only";
 import { NextResponse } from "next/server";
 import { promises as fs } from "node:fs";
 import os from "node:os";
@@ -21,6 +22,8 @@ type Ctx = { params: Promise<{ id: string }> };
  * so the handles have to be positioned against it.
  */
 export async function GET(req: Request, ctx: Ctx) {
+  const denied = await ownerOnly(req);
+  if (denied) return denied;
   const { id } = await ctx.params;
   const url = new URL(req.url);
 

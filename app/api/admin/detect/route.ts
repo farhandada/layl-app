@@ -1,3 +1,4 @@
+import { ownerOnly } from "@/lib/owner-only";
 import { NextResponse } from "next/server";
 import { probeDuration } from "@/lib/audio-trim";
 import {
@@ -351,6 +352,8 @@ function toResponse(
 }
 
 export async function POST(req: Request) {
+  const denied = await ownerOnly(req);
+  if (denied) return denied;
   // This route is a live preview — it exists to autofill the ayah-range
   // fields while someone is still looking at the form, so there is no queued
   // equivalent to fall back to the way import/upload do. Where the pipeline

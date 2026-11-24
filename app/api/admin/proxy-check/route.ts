@@ -1,3 +1,4 @@
+import { ownerOnly } from "@/lib/owner-only";
 import { NextResponse } from "next/server";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -108,6 +109,8 @@ async function probe(url: string, proxy: string | null): Promise<Attempt> {
 }
 
 export async function GET(req: Request) {
+  const denied = await ownerOnly(req);
+  if (denied) return denied;
   const url = new URL(req.url).searchParams.get("url")?.trim() || DEFAULT_URL;
   const proxy = process.env.YTDLP_PROXY?.trim() || null;
 

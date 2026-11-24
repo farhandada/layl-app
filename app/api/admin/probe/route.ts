@@ -1,3 +1,4 @@
+import { ownerOnly } from "@/lib/owner-only";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { ExtractError, probe, validateSourceUrl } from "@/lib/extract";
@@ -168,6 +169,8 @@ async function queueableMetadata(rawUrl: string) {
 }
 
 export async function POST(req: Request) {
+  const denied = await ownerOnly(req);
+  if (denied) return denied;
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
     return NextResponse.json({ error: "A link is required" }, { status: 400 });

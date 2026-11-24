@@ -1,3 +1,4 @@
+import { ownerOnly } from "@/lib/owner-only";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { normalizeAyahRange } from "@/lib/parse-title";
@@ -20,6 +21,8 @@ const PatchBody = z.object({
 
 /** Corrects metadata the title parser couldn't determine or got wrong. */
 export async function PATCH(req: Request, ctx: Ctx) {
+  const denied = await ownerOnly(req);
+  if (denied) return denied;
   const { id } = await ctx.params;
 
   const parsed = PatchBody.safeParse(await req.json().catch(() => null));
@@ -118,7 +121,9 @@ export async function PATCH(req: Request, ctx: Ctx) {
   return NextResponse.json({ ok: true, track });
 }
 
-export async function DELETE(_req: Request, ctx: Ctx) {
+export async function DELETE(req: Request, ctx: Ctx) {
+  const denied = await ownerOnly(req);
+  if (denied) return denied;
   const { id } = await ctx.params;
 
   const track = await prisma.track.findUnique({

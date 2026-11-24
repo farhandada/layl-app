@@ -1,3 +1,4 @@
+import { ownerOnly } from "@/lib/owner-only";
 import { NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
@@ -58,6 +59,8 @@ const VIDEO_TYPES: Record<string, string> = {
 const STAGED_KEY = /^staging\/[0-9a-f-]{36}\.(mp3|m4a|aac|ogg|opus|wav|mov|mp4|m4v)$/;
 
 export async function POST(req: Request) {
+  const denied = await ownerOnly(req);
+  if (denied) return denied;
   const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
   if (!body) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
 

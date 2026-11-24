@@ -1,3 +1,4 @@
+import { ownerOnly } from "@/lib/owner-only";
 import { NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
@@ -27,6 +28,8 @@ const CONTENT_TYPES: Record<string, string> = {
  * video thumbnail, which would just capture whatever frame happened to be first.
  */
 export async function POST(req: Request, ctx: Ctx) {
+  const denied = await ownerOnly(req);
+  if (denied) return denied;
   const { id } = await ctx.params;
 
   const reciter = await prisma.reciter.findUnique({
@@ -106,7 +109,9 @@ export async function POST(req: Request, ctx: Ctx) {
 }
 
 /** Removes the photo, falling the UI back to the generated initials avatar. */
-export async function DELETE(_req: Request, ctx: Ctx) {
+export async function DELETE(req: Request, ctx: Ctx) {
+  const denied = await ownerOnly(req);
+  if (denied) return denied;
   const { id } = await ctx.params;
 
   const reciter = await prisma.reciter.findUnique({

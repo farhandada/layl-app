@@ -1,3 +1,4 @@
+import { ownerOnly } from "@/lib/owner-only";
 import { NextResponse } from "next/server";
 import { QueuedImportBody } from "@/lib/import-pipeline";
 import { queueImport } from "@/lib/import-queue";
@@ -25,6 +26,8 @@ const QUEUE_WINDOW_SECONDS = 60 * 10;
  * instead of after the worker eventually gets to it.
  */
 export async function POST(req: Request) {
+  const denied = await ownerOnly(req);
+  if (denied) return denied;
   const limit = rateLimit(clientKey(req), QUEUE_LIMIT, QUEUE_WINDOW_SECONDS);
   if (!limit.ok) {
     return NextResponse.json(
@@ -61,7 +64,9 @@ export async function POST(req: Request) {
  */
 const DONE_SHOWN_FOR_MS = 24 * 60 * 60 * 1000;
 
-export async function GET() {
+export async function GET(req: Request) {
+  const denied = await ownerOnly(req);
+  if (denied) return denied;
   // The phone's poll is what notices a dead claim now, not only the next
   // worker run — see lib/abandoned-jobs.ts. If one died with others queued
   // behind it, a fresh run is started for them.
@@ -142,6 +147,8 @@ export async function GET() {
  * "no longer in storage" in an hour's time.
  */
 export async function PATCH(req: Request) {
+  const denied = await ownerOnly(req);
+  if (denied) return denied;
   const id = new URL(req.url).searchParams.get("id");
   if (!id) return NextResponse.json({ error: "Missing id" }, { status: 400 });
 
@@ -175,6 +182,8 @@ export async function PATCH(req: Request) {
  * counted against the storage quota with nothing pointing at it.
  */
 export async function DELETE(req: Request) {
+  const denied = await ownerOnly(req);
+  if (denied) return denied;
   const id = new URL(req.url).searchParams.get("id");
   if (!id) {
     return NextResponse.json({ error: "Missing id" }, { status: 400 });

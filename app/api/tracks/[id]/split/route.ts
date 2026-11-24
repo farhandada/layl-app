@@ -1,3 +1,4 @@
+import { ownerOnly } from "@/lib/owner-only";
 import { NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
 import { promises as fs } from "node:fs";
@@ -62,6 +63,8 @@ type Ctx = { params: Promise<{ id: string }> };
  * whole recording back.
  */
 export async function POST(req: Request, ctx: Ctx) {
+  const denied = await ownerOnly(req);
+  if (denied) return denied;
   const { id } = await ctx.params;
 
   const parsed = Body.safeParse(await req.json().catch(() => null));

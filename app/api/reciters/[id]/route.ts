@@ -1,3 +1,4 @@
+import { ownerOnly } from "@/lib/owner-only";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { checkReciterDeletePassword } from "@/lib/auth";
@@ -40,6 +41,8 @@ const PatchBody = z.object({
  * what they mean, where a title arriving through a caption does not.
  */
 export async function PATCH(req: Request, ctx: Ctx) {
+  const denied = await ownerOnly(req);
+  if (denied) return denied;
   const { id } = await ctx.params;
 
   const parsed = PatchBody.safeParse(await req.json().catch(() => null));
@@ -100,6 +103,8 @@ const DeleteBody = z.object({ password: z.string().min(1) });
  * deleting a hundred and fourteen.
  */
 export async function DELETE(req: Request, ctx: Ctx) {
+  const denied = await ownerOnly(req);
+  if (denied) return denied;
   const { id } = await ctx.params;
 
   const parsed = DeleteBody.safeParse(await req.json().catch(() => null));

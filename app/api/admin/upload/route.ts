@@ -1,3 +1,4 @@
+import { ownerOnly } from "@/lib/owner-only";
 import { NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
@@ -26,6 +27,8 @@ const UPLOAD_LIMIT = 20;
 const UPLOAD_WINDOW_SECONDS = 60 * 10;
 
 export async function POST(req: Request) {
+  const denied = await ownerOnly(req);
+  if (denied) return denied;
   const limit = rateLimit(clientKey(req), UPLOAD_LIMIT, UPLOAD_WINDOW_SECONDS);
   if (!limit.ok) {
     return NextResponse.json(

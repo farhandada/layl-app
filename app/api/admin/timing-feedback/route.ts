@@ -1,3 +1,4 @@
+import { ownerOnly } from "@/lib/owner-only";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 
@@ -8,6 +9,8 @@ export const dynamic = "force-dynamic";
 const VERDICTS = ["right", "early", "late", "wrong", "cut"] as const;
 
 export async function GET(req: Request) {
+  const denied = await ownerOnly(req);
+  if (denied) return denied;
   const trackId = new URL(req.url).searchParams.get("track");
   if (!trackId) return NextResponse.json({ verdicts: {} });
   const rows = await prisma.timingFeedback.findMany({ where: { trackId }, select: { ayah: true, verdict: true } });
@@ -15,6 +18,8 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
+  const denied = await ownerOnly(req);
+  if (denied) return denied;
   const b = (await req.json().catch(() => ({}))) as {
     trackId?: string;
     ayah?: number;

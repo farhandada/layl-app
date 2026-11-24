@@ -1,3 +1,4 @@
+import { ownerOnly } from "@/lib/owner-only";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { overlaps } from "@/lib/duplicates";
@@ -20,6 +21,8 @@ const Query = z.object({
  * wanted — a different night, a different maqam.
  */
 export async function GET(req: Request) {
+  const denied = await ownerOnly(req);
+  if (denied) return denied;
   const url = new URL(req.url);
   const parsed = Query.safeParse(Object.fromEntries(url.searchParams));
   if (!parsed.success) return NextResponse.json({ tracks: [] });

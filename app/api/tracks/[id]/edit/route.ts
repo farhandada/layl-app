@@ -1,3 +1,4 @@
+import { ownerOnly } from "@/lib/owner-only";
 import { NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
 import { promises as fs } from "node:fs";
@@ -74,6 +75,8 @@ function sourceFor(track: { audioUrl: string; originalAudioUrl: string | null })
  * and the new one, and each save would stack another generation of loss.
  */
 export async function POST(req: Request, ctx: Ctx) {
+  const denied = await ownerOnly(req);
+  if (denied) return denied;
   const { id } = await ctx.params;
 
   const parsed = Body.safeParse(await req.json().catch(() => null));
@@ -204,7 +207,9 @@ export async function POST(req: Request, ctx: Ctx) {
 }
 
 /** Throws every edit away and puts the untouched original back. */
-export async function DELETE(_req: Request, ctx: Ctx) {
+export async function DELETE(req: Request, ctx: Ctx) {
+  const denied = await ownerOnly(req);
+  if (denied) return denied;
   const { id } = await ctx.params;
 
   const track = await prisma.track.findUnique({ where: { id } });

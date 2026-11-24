@@ -1,3 +1,4 @@
+import { ownerOnly } from "@/lib/owner-only";
 import { NextResponse } from "next/server";
 import { shouldQueueWork } from "@/lib/detect-audio";
 import { queueImport } from "@/lib/import-queue";
@@ -23,6 +24,8 @@ const IMPORT_LIMIT = 10;
 const IMPORT_WINDOW_SECONDS = 60 * 10;
 
 export async function POST(req: Request) {
+  const denied = await ownerOnly(req);
+  if (denied) return denied;
   const limit = rateLimit(clientKey(req), IMPORT_LIMIT, IMPORT_WINDOW_SECONDS);
   if (!limit.ok) {
     return NextResponse.json(
