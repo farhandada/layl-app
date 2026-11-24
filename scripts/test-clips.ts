@@ -12,6 +12,7 @@ import {
   MAX_JOIN_SECONDS,
   makeClips,
   tasteWeight,
+  noneBackToBack,
   type ClipAyah,
 } from "../lib/clips";
 
@@ -132,6 +133,14 @@ for (const gap of [1, MAX_JOIN_SECONDS, MAX_JOIN_SECONDS + 0.5, 12]) {
 }
 
 // Taste: bounded, and even at nothing seen.
+// Instagram's rule, Nov 24 2026: never one reciter twice running.
+const voices = (xs: string[]) => noneBackToBack(xs, (x) => x[0]).join(" ");
+check("no reciter twice running", voices(["a1", "a2", "b1", "c1", "b2"]) === "a1 b1 a2 c1 b2", voices(["a1", "a2", "b1", "c1", "b2"]));
+check("keeps every passage", noneBackToBack(["a1", "a2", "a3", "b1"], (x) => x[0]).length === 4);
+check("one reciter alone is left as it is", voices(["a1", "a2", "a3"]) === "a1 a2 a3");
+const many = Array.from({ length: 40 }, (_, i) => `${"abcde"[i % 3 === 0 ? 0 : i % 5]}${i}`);
+const ordered = noneBackToBack(many, (x) => x[0]);
+check("a long mixed page has no neighbours by one reciter", ordered.every((x, i) => i === 0 || x[0] !== ordered[i - 1][0]), ordered.join(" "));
 check("taste is 1 with nothing seen", tasteWeight(0, 0) === 1);
 check("taste never shuts a reciter out", tasteWeight(0, 500) === 0.25);
 check("taste never lets one take over", tasteWeight(500, 0) === 3);

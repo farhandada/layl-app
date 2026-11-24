@@ -185,3 +185,19 @@ function cutRun(run: ClipAyah[]): Clip[] {
 export function tasteWeight(heard: number, skipped: number): number {
   return Math.min(3, Math.max(0.25, (2 + heard) / (2 + skipped)));
 }
+
+/**
+ * Moves a passage on wherever it would follow one by the same reciter, as
+ * Instagram never plays one creator twice running. Leaves the order alone
+ * where it can't help it (a library with one reciter).
+ */
+export function noneBackToBack<T>(items: T[], voice: (item: T) => string): T[] {
+  const out: T[] = [];
+  const left = [...items];
+  while (left.length) {
+    const prev = out.length ? voice(out[out.length - 1]) : null;
+    const i = left.findIndex((x) => voice(x) !== prev);
+    out.push(left.splice(i === -1 ? 0 : i, 1)[0]);
+  }
+  return out;
+}

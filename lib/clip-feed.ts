@@ -2,7 +2,7 @@ import "server-only";
 import { Prisma } from "@/app/generated/prisma/client";
 import { currentAccount } from "@/lib/account";
 import { followAlongOffered, MEASURED_METHODS, parseAyahTimeline } from "@/lib/ayah-timeline";
-import { makeClips, tasteWeight } from "@/lib/clips";
+import { makeClips, noneBackToBack, tasteWeight } from "@/lib/clips";
 import { prisma } from "@/lib/prisma";
 import { getTracksByIds } from "@/lib/queries";
 import { timedAyat } from "@/lib/track-ayat";
@@ -47,14 +47,37 @@ const SPARE = 2;
 const NEW_DAYS = 14;
 const NEW_EVERY = 4;
 
+/** The share of a page from reciters this person already knows. */
+const FAMILIAR_SHARE = 0.3;
+
+/**
+ * How everyone responds to a reciter in the feed, as a multiplier. The same
+ * heard-through against swiped-past as one person's taste, over all accounts,
+ * square-rooted so the crowd tilts the draw without drowning out the person.
+ */
+function crowdWeight(heard: number, skipped: number): number {
+  return Math.sqrt(tasteWeight(heard, skipped));
+}
+
+
 /**
  * Clips for the feed, picked fresh on every call.
  *
- * **Half from reciters this person already listens to, half from the rest**
- * (the owner left the mix to me, Nov 2026): all-familiar is the library you
- * already have with the middles cut out, and all-new is a stranger's feed
- * that never plays the voice you came for. Familiar is anyone followed,
- * listened to, or heard through in the feed. Within each half a reciter is
+ * **Ranked the way Instagram ranks Reels** (the owner, Nov 24 2026: "look at
+ * how Instagram does … and just copy that"). What Instagram has said about
+ * its Reels feed: mostly from accounts you don't follow; ordered by how
+ * likely you are to watch to the end, like or share, judged from your own
+ * activity *and* from how everyone else responds to that reel and creator;
+ * not one creator back to back; fresh posts given a lift. So: about 70% of
+ * a page from reciters this person doesn't already know (`FAMILIAR_SHARE`;
+ * it was half), each reciter weighted by this person's taste (heard through
+ * or swiped past, tasteWeight) and by everyone's (`crowdWeight`, the same
+ * signal summed over every account), a recitation inside a reciter weighted
+ * by how many accounts hearted it, no reciter twice running
+ * (`noneBackToBack`), and the newly added quarter below. Repeats are fine
+ * (the owner: "it can repeat stuff"); what this phone saw lately waits
+ * while there is anything else. Familiar is anyone followed, listened to,
+ * or heard through in the feed. Within each share a reciter is
  * drawn first and a recitation of theirs second, weighted by tasteWeight and
  * by the square root of how much of them there is: drawn by recitation
  * alone, ten reciters with all 114 surahs would be 99% of the feed and an
@@ -82,7 +105,7 @@ export async function getClipFeed({
   pick?: { surah: number; ayah: number };
 } = {}): Promise<FeedClip[]> {
   const { accountId } = await currentAccount();
-  const [candidates, follows, listened, tastes] = await Promise.all([
+  const [candidates, follows, listened, tastes, crowd, hearts] = await Promise.all([
     prisma.track.findMany({
       where: { publishedAt: { not: null }, surahNumber: { not: null }, ayahTimings: { not: Prisma.DbNull } },
       select: { id: true, reciterId: true, surahNumber: true, publishedAt: true },
@@ -90,7 +113,12 @@ export async function getClipFeed({
     prisma.reciterFollow.findMany({ where: { accountId }, select: { reciterId: true } }),
     prisma.reciterListenDay.groupBy({ by: ["reciterId"], where: { accountId } }),
     prisma.clipTaste.findMany({ where: { accountId }, select: { reciterId: true, heard: true, skipped: true } }),
+    prisma.clipTaste.groupBy({ by: ["reciterId"], _sum: { heard: true, skipped: true } }),
+    prisma.favorite.groupBy({ by: ["trackId"], _count: { _all: true } }),
   ]);
+  const crowdOf = new Map(crowd.map((c) => [c.reciterId, crowdWeight(c._sum.heard ?? 0, c._sum.skipped ?? 0)]));
+  const heartsOf = new Map(hearts.map((h) => [h.trackId, h._count._all]));
+  const voiceOf = new Map(candidates.map((c) => [c.id, c.reciterId]));
   const followedIds = new Set(follows.map((f) => f.reciterId));
   const eligible = following ? candidates.filter((c) => followedIds.has(c.reciterId)) : candidates;
   if (eligible.length === 0) return [];
@@ -111,7 +139,18 @@ export async function getClipFeed({
   for (const c of pool) byReciter.set(c.reciterId, [...(byReciter.get(c.reciterId) ?? []), c.id]);
   const weightOf = (reciterId: string) => {
     const t = taste.get(reciterId);
-    return tasteWeight(t?.heard ?? 0, t?.skipped ?? 0) * Math.sqrt(byReciter.get(reciterId)?.length ?? 0);
+    return (
+      tasteWeight(t?.heard ?? 0, t?.skipped ?? 0) *
+      (crowdOf.get(reciterId) ?? 1) *
+      Math.sqrt(byReciter.get(reciterId)?.length ?? 0)
+    );
+  };
+  // A recitation inside a reciter: one hearted by more accounts comes up more.
+  const pickTrack = (ids: string[]) => {
+    const weights = ids.map((id) => 1 + (heartsOf.get(id) ?? 0));
+    let at = Math.random() * weights.reduce((a, b) => a + b, 0);
+    for (let i = 0; i < ids.length; i++) if ((at -= weights[i]) <= 0) return ids[i];
+    return ids[ids.length - 1];
   };
 
   const wanted = count * SPARE;
@@ -132,7 +171,7 @@ export async function getClipFeed({
       left.delete(reciter);
       used.add(reciter);
       if (tracks.length > 0) {
-        picked.push(tracks[Math.floor(Math.random() * tracks.length)]);
+        picked.push(pickTrack(tracks));
         n--;
       }
       if (left.size === 0 && n > 0) {
@@ -168,11 +207,11 @@ export async function getClipFeed({
   const unknown = all.filter((r) => !familiar.has(r));
   // With nobody familiar yet — a new tester — the whole page is discovery,
   // and the other way round for a library of one reciter.
-  const half = known.length && unknown.length ? Math.ceil(wanted / 2) : known.length ? wanted : 0;
-  draw(known, half);
+  const share = known.length && unknown.length ? Math.round(wanted * FAMILIAR_SHARE) : known.length ? wanted : 0;
+  draw(known, share);
   draw(unknown, wanted - picked.length);
   if (picked.length < wanted) draw(known, wanted - picked.length);
-  // The two halves were drawn one after the other; the feed alternates
+  // The two shares were drawn one after the other; the feed alternates
   // nothing, it is shuffled — and then the new ones are dealt back in at
   // every NEW_EVERY-th place, so a page that stops early still holds them.
   const rest = picked.filter((id) => !added.includes(id));
@@ -191,7 +230,7 @@ export async function getClipFeed({
   // Asked for (development only): every recording of that surah ahead of
   // the draw, since the first may have no measured timeline.
   const asked = pick ? eligible.filter((c) => c.surahNumber === pick.surah).map((c) => c.id) : [];
-  const ids = [...asked, ...picked.filter((id) => !asked.includes(id))];
+  const ids = [...asked, ...noneBackToBack(picked.filter((id) => !asked.includes(id)), (id) => voiceOf.get(id) ?? id)];
   const [timings, tracks] = await Promise.all([
     prisma.track.findMany({
       where: { id: { in: ids }, publishedAt: { not: null } },
@@ -250,5 +289,7 @@ export async function getClipFeed({
       following: followedIds.has(track.reciterId),
     });
   }
-  return feed;
+  // Again on what survived: a recitation with no usable passage drops out
+  // and can leave two by one reciter side by side.
+  return pick ? feed : noneBackToBack(feed, (c) => c.track.reciterId);
 }

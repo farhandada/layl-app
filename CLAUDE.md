@@ -880,8 +880,13 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   ayat n, n+1, n+2 with at most `MAX_JOIN_SECONDS` between them — a rakah
   break, an Al-Fatihah and a reciter going back all show as a line that
   doesn't follow on, so none can end up inside one. Measured timelines only.
-  `lib/clip-feed.ts` draws a page: half from reciters this account follows or
-  listens to, half from the rest, reciter first and recitation second.
+  `lib/clip-feed.ts` draws a page the way Instagram ranks Reels (the
+  owner, Nov 24 2026: "just copy that"): about 70% from reciters this
+  account doesn't follow or listen to, each weighted by this account's
+  heard-through/swiped-past and everyone's (`crowdWeight`), a recitation by
+  how many accounts hearted it, never one reciter twice running
+  (`noneBackToBack`, `pnpm test:clips`); repeats allowed. Reciter first and
+  recitation second.
   **A quarter of each page is new** (`NEW_DAYS`, `NEW_EVERY`, Nov 23
   2026): after 107 recitations were added in a day the owner said Discover
   "only has old stuff" — they were there, at the share two reciters of
