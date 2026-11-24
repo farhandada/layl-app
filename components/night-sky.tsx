@@ -93,7 +93,9 @@ export default function NightSky({ className = "" }: { className?: string }) {
 
 /**
  * The moon rising out of four drifting swells, its light broken on the two
- * furthest: the icon's scene (lib/moon-water.ts, the geometry the streak
+ * furthest. Navy, not the icon's green (the owner, Nov 23 2026: the green
+ * read as grassy hills; navy "works with all the other colors" and reads as
+ * sea under a full moon): the icon's scene (lib/moon-water.ts, the geometry the streak
  * moment shares), at a size that leaves room above it for the ayah.
  */
 const SCENE = { w: 390, h: 300 };
@@ -105,10 +107,10 @@ const CRATERS: [number, number, number][] = [
   [-0.05, -0.48, 0.05], [-0.55, -0.62, 0.05], [0.12, -0.85, 0.045], [-0.82, -0.25, 0.04],
 ];
 const WAVES = [
-  { top: WATER, amp: 2.5, len: 130, phase: 0.4, fill: "#0a4d38", drift: 26 },
-  { top: WATER + 28, amp: 4.5, len: 170, phase: 1.8, fill: "#0c6e50", drift: 21 },
-  { top: WATER + 60, amp: 6.5, len: 220, phase: 3.1, fill: "#0e9468", drift: 17 },
-  { top: WATER + 88, amp: 8, len: 260, phase: 0.9, fill: "#10a374", drift: 14 },
+  { top: WATER, amp: 2.5, len: 130, phase: 0.4, fill: "#13243a", drift: 26 },
+  { top: WATER + 28, amp: 4.5, len: 170, phase: 1.8, fill: "#0f1e31", drift: 21 },
+  { top: WATER + 60, amp: 6.5, len: 220, phase: 3.1, fill: "#0c1828", drift: 17 },
+  { top: WATER + 88, amp: 8, len: 260, phase: 0.9, fill: "#0a1422", drift: 14 },
 ].map((w) => ({ ...w, d: wavePath(w.top, w.amp, w.len, w.phase, SCENE.w, SCENE.h) }));
 const GLADE = [glade(2, WATER + 5, WATER + 26, 110, 56, MOON.cx), glade(3, WATER + 33, WATER + 58, 72, 40, MOON.cx)];
 
@@ -173,7 +175,7 @@ function MoonOverWater() {
             style={{ "--wave-len": `${-wave.len}px`, animationDuration: `${wave.drift}s` } as React.CSSProperties}
           />
           {GLADE[i] && (
-            <g className="login-shimmer" fill="#d1fae5">
+            <g className="login-shimmer" fill="#e8eef7" fillOpacity={0.55}>
               {GLADE[i].map(([x, y, w, h], j) => (
                 <rect key={j} x={x} y={y} width={w} height={h} rx={h / 2} style={{ animationDelay: `${-j * 0.35}s` }} />
               ))}

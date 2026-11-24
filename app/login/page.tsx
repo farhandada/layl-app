@@ -28,7 +28,7 @@ export default async function LoginPage({
       <NightSky
         // Shrinks before the form does, so a short screen (or the keyboard)
         // costs sky, never the password field.
-        className="h-[60dvh] max-h-[560px] min-h-[200px] shrink"
+        className="h-[52dvh] max-h-[500px] min-h-[200px] shrink"
       />
 
       <div className="login-copy mx-auto flex w-full max-w-md flex-1 flex-col justify-end px-7 pt-8 pb-[calc(2.5rem+env(safe-area-inset-bottom))]">
