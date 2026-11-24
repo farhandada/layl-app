@@ -9,6 +9,7 @@
     "start": "next start",
     "lint": "eslint",
     "test:aameen": "tsx scripts/test-aameen.ts",
+    "test:ayah-of-the-day": "tsx scripts/test-ayah-of-the-day.ts",
     "test:drafts": "tsx --conditions=react-server scripts/test-drafts.ts",
     "test:accounts": "tsx --conditions=react-server scripts/test-accounts.ts",
     "test:detect-truncation": "tsx scripts/test-detect-truncation.ts",

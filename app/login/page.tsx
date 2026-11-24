@@ -1,6 +1,6 @@
 import Link from "next/link";
 import LoginForm from "@/components/login-form";
-import MoonScene from "@/components/moon-scene";
+import NightSky from "@/components/night-sky";
 
 export const metadata = { title: "Sign in · Layl" };
 
@@ -25,7 +25,7 @@ export default async function LoginPage({
 
   return (
     <main className="flex min-h-dvh flex-col bg-bg">
-      <MoonScene
+      <NightSky
         // Shrinks before the form does, so a short screen (or the keyboard)
         // costs sky, never the password field.
         className="h-[52dvh] max-h-[470px] min-h-[200px] shrink"

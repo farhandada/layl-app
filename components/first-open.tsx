@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Check } from "lucide-react";
 import { AvatarChooser, useAvatarDraft } from "@/components/avatar-picker";
 import FirstOpenTour, { StepBack } from "@/components/first-open-tour";
-import MoonScene from "@/components/moon-scene";
+import NightSky from "@/components/night-sky";
 import ReciterAvatar from "@/components/reciter-avatar";
 import { useAccountName, useAvatar, useRole } from "@/components/role-provider";
 import { defaultColor, formatAvatar } from "@/lib/account-identity";
@@ -107,7 +107,7 @@ export default function FirstOpen({
     >
       {step === "welcome" ? (
         <>
-          <MoonScene className="h-[52dvh] max-h-[470px] min-h-[200px] shrink-0" />
+          <NightSky className="h-[52dvh] max-h-[470px] min-h-[200px] shrink-0" />
           <div className="login-copy mx-auto flex w-full max-w-md flex-1 flex-col justify-end px-7 pt-8 pb-[calc(2.5rem+env(safe-area-inset-bottom))]">
             <p className="text-[15px] font-bold tracking-[0.25em] text-accent">LAYL</p>
             <h1 className="mt-3 mb-7 text-[44px] leading-none font-black tracking-[-0.04em]">
