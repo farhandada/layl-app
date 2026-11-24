@@ -671,3 +671,10 @@ html:has([data-scrub]) [data-stack-fade] {
 [data-show-all="5"] li:nth-child(n + 6) {
   display: none;
 }
+
+/* ---- Circle board (components/circle-board.tsx) ----
+   Members' stars breathe, as the sign-in sky's do, more slowly. */
+@keyframes circle-star { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.78; transform: scale(0.88); } }
+@media (prefers-reduced-motion: no-preference) {
+  .circle-star { animation: circle-star 3.4s ease-in-out infinite; }
+}

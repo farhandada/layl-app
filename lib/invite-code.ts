@@ -73,13 +73,17 @@ export function inviteCodeFromLink(tail: string): string | null {
 const HAND_OUT = "https://layl-app.duckdns.org";
 const OLDER_NAMES = ["laylapp.duckdns.org", "quran-farhan.duckdns.org"];
 
+/** The site's address to hand out, from the origin a screen is open on. */
+export function handOutBase(origin: string): string {
+  try {
+    if (OLDER_NAMES.includes(new URL(origin).hostname)) return HAND_OUT;
+  } catch {}
+  return origin;
+}
+
 /** A tester's link, from the origin the Testers screen is open on. */
 export function inviteLink(origin: string, code: string): string {
-  let base = origin;
-  try {
-    if (OLDER_NAMES.includes(new URL(origin).hostname)) base = HAND_OUT;
-  } catch {}
-  return `${base}/join/${formatInviteCode(code)}`;
+  return `${handOutBase(origin)}/join/${formatInviteCode(code)}`;
 }
 
 /**

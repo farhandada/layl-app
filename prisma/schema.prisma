@@ -282,6 +282,8 @@ model Account {
   trackStates       TrackState[]
   pushSubscriptions PushSubscription[]
   feedback          Feedback[]
+  circleMembers     CircleMember[]
+  circlesMade       Circle[]
 }
 
 /// What a tester wrote to the owner from Account → Send feedback, read under
@@ -570,3 +572,32 @@ model TimingFeedback {
   @@id([trackId, ayah])
 }
 
+
+/// A private group of listeners who see each other's minutes for today
+/// (lib/circles.ts, the board at /circles/[id]). Invite-only: the only way in
+/// is the link, `/c/<code>`, and only members can read the board. The owner's
+/// ask, Nov 24 2026 — "it shouldn't be where everyone can see" — which is what
+/// keeps the Nov 23 rule (nobody's listening shown as theirs) true for
+/// everyone outside a circle they chose to join.
+model Circle {
+  id          String         @id @default(cuid())
+  name        String
+  /// What the invite link carries. Unlike a tester's sign-in link it works for
+  /// any number of people: being sent to a group chat is the point of it.
+  code        String         @unique
+  createdById String?
+  createdBy   Account?       @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime       @default(now())
+  members     CircleMember[]
+}
+
+model CircleMember {
+  circleId  String
+  accountId String
+  joinedAt  DateTime @default(now())
+  circle    Circle   @relation(fields: [circleId], references: [id], onDelete: Cascade)
+  account   Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@id([circleId, accountId])
+  @@index([accountId])
+}

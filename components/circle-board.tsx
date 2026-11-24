@@ -1,0 +1,253 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { LogOut, UserPlus } from "lucide-react";
+import BackButton from "@/components/back-button";
+import BottomSheet from "@/components/bottom-sheet";
+import LiveRefresh from "@/components/live-refresh";
+import StreakMoon from "@/components/streak-moon";
+import { AccountPicture } from "@/components/account-avatar";
+import { InviteSheet } from "@/components/circle-sheets";
+import { useToast } from "@/components/toast-provider";
+import { minutesOf, skyPlaces, type Ranked } from "@/lib/circle-sky";
+import { parseAvatar } from "@/lib/account-identity";
+import type { Role } from "@/lib/auth";
+
+/**
+ * A circle's board: the sign-in sky with each member as a star that rises
+ * toward the moon as they listen today, and the ranking under it. The
+ * owner's pick E, Nov 24 2026 ("build it how it is"), with every action a
+ * labelled button: Invite at the top, Invite friends while you're alone,
+ * Leave at the foot behind a confirm.
+ */
+export default function CircleBoard({
+  id,
+  name,
+  code,
+  goalSeconds,
+  ranked,
+  inviteOnArrival,
+}: {
+  id: string;
+  name: string;
+  code: string;
+  goalSeconds: number;
+  ranked: Ranked[];
+  inviteOnArrival: boolean;
+}) {
+  const router = useRouter();
+  const toast = useToast();
+  const [inviting, setInviting] = useState(inviteOnArrival);
+  const [leaving, setLeaving] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const { stars, goalY } = skyPlaces(ranked, goalSeconds);
+  const byId = new Map(ranked.map((r) => [r.accountId, r]));
+  const alone = ranked.length <= 1;
+  const goalMin = Math.round(goalSeconds / 60);
+
+  function closeInvite() {
+    setInviting(false);
+    // So a reload or Back doesn't raise the sheet again.
+    if (inviteOnArrival) router.replace(`/circles/${id}`, { scroll: false });
+  }
+
+  async function leave() {
+    setBusy(true);
+    const res = await fetch(`/api/circles/${id}/leave`, { method: "POST" }).catch(() => null);
+    setBusy(false);
+    if (!res?.ok) {
+      toast("Couldn't leave. Try again.");
+      return;
+    }
+    toast(`Left ${name}`);
+    router.refresh();
+    router.replace("/");
+  }
+
+  return (
+    <div data-page className="page-push mx-auto max-w-2xl pb-12">
+      {/* The sky. Pixel heights, not a ratio: the stars' labels need the same
+          room on every phone, and a ratio gave a 375pt screen less sky for
+          the same number of names. */}
+      <div
+        className="relative overflow-hidden"
+        style={{ height: SKY_HEIGHT, background: "linear-gradient(#060b19, #0b1630 70%, #0e1d3a)" }}
+      >
+        <SkyDust />
+        <div className="absolute top-[60px] right-5">
+          <StreakMoon fraction={1} size={66} glow={0.6} />
+        </div>
+
+        <div className="relative z-10 flex items-center justify-between px-4 pt-1">
+          <BackButton fallback="/" />
+          <button
+            type="button"
+            onClick={() => setInviting(true)}
+            className="flex h-11 items-center gap-1.5 rounded-full bg-white/10 px-4 text-[14px] font-semibold backdrop-blur transition active:scale-[0.97]"
+          >
+            <UserPlus size={17} />
+            Invite
+          </button>
+        </div>
+
+        <div className="relative z-10 px-5 pt-3">
+          <h1 className="max-w-[calc(100%-96px)] text-[28px] leading-tight font-extrabold tracking-tight break-words">
+            {name}
+          </h1>
+          <div className="mt-1 flex items-center gap-3 text-[13px] text-[#b7c2cf]">
+            <span>Today · resets at midnight</span>
+            <LiveRefresh />
+          </div>
+        </div>
+
+        {/* The goal: the viewer's own, as the streak is. */}
+        <div className="absolute right-5 left-5 border-t border-dashed border-accent/45" style={{ top: yToPx(goalY) }}>
+          <span className="absolute -top-[18px] left-0 text-[11px] font-bold tracking-[0.08em] text-accent">
+            YOUR {goalMin} MIN GOAL
+          </span>
+        </div>
+
+        {stars.map((s) => {
+          const r = byId.get(s.accountId)!;
+          const mins = minutesOf(r.seconds);
+          return (
+            <div
+              key={s.accountId}
+              className="absolute flex -translate-x-1/2 -translate-y-1/2 flex-col items-center transition-[top] duration-700"
+              style={{ left: `${s.x * 100}%`, top: yToPx(s.y), opacity: s.kind === "dark" ? 0.5 : 1 }}
+            >
+              <span
+                aria-hidden
+                className={`block rounded-full ${s.kind === "dark" ? "" : "circle-star"}`}
+                style={{ width: s.size, height: s.size, background: STAR_FILL[s.kind], boxShadow: STAR_GLOW[s.kind] }}
+              />
+              <span className="mt-1.5 text-[12px] font-bold whitespace-nowrap [text-shadow:0_1px_6px_#000]">
+                {r.me ? "You" : r.name}
+                {mins > 0 && <span className="ml-1 font-semibold text-[#b7c2cf]">{mins}m</span>}
+              </span>
+            </div>
+          );
+        })}
+
+        <div
+          aria-hidden
+          className="absolute right-0 bottom-0 left-0 border-t border-[#a0bee6]/25"
+          style={{ height: WATER, background: "linear-gradient(#0d2040, #080d13)" }}
+        />
+      </div>
+
+      <ol className="px-5">
+        {ranked.map((r) => (
+          <li
+            key={r.accountId}
+            className={`flex h-16 items-center gap-3 border-b border-border last:border-0 ${r.me ? "-mx-5 bg-accent/[0.07] px-5" : ""}`}
+          >
+            <span
+              className="w-5 text-center text-[15px] font-extrabold tabular-nums"
+              style={{ color: r.rank === 1 && minutesOf(r.seconds) > 0 ? "#e8c26a" : "var(--color-muted)" }}
+            >
+              {r.rank}
+            </span>
+            <AccountPicture size={42} role={r.role as Role} name={r.name} avatar={parseAvatar(r.avatar)} />
+            <span className="min-w-0 flex-1 truncate text-[16px] font-semibold">{r.me ? "You" : r.name}</span>
+            <span className="text-[17px] font-extrabold tabular-nums">
+              {minutesOf(r.seconds)}
+              <span className="ml-0.5 text-[12px] font-semibold text-muted">min</span>
+            </span>
+          </li>
+        ))}
+      </ol>
+
+      <div className="mt-6 space-y-3 px-5">
+        {alone && (
+          <button
+            type="button"
+            onClick={() => setInviting(true)}
+            className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-accent text-[15px] font-bold text-black transition active:scale-[0.98]"
+          >
+            <UserPlus size={18} />
+            Invite friends
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={() => setLeaving(true)}
+          className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full border border-border text-[15px] font-semibold text-red-400 transition active:scale-[0.98]"
+        >
+          <LogOut size={17} />
+          Leave circle
+        </button>
+      </div>
+
+      {inviting && <InviteSheet name={name} code={code} onClose={closeInvite} />}
+      {leaving && (
+        <BottomSheet title={`Leave ${name}?`} onClose={() => !busy && setLeaving(false)}>
+          <div className="space-y-3 px-5 pb-3">
+            <p className="text-[14px] text-muted">
+              {alone ? "You're the last one in it, so the circle goes too." : "You can join again with the invite link."}
+            </p>
+            <button
+              type="button"
+              onClick={leave}
+              disabled={busy}
+              className="flex min-h-12 w-full items-center justify-center rounded-full bg-red-500 text-[15px] font-bold text-white transition active:scale-[0.98] disabled:opacity-50"
+            >
+              Leave circle
+            </button>
+            <button
+              type="button"
+              onClick={() => setLeaving(false)}
+              disabled={busy}
+              className="flex min-h-12 w-full items-center justify-center rounded-full text-sm font-medium text-muted"
+            >
+              Cancel
+            </button>
+          </div>
+        </BottomSheet>
+      )}
+    </div>
+  );
+}
+
+const SKY_HEIGHT = 470;
+const WATER = 46;
+/** Where the stars may sit: under the title, above the water. */
+const STARS_TOP = 168;
+const STARS_BOTTOM = SKY_HEIGHT - WATER - 26;
+
+function yToPx(y: number): number {
+  return Math.round(STARS_BOTTOM - y * (STARS_BOTTOM - STARS_TOP));
+}
+
+const STAR_FILL = { lead: "#e8c26a", me: "#34d399", lit: "#ffffff", dark: "#97a3b0" } as const;
+const STAR_GLOW = {
+  lead: "0 0 22px 8px rgba(232,194,106,.55)",
+  me: "0 0 16px 6px rgba(52,211,153,.5)",
+  lit: "0 0 12px 4px rgba(255,255,255,.5)",
+  dark: "none",
+} as const;
+
+/** The far stars: fixed, so the sky is the same every visit. */
+const DUST: [number, number, number][] = [
+  [12, 18, 1], [72, 9, 1], [40, 30, 1.5], [88, 34, 1], [25, 52, 1], [60, 47, 1], [8, 70, 1.5],
+  [93, 62, 1], [50, 15, 1], [33, 8, 1], [18, 38, 1], [79, 76, 1], [55, 66, 1], [4, 44, 1],
+];
+
+function SkyDust() {
+  return (
+    <svg aria-hidden className="absolute inset-0 h-full w-full" preserveAspectRatio="none" viewBox="0 0 100 100">
+      {DUST.map(([x, y, r], i) => (
+        <circle
+          key={i}
+          cx={x}
+          cy={y}
+          r={r * 0.22}
+          fill="#fff"
+          className="night-twinkle"
+          style={{ animationDuration: `${3 + (i % 4)}s`, animationDelay: `-${i * 0.7}s` }}
+        />
+      ))}
+    </svg>
+  );
+}

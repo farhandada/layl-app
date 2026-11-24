@@ -150,6 +150,11 @@ export const TESTER_WRITES: readonly RegExp[] = [
   /^\/api\/playlists$/,
   /^\/api\/playlists\/[^/]+$/,
   /^\/api\/playlists\/[^/]+\/tracks$/,
+  // Circles they make, join and leave; each only ever touches their own
+  // membership (lib/circles.ts).
+  /^\/api\/circles$/,
+  /^\/api\/circles\/join$/,
+  /^\/api\/circles\/[^/]+\/leave$/,
 ];
 
 /**

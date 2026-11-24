@@ -37,6 +37,10 @@ import * as playlist from "../app/api/playlists/[id]/route";
 import * as playlistTracks from "../app/api/playlists/[id]/tracks/route";
 import * as favorites from "../app/api/favorites/route";
 import * as follows from "../app/api/follows/route";
+import * as circles from "../app/api/circles/route";
+import * as circleJoin from "../app/api/circles/join/route";
+import * as circleLeave from "../app/api/circles/[id]/leave/route";
+import { getCircleBoard } from "@/lib/circles";
 import * as clips from "../app/api/clips/route";
 import * as plays from "../app/api/plays/route";
 import * as avatar from "../app/api/account/avatar/route";
@@ -99,6 +103,9 @@ const PERSONAL_WRITES: Record<string, string[]> = {
   "/api/playlists": ["POST"],
   "/api/playlists/x1": ["PATCH", "DELETE"],
   "/api/playlists/x1/tracks": ["POST", "PATCH", "DELETE"],
+  "/api/circles": ["POST"],
+  "/api/circles/join": ["POST"],
+  "/api/circles/x1/leave": ["POST"],
 };
 
 // What proxy.ts lets through before asking who you are.
@@ -258,6 +265,29 @@ async function main() {
     await follows.POST(req("/api/follows", "POST", tb, { reciterId: followId, follow: false }));
     check("B unfollowing leaves A's follow", (await prisma.reciterFollow.count({ where: { accountId: a.id, reciterId: followId } })) === 1);
 
+    // Circles: the one place someone else's minutes are shown, and only to a
+    // member. B can't read A's circle until B has joined it by its code.
+    const madeCircle = await circles.POST(req("/api/circles", "POST", ta, { name: "test-accounts circle" }));
+    const circle = (await madeCircle.json()) as { id: string; code: string };
+    check("A makes a circle", madeCircle.status === 200 && !!circle.id);
+    const circleDay = "2099-01-03";
+    await prisma.listenDay.create({ data: { accountId: a.id, date: circleDay, secondsListened: 600 } });
+    check("B, not in it, can't read its board", (await getCircleBoard(b.id, circle.id, circleDay)) === null);
+    const wrongCode = await circleJoin.POST(req("/api/circles/join", "POST", tb, { code: "ZZZZZZZZ" }));
+    check("a wrong code joins nothing", wrongCode.status === 404);
+    const joined = await circleJoin.POST(req("/api/circles/join", "POST", tb, { code: circle.code }));
+    const boardForB = await getCircleBoard(b.id, circle.id, circleDay);
+    check("B joins with the code and sees A's minutes for the day",
+      joined.status === 200 && boardForB?.ranked.find((r) => r.accountId === a.id)?.seconds === 600);
+    await circleLeave.POST(req(`/api/circles/${circle.id}/leave`, "POST", tb), { params: Promise.resolve({ id: circle.id }) });
+    check("B leaves and can't read it again", (await getCircleBoard(b.id, circle.id, circleDay)) === null);
+    check("…and A is still in it", (await getCircleBoard(a.id, circle.id, circleDay)) !== null);
+    await circleLeave.POST(req(`/api/circles/${circle.id}/leave`, "POST", tb), { params: Promise.resolve({ id: circle.id }) });
+    check("leaving twice changes nothing", (await prisma.circleMember.count({ where: { circleId: circle.id } })) === 1);
+    await circleLeave.POST(req(`/api/circles/${circle.id}/leave`, "POST", ta), { params: Promise.resolve({ id: circle.id }) });
+    check("the last one out takes the circle", (await prisma.circle.count({ where: { id: circle.id } })) === 0);
+    await prisma.listenDay.deleteMany({ where: { accountId: a.id, date: circleDay } });
+
     // What Discover's feed noticed of A is A's: it shapes nobody else's feed.
     await clips.POST(req("/api/clips", "POST", ta, { trackId: track.id, kind: "heard" }));
     const tastes = await prisma.clipTaste.findMany({ where: { reciterId: followId, accountId: { in: [a.id, b.id] } } });
@@ -410,20 +440,23 @@ async function main() {
       trackId: track.id, event: "start", positionSeconds: 5, localDate: "2099-01-02", elapsedSeconds: 10, accountId: c.id,
     }));
     await prisma.feedback.create({ data: { accountId: c.id, fromName: "test-accounts C", message: "to be deleted" } });
+    await circles.POST(req("/api/circles", "POST", tc, { name: "test-accounts C's circle" }));
     const held = async (id: string) =>
       (await prisma.favorite.count({ where: { accountId: id } })) +
       (await prisma.playlist.count({ where: { accountId: id } })) +
       (await prisma.reciterFollow.count({ where: { accountId: id } })) +
       (await prisma.listenDay.count({ where: { accountId: id } })) +
       (await prisma.trackState.count({ where: { accountId: id } })) +
-      (await prisma.feedback.count({ where: { accountId: id } }));
+      (await prisma.feedback.count({ where: { accountId: id } })) +
+      (await prisma.circleMember.count({ where: { accountId: id } }));
     const heldBefore = await held(c.id);
     const othersHeld = [await held(b.id), await held("owner")];
     const gone = await removeSelf.POST(req("/api/account/delete", "POST", tc));
-    check("C had something of every kind to lose", heldBefore >= 6, `${heldBefore} rows`);
+    check("C had something of every kind to lose", heldBefore >= 7, `${heldBefore} rows`);
     check("Delete my data answers and clears the sign-in", gone.status === 200 && (gone.headers.get("set-cookie") ?? "").includes(`${SESSION_COOKIE}=;`));
     check("C's account is gone", (await prisma.account.count({ where: { id: c.id } })) === 0);
     check("…and every row kept under it, feedback included", (await held(c.id)) === 0, `${await held(c.id)} left`);
+    check("…and the circle only C was in", (await prisma.circle.count({ where: { name: "test-accounts C's circle" } })) === 0);
     check("…and nothing left behind with C's name on it", (await prisma.feedback.count({ where: { fromName: "test-accounts C" } })) === 0);
     check("B's and the owner's rows are exactly as many as before",
       JSON.stringify([await held(b.id), await held("owner")]) === JSON.stringify(othersHeld));
@@ -434,6 +467,7 @@ async function main() {
     await prisma.account.deleteMany({ where: { id: { in: [a.id, b.id] } } });
     // C removes themself in the test; this is for a run that stopped before that.
     await prisma.feedback.deleteMany({ where: { fromName: { startsWith: "test-accounts" } } });
+    await prisma.circle.deleteMany({ where: { name: { startsWith: "test-accounts" } } });
     await prisma.account.deleteMany({ where: { name: { startsWith: "test-accounts" } } });
     await prisma.track.update({
       where: { id: track.id },

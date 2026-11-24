@@ -32,6 +32,9 @@ export async function POST(req: Request) {
   }
   await prisma.$transaction([
     prisma.feedback.deleteMany({ where: { accountId } }),
+    // A circle they were the only one in goes with them, as leaving would
+    // take it (lib/circles.ts); their place in any other goes by cascade.
+    prisma.circle.deleteMany({ where: { members: { every: { accountId } } } }),
     // role: "listener" so nothing here can ever reach the owner's row.
     prisma.account.deleteMany({ where: { id: accountId, role: "listener" } }),
   ]);

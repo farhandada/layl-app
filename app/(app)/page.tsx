@@ -10,6 +10,7 @@ import TrackList from "@/components/track-list";
 import ContinueListening from "@/components/continue-listening";
 import KahfCard from "@/components/kahf-card";
 import StreakCard from "@/components/streak-card";
+import CircleRows from "@/components/circle-rows";
 import WelcomeCard from "@/components/welcome-card";
 import SuggestionBox from "@/components/suggestion-sheet";
 import { SUGGESTIONS_ENABLED } from "@/lib/suggestions";
@@ -26,6 +27,7 @@ import {
   getWelcomeTracks,
   getRecentTracks,
   getKahfCard,
+  getHomeCircles,
 } from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
@@ -44,7 +46,7 @@ export default async function HomePage({
   // that will show it: a tester with no picture yet (components/first-open.tsx).
   const firstOpen = tester && (await currentProfile()).avatar === null;
   const firstOpenReciters = firstOpen ? await getPopularReciters(12) : [];
-  const [recent, continueListening, mostListened, onRepeat, streak, kahf, popular, popularTracks, neverListened, welcomeTracks] = await Promise.all([
+  const [recent, continueListening, mostListened, onRepeat, streak, kahf, popular, popularTracks, neverListened, welcomeTracks, circles] = await Promise.all([
     // Deliberately few: this used to dominate the page.
     getRecentTracks(4),
     // The signed-in account's own (TrackState), tester or owner.
@@ -61,6 +63,8 @@ export default async function HomePage({
     getHasNeverListened(),
     // The welcome card's, led by the reciters first-open had them pick.
     getWelcomeTracks(6),
+    // Circles the account is in, with where it stands today (lib/circles.ts).
+    getHomeCircles(),
   ]);
   // A Home with nothing of the account's own — a new tester — leads with what
   // everyone plays most, instead of opening on the streak and lists further
@@ -129,6 +133,11 @@ export default async function HomePage({
           listen and is the one thing here that is about you, not the library. */}
       <div className="mb-7">
         <StreakCard initial={streak} />
+        {/* Circles: private boards of friends' minutes today. Under the
+            streak because it is the same day's listening, seen together. */}
+        <div className="mt-2">
+          <CircleRows circles={circles} />
+        </div>
       </div>
 
       {/* Al-Kahf from Thursday evening through Friday, until it has been

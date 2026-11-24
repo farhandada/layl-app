@@ -10,7 +10,8 @@
  * to stay that way: "What we collect" is every table carrying an account in
  * prisma/schema.prisma (Account, Favorite, Playlist, ReciterFollow,
  * ListenDay, ReciterListenDay, TrackState, ClipTaste, PushSubscription,
- * Feedback); "Storage on your phone" is the session and tz cookies plus
+ * Feedback, CircleMember; a Circle's own row holds its name and who made
+ * it); "Storage on your phone" is the session and tz cookies plus
  * lib/downloads.ts and localStorage; "Services" is where the app, database,
  * audio and pushes actually go; "How long" is DELETE in
  * app/api/account/delete plus the 14 encrypted backups in
@@ -87,6 +88,7 @@ export default function PrivacyPolicy() {
           to or skip in Discover.
         </Item>
         <Item title="Your lists.">Favorites, playlists and the reciters you follow.</Item>
+        <Item title="Circles.">The circles you make or join, and their names.</Item>
         <Item title="Your settings.">
           Your daily goal, your reminder time, and your phone’s time zone, so a reminder set for 9 PM arrives at 9
           PM where you are.
@@ -122,6 +124,11 @@ export default function PrivacyPolicy() {
           listened, goals met, the reciters and surahs listened to most), with no account named, to understand
           how Layl is used. How often each recitation is played is also counted, as a total with no account
           attached.
+        </p>
+        <p className="mt-2.5">
+          If you join a circle, its other members see your name, your picture and how many minutes you have
+          listened today. Nothing else: not what you listened to, not other days. Only someone with a circle’s
+          invite link can join it, and leaving takes you off its board at once.
         </p>
       </Section>
 

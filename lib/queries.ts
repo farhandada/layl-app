@@ -14,6 +14,7 @@ import { getStreak } from "@/lib/listen-days";
 import type { StreakView } from "@/lib/streak";
 import { KAHF, kahfIsDue, minutesSinceJumuahBegan } from "@/lib/home-shelves";
 import { sunsetMinutes } from "@/lib/sunset";
+import { getMyCircles, type CircleSummary } from "@/lib/circles";
 import { clockIn } from "@/lib/time-zone";
 import type { LibraryItem, PlayerTrack, ReciterSuggestion, ReciterSummary, SurahMatch } from "@/lib/types";
 
@@ -617,6 +618,19 @@ export async function getHomeStreak(): Promise<StreakView | null> {
   if (!today) return null;
   const { accountId } = await currentAccount();
   return getStreak(accountId, today);
+}
+
+/** Home's circle rows: every circle this account is in, ranked for its today. */
+export async function getHomeCircles(): Promise<CircleSummary[]> {
+  let zone: string | undefined;
+  try {
+    zone = (await cookies()).get(TIME_ZONE_COOKIE)?.value;
+  } catch {
+    return [];
+  }
+  const today = dateKeyIn(zone) ?? new Date().toISOString().slice(0, 10);
+  const { accountId } = await currentAccount();
+  return getMyCircles(accountId, today);
 }
 
 /**

@@ -1,0 +1,197 @@
+/**
+ * Circles: private groups that see each other's listening for today.
+ *
+ * The one place a person's listening is read for someone else to see, and it
+ * is only ever read for a viewer who is a member of the same circle — every
+ * read below goes through `membership()` or starts from the viewer's own
+ * CircleMember rows. `pnpm test:listening-private` names this file and why.
+ * What is shown is a name, a picture and today's minutes: no history, no
+ * recitations, no streak.
+ *
+ * **Today is the viewer's date** (the `tz` cookie, as Home's streak). Each
+ * person's ListenDay is keyed by their own phone's date, and a member's zone
+ * is not stored, so the board reads every member's row for the viewer's
+ * date. For a circle in one time zone, which is the case it was built for,
+ * that is exactly each person's own today; for a member a few zones away it
+ * turns over at the viewer's midnight rather than theirs.
+ */
+import { prisma } from "@/lib/prisma";
+import { newInviteCode, normalizeInviteCode } from "@/lib/invite-code";
+import { identityFor, parseAvatar } from "@/lib/account-identity";
+import { getGoalSeconds } from "@/lib/listen-days";
+import { MAX_CIRCLES, MAX_MEMBERS, MAX_NAME_LENGTH, rankStandings, type Ranked, type Standing } from "@/lib/circle-sky";
+import type { Role } from "@/lib/auth";
+
+export class CircleError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
+export function cleanCircleName(raw: unknown): string {
+  const name = typeof raw === "string" ? raw.replace(/\s+/g, " ").trim() : "";
+  if (!name) throw new CircleError("Give the circle a name", 400);
+  if ([...name].length > MAX_NAME_LENGTH) throw new CircleError(`At most ${MAX_NAME_LENGTH} characters`, 400);
+  return name;
+}
+
+export async function createCircle(accountId: string, rawName: unknown): Promise<{ id: string; code: string; name: string }> {
+  const name = cleanCircleName(rawName);
+  const count = await prisma.circleMember.count({ where: { accountId } });
+  if (count >= MAX_CIRCLES) throw new CircleError(`You're in ${MAX_CIRCLES} circles already`, 409);
+  // A clash in 31^8 is not going to happen twice running; once is retried.
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const code = newInviteCode();
+    try {
+      const circle = await prisma.circle.create({
+        data: { name, code, createdById: accountId, members: { create: { accountId } } },
+        select: { id: true, code: true, name: true },
+      });
+      return circle;
+    } catch (err) {
+      if ((err as { code?: string }).code !== "P2002") throw err;
+    }
+  }
+  throw new CircleError("Couldn't make the circle", 500);
+}
+
+/** What the invite page may show before joining: the name and who is in it. Never minutes. */
+export async function circleInvite(rawCode: string): Promise<{ id: string; name: string; names: string[]; full: boolean } | null> {
+  const code = normalizeInviteCode(rawCode);
+  if (!code) return null;
+  const circle = await prisma.circle.findUnique({
+    where: { code },
+    select: {
+      id: true,
+      name: true,
+      members: { orderBy: { joinedAt: "asc" }, select: { account: { select: { name: true, role: true, avatar: true } } } },
+    },
+  });
+  if (!circle) return null;
+  const names = circle.members.map((m) => displayName(m.account));
+  return { id: circle.id, name: circle.name, names, full: names.length >= MAX_MEMBERS };
+}
+
+export async function joinCircle(accountId: string, rawCode: unknown): Promise<{ id: string }> {
+  const code = typeof rawCode === "string" ? normalizeInviteCode(rawCode) : null;
+  const circle = code
+    ? await prisma.circle.findUnique({ where: { code }, select: { id: true, _count: { select: { members: true } } } })
+    : null;
+  if (!circle) throw new CircleError("That invite isn't active", 404);
+  const already = await membership(accountId, circle.id);
+  if (already) return { id: circle.id };
+  if (circle._count.members >= MAX_MEMBERS) throw new CircleError("This circle is full", 409);
+  const mine = await prisma.circleMember.count({ where: { accountId } });
+  if (mine >= MAX_CIRCLES) throw new CircleError(`You're in ${MAX_CIRCLES} circles already`, 409);
+  await prisma.circleMember.create({ data: { circleId: circle.id, accountId } });
+  return { id: circle.id };
+}
+
+/** Leaving is the only way out; the last one out takes the circle with them. */
+export async function leaveCircle(accountId: string, circleId: string): Promise<void> {
+  await prisma.circleMember.deleteMany({ where: { circleId, accountId } });
+  const left = await prisma.circleMember.count({ where: { circleId } });
+  if (left === 0) await prisma.circle.deleteMany({ where: { id: circleId } });
+}
+
+export type CircleBoard = {
+  id: string;
+  name: string;
+  code: string;
+  goalSeconds: number;
+  ranked: Ranked[];
+};
+
+/** The board, or null for anyone who isn't a member: they learn nothing, not even that it exists. */
+export async function getCircleBoard(accountId: string, circleId: string, today: string): Promise<CircleBoard | null> {
+  if (!(await membership(accountId, circleId))) return null;
+  const circle = await prisma.circle.findUnique({
+    where: { id: circleId },
+    select: { id: true, name: true, code: true },
+  });
+  if (!circle) return null;
+  const [standings, goalSeconds] = await Promise.all([standingsFor([circleId], today), getGoalSeconds(accountId)]);
+  return { ...circle, goalSeconds, ranked: rankStandings(standings.get(circleId) ?? [], accountId) };
+}
+
+export type CircleSummary = {
+  id: string;
+  name: string;
+  rank: number;
+  count: number;
+  /** The top three, for the faces on Home's row. */
+  top: Ranked[];
+};
+
+/** Every circle the viewer is in, with where they stand today: Home's rows. */
+export async function getMyCircles(accountId: string, today: string): Promise<CircleSummary[]> {
+  const mine = await prisma.circleMember.findMany({
+    where: { accountId },
+    orderBy: { joinedAt: "asc" },
+    select: { circle: { select: { id: true, name: true } } },
+  });
+  if (mine.length === 0) return [];
+  const ids = mine.map((m) => m.circle.id);
+  const standings = await standingsFor(ids, today);
+  return mine.map(({ circle }) => {
+    const ranked = rankStandings(standings.get(circle.id) ?? [], accountId);
+    return {
+      id: circle.id,
+      name: circle.name,
+      rank: ranked.find((r) => r.me)?.rank ?? ranked.length,
+      count: ranked.length,
+      top: ranked.slice(0, 3),
+    };
+  });
+}
+
+async function membership(accountId: string, circleId: string): Promise<boolean> {
+  const row = await prisma.circleMember.findUnique({
+    where: { circleId_accountId: { circleId, accountId } },
+    select: { circleId: true },
+  });
+  return row !== null;
+}
+
+/**
+ * Today's minutes for every member of these circles. Only ever called with
+ * circles the caller has already shown the viewer is in.
+ */
+async function standingsFor(circleIds: string[], today: string): Promise<Map<string, Standing[]>> {
+  const members = await prisma.circleMember.findMany({
+    where: { circleId: { in: circleIds } },
+    select: {
+      circleId: true,
+      account: { select: { id: true, name: true, role: true, avatar: true, disabledAt: true } },
+    },
+  });
+  const accountIds = [...new Set(members.map((m) => m.account.id))];
+  const days = await prisma.listenDay.findMany({
+    where: { accountId: { in: accountIds }, date: today },
+    select: { accountId: true, secondsListened: true },
+  });
+  const seconds = new Map(days.map((d) => [d.accountId, d.secondsListened]));
+  const out = new Map<string, Standing[]>();
+  for (const m of members) {
+    // A switched-off tester can't sign in to see the board; nor is their
+    // name left on it.
+    if (m.account.disabledAt) continue;
+    const list = out.get(m.circleId) ?? [];
+    list.push({
+      accountId: m.account.id,
+      name: displayName(m.account),
+      role: m.account.role,
+      avatar: m.account.avatar,
+      seconds: seconds.get(m.account.id) ?? 0,
+    });
+    out.set(m.circleId, list);
+  }
+  return out;
+}
+
+function displayName(a: { name: string; role: string; avatar: string | null }): string {
+  return identityFor(a.role as Role, a.name, parseAvatar(a.avatar)).name;
+}
