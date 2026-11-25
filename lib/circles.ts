@@ -90,6 +90,18 @@ export async function joinCircle(accountId: string, rawCode: unknown): Promise<{
   return { id: circle.id };
 }
 
+/**
+ * Any member may rename it, as anyone in a group chat can: a circle has no
+ * owner once it's made (the maker can leave and it carries on). A
+ * non-member gets the same 404 as a wrong id, so learns nothing.
+ */
+export async function renameCircle(accountId: string, circleId: string, rawName: unknown): Promise<{ name: string }> {
+  const name = cleanCircleName(rawName);
+  if (!(await membership(accountId, circleId))) throw new CircleError("Circle not found", 404);
+  await prisma.circle.update({ where: { id: circleId }, data: { name } });
+  return { name };
+}
+
 /** Leaving is the only way out; the last one out takes the circle with them. */
 export async function leaveCircle(accountId: string, circleId: string): Promise<void> {
   await prisma.circleMember.deleteMany({ where: { circleId, accountId } });

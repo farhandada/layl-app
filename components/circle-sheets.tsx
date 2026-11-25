@@ -62,6 +62,10 @@ export function useNewCircle(): { ask: () => void; sheet: React.ReactNode } {
           name="circle-title"
           maxLength={MAX_NAME_LENGTH}
           autoComplete="off"
+          // Circle names are often Arabic words iOS doesn't know: it
+          // "corrected" Fajr to Fair in the Simulator (Nov 24 2026).
+          autoCorrect="off"
+          spellCheck={false}
           autoCapitalize="words"
           enterKeyHint="go"
           className="h-12 w-full rounded-xl border border-border bg-surface-2 px-4 text-[16px] focus:border-accent focus:outline-none"
@@ -139,6 +143,91 @@ export function InviteSheet({ name, code, onClose }: { name: string; code: strin
           Copy link
         </button>
       </div>
+    </BottomSheet>
+  );
+}
+
+/**
+ * Renaming a circle, from the board's title. Any member may (lib/circles.ts).
+ * The field arrives with the old name selected, so typing replaces it.
+ */
+export function RenameSheet({ id, name, onClose }: { id: string; name: string; onClose: () => void }) {
+  const router = useRouter();
+  const toast = useToast();
+  const [title, setTitle] = useState(name);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const unchanged = title.replace(/\s+/g, " ").trim() === name;
+
+  async function save() {
+    if (unchanged) return onClose();
+    setBusy(true);
+    setError(null);
+    const res = await fetch(`/api/circles/${id}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: title }),
+    }).catch(() => null);
+    const data = (await res?.json().catch(() => null)) as { name?: string; error?: string } | null;
+    setBusy(false);
+    if (!res?.ok || !data?.name) {
+      setError(data?.error ?? "Couldn't rename it. Try again.");
+      return;
+    }
+    toast("Circle renamed");
+    onClose();
+    router.refresh();
+  }
+
+  return (
+    <BottomSheet title="Rename circle" onClose={() => !busy && onClose()}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!busy) save();
+        }}
+        className="space-y-3 px-5 pb-3"
+      >
+        <input
+          autoFocus
+          onFocus={(e) => e.currentTarget.select()}
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          // "Title", never "name": see the New circle field above.
+          aria-label="Circle title"
+          name="circle-title"
+          maxLength={MAX_NAME_LENGTH}
+          autoComplete="off"
+          // Circle names are often Arabic words iOS doesn't know: it
+          // "corrected" Fajr to Fair in the Simulator (Nov 24 2026).
+          autoCorrect="off"
+          spellCheck={false}
+          autoCapitalize="words"
+          enterKeyHint="done"
+          className="h-12 w-full rounded-xl border border-border bg-surface-2 px-4 text-[16px] focus:border-accent focus:outline-none"
+        />
+        {error && (
+          <p role="status" className="text-sm text-red-400">
+            {error}
+          </p>
+        )}
+        <button
+          type="submit"
+          disabled={busy || !title.trim()}
+          className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-accent text-[15px] font-bold text-black transition active:scale-[0.98] disabled:opacity-40"
+        >
+          {busy && <Loader2 size={16} className="animate-spin" />}
+          Save
+        </button>
+        <button
+          type="button"
+          onClick={onClose}
+          disabled={busy}
+          className="flex min-h-12 w-full items-center justify-center rounded-full text-sm font-medium text-muted disabled:opacity-50"
+        >
+          Cancel
+        </button>
+      </form>
     </BottomSheet>
   );
 }

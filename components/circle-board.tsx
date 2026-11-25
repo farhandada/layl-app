@@ -2,13 +2,13 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { LogOut, UserPlus } from "lucide-react";
+import { LogOut, Pencil, UserPlus } from "lucide-react";
 import BackButton from "@/components/back-button";
 import BottomSheet from "@/components/bottom-sheet";
 import LiveRefresh from "@/components/live-refresh";
 import StreakMoon from "@/components/streak-moon";
 import { AccountPicture } from "@/components/account-avatar";
-import { InviteSheet } from "@/components/circle-sheets";
+import { InviteSheet, RenameSheet } from "@/components/circle-sheets";
 import { useToast } from "@/components/toast-provider";
 import { minutesOf, skyPlaces, type Ranked } from "@/lib/circle-sky";
 import { parseAvatar } from "@/lib/account-identity";
@@ -40,6 +40,7 @@ export default function CircleBoard({
   const toast = useToast();
   const [inviting, setInviting] = useState(inviteOnArrival);
   const [leaving, setLeaving] = useState(false);
+  const [renaming, setRenaming] = useState(false);
   const [busy, setBusy] = useState(false);
   const { stars, goalY } = skyPlaces(ranked, goalSeconds);
   const byId = new Map(ranked.map((r) => [r.accountId, r]));
@@ -92,8 +93,18 @@ export default function CircleBoard({
         </div>
 
         <div className="relative z-10 px-5 pt-3">
-          <h1 className="max-w-[calc(100%-96px)] text-[28px] leading-tight font-extrabold tracking-tight break-words">
-            {name}
+          {/* The title is the rename button, as a group chat's name is: the
+              pencil says so, and the whole line is the 48px target. */}
+          <h1 className="max-w-[calc(100%-96px)]">
+            <button
+              type="button"
+              onClick={() => setRenaming(true)}
+              aria-label={`Rename ${name}`}
+              className="-mx-1 flex min-h-12 items-center gap-2 rounded-lg px-1 text-left text-[28px] leading-tight font-extrabold tracking-tight break-words transition active:opacity-60"
+            >
+              <span className="min-w-0 break-words">{name}</span>
+              <Pencil size={17} className="shrink-0 text-[#b7c2cf]" aria-hidden />
+            </button>
           </h1>
           <div className="mt-1 flex items-center gap-3 text-[13px] text-[#b7c2cf]">
             <span>Today · resets at midnight</span>
@@ -180,6 +191,7 @@ export default function CircleBoard({
         </button>
       </div>
 
+      {renaming && <RenameSheet id={id} name={name} onClose={() => setRenaming(false)} />}
       {inviting && <InviteSheet name={name} code={code} onClose={closeInvite} />}
       {leaving && (
         <BottomSheet title={`Leave ${name}?`} onClose={() => !busy && setLeaving(false)}>

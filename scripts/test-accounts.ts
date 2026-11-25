@@ -40,6 +40,7 @@ import * as follows from "../app/api/follows/route";
 import * as circles from "../app/api/circles/route";
 import * as circleJoin from "../app/api/circles/join/route";
 import * as circleLeave from "../app/api/circles/[id]/leave/route";
+import * as circleOne from "../app/api/circles/[id]/route";
 import { getCircleBoard } from "@/lib/circles";
 import * as clips from "../app/api/clips/route";
 import * as plays from "../app/api/plays/route";
@@ -105,6 +106,7 @@ const PERSONAL_WRITES: Record<string, string[]> = {
   "/api/playlists/x1/tracks": ["POST", "PATCH", "DELETE"],
   "/api/circles": ["POST"],
   "/api/circles/join": ["POST"],
+  "/api/circles/x1": ["PATCH"],
   "/api/circles/x1/leave": ["POST"],
 };
 
@@ -279,7 +281,16 @@ async function main() {
     const boardForB = await getCircleBoard(b.id, circle.id, circleDay);
     check("B joins with the code and sees A's minutes for the day",
       joined.status === 200 && boardForB?.ranked.find((r) => r.accountId === a.id)?.seconds === 600);
+    const circleParams = { params: Promise.resolve({ id: circle.id }) };
+    const renamed = await circleOne.PATCH(req(`/api/circles/${circle.id}`, "PATCH", tb, { name: "  Fajr   crew " }), circleParams);
+    check("B, a member, renames it, tidied",
+      renamed.status === 200 && (await getCircleBoard(a.id, circle.id, circleDay))?.name === "Fajr crew");
+    const blank = await circleOne.PATCH(req(`/api/circles/${circle.id}`, "PATCH", tb, { name: "   " }), circleParams);
+    check("a blank name is refused", blank.status === 400);
     await circleLeave.POST(req(`/api/circles/${circle.id}/leave`, "POST", tb), { params: Promise.resolve({ id: circle.id }) });
+    const outsider = await circleOne.PATCH(req(`/api/circles/${circle.id}`, "PATCH", tb, { name: "Taken over" }), circleParams);
+    check("B, out of it, can't rename it",
+      outsider.status === 404 && (await getCircleBoard(a.id, circle.id, circleDay))?.name === "Fajr crew");
     check("B leaves and can't read it again", (await getCircleBoard(b.id, circle.id, circleDay)) === null);
     check("…and A is still in it", (await getCircleBoard(a.id, circle.id, circleDay)) !== null);
     await circleLeave.POST(req(`/api/circles/${circle.id}/leave`, "POST", tb), { params: Promise.resolve({ id: circle.id }) });

@@ -1789,7 +1789,10 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   green, the viewer's goal a dashed line; the list under it. "Today" is the
   viewer's date for every member, since a member's zone isn't stored. Unlike a
   tester's invite, the link works for any number of people (a group chat is
-  the point); 12 members, 5 circles each; the last one out takes the circle.
+  the point); 12 members, 5 circles each; the last one out takes the circle. Any
+  member renames it from the board's title (`renameCircle`, the owner's
+  ask, Nov 24 2026), as anyone can rename a group chat: the maker can leave
+  and the circle goes on, so there is no owner to reserve it for.
   `pnpm test:circles` (the numbers), `pnpm test:accounts` (who can read it),
   `pnpm test:listening-private` names the file.
 - **The database is backed up nightly by `.github/workflows/backup-db.yml`**,
