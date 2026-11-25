@@ -1611,13 +1611,25 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   tutorial … the normal practice"): welcome, **What's here** — four pages
   in the owner's order of emphasis (`components/first-open-tour.tsx`): the
   streak explained over its own moon filling to full on a loop, Discover
-  over a feed swiped three on and one back, adding from a
-  YouTube/Instagram/TikTok link marked "🔨 Available soon" (surah and ayat
-  from the audio; never the reciter, which is not inferred), and Follow
+  over a feed swiped three on and one back, **Circles** over a board's
+  stars rising past the goal line, and Follow
   along over Al-Ikhlas lit ayah by ayah (Nov 23 2026: every picture keeps
-  moving, the owner's ask) — then the picture, then **Pick reciters you like** (Spotify's
+  moving, the owner's ask). Before the app went out wide (Nov 25 2026, B of
+  `mockups/tour`, the owner: "u pick") Circles came in, being how Layl
+  travels, and "Paste a link … Available soon" came out: a page about
+  something nobody can use was the weakest in it, and the Add tab says so
+  already (`AddPicture` lives on there). Then the picture, then **Pick reciters you like** (Spotify's
   artists step: `getPopularReciters(12)` from Home, only fetched while the
-  account has no picture; a tap is `writeFollow`). Picks fill Discover's
+  account has no picture; a tap is `writeFollow`), then **Set up**, only
+  where there is something to set up (`useNotifications`, asked from the
+  flow's start): in a Safari tab, how to add Layl to the Home Screen
+  (`components/install-steps.tsx`, shared with Settings → Notifications)
+  with the tester's code to copy, since the Home Screen app signs in again
+  (`currentInviteCode`); with push and no reminder, the reminder's three
+  times and Turn on, asked from the tap. An invite opens in Safari, and
+  until this nothing in first-open said to add Layl at all. `pnpm
+  test:targets` reaches both versions (no `PushManager`; `reminder-demo`).
+  Picks fill Discover's
   Following tab, and the welcome card plays one of them
   (`getWelcomeTracks`), Home being refreshed once the follows land. No
   coach marks over the real screens: they hang on positions every phone

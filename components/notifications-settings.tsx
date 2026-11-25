@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { BookOpen, ChartColumn, Mic, Moon, Share, SquarePlus, Star } from "lucide-react";
+import { BookOpen, ChartColumn, Mic, Moon, Star } from "lucide-react";
+import InstallStepList from "@/components/install-steps";
 import Switch from "@/components/switch";
 import { SETTINGS_ROW as row, SettingsGroup, SettingsIcon } from "@/components/settings-group";
 import { useNotifications, type NotifyPrefs } from "@/components/daily-reminder";
@@ -162,7 +163,7 @@ function ReminderTime({ remindAt, disabled, onPick }: { remindAt: number; disabl
 }
 
 /** A notification as the lock screen draws it, with what tonight's would say. */
-function NotificationPreview({ title, body, when }: { title: string; body: string; when: string }) {
+export function NotificationPreview({ title, body, when }: { title: string; body: string; when: string }) {
   return (
     <div className="flex items-start gap-2.5 rounded-[20px] bg-white/10 px-3 py-2.5 backdrop-blur">
       {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -188,26 +189,8 @@ function InstallSteps() {
     <div className="mt-6">
       <h2 className="text-center text-2xl font-extrabold tracking-tight">Add Layl to your Home Screen</h2>
       <p className="mt-2 mb-6 text-center text-[15px] text-muted">iPhone sends notifications only to the Home Screen app</p>
-      <ol className="space-y-2.5">
-        {/* Newer Safari keeps Share in the ⋯ menu rather than the bar
-            (seen in the Simulator, Nov 24 2026). */}
-        <Step n={1} label="Tap Share" hint="In the ⋯ menu if it isn't in the bar" icon={<Share size={18} />} />
-        <Step n={2} label="Add to Home Screen" icon={<SquarePlus size={18} />} />
-        <Step n={3} label="Open Layl from there" />
-      </ol>
+      <InstallStepList />
     </div>
   );
 }
 
-function Step({ n, label, hint, icon }: { n: number; label: string; hint?: string; icon?: React.ReactNode }) {
-  return (
-    <li className="flex min-h-14 items-center gap-3.5 rounded-2xl bg-surface px-3.5">
-      <span className="flex size-[30px] shrink-0 items-center justify-center rounded-full bg-surface-2 text-sm font-bold">{n}</span>
-      <span className="min-w-0 flex-1 py-2">
-        <span className="block text-base">{label}</span>
-        {hint && <span className="block text-[13px] text-muted">{hint}</span>}
-      </span>
-      {icon && <span className="flex size-[34px] items-center justify-center rounded-lg bg-surface-2 text-sky-300">{icon}</span>}
-    </li>
-  );
-}

@@ -1,0 +1,223 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Layl — first-open tour mock-ups</title>
+<style>
+  @font-face { font-family:"Amiri"; src:url(amiri-arabic.woff2) format("woff2"); }
+  :root {
+    --bg:#080d13; --surface:#0f161e; --surface2:#161f2a; --border:#202b37;
+    --text:#f4f4f5; --muted:#97a3b0; --accent:#34d399; --gold:#e8c26a;
+  }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { background:#03060a; color:var(--text); font-family:-apple-system,"SF Pro Text",system-ui,sans-serif; padding:40px 24px 60px; }
+  .ar { font-family:"Amiri",serif; direction:rtl; }
+  h1.page { font-size:15px; font-weight:600; color:var(--muted); letter-spacing:.08em; text-transform:uppercase; text-align:center; margin-bottom:6px; }
+  p.page { text-align:center; color:#5d6976; font-size:13px; margin-bottom:40px; }
+  section { margin-bottom:64px; }
+  .opt { text-align:center; margin-bottom:22px; }
+  .opt b { font-size:20px; display:block; margin-bottom:6px; }
+  .opt span { font-size:14px; color:var(--muted); max-width:760px; display:inline-block; line-height:1.45; }
+  .opt .rec { display:inline-block; font-size:11px; font-weight:800; letter-spacing:.08em; color:#04130d; background:var(--accent); border-radius:99px; padding:3px 9px; margin-left:8px; vertical-align:3px; }
+  .row { display:flex; gap:22px; justify-content:center; }
+  .cell { display:flex; flex-direction:column; align-items:center; gap:10px; }
+  .cap { font-size:12px; color:var(--muted); text-align:center; width:300px; line-height:1.4; }
+  .cap.new { color:var(--accent); font-weight:600; }
+  .cap.gone { color:#e88a6a; }
+
+  .phone { width:300px; height:650px; border-radius:40px; background:var(--bg); border:8px solid #1a1f26; overflow:hidden; position:relative; display:flex; flex-direction:column; padding:0 18px; box-shadow:0 24px 60px rgba(0,0,0,.6); }
+  .status { height:40px; display:flex; justify-content:space-between; align-items:flex-end; padding:0 8px 4px; font-size:13px; font-weight:600; flex:none; }
+  .top { display:flex; justify-content:space-between; align-items:center; height:40px; flex:none; }
+  .mark { font-size:12px; font-weight:700; letter-spacing:.25em; color:var(--accent); }
+  .skip { font-size:13px; font-weight:600; color:var(--muted); }
+  .back { font-size:22px; }
+  .pic { flex:1; display:flex; align-items:center; justify-content:center; min-height:0; }
+  .title { font-size:26px; font-weight:900; letter-spacing:-.03em; line-height:1.05; }
+  .lines { margin-top:8px; font-size:13.5px; color:var(--muted); line-height:1.35; }
+  .lines p + p { margin-top:6px; }
+  .foot { padding:18px 0 22px; flex:none; }
+  .dots { display:flex; justify-content:center; gap:5px; margin-bottom:12px; }
+  .dots i { width:5px; height:5px; border-radius:99px; background:var(--border); }
+  .dots i.on { width:16px; background:var(--accent); }
+  .btn { height:46px; border-radius:99px; background:var(--accent); color:#000; font-weight:600; font-size:15px; display:grid; place-items:center; }
+  .btn.ghost { background:transparent; color:var(--muted); height:36px; margin-top:4px; }
+  .soon { align-self:flex-start; display:inline-flex; align-items:center; gap:6px; font-size:11px; font-weight:700; color:var(--gold); background:rgba(232,194,106,.12); border-radius:99px; padding:4px 10px; margin-bottom:6px; }
+
+  /* Pictures */
+  .moonwrap { position:relative; width:130px; height:130px; }
+  .moon { position:absolute; inset:14px; border-radius:50%; background:#1b2430; overflow:hidden; }
+  .moon::after { content:""; position:absolute; inset:0; border-radius:50%; background:radial-gradient(circle at 40% 38%, #fbf7e6, #d9d2b8 60%, #b9b29a); clip-path:inset(0 0 0 42%); box-shadow:0 0 40px rgba(251,247,230,.25); }
+  .bead { position:absolute; width:7px; height:7px; border-radius:50%; background:var(--border); }
+  .bead.on { background:var(--accent); }
+  .daytxt { margin-top:26px; font-size:13px; font-weight:600; text-align:center; }
+  .daytxt span { color:var(--muted); }
+
+  .mini { border-radius:22px; border:1px solid var(--border); background:var(--bg); overflow:hidden; position:relative; box-shadow:0 18px 40px rgba(0,0,0,.6); }
+  .feed { width:160px; height:236px; padding:18px 12px 12px; display:flex; flex-direction:column; background:radial-gradient(120% 70% at 70% 10%, hsl(265 55% 22%), transparent 70%), var(--bg); }
+  .feed .a { flex:1; display:flex; flex-direction:column; justify-content:center; text-align:center; }
+  .feed .a .ar { font-size:17px; line-height:1.9; }
+  .feed .a small { font-size:9px; color:var(--muted); margin-top:4px; }
+  .feed .who { display:flex; align-items:center; gap:6px; font-size:12px; }
+  .feed .who i { width:18px; height:18px; border-radius:50%; background:var(--surface2); }
+  .feed .who em { width:50px; height:6px; border-radius:9px; background:var(--surface2); }
+  .feed .who b { margin-left:auto; }
+  .bar { height:3px; border-radius:9px; background:rgba(255,255,255,.2); margin-top:10px; }
+  .bar i { display:block; height:100%; width:45%; border-radius:9px; background:var(--accent); }
+  .finger { position:absolute; left:50%; top:52%; width:30px; height:30px; margin-left:-15px; border-radius:50%; background:rgba(255,255,255,.22); box-shadow:0 0 0 1px rgba(255,255,255,.4); }
+
+  .follow { width:200px; height:236px; display:flex; flex-direction:column; }
+  .follow ul { list-style:none; flex:1; padding:26px 16px 0; }
+  .follow li { height:38px; display:flex; align-items:center; justify-content:flex-start; direction:rtl; color:rgba(151,163,176,.45); font-family:"Amiri",serif; font-size:13px; white-space:nowrap; }
+  .follow li sup { font-family:system-ui; font-size:9px; margin-right:6px; }
+  .follow li.lit { color:var(--accent); }
+  .follow .ctl { padding:0 16px 12px; }
+  .follow .pp { width:30px; height:30px; border-radius:50%; background:var(--text); margin:10px auto 0; display:grid; place-items:center; }
+  .follow .pp::before { content:""; width:9px; height:10px; border-left:3px solid var(--bg); border-right:3px solid var(--bg); }
+
+  .add { display:flex; flex-direction:column; align-items:center; gap:18px; }
+  .add .url { font-family:ui-monospace,monospace; font-size:11px; color:var(--muted); }
+  .wave { display:flex; gap:3px; align-items:center; height:56px; position:relative; }
+  .wave i { width:3px; border-radius:9px; background:#2a3644; }
+  .wave::after { content:""; position:absolute; inset:0 auto 0 30%; width:30%; background:linear-gradient(90deg,transparent,rgba(52,211,153,.2),transparent); }
+  .add .ar { font-size:34px; line-height:1.3; }
+  .pill { border-radius:99px; background:rgba(52,211,153,.12); color:var(--accent); font-size:11px; font-weight:600; padding:4px 10px; }
+
+  .sky { width:230px; height:250px; border-radius:22px; position:relative; overflow:hidden; background:radial-gradient(120% 80% at 70% 0%, #1a2c55 0%, #0b1533 50%, #060b19 100%); box-shadow:0 18px 40px rgba(0,0,0,.6); }
+  .sky .m { position:absolute; right:22px; top:18px; width:48px; height:48px; border-radius:50%; background:radial-gradient(circle at 38% 38%, #fbf7e6, #d9d2b8 60%, #b9b29a); box-shadow:0 0 40px rgba(251,247,230,.35); }
+  .sky .s { position:absolute; width:7px; height:7px; border-radius:50%; background:#fff; box-shadow:0 0 10px #fff; }
+  .sky .s.g { background:var(--gold); box-shadow:0 0 12px var(--gold); width:9px; height:9px; }
+  .sky .s.y { background:var(--accent); box-shadow:0 0 10px var(--accent); }
+  .sky .n { position:absolute; font-size:10px; font-weight:700; white-space:nowrap; }
+  .sky .n span { font-weight:400; color:#aeb8c8; }
+  .sky .goal { position:absolute; left:0; right:0; top:172px; border-top:1px dashed rgba(52,211,153,.6); }
+  .sky .goal b { position:absolute; left:10px; top:-14px; font-size:8px; letter-spacing:.08em; color:var(--accent); }
+  .sky .water { position:absolute; left:0; right:0; bottom:0; height:38px; background:linear-gradient(#0c1a38,#08122a); border-top:1px solid #1c2c50; }
+  .tiny { position:absolute; width:2px; height:2px; background:#fff; border-radius:50%; opacity:.5; }
+
+  .lock { width:220px; height:250px; border-radius:22px; position:relative; overflow:hidden; background:radial-gradient(120% 70% at 50% 0%, #16294f 0%, #0a1430 45%, #050a17 100%); box-shadow:0 18px 40px rgba(0,0,0,.6); padding:18px 10px; }
+  .lock .clk { text-align:center; font-size:46px; font-weight:700; letter-spacing:-1px; color:#eef2fa; }
+  .lock .dt { text-align:center; font-size:11px; color:#dfe6f3; font-weight:600; }
+  .note { margin-top:10px; background:rgba(40,48,64,.7); border-radius:14px; padding:8px; display:flex; gap:8px; }
+  .note img { width:26px; height:26px; border-radius:6px; }
+  .note .h { font-size:10px; font-weight:600; display:flex; justify-content:space-between; }
+  .note .h span { font-weight:400; color:#aeb8c8; }
+  .note .b { font-size:10px; color:#e3e8f0; line-height:1.3; margin-top:1px; }
+  .chips { display:flex; gap:6px; margin-top:12px; }
+  .chips span { flex:1; height:36px; border-radius:12px; background:var(--surface); border:1px solid var(--border); display:grid; place-items:center; font-size:13px; font-weight:600; }
+  .chips span.on { border-color:var(--accent); color:var(--accent); background:rgba(52,211,153,.08); }
+
+  .steps { width:240px; background:var(--surface); border-radius:18px; padding:6px 14px; }
+  .steps div { display:flex; align-items:center; gap:12px; height:52px; font-size:14px; border-top:1px solid var(--border); }
+  .steps div:first-child { border-top:none; }
+  .steps .n { width:24px; height:24px; border-radius:50%; background:var(--surface2); display:grid; place-items:center; font-size:12px; font-weight:700; color:var(--muted); flex:none; }
+  .steps .ic { margin-left:auto; color:#7cc4f5; font-size:16px; }
+  .homeicon { width:64px; height:64px; border-radius:15px; margin:0 auto 16px; display:block; box-shadow:0 10px 30px rgba(0,0,0,.6); }
+
+  /* Stories (C) */
+  .story { padding:0; }
+  .story .seg { display:flex; gap:4px; padding:8px 14px 0; position:relative; z-index:2; }
+  .story .seg i { flex:1; height:3px; border-radius:9px; background:rgba(255,255,255,.22); overflow:hidden; }
+  .story .seg i.done { background:#fff; }
+  .story .seg i.now::before { content:""; display:block; height:100%; width:55%; background:#fff; }
+  .story .shead { display:flex; justify-content:space-between; align-items:center; padding:10px 16px 0; position:relative; z-index:2; }
+  .story .full { position:absolute; inset:0; }
+  .story .body { position:absolute; left:0; right:0; bottom:0; padding:0 20px 26px; z-index:2; background:linear-gradient(transparent, rgba(8,13,19,.92) 35%); padding-top:60px; }
+  .story .tap { font-size:11px; color:rgba(255,255,255,.5); text-align:center; margin-top:14px; }
+  .story .status { padding:0 22px 4px; position:relative; z-index:2; }
+</style>
+</head>
+<body>
+<h1 class="page">First-open tour — before it goes out wide</h1>
+<p class="page">What a new tester sees after the welcome and before their picture. Frames are stills of the moving pictures the tour already has.</p>
+
+<section>
+  <div class="opt"><b>A · Add Circles, keep the rest</b>
+    <span>The tour as it is, plus a Circles page second, right after the streak, since a circle is a streak you keep with friends. Five pages. Nothing else changes.</span></div>
+  <div class="row" id="A"></div>
+</section>
+
+<section>
+  <div class="opt"><b>B · Four things, then set it up<span class="rec">MY PICK</span></b>
+    <span>Streak, Discover, Circles, Follow along. "Paste a link" comes off the tour: a page about something nobody can use yet is the weakest in it, and the Add tab already says Available soon. The last page sets the phone up for the streak: in Safari it shows how to add Layl to the Home Screen; in the Home Screen app it asks for the daily reminder.</span></div>
+  <div class="row" id="B"></div>
+</section>
+
+<section>
+  <div class="opt"><b>C · Stories</b>
+    <span>B's pages as Instagram stories: full-screen, bars along the top, each one moving on by itself after a few seconds, tap the right to skip ahead, the left to go back. No Next button on the four; the set-up page stays a page with buttons.</span></div>
+  <div class="row" id="C"></div>
+</section>
+
+<script>
+const beads = (n) => Array.from({length:14},(_,i)=>{const a=(i/14)*Math.PI*2-Math.PI/2;const x=65+60*Math.cos(a)-3.5,y=65+60*Math.sin(a)-3.5;return `<i class="bead ${i<n?'on':''}" style="left:${x}px;top:${y}px"></i>`}).join("");
+const P = {
+  streak: `<div><div class="moonwrap">${beads(8)}<div class="moon"></div></div><p class="daytxt">Day 8 <span>of 14</span></p></div>`,
+  discover: `<div class="mini feed"><div class="a"><p class="ar">فَبِأَىِّ ءَالَآءِ رَبِّكُمَا تُكَذِّبَانِ</p><small>So which of the favours of your Lord would you deny?</small></div><div class="who"><i></i><em></em><b>♡</b></div><div class="bar"><i></i></div><span class="finger"></span></div>`,
+  follow: `<div class="mini follow"><ul>
+    <li><span>بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ</span></li>
+    <li class="lit"><span>قُلْ هُوَ ٱللَّهُ أَحَدٌ</span><sup>1</sup></li>
+    <li><span>ٱللَّهُ ٱلصَّمَدُ</span><sup>2</sup></li>
+    <li><span>لَمْ يَلِدْ وَلَمْ يُولَدْ</span><sup>3</sup></li>
+    <li><span>وَلَمْ يَكُن لَّهُۥ كُفُوًا أَحَدٌۢ</span><sup>4</sup></li></ul>
+    <div class="ctl"><div class="bar" style="margin:0"><i style="width:30%"></i></div><div class="pp"></div></div></div>`,
+  add: `<div class="add"><p class="url">instagram.com/reel/…</p><div class="wave">${[18,30,46,26,58,40,22,50,64,34,20,44,56,30,16,38,60,48,24,36,52,28,14,42,62,32].map(h=>`<i style="height:${h*0.85}px"></i>`).join("")}</div><div style="text-align:center"><p class="ar">الإسراء</p><p style="font-size:13px;font-weight:600">Al-Isra</p></div><span class="pill">Ayat 1–14</span></div>`,
+  circles: `<div class="sky">${[[20,30],[60,90],[150,120],[40,200],[200,150],[110,40],[180,80]].map(([x,y])=>`<i class="tiny" style="left:${x}px;top:${y}px"></i>`).join("")}
+    <div class="m"></div>
+    <i class="s g" style="left:120px;top:58px"></i><span class="n" style="left:96px;top:70px">Abdullah <span>42m</span></span>
+    <i class="s" style="left:42px;top:96px"></i><span class="n" style="left:22px;top:108px">Yusuf <span>26m</span></span>
+    <i class="s" style="left:170px;top:120px"></i><span class="n" style="left:150px;top:132px">Musa <span>19m</span></span>
+    <div class="goal"><b>5 MIN GOAL</b></div>
+    <i class="s y" style="left:104px;top:184px"></i><span class="n" style="left:92px;top:194px">You <span>3m</span></span>
+    <div class="water"></div></div>`,
+  remind: `<div class="lock"><p class="dt">Thursday 27 November</p><p class="clk">9:00</p>
+    <div class="note"><img src="icon.png"><div style="flex:1"><div class="h">Layl <span>now</span></div><div class="b">5 minutes keeps your streak. Pick up Al-Mulk where you left off.</div></div></div></div>`,
+  home: `<div><img class="homeicon" src="icon.png"><div class="steps"><div><span class="n">1</span>Tap Share<span class="ic">⇪</span></div><div><span class="n">2</span>Add to Home Screen<span class="ic">⊞</span></div><div><span class="n">3</span>Open Layl from there</div></div></div>`,
+};
+const T = {
+  streak: ["Build a streak", ["Listen 5 minutes a day and the day counts. Each one fills the moon a little more, full at 14 days.", "Miss a day? One grace day a week keeps it going."]],
+  discover: ["Discover", ["A minute or two from every reciter, the ayat on screen as they're recited.", "Swipe up for the next. Tap the heart to keep one."]],
+  circles: ["Listen together", ["Start a circle and send its link. Each day, see who has listened most.", "Only people with the link can join."]],
+  follow: ["Follow along", ["The ayat light up as they're recited.", "Tap an ayah to hear it from there."]],
+  add: ["Paste a link. Layl names it.", ["Any recitation on YouTube, Instagram or TikTok."]],
+  remind: ["Keep it going", ["A reminder at the time you pick, only on days you haven't listened yet."]],
+  home: ["Add Layl to your Home Screen", ["It opens like an app, and it's the only way your iPhone sends Layl's reminders."]],
+};
+
+function page(key, i, n, opts={}) {
+  const [title, lines] = T[key];
+  const top = `<div class="top">${i===0?'<span class="mark">LAYL</span>':'<span class="back">‹</span>'}<span class="skip">${opts.setup?'':'Skip'}</span></div>`;
+  const dots = `<div class="dots">${Array.from({length:n},(_,j)=>`<i class="${j===i?'on':''}"></i>`).join("")}</div>`;
+  let foot;
+  if (key==="remind") foot = `<div class="chips"><span>8 PM</span><span class="on">9 PM</span><span>10 PM</span></div><div class="btn" style="margin-top:12px">Turn on</div><div class="btn ghost">Not now</div>`;
+  else if (key==="home") foot = `<div class="btn">Done</div><div class="btn ghost">Later</div>`;
+  else foot = `${dots}<div class="btn">${i===n-1?'Continue':'Next'}</div>`;
+  const badge = key==="add" ? `<span class="soon">🔨 Available soon</span>` : "";
+  return `<div class="phone"><div class="status"><span>9:41</span><span>●●● ▮</span></div>${top}
+    <div class="pic">${P[key]}</div>${badge}<h2 class="title">${title}</h2><div class="lines">${lines.map(l=>`<p>${l}</p>`).join("")}</div>
+    <div class="foot">${foot}</div></div>`;
+}
+
+function story(key, i, n) {
+  const [title, lines] = T[key];
+  const seg = `<div class="seg">${Array.from({length:n},(_,j)=>`<i class="${j<i?'done':j===i?'now':''}"></i>`).join("")}</div>`;
+  return `<div class="phone story"><div class="status"><span>9:41</span><span>●●● ▮</span></div>${seg}
+    <div class="shead"><span class="mark">LAYL</span><span class="skip">Skip</span></div>
+    <div class="full" style="display:flex;align-items:center;justify-content:center;padding-bottom:170px;transform:scale(1.15)">${P[key]}</div>
+    <div class="body"><h2 class="title" style="font-size:28px">${title}</h2><div class="lines">${lines.map(l=>`<p>${l}</p>`).join("")}</div><p class="tap">Tap to go on</p></div></div>`;
+}
+
+function cell(html, cap, cls="") { return `<div class="cell">${html}<p class="cap ${cls}">${cap}</p></div>`; }
+
+const A = ["streak","circles","discover","follow","add"];
+document.getElementById("A").innerHTML = A.map((k,i)=>cell(page(k,i,A.length), k==="circles"?"New: Circles":T[k][0], k==="circles"?"new":"")).join("");
+
+const B = ["streak","discover","circles","follow"];
+document.getElementById("B").innerHTML = B.map((k,i)=>cell(page(k,i,B.length), k==="circles"?"New: Circles":T[k][0], k==="circles"?"new":"")).join("")
+  + cell(page("home",0,1,{setup:true}).replace('<span class="mark">LAYL</span>','<span class="back">‹</span>'), "New: opened in Safari", "new")
+  + cell(page("remind",0,1,{setup:true}).replace('<span class="mark">LAYL</span>','<span class="back">‹</span>'), "New: opened from the Home Screen<br>(instead of the one before)", "new");
+
+document.getElementById("C").innerHTML = B.map((k,i)=>cell(story(k,i,B.length), i===0?"Moves on by itself after ~5s":T[k][0], k==="circles"?"new":"")).join("")
+  + cell(page("home",0,1,{setup:true}).replace('<span class="mark">LAYL</span>','<span class="back">‹</span>'), "Same set-up page as B", "new");
+</script>
+</body>
+</html>

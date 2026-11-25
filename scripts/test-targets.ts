@@ -118,9 +118,11 @@ async function firstOpen(page: Page) {
     check("tester: then Discover", (await page.getByRole("heading", { name: "Discover" }).count()) === 1);
     await page.getByRole("dialog", { name: "What's here" }).getByRole("button", { name: "Next", exact: true }).click();
     await page.waitForTimeout(500);
-    check("tester: then adding, marked available soon",
-      (await page.getByRole("heading", { name: "Paste a link. Layl names it." }).count()) === 1 && (await page.getByText("Available soon").count()) === 1);
-    await screen(page, "tester", "what's here: adding", '[role="dialog"]');
+    // Circles came in and "Paste a link" went out, Nov 25 2026 (B of
+    // mockups/tour): a circle is how Layl travels, adding isn't open yet.
+    check("tester: then circles", (await page.getByRole("heading", { name: "Listen together" }).count()) === 1);
+    check("tester: nothing about adding", (await page.getByText("Available soon").count()) === 0);
+    await screen(page, "tester", "what's here: circles", '[role="dialog"]');
     await page.getByRole("dialog", { name: "What's here" }).getByRole("button", { name: "Next", exact: true }).click();
     await page.waitForTimeout(500);
     check("tester: then follow along, last", (await page.getByRole("heading", { name: "Follow along" }).count()) === 1);
@@ -128,7 +130,7 @@ async function firstOpen(page: Page) {
     // Back, which there was none of until Nov 23 2026.
     await page.getByRole("button", { name: "Back", exact: true }).click();
     await page.waitForTimeout(500);
-    check("tester: Back goes to the page before", (await page.getByRole("heading", { name: "Paste a link. Layl names it." }).count()) === 1);
+    check("tester: Back goes to the page before", (await page.getByRole("heading", { name: "Listen together" }).count()) === 1);
     await page.getByRole("dialog", { name: "What's here" }).getByRole("button", { name: "Next", exact: true }).click();
     await page.waitForTimeout(500);
     await page.getByRole("dialog", { name: "What's here" }).getByRole("button", { name: "Continue", exact: true }).click();
@@ -157,6 +159,48 @@ async function firstOpen(page: Page) {
     await page.goto(`${BASE}/`);
     await page.waitForTimeout(1300);
     check("tester: and it doesn't come back", (await page.getByRole("dialog", { name: "Welcome" }).count()) === 0);
+  }
+  // The last step, setting the phone up (Nov 25 2026). Development has no
+  // service worker, so the walk above finds nothing to set up and skips it;
+  // each version is reached here on purpose. `welcomed=1` starts at the tour.
+  const toSetup = async (on: Page, url: string) => {
+    await post(null);
+    await on.goto(url);
+    await on.waitForTimeout(1500);
+    await on.getByRole("dialog", { name: "What's here" }).getByRole("button", { name: "Skip", exact: true }).click();
+    await on.waitForTimeout(400);
+    await on.getByRole("button", { name: "Skip", exact: true }).click();
+    await on.waitForTimeout(1800);
+    await on.getByRole("dialog", { name: "Pick reciters" }).getByRole("button", { name: "Continue", exact: true }).click();
+    await on.waitForTimeout(600);
+    return on.getByRole("dialog", { name: "Set up" });
+  };
+  {
+    // Push ready, no reminder yet: `reminder-demo` stands in, development only.
+    const setup = await toSetup(page, `${BASE}/?welcomed=1&reminder-demo=1`);
+    check("tester: with push, the last step offers the reminder",
+      (await setup.getByRole("heading", { name: "Keep it going" }).count()) === 1 &&
+        (await setup.getByRole("radio", { checked: true }).count()) === 1);
+    await screen(page, "tester", "set up: reminder", '[role="dialog"]');
+    await setup.getByRole("button", { name: "Not now", exact: true }).click();
+    await page.waitForTimeout(800);
+    check("tester: Not now leaves for Home", (await page.locator('[role="dialog"]').count()) === 0);
+  }
+  {
+    // A Safari tab, in a page of its own: iOS gives a page there no
+    // PushManager, and an init script would outlive this check on `page`.
+    const safari = await page.context().newPage();
+    await safari.addInitScript(() => {
+      delete (window as { PushManager?: unknown }).PushManager;
+    });
+    const setup = await toSetup(safari, `${BASE}/?welcomed=1`);
+    check("tester: in Safari, the last step adds Layl to the Home Screen",
+      (await setup.getByRole("heading", { name: "Add Layl to your Home Screen" }).count()) === 1);
+    await screen(safari, "tester", "set up: Home Screen", '[role="dialog"]');
+    await setup.getByRole("button", { name: "Done", exact: true }).click();
+    await safari.waitForTimeout(800);
+    check("tester: Done leaves for Home", (await safari.locator('[role="dialog"]').count()) === 0);
+    await safari.close();
   }
   {
     // The owner, Nov 22 2026: a picture is kept on Save, not on every tap.

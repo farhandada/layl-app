@@ -16,6 +16,7 @@ import { cache } from "react";
 import { cookies } from "next/headers";
 import { prisma } from "@/lib/prisma";
 import { OWNER_ACCOUNT_ID, SESSION_COOKIE, sessionFrom, type Session } from "@/lib/auth";
+import { formatInviteCode } from "@/lib/invite-code";
 
 export { OWNER_ACCOUNT_ID };
 export type { Session };
@@ -68,3 +69,18 @@ export const currentProfile = cache(
     };
   },
 );
+
+/**
+ * The signed-in tester's own sign-in code, written the way the invite wrote
+ * it ("K7QM-2XPA"); null for the owner. Looked up by the signed-in account,
+ * never by anything a request names. Settings shows it, and so does the last
+ * step of first-open, since the Home Screen app signs in again with it.
+ */
+export async function currentInviteCode(): Promise<string | null> {
+  const { role, accountId } = await currentAccount();
+  if (role === "admin") return null;
+  return prisma.account
+    .findUnique({ where: { id: accountId }, select: { inviteCode: true } })
+    .then((row) => (row?.inviteCode ? formatInviteCode(row.inviteCode) : null))
+    .catch(() => null);
+}

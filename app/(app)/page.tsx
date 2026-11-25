@@ -15,7 +15,7 @@ import WelcomeCard from "@/components/welcome-card";
 import SuggestionBox from "@/components/suggestion-sheet";
 import { SUGGESTIONS_ENABLED } from "@/lib/suggestions";
 import { getRole } from "@/lib/session-role";
-import { currentProfile } from "@/lib/account";
+import { currentInviteCode, currentProfile } from "@/lib/account";
 import {
   getContinueListening,
   getHasNeverListened,
@@ -45,7 +45,9 @@ export default async function HomePage({
   // The reciters first-open offers to follow, fetched only for the one Home
   // that will show it: a tester with no picture yet (components/first-open.tsx).
   const firstOpen = tester && (await currentProfile()).avatar === null;
-  const firstOpenReciters = firstOpen ? await getPopularReciters(12) : [];
+  const [firstOpenReciters, firstOpenCode] = firstOpen
+    ? await Promise.all([getPopularReciters(12), currentInviteCode()])
+    : [[], null];
   const [recent, continueListening, mostListened, onRepeat, streak, kahf, popular, popularTracks, neverListened, welcomeTracks, circles] = await Promise.all([
     // Deliberately few: this used to dominate the page.
     getRecentTracks(4),
@@ -88,6 +90,7 @@ export default async function HomePage({
       {tester && (
         <FirstOpen
           welcomed={welcomed === "1"}
+          code={firstOpenCode}
           reciters={firstOpenReciters.map(({ id, name, photoUrl, trackCount }) => ({ id, name, photoUrl, trackCount }))}
         />
       )}

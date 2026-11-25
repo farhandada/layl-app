@@ -2,22 +2,27 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Plus } from "lucide-react";
+import { Check, Copy, Plus } from "lucide-react";
 import { AvatarChooser, useAvatarDraft } from "@/components/avatar-picker";
+import { useNotifications } from "@/components/daily-reminder";
 import FirstOpenTour, { StepBack } from "@/components/first-open-tour";
+import InstallStepList from "@/components/install-steps";
+import { NotificationPreview } from "@/components/notifications-settings";
+import { useToast } from "@/components/toast-provider";
 import NightSky from "@/components/night-sky";
 import ReciterAvatar from "@/components/reciter-avatar";
 import { useAccountName, useAvatar, useRole } from "@/components/role-provider";
 import { defaultColor, formatAvatar } from "@/lib/account-identity";
 import { followPending, forget } from "@/lib/clip-audio";
 import { writeFollow } from "@/lib/follow-state";
+import { REMIND_AT_PRESETS, remindAtLabel } from "@/lib/push-rules";
 import { lockScroll } from "@/lib/scroll-lock";
 import type { ReciterSuggestion } from "@/lib/types";
 
 /** A reciter to follow, with how many recitations of theirs are here. */
 type PickableReciter = ReciterSuggestion & { trackCount?: number };
 
-type Step = "welcome" | "tour" | "picture" | "reciters";
+type Step = "welcome" | "tour" | "picture" | "reciters" | "setup";
 
 /**
  * A new tester's first open: the sign-in scene with their name on it, what
@@ -51,20 +56,45 @@ type Step = "welcome" | "tour" | "picture" | "reciters";
 export default function FirstOpen({
   welcomed = false,
   reciters = [],
+  code = null,
 }: {
   welcomed?: boolean;
-  /** Most played by everyone, for the last step; none skips it. */
+  /** Most played by everyone, for the reciters step; none skips it. */
   reciters?: PickableReciter[];
+  /** The tester's own sign-in code, for the Home Screen app (last step). */
+  code?: string | null;
 }) {
   const role = useRole();
-  const name = useAccountName();
   const [avatar] = useAvatar();
   // `welcomed`: they came in by their invite link, whose page is this same
   // welcome with its own Get started (app/join/[code]) — so on to the next
   // step, rather than the same moon and the same button twice running.
-  const [step, setStep] = useState<Step | null>(() =>
+  // Decided once: the picture saved partway through must not end it.
+  const [first] = useState<Step | null>(() =>
     role !== "admin" && avatar === null ? (welcomed ? "tour" : "welcome") : null,
   );
+  // Mounted only for an account that will see it, so every later open of
+  // Home asks nothing of the notifications endpoint.
+  if (first === null) return null;
+  return <Flow first={first} welcomed={welcomed} reciters={reciters} code={code} />;
+}
+
+function Flow({
+  first: firstStep,
+  welcomed,
+  reciters,
+  code,
+}: {
+  first: Step;
+  welcomed: boolean;
+  reciters: PickableReciter[];
+  code: string | null;
+}) {
+  const name = useAccountName();
+  const [step, setStep] = useState<Step | null>(firstStep);
+  // Asked from the start, so by the last step it is known whether there is
+  // anything to set up on this phone (and the step doesn't wait on it).
+  const notifications = useNotifications();
 
   // The marker is for this one arrival: off the address, so a reload or a
   // copy of the address doesn't carry it.
@@ -89,9 +119,16 @@ export default function FirstOpen({
   // The picture step's own: Done keeps what was picked (the default, if
   // nothing was), Skip the default. Either way the account now has a
   // picture, which is what says all of this has been seen.
+  // The last step only where there is something to set up: a Safari tab
+  // (add to the Home Screen) or a Home Screen app with no reminder yet.
+  // Push refused, unavailable or still unknown skips it.
+  const { state: notify, subscribed } = notifications;
+  const setupNeeded =
+    notify.kind === "install" || (notify.kind === "ready" && !(subscribed && notify.prefs.remindAt !== null));
+  const finish = () => (setupNeeded ? setStep("setup") : setLeaving(true));
   const nextAfterPicture = () => {
     if (reciters.length > 0) setStep("reciters");
-    else setLeaving(true);
+    else finish();
   };
   const first = name?.trim().split(/\s+/)[0];
 
@@ -142,8 +179,15 @@ export default function FirstOpen({
             setStep("tour");
           }}
         />
+      ) : step === "reciters" ? (
+        <PickReciters reciters={reciters} onDone={finish} onBack={() => setStep("picture")} />
       ) : (
-        <PickReciters reciters={reciters} onDone={() => setLeaving(true)} onBack={() => setStep("picture")} />
+        <SetupStep
+          notifications={notifications}
+          code={code}
+          onDone={() => setLeaving(true)}
+          onBack={() => setStep(reciters.length > 0 ? "reciters" : "picture")}
+        />
       )}
     </div>
   );
@@ -154,6 +198,7 @@ const LABELS: Record<Step, string> = {
   tour: "What's here",
   picture: "Pick your picture",
   reciters: "Pick reciters",
+  setup: "Set up",
 };
 
 /**
@@ -346,6 +391,111 @@ function cq(units: number): string {
   return `calc(${units} * min(100cqw / ${FIELD_WIDTH}, (100dvh - 330px) / ${FIELD_HEIGHT}))`;
 }
 
+/**
+ * The last step, setting the phone up for the streak: the tour's option B
+ * (`mockups/tour`, Nov 25 2026). An invite opens in Safari, where iOS sends
+ * no notifications, and until this step nothing in first-open said to add
+ * Layl to the Home Screen; it was only under Settings → Notifications. So in
+ * a Safari tab: the three steps, and the tester's code beside them, since the
+ * Home Screen app keeps its own sign-in and asks for it. In the Home Screen
+ * app (or a browser with push): the daily reminder, asked from the tap.
+ */
+function SetupStep({
+  notifications,
+  code,
+  onDone,
+  onBack,
+}: {
+  notifications: ReturnType<typeof useNotifications>;
+  code: string | null;
+  onDone: () => void;
+  onBack: () => void;
+}) {
+  const { state, saving, update } = notifications;
+  const toast = useToast();
+  const [at, setAt] = useState<number>(REMIND_AT_PRESETS[1]);
+
+  if (state.kind === "install") {
+    return (
+      <StepFrame
+        title="Add Layl to your Home Screen"
+        subtitle="It opens like an app, and it's the only way iPhone sends Layl's reminders."
+        onBack={onBack}
+        footer={<Footer done="Done" onDone={onDone} onSkip={onDone} skip="Later" />}
+      >
+        <InstallStepList />
+        {code && (
+          <button
+            type="button"
+            onClick={() =>
+              navigator.clipboard
+                .writeText(code)
+                .then(() => toast("Code copied"))
+                .catch(() => toast("Couldn't copy"))
+            }
+            className="mt-5 flex min-h-14 w-full items-center gap-3 rounded-2xl border border-dashed border-border px-4 text-left transition active:scale-[0.98]"
+          >
+            <span className="min-w-0 flex-1">
+              <span className="block text-[13px] text-muted">Sign in there with your code</span>
+              <span className="block font-mono text-lg tracking-[0.12em]">{code}</span>
+            </span>
+            <Copy size={18} className="text-muted" />
+          </button>
+        )}
+      </StepFrame>
+    );
+  }
+
+  const preview = state.kind === "ready" ? state.preview : null;
+  return (
+    <StepFrame
+      title="Keep it going"
+      subtitle="A reminder at the time you pick, only on days you haven't listened yet."
+      onBack={onBack}
+      footer={
+        <>
+          <PrimaryButton
+            disabled={saving}
+            onClick={() => {
+              // Straight from the tap: iOS asks permission only from a gesture.
+              void update({ remindAt: at }).then((ok) => ok && onDone());
+            }}
+          >
+            Turn on
+          </PrimaryButton>
+          <button type="button" onClick={onDone} className="mt-1 h-12 w-full text-sm font-semibold text-muted">
+            Not now
+          </button>
+        </>
+      }
+    >
+      <div className="flex flex-1 flex-col justify-center gap-6 pb-4">
+        <NotificationPreview
+          title={preview?.title ?? "Layl"}
+          body={preview?.body ?? "5 minutes keeps your streak going"}
+          when={remindAtLabel(at)}
+        />
+        <div role="radiogroup" aria-label="Reminder time" className="flex gap-2">
+          {REMIND_AT_PRESETS.map((t) => (
+            <button
+              key={t}
+              type="button"
+              role="radio"
+              aria-checked={at === t}
+              onClick={() => setAt(t)}
+              className={`min-h-12 flex-1 rounded-2xl text-[15px] font-semibold transition active:scale-95 ${
+                at === t ? "bg-accent text-black" : "bg-surface-2 text-text"
+              }`}
+            >
+              {remindAtLabel(t)}
+            </button>
+          ))}
+        </div>
+      </div>
+    </StepFrame>
+  );
+}
+
 /** A step below the welcome: the wordmark, a title, its body, and a pinned footer. */
 function StepFrame({
   title,
@@ -378,14 +528,24 @@ function StepFrame({
 }
 
 /** Done (or nothing yet to be done) over Skip. */
-function Footer({ done, onDone, onSkip }: { done: string | null; onDone: () => void; onSkip: () => void }) {
+function Footer({
+  done,
+  onDone,
+  onSkip,
+  skip = "Skip",
+}: {
+  done: string | null;
+  onDone: () => void;
+  onSkip: () => void;
+  skip?: string;
+}) {
   return (
     <>
       <PrimaryButton onClick={onDone} disabled={done === null}>
         {done ?? "Done"}
       </PrimaryButton>
       <button type="button" onClick={onSkip} className="mt-1 h-12 w-full text-sm font-semibold text-muted">
-        Skip
+        {skip}
       </button>
     </>
   );

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, Heart } from "lucide-react";
-import HammerSoon from "@/components/hammer-soon";
+import { SkyDust, STAR_FILL, STAR_GLOW } from "@/components/circle-board";
 import StreakMoon, { MoonBeads } from "@/components/streak-moon";
 import { FULL_MOON_DAYS, moonFraction } from "@/lib/streak";
 
@@ -14,6 +14,14 @@ import { FULL_MOON_DAYS, moonFraction } from "@/lib/streak";
  * which is coming, shown as coming (a hammer, the owner's idea), so a tester knows
  * what to expect of the round after this one. Follow along came fourth on
  * Nov 23 2026, at the owner's ask, with the ayat lighting as they're recited.
+ *
+ * Before the app went out wide (Nov 25 2026, option B of `mockups/tour`, "u
+ * pick"): Circles came in third, since a circle is how Layl travels — one
+ * tester sends its link to friends — and on Home it sits under the streak
+ * where nobody new would look. "Paste a link" came out: a page about
+ * something nobody can use yet was the weakest in the tour, and the Add tab
+ * already says Available soon. Setting the phone up (Home Screen, reminder)
+ * is first-open's last step, not a page here.
  *
  * Each page leads with a picture of the thing itself — the streak's own moon
  * filling, a passage card being swiped, a link turning into a surah — and two
@@ -32,7 +40,7 @@ export default function FirstOpenTour({
 }) {
   const [page, setPage] = useState(startAtEnd ? PAGES.length - 1 : 0);
   const last = page === PAGES.length - 1;
-  const { picture: Picture, badge, title, lines } = PAGES[page];
+  const { picture: Picture, title, lines } = PAGES[page];
   const back = page > 0 ? () => setPage(page - 1) : onBack;
   const next = () => (last ? onDone() : setPage(page + 1));
 
@@ -74,7 +82,6 @@ export default function FirstOpenTour({
         <div className="flex min-h-[290px] flex-1 items-center justify-center py-4">
           <Picture />
         </div>
-        {badge}
         <h1 className="mt-2 text-[32px] leading-[1.05] font-black tracking-[-0.03em]">{title}</h1>
         <div className="mt-3 space-y-2 text-[16px] leading-snug text-muted">
           {lines.map((l) => (
@@ -123,7 +130,7 @@ export function StepBack({ onBack }: { onBack?: () => void }) {
   );
 }
 
-const PAGES: { picture: () => React.ReactNode; badge?: React.ReactNode; title: string; lines: string[] }[] = [
+const PAGES: { picture: () => React.ReactNode; title: string; lines: string[] }[] = [
   {
     picture: StreakPicture,
     title: "Build a streak",
@@ -141,10 +148,12 @@ const PAGES: { picture: () => React.ReactNode; badge?: React.ReactNode; title: s
     ],
   },
   {
-    picture: AddPicture,
-    badge: <HammerSoon size={64} />,
-    title: "Paste a link. Layl names it.",
-    lines: ["Any recitation on YouTube, Instagram or TikTok."],
+    picture: CirclesPicture,
+    title: "Listen together",
+    lines: [
+      "Start a circle and send its link. Each day, see who has listened most.",
+      "Only people with the link can join.",
+    ],
   },
   {
     picture: FollowPicture,
@@ -155,13 +164,6 @@ const PAGES: { picture: () => React.ReactNode; badge?: React.ReactNode; title: s
     ],
   },
 ];
-
-/**
- * The owner's pick for this page (B of three, Nov 23 2026), after calling
- * the first one "too vibe coded": a sparkle, a row of pills, an emoji in the
- * badge and two paragraphs explaining it. Now one picture of what happens —
- * a link, its sound being heard, the surah it is — and one line.
- */
 
 /**
  * The streak's own moon and beads, filling to full while you watch, over and
@@ -220,6 +222,110 @@ function StreakPicture() {
       <p className="mt-9 text-[15px] font-semibold tabular-nums">
         Day {days} <span className="text-muted">of {FULL_MOON_DAYS}</span>
       </p>
+    </div>
+  );
+}
+
+/**
+ * A circle's board as it is (components/circle-board.tsx): the night sky,
+ * each member a star rising toward the moon with today's minutes, the leader
+ * gold, you green, the day's goal a dashed line. Here the day plays out in
+ * three seconds — everyone climbs from the water, you cross the goal — holds,
+ * fades, and goes again. Names are placed beside each star by hand, clear of
+ * the moon and the goal's label; on the real board `labelPlaces` does that.
+ */
+const CIRCLE_MEMBERS = [
+  { name: "Abdullah", minutes: 42, x: 34 },
+  { name: "Yusuf", minutes: 26, x: 10 },
+  { name: "Musa", minutes: 19, x: 62 },
+  { name: "You", minutes: 9, x: 46, me: true },
+];
+const CIRCLE_TOP_MINUTES = 45;
+const CIRCLE_GOAL = 5;
+const SKY_PX = 280;
+const SKY_WATER = 34;
+const SKY_TOP = 40;
+const RISE_MS = 2800;
+const RISE_TICK = 50;
+
+function CirclesPicture() {
+  const [p, setP] = useState(0);
+  const [faded, setFaded] = useState(false);
+  useEffect(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      const t = window.setTimeout(() => setP(1), 0);
+      return () => window.clearTimeout(t);
+    }
+    let timer = 0;
+    let at = 0;
+    const tick = () => {
+      at = Math.min(at + RISE_TICK, RISE_MS);
+      setP(at / RISE_MS);
+      if (at < RISE_MS) {
+        timer = window.setTimeout(tick, RISE_TICK);
+        return;
+      }
+      timer = window.setTimeout(() => {
+        setFaded(true);
+        timer = window.setTimeout(() => {
+          at = 0;
+          setP(0);
+          setFaded(false);
+          timer = window.setTimeout(tick, FADE_MS + 200);
+        }, FADE_MS);
+      }, FULL_HOLD_MS);
+    };
+    timer = window.setTimeout(tick, 400);
+    return () => window.clearTimeout(timer);
+  }, []);
+  // Quick at first and settling, as a day's listening isn't linear either.
+  const eased = 1 - Math.pow(1 - p, 3);
+  const floor = SKY_PX - SKY_WATER;
+  // Square-root scale, as the board's `skyPlaces`: a few minutes still lift
+  // a star clear of the water.
+  const yOf = (min: number) => floor - Math.sqrt(min / CIRCLE_TOP_MINUTES) * (floor - SKY_TOP);
+  const now = CIRCLE_MEMBERS.map((m) => ({ ...m, min: Math.round(m.minutes * eased) }));
+  const top = Math.max(...now.map((m) => m.min));
+  return (
+    <div
+      className="relative w-[230px] overflow-hidden rounded-[28px] border border-border shadow-2xl transition-opacity ease-out"
+      style={{
+        height: SKY_PX,
+        background: "linear-gradient(#060b19, #0b1630 70%, #0e1d3a)",
+        opacity: faded ? 0 : 1,
+        transitionDuration: `${FADE_MS}ms`,
+      }}
+    >
+      <SkyDust />
+      <span className="absolute top-4 right-4">
+        <StreakMoon fraction={1} size={46} glow={0.6} />
+      </span>
+      <span className="absolute inset-x-0 border-t border-dashed border-accent/60" style={{ top: yOf(CIRCLE_GOAL) }}>
+        <span className="absolute -top-4 left-3 text-[8px] font-bold tracking-[0.08em] text-accent">5 MIN GOAL</span>
+      </span>
+      {now.map((m) => {
+        const kind = m.me ? "me" : m.min === 0 ? "dark" : m.min === top ? "lead" : "lit";
+        const size = kind === "lead" ? 9 : 7;
+        return (
+          <span
+            key={m.name}
+            className="absolute flex items-center gap-1.5"
+            style={{ left: `${m.x}%`, top: yOf(m.min) - size / 2 }}
+          >
+            <span
+              className="block shrink-0 rounded-full"
+              style={{ width: size, height: size, background: STAR_FILL[kind], boxShadow: STAR_GLOW[kind] }}
+            />
+            <span className="text-[10px] font-bold whitespace-nowrap">
+              {m.name} <span className="font-normal text-[#aeb8c8] tabular-nums">{m.min}m</span>
+            </span>
+          </span>
+        );
+      })}
+      <span
+        className="absolute inset-x-0 bottom-0 border-t border-[#1c2c50]"
+        style={{ height: SKY_WATER, background: "linear-gradient(#0d2040, #080d13)" }}
+      />
     </div>
   );
 }

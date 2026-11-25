@@ -20,12 +20,11 @@ import SignOutButton from "@/components/sign-out-button";
 import YourCodeRow from "@/components/your-code-row";
 import { AccountPicture } from "@/components/account-avatar";
 import { SETTINGS_ROW as row, SettingsGroup, SettingsIcon } from "@/components/settings-group";
-import { formatInviteCode } from "@/lib/invite-code";
 import { ClearSavedPages, DownloadsRow } from "@/components/account-client";
 import { NotificationsRow } from "@/components/daily-reminder";
 import SkipBreaksRow from "@/components/skip-breaks-row";
 import { getSessionExpiry } from "@/lib/session-role";
-import { currentProfile } from "@/lib/account";
+import { currentInviteCode, currentProfile } from "@/lib/account";
 import { prisma } from "@/lib/prisma";
 import { countRecentFeedback } from "@/lib/testers";
 
@@ -41,22 +40,13 @@ export const metadata = { title: "Settings · Layl" };
  * as grouped cards since Nov 22 (components/settings-group.tsx).
  */
 export default async function SettingsPage() {
-  const [{ role, name, accountId }, expiresAt] = await Promise.all([
+  const [{ role, name }, expiresAt] = await Promise.all([
     currentProfile(),
     getSessionExpiry(),
   ]);
   const isOwner = role === "admin";
-  // A tester's own code and nobody else's: looked up by the signed-in
-  // account, never by anything the request names.
-  const ownCode = isOwner
-    ? null
-    : await prisma.account
-        .findUnique({ where: { id: accountId }, select: { inviteCode: true } })
-        // Written the way the invite wrote it, "K7QM-2XPA": it was shown here
-        // as eight letters run together, a different-looking thing from the
-        // one in their messages.
-        .then((row) => (row?.inviteCode ? formatInviteCode(row.inviteCode) : null))
-        .catch(() => null);
+  // Written the way the invite wrote it (lib/account.ts).
+  const ownCode = isOwner ? null : await currentInviteCode();
   const testerCount = isOwner
     ? await prisma.account.count({ where: { role: "listener", disabledAt: null } })
     : 0;

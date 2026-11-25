@@ -306,8 +306,8 @@ function measuredWidth(family: string) {
   };
 }
 
-const STAR_FILL = { lead: "#e8c26a", me: "#34d399", lit: "#ffffff", dark: "#97a3b0" } as const;
-const STAR_GLOW = {
+export const STAR_FILL = { lead: "#e8c26a", me: "#34d399", lit: "#ffffff", dark: "#97a3b0" } as const;
+export const STAR_GLOW = {
   lead: "0 0 22px 8px rgba(232,194,106,.55)",
   me: "0 0 16px 6px rgba(52,211,153,.5)",
   lit: "0 0 12px 4px rgba(255,255,255,.5)",
@@ -320,7 +320,7 @@ const DUST: [number, number, number][] = [
   [93, 62, 1], [50, 15, 1], [33, 8, 1], [18, 38, 1], [79, 76, 1], [55, 66, 1], [4, 44, 1],
 ];
 
-function SkyDust() {
+export function SkyDust() {
   return (
     <svg aria-hidden className="absolute inset-0 h-full w-full" preserveAspectRatio="none" viewBox="0 0 100 100">
       {DUST.map(([x, y, r], i) => (
