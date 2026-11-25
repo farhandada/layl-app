@@ -1,4 +1,5 @@
 import { ownerOnly } from "@/lib/owner-only";
+import { testersLocked } from "@/lib/testers-lock";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { forgetTester } from "@/lib/account-access";
@@ -22,6 +23,8 @@ const Body = z.object({
 export async function PATCH(req: Request, ctx: Ctx) {
   const denied = await ownerOnly(req);
   if (denied) return denied;
+  const locked = await testersLocked(req);
+  if (locked) return locked;
   const { id } = await ctx.params;
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
@@ -42,6 +45,8 @@ export async function PATCH(req: Request, ctx: Ctx) {
 export async function DELETE(req: Request, ctx: Ctx) {
   const denied = await ownerOnly(req);
   if (denied) return denied;
+  const locked = await testersLocked(req);
+  if (locked) return locked;
   const { id } = await ctx.params;
   // role: "listener" so a crafted request can never reach the owner's row.
   const { count } = await prisma.account.deleteMany({ where: { id, role: "listener" } });

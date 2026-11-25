@@ -31,6 +31,8 @@ export default function TestersClient({ testers }: { testers: TesterRow[] }) {
       headers: { "Content-Type": "application/json" },
     }).catch(() => null);
     if (!res?.ok) {
+      // The 15-minute unlock ran out: the page draws the code screen again.
+      if (res?.status === 423) router.refresh();
       const data = await res?.json().catch(() => null);
       throw new Error(data?.error ?? "Couldn't save that");
     }

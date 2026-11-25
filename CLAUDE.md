@@ -1569,6 +1569,13 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   before the change had their links marked used by the migration. The
   invite text still carries the code, so a group chat that has the message
   has the code; the link alone no longer signs anyone in.
+- **Settings → Testers asks for a code first** (`TESTERS_CODE`, the owner's
+  ask, Nov 25 2026). The server checks it (`checkTestersCode` in
+  `lib/auth.ts`) and sets a signed 15-minute unlock cookie; the page reads
+  nothing and `/api/admin/testers*` answer 423 without it
+  (`lib/testers-lock.ts`), so the lock isn't only a hidden list. Unset on
+  the server, it stays locked and says so. Lives in the VM's
+  `.env.production`; changing it there needs a restart.
 - **Testers write to the owner from Home's Feedback button** (Nov 21
   2026, the owner's pick over "they just message me"; Account's Send
   feedback row went with the Nov 23 redesign). `components/feedback-sheet.tsx` posts to `/api/feedback`, which is in

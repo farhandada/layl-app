@@ -177,6 +177,7 @@ DATABASE_URL="<the pooled Neon string from step 1>"
 ADMIN_PASSWORD="<your password>"
 SESSION_SECRET="<run: node -e \"console.log(require('crypto').randomBytes(32).toString('hex'))\">"
 RECITER_DELETE_PASSWORD="<another password>"
+TESTERS_CODE="<the code Settings → Testers asks for>"
 # Testers sign in with invite links made in Settings → Testers; no password here.
 # Optional: starts the import worker the moment something is queued. See .env.example.
 GITHUB_DISPATCH_TOKEN="<fine-grained token, this repo, Actions read+write>"

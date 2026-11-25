@@ -26,6 +26,7 @@ const GUARDED: Record<string, string[]> = {
   "admin/upload": ["POST"],
   "admin/upload/direct": ["POST"],
   "admin/testers/[id]": ["PATCH", "DELETE"],
+  "admin/testers/unlock": ["POST"],
   "reciters/[id]/photo": ["POST", "DELETE"],
   "reciters/[id]": ["PATCH", "DELETE"],
   "reciters": ["POST"],

@@ -131,6 +131,39 @@ export function checkPassword(candidate: string): boolean {
  * be shipped there to do the comparison, and the request could be made without
  * loading the page at all.
  */
+/**
+ * Third gate, in front of Settings → Testers: the owner's ask, Nov 25 2026
+ * ("i need to put in a code to access that"). The screen holds every tester's
+ * invite code and their feedback, and the owner's phone is signed in for a
+ * month, so a phone left unlocked in someone's hand opened it. Checked on the
+ * server for the reason the delete password above is.
+ */
+export const TESTERS_UNLOCK_COOKIE = "layl_testers";
+/** Long enough to make a tester and share the invite; short enough that a
+ * phone handed over later asks again. */
+export const TESTERS_UNLOCK_SECONDS = 15 * 60;
+
+export function checkTestersCode(candidate: string): boolean {
+  const expected = process.env.TESTERS_CODE;
+  if (!expected) throw new Error("TESTERS_CODE is not set. See .env.example.");
+  return safeEqual(candidate.trim(), expected);
+}
+
+/** `<expiryMs>.<hmac>`, the hmac over `testers.<expiryMs>` so a session
+ * cookie (whose hmac is over the bare expiry) can't be passed off as one. */
+export async function createTestersUnlock(): Promise<string> {
+  const expiry = String(Date.now() + TESTERS_UNLOCK_SECONDS * 1000);
+  return `${expiry}.${await hmac(`testers.${expiry}`)}`;
+}
+
+export async function testersUnlocked(token: string | undefined | null): Promise<boolean> {
+  if (!token) return false;
+  const [expiry, sig, ...rest] = token.split(".");
+  if (rest.length || !expiry || !sig || !/^\d+$/.test(expiry)) return false;
+  if (Number(expiry) < Date.now()) return false;
+  return safeEqual(sig, await hmac(`testers.${expiry}`));
+}
+
 export function checkReciterDeletePassword(candidate: string): boolean {
   const expected = process.env.RECITER_DELETE_PASSWORD;
   if (!expected) {
