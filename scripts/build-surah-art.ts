@@ -6,7 +6,7 @@
  *   npx tsx scripts/build-surah-art.ts
  *
  * The surah's name in Arabic, in Amiri (the app's Arabic face) and the app's
- * green on its raised surface, 512px square JPEG. The owner's pick (Nov 2026)
+ * green on its raised surface, 512px square JPEG; see `main` for the set. The owner's pick (Nov 2026)
  * over the reciter's initials, which said whose voice it was, not what was
  * being recited, and filled the player with "ME".
  *
@@ -16,46 +16,77 @@
  * properly, once, here. The files are static and public (proxy.ts) so iOS can
  * fetch them for the lock screen without cookies, like /api/artwork.
  */
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { webkit } from "playwright";
 import { SURAH_NAMES_ARABIC } from "../lib/surahs";
 
 const EDGE = 512;
 const OUT = join(process.cwd(), "public", "surah-art");
-// --color-surface-2 and --color-accent in app/globals.css.
-const BG = "#161f2a";
-const INK = "#34d399";
+// The app's own Amiri, not Google's: the same file the pages draw with
+// (app/globals.css), and no network needed to build.
+const FONT = readFileSync(join(process.cwd(), "public", "fonts", "amiri-arabic.woff2")).toString("base64");
+// --color-surface-2 lifted a little at the top, so the tile isn't flat grey.
+const BG = "radial-gradient(120% 90% at 50% 0%, #1c2733, #121a23 70%)";
+// A touch softer than --color-accent (#34d399), which glared at 512px.
+const INK = "#4fd8a6";
+/** Share of the width the widest name takes; every other name is that size. */
+const FILL = 0.66;
+/**
+ * Where the name's middle sits, from the top. Above the middle, because on
+ * the shelves the reciter's face and the play button take the bottom
+ * corners (components/track-shelf.tsx) and a centred name sat on them.
+ */
+const CENTRE = 0.41;
 
+/**
+ * Option B of mockups/surah-art, Nov 25 2026 (the owner: "u pick"). Every
+ * name was sized to fill the tile on its own until then, so يس shouted, a
+ * long name like الإنسان shrank and crowded, and a shelf of them read as
+ * six different sizes. Now one size for all 114 — the one the widest fits
+ * at — lifted clear of the shelf's badges. B over a surah-coloured glow,
+ * a mushaf-style gold frame or a number behind: the tile is drawn at 40px
+ * in the mini player and 48px in every list, where a frame or a numeral
+ * turns to noise and only the name survives.
+ */
 async function main() {
   mkdirSync(OUT, { recursive: true });
   const browser = await webkit.launch();
   const page = await browser.newPage({ viewport: { width: EDGE, height: EDGE }, deviceScaleFactor: 1 });
   await page.setContent(`<!doctype html><html><head>
-    <link href="https://fonts.googleapis.com/css2?family=Amiri&display=block" rel="stylesheet">
     <style>
-      html,body{margin:0;width:${EDGE}px;height:${EDGE}px;background:${BG};}
-      #t{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;}
-      #n{font-family:Amiri;color:${INK};direction:rtl;white-space:nowrap;line-height:1.6;}
-    </style></head><body><div id="t"><span id="n"></span></div></body></html>`);
-  await page.evaluate(() => document.fonts.load("120px Amiri", "الكهف"));
+      @font-face{font-family:Amiri;src:url(data:font/woff2;base64,${FONT}) format("woff2");font-display:block;}
+      html,body{margin:0;width:${EDGE}px;height:${EDGE}px;background:#121a23;}
+      body{background:${BG};}
+      #n{position:absolute;left:50%;top:${CENTRE * 100}%;transform:translate(-50%,-50%);
+        font-family:Amiri;color:${INK};direction:rtl;white-space:nowrap;line-height:1.6;}
+    </style></head><body><span id="n"></span></body></html>`);
+  await page.evaluate(() => document.fonts.load("100px Amiri", "الكهف"));
+
+  // The widest name at 100px sets the one size.
+  const { widest, width } = await page.evaluate((names) => {
+    const el = document.getElementById("n")!;
+    el.style.fontSize = "100px";
+    let widest = "";
+    let width = 0;
+    for (const name of names) {
+      el.textContent = name;
+      const w = el.getBoundingClientRect().width;
+      if (w > width) [widest, width] = [name, w];
+    }
+    return { widest, width };
+  }, SURAH_NAMES_ARABIC);
+  const size = (100 * EDGE * FILL) / width;
+  console.log(`widest name ${widest}: every name at ${size.toFixed(1)}px`);
 
   for (let i = 0; i < SURAH_NAMES_ARABIC.length; i++) {
-    const name = SURAH_NAMES_ARABIC[i];
-    // As large as fits in 76% of the width, capped so a three-letter name
-    // (يس, طه) doesn't fill the tile edge to edge.
     await page.evaluate(
-      ({ name, edge }) => {
+      ({ name, size }) => {
         const el = document.getElementById("n")!;
         el.textContent = name;
-        let size = Math.round(edge * 0.34);
         el.style.fontSize = `${size}px`;
-        while (el.getBoundingClientRect().width > edge * 0.76 && size > 20) {
-          size -= 2;
-          el.style.fontSize = `${size}px`;
-        }
       },
-      { name, edge: EDGE },
+      { name: SURAH_NAMES_ARABIC[i], size },
     );
     await page.screenshot({ path: join(OUT, `${i + 1}.jpg`), type: "jpeg", quality: 88 });
   }
