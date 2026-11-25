@@ -1,0 +1,85 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Layl — Home's circle row</title>
+<style>
+  @font-face { font-family:"Amiri"; src:url(amiri-arabic.woff2) format("woff2"); }
+  :root { --bg:#080d13; --surface:#0f161e; --surface2:#161f2a; --border:#202b37; --text:#f4f4f5; --muted:#97a3b0; --accent:#34d399; --gold:#e8c26a; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { background:#03060a; color:var(--text); font-family:-apple-system,"SF Pro Text",system-ui,sans-serif; padding:40px 24px 60px; }
+  h1.page { font-size:15px; font-weight:600; color:var(--muted); letter-spacing:.08em; text-transform:uppercase; text-align:center; margin-bottom:6px; }
+  p.page { text-align:center; color:#5d6976; font-size:13px; margin-bottom:36px; }
+  .grid { display:flex; flex-wrap:wrap; gap:28px; justify-content:center; }
+  .col { width:390px; display:flex; flex-direction:column; gap:12px; }
+  .label b { display:block; font-size:16px; margin-bottom:4px; }
+  .label .rec { display:inline-block; font-size:10px; font-weight:800; letter-spacing:.08em; color:#04130d; background:var(--accent); border-radius:99px; padding:2px 8px; margin-left:6px; vertical-align:2px; }
+  .label span { font-size:13px; color:var(--muted); line-height:1.45; }
+  .phone { width:390px; border-radius:32px 32px 0 0; background:var(--bg); border:8px solid #1a1f26; border-bottom:none; padding:14px 16px 24px; height:430px; overflow:hidden; position:relative; }
+  .phone::after { content:""; position:absolute; left:0; right:0; bottom:0; height:60px; background:linear-gradient(transparent, var(--bg)); }
+  .head { display:flex; justify-content:space-between; align-items:center; height:48px; margin-bottom:12px; }
+  .av { width:32px; height:32px; border-radius:50%; background:#13243a; display:grid; place-items:center; color:#7cc4f5; font-size:14px; }
+  .pills { display:flex; gap:8px; } .pills span { height:34px; border:1px solid var(--border); border-radius:99px; padding:0 12px; display:flex; align-items:center; font-size:13px; font-weight:600; }
+  .card { height:56px; border-radius:16px; border:1px solid #1c2b3a; background:#0e1822; display:flex; align-items:center; gap:12px; padding:0 14px; }
+  .ring { width:34px; height:34px; border-radius:50%; border:3px solid #22303e; border-top-color:var(--accent); flex:none; }
+  .t17 { font-size:17px; font-weight:800; letter-spacing:-.01em; line-height:1.1; }
+  .sub { font-size:12px; color:var(--muted); }
+  .beads { margin-left:auto; display:flex; gap:5px; } .beads i { width:6px; height:6px; border-radius:50%; background:#2a3644; } .beads i.on { background:#cfd8e3; } .beads i.g { box-shadow:0 0 0 1.5px var(--accent); background:none; }
+  .h2 { margin-top:26px; font-size:19px; font-weight:800; display:flex; align-items:center; gap:8px; }
+  .h2 i { width:16px; height:16px; border-radius:50%; border:2px solid var(--accent); }
+  .pick { margin-top:12px; height:120px; border-radius:16px; background:#0e1822; display:flex; gap:14px; padding:12px; }
+  .pick .img { width:90px; height:96px; border-radius:10px; background:url(reciter.jpg) center/cover; }
+  .pick .l { flex:1; } .pick .l b { display:block; font-size:16px; margin-top:6px; } .pick .l span { font-size:13px; color:var(--muted); }
+  .gap { height:10px; }
+  .chev { color:#55616e; font-size:22px; margin-left:auto; }
+
+  /* A — quiet row */
+  .stars3 { width:34px; height:34px; position:relative; flex:none; }
+  .stars3 i { position:absolute; width:6px; height:6px; border-radius:50%; background:#fff; box-shadow:0 0 6px rgba(255,255,255,.7); }
+
+  /* B — a strip of the board's sky */
+  .sky { height:64px; border-radius:16px; position:relative; overflow:hidden; background:linear-gradient(#060b19, #0b1630 70%, #0e1d3a); border:1px solid #16243d; display:flex; align-items:center; padding:0 16px; }
+  .sky .dust { position:absolute; width:2px; height:2px; border-radius:50%; background:#fff; opacity:.45; }
+  .sky .m { position:absolute; right:18px; top:12px; width:22px; height:22px; border-radius:50%; background:radial-gradient(circle at 38% 38%, #f2fbf7, #bfe6d6 60%, #9fcfbd); box-shadow:0 0 18px rgba(200,240,225,.35); }
+  .sky .s { position:absolute; border-radius:50%; }
+  .sky .txt { position:relative; z-index:1; }
+  .sky .txt b { display:block; font-size:15px; font-weight:800; }
+  .sky .txt span { font-size:12px; color:#aeb8c8; }
+  .sky .go { position:absolute; right:52px; top:50%; transform:translateY(-50%); font-size:13px; font-weight:700; color:var(--accent); z-index:1; }
+
+  /* C — plain link */
+  .link { display:flex; align-items:center; justify-content:space-between; height:44px; padding:0 4px; font-size:14px; color:var(--muted); }
+  .link b { color:var(--accent); font-weight:700; }
+
+  /* D — empty seats */
+  .seats { display:flex; flex:none; }
+  .seats span { width:30px; height:30px; border-radius:50%; border:1.5px dashed #3a4a5c; margin-left:-8px; background:#0e1822; }
+  .seats span:first-child { margin-left:0; border:none; background:#2a2010; color:var(--gold); display:grid; place-items:center; font-family:Amiri,serif; font-size:16px; box-shadow:0 0 0 2px #0e1822; }
+  .seats span.plus { border-style:solid; border-color:#2b3a4a; color:var(--muted); display:grid; place-items:center; font-size:16px; }
+</style>
+</head>
+<body>
+<h1 class="page">Home · the circle row, before anyone's in a circle</h1>
+<p class="page">Today: an icon in a circle, a label and a green pill — the shape every generated app has. Each option below sits where it would on Home.</p>
+<div class="grid" id="g"></div>
+<script>
+const streak = `<div class="card"><span class="ring"></span><div><div class="t17">Start a streak</div><div class="sub">4 min to go</div></div><div class="beads"><i></i><i></i><i></i><i class="on"></i><i></i><i></i><i class="g"></i></div></div>`;
+const below = `<div class="h2"><i></i>Pick up where you left off</div><div class="pick"><div class="img"></div><div class="l"><b>Al-Kahf</b><span>Hani Arrifai</span></div></div>`;
+const head = `<div class="head"><span class="av">◆</span><div class="pills"><span>Request a reciter</span><span>Feedback</span></div></div>`;
+const dust = [[30,12],[70,40],[120,18],[160,46],[205,10],[250,38],[290,22],[330,50],[95,52]].map(([x,y])=>`<i class="dust" style="left:${x}px;top:${y}px"></i>`).join("");
+
+const OPTS = [
+  { t:"Today", n:"For comparison.", row:`<div class="card"><span style="width:34px;height:34px;border-radius:50%;background:#0b1630;color:var(--gold);display:grid;place-items:center;font-size:15px">👥</span><b style="font-size:15px;flex:1">Listen with friends</b><span style="height:36px;border-radius:99px;background:var(--accent);color:#000;font-weight:700;font-size:13px;padding:0 14px;display:flex;align-items:center">+ Start a circle</span></div>` },
+  { t:"A · Same row as the streak", n:"Built exactly like the streak card above it: a small picture on the left, a bold line and a grey one, a chevron. The picture is three stars at different heights, the board in miniature. No pill, no icon — the whole row is the button, like every row in the app.",
+    row:`<div class="card"><span class="stars3"><i style="left:3px;top:20px;opacity:.6"></i><i style="left:14px;top:4px;background:var(--gold);box-shadow:0 0 8px var(--gold)"></i><i style="left:25px;top:14px;background:var(--accent);box-shadow:0 0 8px var(--accent)"></i></span><div><div class="t17" style="font-size:16px">Start a circle</div><div class="sub">See who listens most today</div></div><span class="chev">›</span></div>` },
+  { t:"B · A strip of the night sky", rec:true, n:"The row is a slice of the circle board itself: the sign-in sky, a small moon, three stars at different heights. You see what a circle is before you tap. The one place on Home with its own scenery, which is right for the one social thing in the app.",
+    row:`<div class="sky">${dust}<span class="m"></span><span class="s" style="left:232px;top:38px;width:6px;height:6px;background:#fff;box-shadow:0 0 8px rgba(255,255,255,.6)"></span><span class="s" style="left:262px;top:20px;width:8px;height:8px;background:var(--gold);box-shadow:0 0 12px var(--gold)"></span><span class="s" style="left:290px;top:44px;width:6px;height:6px;background:var(--accent);box-shadow:0 0 10px var(--accent)"></span><div class="txt"><b>Start a circle</b><span>Listen with friends each day</span></div></div>` },
+  { t:"C · Just a line", n:"No box at all: a quiet line under the streak card. Least weight on Home, the streak stays the one card up top. Easy to miss — which may be fine before a tester has friends on Layl, and wrong if circles are how it spreads.",
+    row:`<div class="link"><span>Listen with friends</span><b>Start a circle ›</b></div>` },
+  { t:"D · Empty seats", n:"Your own picture, then dashed empty seats waiting for friends, and a +. Says 'bring people' without a word of explanation, like a group call with nobody in it yet.",
+    row:`<div class="card"><span class="seats"><span>ف</span><span></span><span></span><span class="plus">+</span></span><div><div class="t17" style="font-size:16px">Start a circle</div><div class="sub">Invite friends by link</div></div><span class="chev">›</span></div>` },
+];
+document.getElementById("g").innerHTML = OPTS.map(o=>`<div class="col"><div class="label"><b>${o.t}${o.rec?'<em class="rec">MY PICK</em>':''}</b><span>${o.n}</span></div><div class="phone">${head}${streak}<div class="gap"></div>${o.row}${below}</div></div>`).join("");
+</script>
+</body>
+</html>

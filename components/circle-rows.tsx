@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronRight, Plus, Users } from "lucide-react";
+import { ChevronRight, Plus } from "lucide-react";
 import PrefetchLink from "@/components/prefetch-link";
 import { AccountPicture } from "@/components/account-avatar";
 import { useNewCircle } from "@/components/circle-sheets";
@@ -18,21 +18,34 @@ export default function CircleRows({ circles }: { circles: CircleSummary[] }) {
   const { ask, sheet } = useNewCircle();
 
   if (circles.length === 0) {
+    // Your own picture and empty seats waiting for friends (D of
+    // mockups/circle-row, the owner's pick, Nov 25 2026). It was an icon in
+    // a circle, a label and a green "Start a circle" pill — "less AI" was
+    // the ask. Built like a circle's own row below, so starting one changes
+    // what fills the seats, not the shape of the row.
     return (
       <>
         <button
           type="button"
           onClick={ask}
-          className="flex h-14 w-full items-center gap-3 rounded-2xl border border-[#1c2b3a] bg-[#0e1822] px-3.5 text-left transition active:scale-[0.99]"
+          className="flex h-16 w-full items-center gap-3 rounded-2xl border border-[#1c2b3a] bg-[#0e1822] px-3.5 text-left transition active:scale-[0.99]"
         >
-          <span className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full bg-[#0b1630] text-[#e8c26a]">
-            <Users size={17} />
+          <span aria-hidden className="flex shrink-0">
+            <span className="rounded-full ring-2 ring-[#0e1822]">
+              <AccountPicture size={30} />
+            </span>
+            {[0, 1].map((i) => (
+              <span key={i} className="-ml-2 size-[30px] rounded-full border-[length:1.5px] border-dashed border-[color:#3a4a5c] bg-[#0e1822] ring-2 ring-[#0e1822]" />
+            ))}
+            <span className="-ml-2 flex size-[30px] items-center justify-center rounded-full border-[length:1.5px] border-[color:#3a4a5c] bg-[#0e1822] text-muted ring-2 ring-[#0e1822]">
+              <Plus size={15} strokeWidth={2.4} />
+            </span>
           </span>
-          <span className="min-w-0 flex-1 truncate text-[15px] font-bold">Listen with friends</span>
-          <span className="flex h-9 shrink-0 items-center gap-1 rounded-full bg-accent px-3.5 text-[13px] font-bold text-black">
-            <Plus size={15} strokeWidth={2.6} />
-            Start a circle
+          <span className="min-w-0 flex-1 leading-tight">
+            <span className="block truncate text-[15px] font-bold">Start a circle</span>
+            <span className="block truncate text-[12px] text-muted">Invite friends by link</span>
           </span>
+          <ChevronRight size={20} className="shrink-0 text-muted" />
         </button>
         {sheet}
       </>
