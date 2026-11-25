@@ -1,6 +1,7 @@
 "use client";
 
 import TrackArt from "@/components/track-art";
+import ReciterAvatar from "@/components/reciter-avatar";
 import { Pause, Play } from "lucide-react";
 import SurahArabic from "@/components/surah-arabic";
 import { usePlayer } from "@/components/player-provider";
@@ -141,6 +142,17 @@ export function TrackShelf({
                   eager={eagerFirst && i === 0}
                   className="aspect-square w-full rounded-xl"
                 />
+                {/* Whose voice, in the corner: with the surah's picture, two
+                    reciters' Al-Kahf were the same card (Simulator, Nov 25
+                    2026). The owner's pick over leaving it. Not over a cover,
+                    which is usually the reciter already. */}
+                {!track.coverUrl && (
+                  <ReciterAvatar
+                    name={track.reciterName}
+                    src={track.reciterPhotoUrl}
+                    className="absolute bottom-2 left-2 h-8 w-8 rounded-full text-[11px] shadow-lg ring-2 ring-surface"
+                  />
+                )}
                 <span className="absolute right-2 bottom-2 flex h-8 w-8 items-center justify-center rounded-full bg-accent text-black shadow-lg transition group-hover:scale-105">
                   {isCurrent && isPlaying ? (
                     <Pause size={15} fill="currentColor" />
