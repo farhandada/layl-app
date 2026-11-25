@@ -170,9 +170,9 @@ export default async function ReciterPage({ params }: Props) {
           The five are everyone's plays, testers' included. */}
       {popular.length > 0 && tracks.length > popular.length && (
         <>
-          <h2 className="mb-1 px-1 text-lg font-semibold">Popular</h2>
-          <TrackList tracks={popular} art={false} />
-          <h2 className="mt-6 mb-1 px-1 text-lg font-semibold">All recitations</h2>
+          <h2 className="mb-1 px-1 text-xl font-bold tracking-tight">Popular</h2>
+          <TrackList tracks={popular} ranked />
+          <h2 className="mt-7 mb-1 px-1 text-xl font-bold tracking-tight">All recitations</h2>
         </>
       )}
       <TrackList

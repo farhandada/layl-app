@@ -11,6 +11,11 @@ export type PlayerTrack = {
    */
   artworkUrl?: string | null;
   durationSeconds: number;
+  /**
+   * Everyone's plays (Track.playCount). Only set where a list is ranked by
+   * them — a reciter page's Popular — so a row can say why it's there.
+   */
+  plays?: number;
   surahName: string | null;
   surahNumber: number | null;
   /** Both null means the whole surah. */

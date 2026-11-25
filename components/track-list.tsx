@@ -57,6 +57,7 @@ export default function TrackList({
    */
   byReciter = false,
   art = true,
+  ranked = false,
 }: {
   tracks: PlayerTrack[];
   showReciter?: boolean;
@@ -72,6 +73,14 @@ export default function TrackList({
    * the same face; showNumber turns it off too.
    */
   art?: boolean;
+  /**
+   * A chart, as a reciter page's Popular is (option A of
+   * mockups/reciter-popular, the owner's pick, Nov 24 2026): the place at the
+   * left, the surah's own picture — never the reciter's face, which every
+   * row would repeat — and the plays under the name, so a row says why it's
+   * there. The Arabic name goes, since the picture is that name.
+   */
+  ranked?: boolean;
 }) {
   const { playTrack, current, isPlaying, addToQueue } = usePlayer();
   const router = useRouter();
@@ -170,6 +179,17 @@ export default function TrackList({
                   isCurrent ? "bg-surface-2/60" : "hover:bg-surface-2/40"
                 }`}
               >
+              {ranked && (
+                <span
+                  aria-hidden
+                  className={`flex w-5 shrink-0 justify-center text-[15px] font-semibold tabular-nums ${
+                    isCurrent ? "text-accent" : "text-muted"
+                  }`}
+                >
+                  {isCurrent && isPlaying ? <AudioLines size={16} /> : i + 1}
+                </span>
+              )}
+
               {showNumber && (
                 <span
                   aria-hidden
@@ -196,7 +216,10 @@ export default function TrackList({
                 }
                 className="flex min-h-12 min-w-0 flex-1 items-center gap-3 text-left"
               >
-              {art && !showNumber && (
+              {ranked && (
+                <TrackArt track={{ ...track, reciterPhotoUrl: null }} small className="h-12 w-12 shrink-0 rounded-md" />
+              )}
+              {art && !showNumber && !ranked && (
                 <span className="relative shrink-0">
                   <TrackArt track={track} small className="h-11 w-11 rounded-md" />
                   {isCurrent && isPlaying && (
@@ -208,7 +231,7 @@ export default function TrackList({
               )}
               <span className="min-w-0 flex-1">
                 <p
-                  className={`flex items-baseline gap-2 text-sm ${
+                  className={`flex items-baseline gap-2 ${ranked ? "text-[15px] font-semibold" : "text-sm"} ${
                     isCurrent ? "font-medium text-accent" : "text-text"
                   }`}
                 >
@@ -217,7 +240,7 @@ export default function TrackList({
                   ) : (
                     <>
                       <span className="truncate">{trackDisplayTitle(track)}</span>
-                      <SurahArabic number={track.surahNumber} className="text-base text-muted" />
+                      {!ranked && <SurahArabic number={track.surahNumber} className="text-base text-muted" />}
                     </>
                   )}
                 </p>
@@ -232,6 +255,7 @@ export default function TrackList({
                 <p className="truncate text-xs text-muted tabular-nums">
                   {[
                     byReciter ? ayatOf(track) : null,
+                    ranked && track.plays ? `${track.plays.toLocaleString()} ${track.plays === 1 ? "play" : "plays"}` : null,
                     showReciter && !byReciter ? track.reciterName : null,
                     // Seeded tracks use the surah name as their title; don't repeat it.
                     !byReciter && track.surahName && !track.title.includes(track.surahName)

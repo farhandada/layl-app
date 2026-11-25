@@ -1174,7 +1174,7 @@ export async function getPopularReciterTracks(reciterId: string, limit = 5): Pro
     orderBy: [{ playCount: "desc" }, { surahNumber: "asc" }],
     take: limit,
   });
-  return rows.map(toPlayerTrack);
+  return rows.map((r) => ({ ...toPlayerTrack(r), plays: r.playCount }));
 }
 
 /**

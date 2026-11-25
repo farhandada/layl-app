@@ -1209,7 +1209,9 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
 - **The mini player has no ✕** (the owner's pick, Nov 2026): it stays with
   the last recitation, as on Spotify. A surah page has Play (the first
   recording, your reciters first via `getMyReciterRank`) beside Shuffle; a
-  reciter's page opens with Popular (everyone's plays, top five).
+  reciter's page opens with Popular (everyone's plays, top five), drawn as a
+  chart (`TrackList ranked`, option A of `mockups/reciter-popular`, the
+  owner's pick Nov 24 2026): place, the surah's picture, "42 plays · 23:13".
 - **Follow-along keeps the screen on and has a text size.** The Screen
   Wake Lock is held only while follow-along is open and playing, and asked
   for again on return, since iOS drops it when hidden. A−/A+ steps the Arabic
@@ -1795,6 +1797,16 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   and the circle goes on, so there is no owner to reserve it for.
   `pnpm test:circles` (the numbers), `pnpm test:accounts` (who can read it),
   `pnpm test:listening-private` names the file.
+  **Names on the sky are placed, not centred** (`labelPlaces`, Nov 24 2026):
+  the owner's screenshot had "Haaris A. 7m" written through YOUR 5 MIN GOAL.
+  The goal label slides along its line to wherever no star is; each name then
+  tries under its star, over it, either side, then rows further out, against
+  the goal label, the line itself, the moon, every star and every name
+  placed, measured by canvas in the page's font once it loads. A zero-minute
+  name with nowhere free is left off (the list has it); 8+ members cut names
+  to 9 letters. `pnpm test:circles` holds five crowded boards at 375-430px;
+  the Simulator caught two things that test first missed (a label on a star
+  sitting on the line, and the line striking a name through).
 - **The database is backed up nightly by `.github/workflows/backup-db.yml`**,
   encrypted, into R2 under a random name, newest 14 kept — the bucket is
   public through r2.dev, so a plain dump at a dated key would be readable by

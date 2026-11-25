@@ -90,6 +90,167 @@ export function skyPlaces(ranked: Ranked[], goalSeconds: number): { stars: StarP
 /** Where a star with minutes starts: clear of the dark ones sitting on the water. */
 const FLOOR = 0.14;
 
+/* The sky in pixels. Fixed heights, not ratios: the labels need the same room
+   on every phone, and a ratio gave a 375pt screen less sky for the same
+   number of names. Only the width varies, and the board measures it. */
+export const SKY_HEIGHT = 470;
+export const WATER = 46;
+/** Where the stars may sit: under the title, above the water. */
+export const STARS_TOP = 168;
+export const STARS_BOTTOM = SKY_HEIGHT - WATER - 26;
+/** The moon's box, from the top right (StreakMoon at 66px, top 60, right 20). */
+const MOON = { right: 20, top: 60, size: 66 };
+const EDGE = 10;
+const LABEL_H = 16;
+const GAP = 5;
+/** Room kept either side of a name. */
+const PAD = 5;
+/** The goal label's distance off its line: clear of the largest star (14px) sitting on it. */
+export const GOAL_OFF = 8;
+
+export function yToPx(y: number): number {
+  return Math.round(STARS_BOTTOM - y * (STARS_BOTTOM - STARS_TOP));
+}
+
+/**
+ * A name on the sky: long ones are cut, since a label runs across the sky,
+ * not down a list, and cut shorter on a crowded board (8 or more), where
+ * twelve full names had nowhere to go. The list under the sky has them whole.
+ */
+export function skyName(name: string, members = 1): string {
+  const max = members >= 8 ? 9 : 12;
+  return name.length > max ? `${name.slice(0, max - 1).trimEnd()}…` : name;
+}
+
+/**
+ * Width of a 12px bold label, estimated, for the first paint only: the board
+ * measures the real text once its font is in (`measuredWidth` in
+ * components/circle-board.tsx). Generous on purpose — measured in WebKit,
+ * "Muhammad Ibr…" is 121px and "Member A." 79 — since an estimate too wide
+ * leaves air and one too narrow lets two names touch.
+ */
+export function labelWidth(text: string, minutes: string): number {
+  return Math.ceil(text.length * 9.4 + (minutes ? minutes.length * 7.4 + 4 : 0));
+}
+
+type Box = { x: number; y: number; w: number; h: number };
+
+function overlap(a: Box, b: Box): number {
+  const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
+  const h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+  return w > 0 && h > 0 ? w * h : 0;
+}
+
+export type LabelPlace = {
+  accountId: string;
+  /** Left edge of the label, px from the sky's left. */
+  left: number;
+  /** Top of the label, px from the sky's top. */
+  top: number;
+  width: number;
+};
+
+/** `box.x` is the label's left edge, px; `side` says it hugs the right end. */
+export type GoalLabelPlace = { side: "left" | "right"; above: boolean; box: Box };
+
+/**
+ * Where every name and the goal's own label go, so none sits on another, on
+ * a star, on the moon or off the edge. Before it each name was centred under
+ * its star whatever was there, and a member a little over the goal had their
+ * name written through YOUR 5 MIN GOAL (the owner's screenshot, Nov 24 2026).
+ *
+ * The goal label goes first, to whichever end and side of its line is
+ * clearest of the stars and their usual labels; then each name in rank order
+ * tries under its star, over it, and the same pushed to either side, taking
+ * the first spot that touches nothing and, failing that, the one that touches
+ * least. Names are checked against stars as well as names, since a dot under
+ * a word reads as a full stop in the wrong place.
+ */
+export function labelPlaces(
+  stars: StarPlace[],
+  labels: { accountId: string; width: number }[],
+  goalY: number,
+  goalLabelWidth: number,
+  width: number,
+): { labels: LabelPlace[]; goal: GoalLabelPlace } {
+  const widthOf = new Map(labels.map((l) => [l.accountId, l.width]));
+  const px = stars.map((s) => ({ s, cx: s.x * width, cy: yToPx(s.y), w: widthOf.get(s.accountId) ?? 60 }));
+  const clampX = (x: number, w: number) => Math.max(EDGE, Math.min(width - EDGE - w, x));
+  const dots: Box[] = px.map(({ s, cx, cy }) => ({ x: cx - s.size / 2 - 2, y: cy - s.size / 2 - 2, w: s.size + 4, h: s.size + 4 }));
+  const moon: Box = { x: width - MOON.right - MOON.size, y: MOON.top, w: MOON.size, h: MOON.size };
+  const under = ({ s, cx, cy, w }: (typeof px)[number]): Box => ({ x: clampX(cx - w / 2, w), y: cy + s.size / 2 + GAP, w, h: LABEL_H });
+
+  const lineY = yToPx(goalY);
+  const goalW = goalLabelWidth;
+  // Along the line in steps, over it and under it, nearest the left first:
+  // with stars sitting on the line (everyone just at the goal) the two ends
+  // alone both landed on a star in the Simulator. A star under the label
+  // costs far more than a name's usual spot, which can still move.
+  const goalSpots: GoalLabelPlace[] = [];
+  for (const above of [true, false]) {
+    for (let x = 20; x <= width - 20 - goalW; x += 8) {
+      goalSpots.push({ side: "left", above, box: { x, y: above ? lineY - GOAL_OFF - 14 : lineY + GOAL_OFF, w: goalW, h: 14 } });
+    }
+    const right = width - 20 - goalW;
+    goalSpots.push({ side: "right", above, box: { x: right, y: above ? lineY - GOAL_OFF - 14 : lineY + GOAL_OFF, w: goalW, h: 14 } });
+  }
+  const labelsUsual = px.map(under);
+  const goal = goalSpots.reduce(
+    (best, spot) => {
+      const cost =
+        dots.reduce((n, b) => n + 20 * overlap(spot.box, b), 0) +
+        labelsUsual.reduce((n, b) => n + overlap(spot.box, b), 0);
+      return cost < best.cost ? { spot, cost } : best;
+    },
+    { spot: goalSpots[0], cost: Infinity },
+  ).spot;
+
+  // The dashed line too: a name it runs through reads as struck out, which
+  // the Simulator showed once the label itself was out of the way.
+  const line: Box = { x: 20, y: lineY - 2, w: width - 40, h: 4 };
+  const placed: Box[] = [goal.box, moon, line];
+  const out: LabelPlace[] = [];
+  for (const [i, p] of px.entries()) {
+    const { s, cx, cy, w } = p;
+    const below = cy + s.size / 2 + GAP;
+    const above = cy - s.size / 2 - GAP - LABEL_H;
+    // Nearest first: right under, right over, then a row further each way,
+    // for a crowd at one height (everyone at the goal, or nobody yet). A
+    // label lower than the sky can show, or into the title, is not offered.
+    // A dark star (no minutes yet) only ever takes the spot right by it: a
+    // whole circle at zero sits in one row on the water, and stacking their
+    // names in rows below read as nobody's in particular.
+    const ys: number[] = [];
+    for (let k = 0; k < (s.kind === "dark" ? 1 : 6); k++) {
+      const down = below + k * (LABEL_H + 2);
+      const up = above - k * (LABEL_H + 2);
+      if (down + LABEL_H <= SKY_HEIGHT - 4) ys.push(down);
+      if (up >= STARS_TOP - 24) ys.push(up);
+    }
+    const xs = [cx - w / 2, cx - w + 8, cx - 8, cx - w - 12, cx + 12];
+    const others = dots.filter((_, j) => j !== i);
+    let best: { box: Box; cost: number } | null = null;
+    for (const y of ys) {
+      for (const x of xs) {
+        const box = { x: clampX(x, w), y, w, h: LABEL_H };
+        // Checked with room either side, so two names never run on as one.
+        const padded = { x: box.x - PAD, y: box.y, w: box.w + 2 * PAD, h: box.h };
+        const cost = [...placed, ...others].reduce((n, b) => n + overlap(padded, b), 0);
+        if (!best || cost < best.cost) best = { box, cost };
+        if (cost === 0) break;
+      }
+      if (best?.cost === 0) break;
+    }
+    // A name with nowhere free is left off rather than written over another
+    // (the list under the sky names everyone) — but only a dark star's: one
+    // with minutes keeps its least-crowded spot, since that's the race.
+    if (best!.cost > 0 && s.kind === "dark") continue;
+    placed.push(best!.box);
+    out.push({ accountId: s.accountId, left: best!.box.x, top: best!.box.y, width: w });
+  }
+  return { labels: out, goal };
+}
+
 /** The link a circle is joined by. */
 export function circleLink(origin: string, code: string): string {
   return `${handOutBase(origin)}/c/${formatInviteCode(code)}`;

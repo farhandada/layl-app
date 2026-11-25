@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { LogOut, Pencil, UserPlus } from "lucide-react";
 import BackButton from "@/components/back-button";
@@ -10,7 +10,18 @@ import StreakMoon from "@/components/streak-moon";
 import { AccountPicture } from "@/components/account-avatar";
 import { InviteSheet, RenameSheet } from "@/components/circle-sheets";
 import { useToast } from "@/components/toast-provider";
-import { minutesOf, skyPlaces, type Ranked } from "@/lib/circle-sky";
+import {
+  labelPlaces,
+  labelWidth,
+  minutesOf,
+  skyName,
+  skyPlaces,
+  yToPx,
+  GOAL_OFF,
+  SKY_HEIGHT,
+  WATER,
+  type Ranked,
+} from "@/lib/circle-sky";
 import { parseAvatar } from "@/lib/account-identity";
 import type { Role } from "@/lib/auth";
 
@@ -43,9 +54,50 @@ export default function CircleBoard({
   const [renaming, setRenaming] = useState(false);
   const [busy, setBusy] = useState(false);
   const { stars, goalY } = skyPlaces(ranked, goalSeconds);
-  const byId = new Map(ranked.map((r) => [r.accountId, r]));
   const alone = ranked.length <= 1;
   const goalMin = Math.round(goalSeconds / 60);
+  // The labels are placed in pixels, so the sky's width is measured; 390 (an
+  // iPhone's) until it is, which is what the server draws.
+  const skyRef = useRef<HTMLDivElement>(null);
+  const [skyWidth, setSkyWidth] = useState(390);
+  useEffect(() => {
+    const el = skyRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([e]) => setSkyWidth(Math.round(e.contentRect.width)));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const goalText = `YOUR ${goalMin} MIN GOAL`;
+  const labelText = (r: Ranked) => ({
+    text: r.me ? "You" : skyName(r.name, ranked.length),
+    mins: minutesOf(r.seconds) > 0 ? `${minutesOf(r.seconds)}m` : "",
+  });
+  // Real widths once the font is in, so placing is done on the text as
+  // drawn; the estimate stands for the first paint (and the server's).
+  const [measure, setMeasure] = useState<((text: string, font: string, spacing?: number) => number) | null>(null);
+  useEffect(() => {
+    let live = true;
+    document.fonts.ready.then(() => {
+      if (live) setMeasure(() => measuredWidth(getComputedStyle(document.body).fontFamily));
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+  const layout = labelPlaces(
+    stars,
+    ranked.map((r) => {
+      const { text, mins } = labelText(r);
+      const width = measure
+        ? Math.ceil(measure(text, "700 12px") + (mins ? 4 + measure(mins, "600 12px") : 0)) + 2
+        : labelWidth(text, mins);
+      return { accountId: r.accountId, width };
+    }),
+    goalY,
+    measure ? Math.ceil(measure(goalText, "700 11px", 0.88)) + 2 : Math.ceil(goalText.length * 9.4),
+    skyWidth,
+  );
+  const labelAt = new Map(layout.labels.map((l) => [l.accountId, l]));
 
   function closeInvite() {
     setInviting(false);
@@ -72,6 +124,7 @@ export default function CircleBoard({
           room on every phone, and a ratio gave a 375pt screen less sky for
           the same number of names. */}
       <div
+        ref={skyRef}
         className="relative overflow-hidden"
         style={{ height: SKY_HEIGHT, background: "linear-gradient(#060b19, #0b1630 70%, #0e1d3a)" }}
       >
@@ -107,37 +160,58 @@ export default function CircleBoard({
             </button>
           </h1>
           <div className="mt-1 flex items-center gap-3 text-[13px] text-[#b7c2cf]">
-            <span>Today · resets at midnight</span>
+            <span>Today</span>
             <LiveRefresh />
           </div>
         </div>
 
         {/* The goal: the viewer's own, as the streak is. */}
         <div className="absolute right-5 left-5 border-t border-dashed border-accent/45" style={{ top: yToPx(goalY) }}>
-          <span className="absolute -top-[18px] left-0 text-[11px] font-bold tracking-[0.08em] text-accent">
-            YOUR {goalMin} MIN GOAL
+          <span
+            className={`absolute text-[11px] font-bold whitespace-nowrap tracking-[0.08em] text-accent [text-shadow:0_1px_6px_#000] ${
+              layout.goal.side === "right" ? "right-0" : ""
+            }`}
+            // The line starts 20px in, so the label's place on it is its x less that.
+            style={{
+              top: layout.goal.above ? -GOAL_OFF - 14 : GOAL_OFF,
+              lineHeight: "14px",
+              ...(layout.goal.side === "left" ? { left: layout.goal.box.x - 20 } : {}),
+            }}
+          >
+            {goalText}
           </span>
         </div>
 
-        {stars.map((s) => {
-          const r = byId.get(s.accountId)!;
-          const mins = minutesOf(r.seconds);
+        {stars.map((s) => (
+          <span
+            key={s.accountId}
+            aria-hidden
+            className={`absolute block -translate-x-1/2 -translate-y-1/2 rounded-full transition-[top] duration-700 ${s.kind === "dark" ? "" : "circle-star"}`}
+            style={{
+              left: `${s.x * 100}%`,
+              top: yToPx(s.y),
+              width: s.size,
+              height: s.size,
+              background: STAR_FILL[s.kind],
+              boxShadow: STAR_GLOW[s.kind],
+              opacity: s.kind === "dark" ? 0.5 : 1,
+            }}
+          />
+        ))}
+        {ranked.map((r) => {
+          const at = labelAt.get(r.accountId);
+          if (!at) return null;
+          const { text, mins } = labelText(r);
+          const dark = !mins;
           return (
-            <div
-              key={s.accountId}
-              className="absolute flex -translate-x-1/2 -translate-y-1/2 flex-col items-center transition-[top] duration-700"
-              style={{ left: `${s.x * 100}%`, top: yToPx(s.y), opacity: s.kind === "dark" ? 0.5 : 1 }}
+            <span
+              key={r.accountId}
+              className="absolute text-center text-[12px] leading-4 font-bold whitespace-nowrap transition-[top,left] duration-700 [text-shadow:0_1px_6px_#000]"
+              style={{ left: at.left, top: at.top, width: at.width, opacity: dark ? 0.5 : 1 }}
             >
-              <span
-                aria-hidden
-                className={`block rounded-full ${s.kind === "dark" ? "" : "circle-star"}`}
-                style={{ width: s.size, height: s.size, background: STAR_FILL[s.kind], boxShadow: STAR_GLOW[s.kind] }}
-              />
-              <span className="mt-1.5 text-[12px] font-bold whitespace-nowrap [text-shadow:0_1px_6px_#000]">
-                {r.me ? "You" : r.name}
-                {mins > 0 && <span className="ml-1 font-semibold text-[#b7c2cf]">{mins}m</span>}
-              </span>
-            </div>
+              {text}
+              {mins && <span className="ml-1 font-semibold text-[#b7c2cf]">{mins}</span>}
+            </span>
           );
         })}
 
@@ -222,14 +296,14 @@ export default function CircleBoard({
   );
 }
 
-const SKY_HEIGHT = 470;
-const WATER = 46;
-/** Where the stars may sit: under the title, above the water. */
-const STARS_TOP = 168;
-const STARS_BOTTOM = SKY_HEIGHT - WATER - 26;
-
-function yToPx(y: number): number {
-  return Math.round(STARS_BOTTOM - y * (STARS_BOTTOM - STARS_TOP));
+/** Text width by canvas, in the page's own font; `spacing` is letter-spacing in px. */
+function measuredWidth(family: string) {
+  const ctx = document.createElement("canvas").getContext("2d");
+  return (text: string, font: string, spacing = 0) => {
+    if (!ctx) return text.length * 9.4;
+    ctx.font = `${font} ${family}`;
+    return ctx.measureText(text).width + spacing * text.length;
+  };
 }
 
 const STAR_FILL = { lead: "#e8c26a", me: "#34d399", lit: "#ffffff", dark: "#97a3b0" } as const;

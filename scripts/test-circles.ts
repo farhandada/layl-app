@@ -3,7 +3,18 @@
  * star sits, and the invite text. Who may read a board is `pnpm
  * test:accounts`; this is what the board then draws.
  */
-import { circleLink, circleMessage, minutesOf, rankStandings, skyPlaces, type Standing } from "@/lib/circle-sky";
+import {
+  circleLink,
+  circleMessage,
+  labelPlaces,
+  labelWidth,
+  minutesOf,
+  rankStandings,
+  skyName,
+  skyPlaces,
+  type Standing,
+  yToPx,
+} from "@/lib/circle-sky";
 
 let failures = 0;
 function check(label: string, ok: boolean, detail = "") {
@@ -39,6 +50,53 @@ const quiet = skyPlaces(rankStandings([p("me", "Farhan", 360)], "me"), goal);
 check("one quiet five minutes is not the top of an empty sky", quiet.stars[0].y < 0.75, String(quiet.stars[0].y));
 const nobody = skyPlaces(rankStandings([p("me", "Farhan", 0), p("b", "Bilal", 0)], "me"), goal);
 check("with nobody listening, there is no leader", nobody.stars.every((s) => s.kind !== "lead"));
+
+
+// Labels: nothing written over anything else, on boards that crowd them.
+// The first is the owner's screenshot (Nov 24 2026): Haaris A. at 7 minutes
+// against a 5-minute goal had his name written through YOUR 5 MIN GOAL.
+function labelClash(people: Standing[], goalSec: number, width: number): string {
+  const r = rankStandings(people, people[0].accountId);
+  const sky = skyPlaces(r, goalSec);
+  const goalText = `YOUR ${Math.round(goalSec / 60)} MIN GOAL`;
+  const { labels, goal: g } = labelPlaces(
+    sky.stars,
+    r.map((x) => ({ accountId: x.accountId, width: labelWidth(x.me ? "You" : skyName(x.name, r.length), minutesOf(x.seconds) ? `${minutesOf(x.seconds)}m` : "") })),
+    sky.goalY,
+    Math.ceil(goalText.length * 8.4),
+    width,
+  );
+  const lineY = yToPx(sky.goalY);
+  const boxes = labels.map((l) => ({ id: l.accountId, x: l.left, y: l.top, w: l.width, h: 16 }));
+  const hit = (a: { x: number; y: number; w: number; h: number }, b: typeof a) =>
+    Math.min(a.x + a.w, b.x + b.w) > Math.max(a.x, b.x) && Math.min(a.y + a.h, b.y + b.h) > Math.max(a.y, b.y);
+  for (const st of sky.stars) {
+    const cx = st.x * width, cy = yToPx(st.y);
+    if (hit(g.box, { x: cx - st.size / 2, y: cy - st.size / 2, w: st.size, h: st.size })) return `goal label on ${st.accountId}'s star`;
+  }
+  for (const b of boxes) {
+    if (b.x < 0 || b.x + b.w > width) return `${b.id} off the edge`;
+    if (hit(b, g.box)) return `${b.id} on the goal label`;
+    if (hit(b, { x: 20, y: lineY - 2, w: width - 40, h: 4 })) return `${b.id} struck through by the goal line`;
+    for (const c of boxes) if (c !== b && hit(b, c)) return `${b.id} on ${c.id}`;
+  }
+  return "";
+}
+const boards: [string, Standing[], number][] = [
+  ["the screenshot: one just over the goal", [p("me", "Farhan", 900), p("h", "Haaris A.", 420)], 300],
+  ["everyone at the goal", ["a", "b", "c", "d", "e", "f"].map((id) => p(id, `Member ${id.toUpperCase()}.`, 300)), 300],
+  ["twelve members, two minutes apart", Array.from({ length: 12 }, (_, i) => p(`m${i}`, `Abdulrahman ${i}`, 240 + i * 120)), 300],
+  ["twelve with nobody listening", Array.from({ length: 12 }, (_, i) => p(`z${i}`, `Muhammad Ibrahim ${i}`, 0)), 300],
+  ["long names at the edges", [p("me", "Farhan", 3600), p("l1", "Abdullah Abualnaja Senior", 3500), p("l2", "Muhammad Al-Hassan", 1900), p("l3", "Sulaiman Ahmed Raza", 1800)], 600],
+];
+// The iPhones current iOS runs on: SE/mini 375, 390, 402, Pro Max 430.
+for (const width of [375, 390, 402, 430]) {
+  for (const [label, people, goalSec] of boards) {
+    const clash = labelClash(people, goalSec, width);
+    check(`labels clear at ${width}px: ${label}`, !clash, clash);
+  }
+}
+check("a long name is cut", skyName("Abdullah Abualnaja Senior") === "Abdullah Ab…", skyName("Abdullah Abualnaja Senior"));
 
 const link = circleLink("https://laylapp.duckdns.org", "FCAYF4CX");
 check("links carry the name to hand out, the code in groups", link === "https://layl-app.duckdns.org/c/FCAY-F4CX", link);
