@@ -1797,7 +1797,11 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   ask, Nov 24 2026), as anyone can rename a group chat: the maker can leave
   and the circle goes on, so there is no owner to reserve it for.
   `pnpm test:circles` (the numbers), `pnpm test:accounts` (who can read it),
-  `pnpm test:listening-private` names the file.
+  `pnpm test:listening-private` names the file. **The owner is a member
+  like any other** (Nov 25 2026: circles are fine "as long as it's a circle
+  that I'm actually in … don't allow me to see other people's circles"): no
+  owner route lists, reads or renames a circle they haven't joined, and
+  `pnpm test:accounts` holds that; don't add an admin view of circles.
   **Names on the sky are placed, not centred** (`labelPlaces`, Nov 24 2026):
   the owner's screenshot had "Haaris A. 7m" written through YOUR 5 MIN GOAL.
   The goal label slides along its line to wherever no star is; each name then

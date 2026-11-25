@@ -41,7 +41,7 @@ import * as circles from "../app/api/circles/route";
 import * as circleJoin from "../app/api/circles/join/route";
 import * as circleLeave from "../app/api/circles/[id]/leave/route";
 import * as circleOne from "../app/api/circles/[id]/route";
-import { getCircleBoard } from "@/lib/circles";
+import { getCircleBoard, getMyCircles } from "@/lib/circles";
 import * as clips from "../app/api/clips/route";
 import * as plays from "../app/api/plays/route";
 import * as avatar from "../app/api/account/avatar/route";
@@ -275,6 +275,12 @@ async function main() {
     const circleDay = "2099-01-03";
     await prisma.listenDay.create({ data: { accountId: a.id, date: circleDay, secondsListened: 600 } });
     check("B, not in it, can't read its board", (await getCircleBoard(b.id, circle.id, circleDay)) === null);
+    // The owner is no exception (Nov 25 2026: "don't allow me to see other
+    // people's circles"): running the app gives no way into a circle.
+    check("the owner, not in it, can't read its board", (await getCircleBoard("owner", circle.id, circleDay)) === null);
+    check("…nor finds it among their circles", !(await getMyCircles("owner", circleDay)).some((c) => c.id === circle.id));
+    const ownerRename = await circleOne.PATCH(req(`/api/circles/${circle.id}`, "PATCH", owner, { name: "Owner's now" }), { params: Promise.resolve({ id: circle.id }) });
+    check("…nor renames it", ownerRename.status === 404);
     const wrongCode = await circleJoin.POST(req("/api/circles/join", "POST", tb, { code: "ZZZZZZZZ" }));
     check("a wrong code joins nothing", wrongCode.status === 404);
     const joined = await circleJoin.POST(req("/api/circles/join", "POST", tb, { code: circle.code }));
