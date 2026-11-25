@@ -77,8 +77,9 @@ export default function TrackList({
    * A chart, as a reciter page's Popular is (option A of
    * mockups/reciter-popular, the owner's pick, Nov 24 2026): the place at the
    * left, the surah's own picture — never the reciter's face, which every
-   * row would repeat — and the plays under the name, so a row says why it's
-   * there. The Arabic name goes, since the picture is that name.
+   * row would repeat. No play count (the owner, Nov 25 2026: too few plays
+   * yet for the number to mean much). The Arabic name goes, since the
+   * picture is that name.
    */
   ranked?: boolean;
 }) {
@@ -255,7 +256,6 @@ export default function TrackList({
                 <p className="truncate text-xs text-muted tabular-nums">
                   {[
                     byReciter ? ayatOf(track) : null,
-                    ranked && track.plays ? `${track.plays.toLocaleString()} ${track.plays === 1 ? "play" : "plays"}` : null,
                     showReciter && !byReciter ? track.reciterName : null,
                     // Seeded tracks use the surah name as their title; don't repeat it.
                     !byReciter && track.surahName && !track.title.includes(track.surahName)

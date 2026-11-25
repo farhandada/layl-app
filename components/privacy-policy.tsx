@@ -124,8 +124,7 @@ export default function PrivacyPolicy() {
           The app shows the developer nothing about anyone’s listening: not what you played, not how long, not
           totals across everyone, and not who listened most. How often each recitation is played, and how
           often each reciter’s passages are heard through or skipped in Discover, are counted as totals with
-          no account attached, to decide what Layl puts first; a recitation’s total plays are shown beside it
-          on a reciter’s page.
+          no account attached, to decide what Layl puts first; they are not shown as figures.
         </p>
         <p className="mt-2.5">
           If you join a circle, its other members see your name, your picture and how many minutes you have

@@ -1211,7 +1211,8 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   recording, your reciters first via `getMyReciterRank`) beside Shuffle; a
   reciter's page opens with Popular (everyone's plays, top five), drawn as a
   chart (`TrackList ranked`, option A of `mockups/reciter-popular`, the
-  owner's pick Nov 24 2026): place, the surah's picture, "42 plays · 23:13".
+  owner's pick Nov 24 2026): place, the surah's picture, length. The play
+  count under each came off Nov 25: too few plays yet to mean anything.
 - **Follow-along keeps the screen on and has a text size.** The Screen
   Wake Lock is held only while follow-along is open and playing, and asked
   for again on return, since iOS drops it when hidden. A−/A+ steps the Arabic
