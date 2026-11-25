@@ -11,8 +11,7 @@ import type { TesterRow } from "@/lib/testers";
 
 /**
  * Settings → Testers: each tester's name and an on/off switch — the owner's
- * pick (Nov 24 2026: "I just want to see their name"). The page above it
- * ranks them by listening, as names only (`rankTestersByListening`).
+ * pick (Nov 24 2026: "I just want to see their name").
  *
  * An invite is a link and a code together, shared as one message: the link
  * signs them in where they tap it, and the code is for the installed app on

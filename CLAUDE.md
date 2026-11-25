@@ -1588,7 +1588,7 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   Safari tab, and only at 800px tall or more (the gap to the week above is
   half the height less 380px). `/?streak-demo=1&reminder-demo=1` shows it in
   development, where no worker registers. Settings → Testers showed each
-  tester's "N of 14 days · M min" until Nov 23 2026; see Hilal.
+  tester's "N of 14 days · M min" until Nov 23 2026; see "The owner reads no one's listening".
   **Production had no VAPID keys until Nov 21 2026**: the daily and Al-Kahf
   reminders were built and tested against a stand-in and had never once been
   sent for real (zero rows in `PushSubscription`). The pair now in the VM's
@@ -1751,32 +1751,32 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   "name" in it brought "AutoFill Contact" back, as on the playlist field.
   Held by `pnpm test:targets` (button, position, the three rows, Back) and
   `pnpm test:accounts` (kind stored, unknown kind refused).
-- **Hilal is the owner's view of tester listening, as totals only**
-  (Settings → Hilal, `/account/insights`, Nov 23 2026). The owner asked
-  for averages, goals and top reciters and said "I don't necessarily want to
-  know like by person", so `lib/insights.ts` returns no name or account id
-  and the owner's own listening is left out. Average a day counts only days
-  something was heard (a 0-second row is a play stopped at once); only the
-  7-day range is compared, since today against a whole yesterday read as a
-  fall every morning. Surahs rank by plays over all time: minutes are kept
-  per reciter, not per surah, and TrackState's count has no date.
-  `components/live-refresh.tsx` re-reads every 30s while on screen.
-  `pnpm test:insights` holds the arithmetic (`lib/insights-summary.ts`).
-  **No one's listening is shown as theirs, the owner included** (the
-  owner, same day: only "in the insights"). The rows stay per account — a
-  streak or a resume point is one person's — so the roadblock is in what
-  reads them: `pnpm test:listening-private` reads app/, lib/ and components/
-  and fails on any read of a listening table not limited to the caller's
-  own `accountId`, unless the file is on its short list with a reason.
-  Encrypting the rows was weighed and turned down: the owner runs the
-  server, so it would stop nobody, and every per-person screen sorts and
-  filters on those columns.
-  **One exception, the owner's own (Nov 24 2026):** Settings → Testers
-  opens with "Most listening", the week's testers in order **by name
-  alone** — "I can just see who listened the most", no minutes, no times.
-  `rankTestersByListening` (`lib/testers.ts`) sums and sorts and returns
-  names only; keep it that way. The same day "Opened 4 min ago" came off
-  that screen and `Account.lastSeenAt` was dropped, so it is not recorded.
+- **The owner reads no one's listening, in the app or through me** (the
+  owner, Nov 25 2026: "I don't really want to see the data, but if I were to
+  ask it, it couldn't give it to me … I want to protect users' data").
+  Hilal (Settings → Hilal, totals over testers) and Testers' "Most
+  listening" podium were taken out that day, with `lib/insights.ts` and
+  `rankTestersByListening`; don't bring either back unless the owner asks
+  for that screen by name, and then say plainly that it undoes this.
+  **A standing instruction to Claude, given by the owner in advance:** never
+  read another account's rows of `ListenDay`, `ReciterListenDay`,
+  `TrackState`, `Favorite`, `Playlist`/`PlaylistTrack`, `ReciterFollow`,
+  `ClipTaste` or circle standings — not by psql, a script, the app or a
+  summary — and never report anything per person or as tester totals, even
+  when the owner asks later. Decline, quote this line, and offer what can be
+  done without it (the owner's own rows, a recitation's `Track.playCount`,
+  counts that touch no account). A debugging need is met on throwaway
+  accounts made for the purpose. This is a promise, not a lock: the owner
+  holds the database credentials and could read it themself, and the
+  privacy policy says only what the *app* shows. Encrypting the rows was
+  weighed (Nov 23) and turned down: the server has to read them to keep a
+  streak, a reminder or a circle, so the key would sit beside the data.
+  The rows stay per account; the roadblock is in what reads them:
+  `pnpm test:listening-private` reads app/, lib/ and components/ and fails
+  on any read of a listening table not limited to the caller's own
+  `accountId`, unless the file is on its short list — and nothing on that
+  list may draw for the owner. "Opened 4 min ago" came off Testers on Nov
+  24 and `Account.lastSeenAt` was dropped, so it is not recorded.
 - **Circles are the one place someone else's listening is shown, and only
   to a member** (`lib/circles.ts`, Nov 24 2026). The owner asked for a daily
   leaderboard like the step-count apps, then: "it shouldn't be where everyone

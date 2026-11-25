@@ -2,7 +2,6 @@ import Link from "next/link";
 import {
   AudioLines,
   Bell,
-  ChartColumn,
   ChevronRight,
   Download,
   FastForward,
@@ -111,12 +110,6 @@ export default async function SettingsPage() {
               </span>
             )}
             <span className="text-base text-muted">{testerCount === 0 ? "None" : testerCount}</span>
-            <ChevronRight size={18} className="text-muted" />
-          </PrefetchLink>
-          {/* Totals of how testers listen, no names (lib/insights.ts). */}
-          <PrefetchLink href="/account/insights" className={row}>
-            <SettingsIcon icon={ChartColumn} tint="#0f8f6a" />
-            <span className="flex-1 text-base">Hilal</span>
             <ChevronRight size={18} className="text-muted" />
           </PrefetchLink>
           <PrefetchLink href="/account/timings" className={row}>

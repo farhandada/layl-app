@@ -1,8 +1,10 @@
 /**
- * No one's listening is shown as theirs to anyone else, the owner included.
+ * No one's listening is shown to anyone else, the owner included — not as
+ * theirs and, since Nov 25 2026, not as totals either.
  *
  * The owner, Nov 23 2026: what each person listens to should not show "for
- * them specifically", only in the totals (Hilal, lib/insights.ts). The data
+ * them specifically". Then Nov 25: no Hilal, no Most listening, "I don't
+ * really want to see the data … I want to protect users' data". The data
  * has to stay per account — a streak, a resume point, a history are each one
  * person's — so the roadblock is in what reads it: every read of a listening
  * table must be limited to the signed-in account's own rows. This reads the
@@ -15,8 +17,11 @@
  * screen, which is the bar. Two snippets at the bottom are checked too, one
  * that must be flagged and one that must not, so a regex gone blind fails.
  *
- * A new file on the list needs a reason a person would accept: totals with
- * no account in the output, or a server job whose result is never shown.
+ * A new file on the list needs a reason a person would accept, and nothing
+ * on it may be drawn for the owner: a feature a listener chose (a circle
+ * they joined), or sums that only move what the app recommends and are never
+ * shown as figures. An owner screen of listening, totals or not, is the
+ * thing this exists to stop.
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
@@ -40,10 +45,6 @@ const READS = ["findMany", "findFirst", "findUnique", "findFirstOrThrow", "findU
 
 /** file → models it may read across accounts, and why. */
 const ALLOWED: Record<string, { models: string[]; why: string }> = {
-  "lib/insights.ts": {
-    models: ["listenDay", "trackState", "reciterListenDay"],
-    why: "Hilal: totals over all testers; returns no name or account id",
-  },
   "lib/circles.ts": {
     models: ["listenDay"],
     why: "a circle's board: today's minutes of its members, read only for a viewer who is a member (lib/circles.ts)",
@@ -51,10 +52,6 @@ const ALLOWED: Record<string, { models: string[]; why: string }> = {
   "lib/clip-feed.ts": {
     models: ["clipTaste", "favorite"],
     why: "Discover's crowd weights: heard/skipped per reciter and hearts per recitation, summed over everyone, no account kept",
-  },
-  "lib/testers.ts": {
-    models: ["listenDay"],
-    why: "the owner's Most listening: testers' names in order of the week's seconds; no figure leaves the function",
   },
   "lib/queries.ts": {
     models: ["playlistTrack"],

@@ -18,7 +18,7 @@
  * .github/workflows/backup-db.yml; "no access logs" is deploy/Caddyfile. A
  * new per-person table, tracker or service means a line here first.
  */
-export const POLICY_UPDATED = "24 November 2026";
+export const POLICY_UPDATED = "25 November 2026";
 export const POLICY_CONTACT = "farhanmdada@gmail.com";
 
 const SUMMARY = [
@@ -120,12 +120,12 @@ export default function PrivacyPolicy() {
           purposes.
         </p>
         <p>
-          The developer can see each account’s name and the feedback it sent, and not when it last opened Layl, which is not recorded. The
-          developer also sees testers’ names in order of how much each listened in the past week, with no minutes or
-          times. What you listen to is never otherwise shown to the developer as yours: they see totals across everyone (minutes
-          listened, goals met, the reciters and surahs listened to most), with no account named, to understand
-          how Layl is used. How often each recitation is played is also counted, as a total with no account
-          attached.
+          The developer can see each account’s name and the feedback it sent, and not when it last opened Layl, which is not recorded.
+          The app shows the developer nothing about anyone’s listening: not what you played, not how long, not
+          totals across everyone, and not who listened most. How often each recitation is played, and how
+          often each reciter’s passages are heard through or skipped in Discover, are counted as totals with
+          no account attached, to decide what Layl puts first; a recitation’s total plays are shown beside it
+          on a reciter’s page.
         </p>
         <p className="mt-2.5">
           If you join a circle, its other members see your name, your picture and how many minutes you have

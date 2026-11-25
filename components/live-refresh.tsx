@@ -8,11 +8,10 @@ const EVERY_MS = 30_000;
 
 /**
  * Keeps a server-rendered screen current while it's open: re-reads every
- * thirty seconds while visible, and at once on coming back to the app. For
- * Hilal (app/(app)/account/insights), which the owner asked to "update in
- * real time". router.refresh() drops the client segment cache, which is why
- * refresh-on-open.tsx does it once per open app-wide; here it is one
- * owner-only screen, read rarely, and current is the whole point of it.
+ * thirty seconds while visible, and at once on coming back to the app — a
+ * circle's board, where current is the whole point. router.refresh() drops
+ * the client segment cache, which is why refresh-on-open.tsx does it once per
+ * open app-wide; here it is one screen, and only while it's open.
  */
 export default function LiveRefresh() {
   const router = useRouter();
