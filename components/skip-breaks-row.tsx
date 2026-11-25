@@ -20,9 +20,14 @@ export default function SkipBreaksRow({ className, icon }: { className: string; 
   return (
     <div className={className}>
       {icon}
-      {/* The one line saying what a break is sits under the group in
-          Settings, as a footer, the way iOS explains a switch. */}
-      <span className="min-w-0 flex-1 text-base">Skip breaks</span>
+      {/* The one line saying what a break is, under the label. It was the
+          group's footer, written "Skip breaks: …" so it could be told from
+          Notifications above it, which read as the label said twice (walk of
+          the app, Nov 25 2026). */}
+      <span className="min-w-0 flex-1 py-1">
+        <span className="block text-base">Skip breaks</span>
+        <span className="block text-[13px] leading-snug text-muted">Al-Fatihah between rakahs, and long silences</span>
+      </span>
       <Switch on={on} label="Skip breaks" onChange={setSkipGaps} />
     </div>
   );

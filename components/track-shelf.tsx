@@ -131,7 +131,16 @@ export function TrackShelf({
               }
             >
               <span className="relative block">
-                <TrackCover track={track} eager={eagerFirst && i === 0} className="aspect-square w-full rounded-xl" />
+                {/* The surah's picture, not the reciter's: a shelf is often one
+                    reciter's, and two cards of the same face were told apart
+                    only by the small print under them (walk of the app, Nov
+                    25 2026; Popular made the same choice the day before). A
+                    recitation's own cover still wins. */}
+                <TrackCover
+                  track={{ ...track, reciterPhotoUrl: null }}
+                  eager={eagerFirst && i === 0}
+                  className="aspect-square w-full rounded-xl"
+                />
                 <span className="absolute right-2 bottom-2 flex h-8 w-8 items-center justify-center rounded-full bg-accent text-black shadow-lg transition group-hover:scale-105">
                   {isCurrent && isPlaying ? (
                     <Pause size={15} fill="currentColor" />
@@ -156,8 +165,12 @@ export function TrackShelf({
                     {title}
                   </span>
                   {/* Its own line here: beside the title, in a 128px card, it
-                      cut "Al-Baqarah (1-53)" down to "Al-Baqarah (…". */}
-                  <SurahArabic number={track.surahNumber} className="mt-0.5 block text-left text-base text-muted" />
+                      cut "Al-Baqarah (1-53)" down to "Al-Baqarah (…". Only
+                      under a cover of its own: the surah's picture already
+                      is the name in Arabic. */}
+                  {track.coverUrl && (
+                    <SurahArabic number={track.surahNumber} className="mt-0.5 block text-left text-base text-muted" />
+                  )}
                   <span className="block truncate text-xs text-muted">{track.reciterName}</span>
                 </>
               )}

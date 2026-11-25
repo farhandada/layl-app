@@ -94,7 +94,7 @@ export default async function SettingsPage() {
 
       {/* The daily goal isn't here: it's in the streak sheet beside the
           streak it changes, and only there (the owner's pick, Nov 2026). */}
-      <SettingsGroup title="Listening" footer="Skip breaks: Al-Fatihah between rakahs, and long silences.">
+      <SettingsGroup title="Listening">
         <NotificationsRow className={row} icon={<SettingsIcon icon={Bell} tint="#5b4bd6" />} />
         <SkipBreaksRow className={row} icon={<SettingsIcon icon={FastForward} tint="#0f8f6a" />} />
       </SettingsGroup>

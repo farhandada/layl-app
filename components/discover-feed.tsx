@@ -1329,14 +1329,19 @@ function Slide({
           )}
         </span>
 
-        {/* Paused: a dark disc with the play mark, where a reel puts it. */}
-        {paused && (
-          <span className="pointer-events-none absolute inset-0 flex items-center justify-center">
-            <span className="glyph-in flex h-[68px] w-[68px] items-center justify-center rounded-full bg-black/60 shadow-lg">
-              <Play size={28} fill="currentColor" className="ml-1 text-white" />
+        {/* Paused: the play mark in a slot of its own under the words. It sat
+            in the middle of the screen, where a reel puts it, which here is
+            on the translation — "believing m▶n" (walk of the app, Nov 25
+            2026). The slot is kept while playing too, so the words never
+            move when it shows and fitAyah has measured without it. */}
+        <span aria-hidden className="pointer-events-none flex h-16 shrink-0 items-center justify-center">
+          {paused && (
+            <span className="glyph-in flex h-14 w-14 items-center justify-center rounded-full bg-black/60 shadow-lg">
+              <Play size={24} fill="currentColor" className="ml-1 text-white" />
             </span>
-          </span>
-        )}
+          )}
+        </span>
+
         {burst > 0 && (
           <span key={burst} className="pointer-events-none absolute inset-0 flex items-center justify-center">
             <Heart size={110} fill="currentColor" className="heart-pop text-white drop-shadow-lg" />

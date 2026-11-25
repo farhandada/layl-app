@@ -60,10 +60,13 @@ export default function DownloadedList() {
         </div>
         <div className="min-w-0 flex-1">
           <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">Downloaded</h1>
-          <p className="mt-2 text-sm text-muted tabular-nums">
-            {saved.size} {saved.size === 1 ? "recitation" : "recitations"}
-            {bytes > 0 && ` · ${formatBytes(bytes)}`}
-          </p>
+          {/* No "0 recitations" over "Nothing downloaded": one says it. */}
+          {saved.size > 0 && (
+            <p className="mt-2 text-sm text-muted tabular-nums">
+              {saved.size} {saved.size === 1 ? "recitation" : "recitations"}
+              {bytes > 0 && ` · ${formatBytes(bytes)}`}
+            </p>
+          )}
         </div>
       </header>
       {tracks.length > 1 && (

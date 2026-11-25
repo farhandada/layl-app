@@ -35,6 +35,7 @@ export default function QueueSheet({ onClose }: { onClose: () => void }) {
     removeQueueAt,
     moveInQueue,
     clearAddedToQueue,
+    origin,
   } = usePlayer();
 
   useEffect(() => {
@@ -76,7 +77,14 @@ export default function QueueSheet({ onClose }: { onClose: () => void }) {
       <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-6">
         {now && (
           <>
-            <h3 className="mt-1 mb-1 text-base font-bold">Now playing</h3>
+            {/* Said the way the player's header says it. A play from a
+                surah's page is that recitation, then its reciter's next
+                surahs; "Now playing" over "Next from: Hani Arrifai" under a
+                header saying "Playing from surah Al-Mulk" read as two
+                answers to one question (walk of the app, Nov 25 2026). */}
+            <h3 className="mt-1 mb-1 truncate text-base font-bold">
+              {origin ? `Now playing from ${origin.name}` : "Now playing"}
+            </h3>
             <Row entry={now} current playing={isPlaying} onClick={() => playAt(index)} />
           </>
         )}
@@ -102,7 +110,9 @@ export default function QueueSheet({ onClose }: { onClose: () => void }) {
         )}
 
         <h3 className="mt-6 mb-1 truncate text-base font-bold">
-          {source && restStart < queue.length ? `Next from: ${source.reciterName}` : "Next up"}
+          {source && restStart < queue.length
+            ? `${origin ? "Then from" : "Next from"}: ${source.reciterName}`
+            : "Next up"}
         </h3>
         {restStart >= queue.length ? (
           <p className="py-3 text-sm text-muted">
