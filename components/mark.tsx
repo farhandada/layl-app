@@ -1,24 +1,29 @@
 /**
- * The app mark: a moon setting into water, in one colour.
+ * The app mark in one colour: the moon with لَيْل cut out of it.
  *
- * The small sibling of the home-screen icon (public/icons/icon.svg, rendered
- * by scripts/build-icons.ts). It is its own drawing rather than the icon
- * shrunk: the icon's three bands are three greens, which one colour cannot
- * say, so here the water is two bars narrowing below a half disc — the same
- * picture with nothing but shape to carry it. A change to the idea wants
- * making in both.
+ * The small sibling of the home-screen icon (public/icons/icon.svg, written by
+ * scripts/build-icon-svg.ts), which since Nov 25 2026 is the word written in
+ * the moon. Here the moon is `currentColor` and the word is a hole in it, so
+ * the background shows through where the icon has navy ink. Inline SVG uses
+ * the page's fonts, and Amiri is preloaded by the root layout, so the word is
+ * drawn in the same hand as the icon's. A change to the idea wants making in
+ * both.
  *
  * Filled with `currentColor`, so a caller colours and sizes it like any glyph.
  */
+import { useId } from "react";
+
 export default function Mark({ className }: { className?: string }) {
+  const id = useId();
   return (
-    <svg
-      viewBox="0 0 100 100"
-      className={className}
-      fill="currentColor"
-      aria-hidden="true"
-    >
-      <path d="M34 54A20 20 0 1 1 66 54ZM16 59h68v7h-68ZM28 71h44v7h-44Z" />
+    <svg viewBox="0 0 100 100" className={className} aria-hidden="true">
+      <mask id={id}>
+        <circle cx="50" cy="50" r="48" fill="#fff" />
+        <text x="50" y="68" textAnchor="middle" fontFamily="Amiri, serif" fontSize="50" fill="#000">
+          لَيْل
+        </text>
+      </mask>
+      <circle cx="50" cy="50" r="48" fill="currentColor" mask={`url(#${id})`} />
     </svg>
   );
 }

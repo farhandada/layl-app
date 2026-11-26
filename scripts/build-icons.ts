@@ -3,10 +3,10 @@
  *
  *   npx tsx scripts/build-icons.ts
  *
- * `public/icons/icon.svg` is the master and the only thing to edit: a pale,
- * cratered moon setting into three swells of water, on the app's near-black —
- * the sign-in scene's moon, scaled down (it was flat green until Nov 2026 and
- * was taken for a sun). It replaced
+ * `public/icons/icon.svg` is the master, written by scripts/build-icon-svg.ts:
+ * since Nov 25 2026, لَيْل in a pale moon on the night-blue sky. Before that it
+ * was a pale, cratered moon setting into three swells of water on near-black
+ * (flat green until Nov 2026, and taken for a sun). That one replaced
  * the outlined mihrab in Nov 2026, which was drawn here pixel by pixel with no
  * image library — reasonable for one flat stroke, less so for anything else.
  * The one-colour version beside the app's name is components/mark.tsx; the
@@ -26,10 +26,8 @@
  *    first version of this script wrote all four files the same way, and the
  *    image build failed on it with a search fix riding in the same push.
  *  - **Everything that matters inside the centred 80% circle**, which is what
- *    a maskable icon is cropped to. The moon is 22 across its radius at
- *    (50, 48), so its far edge is 24 from the centre against the 40 the mask
- *    allows. The bands run to the edges on purpose and lose nothing by being
- *    cropped.
+ *    a maskable icon is cropped to. The moon is r33 at the centre, against the
+ *    40 the mask allows; only sky lies outside it.
  *
  * The favicon is the same render at 48px, wrapped as a single-image .ico —
  * the format has allowed a PNG inside it since Vista, and every browser this
