@@ -30,7 +30,15 @@
  * the vector moon. 1024px across covers every size rendered from it (512 at
  * most); the moon and sky stay vector.
  *
- * Maskable: the moon is r33 at the centre, inside the 40 a mask keeps.
+ * Later on Nov 26 2026, B1 of mockups/app-icon/bigger.ts: the moon and the word
+ * 12% bigger (SCALE), nothing else moved. At r33 a third of the tile's width
+ * was empty sky and the word read a size small beside icons that fill their
+ * tile. 21% (the mask's ceiling) was mocked too and turned down: the glow was
+ * all but gone and it read as a pale disc, not a moon in a sky. The glow keeps
+ * to the tile (r50) and is not scaled, or its square edge would show.
+ *
+ * Maskable: the moon is r33 x SCALE = r37 at the centre, inside the 40 a mask
+ * keeps.
  */
 import { webkit } from "playwright";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -38,12 +46,14 @@ import { join } from "node:path";
 
 const root = join(__dirname, "..");
 const AMIRI = readFileSync(join(root, "public", "fonts", "amiri-arabic.woff2")).toString("base64");
+const SCALE = 1.12;
+const GROW = `translate(50 50) scale(${SCALE}) translate(-50 -50)`;
 const WORD = `<text x="50" y="62" text-anchor="middle" font-family="Amiri" font-size="34" fill="#080d13">لَيْل</text>`;
 
 (async () => {
   const b = await webkit.launch();
   const p = await b.newPage({ viewport: { width: 1024, height: 1024 } });
-  await p.setContent(`<html><head><style>@font-face{font-family:Amiri;src:url(data:font/woff2;base64,${AMIRI}) format('woff2')}html,body{margin:0;background:transparent}</style></head><body><svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 100 100">${WORD}</svg></body></html>`);
+  await p.setContent(`<html><head><style>@font-face{font-family:Amiri;src:url(data:font/woff2;base64,${AMIRI}) format('woff2')}html,body{margin:0;background:transparent}</style></head><body><svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 100 100"><g transform="${GROW}">${WORD}</g></svg></body></html>`);
   await p.evaluate(() => document.fonts.ready);
   await p.waitForTimeout(200);
   const ok = await p.evaluate(() => document.fonts.check("34px Amiri", "لَيْل"));
@@ -63,11 +73,13 @@ const WORD = `<text x="50" y="62" text-anchor="middle" font-family="Amiri" font-
     <filter id="soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation=".8"/></filter>
   </defs>
   <rect width="100" height="100" fill="url(#sky)"/>
-  <circle cx="50" cy="50" r="46" fill="url(#glow)"/>
+  <circle cx="50" cy="50" r="50" fill="url(#glow)"/>
+  <g transform="${GROW}">
   <circle cx="50" cy="50" r="33" fill="url(#moon)"/>
   <g clip-path="url(#disc)" fill="#86b8a1" filter="url(#soft)"><circle cx="33" cy="33" r="6" opacity=".38"/><circle cx="45" cy="25" r="3.2" opacity=".3"/><circle cx="70" cy="70" r="5" opacity=".32"/><circle cx="26" cy="56" r="3.6" opacity=".28"/><circle cx="74" cy="36" r="2.8" opacity=".26"/></g>
   <circle cx="50" cy="50" r="33" fill="url(#limb)" opacity=".8"/>
   <circle cx="50" cy="50" r="33" fill="url(#phase)" opacity=".75"/>
+  </g>
   <image x="0" y="0" width="100" height="100" xlink:href="data:image/png;base64,${word}" href="data:image/png;base64,${word}"/>
 </svg>
 `;

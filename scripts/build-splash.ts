@@ -92,7 +92,11 @@ async function main() {
   for (const [w, h, dpr] of SPLASH_SIZES) {
     const png = await sharp(await logoScreen(w, h, dpr))
       .removeAlpha()
-      .png({ compressionLevel: 9, palette: true })
+      // Not a palette PNG: with the moon grown to r37 (Nov 26 2026) the
+      // quantiser gave the moon's bright centre to the palette's accent green,
+      // a green blot behind the word on every size. Full colour is ~4x the
+      // bytes and iOS reads these once, when the app is added.
+      .png({ compressionLevel: 9 })
       .toBuffer();
     writeFileSync(join(outDir, splashName(w, h, dpr)), png);
     console.log(`${splashName(w, h, dpr)}  ${(png.length / 1024).toFixed(0)}KB`);
