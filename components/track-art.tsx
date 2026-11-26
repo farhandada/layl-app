@@ -25,7 +25,7 @@ export default function TrackArt({
   /** Size, shape and shadow of the box. */
   className: string;
   eager?: boolean;
-  /** Under ~150px, for CoverArt's blur. */
+  /** Under ~150px: CoverArt's blur, and the surah tile drawn to be read at that size. */
   small?: boolean;
   /** Badges sit on the bottom corners (a shelf card): the surah's name moves up clear of them. */
   lifted?: boolean;
@@ -34,7 +34,7 @@ export default function TrackArt({
   if (track.reciterPhotoUrl) {
     return <ReciterAvatar name={track.reciterName} src={track.reciterPhotoUrl} priority={eager} className={className} />;
   }
-  const art = surahArtUrl(track.surahNumber, lifted);
+  const art = surahArtUrl(track.surahNumber, lifted ? "shelf" : small ? "small" : "full");
   if (art) {
     return (
       <img

@@ -1209,7 +1209,10 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   middle, clear of a shelf card's face and play button (`TrackArt lifted`,
   the shelf only — for a day it was the only copy and sat high in every
   list tile, the owner's screenshot Nov 26 2026): B of
-  `mockups/surah-art`, Nov 25 2026, picked for reading at 40-48px too. `lib/surah-art.ts` imports nothing, so the
+  `mockups/surah-art`, Nov 25 2026. **At list size it is `small/<n>.jpg`**
+  (`TrackArt small`, `trackArtUrl`): each name fitted to the tile with a cap,
+  B of `mockups/popular-tile`, the owner's pick Nov 26 2026 — the one size
+  is about 9px tall in a 48px tile. `lib/surah-art.ts` imports nothing, so the
   browser can use it (`lib/artwork-url.ts` reaches storage).
 - **The mini player has no ✕** (the owner's pick, Nov 2026): it stays with
   the last recitation, as on Spotify. A surah page has Play (the first

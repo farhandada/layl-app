@@ -57,14 +57,25 @@ const SETS = [
  * in the mini player and 48px in every list, where a frame or a numeral
  * turns to noise and only the name survives.
  */
+/**
+ * `small/`, for every place the tile is drawn at list size (40-88px): B of
+ * mockups/popular-tile, the owner's pick, Nov 26 2026. At the one size
+ * above, a name in a 48px tile is about 9px tall and can't be read. Here
+ * each name fills the tile, with a cap so يس and الحج don't shout: at
+ * list size being read matters more than a row of them matching, which is
+ * the opposite of the trade the big tiles make.
+ */
+const SMALL = { edge: 256, fill: 0.8, cap: 19 / 48 };
+
 async function main() {
+  mkdirSync(join(OUT, "small"), { recursive: true });
   for (const set of SETS) mkdirSync(join(OUT, set.dir), { recursive: true });
   const browser = await webkit.launch();
   const page = await browser.newPage({ viewport: { width: EDGE, height: EDGE }, deviceScaleFactor: 1 });
   await page.setContent(`<!doctype html><html><head>
     <style>
       @font-face{font-family:Amiri;src:url(data:font/woff2;base64,${FONT}) format("woff2");font-display:block;}
-      html,body{margin:0;width:${EDGE}px;height:${EDGE}px;background:#121a23;}
+      html,body{margin:0;width:100%;height:100%;background:#121a23;}
       body{background:${BG};}
       #n{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
         font-family:Amiri;color:${INK};direction:rtl;white-space:nowrap;line-height:1.6;}
@@ -88,13 +99,15 @@ async function main() {
   console.log(`widest name ${widest}: every name at ${size.toFixed(1)}px`);
 
   for (let i = 0; i < SURAH_NAMES_ARABIC.length; i++) {
+    const name = SURAH_NAMES_ARABIC[i];
+    await page.setViewportSize({ width: EDGE, height: EDGE });
     await page.evaluate(
       ({ name, size }) => {
         const el = document.getElementById("n")!;
         el.textContent = name;
         el.style.fontSize = `${size}px`;
       },
-      { name: SURAH_NAMES_ARABIC[i], size },
+      { name, size },
     );
     for (const set of SETS) {
       await page.evaluate((top) => {
@@ -102,9 +115,22 @@ async function main() {
       }, set.centre);
       await page.screenshot({ path: join(OUT, set.dir, `${i + 1}.jpg`), type: "jpeg", quality: 88 });
     }
+
+    // The small copy: this name fitted to the tile, up to the cap.
+    await page.setViewportSize({ width: SMALL.edge, height: SMALL.edge });
+    await page.evaluate(
+      ({ fill, cap, edge }) => {
+        const el = document.getElementById("n")!;
+        el.style.fontSize = "100px";
+        const fitted = (100 * edge * fill) / el.getBoundingClientRect().width;
+        el.style.fontSize = `${Math.min(cap * edge, fitted)}px`;
+      },
+      SMALL,
+    );
+    await page.screenshot({ path: join(OUT, "small", `${i + 1}.jpg`), type: "jpeg", quality: 88 });
   }
   await browser.close();
-  console.log(`wrote ${SURAH_NAMES_ARABIC.length} tiles, centred and lifted, to public/surah-art`);
+  console.log(`wrote ${SURAH_NAMES_ARABIC.length} tiles, centred, lifted and small, to public/surah-art`);
 }
 
 main().catch((err) => {
