@@ -1205,7 +1205,10 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   `npx tsx scripts/build-surah-art.ts` in a browser with Amiri, because
   next/og can't join Arabic letters; they're public in `proxy.ts` so iOS can
   fetch them without cookies. Every name is one size (the widest's) and sits
-  above the middle, clear of a shelf card's face and play button: B of
+  in the middle; `shelf/<n>.jpg` is the same tile with the name above the
+  middle, clear of a shelf card's face and play button (`TrackArt lifted`,
+  the shelf only — for a day it was the only copy and sat high in every
+  list tile, the owner's screenshot Nov 26 2026): B of
   `mockups/surah-art`, Nov 25 2026, picked for reading at 40-48px too. `lib/surah-art.ts` imports nothing, so the
   browser can use it (`lib/artwork-url.ts` reaches storage).
 - **The mini player has no ✕** (the owner's pick, Nov 2026): it stays with

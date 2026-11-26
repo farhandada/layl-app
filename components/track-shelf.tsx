@@ -67,15 +67,18 @@ export function progressOf(track: PlayerTrack, heard?: number) {
 export function TrackCover({
   track,
   eager = false,
+  lifted = false,
   className,
 }: {
   track: PlayerTrack;
   eager?: boolean;
+  /** See TrackArt: only where something is drawn over the bottom corners. */
+  lifted?: boolean;
   className: string;
 }) {
   // Eager only where a card is in view on first paint — see the `priority`
   // note in components/reciter-avatar.tsx.
-  return <TrackArt track={track} eager={eager} small className={className} />;
+  return <TrackArt track={track} eager={eager} small lifted={lifted} className={className} />;
 }
 
 /**
@@ -140,6 +143,7 @@ export function TrackShelf({
                 <TrackCover
                   track={{ ...track, reciterPhotoUrl: null }}
                   eager={eagerFirst && i === 0}
+                  lifted
                   className="aspect-square w-full rounded-xl"
                 />
                 {/* Whose voice, in the corner: with the surah's picture, two

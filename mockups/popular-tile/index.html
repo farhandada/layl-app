@@ -1,0 +1,55 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Layl — Popular tile</title>
+<style>
+  @font-face { font-family:"Amiri"; src:url(amiri-arabic.woff2) format("woff2"); }
+  :root { --bg:#080d13; --surface:#0f161e; --border:#202b37; --text:#f4f4f5; --muted:#97a3b0; --dim:#5d6976; --accent:#34d399; --ink:#4fd8a6; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { background:#03060a; color:var(--text); font-family:-apple-system,"SF Pro Text",system-ui,sans-serif; padding:36px 28px 48px; width:1760px; }
+  .row-of { display:flex; gap:32px; }
+  .col { width:390px; }
+  .label { font-size:14px; color:var(--muted); line-height:1.45; margin-bottom:16px; min-height:100px; }
+  .label b { color:var(--text); font-size:20px; display:block; margin-bottom:4px; }
+  .label b i { font-style:normal; color:var(--accent); font-size:13px; font-weight:600; margin-left:8px; }
+  .phone { background:var(--bg); border-radius:28px; border:1px solid #1a222c; padding:22px 16px 10px; }
+  h2 { font-size:20px; font-weight:800; letter-spacing:-.2px; margin:0 4px 8px; }
+  h2.all { margin-top:30px; }
+  .r { display:flex; align-items:center; gap:12px; height:60px; border-bottom:1px solid var(--border); border-radius:0 0 10px 10px; padding:0 0 0 4px; }
+  .rank { width:20px; text-align:center; color:var(--muted); font-weight:700; font-size:15px; flex:none; }
+  .tile { width:48px; height:48px; border-radius:6px; flex:none; position:relative; overflow:hidden;
+    background:radial-gradient(120% 90% at 50% 0%, #1c2733, #121a23 70%); }
+  .tile span { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); font-family:Amiri; color:var(--ink); direction:rtl; white-space:nowrap; line-height:1.6; }
+  .tile.up span { top:41%; }
+  .t { flex:1; min-width:0; }
+  .t .n { font-size:16px; font-weight:600; }
+  .t .n .ar { font-family:Amiri; font-weight:400; color:var(--muted); font-size:18px; margin-left:8px; }
+  .t .d { font-size:13px; color:var(--muted); margin-top:2px; }
+  .dots { width:36px; text-align:center; color:var(--muted); font-size:18px; flex:none; }
+  .r.plain .rank { width:28px; font-weight:400; font-size:13px; }
+  .r.plain .n { font-weight:500; }
+  .big .tile { width:56px; height:56px; border-radius:8px; }
+  .big .r { height:68px; }
+</style></head><body>
+<div class="row-of" id="out"></div>
+<script>
+const POP = [["Al-Kahf","الكهف","23:13"],["Al-Ma'idah","المائدة","51:27"],["Al-Hajj","الحج","22:20"],["Al-Fatihah","الفاتحة","0:38"],["Al-Hijr","الحجر","10:55"]];
+const ALL = [["Al-Fatihah","الفاتحة","0:38"],["Al-Baqarah","البقرة","1:47:59"]];
+const ONE = 100.3 / 512; // the shipped tile: one size, as a share of the tile
+const cv = document.createElement("canvas").getContext("2d");
+function fit(name, edge, fill, cap) { cv.font = "100px Amiri"; return Math.min(cap, (100 * edge * fill) / cv.measureText(name).width); }
+const OPTS = [
+  { id:"now", title:"Now", note:"What's live. The name was lifted for Home's shelf cards (badges in the bottom corners), so here it sits high. And it's tiny: about 9px.", tile:(n)=>`<span class="tile up"><span style="font-size:${48*ONE}px">${n}</span></span>` },
+  { id:"a", title:"A", tag:"built, not shipped", note:"Same tile, name in the middle. Fixes the lift; still about 9px, hard to read.", tile:(n)=>`<span class="tile"><span style="font-size:${48*ONE}px">${n}</span></span>` },
+  { id:"b", title:"B", tag:"my pick", note:"Centred and drawn for the small size: each name fills the tile, capped so short ones don't shout. Home's big cards keep one size.", tile:(n)=>`<span class="tile"><span style="font-size:${fit(n,48,.8,19)}px">${n}</span></span>` },
+  { id:"c", title:"C", note:"No tile. The Arabic beside the name, the way All recitations under it already does. Cleanest, but Popular stops looking like a chart.", tile:()=>"", inline:true },
+];
+document.fonts.load("100px Amiri","الكهف").then(()=>{
+  document.getElementById("out").innerHTML = OPTS.map(o=>`
+  <div class="col" id="${o.id}"><div class="label"><b>${o.title}${o.tag?`<i>${o.tag}</i>`:""}</b>${o.note}</div>
+  <div class="phone"><h2>Popular</h2>
+  ${POP.map((p,i)=>`<div class="r"><span class="rank">${i+1}</span>${o.tile(p[1])}<div class="t"><div class="n">${p[0]}${o.inline?`<span class="ar">${p[1]}</span>`:""}</div><div class="d">${p[2]}</div></div><span class="dots">⋮</span></div>`).join("")}
+  <h2 class="all">All recitations</h2>
+  ${ALL.map((p,i)=>`<div class="r plain"><span class="rank">${i+1}</span><div class="t"><div class="n">${p[0]}<span class="ar">${p[1]}</span></div><div class="d">${p[2]}</div></div><span class="dots">⋮</span></div>`).join("")}
+  </div></div>`).join("");
+  document.body.dataset.ready = "1";
+});
+</script></body></html>

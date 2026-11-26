@@ -33,11 +33,19 @@ const INK = "#4fd8a6";
 /** Share of the width the widest name takes; every other name is that size. */
 const FILL = 0.66;
 /**
- * Where the name's middle sits, from the top. Above the middle, because on
- * the shelves the reciter's face and the play button take the bottom
- * corners (components/track-shelf.tsx) and a centred name sat on them.
+ * Where the name's middle sits, from the top, in the two sets written.
+ *
+ * `shelf/` is above the middle, because on the shelves the reciter's face
+ * and the play button take the bottom corners (components/track-shelf.tsx)
+ * and a centred name sat on them. Everything else gets the name in the
+ * middle: for a day (Nov 25-26 2026) the lifted tile was the only one, and
+ * in a 48px list tile with nothing under the name it read as a mistake —
+ * the owner, of a reciter's Popular: "it's going a little bit up".
  */
-const CENTRE = 0.41;
+const SETS = [
+  { dir: "", centre: 0.5 },
+  { dir: "shelf", centre: 0.41 },
+];
 
 /**
  * Option B of mockups/surah-art, Nov 25 2026 (the owner: "u pick"). Every
@@ -50,7 +58,7 @@ const CENTRE = 0.41;
  * turns to noise and only the name survives.
  */
 async function main() {
-  mkdirSync(OUT, { recursive: true });
+  for (const set of SETS) mkdirSync(join(OUT, set.dir), { recursive: true });
   const browser = await webkit.launch();
   const page = await browser.newPage({ viewport: { width: EDGE, height: EDGE }, deviceScaleFactor: 1 });
   await page.setContent(`<!doctype html><html><head>
@@ -58,7 +66,7 @@ async function main() {
       @font-face{font-family:Amiri;src:url(data:font/woff2;base64,${FONT}) format("woff2");font-display:block;}
       html,body{margin:0;width:${EDGE}px;height:${EDGE}px;background:#121a23;}
       body{background:${BG};}
-      #n{position:absolute;left:50%;top:${CENTRE * 100}%;transform:translate(-50%,-50%);
+      #n{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
         font-family:Amiri;color:${INK};direction:rtl;white-space:nowrap;line-height:1.6;}
     </style></head><body><span id="n"></span></body></html>`);
   await page.evaluate(() => document.fonts.load("100px Amiri", "الكهف"));
@@ -88,10 +96,15 @@ async function main() {
       },
       { name: SURAH_NAMES_ARABIC[i], size },
     );
-    await page.screenshot({ path: join(OUT, `${i + 1}.jpg`), type: "jpeg", quality: 88 });
+    for (const set of SETS) {
+      await page.evaluate((top) => {
+        document.getElementById("n")!.style.top = `${top * 100}%`;
+      }, set.centre);
+      await page.screenshot({ path: join(OUT, set.dir, `${i + 1}.jpg`), type: "jpeg", quality: 88 });
+    }
   }
   await browser.close();
-  console.log(`wrote ${SURAH_NAMES_ARABIC.length} tiles to public/surah-art`);
+  console.log(`wrote ${SURAH_NAMES_ARABIC.length} tiles, centred and lifted, to public/surah-art`);
 }
 
 main().catch((err) => {

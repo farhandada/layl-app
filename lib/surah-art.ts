@@ -5,9 +5,17 @@
  * nothing, so the player in the browser can use it (lib/artwork-url.ts
  * reaches storage and the database).
  */
-export function surahArtUrl(surahNumber: number | null | undefined): string | null {
+export function surahArtUrl(
+  surahNumber: number | null | undefined,
+  /**
+   * The copy with the name above the middle, for a shelf card, whose bottom
+   * corners hold the reciter's face and the play button. Everywhere else
+   * the name sits in the middle.
+   */
+  lifted = false,
+): string | null {
   if (!surahNumber || surahNumber < 1 || surahNumber > 114) return null;
-  return `/surah-art/${surahNumber}.jpg`;
+  return `/surah-art/${lifted ? "shelf/" : ""}${surahNumber}.jpg`;
 }
 
 /**

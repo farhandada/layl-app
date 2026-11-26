@@ -19,6 +19,7 @@ export default function TrackArt({
   className,
   eager = false,
   small = false,
+  lifted = false,
 }: {
   track: Pick<PlayerTrack, "coverUrl" | "reciterPhotoUrl" | "reciterName" | "surahNumber">;
   /** Size, shape and shadow of the box. */
@@ -26,12 +27,14 @@ export default function TrackArt({
   eager?: boolean;
   /** Under ~150px, for CoverArt's blur. */
   small?: boolean;
+  /** Badges sit on the bottom corners (a shelf card): the surah's name moves up clear of them. */
+  lifted?: boolean;
 }) {
   if (track.coverUrl) return <CoverArt src={track.coverUrl} eager={eager} small={small} className={className} />;
   if (track.reciterPhotoUrl) {
     return <ReciterAvatar name={track.reciterName} src={track.reciterPhotoUrl} priority={eager} className={className} />;
   }
-  const art = surahArtUrl(track.surahNumber);
+  const art = surahArtUrl(track.surahNumber, lifted);
   if (art) {
     return (
       <img
