@@ -50,7 +50,7 @@ Open http://localhost:3000 and sign in with your `ADMIN_PASSWORD`.
 | `pnpm suggestions:export` | Read the suggestion box (`--json`, `--csv`, `--status new`) |
 | `pnpm db:check` | Verify the database connection |
 | `pnpm db:studio` | Browse the database in Prisma Studio |
-| `pnpm exec tsx scripts/make-icons.ts` | Regenerate the app icons |
+| `npx tsx scripts/build-icon-svg.ts && npx tsx scripts/build-icons.ts && npx tsx scripts/build-splash.ts` | Regenerate the app icon, favicon and launch screens (not `make-icons.ts`, which draws the old crescent) |
 
 ---
 
