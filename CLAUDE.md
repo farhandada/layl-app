@@ -1467,6 +1467,28 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   showed neither which size was on nor how many there were.
   `PHONE_SHOT=<file>` on `pnpm test:phone` keeps a picture of follow-along as
   it opens.
+- **Follow-along is one ayah in focus** (look 3 of `mockups/follow-along`,
+  the owner's pick, Nov 27 2026, over the right-aligned list it was and over
+  a mushaf-style page). The lit ayah is centred, white and full size with a
+  gold end-of-ayah mark holding its number (U+06DD and the digits as **one
+  string**: as two text nodes the number is drawn beside the mark); the rest
+  are 0.62 of it and faint, there to scroll to and tap. English is the
+  sign-in's serif italic. **Which ayah is lit is written on the list by hand**
+  (`data-lit`, a layout effect), not by a render: the lit ayah being larger,
+  every change shrinks one block and grows the next, and the page is held
+  still across it by measuring one ayah's top either side of the swap.
+  `pnpm test:phone focus` measures the frame the light arrives in: 0.6px
+  held, 105px with the hold taken out. An ayah taller than the list is put by
+  its first line and then **read down in time with the reciter**
+  (`TALL_READING_SHARE`); it is placed only when it becomes lit, or reading
+  down it by hand got thrown back to the top every six seconds. The footer is
+  the seek line, the ayah's name, an ayah back and on, and two named chips:
+  Repeat ayah opens Off · 3× · 5× · ∞ in a sheet (it cycled on the button,
+  which nothing said) and holds "Ayah 7 · 1 of 3" while repeating; English.
+  Text size and English are behind **Aa**. Scrolled so the lit ayah is off
+  screen, the page stays put and "Back to ayah N" is the way back; it resumes
+  by itself after six seconds only while the lit ayah is still in view. This
+  supersedes the stepper-in-the-header and right-aligned notes around it.
 - **Amiri is not next/font's.** It is `public/fonts/amiri-arabic.woff2`,
   with its `@font-face` in `globals.css`, a `<link rel="preload">` in the
   root layout's own `<head>`, and a place in the worker's `PRECACHE`. Through

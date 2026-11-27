@@ -207,15 +207,16 @@ async function checkRepeat(page: Page, ayat: Ayah[]) {
     w.__tu = [];
     a.addEventListener("timeupdate", () => w.__tu.push(performance.now()));
     const tick = () => {
-      const lit = Array.from(document.querySelectorAll<HTMLElement>("[data-ayah]")).find((li) =>
-        li.querySelector("button.text-accent"),
-      )?.dataset.ayah;
+      // The lit ayah carries `data-lit` (components/follow-along.tsx).
+      const lit = document.querySelector<HTMLElement>("[data-ayah][data-lit]")?.dataset.ayah;
       w.__rec.push([a.currentTime, lit, list.scrollTop]);
       requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
   });
+  // Repeat opens its counts in a sheet; 3x is one more tap.
   await page.locator('button[aria-label="Repeat this ayah"]').tap();
+  await page.locator('button[aria-label="3 times"]').tap();
   await page.waitForTimeout((length * 3 + 2.5) * 1000);
 
   const { rec, tu } = await page.evaluate(() => {
@@ -243,6 +244,101 @@ async function checkRepeat(page: Page, ayat: Ayah[]) {
   );
   check("the repeated ayah is lit on every frame", wrongLit === 0, `${wrongLit} of ${during.length} frames lit another`);
   check("the page does not scroll during the repeat", scrolls.size === 1, `${scrolls.size} scroll positions`);
+}
+
+/**
+ * Follow-along as one ayah in focus (look 3, Nov 27 2026). The lit ayah is
+ * drawn larger than the rest, so each change shrinks one block and grows the
+ * next: the page must be held still across it, the buttons must go an ayah
+ * on and back, and scrolled away there must be a way back that is tapped.
+ */
+async function checkFocus(page: Page, ayat: Ayah[]) {
+  const lit = () => page.evaluate(() => Number(document.querySelector<HTMLElement>("[data-ayah][data-lit]")?.dataset.ayah ?? -1));
+  // Two ayat that follow on, the first short, so the change comes soon.
+  const at = ayat.findIndex((a, i) => i > 3 && ayat[i + 1]?.ayah === a.ayah + 1 && a.endSeconds - a.startSeconds <= 12);
+  const first = ayat[at];
+  const next = ayat[at + 1];
+  await goToAyah(page, first.ayah);
+  await page.evaluate(() => document.querySelector("audio")!.play());
+  await page.waitForTimeout(700);
+
+  // The ayah about to be lit, watched on every frame across the change: it
+  // may glide to the middle, and must not jump there in one frame.
+  await page.evaluate((n) => {
+    const w = window as unknown as { __tops: [number, boolean][]; __stop: boolean };
+    const el = document.querySelector<HTMLElement>(`[data-ayah="${n}"]`)!;
+    w.__tops = [];
+    w.__stop = false;
+    const tick = () => {
+      w.__tops.push([el.getBoundingClientRect().top, el.hasAttribute("data-lit")]);
+      if (!w.__stop) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }, next.ayah);
+  await page.evaluate((t) => { document.querySelector("audio")!.currentTime = t; }, next.startSeconds - 1.2);
+  await page.waitForTimeout(3200);
+  const tops = await page.evaluate(() => {
+    const w = window as unknown as { __tops: [number, boolean][]; __stop: boolean };
+    w.__stop = true;
+    return w.__tops;
+  });
+  // The frame the light arrives in. The glide to the middle that follows is
+  // tens of pixels a frame at its fastest and is meant to be; a jump is the
+  // whole of the old ayah's shrinking landing in this one frame.
+  const lights = tops.findIndex((t) => t[1]);
+  const worst = lights > 0 ? Math.abs(tops[lights][0] - tops[lights - 1][0]) : NaN;
+  check("the ayah lit next is", (await lit()) === next.ayah, `ayah ${await lit()} lit, wanted ${next.ayah}`);
+  check("the page is held still as the lit ayah changes", worst <= 6, `moved ${worst.toFixed(1)}px in the frame the light arrived`);
+  const mid = await page.evaluate(() => {
+    const el = document.querySelector<HTMLElement>("[data-ayah][data-lit]")!;
+    const list = el.closest<HTMLElement>(".overflow-y-auto")!.getBoundingClientRect();
+    const r = el.getBoundingClientRect();
+    return Math.round(r.top + r.height / 2 - (list.top + list.height / 2));
+  });
+  check("the lit ayah is in the middle", Math.abs(mid) <= 12, `${mid}px from the middle`);
+  await page.evaluate(() => document.querySelector("audio")!.pause());
+  await page.waitForTimeout(300);
+
+  // An ayah on, and back. Back within two seconds of a start goes to the one before.
+  const before = await lit();
+  await page.locator('button[aria-label="Next ayah"]').tap();
+  await page.waitForTimeout(500);
+  const onward = await lit();
+  check("Next ayah goes one on", onward === before + 1, `${before} to ${onward}`);
+  await page.locator('button[aria-label="Previous ayah"]').tap();
+  await page.waitForTimeout(500);
+  check("Previous ayah goes one back", (await lit()) === before, `${onward} to ${await lit()}`);
+  await page.evaluate(() => document.querySelector("audio")!.pause());
+  await page.waitForTimeout(300);
+
+  // Scrolled right away: nothing snaps back, and a pill names the way back.
+  const here = await lit();
+  await page.evaluate(() => {
+    const l = document.querySelector("[data-ayah]")!.closest<HTMLElement>(".overflow-y-auto")!;
+    l.dispatchEvent(new WheelEvent("wheel"));
+    l.scrollTop += 1200;
+  });
+  await page.waitForTimeout(6800);
+  const parked = await page.evaluate(() => {
+    const el = document.querySelector<HTMLElement>("[data-ayah][data-lit]")!;
+    return el.getBoundingClientRect().bottom < 0 || el.getBoundingClientRect().top > window.innerHeight || el.getBoundingClientRect().bottom < el.closest<HTMLElement>(".overflow-y-auto")!.getBoundingClientRect().top + 48;
+  });
+  const pill = page.getByRole("button", { name: `Back to ayah ${here}` });
+  check("scrolled away, the page stays where it was put", parked, parked ? "still away after 6.8s" : "it went back by itself");
+  check("and a pill offers the way back", (await pill.count()) === 1, `${await pill.count()} pill`);
+  if ((await pill.count()) === 1) {
+    const box = await pill.boundingBox();
+    check("the pill is a 44px target", (box?.height ?? 0) >= 44, `${box?.height}px tall`);
+    await pill.tap();
+    await page.waitForTimeout(1200);
+    const back = await page.evaluate(() => {
+      const el = document.querySelector<HTMLElement>("[data-ayah][data-lit]")!;
+      const list = el.closest<HTMLElement>(".overflow-y-auto")!.getBoundingClientRect();
+      const r = el.getBoundingClientRect();
+      return Math.round(r.top + r.height / 2 - (list.top + list.height / 2));
+    });
+    check("the pill brings the lit ayah back to the middle", Math.abs(back) <= 12 && (await pill.count()) === 0, `${back}px from the middle`);
+  }
 }
 
 /**
@@ -1087,12 +1183,13 @@ async function main() {
     if (want("discover") || want("gap")) await checkFeedMeetsBar(browser);
     if (want("discover")) await checkDiscover(browser);
     if (want("discover") || want("slow")) await checkDiscoverSlow(browser);
-    if (want("english") || want("repeat")) {
+    if (want("english") || want("repeat") || want("focus")) {
       const page = await signedInPage(browser);
       const { trackId, ayat } = await openFollowAlong(page);
       console.log(`      track ${trackId}, ${ayat.length} ayat`);
       if (want("english")) await checkEnglishKeepsPlace(page, ayat);
       if (want("repeat")) await checkRepeat(page, ayat);
+      if (want("focus")) await checkFocus(page, ayat);
     }
   } finally {
     await browser.close();

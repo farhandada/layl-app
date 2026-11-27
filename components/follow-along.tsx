@@ -1,11 +1,13 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import { ChevronDown, Languages, Pause, Play, Repeat } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, Languages, Pause, Play, Repeat1, SkipBack, SkipForward } from "lucide-react";
+import BottomSheet from "@/components/bottom-sheet";
 import { usePlayer } from "@/components/player-provider";
 import { LOOP_CHOICES, loopHolds } from "@/lib/ayah-loop";
 import { activeAyahIndex } from "@/lib/ayah-timeline";
 import { scrollBehavior } from "@/lib/motion";
+import { formatTime } from "@/lib/types";
 import { useSwipeToClose } from "@/components/use-swipe-to-close";
 
 export type TimedAyah = {
@@ -95,6 +97,50 @@ export function useAyahTimeline(
 const RESUME_AFTER_MS = 6000;
 
 /**
+ * How far inside the list's edge the lit ayah must be to count as on screen.
+ * The list fades out toward both edges, so an ayah a few points in is there
+ * and can't be read.
+ */
+const AWAY_EDGE_PX = 48;
+
+/** Where the lit ayah is when it isn't on screen, or null when it is (or none is lit). */
+function whereIsLit(list: HTMLElement): "up" | "down" | null {
+  const lit = list.querySelector<HTMLElement>("[data-lit]");
+  if (!lit) return null;
+  const view = list.getBoundingClientRect();
+  const r = lit.getBoundingClientRect();
+  if (r.bottom < view.top + AWAY_EDGE_PX) return "up";
+  if (r.top > view.bottom - AWAY_EDGE_PX) return "down";
+  return null;
+}
+
+/** The ayah nearest the middle of the list, which is where this view keeps the eye. */
+function nearestMiddle(list: HTMLElement): HTMLElement | null {
+  const view = list.getBoundingClientRect();
+  const middle = view.top + view.height / 2;
+  let best: HTMLElement | null = null;
+  let bestGap = Infinity;
+  for (const el of list.querySelectorAll<HTMLElement>("[data-ayah]")) {
+    const r = el.getBoundingClientRect();
+    const gap = r.top > middle ? r.top - middle : r.bottom < middle ? middle - r.bottom : 0;
+    if (gap < bestGap) {
+      best = el;
+      bestGap = gap;
+    }
+  }
+  return best;
+}
+
+/** What an ayah is called on a button: the Basmala has no number (ayah 0). */
+const ayahName = (ayah: number) => (ayah === 0 ? "Basmala" : `Ayah ${ayah}`);
+
+const END_OF_AYAH = "\u06DD";
+/** The number as the mushaf writes it, for inside the end-of-ayah mark. */
+function arabicDigits(n: number): string {
+  return String(n).replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩"[Number(d)]);
+}
+
+/**
  * How far a finger travels before a touch is a scroll rather than a tap. A
  * fingertip is never perfectly still, so `touchmove` fires during an ordinary
  * tap too; iOS itself forgives about ten points before it calls a touch a pan.
@@ -126,11 +172,15 @@ export default function FollowAlong({
 }) {
   const listRef = useRef<HTMLDivElement>(null);
   const headerRef = useRef<HTMLElement>(null);
-  const { current, ayahLoop, setAyahLoop, readTime } = usePlayer();
+  const { current, ayahLoop, setAyahLoop, readTime, seek, duration } = usePlayer();
   const [showMeaning, setShowMeaning] = useMeaningPreference();
   const [sizeStep, setSizeStep] = useArabicSizePreference();
   useScreenAwake(open && isPlaying);
   const [following, setFollowing] = useState(true);
+  // Where the lit ayah is once you have scrolled it off the screen: the way
+  // back is then a pill to tap, not the page moving by itself.
+  const [away, setAway] = useState<"up" | "down" | null>(null);
+  const [sheet, setSheet] = useState<"none" | "repeat" | "text">("none");
   // From the header only: the list below is wherever the recitation has got
   // to, so a downward drag on it means "show me the ayat above", never "close".
   const { ref: sheetRef, dismiss } = useSwipeToClose({
@@ -236,13 +286,28 @@ export default function FollowAlong({
     const list = listRef.current;
     if (!list || !open) return;
 
+    // Back to following by itself only while the lit ayah is still on
+    // screen. Scrolled right away from it, the page stays where you put it
+    // and "Back to ayah N" is the way back: it used to snap back after six
+    // seconds wherever you were, mid-sentence if you were reading ahead.
     const pause = () => {
       setFollowing(false);
       clearTimeout(resumeTimer.current);
-      resumeTimer.current = setTimeout(
-        () => setFollowing(true),
-        RESUME_AFTER_MS,
-      );
+      resumeTimer.current = setTimeout(() => {
+        resumeTimer.current = undefined;
+        const where = whereIsLit(list);
+        setAway(where);
+        if (!where) setFollowing(true);
+      }, RESUME_AFTER_MS);
+    };
+
+    let frame = 0;
+    const onScroll = () => {
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        setAway(whereIsLit(list));
+      });
     };
 
     let startY: number | null = null;
@@ -258,8 +323,12 @@ export default function FollowAlong({
     list.addEventListener("touchstart", onTouchStart, { passive: true });
     list.addEventListener("touchmove", onTouchMove, { passive: true });
     list.addEventListener("wheel", pause, { passive: true });
+    list.addEventListener("scroll", onScroll, { passive: true });
     return () => {
       clearTimeout(resumeTimer.current);
+      resumeTimer.current = undefined;
+      cancelAnimationFrame(frame);
+      list.removeEventListener("scroll", onScroll);
       list.removeEventListener("touchstart", onTouchStart);
       list.removeEventListener("touchmove", onTouchMove);
       list.removeEventListener("wheel", pause);
@@ -270,9 +339,14 @@ export default function FollowAlong({
   // over from scrolling there — otherwise reading ahead and tapping what you
   // found seeks the audio and leaves the page parked for the rest of the six
   // seconds.
-  const seekTo = (seconds: number) => {
+  const follow = () => {
     clearTimeout(resumeTimer.current);
+    resumeTimer.current = undefined;
     setFollowing(true);
+    setAway(null);
+  };
+  const seekTo = (seconds: number) => {
+    follow();
     onSeek(seconds);
   };
 
@@ -296,12 +370,10 @@ export default function FollowAlong({
       ? timeline.ayat[active]
       : (timeline.ayat.find((a) => a.startSeconds > currentTime) ?? null);
 
-  /** The button cycles 3×, 5×, until stopped, off. */
-  const cycleLoop = () => {
-    if (!loopTarget) return;
-    const at = ayahLoop ? LOOP_CHOICES.indexOf(ayahLoop.times) : -1;
-    const next = at + 1 < LOOP_CHOICES.length ? LOOP_CHOICES[at + 1] : undefined;
-    if (next === undefined) {
+  /** Off, or a count (null: until stopped), from the Repeat sheet. */
+  const chooseLoop = (times: number | null | "off") => {
+    setSheet("none");
+    if (times === "off") {
       setAyahLoop(null);
       return;
     }
@@ -310,40 +382,154 @@ export default function FollowAlong({
     // the reciter goes back (Gebril's Al-Alaq, 1-5 twice) a repeat set in the
     // second pass jumped back a minute when 3x was changed to 5x.
     if (ayahLoop) {
-      setAyahLoop({ ...ayahLoop, left: next, times: next });
+      setAyahLoop({ ...ayahLoop, left: times, times });
       return;
     }
-    loopAyah(loopTarget, next);
+    if (!loopTarget) return;
+    loopAyah(loopTarget, times);
     if (!isPlaying) onToggle();
   };
 
-  // Keyed on the ayah number, not the index, so this fires once when the
-  // recitation moves on rather than on every `currentTime` tick — the sheet
-  // re-renders several times a second while playing.
+  // Back and forward an ayah, in recited order (a reciter who goes back has
+  // an ayah in the timeline twice). Back is a music player's back: the start
+  // of this ayah first, the one before it when already at the start.
+  const now = () => (isPlaying ? readTime() : currentTime);
+  const nextEntry = timeline.ayat.find((a) => a.startSeconds > now() + 0.05) ?? null;
+  const stepAyah = (direction: 1 | -1) => {
+    const t = now();
+    let target: TimedAyah | null = nextEntry;
+    if (direction < 0) {
+      const at = active >= 0 ? active : timeline.ayat.findIndex((a) => a.startSeconds > t);
+      const here = active >= 0 ? timeline.ayat[active] : null;
+      target =
+        here && t - here.startSeconds > BACK_RESTARTS_AFTER_SECONDS
+          ? here
+          : (timeline.ayat[(at < 0 ? timeline.ayat.length : at) - 1] ?? timeline.ayat[0] ?? null);
+    }
+    if (!target) return;
+    // While repeating, the repeat moves with you, as it does on a tap.
+    if (ayahLoop) loopAyah(target, ayahLoop.times);
+    seekTo(target.startSeconds);
+  };
+
+  // Which ayah is lit is written on the list by hand, not by a render, so the
+  // page can be held still across it. The lit ayah is drawn larger than the
+  // rest, so every change shrinks one block and grows another: left to a
+  // render, everything under the old one jumps up by the difference and the
+  // scroll then chases it. Here one ayah's top is measured, the mark moved,
+  // and the scroll put back by what that ayah shifted, all before paint —
+  // the new ayah while following, else whatever you are reading. Then the
+  // lit one is brought to the middle.
+  const opened = useRef(false);
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    if (!open || !list) {
+      opened.current = false;
+      return;
+    }
+    const want = activeAyah === null ? null : list.querySelector<HTMLElement>(`[data-ayah="${activeAyah}"]`);
+    const lit = list.querySelector<HTMLElement>("[data-lit]");
+    const changed = lit !== want;
+    if (changed) {
+      const hold = following ? (want ?? lit) : nearestMiddle(list);
+      const top = hold?.getBoundingClientRect().top;
+      lit?.removeAttribute("data-lit");
+      want?.setAttribute("data-lit", "");
+      if (hold && top !== undefined) list.scrollTop += hold.getBoundingClientRect().top - top;
+    }
+    // Straight there on opening; a glide from the top of a long surah is a
+    // second of blur before the first ayah can be read.
+    //
+    // An ayah taller than the list (Al-Baqarah 282 is a page) can't be
+    // centred without losing both ends, so it is put with its first line
+    // just under the top fade. And it is only placed when it becomes the lit
+    // one: reading down it by hand and then being followed again would
+    // otherwise throw you back to its first line every six seconds.
+    if (following && want) {
+      const room = list.clientHeight;
+      const tall = want.offsetHeight > room * TALL_AYAH_SHARE;
+      const behavior = opened.current ? scrollBehavior() : "auto";
+      if (!tall) want.scrollIntoView({ behavior, block: "center" });
+      else if (changed || !opened.current) {
+        const top = want.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop;
+        list.scrollTo({ top: top - room * TALL_AYAH_TOP, behavior });
+      }
+    }
+    opened.current = true;
+    // The lit ayah can walk on or off the screen with nobody scrolling.
+    // Parked with it back in view and no resume pending, follow again.
+    const id = requestAnimationFrame(() => {
+      const where = whereIsLit(list);
+      setAway(where);
+      if (!where && !resumeTimer.current) setFollowing(true);
+    });
+    return () => cancelAnimationFrame(id);
+  }, [open, following, activeAyah, timeline.ayat, sizeStep]);
+
+  // An ayah taller than the list is read down in time with the reciter: its
+  // Arabic moves up the screen at the pace the ayah is recited, so the words
+  // being said stay on it without a finger. By time, not by word — nothing
+  // here knows where in an ayah a word falls — which over a page-long ayah
+  // is within a line or two, and a line or two is on screen. It waits for
+  // the glide that placed the ayah, and stops the moment you scroll.
+  const activeEntry = active >= 0 ? timeline.ayat[active] : null;
   useEffect(() => {
-    if (!open || !following || activeAyah === null) return;
-    listRef.current
-      ?.querySelector(`[data-ayah="${activeAyah}"]`)
-      ?.scrollIntoView({ behavior: scrollBehavior(), block: "center" });
-  }, [open, following, activeAyah]);
+    const list = listRef.current;
+    if (!open || !following || !isPlaying || !activeEntry || !list) return;
+    const el = list.querySelector<HTMLElement>(`[data-ayah="${activeEntry.ayah}"]`);
+    const arabic = el?.querySelector<HTMLElement>('[lang="ar"]');
+    const room = list.clientHeight;
+    if (!el || !arabic || el.offsetHeight <= room * TALL_AYAH_SHARE) return;
+    const extra = arabic.offsetHeight - room * TALL_READING_SHARE;
+    const length = activeEntry.endSeconds - activeEntry.startSeconds;
+    if (extra <= 0 || length <= 0) return;
+    const began = performance.now();
+    let raf = 0;
+    const tick = () => {
+      raf = requestAnimationFrame(tick);
+      if (performance.now() - began < TALL_GLIDE_AFTER_MS) return;
+      const done = Math.min(1, Math.max(0, (readTime() - activeEntry.startSeconds) / length));
+      const top = el.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop;
+      const target = top - room * TALL_AYAH_TOP + done * extra;
+      if (Math.abs(list.scrollTop - target) > 0.5) list.scrollTop = target;
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [open, following, isPlaying, activeEntry, readTime, showMeaning, sizeStep]);
 
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      // A sheet over this view takes its own Escape.
+      if (e.key === "Escape" && sheet === "none") onClose();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
+  }, [open, onClose, sheet]);
 
   if (!open) return null;
+
+  const max = duration > 0 ? duration : current?.durationSeconds || 0;
+  const progress = max > 0 ? (Math.min(currentTime, max) / max) * 100 : 0;
+  const loopName = ayahLoop ? ayahName(ayahLoop.ayah) : loopTarget ? ayahName(loopTarget.ayah) : "ayah";
+  const preview = (active >= 0 ? timeline.ayat[active] : null) ?? lines.find((a) => a.ayah > 0) ?? lines[0];
+  const chip = (on: boolean) =>
+    `flex h-11 items-center gap-2 rounded-full px-4 text-sm font-medium transition active:scale-95 disabled:opacity-30 ${
+      on ? "bg-accent/15 text-accent" : "bg-surface-2 text-text"
+    }`;
 
   return (
     <div
       ref={sheetRef}
       className="sheet-rise fixed inset-0 z-60 flex flex-col bg-bg pt-safe pb-safe"
+      style={{ "--ar": `${ARABIC_SIZES[sizeStep]}px` } as React.CSSProperties}
     >
-      <header ref={headerRef} className="relative flex items-center justify-between px-4 py-1">
+      {/* The night card's blue, faintly, behind the ayah being read. */}
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-0 bg-[radial-gradient(120%_55%_at_50%_42%,rgba(12,30,51,0.85),transparent_70%)]"
+      />
+      <header ref={headerRef} className="relative flex shrink-0 items-center justify-between px-2 py-1">
         <button
           onClick={dismiss}
           aria-label="Close follow along"
@@ -351,175 +537,293 @@ export default function FollowAlong({
         >
           <ChevronDown size={22} />
         </button>
-        {/* In the room between the two controls, centred there and cut
-            short if it must be: the size control is wider than the chevron
-            now, and a name centred on the screen ran under it. */}
-        <p className="pointer-events-none min-w-0 flex-1 truncate px-2 text-center text-xs font-medium tracking-wide text-muted uppercase">
+        <p className="pointer-events-none min-w-0 flex-1 truncate px-2 text-center text-[15px] font-semibold">
           {timeline.surahName ?? "Follow along"}
         </p>
-        {/* The Arabic's size, remembered on this phone. A minus, a plus and
-            a dot for each size with the ones reached lit: the owner's pick
-            from mock-ups (Nov 2026) over two bare letters, which said
-            neither which size was on nor how many there were, and whose
-            greyed one read as switched off. Each letter is a 48px target;
-            the pill is only their backdrop. */}
-        <div className="flex h-10 shrink-0 items-center rounded-full bg-surface-2" data-size-step={sizeStep}>
-          <button
-            onClick={() => setSizeStep(sizeStep - 1)}
-            disabled={sizeStep === 0}
-            aria-label="Smaller text"
-            className="-my-1 flex h-12 w-11 items-center justify-center text-[13px] font-semibold text-text transition disabled:opacity-30"
-          >
-            A−
-          </button>
-          <span aria-hidden className="flex items-center gap-1">
-            {ARABIC_SIZES.map((size, i) => (
-              <span key={size} className={`h-1.5 w-1.5 rounded-full ${i <= sizeStep ? "bg-accent" : "bg-muted/35"}`} />
-            ))}
+        {/* The text's size and English, behind one button: both are set once,
+            and the stepper that sat here took a third of the bar (Nov 2026). */}
+        <button
+          onClick={() => setSheet("text")}
+          aria-label="Text size"
+          className="flex h-12 w-12 items-center justify-center"
+        >
+          <span className="flex h-10 w-10 items-center justify-center rounded-full bg-surface-2 text-[15px] font-semibold">
+            Aa
           </span>
-          <button
-            onClick={() => setSizeStep(sizeStep + 1)}
-            disabled={sizeStep === ARABIC_SIZES.length - 1}
-            aria-label="Larger text"
-            className="-my-1 flex h-12 w-11 items-center justify-center text-[17px] font-semibold text-text transition disabled:opacity-30"
-          >
-            A+
-          </button>
-        </div>
+        </button>
       </header>
 
-      <div
-        ref={listRef}
-        className="min-h-0 flex-1 overflow-y-auto px-6"
-        // Half a screen of padding top and bottom so the first and last ayah
-        // can still be scrolled to the middle, where every other ayah is read.
-        // Without it the highlight sits at the top of the screen for the
-        // opening and the bottom for the ending, and the eye has to go looking
-        // for it exactly where the recitation is hardest to follow.
-        //
-        // On the list inside rather than on this scroller: padding counts
-        // toward a box's smallest size, so 90vh of it here stopped the
-        // scroller shrinking and pushed the play button below the screen.
-      >
-        <ul className="mx-auto w-full max-w-lg" style={{ paddingTop: "40vh", paddingBottom: "50vh" }}>
-          {lines.map((ayah) => {
-            const isActive = ayah.ayah === activeAyah;
-            return (
-              <li key={ayah.ayah} data-ayah={ayah.ayah}>
+      <div className="relative min-h-0 flex-1">
+        <div
+          ref={listRef}
+          // Faded out toward both edges, so the ayah in the middle is the one
+          // the eye lands on and the rest arrive and leave quietly.
+          className="h-full overflow-y-auto px-6 [mask-image:linear-gradient(180deg,transparent,#000_13%,#000_87%,transparent)]"
+          // Half a screen of padding top and bottom so the first and last ayah
+          // can still be scrolled to the middle, where every other ayah is read.
+          // Without it the highlight sits at the top of the screen for the
+          // opening and the bottom for the ending, and the eye has to go looking
+          // for it exactly where the recitation is hardest to follow.
+          //
+          // On the list inside rather than on this scroller: padding counts
+          // toward a box's smallest size, so 90vh of it here stopped the
+          // scroller shrinking and pushed the play button below the screen.
+        >
+          <ul className="mx-auto w-full max-w-lg" style={{ paddingTop: "40vh", paddingBottom: "50vh" }}>
+            {lines.map((ayah) => (
+              // `data-lit` is put on this by the layout effect above, never
+              // by a render; everything lit-or-not below hangs off it.
+              <li key={ayah.ayah} data-ayah={ayah.ayah} className="group">
                 <button
                   onClick={() => {
                     // While repeating, a tap moves the repeat to that ayah.
                     if (ayahLoop) loopAyah(ayah, ayahLoop.times);
                     seekTo(ayah.startSeconds);
                   }}
-                  // Right-aligned rather than centred: Arabic is read from the
-                  // right, so a centred column makes every line start in a
-                  // different place.
-                  className={`w-full py-3 text-right ${
+                  // Centred, one ayah in focus: the owner's pick (look 3 of
+                  // mockups/follow-along, Nov 27 2026) over the right-aligned
+                  // list this was. The lit ayah is the only one at full size
+                  // and in full white; the rest are smaller and faint, there
+                  // to be scrolled to and tapped.
+                  className={`w-full rounded-2xl px-1 py-3 text-center ${
+                    ayahLoop?.ayah === ayah.ayah ? "bg-accent/8" : ""
+                  }`}
+                >
+                  <span
+                    dir="rtl"
+                    lang="ar"
                     // On at once, off with a fade: a fade-in is a delay the
                     // eye reads as the light arriving late.
-                    isActive ? "text-accent" : "text-muted/50 transition-colors duration-300"
-                  } ${ayahLoop?.ayah === ayah.ayah ? "rounded-xl bg-accent/8" : ""}`}
-                  dir="rtl"
-                  lang="ar"
-                >
-                  <span className={`font-arabic ${ARABIC_SIZES[sizeStep]} leading-[2.2]`}>{ayah.text}</span>
-                  {/* Ayah 0 is the Basmala, which every surah but At-Tawbah
-                      opens with and which is not one of its numbered ayat —
-                      Al-Fatihah counts it as ayah 1 and so never reaches
-                      here. It gets the line and the highlight like anything
-                      else, and no number, because it hasn't got one. */}
-                  {ayah.ayah > 0 && (
-                    <span
-                      className={`ms-2 align-middle text-xs ${
-                        isActive ? "text-accent/70" : "text-muted/40"
-                      }`}
-                    >
-                      {ayah.ayah}
-                    </span>
-                  )}
+                    className="block font-arabic text-[length:calc(var(--ar)*0.62)] leading-[1.9] text-balance text-muted/50 transition-colors duration-300 group-data-[lit]:text-[length:var(--ar)] group-data-[lit]:leading-[1.85] group-data-[lit]:text-text group-data-[lit]:transition-none"
+                  >
+                    {ayah.text}
+                    {/* The end-of-ayah mark with its number inside, as a
+                        mushaf has it; it was a small Latin digit. Ayah 0 is
+                        the Basmala, which every surah but At-Tawbah opens
+                        with and which is not one of its numbered ayat —
+                        Al-Fatihah counts it as ayah 1 and so never reaches
+                        here. It gets the line and the highlight like anything
+                        else, and no mark, because it hasn't got a number. */}
+                    {ayah.ayah > 0 && (
+                      <span className="ms-[0.2em] text-gold/40 group-data-[lit]:text-gold">
+                        {/* One string: as two text nodes the number was
+                            drawn beside the mark, not inside it. */}
+                        {`${END_OF_AYAH}${arabicDigits(ayah.ayah)}`}
+                      </span>
+                    )}
+                  </span>
                   {showMeaning && ayah.translation && (
                     <span
                       dir="ltr"
                       lang="en"
-                      className={`meaning-in mt-1 block text-left text-[15px] leading-relaxed ${
-                        isActive ? "text-text/85" : "text-muted/45"
-                      }`}
+                      className="meaning-in mt-1 block px-2 font-meaning text-[14px] leading-[1.45] text-muted/45 italic group-data-[lit]:mt-2.5 group-data-[lit]:text-[17px] group-data-[lit]:leading-[1.5] group-data-[lit]:text-[#c0c9d3]"
                     >
                       {ayah.translation}
                     </span>
                   )}
                 </button>
               </li>
-            );
-          })}
-        </ul>
+            ))}
+          </ul>
+        </div>
+        {!following && away && activeAyah !== null && (
+          <button
+            type="button"
+            onClick={follow}
+            className="absolute bottom-3 left-1/2 flex h-11 -translate-x-1/2 items-center gap-1.5 rounded-full bg-accent pr-4 pl-3.5 text-sm font-semibold whitespace-nowrap text-black shadow-lg shadow-black/50 transition active:scale-95"
+          >
+            {away === "up" ? <ArrowUp size={17} strokeWidth={2.4} /> : <ArrowDown size={17} strokeWidth={2.4} />}
+            Back to {ayahName(activeAyah).toLowerCase().replace("basmala", "the Basmala")}
+          </button>
+        )}
       </div>
 
-      {/* Pausing to dwell on an ayah is what reading along is for, and there
-          was no way to do it here: the view covers the player, so it meant
-          closing, pausing and opening again — found in the Simulator. In the
-          footer rather than over the text, so it never sits on a line being
-          read, and at the bottom, where a thumb already is. */}
-      <footer className="relative flex shrink-0 flex-col items-center border-t border-border/40 px-4 pt-2 pb-3">
-        {/* Its own line, never over the text: the ayah being repeated is
-            exactly the one someone is reading. */}
-        <p
-          aria-live="polite"
-          className={`mb-2 h-4 text-xs font-semibold text-accent ${ayahLoop ? "" : "invisible"}`}
-        >
-          {ayahLoop
-            ? `Repeating ayah ${ayahLoop.ayah}${ayahLoop.left === null ? " until you stop" : ` · ${ayahLoop.left} to go`}`
-            : " "}
-        </p>
-        <div className="relative flex w-full items-center justify-center">
-        <button
-          type="button"
-          onClick={cycleLoop}
-          disabled={!loopTarget && !ayahLoop}
-          aria-pressed={Boolean(ayahLoop)}
-          aria-label={
-            ayahLoop
-              ? `Repeating ayah ${ayahLoop.ayah} ${ayahLoop.times === null ? "until stopped" : `${ayahLoop.times} times`}. Tap to change.`
-              : "Repeat this ayah"
-          }
-          className={`absolute left-6 flex h-12 min-w-12 items-center justify-center gap-1 rounded-full px-3 text-sm font-bold transition active:scale-95 disabled:opacity-30 ${
-            ayahLoop ? "bg-accent text-black" : "bg-surface-2 text-text"
-          }`}
-        >
-          <Repeat size={18} />
-          {ayahLoop && <span>{ayahLoop.times === null ? "∞" : `${ayahLoop.times}×`}</span>}
-        </button>
-        <button
-          type="button"
-          onClick={onToggle}
-          aria-label={isPlaying ? "Pause" : "Play"}
-          className="flex h-14 w-14 items-center justify-center rounded-full bg-text text-bg transition active:scale-95"
-        >
-          {isPlaying ? (
-            <Pause size={22} fill="currentColor" />
-          ) : (
-            <Play size={22} fill="currentColor" className="ml-0.5" />
-          )}
-        </button>
-        {/* English under each ayah, off by default; remembered on this
-            phone. Opposite Repeat and drawn like it, as the translate mark
-            Safari and Apple Music's lyrics use: it was "EN" in the top
-            corner, which read as a language setting and sat out of a
-            thumb's reach (Nov 2026). */}
-        <button
-          type="button"
-          onClick={toggleMeaning}
-          aria-pressed={showMeaning}
-          aria-label={showMeaning ? "Hide English meaning" : "Show English meaning"}
-          className={`absolute right-6 flex h-12 min-w-12 items-center justify-center rounded-full px-3 transition active:scale-95 ${
-            showMeaning ? "bg-accent text-black" : "bg-surface-2 text-text"
-          }`}
-        >
-          <Languages size={18} />
-        </button>
+      {/* Everything a thumb needs, at the bottom where it already is: the
+          recitation's line, an ayah back and on, and the two things that
+          change how you read. Named, because three bare icons here were
+          guessed at (Nov 2026): the repeat was the player's repeat-the-surah
+          mark and nobody could tell it meant this ayah. */}
+      <footer className="relative shrink-0 px-6 pt-1 pb-3">
+        <input
+          type="range"
+          min={0}
+          max={max || 1}
+          step={1}
+          value={Math.min(currentTime, max)}
+          onChange={(e) => {
+            follow();
+            seek(Number(e.target.value));
+          }}
+          aria-label="Seek"
+          // A 4px line in a 44px field, as in the player (globals.css).
+          className="-my-4 h-11 w-full"
+          style={{ "--range-progress": `${progress}%` } as React.CSSProperties}
+        />
+        <div className="flex items-center justify-between text-xs text-muted tabular-nums">
+          <span className="w-12">{formatTime(currentTime)}</span>
+          <span className="font-semibold text-text/80" data-now-ayah>
+            {activeAyah === null ? "" : ayahName(activeAyah)}
+          </span>
+          <span className="w-12 text-right">
+            {max > 0 ? `-${formatTime(Math.max(0, max - currentTime))}` : "--:--"}
+          </span>
+        </div>
+        <div className="mt-1.5 flex items-center justify-center gap-7">
+          <button
+            type="button"
+            onClick={() => stepAyah(-1)}
+            aria-label="Previous ayah"
+            className="flex h-12 w-12 items-center justify-center rounded-full text-text transition active:scale-90"
+          >
+            <SkipBack size={24} fill="currentColor" />
+          </button>
+          <button
+            type="button"
+            onClick={onToggle}
+            aria-label={isPlaying ? "Pause" : "Play"}
+            className="flex h-14 w-14 items-center justify-center rounded-full bg-text text-bg transition active:scale-95"
+          >
+            {isPlaying ? (
+              <Pause size={22} fill="currentColor" />
+            ) : (
+              <Play size={22} fill="currentColor" className="ml-0.5" />
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => stepAyah(1)}
+            disabled={!nextEntry}
+            aria-label="Next ayah"
+            className="flex h-12 w-12 items-center justify-center rounded-full text-text transition active:scale-90 disabled:opacity-30"
+          >
+            <SkipForward size={24} fill="currentColor" />
+          </button>
+        </div>
+        <div className="mt-2.5 flex justify-center gap-2.5">
+          {/* One tap opens the counts. It cycled 3×, 5×, until stopped, off
+              on the button itself, which nothing on screen said. While
+              repeating it holds which ayah and which pass. */}
+          <button
+            type="button"
+            onClick={() => setSheet("repeat")}
+            disabled={!loopTarget && !ayahLoop}
+            aria-pressed={Boolean(ayahLoop)}
+            aria-live="polite"
+            aria-label={
+              ayahLoop
+                ? `Repeating ${ayahName(ayahLoop.ayah).toLowerCase()} ${ayahLoop.times === null ? "until stopped" : `${ayahLoop.times} times`}. Tap to change.`
+                : "Repeat this ayah"
+            }
+            className={chip(Boolean(ayahLoop))}
+          >
+            <Repeat1 size={17} />
+            {ayahLoop
+              ? `${ayahName(ayahLoop.ayah)} · ${
+                  ayahLoop.times === null || ayahLoop.left === null
+                    ? "∞"
+                    : `${ayahLoop.times - ayahLoop.left + 1} of ${ayahLoop.times}`
+                }`
+              : "Repeat ayah"}
+          </button>
+          {/* English under each ayah, off by default; remembered on this
+              phone. */}
+          <button
+            type="button"
+            onClick={toggleMeaning}
+            aria-pressed={showMeaning}
+            aria-label={showMeaning ? "Hide English meaning" : "Show English meaning"}
+            className={chip(showMeaning)}
+          >
+            <Languages size={17} />
+            English
+          </button>
         </div>
       </footer>
+
+      {sheet === "repeat" && (
+        <BottomSheet title={`Repeat ${loopName.toLowerCase().replace("basmala", "the Basmala")}`} onClose={() => setSheet("none")}>
+          <div className="flex gap-2 px-5 pt-1 pb-3">
+            {(["off", ...LOOP_CHOICES] as const).map((choice) => {
+              const on = ayahLoop ? choice === ayahLoop.times : choice === "off";
+              return (
+                <button
+                  key={String(choice)}
+                  type="button"
+                  onClick={() => chooseLoop(choice)}
+                  aria-pressed={on}
+                  aria-label={choice === "off" ? "Off" : choice === null ? "Until stopped" : `${choice} times`}
+                  className={`flex h-14 flex-1 items-center justify-center rounded-2xl text-base font-semibold transition active:scale-95 ${
+                    on ? "bg-accent text-black" : "bg-surface-2 text-text"
+                  }`}
+                >
+                  {choice === "off" ? "Off" : choice === null ? "∞" : `${choice}×`}
+                </button>
+              );
+            })}
+          </div>
+        </BottomSheet>
+      )}
+
+      {sheet === "text" && (
+        <BottomSheet title="Text" onClose={() => setSheet("none")}>
+          {preview && (
+            <p
+              dir="rtl"
+              lang="ar"
+              className="line-clamp-2 px-5 pb-3 text-center font-arabic leading-[1.85]"
+              style={{ fontSize: ARABIC_SIZES[sizeStep] }}
+            >
+              {preview.text}
+            </p>
+          )}
+          <div className="flex min-h-14 items-center border-t border-border/60 px-5">
+            <span className="flex-1">Arabic size</span>
+            {/* A minus, a plus and a dot for each size with the ones reached
+                lit: the owner's pick from mock-ups (Nov 2026) over two bare
+                letters, which said neither which size was on nor how many
+                there were. */}
+            <div className="flex items-center gap-3" data-size-step={sizeStep}>
+              <button
+                onClick={() => setSizeStep(sizeStep - 1)}
+                disabled={sizeStep === 0}
+                aria-label="Smaller text"
+                className="flex h-12 w-12 items-center justify-center rounded-full bg-surface-2 text-[13px] font-semibold transition active:scale-95 disabled:opacity-30"
+              >
+                A−
+              </button>
+              <span aria-hidden className="flex items-center gap-1.5">
+                {ARABIC_SIZES.map((size, i) => (
+                  <span key={size} className={`h-1.5 w-1.5 rounded-full ${i <= sizeStep ? "bg-accent" : "bg-muted/35"}`} />
+                ))}
+              </span>
+              <button
+                onClick={() => setSizeStep(sizeStep + 1)}
+                disabled={sizeStep === ARABIC_SIZES.length - 1}
+                aria-label="Larger text"
+                className="flex h-12 w-12 items-center justify-center rounded-full bg-surface-2 text-[17px] font-semibold transition active:scale-95 disabled:opacity-30"
+              >
+                A+
+              </button>
+            </div>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={showMeaning}
+            onClick={toggleMeaning}
+            className="flex min-h-14 w-full items-center border-t border-border/60 px-5 text-left"
+          >
+            <span className="flex-1">English</span>
+            <span className={`relative h-[30px] w-[50px] rounded-full transition-colors ${showMeaning ? "bg-accent" : "bg-surface-2"}`}>
+              <span
+                className={`absolute top-[3px] left-[3px] h-6 w-6 rounded-full bg-white transition-transform ${
+                  showMeaning ? "translate-x-5" : ""
+                }`}
+              />
+            </span>
+          </button>
+        </BottomSheet>
+      )}
     </div>
   );
 }
@@ -565,12 +869,24 @@ function subscribeMeaning(callback: () => void) {
 }
 
 /**
- * The Arabic's sizes, smallest first; the second is the one it opens at.
- * Five, a little apart, so each press of the stepper is a change you can
- * see. There were four (20, 24, 30, 36px) and a step saved then still means
- * about the same size now. Classes written out whole so Tailwind sees them.
+ * The lit ayah's size in px, smallest first; the second is the one it opens
+ * at. Five, a little apart, so each press of the stepper is a change you can
+ * see. They were 22 to 41px when every ayah was drawn at the one size; with
+ * only the lit ayah at full size (the rest are 0.62 of it) each step is a
+ * little larger, and a step saved then still means about the same place in
+ * the range.
  */
-const ARABIC_SIZES = ["text-[22px]", "text-[26px]", "text-[30px]", "text-[35px]", "text-[41px]"] as const;
+const ARABIC_SIZES = [28, 33, 38, 43, 48] as const;
+/** An ayah over this share of the list's height is placed by its top, not its middle. */
+const TALL_AYAH_SHARE = 0.74;
+/** Where its top goes, as a share of the list's height: clear of the fade at the top edge. */
+const TALL_AYAH_TOP = 0.13;
+/** How much of the list a tall ayah's Arabic is read in; the rest is left for its meaning under it. */
+const TALL_READING_SHARE = 0.6;
+/** How long after a tall ayah is lit before it starts moving, so the glide that placed it finishes first. */
+const TALL_GLIDE_AFTER_MS = 700;
+/** Back restarts the ayah being recited once it is this far in; before that it goes to the one before. */
+const BACK_RESTARTS_AFTER_SECONDS = 2;
 const DEFAULT_SIZE_STEP = 1;
 const SIZE_KEY = "layl:arabic-size";
 
