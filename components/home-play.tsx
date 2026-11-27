@@ -59,9 +59,9 @@ export default function HomePlay({
   );
 }
 
-const pill =
+export const pill =
   "flex h-[60px] w-full items-center gap-3 rounded-full border border-white/[0.09] bg-white/[0.06] pr-2.5 pl-2 text-left transition active:scale-[0.99]";
-const playCircle = "flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent text-[#04130d]";
+export const playCircle = "flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent text-[#04130d]";
 
 function PlayPill({ resume, start }: { resume: PlayerTrack | null; start: PlayerTrack[] }) {
   const { current, isPlaying, toggle, playQueue, lastPositionOf } = usePlayer();

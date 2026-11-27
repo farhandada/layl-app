@@ -886,9 +886,13 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   pill's place with a wheel of reciters' faces; the owner: "I don't like the
   sort of concept at all … when you swipe, it's too not intuitive. Also, it's
   just way too big." Choosing whose is the surah page's job. The name is not
-  gold, at their word. The line goes once a whole Al-Kahf has been heard. A
-  look for the Al-Kahf page itself was mocked (`part-kahf-page`) and not yet
-  picked.
+  gold, at their word. The line goes once a whole Al-Kahf has been heard. **Al-Kahf's
+  page is its own** (look 1 of `part-kahf-page`, picked the same day): the
+  surah page under the night card's sky, "Jumu'ah" over the name while it is
+  (`getIsJumuah`), and Home's pill (`components/kahf-play.tsx`: the Al-Kahf
+  sounding, else the one you are partway through, else the first listed) in
+  place of Play and Shuffle. The sky's gradient starts from the page's own
+  colour: begun blue, it ended in a hard line under the status bar.
   Also in progress is the shelf at 112px (`TrackShelf small`); section
   headings lost their green icons; Recently added is the same rows, bigger
   (`TrackList roomy`); Popular in Layl is the same grid with bigger faces

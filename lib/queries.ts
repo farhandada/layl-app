@@ -849,6 +849,30 @@ export async function getPlaylist(id: string) {
 }
 
 /**
+ * The phone's clock while it is Jumu'ah there (maghrib to maghrib, by the
+ * sunset where its zone is; lib/home-shelves.ts), else null. `at` overrides
+ * it in development only, as "thu-21".
+ */
+async function jumuahClock(at?: string) {
+  let zone: string | undefined;
+  try {
+    zone = (await cookies()).get(TIME_ZONE_COOKIE)?.value;
+  } catch {
+    return null;
+  }
+  const read = devClock(at) ?? clockIn(zone);
+  const today = dateKeyIn(zone);
+  if (!read || !today) return null;
+  const clock = { weekday: read.weekday, minutes: read.minutes, sunset: sunsetMinutes(zone, today) };
+  return kahfIsDue(clock) ? clock : null;
+}
+
+/** Whether it is Jumu'ah on the phone's clock: the label on Al-Kahf's page. */
+export async function getIsJumuah(at?: string): Promise<boolean> {
+  return (await jumuahClock(at)) !== null;
+}
+
+/**
  * Whether Home offers Al-Kahf (the line in the night card,
  * components/home-play.tsx): it is Jumu'ah on the phone's clock
  * (lib/home-shelves.ts says when), there is a whole Al-Kahf to open, and none
@@ -862,18 +886,8 @@ export async function getPlaylist(id: string) {
  * yes or no. Heard means finished: one you started and left keeps the line.
  */
 export async function getKahfDue(at?: string): Promise<boolean> {
-  let zone: string | undefined;
-  try {
-    zone = (await cookies()).get(TIME_ZONE_COOKIE)?.value;
-  } catch {
-    return false;
-  }
-  const read = devClock(at) ?? clockIn(zone);
-  const today = dateKeyIn(zone);
-  if (!read || !today) return false;
-  // Maghrib to maghrib, by the sunset where this phone's zone is.
-  const clock = { weekday: read.weekday, minutes: read.minutes, sunset: sunsetMinutes(zone, today) };
-  if (!kahfIsDue(clock)) return false;
+  const clock = await jumuahClock(at);
+  if (!clock) return false;
 
   const { accountId } = await currentAccount();
   const since = new Date(Date.now() - minutesSinceJumuahBegan(clock) * 60_000);
