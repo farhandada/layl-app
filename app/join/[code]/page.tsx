@@ -1,6 +1,7 @@
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import NightSky from "@/components/night-sky";
+import JoinSubmit from "@/components/join-submit";
 import { SESSION_COOKIE, sessionFrom } from "@/lib/auth";
 import { inviteCodeFromLink } from "@/lib/invite-code";
 import { clientKey, rateLimit } from "@/lib/rate-limit";
@@ -59,12 +60,7 @@ export default async function JoinPage({ params }: { params: Promise<{ code: str
         </h1>
         {/* A plain form, so it works before any script has loaded. */}
         <form method="post" action={`/join/${typed}/go`}>
-          <button
-            type="submit"
-            className="h-14 w-full rounded-full bg-accent text-base font-semibold text-black transition active:scale-[0.98]"
-          >
-            Get started
-          </button>
+          <JoinSubmit className="h-14 w-full rounded-full bg-accent text-base font-semibold text-black transition active:scale-[0.98]" />
         </form>
       </div>
     </main>
