@@ -1,4 +1,5 @@
 import { ChevronRight, Settings } from "lucide-react";
+import { listenTime } from "@/lib/listen-time";
 import BackButton from "@/components/back-button";
 import PrefetchLink from "@/components/prefetch-link";
 import ScrollToHash from "@/components/scroll-to-hash";
@@ -114,7 +115,7 @@ export default async function AccountPage() {
               id: r.id,
               name: r.name,
               photoUrl: r.photoUrl,
-              caption: `${r.minutesListened} min`,
+              caption: listenTime(r.minutesListened),
             }))}
           />
         </Block>
@@ -182,10 +183,9 @@ function Block({
   );
 }
 
-/** Whole hours once there are any, minutes before — "37h", "45 min". */
+/** "45 min", "5 h 26 min", "37 h" (lib/listen-time.ts). */
 function formatListened(seconds: number): string {
-  const minutes = Math.floor(seconds / 60);
-  return minutes >= 60 ? `${Math.floor(minutes / 60)}h` : `${minutes} min`;
+  return listenTime(Math.floor(seconds / 60));
 }
 
 /**

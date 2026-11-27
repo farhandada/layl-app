@@ -588,6 +588,25 @@ export default function PlayerProvider({
       });
   }, [current]);
 
+  /**
+   * Starts a recitation on the element in the calling task, ahead of the
+   * render that will make it current (see onEnded for why: a locked iPhone
+   * may freeze the page before that render). The load effect then finds it
+   * already loaded and leaves it be. Not before the list of downloads is
+   * known, since the address depends on it.
+   */
+  const startNow = useCallback((track: PlayerTrack | undefined) => {
+    const audio = audioRef.current;
+    if (!audio || !track || !downloadsKnown() || loadedTrackRef.current === track.audioUrl) return;
+    loadedTrackRef.current = track.audioUrl;
+    pendingSeekRef.current = null;
+    audio.src = new URL(playableUrl(track.audioUrl, levelSteps(track)), window.location.origin).href;
+    audio.load();
+    setCurrentTime(0);
+    setDuration(track.durationSeconds || 0);
+    audio.play().catch(() => setIsPlaying(false));
+  }, []);
+
   // ---- advance / repeat --------------------------------------------------
   const advance = useCallback(() => {
     const audio = audioRef.current;
@@ -745,6 +764,17 @@ export default function PlayerProvider({
         setIsPlaying(false);
         return;
       }
+      // The next recitation is started here, inside the element's own
+      // `ended`, not by the render that advance() asks for. With the phone
+      // locked, iOS keeps a page running only while it is making sound: the
+      // moment this recitation ends the page may be frozen, and a render
+      // scheduled for later (then the load effect after it) never ran — the
+      // owner, Nov 27 2026: "I make my phone sleep and it's not going to the
+      // next one". The Simulator does not freeze it, so there it always
+      // moved on (three in a row, locked). Setting the source and calling
+      // play() in this same task keeps the audio going without a gap for
+      // iOS to stop at; the load effect then finds it already loaded.
+      if (repeat !== "one" && index + 1 < queue.length) startNow(queue[index + 1]);
       advance();
     };
 
@@ -789,7 +819,7 @@ export default function PlayerProvider({
       audio.removeEventListener("ended", onEnded);
       audio.removeEventListener("error", onError);
     };
-  }, [advance, sleepAfterTrack, sleepEndsAt, report, repeat, applyLoop]);
+  }, [advance, sleepAfterTrack, sleepEndsAt, report, repeat, applyLoop, queue, index, startNow]);
 
   /**
    * How often `currentTime` is refreshed while playing and the tab is in the
@@ -1024,6 +1054,8 @@ export default function PlayerProvider({
 
   const next = useCallback(() => {
     if (index + 1 < queue.length) {
+      // From the lock screen too, so started in the press itself (startNow).
+      startNow(queue[index + 1]);
       autoPlayRef.current = true;
       setQueue((q) => settle(q, index + 1));
       setIndex(index + 1);
@@ -1048,7 +1080,7 @@ export default function PlayerProvider({
       setQueue(shuffle && base.length > 1 ? shuffled(base) : base);
       setIndex(0);
     }
-  }, [queue, index, repeat, shuffle]);
+  }, [queue, index, repeat, shuffle, startNow]);
 
   const prev = useCallback(() => {
     const audio = audioRef.current;

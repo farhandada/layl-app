@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { LogOut, Pencil, UserPlus } from "lucide-react";
 import BackButton from "@/components/back-button";
@@ -23,6 +23,7 @@ import {
   type Ranked,
 } from "@/lib/circle-sky";
 import { parseAvatar } from "@/lib/account-identity";
+import { listenParts, listenTimeShort } from "@/lib/listen-time";
 import type { Role } from "@/lib/auth";
 
 /**
@@ -70,7 +71,7 @@ export default function CircleBoard({
   const goalText = `YOUR ${goalMin} MIN GOAL`;
   const labelText = (r: Ranked) => ({
     text: r.me ? "You" : skyName(r.name, ranked.length),
-    mins: minutesOf(r.seconds) > 0 ? `${minutesOf(r.seconds)}m` : "",
+    mins: minutesOf(r.seconds) > 0 ? listenTimeShort(minutesOf(r.seconds)) : "",
   });
   // Real widths once the font is in, so placing is done on the text as
   // drawn; the estimate stands for the first paint (and the server's).
@@ -237,8 +238,13 @@ export default function CircleBoard({
             <AccountPicture size={42} role={r.role as Role} name={r.name} avatar={parseAvatar(r.avatar)} />
             <span className="min-w-0 flex-1 truncate text-[16px] font-semibold">{r.me ? "You" : r.name}</span>
             <span className="text-[17px] font-extrabold tabular-nums">
-              {minutesOf(r.seconds)}
-              <span className="ml-0.5 text-[12px] font-semibold text-muted">min</span>
+              {listenParts(minutesOf(r.seconds)).map((p, i) => (
+                <Fragment key={p.unit}>
+                  {i > 0 && " "}
+                  {p.value}
+                  <span className="ml-0.5 text-[12px] font-semibold text-muted">{p.unit}</span>
+                </Fragment>
+              ))}
             </span>
           </li>
         ))}

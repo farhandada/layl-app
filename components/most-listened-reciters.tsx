@@ -1,4 +1,5 @@
 import PrefetchLink from "@/components/prefetch-link";
+import { listenTime } from "@/lib/listen-time";
 import ReciterAvatar from "@/components/reciter-avatar";
 import type { MostListenedReciter } from "@/lib/queries";
 
@@ -51,7 +52,7 @@ export default function MostListenedReciters({
             <span className="min-w-0 flex-1 truncate text-sm font-medium">
               {reciter.name}
             </span>
-            <span className="shrink-0 text-xs text-muted">{reciter.minutesListened} min</span>
+            <span className="shrink-0 text-xs text-muted">{listenTime(reciter.minutesListened)}</span>
           </PrefetchLink>
         </li>
       ))}

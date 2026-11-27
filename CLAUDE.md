@@ -1210,6 +1210,19 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   phone; read a paste of it before changing this. `audioSession.state`
   reads undefined in the Simulator, so the interruption handler may be
   dead weight.
+- **The next recitation is started inside `ended`, not by a render**
+  (`startNow` in `components/player-provider.tsx`, Nov 27 2026). The owner:
+  with the phone asleep the queue stopped between recitations. A locked
+  iPhone keeps a page running only while it sounds, and the load used to
+  wait for the render advance() asked for. The Simulator moved on locked
+  every time (three in a row), so it cannot show this; `pnpm test:phone
+  next` reads the element's address inside the `ended` dispatch and fails
+  with the start moved back into the effect. Lock-screen Next does the
+  same. Whether it fixes the owner's phone is theirs to say.
+- **Listening time reads as hours past sixty minutes** (`lib/listen-time.ts`:
+  "45 min", "5 h 26 min", "37 h" from ten hours; "5h 26m" on a circle's
+  sky). The owner, Nov 27 2026, on "326 min" for their top reciter. Use it
+  wherever listening is counted; goals stay in minutes.
 - **The Now Playing tile is held by whatever sounds** (`lib/now-playing.ts`,
   Nov 20 2026). The player owned the Media Session alone, so with a Discover
   passage playing the Dynamic Island showed the player's last recitation,

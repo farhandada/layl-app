@@ -1158,6 +1158,51 @@ async function checkPlayingFrom(browser: Browser) {
 }
 
 /**
+ * When a recitation ends, the next one is already loading in that same
+ * moment, not a render later. With the phone locked, iOS may freeze a page
+ * the instant its sound stops, and the owner's queue stopped there between
+ * recitations (Nov 27 2026); the Simulator doesn't freeze it, so this
+ * reads the element's address inside the `ended` dispatch itself, after
+ * the player's own listener ran. Fails with the start moved back into the
+ * load effect.
+ */
+async function checkNextOnEnd(browser: Browser) {
+  const page = await signedInPage(browser);
+  await page.goto(`${BASE}/surah/112`);
+  await page.locator("button", { hasText: /^Play$/ }).first().tap();
+  await page.waitForFunction(() => {
+    const a = document.querySelector<HTMLAudioElement>("audio:not([data-clip-audio])");
+    return a && !a.paused && Number.isFinite(a.duration) && a.duration > 0;
+  }, null, { timeout: 30_000 });
+  await page.waitForSelector('button[aria-label="Next"]:not([disabled])', { timeout: 10_000 }).catch(() => null);
+  const result = await page.evaluate(
+    () =>
+      new Promise<{ before: string; inEnded: string; playingAfter: boolean }>((resolve) => {
+        const a = document.querySelector<HTMLAudioElement>("audio:not([data-clip-audio])")!;
+        a.muted = true;
+        const before = a.src;
+        // Added after the player's own listener, so it hears the event second.
+        a.addEventListener(
+          "ended",
+          () => {
+            const inEnded = a.src;
+            setTimeout(() => resolve({ before, inEnded, playingAfter: !a.paused }), 1500);
+          },
+          { once: true },
+        );
+        a.currentTime = Math.max(0, a.duration - 0.4);
+      }),
+  );
+  check(
+    "the next recitation loads in the ended event itself",
+    result.inEnded !== result.before,
+    result.inEnded !== result.before ? "address changed inside ended" : "still the finished recitation",
+  );
+  check("and plays", result.playingAfter, result.playingAfter ? "playing" : "paused");
+  await page.context().close();
+}
+
+/**
  * The feed meets the tab bar with nothing between them. Its bottom was the
  * bar's height rounded to a whole pixel, and in the Home Screen app the
  * home-indicator padding makes that height fractional: on the owner's
@@ -1210,6 +1255,7 @@ async function main() {
     if (want("seeall")) await checkSeeAllLands(browser);
     if (want("breaks")) await checkBreaks(browser);
     if (want("from")) await checkPlayingFrom(browser);
+    if (want("next")) await checkNextOnEnd(browser);
     if (want("discover") || want("gap")) await checkFeedMeetsBar(browser);
     if (want("discover")) await checkDiscover(browser);
     if (want("discover") || want("slow")) await checkDiscoverSlow(browser);

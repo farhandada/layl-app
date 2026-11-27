@@ -1,4 +1,5 @@
 import BackButton from "@/components/back-button";
+import { listenTime } from "@/lib/listen-time";
 import { getRole } from "@/lib/session-role";
 import ScrollToHash from "@/components/scroll-to-hash";
 import ReciterAvatar from "@/components/reciter-avatar";
@@ -118,7 +119,7 @@ export default async function ReciterPage({ params }: Props) {
                 <span aria-hidden>·</span>
                 <span className="inline-flex items-center gap-1">
                   <Headphones size={13} />
-                  {minutesThisMonth} min this month
+                  {listenTime(minutesThisMonth)} this month
                 </span>
               </>
             )}
