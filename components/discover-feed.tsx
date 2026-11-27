@@ -3,13 +3,13 @@
 import { holdNowPlaying, releaseNowPlaying } from "@/lib/now-playing";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { Activity, Bookmark, Check, Heart, Play } from "lucide-react";
+import { Bookmark, Check, Heart, Play } from "lucide-react";
 import PrefetchLink from "@/components/prefetch-link";
 import ReciterAvatar from "@/components/reciter-avatar";
 import SurahArabic from "@/components/surah-arabic";
 import { OPEN_PLAYER_EVENT, PLAYER_CLOSED_EVENT } from "@/components/player-bar";
 import { usePlayer } from "@/components/player-provider";
-import { useAccountId, useCanEdit } from "@/components/role-provider";
+import { useAccountId } from "@/components/role-provider";
 import { useToast } from "@/components/toast-provider";
 import { followedNow, setFollowed } from "@/lib/follow-state";
 import {
@@ -125,7 +125,6 @@ export default function DiscoverFeed() {
   const [mode, setMode] = useState<FeedMode>(() => feedState.mode);
   /** The diagnostics panel's text while it is open (lib/clip-diag.ts). */
   const [panel, setPanel] = useState<string | null>(null);
-  const canEdit = useCanEdit();
   const pick = (next: FeedMode) => {
     if (next === mode) {
       // Three quick taps on the open tab's name: what this phone measured.
@@ -166,21 +165,6 @@ export default function DiscoverFeed() {
             {label}
           </button>
         ))}
-        {/* The way in to what this phone measured (lib/clip-diag.ts), for
-            the owner only. A plain button: the three-taps-on-the-title
-            gesture it also answers to didn't open for the owner on the day
-            it was needed. Faint, since it is a tool and not part of the
-            feed. */}
-        {canEdit && (
-          <button
-            type="button"
-            onClick={() => setPanel(report())}
-            aria-label="Discover diagnostics"
-            className="pointer-events-auto ml-auto flex h-12 w-12 items-center justify-center text-white/35"
-          >
-            <Activity size={18} />
-          </button>
-        )}
       </div>
       {panel !== null && (
         <div className="fixed inset-0 z-[60] flex flex-col bg-black/95 p-4 pt-[calc(env(safe-area-inset-top)+1rem)]">

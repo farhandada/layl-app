@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import { localDateKey } from "@/lib/local-date";
-import { forgetCachedPages } from "@/lib/forget-pages";
 import { useToast } from "@/components/toast-provider";
 import { GOAL_MINUTES } from "@/lib/streak";
 import { emitGoalChanged, emitStreakEarned, type StreakEarned } from "@/lib/streak-event";
@@ -39,36 +38,6 @@ export function StreakFigure() {
         </>
       )}
     </span>
-  );
-}
-
-/**
- * Drops the screens this phone keeps for opening offline (public/sw.js), the
- * way Spotify's Storage settings clear its cache. Audio and the app itself are
- * left alone, so nothing has to be fetched again but the pages. The fix for a
- * phone showing a screen that looks stale, without signing out.
- */
-export function ClearSavedPages({ className, icon }: { className: string; icon?: React.ReactNode }) {
-  const toast = useToast();
-  const [pending, setPending] = useState(false);
-
-  return (
-    <button
-      type="button"
-      disabled={pending}
-      className={className}
-      onClick={() => {
-        setPending(true);
-        forgetCachedPages().then(() => {
-          setPending(false);
-          toast("Saved pages cleared");
-        });
-      }}
-    >
-      {icon}
-      <span className="min-w-0 flex-1 text-base">Clear saved pages</span>
-      <span className="text-xs text-muted">{pending ? "Clearing…" : ""}</span>
-    </button>
   );
 }
 

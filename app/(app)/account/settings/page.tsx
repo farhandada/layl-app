@@ -1,14 +1,11 @@
 import Link from "next/link";
 import {
-  AudioLines,
   Bell,
   ChevronRight,
   Download,
   FastForward,
   KeyRound,
   LifeBuoy,
-  RotateCcw,
-  ScrollText,
   Trash2,
   Shield,
   Users,
@@ -20,7 +17,7 @@ import SignOutButton from "@/components/sign-out-button";
 import YourCodeRow from "@/components/your-code-row";
 import { AccountPicture } from "@/components/account-avatar";
 import { SETTINGS_ROW as row, SettingsGroup, SettingsIcon } from "@/components/settings-group";
-import { ClearSavedPages, DownloadsRow } from "@/components/account-client";
+import { DownloadsRow } from "@/components/account-client";
 import { NotificationsRow } from "@/components/daily-reminder";
 import SkipBreaksRow from "@/components/skip-breaks-row";
 import { getSessionExpiry } from "@/lib/session-role";
@@ -33,11 +30,15 @@ export const metadata = { title: "Settings · Layl" };
 
 /**
  * What used to fill the bottom half of the account screen — which sign-in
- * this is, when it runs out, switching, clearing saved pages, the version,
+ * this is, when it runs out, switching, the version,
  * Log out — on a screen of its own behind one "Settings" row, the way
  * Spotify's profile keeps its settings a tap away rather than underneath.
  * Moved in Nov 2026 when the account screen became about listening; drawn
  * as grouped cards since Nov 22 (components/settings-group.tsx).
+ *
+ * No rows for Check timings (/account/timings), Audio log
+ * (/account/audio-log) or Clear saved pages: the owner took them out on
+ * Nov 27 2026. The two screens are still there, by address.
  */
 export default async function SettingsPage() {
   const [{ role, name }, expiresAt] = await Promise.all([
@@ -102,18 +103,6 @@ export default async function SettingsPage() {
             <span className="text-base text-muted">{testerCount === 0 ? "None" : testerCount}</span>
             <ChevronRight size={18} className="text-muted" />
           </PrefetchLink>
-          <PrefetchLink href="/account/timings" className={row}>
-            <SettingsIcon icon={AudioLines} tint="#d9822b" />
-            <span className="flex-1 text-base">Check timings</span>
-            <ChevronRight size={18} className="text-muted" />
-          </PrefetchLink>
-          {/* What this phone's audio did, for whether another app's sound
-              interrupts Layl (lib/audio-session.ts). */}
-          <PrefetchLink href="/account/audio-log" className={row}>
-            <SettingsIcon icon={ScrollText} tint="#56606c" />
-            <span className="flex-1 text-base">Audio log</span>
-            <ChevronRight size={18} className="text-muted" />
-          </PrefetchLink>
         </SettingsGroup>
       ) : (
         <SettingsGroup title="Account">
@@ -133,7 +122,6 @@ export default async function SettingsPage() {
 
       <SettingsGroup title="This phone">
         <DownloadsRow className={row} icon={<SettingsIcon icon={Download} tint="#2a9d8f" />} />
-        <ClearSavedPages className={row} icon={<SettingsIcon icon={RotateCcw} tint="#56606c" />} />
       </SettingsGroup>
 
       <SettingsGroup title="About">

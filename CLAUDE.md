@@ -832,8 +832,10 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   rules; `pnpm test:push-send` sends every kind for real into a stand-in
   push service over HTTPS and decrypts what arrives (it writes throwaway
   rows and refuses to run if any other subscription exists).
-- **Check timings is how follow-along complaints arrive.** Settings → Check
-  timings (owner only) plays each ayah exactly as the stored timeline cuts it
+- **Check timings is how follow-along complaints arrive.**
+  `/account/timings` (owner only; its Settings row came off Nov 27 2026, so
+  put it back when there is a batch to check, since the Home Screen app has no
+  address bar) plays each ayah exactly as the stored timeline cuts it
   and records Right / Early / Late / Cut off / Wrong ayah in `TimingFeedback`.
   `pnpm timings:feedback` prints them (against production with the usual
   dotenv override). Fix from those, not from a description of a feeling.
@@ -1014,7 +1016,8 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   passage is a file of its own in a second element (below), which is how
   all of them were played at first; only one element ever plays.
   **Discover measures itself on the phone it runs on** (`lib/clip-diag.ts`):
-  three quick taps on the open tab's name ("For you") open a panel with the
+  three quick taps on the open tab's name ("For you") open a panel (the
+  owner's button for it came off Nov 27 2026) with the
   iOS version, which audio path is in use, tab-tap and swipe to sound in ms
   and whether the passage was ready, each fetch's size and time, frames
   dropped in a drag, and every time the audio waited for data; Copy puts it
@@ -1202,8 +1205,8 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   (`lib/audio-session.ts`, Nov 22 2026), so another app's sound should
   pause it as it pauses Spotify; the owner heard a recitation and an
   Instagram reel play over each other. Not reproduced: the Simulator has no
-  Instagram, and Photos re-mutes and stops its video off screen. Settings →
-  Audio log (owner) keeps every play, pause and session change on the
+  Instagram, and Photos re-mutes and stops its video off screen. The audio log
+  (`/account/audio-log`, no Settings row since Nov 27 2026) keeps every play, pause and session change on the
   phone; read a paste of it before changing this. `audioSession.state`
   reads undefined in the Simulator, so the interruption handler may be
   dead weight.
