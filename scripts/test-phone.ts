@@ -342,6 +342,36 @@ async function checkFocus(page: Page, ayat: Ayah[]) {
 }
 
 /**
+ * The two chips under the transport stay where they are when Repeat turns
+ * on. Sized to their words and centred as a pair, both slid sideways when
+ * "Repeat ayah" became its count (the owner, Nov 27 2026: "it goes out of
+ * place and doesn't stay into place").
+ */
+async function checkChipsStay(page: Page) {
+  const places = () =>
+    page.evaluate(() =>
+      Array.from(document.querySelectorAll<HTMLElement>('footer button[aria-label^="Repeat"], footer button[aria-label$="English meaning"]')).map((b) => {
+        const r = b.getBoundingClientRect();
+        return [Math.round(r.left), Math.round(r.width)];
+      }),
+    );
+  const before = await places();
+  await page.locator('button[aria-label="Repeat this ayah"]').tap();
+  await page.locator('button[aria-label="Until stopped"]').tap();
+  await page.waitForTimeout(500);
+  const during = await places();
+  await page.locator('footer button[aria-label^="Repeating"]').tap();
+  await page.locator('button[aria-label="Off"]').tap();
+  await page.waitForTimeout(300);
+  await page.evaluate(() => document.querySelector("audio")!.pause());
+  check(
+    "Repeat and English stay put when Repeat turns on",
+    before.length === 2 && JSON.stringify(before) === JSON.stringify(during),
+    `${JSON.stringify(before)} then ${JSON.stringify(during)}`,
+  );
+}
+
+/**
  * Discover's swipe feed: it opens playing when the tab's tap unlocked it, a
  * passage stays inside its own edges and goes round again at the end, the
  * ayah lit is the one being recited, a swipe plays the next passage with no
@@ -1190,6 +1220,7 @@ async function main() {
       if (want("english")) await checkEnglishKeepsPlace(page, ayat);
       if (want("repeat")) await checkRepeat(page, ayat);
       if (want("focus")) await checkFocus(page, ayat);
+      if (want("focus")) await checkChipsStay(page);
     }
   } finally {
     await browser.close();

@@ -114,23 +114,6 @@ function whereIsLit(list: HTMLElement): "up" | "down" | null {
   return null;
 }
 
-/** The ayah nearest the middle of the list, which is where this view keeps the eye. */
-function nearestMiddle(list: HTMLElement): HTMLElement | null {
-  const view = list.getBoundingClientRect();
-  const middle = view.top + view.height / 2;
-  let best: HTMLElement | null = null;
-  let bestGap = Infinity;
-  for (const el of list.querySelectorAll<HTMLElement>("[data-ayah]")) {
-    const r = el.getBoundingClientRect();
-    const gap = r.top > middle ? r.top - middle : r.bottom < middle ? middle - r.bottom : 0;
-    if (gap < bestGap) {
-      best = el;
-      bestGap = gap;
-    }
-  }
-  return best;
-}
-
 /** What an ayah is called on a button: the Basmala has no number (ayah 0). */
 const ayahName = (ayah: number) => (ayah === 0 ? "Basmala" : `Ayah ${ayah}`);
 
@@ -412,31 +395,26 @@ export default function FollowAlong({
     seekTo(target.startSeconds);
   };
 
-  // Which ayah is lit is written on the list by hand, not by a render, so the
-  // page can be held still across it. The lit ayah is drawn larger than the
-  // rest, so every change shrinks one block and grows another: left to a
-  // render, everything under the old one jumps up by the difference and the
-  // scroll then chases it. Here one ayah's top is measured, the mark moved,
-  // and the scroll put back by what that ayah shifted, all before paint —
-  // the new ayah while following, else whatever you are reading. Then the
-  // lit one is brought to the middle.
+  // Brings the lit ayah to the middle whenever it changes. Every ayah is the
+  // one size, lit or not, so nothing on the page moves but the scroll: for a
+  // day (Nov 27 2026) the lit ayah was drawn larger than the rest, and each
+  // change shrank one block and grew the next. Held still by measurement it
+  // still read as a lurch, and the owner said so the same day: "when it goes
+  // from one ayah to the next it just looks a little bit weird … make it the
+  // same size". A layout effect, so the first placing on opening is never
+  // seen from the top of the surah.
   const opened = useRef(false);
+  const placed = useRef<number | null>(null);
   useLayoutEffect(() => {
     const list = listRef.current;
     if (!open || !list) {
       opened.current = false;
+      placed.current = null;
       return;
     }
     const want = activeAyah === null ? null : list.querySelector<HTMLElement>(`[data-ayah="${activeAyah}"]`);
-    const lit = list.querySelector<HTMLElement>("[data-lit]");
-    const changed = lit !== want;
-    if (changed) {
-      const hold = following ? (want ?? lit) : nearestMiddle(list);
-      const top = hold?.getBoundingClientRect().top;
-      lit?.removeAttribute("data-lit");
-      want?.setAttribute("data-lit", "");
-      if (hold && top !== undefined) list.scrollTop += hold.getBoundingClientRect().top - top;
-    }
+    const changed = placed.current !== activeAyah;
+    placed.current = activeAyah;
     // Straight there on opening; a glide from the top of a long surah is a
     // second of blur before the first ayah can be read.
     //
@@ -513,9 +491,15 @@ export default function FollowAlong({
   const progress = max > 0 ? (Math.min(currentTime, max) / max) * 100 : 0;
   const loopName = ayahLoop ? ayahName(ayahLoop.ayah) : loopTarget ? ayahName(loopTarget.ayah) : "ayah";
   const preview = (active >= 0 ? timeline.ayat[active] : null) ?? lines.find((a) => a.ayah > 0) ?? lines[0];
+  // Two chips of one fixed width each. Sized to their words and centred as a
+  // pair they slid sideways whenever "Repeat ayah" became its count, English
+  // with it (seen in the Simulator; the owner: "it goes out of place and
+  // doesn't stay into place"). On is green words in a green ring: as a faint
+  // tint alone it was hard to tell from off, and filled solid the pair was a
+  // green bar across the bottom of a screen whose one accent is the ayah mark.
   const chip = (on: boolean) =>
-    `flex h-11 items-center gap-2 rounded-full px-4 text-sm font-medium transition active:scale-95 disabled:opacity-30 ${
-      on ? "bg-accent/15 text-accent" : "bg-surface-2 text-text"
+    `flex h-12 min-w-0 items-center justify-center gap-2 rounded-full px-3 text-sm font-semibold transition-colors disabled:opacity-30 ${
+      on ? "bg-accent/15 text-accent ring-[1.5px] ring-accent/80 ring-inset" : "bg-surface-2 text-text"
     }`;
 
   return (
@@ -571,9 +555,13 @@ export default function FollowAlong({
         >
           <ul className="mx-auto w-full max-w-lg" style={{ paddingTop: "40vh", paddingBottom: "50vh" }}>
             {lines.map((ayah) => (
-              // `data-lit` is put on this by the layout effect above, never
-              // by a render; everything lit-or-not below hangs off it.
-              <li key={ayah.ayah} data-ayah={ayah.ayah} className="group">
+              // Everything lit-or-not below hangs off `data-lit`.
+              <li
+                key={ayah.ayah}
+                data-ayah={ayah.ayah}
+                data-lit={ayah.ayah === activeAyah ? "" : undefined}
+                className="group"
+              >
                 <button
                   onClick={() => {
                     // While repeating, a tap moves the repeat to that ayah.
@@ -582,10 +570,10 @@ export default function FollowAlong({
                   }}
                   // Centred, one ayah in focus: the owner's pick (look 3 of
                   // mockups/follow-along, Nov 27 2026) over the right-aligned
-                  // list this was. The lit ayah is the only one at full size
-                  // and in full white; the rest are smaller and faint, there
-                  // to be scrolled to and tapped.
-                  className={`w-full rounded-2xl px-1 py-3 text-center ${
+                  // list this was. The lit ayah is the only one in full
+                  // white; the rest are faint, there to be scrolled to and
+                  // tapped. The light is the whole difference: same size.
+                  className={`w-full rounded-2xl px-1 py-3.5 text-center ${
                     ayahLoop?.ayah === ayah.ayah ? "bg-accent/8" : ""
                   }`}
                 >
@@ -594,7 +582,7 @@ export default function FollowAlong({
                     lang="ar"
                     // On at once, off with a fade: a fade-in is a delay the
                     // eye reads as the light arriving late.
-                    className="block font-arabic text-[length:calc(var(--ar)*0.62)] leading-[1.9] text-balance text-muted/50 transition-colors duration-300 group-data-[lit]:text-[length:var(--ar)] group-data-[lit]:leading-[1.85] group-data-[lit]:text-text group-data-[lit]:transition-none"
+                    className="block font-arabic text-[length:var(--ar)] leading-[1.9] text-balance text-muted/40 transition-colors duration-500 group-data-[lit]:text-text group-data-[lit]:transition-none"
                   >
                     {ayah.text}
                     {/* The end-of-ayah mark with its number inside, as a
@@ -605,7 +593,7 @@ export default function FollowAlong({
                         here. It gets the line and the highlight like anything
                         else, and no mark, because it hasn't got a number. */}
                     {ayah.ayah > 0 && (
-                      <span className="ms-[0.2em] text-accent/35 group-data-[lit]:text-accent">
+                      <span className="ms-[0.2em] text-accent/30 transition-colors duration-500 group-data-[lit]:text-accent group-data-[lit]:transition-none">
                         {/* One string: as two text nodes the number was
                             drawn beside the mark, not inside it. */}
                         {`${END_OF_AYAH}${arabicDigits(ayah.ayah)}`}
@@ -616,7 +604,7 @@ export default function FollowAlong({
                     <span
                       dir="ltr"
                       lang="en"
-                      className="meaning-in mt-1 block px-2 font-meaning text-[14px] leading-[1.45] text-muted/45 italic group-data-[lit]:mt-2.5 group-data-[lit]:text-[17px] group-data-[lit]:leading-[1.5] group-data-[lit]:text-[#c0c9d3]"
+                      className="meaning-in mt-1.5 block px-2 font-meaning text-[16px] leading-[1.5] text-muted/40 italic transition-colors duration-500 group-data-[lit]:text-[#c0c9d3] group-data-[lit]:transition-none"
                     >
                       {ayah.translation}
                     </span>
@@ -699,7 +687,7 @@ export default function FollowAlong({
             <SkipForward size={24} fill="currentColor" />
           </button>
         </div>
-        <div className="mt-2.5 flex justify-center gap-2.5">
+        <div className="mx-auto mt-2.5 grid w-full max-w-[340px] grid-cols-2 gap-2.5">
           {/* One tap opens the counts. It cycled 3×, 5×, until stopped, off
               on the button itself, which nothing on screen said. While
               repeating it holds which ayah and which pass. */}
@@ -716,14 +704,15 @@ export default function FollowAlong({
             }
             className={chip(Boolean(ayahLoop))}
           >
-            <Repeat1 size={17} />
-            {ayahLoop
-              ? `${ayahName(ayahLoop.ayah)} · ${
-                  ayahLoop.times === null || ayahLoop.left === null
-                    ? "∞"
-                    : `${ayahLoop.times - ayahLoop.left + 1} of ${ayahLoop.times}`
-                }`
-              : "Repeat ayah"}
+            <Repeat1 size={17} className="shrink-0" />
+            {/* Which ayah is the tinted block above; this says which pass. */}
+            <span className="truncate tabular-nums">
+              {ayahLoop
+                ? ayahLoop.times === null || ayahLoop.left === null
+                  ? "Repeat ∞"
+                  : `Repeat ${ayahLoop.times - ayahLoop.left + 1} of ${ayahLoop.times}`
+                : "Repeat ayah"}
+            </span>
           </button>
           {/* English under each ayah, off by default; remembered on this
               phone. */}
@@ -734,7 +723,7 @@ export default function FollowAlong({
             aria-label={showMeaning ? "Hide English meaning" : "Show English meaning"}
             className={chip(showMeaning)}
           >
-            <Languages size={17} />
+            <Languages size={17} className="shrink-0" />
             English
           </button>
         </div>
@@ -869,14 +858,12 @@ function subscribeMeaning(callback: () => void) {
 }
 
 /**
- * The lit ayah's size in px, smallest first; the second is the one it opens
- * at. Five, a little apart, so each press of the stepper is a change you can
- * see. They were 22 to 41px when every ayah was drawn at the one size; with
- * only the lit ayah at full size (the rest are 0.62 of it) each step is a
- * little larger, and a step saved then still means about the same place in
- * the range.
+ * The Arabic's size in px, smallest first, and the smallest is the one it
+ * opens at (the owner, Nov 27 2026: "the smallest one should be the
+ * default"). Five, a little apart, so each press of the stepper is a change
+ * you can see. Every ayah is drawn at it, lit or not.
  */
-const ARABIC_SIZES = [28, 33, 38, 43, 48] as const;
+const ARABIC_SIZES = [28, 32, 36, 41, 46] as const;
 /** An ayah over this share of the list's height is placed by its top, not its middle. */
 const TALL_AYAH_SHARE = 0.74;
 /** Where its top goes, as a share of the list's height: clear of the fade at the top edge. */
@@ -887,8 +874,10 @@ const TALL_READING_SHARE = 0.6;
 const TALL_GLIDE_AFTER_MS = 700;
 /** Back restarts the ayah being recited once it is this far in; before that it goes to the one before. */
 const BACK_RESTARTS_AFTER_SECONDS = 2;
-const DEFAULT_SIZE_STEP = 1;
-const SIZE_KEY = "layl:arabic-size";
+const DEFAULT_SIZE_STEP = 0;
+// A new key with the new sizes: a step kept under the old one meant a size
+// on a different scale, and everyone starts from the new default.
+const SIZE_KEY = "layl:arabic-size-2";
 
 /** The Arabic's size, remembered on this phone; the same pattern as English. */
 function useArabicSizePreference(): [number, (step: number) => void] {
