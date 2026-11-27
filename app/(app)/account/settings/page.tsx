@@ -6,6 +6,7 @@ import {
   FastForward,
   KeyRound,
   LifeBuoy,
+  ScrollText,
   Trash2,
   Shield,
   Users,
@@ -36,9 +37,9 @@ export const metadata = { title: "Settings · Layl" };
  * Moved in Nov 2026 when the account screen became about listening; drawn
  * as grouped cards since Nov 22 (components/settings-group.tsx).
  *
- * No rows for Check timings (/account/timings), Audio log
- * (/account/audio-log) or Clear saved pages: the owner took them out on
- * Nov 27 2026. The two screens are still there, by address.
+ * No rows for Check timings (/account/timings) or Clear saved pages: the
+ * owner took them out on Nov 27 2026. Audio log came off with them and is
+ * back for now, at the owner's word the same day.
  */
 export default async function SettingsPage() {
   const [{ role, name }, expiresAt] = await Promise.all([
@@ -101,6 +102,14 @@ export default async function SettingsPage() {
               </span>
             )}
             <span className="text-base text-muted">{testerCount === 0 ? "None" : testerCount}</span>
+            <ChevronRight size={18} className="text-muted" />
+          </PrefetchLink>
+          {/* Back for a few days from Nov 27 2026, to catch the Instagram
+              overlap in this phone's log (lib/audio-session.ts); comes off
+              again once a paste has said what happened. */}
+          <PrefetchLink href="/account/audio-log" className={row}>
+            <SettingsIcon icon={ScrollText} tint="#56606c" />
+            <span className="flex-1 text-base">Audio log</span>
             <ChevronRight size={18} className="text-muted" />
           </PrefetchLink>
         </SettingsGroup>
