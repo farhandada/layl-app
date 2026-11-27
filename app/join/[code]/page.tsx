@@ -44,7 +44,10 @@ export default async function JoinPage({ params }: { params: Promise<{ code: str
       {/* The sky fills everything above the words and button; they sit on
           the water's fade. */}
       <NightSky className="flex-1" />
-      <div className="login-copy relative mx-auto -mt-10 flex w-full max-w-md flex-col px-7 pb-[calc(2.5rem+env(safe-area-inset-bottom))]">
+      {/* Centred, as sign-in is: the ayah and the moon above are on the
+          centre line, and these words used to start at the left under them
+          (Nov 26 2026). */}
+      <div className="login-copy relative mx-auto -mt-10 flex w-full max-w-md flex-col px-7 pb-[calc(2.5rem+env(safe-area-inset-bottom))] text-center">
         <p className="text-[15px] font-bold tracking-[0.25em] text-accent">LAYL</p>
         {/* The first-open welcome's own words and button: this page is that
             screen now, for anyone arriving by link (components/first-open.tsx

@@ -145,9 +145,10 @@ function Flow({
       {step === "welcome" ? (
         <>
           {/* The sky fills everything above the words and button (no band of
-              flat black under the water); they sit on the water's fade. */}
+              flat black under the water); they sit on the water's fade,
+              centred under the ayah and the moon as sign-in is. */}
           <NightSky className="flex-1" />
-          <div className="login-copy relative mx-auto -mt-10 flex w-full max-w-md flex-col px-7 pb-[calc(2.5rem+env(safe-area-inset-bottom))]">
+          <div className="login-copy relative mx-auto -mt-10 flex w-full max-w-md flex-col px-7 pb-[calc(2.5rem+env(safe-area-inset-bottom))] text-center">
             <p className="text-[15px] font-bold tracking-[0.25em] text-accent">LAYL</p>
             <h1 className="mt-3 mb-7 text-[44px] leading-none font-black tracking-[-0.04em]">
               {first ? (
