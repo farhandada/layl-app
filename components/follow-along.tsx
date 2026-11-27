@@ -605,7 +605,7 @@ export default function FollowAlong({
                         here. It gets the line and the highlight like anything
                         else, and no mark, because it hasn't got a number. */}
                     {ayah.ayah > 0 && (
-                      <span className="ms-[0.2em] text-gold/40 group-data-[lit]:text-gold">
+                      <span className="ms-[0.2em] text-accent/35 group-data-[lit]:text-accent">
                         {/* One string: as two text nodes the number was
                             drawn beside the mark, not inside it. */}
                         {`${END_OF_AYAH}${arabicDigits(ayah.ayah)}`}

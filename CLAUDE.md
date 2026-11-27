@@ -1470,8 +1470,9 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
 - **Follow-along is one ayah in focus** (look 3 of `mockups/follow-along`,
   the owner's pick, Nov 27 2026, over the right-aligned list it was and over
   a mushaf-style page). The lit ayah is centred, white and full size with a
-  gold end-of-ayah mark holding its number (U+06DD and the digits as **one
-  string**: as two text nodes the number is drawn beside the mark); the rest
+  green end-of-ayah mark holding its number (accent, not the sign-in's
+  gold: the owner, Nov 27, "seems out of place here"; U+06DD and the digits
+  as **one string**: as two text nodes the number is drawn beside the mark); the rest
   are 0.62 of it and faint, there to scroll to and tap. English is the
   sign-in's serif italic. **Which ayah is lit is written on the list by hand**
   (`data-lit`, a layout effect), not by a render: the lit ayah being larger,
