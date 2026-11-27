@@ -1784,6 +1784,48 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   sheets of a slide read as two pages printed over each other, and the
   Simulator's Safari kept an old stylesheet until reloaded, which read as the
   glide not working.
+- **First-open is one night from the welcome to Home** (Nov 27 2026; this
+  supersedes the page list in "A new tester's first open" and the "four
+  pages" above, whose motion it keeps). The owner: "make it as consistent as
+  it is, across the app … we could definitely revamp like the entire thing".
+  The welcome was the night sky and every step after it flat black. Now
+  `SkyBackdrop` (`components/first-open-sky.tsx`) sits behind every step and
+  does not move as they slide over it; the tour adds `Stars` and the sea
+  (`Horizon`, sign-in's swells) where the welcome has them; and `GLASS` is
+  the one box anything sits in, **today's ayah included** (the owner's pick
+  of three boxes; not a gold mushaf frame, not the Arabic alone boxed). Stars
+  are only where there is sky: behind a step of words and controls one sat
+  in "8 PM" and read as a full stop. **The tour is three pages**, a label, a
+  title and one line each: the streak (the welcome's moon, now theirs, its
+  light on the water); Discover, a passage card set as follow-along is
+  (Amiri, the ayah mark, the meaning in the serif italic) over the surah's
+  colour; and **Circles as a leaderboard** — it was the circle's own sky of
+  stars for a day and the owner asked for "some type of leaderboard": ranked
+  rows, today's minutes, You climbing from 4th to 2nd. Follow-along lost its
+  page to Discover's line. **The picture step is "Pick your icon"**
+  (`components/first-open-picture.tsx`): all thirty Arabic letters as a grid,
+  the six emblems in a row under them, each already drawn as the picture it
+  would be, one tap takes it and it lifts with a ring, nothing dims
+  (`data-quiet-press`). Nothing is picked when it opens and Done waits for a
+  pick. A letter wheel was built first and turned down twice over: "I don't
+  like how it opens up on like an English initial", and "swiping around,
+  it'd just be way too hard for them to find it". Skip still saves the plain
+  initial. The account screen's sheet keeps the old chooser. **Add to Home
+  Screen is "Add Layl to your phone"**: the icon they are adding, then each
+  step led by the thing to look for as iOS draws it (the owner: "very
+  unclear"); newest Safari keeps Share in the page menu at the left of the
+  address, so step 1 says to tap ··· when it isn't in the bar.
+  `InstallStepList glass` is first-open's; Settings draws the same rows
+  solid. **The flow does not start a recitation when it ends**: its last tap
+  is Done or Later on that step, or Turn on beside iOS's permission prompt,
+  and sound from any of those would be a surprise; Home's pill already
+  offers a reciter just picked. A bug this walk found, live since Nov 25:
+  after a reciter was followed Home was drawn again with a picture saved, so
+  it handed first-open no code and the Home Screen step showed none; the
+  flow now keeps what it was opened with. **Options were shown as real
+  screens** ("use simulator"): built behind a development switch and shot in
+  the Simulator, on a second booted iPhone, since another session's taps
+  were landing on the shared one. `pnpm test:targets` walks the new flow.
 - **An account picks its own picture: an emblem or an Arabic letter, and a
   colour** (`components/avatar-picker.tsx`, the owner's ask Nov 21 2026, for
   testers and for themself). Tap the picture on the account screen. Six

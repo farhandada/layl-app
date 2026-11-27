@@ -106,6 +106,16 @@ label,
     transition-duration: 0s;
   }
 }
+/* A picture being chosen (first-open-picture.tsx) answers a tap by moving,
+   not by dimming: at 55% a face you are picking looks switched off. */
+@media (hover: none) {
+  [data-quiet-press]:active,
+  [data-quiet-press][data-pressing] {
+    opacity: 1;
+  }
+}
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
 
 /*
  * While the keyboard is up, the bottom stack steps aside.
@@ -204,6 +214,8 @@ html[data-keyboard] [data-bottom-stack] {
 /* The tour's pages are one strip: it follows the finger (transition off,
    set in first-open-tour.tsx) and glides to rest on letting go or on Next. */
 .tour-strip { transition: transform 460ms cubic-bezier(0.22, 0.8, 0.2, 1); will-change: transform; }
+/* A row of the tour's leaderboard, moving to the place its rank gives it. */
+.tour-row { transition: transform 600ms cubic-bezier(0.22, 0.8, 0.2, 1); will-change: transform; }
 .tour-bead { transform-box: fill-box; transform-origin: center; transition: fill 320ms ease-out, transform 320ms ease-out; }
 /* First open's steps (components/first-open.tsx): the one being left slides
    a little the way you are going and fades, the next comes in from the other
@@ -317,7 +329,6 @@ html[data-keyboard] [data-bottom-stack] {
   56% { transform: translateX(-1.5px); }
   62% { transform: translateX(1px); }
 }
-@keyframes tour-follow-progress { from { width: 0; } to { width: 100%; } }
 /* Feedback's Sent (components/feedback-sheet.tsx): the tick pops in. */
 @keyframes feedback-pop {
   0% { transform: scale(0.4); opacity: 0; }
@@ -348,7 +359,6 @@ html[data-keyboard] [data-bottom-stack] {
   .tour-scan { animation: tour-scan 5s ease-in-out infinite; }
   .tour-reveal { animation: tour-reveal 5s ease-out infinite; }
   .tour-reveal-late { animation: tour-reveal-late 5s cubic-bezier(0.3, 1.4, 0.5, 1) infinite; }
-  .tour-follow-progress { animation: tour-follow-progress linear both; }
   .add-ping { animation: add-ping 1.1s ease-out 2 both; }
   .add-type { animation: add-type 1.7s steps(22, end) both; }
   .add-caret { animation: add-caret 0.9s steps(1) infinite; }

@@ -112,35 +112,46 @@ async function firstOpen(page: Page) {
     await page.waitForTimeout(500);
     check("tester: Get started shows what's here", (await page.getByRole("dialog", { name: "What's here" }).count()) === 1);
     await screen(page, "tester", "what's here: the streak", '[role="dialog"]');
-    check("tester: the streak comes first", (await page.getByRole("heading", { name: "Build a streak" }).count()) === 1);
+    // Three pages, a title and one line each, since Nov 27 2026 (the tour on
+    // one night sky). Pages off screen are inert, so a heading counts only
+    // while its page is the one shown.
+    check("tester: the streak comes first", (await page.getByRole("heading", { name: "5 minutes a day" }).count()) === 1);
     await page.getByRole("dialog", { name: "What's here" }).getByRole("button", { name: "Next", exact: true }).click();
-    await page.waitForTimeout(500);
-    check("tester: then Discover", (await page.getByRole("heading", { name: "Discover" }).count()) === 1);
+    await page.waitForTimeout(700);
+    check("tester: then Discover", (await page.getByRole("heading", { name: "Find your reciters" }).count()) === 1);
+    check("tester: and the streak's page is put away", (await page.getByRole("heading", { name: "5 minutes a day" }).count()) === 0);
+    await screen(page, "tester", "what's here: discover", '[role="dialog"]');
     await page.getByRole("dialog", { name: "What's here" }).getByRole("button", { name: "Next", exact: true }).click();
-    await page.waitForTimeout(500);
+    await page.waitForTimeout(700);
     // Circles came in and "Paste a link" went out, Nov 25 2026 (B of
     // mockups/tour): a circle is how Layl travels, adding isn't open yet.
-    check("tester: then circles", (await page.getByRole("heading", { name: "Listen together" }).count()) === 1);
+    check("tester: then circles, last", (await page.getByRole("heading", { name: "Listen together" }).count()) === 1);
     check("tester: nothing about adding", (await page.getByText("Available soon").count()) === 0);
     await screen(page, "tester", "what's here: circles", '[role="dialog"]');
-    await page.getByRole("dialog", { name: "What's here" }).getByRole("button", { name: "Next", exact: true }).click();
-    await page.waitForTimeout(500);
-    check("tester: then follow along, last", (await page.getByRole("heading", { name: "Follow along" }).count()) === 1);
-    await screen(page, "tester", "what's here: follow along", '[role="dialog"]');
     // Back, which there was none of until Nov 23 2026.
     await page.getByRole("button", { name: "Back", exact: true }).click();
-    await page.waitForTimeout(500);
-    check("tester: Back goes to the page before", (await page.getByRole("heading", { name: "Listen together" }).count()) === 1);
+    await page.waitForTimeout(700);
+    check("tester: Back goes to the page before", (await page.getByRole("heading", { name: "Find your reciters" }).count()) === 1);
     await page.getByRole("dialog", { name: "What's here" }).getByRole("button", { name: "Next", exact: true }).click();
-    await page.waitForTimeout(500);
+    await page.waitForTimeout(700);
     await page.getByRole("dialog", { name: "What's here" }).getByRole("button", { name: "Continue", exact: true }).click();
-    await page.waitForTimeout(500);
-    check("tester: Continue asks for a picture", (await page.getByRole("dialog", { name: "Pick your picture" }).count()) === 1);
+    await page.waitForTimeout(800);
+    check("tester: Continue asks for an icon", (await page.getByRole("dialog", { name: "Pick your icon" }).count()) === 1);
     await page.getByRole("button", { name: "Back", exact: true }).click();
-    await page.waitForTimeout(500);
-    check("tester: Back from the picture is the tour's last page", (await page.getByRole("heading", { name: "Follow along" }).count()) === 1);
+    await page.waitForTimeout(800);
+    check("tester: Back from the icon is the tour's last page", (await page.getByRole("heading", { name: "Listen together" }).count()) === 1);
     await page.getByRole("dialog", { name: "What's here" }).getByRole("button", { name: "Continue", exact: true }).click();
-    await page.waitForTimeout(500);
+    await page.waitForTimeout(800);
+    // Letters first, nothing picked and nothing in English (the owner, Nov
+    // 27 2026); Done waits for a pick.
+    const icon = page.getByRole("dialog", { name: "Pick your icon" });
+    check("tester: the icon step opens with nothing picked", (await icon.getByRole("button", { pressed: true }).count()) === 0);
+    check("tester: and Done waits for a pick", await icon.getByRole("button", { name: "Done", exact: true }).isDisabled());
+    check("tester: thirty letters and six emblems", (await icon.locator("[data-quiet-press][aria-pressed]").count()) === 36);
+    await icon.getByRole("button", { name: "م", exact: true }).click();
+    await page.waitForTimeout(400);
+    check("tester: a tap picks one", (await icon.getByRole("button", { pressed: true }).count()) === 1);
+    check("tester: and Done is ready", await icon.getByRole("button", { name: "Done", exact: true }).isEnabled());
     await screen(page, "tester", "the picture step", '[role="dialog"]');
     await page.getByRole("button", { name: "Skip", exact: true }).click();
     await page.waitForTimeout(500);
@@ -195,7 +206,7 @@ async function firstOpen(page: Page) {
     });
     const setup = await toSetup(safari, `${BASE}/?welcomed=1`);
     check("tester: in Safari, the last step adds Layl to the Home Screen",
-      (await setup.getByRole("heading", { name: "Add Layl to your Home Screen" }).count()) === 1);
+      (await setup.getByRole("heading", { name: "Add Layl to your phone" }).count()) === 1);
     await screen(safari, "tester", "set up: Home Screen", '[role="dialog"]');
     await setup.getByRole("button", { name: "Done", exact: true }).click();
     await safari.waitForTimeout(800);

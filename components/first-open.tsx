@@ -3,8 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Copy, Plus } from "lucide-react";
-import { AvatarChooser, useAvatarDraft } from "@/components/avatar-picker";
+import { useAvatarDraft } from "@/components/avatar-picker";
 import { useNotifications } from "@/components/daily-reminder";
+import { PictureChoices } from "@/components/first-open-picture";
+import { GLASS, SkyBackdrop } from "@/components/first-open-sky";
 import FirstOpenTour, { StepBack } from "@/components/first-open-tour";
 import InstallStepList from "@/components/install-steps";
 import { NotificationPreview } from "@/components/notifications-settings";
@@ -82,8 +84,8 @@ export default function FirstOpen({
 function Flow({
   first: firstStep,
   welcomed,
-  reciters,
-  code,
+  reciters: recitersNow,
+  code: codeNow,
 }: {
   first: Step;
   welcomed: boolean;
@@ -91,6 +93,13 @@ function Flow({
   code: string | null;
 }) {
   const name = useAccountName();
+  // As they were when the flow began. Home is drawn again once the picked
+  // reciters land (PickReciters), by which time the account has a picture,
+  // so Home no longer fetches these and hands down nothing: the Home Screen
+  // step then showed no code to sign in with, for anyone who had followed
+  // a reciter (seen walking a new tester through, Nov 26 2026).
+  const [reciters] = useState(recitersNow);
+  const [code] = useState(codeNow);
   const [step, setStep] = useState<Step | null>(firstStep);
   // A step is left, not replaced: the one before stays drawn for a moment,
   // sliding off the way you are going while the next comes in from the
@@ -210,6 +219,8 @@ function Flow({
         leaving ? "pointer-events-none opacity-0" : "opacity-100"
       }`}
     >
+      {/* One sky behind every step; they slide over it and it stays put. */}
+      <SkyBackdrop />
       {(leavingStep === null ? [step] : [leavingStep, step]).map((s) => (
         <div
           key={s}
@@ -236,7 +247,7 @@ const STEP_OUT_MS = 240;
 const LABELS: Record<Step, string> = {
   welcome: "Welcome",
   tour: "What's here",
-  picture: "Pick your picture",
+  picture: "Pick your icon",
   reciters: "Pick reciters",
   setup: "Set up",
 };
@@ -250,11 +261,12 @@ function PictureStep({ onNext, onBack }: { onNext: () => void; onBack: () => voi
   const { draft, setDraft, save } = useAvatarDraft();
   return (
     <StepFrame
-      title="Pick your picture"
+      title="Pick your icon"
       onBack={onBack}
       footer={
         <Footer
-          done="Done"
+          // Nothing is picked when this opens; Done waits for a pick.
+          done={draft.kind === "initial" ? null : "Done"}
           onDone={() => {
             void save();
             onNext();
@@ -271,7 +283,11 @@ function PictureStep({ onNext, onBack }: { onNext: () => void; onBack: () => voi
         />
       }
     >
-      <AvatarChooser value={draft} onChange={setDraft} previewSize={104} />
+      {/* 84, not the sheet's 104: in a Safari tab, where an invite opens,
+          the second row of emblems sat under Done (Simulator, Nov 26 2026). */}
+      <div className={`px-3 pt-1 pb-3 ${GLASS}`}>
+        <PictureChoices value={draft} onChange={setDraft} />
+      </div>
     </StepFrame>
   );
 }
@@ -458,12 +474,20 @@ function SetupStep({
   if (state.kind === "install") {
     return (
       <StepFrame
-        title="Add Layl to your Home Screen"
-        subtitle="It opens like an app, and it's the only way iPhone sends Layl's reminders."
+        title="Add Layl to your phone"
+        subtitle="Opens like any app. Reminders only work there."
         onBack={onBack}
         footer={<Footer done="Done" onDone={onDone} onSkip={onDone} skip="Later" />}
       >
-        <InstallStepList />
+        {/* What they are making, before how: Layl's icon as it will sit
+            among their apps. The steps alone named three things to tap and
+            never said what for. */}
+        <div className="mb-3 flex flex-col items-center gap-1">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/icons/icon-192.png" alt="" className="size-[58px] rounded-[15px] shadow-[0_10px_30px_rgba(0,0,0,0.5)]" />
+          <span className="text-[12px] font-medium">Layl</span>
+        </div>
+        <InstallStepList glass />
         {code && (
           <button
             type="button"
@@ -473,10 +497,10 @@ function SetupStep({
                 .then(() => toast("Code copied"))
                 .catch(() => toast("Couldn't copy"))
             }
-            className="mt-5 flex min-h-14 w-full items-center gap-3 rounded-2xl border border-dashed border-border px-4 text-left transition active:scale-[0.98]"
+            className="mt-3 flex min-h-14 w-full items-center gap-3 rounded-2xl border border-dashed border-white/20 px-4 text-left transition active:scale-[0.98]"
           >
             <span className="min-w-0 flex-1">
-              <span className="block text-[13px] text-muted">Sign in there with your code</span>
+              <span className="block text-[13px] text-muted">It asks for your code once. Tap to copy.</span>
               <span className="block font-mono text-lg tracking-[0.12em]">{code}</span>
             </span>
             <Copy size={18} className="text-muted" />
@@ -490,7 +514,7 @@ function SetupStep({
   return (
     <StepFrame
       title="Keep it going"
-      subtitle="A reminder at the time you pick, only on days you haven't listened yet."
+      subtitle="One reminder, only on days you haven't listened."
       onBack={onBack}
       footer={
         <>
@@ -524,7 +548,7 @@ function SetupStep({
               aria-checked={at === t}
               onClick={() => setAt(t)}
               className={`min-h-12 flex-1 rounded-2xl text-[15px] font-semibold transition active:scale-95 ${
-                at === t ? "bg-accent text-black" : "bg-surface-2 text-text"
+                at === t ? "bg-accent text-black" : "border border-white/10 bg-white/[0.055] text-text"
               }`}
             >
               {remindAtLabel(t)}
@@ -553,14 +577,15 @@ function StepFrame({
   return (
     <div className="mx-auto flex w-full max-w-md flex-1 flex-col px-5 pt-[calc(1.5rem+env(safe-area-inset-top))]">
       <StepBack onBack={onBack} />
-      <h1 className={`mt-2 text-3xl font-black tracking-[-0.03em] ${subtitle ? "mb-2" : "mb-5"}`}>{title}</h1>
-      {subtitle && <p className="mb-4 text-[15px] leading-snug text-muted">{subtitle}</p>}
+      {/* Centred, as sign-in, the welcome and the tour's words are. */}
+      <h1 className={`-mt-1 text-center text-[30px] leading-[1.08] font-black tracking-[-0.03em] text-balance ${subtitle ? "mb-2" : "mb-5"}`}>{title}</h1>
+      {subtitle && <p className="mx-auto mb-4 max-w-[310px] text-center text-[15px] leading-snug text-[#c0c9d3]">{subtitle}</p>}
       {children}
       {/* Pinned: the Letter tab's thirty letters pushed Done and Skip off the
           bottom of the screen (seen walking a new tester through in the
           Simulator, Nov 22 2026), and a step with no visible way on is a
           dead end. */}
-      <div className="sticky bottom-0 -mx-5 mt-auto bg-bg/95 px-5 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))] backdrop-blur">
+      <div className="sticky bottom-0 -mx-5 mt-auto bg-linear-to-t from-bg from-70% to-transparent px-5 pt-8 pb-[calc(1rem+env(safe-area-inset-bottom))]">
         {footer}
       </div>
     </div>

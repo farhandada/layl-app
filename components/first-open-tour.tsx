@@ -2,39 +2,36 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, Heart } from "lucide-react";
-import { SkyDust, STAR_FILL, STAR_GLOW } from "@/components/circle-board";
+import { GLASS, Horizon, Stars } from "@/components/first-open-sky";
 import StreakMoon from "@/components/streak-moon";
 import { FULL_MOON_DAYS } from "@/lib/streak";
 
 /**
- * What a new tester is shown before Home, a page each, in the owner's order
- * of emphasis (Nov 22 2026): the streak, "something new … an
- * explanation", so it is told how it works rather than named; Discover, "one
- * functionality other apps don't have"; and adding a recitation from a link,
- * which is coming, shown as coming (a hammer, the owner's idea), so a tester knows
- * what to expect of the round after this one. Follow along came fourth on
- * Nov 23 2026, at the owner's ask, with the ayat lighting as they're recited.
+ * What a new tester is shown before Home: three pages on the night sky the
+ * welcome has, a label, a title and one line each (Nov 27 2026). The streak,
+ * with the welcome's own moon now filling as theirs; Discover, as a passage
+ * card; Circles, as the leaderboard it is.
  *
- * Before the app went out wide (Nov 25 2026, option B of `mockups/tour`, "u
- * pick"): Circles came in third, since a circle is how Layl travels — one
- * tester sends its link to friends — and on Home it sits under the streak
- * where nobody new would look. "Paste a link" came out: a page about
- * something nobody can use yet was the weakest in the tour, and the Add tab
- * already says Available soon. Setting the phone up (Home Screen, reminder)
- * is first-open's last step, not a page here.
+ * How it got here. Nov 22 2026, the owner's order of emphasis: the streak,
+ * "something new … an explanation"; Discover, "one functionality other apps
+ * don't have"; and adding from a link, shown as coming. Follow along came
+ * fourth on Nov 23. Before the app went out wide (Nov 25, B of
+ * `mockups/tour`) Circles came in, since a circle is how Layl travels, and
+ * "Paste a link" came out: a page about something nobody can use was the
+ * weakest in it. Then, Nov 26-27: "make it as consistent as it is, across
+ * the app … we could definitely revamp like the entire thing". The welcome
+ * was the night sky and every page after it flat black with a small picture
+ * floating over two paragraphs; now the sky and sea stay put from the
+ * welcome on and only what is in them changes, the words are one line as
+ * everywhere else in the app, and follow-along is said by Discover's page,
+ * whose card shows it.
  *
- * Each page leads with a picture of the thing itself — the streak's own moon
- * filling, a passage card being swiped, a link turning into a surah — and two
- * short lines under it. Next and a dot per page; Skip goes straight on.
- *
- * The motion is the point of it (the owner, Nov 26 2026, keeping the pages
- * as they were: "make the animation like super seamless, super duper clean
- * … that's the main part"). So the pages are one strip that follows the
- * finger and glides to rest, where each used to be swapped in with a fade;
- * the back arrow, the dots and the button never move; every title sits at
- * the same height, so nothing jumps as the strip passes; and each picture
- * runs off the frame clock and ends where it began, so none of them is ever
- * seen to restart.
+ * The motion is the point of it ("make the animation like super seamless,
+ * super duper clean … that's the main part"). The pages are one strip that
+ * follows the finger and glides to rest; the back arrow, the dots, the
+ * button, the stars and the sea never move; every title sits at the same
+ * height; and each picture runs off the frame clock and ends where it began,
+ * so none of them is ever seen to restart.
  */
 export default function FirstOpenTour({
   onDone,
@@ -105,8 +102,15 @@ export default function FirstOpenTour({
   };
 
   return (
-    <div className="mx-auto flex w-full max-w-md flex-1 flex-col pt-[calc(1.5rem+env(safe-area-inset-top))]">
-      <div className="flex items-center justify-between px-5">
+    <div className="relative mx-auto flex w-full max-w-md flex-1 flex-col pt-[calc(1.5rem+env(safe-area-inset-top))]">
+      {/* The sea, where sign-in and the welcome have it, and the page's own
+          dark under it. Neither moves as the pages turn: only what is in
+          the sky and the words on the water do. */}
+      <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 bg-bg" style={{ height: SEA_FLOOR }} />
+      <Stars className="absolute inset-x-0 top-0 h-[62%] w-full" />
+      <Horizon className="absolute inset-x-0" style={{ bottom: SEA_FLOOR }} />
+
+      <div className="relative flex items-center justify-between px-5">
         <StepBack onBack={back} />
         <button type="button" onClick={onDone} className="-mr-3 h-12 px-3 text-sm font-semibold text-muted">
           Skip
@@ -114,44 +118,43 @@ export default function FirstOpenTour({
       </div>
 
       <div
-        className="flex flex-1 touch-pan-y overflow-hidden"
+        className="relative flex flex-1 touch-pan-y overflow-hidden"
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
       >
         <div ref={strip} className="tour-strip flex w-full" style={{ transform: stripAt(page) }}>
-          {PAGES.map(({ picture: Picture, title, lines }, i) => (
+          {PAGES.map(({ picture: Picture, label, title, line }, i) => (
             <section
               key={title}
               aria-hidden={i !== page || undefined}
               inert={i !== page}
-              className="flex w-full shrink-0 flex-col px-5"
+              className="flex w-full shrink-0 flex-col"
             >
-              <div className="flex min-h-[290px] flex-1 items-center justify-center py-4">
+              {/* In the sky: everything a picture draws stays above the
+                  waterline, which is SEA_RISE up from the words. */}
+              <div className="flex min-h-[300px] flex-1 flex-col items-center justify-end" style={{ paddingBottom: SEA_RISE }}>
                 <Picture active={i === page} />
               </div>
-              {/* One height for every page's words (the longest is two lines
-                  twice), so each title sits where the last one did. */}
-              <div className="min-h-[154px]">
-                <h1 className="text-[32px] leading-[1.05] font-black tracking-[-0.03em]">{title}</h1>
-                <div className="mt-3 space-y-2 text-[16px] leading-snug text-muted">
-                  {lines.map((l) => (
-                    <p key={l}>{l}</p>
-                  ))}
-                </div>
+              {/* On the water, centred, as the welcome's words are. One
+                  height for every page, so each title sits where the last did. */}
+              <div className="px-7 text-center" style={{ height: WORDS }}>
+                <p className="text-[12px] font-bold tracking-[0.22em] text-accent uppercase">{label}</p>
+                <h1 className="mt-2.5 text-[34px] leading-[1.05] font-black tracking-[-0.03em]">{title}</h1>
+                <p className="mx-auto mt-3 max-w-[300px] text-[16px] leading-snug text-[#c0c9d3]">{line}</p>
               </div>
             </section>
           ))}
         </div>
       </div>
 
-      <div className="mt-6 px-5 pb-[calc(1rem+env(safe-area-inset-bottom))]">
-        <div aria-hidden className="mb-4 flex justify-center gap-1.5">
+      <div className="relative px-5 pb-[calc(1rem+env(safe-area-inset-bottom))]" style={{ height: `calc(${FOOT}px + env(safe-area-inset-bottom))` }}>
+        <div aria-hidden className="mb-4 flex justify-center gap-1.5 pt-2">
           {PAGES.map((p, i) => (
             <span
               key={p.title}
-              className={`h-1.5 rounded-full transition-all duration-300 ease-out ${i === page ? "w-5 bg-accent" : "w-1.5 bg-border"}`}
+              className={`h-1.5 rounded-full transition-all duration-300 ease-out ${i === page ? "w-5 bg-accent" : "w-1.5 bg-white/20"}`}
             />
           ))}
         </div>
@@ -166,6 +169,17 @@ export default function FirstOpenTour({
     </div>
   );
 }
+
+/**
+ * The tour's fixed heights, bottom up: the dots and button, the words, and
+ * how far the sea shows above the words. From them, where the sea's own dark
+ * begins (SEA_FLOOR, from the screen's bottom) — the sea is drawn with its
+ * foot there and the words sit on its fade, as the welcome's do.
+ */
+const FOOT = 108;
+const WORDS = 138;
+const SEA_RISE = 78;
+const SEA_FLOOR = `calc(${FOOT + WORDS - 34}px + env(safe-area-inset-bottom))`;
 
 /** Where the strip rests for a page. One spelling, React's and the drag's. */
 function stripAt(page: number): string {
@@ -193,39 +207,16 @@ export function StepBack({ onBack }: { onBack?: () => void }) {
 
 type Picture = (props: { active: boolean }) => React.ReactNode;
 
-const PAGES: { picture: Picture; title: string; lines: string[] }[] = [
-  {
-    picture: StreakPicture,
-    title: "Build a streak",
-    lines: [
-      "Listen 5 minutes a day and the day counts. Each one fills the moon a little more, full at 14 days.",
-      "Miss a day? One grace day a week keeps it going.",
-    ],
-  },
-  {
-    picture: DiscoverPicture,
-    title: "Discover",
-    lines: [
-      "A minute or two from every reciter, the ayat on screen as they're recited.",
-      "Swipe up for the next. Tap the heart to keep one.",
-    ],
-  },
-  {
-    picture: CirclesPicture,
-    title: "Listen together",
-    lines: [
-      "Start a circle and send its link. Each day, see who has listened most.",
-      "Only people with the link can join.",
-    ],
-  },
-  {
-    picture: FollowPicture,
-    title: "Follow along",
-    lines: [
-      "The ayat light up as they're recited.",
-      "Tap an ayah to hear it from there.",
-    ],
-  },
+/**
+ * Three pages, a label, a title and one line each (Nov 26 2026). There were
+ * four, with two paragraphs apiece; the app asks for labels and not
+ * sentences everywhere else, and follow-along had a page to say what
+ * Discover's page shows anyway — the ayah lit as it is recited.
+ */
+const PAGES: { picture: Picture; label: string; title: string; line: string }[] = [
+  { picture: StreakPicture, label: "Streak", title: "5 minutes a day", line: "Each day fills the moon. Full at 14." },
+  { picture: DiscoverPicture, label: "Discover", title: "Find your reciters", line: "Swipe through passages, each ayah lit as it's recited." },
+  { picture: CirclesPicture, label: "Circles", title: "Listen together", line: "A daily leaderboard with the friends you invite." },
 ];
 
 /**
@@ -305,16 +296,27 @@ function StreakPicture({ active }: { active: boolean }) {
   const day = Math.max(1, Math.min(FULL_MOON_DAYS, Math.round(days)));
   const words = Math.min(span(t, 0, 350), 1 - span(t, MOON_FULL, MOON_FULL + 500));
   return (
-    <div className="flex flex-col items-center">
-      <span className="relative" style={{ width: size, height: size }}>
-        <TourBeads size={size} lit={(i) => (t < MOON_FULL ? i < Math.round(days) : i >= waned * FULL_MOON_DAYS)} newest={filling ? Math.round(days) - 1 : -1} />
-        <span className="block" style={{ transform: `scale(${swell})` }}>
-          <StreakMoon fraction={fraction} size={size} glow={glow} waning={t >= MOON_FULL} smooth />
-        </span>
-      </span>
-      <p className="mt-9 text-[15px] font-semibold tabular-nums" style={{ opacity: active ? words : 0 }}>
+    // The welcome's moon, now yours: it hangs just over the water and its
+    // light lies on the sea as far as it is full.
+    <div className="relative flex flex-col items-center">
+      <p className="mb-9 text-[13px] font-semibold tracking-[0.04em] tabular-nums" style={{ opacity: active ? words : 0 }}>
         Day {day} <span className="text-muted">of {FULL_MOON_DAYS}</span>
       </p>
+      <span className="relative mb-7" style={{ width: size, height: size }}>
+        <TourBeads size={size} lit={(i) => (t < MOON_FULL ? i < Math.round(days) : i >= waned * FULL_MOON_DAYS)} newest={filling ? Math.round(days) - 1 : -1} />
+        <span className="block" style={{ transform: `scale(${swell})` }}>
+          <StreakMoon fraction={fraction} size={size} glow={glow} waning={t >= MOON_FULL} smooth dark="#12233a" />
+        </span>
+      </span>
+      <svg aria-hidden viewBox="0 0 120 44" className="absolute left-1/2 w-[120px] -translate-x-1/2" style={{ top: "100%", marginTop: 14, opacity: fraction * 0.6 }}>
+        <g fill="#e8eef7">
+          <rect x="18" y="2" width="84" height="2.6" rx="1.3" />
+          <rect x="30" y="12" width="26" height="2.8" rx="1.4" />
+          <rect x="64" y="12" width="28" height="2.8" rx="1.4" />
+          <rect x="34" y="23" width="50" height="3" rx="1.5" />
+          <rect x="44" y="35" width="34" height="3.2" rx="1.6" />
+        </g>
+      </svg>
     </div>
   );
 }
@@ -353,82 +355,86 @@ function TourBeads({ size, lit, newest }: { size: number; lit: (i: number) => bo
 }
 
 /**
- * A circle's board as it is (components/circle-board.tsx): the night sky,
- * each member a star rising toward the moon with today's minutes, the leader
- * gold, you green, the day's goal a dashed line. Here the day plays out in
- * three seconds — everyone climbs from the water, you cross the goal — holds,
- * and then the stars set again, as the board does at midnight, which is
- * where the next day starts from. Names are placed beside each star by hand,
- * clear of the moon and the goal's label; on the real board `labelPlaces`
- * does that.
+ * A circle as a leaderboard, said plainly: a ranked list, today's minutes on
+ * each row, and you climbing it as you listen. It was the circle's own sky
+ * for a day (members as stars rising toward the moon, as the real board
+ * draws them), and the owner asked for it to be "easier to understand …
+ * there's some type of leaderboard" (Nov 27 2026): a sky of named dots has
+ * to be explained, and a numbered list does not. The stars' colours stay —
+ * the leader gold, you green.
+ *
+ * The day plays out in a few seconds: everyone's minutes come up, you start
+ * late and pass two of them, it holds, and at midnight they all go back to
+ * nothing, which is where the next day starts. Rows move by transform to
+ * the place their rank gives them.
  */
-const CIRCLE_MEMBERS = [
-  { name: "Abdullah", minutes: 42, x: 34 },
-  { name: "Yusuf", minutes: 26, x: 10 },
-  { name: "Musa", minutes: 19, x: 54 },
-  { name: "You", minutes: 9, x: 46, me: true },
+const BOARD = [
+  { name: "Abdullah", letter: "ع", minutes: 42, from: 0.0, to: 0.7 },
+  { name: "Yusuf", letter: "ي", minutes: 26, from: 0.05, to: 0.6 },
+  { name: "Musa", letter: "م", minutes: 19, from: 0.0, to: 0.5 },
+  { name: "You", letter: "", minutes: 31, from: 0.42, to: 1, me: true },
 ];
-const CIRCLE_TOP_MINUTES = 45;
-const CIRCLE_GOAL = 5;
-const SKY_PX = 280;
-const SKY_WATER = 34;
-const SKY_TOP = 40;
-const DAY_BEGINS = 350;
-const DAY_RISEN = 3200;
-const DAY_ENDS = 4900;
-const DAY_SET = 6100;
-const DAY_LOOP = 6500;
+const BOARD_TOP = 45;
+const ROW_PX = 52;
+const DAY_BEGINS = 400;
+const DAY_RISEN = 4300;
+const DAY_ENDS = 6100;
+const DAY_SET = 7000;
+const DAY_LOOP = 7600;
 
 function CirclesPicture({ active }: { active: boolean }) {
   const t = useLoop(active, DAY_LOOP, DAY_RISEN);
-  // Quick at first and settling, as a day's listening isn't linear either.
-  const risen = easeOut(span(t, DAY_BEGINS, DAY_RISEN)) * (1 - easeInOut(span(t, DAY_ENDS, DAY_SET)));
-  const floor = SKY_PX - SKY_WATER;
-  // Square-root scale, as the board's `skyPlaces`: a few minutes still lift
-  // a star clear of the water.
-  const yOf = (min: number) => floor - Math.sqrt(min / CIRCLE_TOP_MINUTES) * (floor - SKY_TOP);
-  const now = CIRCLE_MEMBERS.map((m) => ({ ...m, at: m.minutes * risen, min: Math.round(m.minutes * risen) }));
-  const top = Math.max(...now.map((m) => m.min));
+  const day = span(t, DAY_BEGINS, DAY_RISEN);
+  const gone = easeInOut(span(t, DAY_ENDS, DAY_SET));
+  const rows = BOARD.map((m, i) => ({ ...m, i, at: m.minutes * easeOut(span(day, m.from, m.to)) * (1 - gone) }));
+  // Ranked by minutes; equal (all nothing, at the day's start) keeps the list's order.
+  const ranked = [...rows].sort((x, y) => y.at - x.at || x.i - y.i);
+  const lead = ranked[0].at >= 1 ? ranked[0].name : null;
   return (
-    <div
-      className="relative w-[230px] overflow-hidden rounded-[28px] border border-border shadow-2xl"
-      style={{ height: SKY_PX, background: "linear-gradient(#060b19, #0b1630 70%, #0e1d3a)" }}
-    >
-      <SkyDust />
-      <span className="absolute top-4 right-4">
-        <StreakMoon fraction={1} size={46} glow={0.6} />
-      </span>
-      <span className="absolute inset-x-0 border-t border-dashed border-accent/60" style={{ top: yOf(CIRCLE_GOAL) }}>
-        {/* At the right, the one stretch of the line no name rises through. */}
-        <span className="absolute -top-4 right-2.5 text-[8px] font-bold tracking-[0.08em] text-accent">5 MIN GOAL</span>
-      </span>
-      {now.map((m) => {
-        const kind = m.me ? "me" : m.min === 0 ? "dark" : m.min === top ? "lead" : "lit";
-        const lead = kind === "lead";
-        return (
-          <span
-            key={m.name}
-            className="absolute top-0 flex items-center gap-1.5 will-change-transform"
-            // Moved by transform from where it is in minutes, not in whole
-            // ones: by `top` and the rounded count it climbed in steps.
-            style={{ left: `${m.x}%`, transform: `translateY(${yOf(m.at) - 7.5}px)` }}
-          >
-            <span
-              className="block size-[9px] shrink-0 rounded-full transition-[background-color,box-shadow,scale] duration-500"
-              style={{ background: STAR_FILL[kind], boxShadow: STAR_GLOW[kind], scale: lead ? 1 : 0.78 }}
-            />
-            {/* Names come in once the stars have left the water: down there
-                all four sit on one line and the names ran through each other. */}
-            <span className="text-[10px] font-bold whitespace-nowrap" style={{ opacity: span(risen, 0.1, 0.28) }}>
-              {m.name} <span className="font-normal text-[#aeb8c8] tabular-nums">{m.min}m</span>
-            </span>
-          </span>
-        );
-      })}
-      <span
-        className="absolute inset-x-0 bottom-0 border-t border-[#1c2c50]"
-        style={{ height: SKY_WATER, background: "linear-gradient(#0d2040, #080d13)" }}
-      />
+    <div className={`mb-2 w-[300px] px-3.5 pt-3.5 pb-2 ${GLASS}`}>
+      <div className="flex items-baseline justify-between px-1.5 pb-2">
+        <span className="text-[15px] font-bold tracking-[-0.01em]">Family</span>
+        <span className="text-[11px] font-bold tracking-[0.14em] text-muted uppercase">Today</span>
+      </div>
+      <ol className="relative" style={{ height: ROW_PX * BOARD.length }}>
+        {rows.map((m) => {
+          const rank = ranked.findIndex((r) => r.name === m.name);
+          const first = m.name === lead;
+          const tone = m.me ? "var(--color-accent)" : first ? "var(--color-gold)" : "#c0c9d3";
+          return (
+            <li
+              key={m.name}
+              className="tour-row absolute inset-x-0 top-0 flex items-center gap-3 rounded-2xl px-1.5"
+              style={{
+                height: ROW_PX,
+                transform: `translateY(${rank * ROW_PX}px)`,
+                background: m.me ? "rgba(52, 211, 153, 0.1)" : "transparent",
+                zIndex: m.me ? 1 : 0,
+              }}
+            >
+              <span className="w-4 text-center text-[14px] font-bold tabular-nums transition-colors duration-500" style={{ color: first ? "var(--color-gold)" : "var(--color-muted)" }}>
+                {rank + 1}
+              </span>
+              <span
+                className="flex size-8 shrink-0 items-center justify-center rounded-full border font-arabic text-[15px] leading-none font-bold transition-colors duration-500"
+                style={{ color: tone, borderColor: tone, background: "rgba(255,255,255,0.04)" }}
+              >
+                {m.me ? <span className="size-2 rounded-full bg-accent" /> : m.letter}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className={`block text-[14px] leading-none font-semibold ${m.me ? "text-accent" : ""}`}>{m.name}</span>
+                <span className="mt-2 block h-[3px] rounded-full bg-white/10">
+                  <span className="block h-full rounded-full transition-colors duration-500" style={{ width: `${(m.at / BOARD_TOP) * 100}%`, background: tone }} />
+                </span>
+              </span>
+              <span className="w-12 text-right text-[14px] font-semibold tabular-nums">
+                {Math.round(m.at)}
+                <span className="ml-0.5 text-[11px] font-normal text-muted">min</span>
+              </span>
+            </li>
+          );
+        })}
+      </ol>
     </div>
   );
 }
@@ -438,10 +444,10 @@ function CirclesPicture({ active }: { active: boolean }) {
  * Each its own hue, as Discover's glow is the surah's own (`hueOf`).
  */
 const TOUR_PASSAGES = [
-  { hue: "160", ayah: "ٱلْحَمْدُ لِلَّهِ رَبِّ ٱلْعَٰلَمِينَ", meaning: "All praise is for Allah, Lord of all worlds" },
-  { hue: "265", ayah: "فَبِأَىِّ ءَالَآءِ رَبِّكُمَا تُكَذِّبَانِ", meaning: "So which of the favours of your Lord would you deny?" },
-  { hue: "35", ayah: "إِنَّ مَعَ ٱلْعُسْرِ يُسْرًا", meaning: "Indeed, with hardship comes ease" },
-  { hue: "205", ayah: "قُلْ هُوَ ٱللَّهُ أَحَدٌ", meaning: "Say, He is Allah, the One" },
+  { hue: "160", ayah: "ٱلْحَمْدُ لِلَّهِ رَبِّ ٱلْعَٰلَمِينَ", n: 2, surah: "Al-Fatihah", meaning: "All praise is for Allah, Lord of all worlds." },
+  { hue: "265", ayah: "فَبِأَىِّ ءَالَآءِ رَبِّكُمَا تُكَذِّبَانِ", n: 13, surah: "Ar-Rahman", meaning: "So which of the favours of your Lord would you deny?" },
+  { hue: "35", ayah: "إِنَّ مَعَ ٱلْعُسْرِ يُسْرًا", n: 6, surah: "Ash-Sharh", meaning: "Indeed, with hardship comes ease." },
+  { hue: "205", ayah: "قُلْ هُوَ ٱللَّهُ أَحَدٌ", n: 1, surah: "Al-Ikhlas", meaning: "Say, He is Allah, the One." },
 ];
 
 /**
@@ -475,7 +481,7 @@ function DiscoverPicture({ active }: { active: boolean }) {
   }, [active]);
   const mod = (i: number) => ((i % TOUR_PASSAGES.length) + TOUR_PASSAGES.length) % TOUR_PASSAGES.length;
   return (
-    <div className="relative h-[280px] w-[190px] overflow-hidden rounded-[28px] border border-border bg-bg shadow-2xl">
+    <div className={`relative mb-2 h-[300px] w-[224px] overflow-hidden shadow-2xl ${GLASS} !rounded-[28px]`}>
       <div
         className="absolute inset-0"
         style={{
@@ -498,161 +504,58 @@ function DiscoverPicture({ active }: { active: boolean }) {
   );
 }
 
+/**
+ * One passage, set as follow-along is being redrawn (mockups/follow-along,
+ * Nov 27 2026; the owner asked for the two to match): the ayah in Amiri with
+ * its number in the mushaf's gold roundel, the meaning under it in the book
+ * italic sign-in uses, the surah named in gold. Over the surah's own colour,
+ * as Discover has it. The ayah is white while its card is the one playing
+ * and faint otherwise, which is the lighting-up the page's line promises.
+ */
 function Card({
   hue,
   ayah,
+  n,
+  surah,
   meaning,
   top,
   playing = false,
 }: {
   hue: string;
   ayah: string;
+  n: number;
+  surah: string;
   meaning: string;
   top: number;
   playing?: boolean;
 }) {
   return (
     <div
-      className="absolute inset-x-0 flex h-full flex-col px-4 pt-6 pb-4"
+      className="absolute inset-x-0 flex h-full flex-col px-4 pt-5 pb-4"
       style={{
         top: `${top}%`,
-        background: `radial-gradient(120% 70% at 70% 10%, hsl(${hue} 55% 22%), transparent 70%), var(--color-bg)`,
+        background: `radial-gradient(120% 70% at 70% 8%, hsl(${hue} 55% 24%), transparent 72%), #0a1626`,
       }}
     >
-      <div className="flex flex-1 flex-col justify-center">
-        <p dir="rtl" lang="ar" className="text-center font-arabic text-[19px] leading-[1.9] text-text">
+      <div className="flex flex-1 flex-col items-center justify-center text-center">
+        <p
+          dir="rtl"
+          lang="ar"
+          className={`font-arabic text-[21px] leading-[1.9] text-balance transition-colors duration-700 ${playing ? "text-text" : "text-text/45"}`}
+        >
           {ayah}
+          {"\u00A0"}
+          <span className="text-gold">{`۝${String(n).replace(/\d/g, (d) => String.fromCharCode(0x0660 + Number(d)))}`}</span>
         </p>
-        <p className="mt-2 text-center text-[10px] leading-snug text-muted">{meaning}</p>
+        <p className="mt-2.5 font-meaning text-[13.5px] leading-[1.4] text-[#c0c9d3] italic">{meaning}</p>
+        <p className="mt-3 text-[9.5px] font-semibold tracking-[0.14em] text-gold uppercase">{surah}</p>
       </div>
-      <div className="flex items-center gap-2">
-        <span className="size-6 rounded-full bg-surface-2" />
-        <span className="h-2 w-16 rounded-full bg-surface-2" />
-        <Heart size={16} className="ml-auto text-text" />
+      <div className="flex items-center justify-end">
+        <Heart size={17} className="text-text" />
       </div>
       <span className="mt-3 block h-[3px] w-full rounded-full bg-white/20">
         <span className={`block h-full w-2/5 rounded-full bg-accent ${playing ? "tour-progress" : ""}`} />
       </span>
-    </div>
-  );
-}
-
-/**
- * Al-Ikhlas from data/quran-uthmani.txt, the Basmala its own line with no
- * number as follow-along draws it (ayah 0), and roughly how long each takes
- * a reciter, so the light keeps a recitation's pace rather than a metronome's.
- */
-const FOLLOW_LINES = [
-  { n: 0, text: "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ", ms: 1700 },
-  { n: 1, text: "قُلْ هُوَ ٱللَّهُ أَحَدٌ", ms: 1300 },
-  { n: 2, text: "ٱللَّهُ ٱلصَّمَدُ", ms: 1000 },
-  { n: 3, text: "لَمْ يَلِدْ وَلَمْ يُولَدْ", ms: 1300 },
-  { n: 4, text: "وَلَمْ يَكُن لَّهُۥ كُفُوًا أَحَدٌۢ", ms: 1700 },
-];
-const FOLLOW_LINE_PX = 46;
-const FOLLOW_AWAY_MS = 320;
-const FOLLOW_TOTAL_MS = FOLLOW_LINES.reduce((t, l) => t + l.ms, 0);
-
-/**
- * Follow-along as it is: the ayat right-aligned, the one being recited lit in
- * the accent and held in the middle, the rest dimmed, the list moving up under
- * it. Lit at once and dimmed with a fade, as `components/follow-along.tsx`
- * does. Round again after the last ayah, from the Basmala.
- */
-function FollowPicture({ active }: { active: boolean }) {
-  const [lit, setLit] = useState(-1);
-  const [round, setRound] = useState(0);
-  // Between rounds the list is taken away, put back at the Basmala and
-  // brought in again. It used to be run back up to the top in view, five
-  // lines in half a second, which read as a glitch rather than a new start.
-  const [away, setAway] = useState(false);
-  const rewind = useRef(0);
-  useEffect(() => {
-    if (!active) return;
-    window.clearTimeout(rewind.current);
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      const t = window.setTimeout(() => setLit(1), 0);
-      return () => window.clearTimeout(t);
-    }
-    let timer = 0;
-    let i = -1;
-    const next = () => {
-      i += 1;
-      if (i >= FOLLOW_LINES.length) {
-        i = -1;
-        setAway(true);
-        timer = window.setTimeout(() => {
-          setLit(-1);
-          setRound((r) => r + 1);
-          setAway(false);
-          timer = window.setTimeout(next, FOLLOW_AWAY_MS + 450);
-        }, FOLLOW_AWAY_MS);
-        return;
-      }
-      setLit(i);
-      timer = window.setTimeout(next, FOLLOW_LINES[i].ms);
-    };
-    timer = window.setTimeout(next, 600);
-    return () => {
-      window.clearTimeout(timer);
-      // Put back to the Basmala once the page is out of sight (see useLoop).
-      rewind.current = window.setTimeout(() => {
-        setLit(-1);
-        setAway(false);
-      }, OFFSTAGE_MS);
-    };
-  }, [active]);
-  // The lit line sits in the middle of the window; before the first, the
-  // Basmala waits there unlit.
-  const centre = Math.max(lit, 0);
-  return (
-    <div className="relative flex h-[280px] w-[230px] flex-col overflow-hidden rounded-[28px] border border-border bg-bg shadow-2xl">
-      <div className="relative flex-1 overflow-hidden">
-        <ul
-          className="absolute inset-x-0 px-5"
-          style={{
-            top: `calc(50% - ${FOLLOW_LINE_PX / 2}px)`,
-            transform: `translateY(${-centre * FOLLOW_LINE_PX}px)`,
-            opacity: away ? 0 : 1,
-            // Put back at the top unseen: no glide while nothing is lit.
-            transition: `opacity ${FOLLOW_AWAY_MS}ms ease${lit < 0 ? "" : ", transform 600ms cubic-bezier(0.22, 0.8, 0.2, 1)"}`,
-          }}
-        >
-          {FOLLOW_LINES.map((l, i) => (
-            <li
-              key={l.n}
-              dir="rtl"
-              lang="ar"
-              className={`flex items-center text-right ${i === lit ? "text-accent" : "text-muted/50 transition-colors duration-300"}`}
-              style={{ height: FOLLOW_LINE_PX }}
-            >
-              <span className="font-arabic text-[17px] leading-none whitespace-nowrap">{l.text}</span>
-              {l.n > 0 && (
-                <span className={`ms-2 text-[10px] ${i === lit ? "text-accent/70" : "text-muted/40"}`}>{l.n}</span>
-              )}
-            </li>
-          ))}
-        </ul>
-        <span className="pointer-events-none absolute inset-x-0 top-0 h-14 bg-linear-to-b from-bg to-transparent" />
-        <span className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-linear-to-t from-bg to-transparent" />
-      </div>
-      <div className="px-5 pb-4">
-        <span className="block h-[3px] w-full overflow-hidden rounded-full bg-white/20">
-          <span
-            key={round}
-            className={`block h-full rounded-full bg-accent transition-opacity ${lit >= 0 || active ? "tour-follow-progress" : "w-0"}`}
-            style={{ animationDuration: `${FOLLOW_TOTAL_MS + 600}ms`, opacity: away ? 0 : 1, transitionDuration: `${FOLLOW_AWAY_MS}ms` }}
-          />
-        </span>
-        <div className="mt-3 flex items-center justify-center">
-          <span className="flex size-9 items-center justify-center rounded-full bg-text text-bg">
-            <svg aria-hidden width="12" height="12" viewBox="0 0 12 12" fill="currentColor">
-              <rect x="2" y="1.5" width="3" height="9" rx="1" />
-              <rect x="7" y="1.5" width="3" height="9" rx="1" />
-            </svg>
-          </span>
-        </div>
-      </div>
     </div>
   );
 }

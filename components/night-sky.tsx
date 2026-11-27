@@ -2,6 +2,7 @@
 
 import { useMemo, useSyncExternalStore } from "react";
 import { ayahOfTheDay, hijriOf, meaning, reference, type Today } from "@/lib/ayah-of-the-day";
+import { GLASS } from "@/components/first-open-sky";
 import { glade, wavePath } from "@/lib/moon-water";
 import { surahName } from "@/lib/surahs";
 import { sunsetMinutes } from "@/lib/sunset";
@@ -58,19 +59,11 @@ export default function NightSky({ className = "" }: { className?: string }) {
   // so the reference is written out.
   const single = ayah.from === ayah.to;
 
-  return (
-    // min-h-fit: with overflow hidden a flex child may shrink below what it
-    // holds, and inside the first-open welcome (a fixed, scrolling box) it
-    // did: the taller ayah cut the water off under the moon and "Welcome"
-    // sat on the moon's foot (Simulator, Nov 26 2026). The scene keeps its
-    // height and the screen scrolls, as the sign-in page already did.
-    <div className={`night-sky relative flex min-h-fit w-full flex-col overflow-hidden ${className}`}>
-      {/* The ayah's own band: nothing drawn behind it, since a star beside
-          Arabic reads as a vowel mark and one inside an English word reads
-          as a speck on the page. */}
-      <div className="relative flex shrink-0 flex-col items-center gap-2 px-6 pt-[calc(env(safe-area-inset-top)+1.25rem)] pb-2 text-center">
-        <span className="text-[11px] font-bold tracking-[0.16em] text-accent uppercase">Today&apos;s ayah</span>
-        <p
+  const label = (
+    <span className="text-[11px] font-bold tracking-[0.16em] text-accent uppercase">Today&apos;s ayah</span>
+  );
+  const arabic = (
+    <p
           key={key}
           dir="rtl"
           lang="ar"
@@ -90,7 +83,9 @@ export default function NightSky({ className = "" }: { className?: string }) {
             {CLOSE}
           </span>
         </p>
-        <p
+  );
+  const mean = (
+    <p
           key={`${key}-meaning`}
           className={`night-ayah-in night-meaning max-w-[330px] font-meaning leading-[1.42] text-[#c0c9d3] italic [animation-delay:3.1s] ${
             long ? "text-[15px]" : "text-[16px]"
@@ -98,12 +93,35 @@ export default function NightSky({ className = "" }: { className?: string }) {
         >
           {meaning(ayah)}
         </p>
-        <span
+  );
+  const ref = (
+    <span
           key={`${key}-ref`}
           className="night-ayah-in mt-1 text-[11.5px] font-semibold tracking-[0.14em] text-gold uppercase [animation-delay:3.5s]"
         >
           {single ? surahName(ayah.surah) : reference(ayah)}
         </span>
+  );
+
+  return (
+    // min-h-fit: with overflow hidden a flex child may shrink below what it
+    // holds, and inside the first-open welcome (a fixed, scrolling box) it
+    // did: the taller ayah cut the water off under the moon and "Welcome"
+    // sat on the moon's foot (Simulator, Nov 26 2026). The scene keeps its
+    // height and the screen scrolls, as the sign-in page already did.
+    <div className={`night-sky relative flex min-h-fit w-full flex-col overflow-hidden ${className}`}>
+      {/* The ayah's own band: nothing drawn behind it, since a star beside
+          Arabic reads as a vowel mark and one inside an English word reads
+          as a speck on the page. */}
+      <div className="relative flex shrink-0 flex-col items-center gap-2 px-6 pt-[calc(env(safe-area-inset-top)+1.25rem)] pb-2 text-center">
+        {/* In a glass pane (the owner's pick of three boxes, Nov 26 2026);
+            the same pane first-open puts everything else in. */}
+        <div className={`-mx-3 flex flex-col items-center gap-2 self-stretch px-2.5 pt-4 pb-4 ${GLASS}`}>
+          {label}
+          {arabic}
+          {mean}
+          {ref}
+        </div>
       </div>
 
       {/* The sky under the ayah, and the moon and water at its foot. In the
