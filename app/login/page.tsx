@@ -30,13 +30,13 @@ export default async function LoginPage({
           floor of its own height), so on a short screen the page scrolls. */}
       <NightSky className="flex-1" />
 
-      <div className="login-copy relative mx-auto -mt-10 flex w-full max-w-md flex-col px-7 pb-[calc(2.5rem+env(safe-area-inset-bottom))]">
+      {/* One centre line down the screen: the ayah and the moon above are
+          centred, and this half used to sit on the left under them (the
+          owner's pick, Nov 26 2026, option 1 of mockups/login/whole). The
+          big "Your reciters. One place." went with it: the screen's one job
+          is the code, and the heading says so. */}
+      <div className="login-copy relative mx-auto -mt-10 flex w-full max-w-md flex-col px-7 pb-[calc(1.25rem+env(safe-area-inset-bottom))] text-center">
         <p className="text-[15px] font-bold tracking-[0.25em] text-accent">LAYL</p>
-        <h1 className="mt-3 mb-7 text-[44px] leading-none font-black tracking-[-0.04em]">
-          Your reciters.
-          <br />
-          One place.
-        </h1>
         <LoginForm
           next={target}
           initialError={
@@ -46,16 +46,22 @@ export default async function LoginPage({
                 ? error === "invite"
                   ? "That invite isn't active"
                   : error === "invite-used"
-                    ? "That invite link has been used. Sign in with your code."
-                    : "Incorrect password or code"
+                    ? "That link has been used. Enter your code."
+                    : "That didn't work"
                 : null
           }
         />
         {/* The policy is public (app/privacy), and the App Store expects a
-            way to it from where an account begins. */}
-        <Link href="/privacy" className="mt-5 flex min-h-11 items-center justify-center text-xs text-muted">
-          Privacy Policy
-        </Link>
+            way to it from where an account begins. "Invite only" is for
+            whoever lands here with no code: until it was written, nothing on
+            the screen said why there was nowhere to sign up. */}
+        <p className="flex min-h-11 items-center justify-center gap-2.5 text-xs text-muted">
+          Invite only
+          <span aria-hidden className="h-[3px] w-[3px] rounded-full bg-[#5a6673]" />
+          <Link href="/privacy" className="flex min-h-11 items-center">
+            Privacy Policy
+          </Link>
+        </p>
       </div>
     </main>
   );

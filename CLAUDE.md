@@ -1652,6 +1652,33 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   sent for real (zero rows in `PushSubscription`). The pair now in the VM's
   `.env.production` was generated there; replacing it unsubscribes every
   phone.
+- **Sign-in is the invite code in eight boxes; the password is one tap away**
+  (`components/login-form.tsx`, the owner's picks from `mockups/login`, Nov 26
+  2026). It was one box, "Password or code", drawing either as dots: a tester
+  only has a code, and dots hid a wrong letter. Now eight boxes drawn over
+  **one** real field (iOS pastes, moves its cursor and deletes in one field),
+  the letters shown, signing in on the eighth with no button. A paste of the
+  whole invite message finds the code in it (`codeFromTyping` in
+  `lib/invite-code.ts`). "Use a password" swaps to the old field, the heading
+  follows, and the phone remembers which it used (`layl:signin-mode`), so the
+  owner's opens on the password. The field is **not disabled while a code is
+  checked**: disabled drops focus, and a wrong code put the keyboard away.
+  The no-form rule that keeps iOS from offering to save a password still
+  holds for both (see `PasswordField`). The page is one centre line and says
+  "Invite only" at its foot.
+- **Today's ayah is set like a mushaf, and moves once**
+  (`components/night-sky.tsx`, shared by sign-in, `/join`, `/c` and the
+  first-open welcome; same picks). Gold ﴿ ﴾, the ayah's number in its roundel
+  (U+06DD, only for a single ayah; a passage writes its reference out), the
+  surah's name in gold, the meaning in Iowan italic (`--font-meaning`, on
+  every iPhone, nothing downloaded). The words fade up, the gold comes in,
+  one glint runs through the words, and then nothing moves; the word-by-word
+  loop it replaced never rested. Sizes go by length (32 to 23px) and step
+  down 4px under 790px of height, a Safari tab: without that the welcome's
+  button sat under Safari's bar on a three-line ayah. The scene is
+  `min-h-fit`, or inside the welcome's fixed box it shrank and cut the water
+  off. Turned down on the way: the ayah under the moon, Arabic alone with the
+  meaning on a tap, a gold arch, a sheet on the water, a Home-style card.
 - **A new tester's first open is a welcome, then their picture**
   (`components/first-open.tsx`, the owner's ask Nov 22 2026: "some type of
   logo screen … pick their own logo … is the best part"). The sign-in

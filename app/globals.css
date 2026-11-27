@@ -38,6 +38,10 @@
   --font-sans: var(--font-geist-sans), system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), monospace;
   --font-arabic: "Amiri", serif;
+  /* An ayah's meaning under its Arabic (components/night-sky.tsx), set italic:
+     the owner's pick over New York and Baskerville, Nov 26 2026. Iowan ships
+     on every iPhone, so nothing is downloaded; elsewhere a plain serif. */
+  --font-meaning: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
 }
 
 html {
@@ -503,6 +507,15 @@ input[type="range"]:active::-moz-range-thumb {
 .night-sky { background: linear-gradient(180deg, #0c1e33 0%, #0a1524 55%, #080d13 100%); }
 .night-twinkle { opacity: 0.7; }
 .night-shoot { opacity: 0; }
+/* The ayah's size comes from its length (night-sky.tsx). On a short screen —
+   a Safari tab, whose bars take about 110px a Home Screen app keeps — it is
+   set a step down, or the first-open welcome's button ended up under
+   Safari's bar on a three-line ayah (Simulator, Nov 26 2026). */
+.night-ar { font-size: var(--ar); }
+@media (max-height: 790px) {
+  .night-ar { font-size: calc(var(--ar) - 4px); }
+  .night-meaning { font-size: 14px; }
+}
 @keyframes night-twinkle { 0%, 100% { opacity: 0.15; } 50% { opacity: 0.95; } }
 @keyframes night-shoot {
   0%, 78% { opacity: 0; transform: translate(0, 0); }
@@ -511,11 +524,17 @@ input[type="range"]:active::-moz-range-thumb {
 }
 @keyframes night-rise { from { transform: translateY(70px); } }
 @keyframes night-ayah-in { from { opacity: 0; transform: translateY(8px); } }
+/* The ayah's entrance, once: the gold marks come in, then one glint of
+   moonlight runs through the words, a tenth of a second apart. */
+@keyframes night-gold-in { from { opacity: 0; transform: scale(0.6); } }
+@keyframes night-glint { 50% { color: #fff; text-shadow: 0 0 14px rgba(209, 250, 229, 0.9); } }
 @media (prefers-reduced-motion: no-preference) {
   .night-twinkle { animation: night-twinkle 3s ease-in-out infinite; }
   .night-shoot { animation: night-shoot 7s ease-out 2s infinite; }
   .night-rise { animation: night-rise 1.8s cubic-bezier(0.22, 0.61, 0.36, 1) both; }
   .night-ayah-in { animation: night-ayah-in 700ms ease-out both; }
+  .night-gold-in { display: inline-block; animation: night-gold-in 500ms cubic-bezier(0.16, 1, 0.3, 1) 1.2s both; }
+  .night-glint { animation: night-glint 700ms ease-in-out both; }
 }
 
 /* ---- Sign-in scene (app/login/page.tsx) ----

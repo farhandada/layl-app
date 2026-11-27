@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 import { ayahOfTheDay, hijriOf, meaning, reference, type Today } from "@/lib/ayah-of-the-day";
 import { glade, wavePath } from "@/lib/moon-water";
+import { surahName } from "@/lib/surahs";
 import { sunsetMinutes } from "@/lib/sunset";
 
 /**
@@ -23,11 +24,18 @@ import { sunsetMinutes } from "@/lib/sunset";
  * same reason: the ayah, the moon and the welcome under them have to fit one
  * phone screen.
  *
+ * The ayah is set as a mushaf sets one (the owner's pick, Nov 26 2026, from
+ * mockups/login): gold brackets, the ayah's own number in its roundel, the
+ * surah's name in gold, the meaning in a book italic. It arrives once — the
+ * words fade up, the gold comes in, one glint of light runs through the
+ * words — and then nothing in it moves. Until then the words lit one at a
+ * time on a loop, as follow-along does, which beside a sign-in box was motion
+ * that never rested, over 20px Arabic and a 12px meaning.
+ *
  * Every frame is a finished picture (globals.css, "Sign-in scene", on why):
  * the server draws a day too, by its own clock, and the phone moves to its
  * own on hydration through useSyncExternalStore, which is the one way to
- * change it without a mismatch. Words light one at a time as follow-along
- * does, rest lit, and go round again; under Reduce Motion they are simply lit.
+ * change it without a mismatch. Under Reduce Motion it simply stands.
  */
 export default function NightSky({ className = "" }: { className?: string }) {
   const key = useSyncExternalStore(subscribeMinute, clientKey, serverKey);
@@ -36,39 +44,66 @@ export default function NightSky({ className = "" }: { className?: string }) {
     return ayahOfTheDay(todayIn(zone || undefined, dateKey));
   }, [key]);
 
-  const lit = useLitWord(ayah.words.length, key);
-  // Sized by how much there is to read, so a long ayah takes two lines, not
-  // four, and the moon keeps its sky (the owner, Nov 24 2026, on Al-Qamar 17
+  // Sized by how much there is to read, so a long ayah takes three lines, not
+  // five, and the moon keeps its sky (the owner, Nov 24 2026, on Al-Qamar 17
   // running into the moon's glow: "it's like bleeding in the translation").
+  // The pool runs from 23 characters to 129.
   const chars = ayah.words.join(" ").length;
-  const size = chars <= 26 ? "text-[30px]" : chars <= 46 ? "text-[24px]" : "text-[20px]";
-  const long = meaning(ayah).length > 70;
+  // A size, not a class: globals.css (.night-ar) takes 4px off on a short
+  // screen, which is a Safari tab with its bars.
+  const size = chars <= 30 ? 32 : chars <= 62 ? 29 : chars <= 95 ? 27 : 23;
+  const long = meaning(ayah).length > 110;
+  // One ayah carries its number in the roundel, as printed, and the surah's
+  // name stands alone under it; a passage of several has no single number,
+  // so the reference is written out.
+  const single = ayah.from === ayah.to;
 
   return (
-    <div className={`night-sky relative flex w-full flex-col overflow-hidden ${className}`}>
+    // min-h-fit: with overflow hidden a flex child may shrink below what it
+    // holds, and inside the first-open welcome (a fixed, scrolling box) it
+    // did: the taller ayah cut the water off under the moon and "Welcome"
+    // sat on the moon's foot (Simulator, Nov 26 2026). The scene keeps its
+    // height and the screen scrolls, as the sign-in page already did.
+    <div className={`night-sky relative flex min-h-fit w-full flex-col overflow-hidden ${className}`}>
       {/* The ayah's own band: nothing drawn behind it, since a star beside
           Arabic reads as a vowel mark and one inside an English word reads
           as a speck on the page. */}
-      <div className="relative flex shrink-0 flex-col items-center gap-1.5 px-6 pt-[calc(env(safe-area-inset-top)+1.25rem)] pb-2 text-center">
+      <div className="relative flex shrink-0 flex-col items-center gap-2 px-6 pt-[calc(env(safe-area-inset-top)+1.25rem)] pb-2 text-center">
         <span className="text-[11px] font-bold tracking-[0.16em] text-accent uppercase">Today&apos;s ayah</span>
         <p
           key={key}
           dir="rtl"
           lang="ar"
-          className={`night-ayah-in flex flex-wrap justify-center gap-x-3 font-arabic leading-[1.65] ${size}`}
+          className="night-ayah-in night-ar font-arabic leading-[1.75] text-balance [word-spacing:5px]"
+          style={{ "--ar": `${size}px` } as React.CSSProperties}
         >
+          <span className="night-gold-in text-gold">{OPEN}</span>{" "}
           {ayah.words.map((w, i) => (
-            <span
-              key={i}
-              className={i === lit ? "text-accent" : i < lit ? "text-text" : "text-text/35 transition-colors duration-300"}
-            >
-              {w}
+            <span key={i}>
+              <span className="night-glint inline-block" style={{ animationDelay: `${1.7 + i * 0.1}s` }}>
+                {w}
+              </span>{" "}
             </span>
           ))}
+          <span className="night-gold-in text-gold">
+            {single ? `${END_OF_AYAH}${arabicDigits(ayah.from)} ` : ""}
+            {CLOSE}
+          </span>
         </p>
-        <p className={`max-w-[330px] leading-snug text-[#c0c9d3] ${long ? "text-[12px]" : "text-[13px]"}`}>
-          {meaning(ayah)} <span className="whitespace-nowrap text-muted">· {reference(ayah)}</span>
+        <p
+          key={`${key}-meaning`}
+          className={`night-ayah-in night-meaning max-w-[330px] font-meaning leading-[1.42] text-[#c0c9d3] italic [animation-delay:3.1s] ${
+            long ? "text-[15px]" : "text-[16px]"
+          }`}
+        >
+          {meaning(ayah)}
         </p>
+        <span
+          key={`${key}-ref`}
+          className="night-ayah-in mt-1 text-[11.5px] font-semibold tracking-[0.14em] text-gold uppercase [animation-delay:3.5s]"
+        >
+          {single ? surahName(ayah.surah) : reference(ayah)}
+        </span>
       </div>
 
       {/* The sky under the ayah, and the moon and water at its foot. In the
@@ -211,26 +246,17 @@ function MoonOverWater() {
   );
 }
 
-/** Lights the words one after another, rests with all of them lit, again. */
-function useLitWord(count: number, key: string): number {
-  const [state, setState] = useState({ key, word: -1 });
-  const reduced = useSyncExternalStore(
-    () => () => {},
-    () => window.matchMedia("(prefers-reduced-motion: reduce)").matches,
-    () => false,
-  );
-  useEffect(() => {
-    if (reduced) return;
-    let word = -1;
-    const timer = window.setInterval(() => {
-      word = word >= count + 8 ? -1 : word + 1;
-      setState({ key, word });
-    }, 700);
-    return () => window.clearInterval(timer);
-  }, [count, key, reduced]);
-  if (reduced) return count;
-  // A new day's words start dark, not at the old day's place.
-  return state.key === key ? state.word : -1;
+/**
+ * The ornate brackets a mushaf sets an ayah in, and the end-of-ayah roundel
+ * that takes the number written after it. Amiri draws all three. In
+ * right-to-left text U+FD3F is the one that opens.
+ */
+const OPEN = "\uFD3F";
+const CLOSE = "\uFD3E";
+const END_OF_AYAH = "\u06DD";
+
+function arabicDigits(n: number): string {
+  return String(n).replace(/\d/g, (d) => String.fromCharCode(0x0660 + Number(d)));
 }
 
 function subscribeMinute(onChange: () => void) {

@@ -66,6 +66,28 @@ export function inviteCodeFromLink(tail: string): string | null {
 }
 
 /**
+ * What the sign-in screen's eight boxes hold, from whatever reached the
+ * field: typed letters, or a paste. A tester's invite is a message with the
+ * link and the code in it (inviteMessage), and the natural thing is to copy
+ * the whole of it — so a paste is searched for the code, the link's first,
+ * and only then read letter by letter. Letters outside the alphabet are
+ * dropped, since no code holds them, and it stops at eight.
+ */
+export function codeFromTyping(raw: string): string {
+  const text = raw.toUpperCase();
+  const one = `[${ALPHABET}]`;
+  const whole = `(${one}{4})[-–—]?(${one}{4})(?![A-Z0-9])`;
+  const found =
+    new RegExp(`/JOIN/${whole}`).exec(text) ?? new RegExp(`(?:^|[^A-Z0-9])${whole}`).exec(text);
+  if (found && text.length > INVITE_CODE_LENGTH + 1) return found[1] + found[2];
+  let out = "";
+  for (const c of text) {
+    if (ALPHABET.includes(c) && out.length < INVITE_CODE_LENGTH) out += c;
+  }
+  return out;
+}
+
+/**
  * The name invites carry. The site answers on three (deploy/README.md) and
  * the owner's own Home Screen app was installed from an older one, so a link
  * built from "wherever this page is" handed a tester the old name.
