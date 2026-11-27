@@ -1725,6 +1725,26 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   when the app is added: a phone that added Layl before keeps the old one
   until it is removed and added again. `pnpm test:targets` walks the
   welcome by clearing the dev tester's picture.
+- **First-open's motion is one strip and one clock** (the owner, Nov 26
+  2026, keeping the tour's pages as they were: "make the animation like super
+  seamless, super duper clean … that's the main part"). The four pages are a
+  strip that follows the finger and glides to rest (`.tour-strip`, moved by
+  hand on the element, never through React); Back, the dots and the button
+  never move, and every page's words share one height so titles don't jump.
+  Each picture reads the frame clock (`useLoop`) and ends where it began, so
+  no loop has a seam: the moon fills in one sweep, glows, then **wanes** to a
+  new moon (`StreakMoon waning smooth`), the circle's stars rise and set, and
+  follow-along is taken away and put back at the Basmala unseen. They were
+  timers before: the moon a fourteenth at a time, the stars twenty steps a
+  second, each loop ended by fading the whole picture out. A picture is held
+  as it slides away and rewound once out of sight (`OFFSTAGE_MS`); reset at
+  once, a half-full moon emptied on its way off. First-open's steps slide
+  too (`go` in `first-open.tsx`, `.step-in`/`.step-out`): the one left stays
+  drawn 240 ms, inert. **Check motion from a recording, at full size**
+  (`scripts/.tutorial-film.ts`, or `simctl io booted recordVideo`): thumbnail
+  sheets of a slide read as two pages printed over each other, and the
+  Simulator's Safari kept an old stylesheet until reloaded, which read as the
+  glide not working.
 - **An account picks its own picture: an emblem or an Arabic letter, and a
   colour** (`components/avatar-picker.tsx`, the owner's ask Nov 21 2026, for
   testers and for themself). Tap the picture on the account screen. Six

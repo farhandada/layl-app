@@ -23,6 +23,8 @@ export default function StreakMoon({
   dark = "#16222c",
   from,
   highlight = 0,
+  waning = false,
+  smooth = false,
   className,
 }: {
   /** 0 (new moon) to 1 (full). */
@@ -40,15 +42,25 @@ export default function StreakMoon({
   from?: number;
   /** 0 to 1, how bright the new slice is. */
   highlight?: number;
+  /** Past full and emptying: lit on the left, the dark coming in from the right. */
+  waning?: boolean;
+  /**
+   * For a moon whose phase is animated continuously (the first-open tour):
+   * the halo comes up with the light and the craters are there from the
+   * first sliver, where a still moon's switch on at a threshold — a pop,
+   * once the phase is moving through it.
+   */
+  smooth?: boolean;
   className?: string;
 }) {
   const id = useId().replace(/:/g, "");
   const r = 40;
   const c = 50;
   const f = clamp(fraction);
-  const lit = litPath(f, c, r);
-  const before = from === undefined ? null : litPath(clamp(Math.min(from, f)), c, r);
-  const showCraters = f > 0.25;
+  const lit = litPath(f, c, r, waning);
+  const before = from === undefined ? null : litPath(clamp(Math.min(from, f)), c, r, waning);
+  const showCraters = smooth ? f > 0 : f > 0.25;
+  const halo = smooth ? Math.min(1, f * 4) : 1;
 
   return (
     <svg
@@ -65,7 +77,7 @@ export default function StreakMoon({
           <stop offset="1" stopColor="#a7d9c2" />
         </radialGradient>
         <radialGradient id={`${id}-glow`} cx="50%" cy="50%" r="50%">
-          <stop offset="0.5" stopColor="#d1fae5" stopOpacity={0.12 + glow * 0.18} />
+          <stop offset="0.5" stopColor="#d1fae5" stopOpacity={(0.12 + glow * 0.18) * halo} />
           <stop offset="1" stopColor="#d1fae5" stopOpacity="0" />
         </radialGradient>
         <clipPath id={`${id}-lit-clip`}>{lit && <path d={lit} />}</clipPath>
@@ -199,9 +211,12 @@ function clamp(n: number) {
  * width runs from the full radius (new and full) to nothing (half), bulging
  * into the dark side before half and into the lit side after.
  */
-function litPath(f: number, c: number, r: number): string | null {
+function litPath(f: number, c: number, r: number, waning = false): string | null {
   if (f <= 0) return null;
   if (f >= 1) return `M${c} ${c - r} A${r} ${r} 0 1 1 ${c} ${c + r} A${r} ${r} 0 1 1 ${c} ${c - r}Z`;
   const rx = Math.abs(1 - 2 * f) * r;
+  // Waning is the same shape mirrored: the left limb, and the terminator
+  // bulging the other way.
+  if (waning) return `M${c} ${c - r} A${r} ${r} 0 0 0 ${c} ${c + r} A${rx} ${r} 0 0 ${f < 0.5 ? 1 : 0} ${c} ${c - r}Z`;
   return `M${c} ${c - r} A${r} ${r} 0 0 1 ${c} ${c + r} A${rx} ${r} 0 0 ${f < 0.5 ? 0 : 1} ${c} ${c - r}Z`;
 }

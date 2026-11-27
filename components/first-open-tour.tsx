@@ -3,8 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, Heart } from "lucide-react";
 import { SkyDust, STAR_FILL, STAR_GLOW } from "@/components/circle-board";
-import StreakMoon, { MoonBeads } from "@/components/streak-moon";
-import { FULL_MOON_DAYS, moonFraction } from "@/lib/streak";
+import StreakMoon from "@/components/streak-moon";
+import { FULL_MOON_DAYS } from "@/lib/streak";
 
 /**
  * What a new tester is shown before Home, a page each, in the owner's order
@@ -26,6 +26,15 @@ import { FULL_MOON_DAYS, moonFraction } from "@/lib/streak";
  * Each page leads with a picture of the thing itself — the streak's own moon
  * filling, a passage card being swiped, a link turning into a surah — and two
  * short lines under it. Next and a dot per page; Skip goes straight on.
+ *
+ * The motion is the point of it (the owner, Nov 26 2026, keeping the pages
+ * as they were: "make the animation like super seamless, super duper clean
+ * … that's the main part"). So the pages are one strip that follows the
+ * finger and glides to rest, where each used to be swapped in with a fade;
+ * the back arrow, the dots and the button never move; every title sits at
+ * the same height, so nothing jumps as the strip passes; and each picture
+ * runs off the frame clock and ends where it began, so none of them is ever
+ * seen to restart.
  */
 export default function FirstOpenTour({
   onDone,
@@ -39,63 +48,110 @@ export default function FirstOpenTour({
   startAtEnd?: boolean;
 }) {
   const [page, setPage] = useState(startAtEnd ? PAGES.length - 1 : 0);
-  const last = page === PAGES.length - 1;
-  const { picture: Picture, title, lines } = PAGES[page];
+  const lastPage = PAGES.length - 1;
+  const last = page === lastPage;
   const back = page > 0 ? () => setPage(page - 1) : onBack;
   const next = () => (last ? onDone() : setPage(page + 1));
 
-  // A sideways swipe turns the page, as onboarding does everywhere; the
-  // owner found no way back at all (Nov 23 2026). Only a clearly sideways
-  // move counts, so a slightly crooked tap is still a tap. Leftward past the
-  // last page does nothing: going on to the picture stays a button press.
-  const swipe = useRef<{ x: number; y: number } | null>(null);
+  // The strip is moved by hand while a finger is on it: written straight to
+  // the element, never through React, so nothing renders between the finger
+  // and the movement (Discover's lesson). Letting go hands it back to the
+  // CSS transition, which glides it to the page it is nearest.
+  const strip = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ x: number; y: number; at: number; dx: number; locked: boolean } | null>(null);
+  const place = (i: number, dx: number, held: boolean) => {
+    const el = strip.current;
+    if (!el) return;
+    el.style.transition = held ? "none" : "";
+    el.style.transform = dx === 0 ? stripAt(i) : `translateX(calc(${-i * 100}% + ${dx}px))`;
+  };
   const onPointerDown = (e: React.PointerEvent) => {
-    swipe.current = { x: e.clientX, y: e.clientY };
+    drag.current = { x: e.clientX, y: e.clientY, at: e.timeStamp, dx: 0, locked: false };
+  };
+  const onPointerMove = (e: React.PointerEvent) => {
+    const d = drag.current;
+    if (!d) return;
+    let dx = e.clientX - d.x;
+    if (!d.locked) {
+      const dy = e.clientY - d.y;
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      // Only a clearly sideways move is a swipe; anything else is left alone.
+      if (Math.abs(dx) < Math.abs(dy) * 1.2) {
+        drag.current = null;
+        return;
+      }
+      d.locked = true;
+      e.currentTarget.setPointerCapture(e.pointerId);
+    }
+    // Past either end the strip gives a little and no more.
+    if ((dx > 0 && page === 0) || (dx < 0 && last)) dx *= 0.28;
+    d.dx = dx;
+    place(page, dx, true);
   };
   const onPointerUp = (e: React.PointerEvent) => {
-    const from = swipe.current;
-    swipe.current = null;
-    if (!from) return;
-    const dx = e.clientX - from.x;
-    const dy = e.clientY - from.y;
-    if (Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
-    if (dx < 0 && !last) setPage(page + 1);
-    else if (dx > 0) back?.();
+    const d = drag.current;
+    drag.current = null;
+    if (!d?.locked) return;
+    const width = e.currentTarget.clientWidth || 1;
+    const speed = d.dx / Math.max(1, e.timeStamp - d.at);
+    const far = Math.abs(d.dx) > width * 0.22 || (Math.abs(speed) > 0.45 && Math.abs(d.dx) > 24);
+    let to = page;
+    if (far && d.dx < 0 && !last) to = page + 1;
+    else if (far && d.dx > 0 && page > 0) to = page - 1;
+    place(to, 0, false);
+    if (to !== page) setPage(to);
+    // Pulled back from the first page: to what came before the tour.
+    else if (page === 0 && d.dx > 60) onBack?.();
   };
 
   return (
-    <div
-      className="mx-auto flex w-full max-w-md flex-1 touch-pan-y flex-col px-5 pt-[calc(1.5rem+env(safe-area-inset-top))]"
-      onPointerDown={onPointerDown}
-      onPointerUp={onPointerUp}
-      onPointerCancel={() => (swipe.current = null)}
-    >
-      <div className="flex items-center justify-between">
+    <div className="mx-auto flex w-full max-w-md flex-1 flex-col pt-[calc(1.5rem+env(safe-area-inset-top))]">
+      <div className="flex items-center justify-between px-5">
         <StepBack onBack={back} />
         <button type="button" onClick={onDone} className="-mr-3 h-12 px-3 text-sm font-semibold text-muted">
           Skip
         </button>
       </div>
 
-      {/* Keyed by page, so each picture starts its own motion from the top. */}
-      <div key={page} className="tour-in flex flex-1 flex-col">
-        <div className="flex min-h-[290px] flex-1 items-center justify-center py-4">
-          <Picture />
-        </div>
-        <h1 className="mt-2 text-[32px] leading-[1.05] font-black tracking-[-0.03em]">{title}</h1>
-        <div className="mt-3 space-y-2 text-[16px] leading-snug text-muted">
-          {lines.map((l) => (
-            <p key={l}>{l}</p>
+      <div
+        className="flex flex-1 touch-pan-y overflow-hidden"
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
+      >
+        <div ref={strip} className="tour-strip flex w-full" style={{ transform: stripAt(page) }}>
+          {PAGES.map(({ picture: Picture, title, lines }, i) => (
+            <section
+              key={title}
+              aria-hidden={i !== page || undefined}
+              inert={i !== page}
+              className="flex w-full shrink-0 flex-col px-5"
+            >
+              <div className="flex min-h-[290px] flex-1 items-center justify-center py-4">
+                <Picture active={i === page} />
+              </div>
+              {/* One height for every page's words (the longest is two lines
+                  twice), so each title sits where the last one did. */}
+              <div className="min-h-[154px]">
+                <h1 className="text-[32px] leading-[1.05] font-black tracking-[-0.03em]">{title}</h1>
+                <div className="mt-3 space-y-2 text-[16px] leading-snug text-muted">
+                  {lines.map((l) => (
+                    <p key={l}>{l}</p>
+                  ))}
+                </div>
+              </div>
+            </section>
           ))}
         </div>
       </div>
 
-      <div className="mt-6 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+      <div className="mt-6 px-5 pb-[calc(1rem+env(safe-area-inset-bottom))]">
         <div aria-hidden className="mb-4 flex justify-center gap-1.5">
           {PAGES.map((p, i) => (
             <span
               key={p.title}
-              className={`h-1.5 rounded-full transition-all ${i === page ? "w-5 bg-accent" : "w-1.5 bg-border"}`}
+              className={`h-1.5 rounded-full transition-all duration-300 ease-out ${i === page ? "w-5 bg-accent" : "w-1.5 bg-border"}`}
             />
           ))}
         </div>
@@ -109,6 +165,11 @@ export default function FirstOpenTour({
       </div>
     </div>
   );
+}
+
+/** Where the strip rests for a page. One spelling, React's and the drag's. */
+function stripAt(page: number): string {
+  return `translateX(${-page * 100}%)`;
 }
 
 /**
@@ -130,7 +191,9 @@ export function StepBack({ onBack }: { onBack?: () => void }) {
   );
 }
 
-const PAGES: { picture: () => React.ReactNode; title: string; lines: string[] }[] = [
+type Picture = (props: { active: boolean }) => React.ReactNode;
+
+const PAGES: { picture: Picture; title: string; lines: string[] }[] = [
   {
     picture: StreakPicture,
     title: "Build a streak",
@@ -166,63 +229,126 @@ const PAGES: { picture: () => React.ReactNode; title: string; lines: string[] }[
 ];
 
 /**
- * The streak's own moon and beads, filling to full while you watch, over and
- * over. It filled to day 8 once and stopped until Nov 23 2026; the owner
- * read a page that goes still after two seconds as having too little on it.
- * Now: a bead a beat to fourteen, the full moon glows and breathes, fades,
- * and it starts again from a new moon.
+ * How far into its loop a picture is, in ms, read off the frame clock while
+ * its page is the one on screen; 0 while it isn't, so a page slid into view
+ * starts from the top. The pictures were stepped by timers until Nov 26 2026
+ * — the moon a fourteenth at a time, the circle's stars twenty times a
+ * second — and each step showed. For anyone who asks for less motion it
+ * holds at `still`, the one frame worth showing.
  */
-const BEAD_MS = 170;
-const FULL_HOLD_MS = 1800;
-const FADE_MS = 400;
-
-function StreakPicture() {
-  const [days, setDays] = useState(0);
-  const [faded, setFaded] = useState(false);
+function useLoop(active: boolean, total: number, still: number): number {
+  const [t, setT] = useState(0);
+  const rewind = useRef(0);
   useEffect(() => {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      const t = window.setTimeout(() => setDays(8), 0);
-      return () => window.clearTimeout(t);
-    }
-    let timer = 0;
-    let d = 0;
-    const step = () => {
-      d += 1;
-      setDays(d);
-      if (d < FULL_MOON_DAYS) {
-        timer = window.setTimeout(step, BEAD_MS);
+    if (!active) return;
+    window.clearTimeout(rewind.current);
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let frame = 0;
+    let began = 0;
+    const tick = (now: number) => {
+      if (calm) {
+        setT(still);
         return;
       }
-      timer = window.setTimeout(() => {
-        setFaded(true);
-        timer = window.setTimeout(() => {
-          d = 0;
-          setDays(0);
-          setFaded(false);
-          timer = window.setTimeout(step, FADE_MS + 200);
-        }, FADE_MS);
-      }, FULL_HOLD_MS);
+      if (!began) began = now;
+      setT((now - began) % total);
+      frame = requestAnimationFrame(tick);
     };
-    timer = window.setTimeout(step, BEAD_MS);
-    return () => window.clearTimeout(timer);
-  }, []);
+    frame = requestAnimationFrame(tick);
+    return () => {
+      cancelAnimationFrame(frame);
+      // Held as it was while its page slides away, and put back to the
+      // start once it is out of sight: reset at once, a half-full moon was
+      // seen to empty on its way off the screen.
+      rewind.current = window.setTimeout(() => setT(0), OFFSTAGE_MS);
+    };
+  }, [active, total, still]);
+  return t;
+}
+
+/** The strip's glide (.tour-strip) and a little over: when a page left is out of sight. */
+const OFFSTAGE_MS = 520;
+
+/** 0 before `from`, 1 after `to`, straight between. */
+function span(t: number, from: number, to: number): number {
+  return Math.max(0, Math.min(1, (t - from) / (to - from)));
+}
+const easeInOut = (p: number) => p * p * (3 - 2 * p);
+const easeOut = (p: number) => 1 - Math.pow(1 - p, 3);
+
+/**
+ * The streak's own moon and beads through one whole moon, over and over: it
+ * fills in a single sweep to day fourteen, glows full, and then empties the
+ * way a real one does — the dark coming in from the same side the light did
+ * — to a new moon, which is where it began. That is also what the streak
+ * itself does on day fifteen (lib/streak.ts). It used to fill a bead at a
+ * time, hold, fade out whole and start again; the fade was the seam.
+ */
+const MOON_FILL = 3800;
+const MOON_FULL = 5700;
+const MOON_EMPTY = 6900;
+const MOON_LOOP = 7500;
+
+function StreakPicture({ active }: { active: boolean }) {
+  // Still: a moon partway there, which says more than an empty or a full one.
+  const t = useLoop(active, MOON_LOOP, MOON_FILL * 0.62);
   const size = 150;
-  const full = days >= FULL_MOON_DAYS;
+  const filling = t < MOON_FILL;
+  const waned = easeInOut(span(t, MOON_FULL, MOON_EMPTY));
+  const days = filling ? easeInOut(t / MOON_FILL) * FULL_MOON_DAYS : FULL_MOON_DAYS;
+  const fraction = t < MOON_FULL ? days / FULL_MOON_DAYS : 1 - waned;
+  // The halo comes up as the moon fills its last sliver, breathes once while
+  // it is full, and goes down with the light.
+  const fullFor = span(t, MOON_FILL, MOON_FULL);
+  const glow = (easeOut(span(t, MOON_FILL - 300, MOON_FILL + 600)) * (0.85 + 0.15 * Math.sin(fullFor * Math.PI))) * (1 - waned);
+  const swell = 1 + 0.045 * Math.sin(fullFor * Math.PI) * (t < MOON_FULL ? 1 : 0);
+  const day = Math.max(1, Math.min(FULL_MOON_DAYS, Math.round(days)));
+  const words = Math.min(span(t, 0, 350), 1 - span(t, MOON_FULL, MOON_FULL + 500));
   return (
-    <div
-      className="flex flex-col items-center transition-opacity ease-out"
-      style={{ opacity: faded ? 0 : 1, transitionDuration: `${FADE_MS}ms` }}
-    >
+    <div className="flex flex-col items-center">
       <span className="relative" style={{ width: size, height: size }}>
-        <MoonBeads days={days} size={size} still={full} accent={days > 0} />
-        <span className={`block ${full ? "tour-moon-full" : ""}`}>
-          <StreakMoon fraction={moonFraction(days)} size={size} glow={full ? 1 : 0} />
+        <TourBeads size={size} lit={(i) => (t < MOON_FULL ? i < Math.round(days) : i >= waned * FULL_MOON_DAYS)} newest={filling ? Math.round(days) - 1 : -1} />
+        <span className="block" style={{ transform: `scale(${swell})` }}>
+          <StreakMoon fraction={fraction} size={size} glow={glow} waning={t >= MOON_FULL} smooth />
         </span>
       </span>
-      <p className="mt-9 text-[15px] font-semibold tabular-nums">
-        Day {days} <span className="text-muted">of {FULL_MOON_DAYS}</span>
+      <p className="mt-9 text-[15px] font-semibold tabular-nums" style={{ opacity: active ? words : 0 }}>
+        Day {day} <span className="text-muted">of {FULL_MOON_DAYS}</span>
       </p>
     </div>
+  );
+}
+
+/**
+ * The fourteen beads round the tour's moon: `MoonBeads`' places and colours,
+ * but each one eases to its colour, where the streak's own pop in on the day.
+ */
+function TourBeads({ size, lit, newest }: { size: number; lit: (i: number) => boolean; newest: number }) {
+  return (
+    <svg
+      aria-hidden
+      viewBox="0 0 100 100"
+      className="absolute"
+      style={{ width: size * 1.36, height: size * 1.36, left: -size * 0.18, top: -size * 0.18 }}
+    >
+      {Array.from({ length: FULL_MOON_DAYS }, (_, i) => {
+        const a = (-90 + (i * 360) / FULL_MOON_DAYS) * (Math.PI / 180);
+        const on = lit(i);
+        return (
+          <circle
+            key={i}
+            cx={50 + 47 * Math.cos(a)}
+            cy={50 + 47 * Math.sin(a)}
+            r={2.3}
+            className="tour-bead"
+            style={{
+              fill: i === newest && on ? "#34d399" : on ? "#d1fae5" : "#24323f",
+              transform: i === newest && on ? "scale(1.3)" : "scale(1)",
+            }}
+          />
+        );
+      })}
+    </svg>
   );
 }
 
@@ -231,13 +357,15 @@ function StreakPicture() {
  * each member a star rising toward the moon with today's minutes, the leader
  * gold, you green, the day's goal a dashed line. Here the day plays out in
  * three seconds — everyone climbs from the water, you cross the goal — holds,
- * fades, and goes again. Names are placed beside each star by hand, clear of
- * the moon and the goal's label; on the real board `labelPlaces` does that.
+ * and then the stars set again, as the board does at midnight, which is
+ * where the next day starts from. Names are placed beside each star by hand,
+ * clear of the moon and the goal's label; on the real board `labelPlaces`
+ * does that.
  */
 const CIRCLE_MEMBERS = [
   { name: "Abdullah", minutes: 42, x: 34 },
   { name: "Yusuf", minutes: 26, x: 10 },
-  { name: "Musa", minutes: 19, x: 62 },
+  { name: "Musa", minutes: 19, x: 54 },
   { name: "You", minutes: 9, x: 46, me: true },
 ];
 const CIRCLE_TOP_MINUTES = 45;
@@ -245,78 +373,53 @@ const CIRCLE_GOAL = 5;
 const SKY_PX = 280;
 const SKY_WATER = 34;
 const SKY_TOP = 40;
-const RISE_MS = 2800;
-const RISE_TICK = 50;
+const DAY_BEGINS = 350;
+const DAY_RISEN = 3200;
+const DAY_ENDS = 4900;
+const DAY_SET = 6100;
+const DAY_LOOP = 6500;
 
-function CirclesPicture() {
-  const [p, setP] = useState(0);
-  const [faded, setFaded] = useState(false);
-  useEffect(() => {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      const t = window.setTimeout(() => setP(1), 0);
-      return () => window.clearTimeout(t);
-    }
-    let timer = 0;
-    let at = 0;
-    const tick = () => {
-      at = Math.min(at + RISE_TICK, RISE_MS);
-      setP(at / RISE_MS);
-      if (at < RISE_MS) {
-        timer = window.setTimeout(tick, RISE_TICK);
-        return;
-      }
-      timer = window.setTimeout(() => {
-        setFaded(true);
-        timer = window.setTimeout(() => {
-          at = 0;
-          setP(0);
-          setFaded(false);
-          timer = window.setTimeout(tick, FADE_MS + 200);
-        }, FADE_MS);
-      }, FULL_HOLD_MS);
-    };
-    timer = window.setTimeout(tick, 400);
-    return () => window.clearTimeout(timer);
-  }, []);
+function CirclesPicture({ active }: { active: boolean }) {
+  const t = useLoop(active, DAY_LOOP, DAY_RISEN);
   // Quick at first and settling, as a day's listening isn't linear either.
-  const eased = 1 - Math.pow(1 - p, 3);
+  const risen = easeOut(span(t, DAY_BEGINS, DAY_RISEN)) * (1 - easeInOut(span(t, DAY_ENDS, DAY_SET)));
   const floor = SKY_PX - SKY_WATER;
   // Square-root scale, as the board's `skyPlaces`: a few minutes still lift
   // a star clear of the water.
   const yOf = (min: number) => floor - Math.sqrt(min / CIRCLE_TOP_MINUTES) * (floor - SKY_TOP);
-  const now = CIRCLE_MEMBERS.map((m) => ({ ...m, min: Math.round(m.minutes * eased) }));
+  const now = CIRCLE_MEMBERS.map((m) => ({ ...m, at: m.minutes * risen, min: Math.round(m.minutes * risen) }));
   const top = Math.max(...now.map((m) => m.min));
   return (
     <div
-      className="relative w-[230px] overflow-hidden rounded-[28px] border border-border shadow-2xl transition-opacity ease-out"
-      style={{
-        height: SKY_PX,
-        background: "linear-gradient(#060b19, #0b1630 70%, #0e1d3a)",
-        opacity: faded ? 0 : 1,
-        transitionDuration: `${FADE_MS}ms`,
-      }}
+      className="relative w-[230px] overflow-hidden rounded-[28px] border border-border shadow-2xl"
+      style={{ height: SKY_PX, background: "linear-gradient(#060b19, #0b1630 70%, #0e1d3a)" }}
     >
       <SkyDust />
       <span className="absolute top-4 right-4">
         <StreakMoon fraction={1} size={46} glow={0.6} />
       </span>
       <span className="absolute inset-x-0 border-t border-dashed border-accent/60" style={{ top: yOf(CIRCLE_GOAL) }}>
-        <span className="absolute -top-4 left-3 text-[8px] font-bold tracking-[0.08em] text-accent">5 MIN GOAL</span>
+        {/* At the right, the one stretch of the line no name rises through. */}
+        <span className="absolute -top-4 right-2.5 text-[8px] font-bold tracking-[0.08em] text-accent">5 MIN GOAL</span>
       </span>
       {now.map((m) => {
         const kind = m.me ? "me" : m.min === 0 ? "dark" : m.min === top ? "lead" : "lit";
-        const size = kind === "lead" ? 9 : 7;
+        const lead = kind === "lead";
         return (
           <span
             key={m.name}
-            className="absolute flex items-center gap-1.5"
-            style={{ left: `${m.x}%`, top: yOf(m.min) - size / 2 }}
+            className="absolute top-0 flex items-center gap-1.5 will-change-transform"
+            // Moved by transform from where it is in minutes, not in whole
+            // ones: by `top` and the rounded count it climbed in steps.
+            style={{ left: `${m.x}%`, transform: `translateY(${yOf(m.at) - 7.5}px)` }}
           >
             <span
-              className="block shrink-0 rounded-full"
-              style={{ width: size, height: size, background: STAR_FILL[kind], boxShadow: STAR_GLOW[kind] }}
+              className="block size-[9px] shrink-0 rounded-full transition-[background-color,box-shadow,scale] duration-500"
+              style={{ background: STAR_FILL[kind], boxShadow: STAR_GLOW[kind], scale: lead ? 1 : 0.78 }}
             />
-            <span className="text-[10px] font-bold whitespace-nowrap">
+            {/* Names come in once the stars have left the water: down there
+                all four sit on one line and the names ran through each other. */}
+            <span className="text-[10px] font-bold whitespace-nowrap" style={{ opacity: span(risen, 0.1, 0.28) }}>
               {m.name} <span className="font-normal text-[#aeb8c8] tabular-nums">{m.min}m</span>
             </span>
           </span>
@@ -352,12 +455,12 @@ const SWIPES = [1, 1, 1, -1];
 const HOLD_MS = 1500;
 const GLIDE_MS = 480;
 
-function DiscoverPicture() {
+function DiscoverPicture({ active }: { active: boolean }) {
   const [pos, setPos] = useState(0);
   const [dir, setDir] = useState(1);
   const [turn, setTurn] = useState(0);
   useEffect(() => {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (!active || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     let p = 0;
     let n = 0;
     const timer = window.setInterval(() => {
@@ -369,7 +472,7 @@ function DiscoverPicture() {
       setTurn(n);
     }, HOLD_MS + GLIDE_MS);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [active]);
   const mod = (i: number) => ((i % TOUR_PASSAGES.length) + TOUR_PASSAGES.length) % TOUR_PASSAGES.length;
   return (
     <div className="relative h-[280px] w-[190px] overflow-hidden rounded-[28px] border border-border bg-bg shadow-2xl">
@@ -447,6 +550,7 @@ const FOLLOW_LINES = [
   { n: 4, text: "وَلَمْ يَكُن لَّهُۥ كُفُوًا أَحَدٌۢ", ms: 1700 },
 ];
 const FOLLOW_LINE_PX = 46;
+const FOLLOW_AWAY_MS = 320;
 const FOLLOW_TOTAL_MS = FOLLOW_LINES.reduce((t, l) => t + l.ms, 0);
 
 /**
@@ -455,10 +559,17 @@ const FOLLOW_TOTAL_MS = FOLLOW_LINES.reduce((t, l) => t + l.ms, 0);
  * it. Lit at once and dimmed with a fade, as `components/follow-along.tsx`
  * does. Round again after the last ayah, from the Basmala.
  */
-function FollowPicture() {
+function FollowPicture({ active }: { active: boolean }) {
   const [lit, setLit] = useState(-1);
   const [round, setRound] = useState(0);
+  // Between rounds the list is taken away, put back at the Basmala and
+  // brought in again. It used to be run back up to the top in view, five
+  // lines in half a second, which read as a glitch rather than a new start.
+  const [away, setAway] = useState(false);
+  const rewind = useRef(0);
   useEffect(() => {
+    if (!active) return;
+    window.clearTimeout(rewind.current);
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       const t = window.setTimeout(() => setLit(1), 0);
       return () => window.clearTimeout(t);
@@ -469,17 +580,28 @@ function FollowPicture() {
       i += 1;
       if (i >= FOLLOW_LINES.length) {
         i = -1;
-        setLit(-1);
-        setRound((r) => r + 1);
-        timer = window.setTimeout(next, 700);
+        setAway(true);
+        timer = window.setTimeout(() => {
+          setLit(-1);
+          setRound((r) => r + 1);
+          setAway(false);
+          timer = window.setTimeout(next, FOLLOW_AWAY_MS + 450);
+        }, FOLLOW_AWAY_MS);
         return;
       }
       setLit(i);
       timer = window.setTimeout(next, FOLLOW_LINES[i].ms);
     };
-    timer = window.setTimeout(next, 500);
-    return () => window.clearTimeout(timer);
-  }, []);
+    timer = window.setTimeout(next, 600);
+    return () => {
+      window.clearTimeout(timer);
+      // Put back to the Basmala once the page is out of sight (see useLoop).
+      rewind.current = window.setTimeout(() => {
+        setLit(-1);
+        setAway(false);
+      }, OFFSTAGE_MS);
+    };
+  }, [active]);
   // The lit line sits in the middle of the window; before the first, the
   // Basmala waits there unlit.
   const centre = Math.max(lit, 0);
@@ -491,7 +613,9 @@ function FollowPicture() {
           style={{
             top: `calc(50% - ${FOLLOW_LINE_PX / 2}px)`,
             transform: `translateY(${-centre * FOLLOW_LINE_PX}px)`,
-            transition: "transform 500ms cubic-bezier(0.22, 0.8, 0.2, 1)",
+            opacity: away ? 0 : 1,
+            // Put back at the top unseen: no glide while nothing is lit.
+            transition: `opacity ${FOLLOW_AWAY_MS}ms ease${lit < 0 ? "" : ", transform 600ms cubic-bezier(0.22, 0.8, 0.2, 1)"}`,
           }}
         >
           {FOLLOW_LINES.map((l, i) => (
@@ -516,8 +640,8 @@ function FollowPicture() {
         <span className="block h-[3px] w-full overflow-hidden rounded-full bg-white/20">
           <span
             key={round}
-            className="tour-follow-progress block h-full rounded-full bg-accent"
-            style={{ animationDuration: `${FOLLOW_TOTAL_MS + 500}ms` }}
+            className={`block h-full rounded-full bg-accent transition-opacity ${lit >= 0 || active ? "tour-follow-progress" : "w-0"}`}
+            style={{ animationDuration: `${FOLLOW_TOTAL_MS + 600}ms`, opacity: away ? 0 : 1, transitionDuration: `${FOLLOW_AWAY_MS}ms` }}
           />
         </span>
         <div className="mt-3 flex items-center justify-center">

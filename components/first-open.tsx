@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Copy, Plus } from "lucide-react";
 import { AvatarChooser, useAvatarDraft } from "@/components/avatar-picker";
@@ -92,6 +92,24 @@ function Flow({
 }) {
   const name = useAccountName();
   const [step, setStep] = useState<Step | null>(firstStep);
+  // A step is left, not replaced: the one before stays drawn for a moment,
+  // sliding off the way you are going while the next comes in from the
+  // other side (the owner, Nov 26 2026: "super seamless"). Each step used to
+  // be cut to. `moved` keeps the first one from sliding in from nowhere.
+  const [leavingStep, setLeavingStep] = useState<Step | null>(null);
+  const [dir, setDir] = useState(1);
+  const [moved, setMoved] = useState(false);
+  const gone = useRef(0);
+  const go = (next: Step) => {
+    if (step === null || next === step) return;
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    window.clearTimeout(gone.current);
+    setDir(ORDER.indexOf(next) > ORDER.indexOf(step) ? 1 : -1);
+    setLeavingStep(calm ? null : step);
+    setMoved(true);
+    setStep(next);
+    if (!calm) gone.current = window.setTimeout(() => setLeavingStep(null), STEP_OUT_MS);
+  };
   // Asked from the start, so by the last step it is known whether there is
   // anything to set up on this phone (and the step doesn't wait on it).
   const notifications = useNotifications();
@@ -125,74 +143,95 @@ function Flow({
   const { state: notify, subscribed } = notifications;
   const setupNeeded =
     notify.kind === "install" || (notify.kind === "ready" && !(subscribed && notify.prefs.remindAt !== null));
-  const finish = () => (setupNeeded ? setStep("setup") : setLeaving(true));
+  const finish = () => (setupNeeded ? go("setup") : setLeaving(true));
   const nextAfterPicture = () => {
-    if (reciters.length > 0) setStep("reciters");
+    if (reciters.length > 0) go("reciters");
     else finish();
   };
   const first = name?.trim().split(/\s+/)[0];
+
+  const draw = (s: Step) =>
+    s === "welcome" ? (
+      <>
+        {/* The sky fills everything above the words and button (no band of
+            flat black under the water); they sit on the water's fade,
+            centred under the ayah and the moon as sign-in is. */}
+        <NightSky className="flex-1" />
+        <div className="login-copy relative mx-auto -mt-10 flex w-full max-w-md flex-col px-7 pb-[calc(2.5rem+env(safe-area-inset-bottom))] text-center">
+          <p className="text-[15px] font-bold tracking-[0.25em] text-accent">LAYL</p>
+          <h1 className="mt-3 mb-7 text-[44px] leading-none font-black tracking-[-0.04em]">
+            {first ? (
+              <>
+                Welcome,
+                <br />
+                {first}.
+              </>
+            ) : (
+              "Welcome."
+            )}
+          </h1>
+          <PrimaryButton onClick={() => go("tour")}>Get started</PrimaryButton>
+        </div>
+      </>
+    ) : s === "tour" ? (
+      <FirstOpenTour
+        key={tourAtEnd ? "end" : "start"}
+        startAtEnd={tourAtEnd}
+        onDone={() => go("picture")}
+        // Arriving by invite link skipped the welcome: nothing before the tour.
+        onBack={welcomed ? undefined : () => go("welcome")}
+      />
+    ) : s === "picture" ? (
+      <PictureStep
+        onNext={nextAfterPicture}
+        onBack={() => {
+          setTourAtEnd(true);
+          go("tour");
+        }}
+      />
+    ) : s === "reciters" ? (
+      <PickReciters reciters={reciters} onDone={finish} onBack={() => go("picture")} />
+    ) : (
+      <SetupStep
+        notifications={notifications}
+        code={code}
+        onDone={() => setLeaving(true)}
+        onBack={() => go(reciters.length > 0 ? "reciters" : "picture")}
+      />
+    );
 
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-label={LABELS[step]}
-      onTransitionEnd={() => leaving && setStep(null)}
-      className={`fixed inset-0 z-[75] flex flex-col overflow-y-auto bg-bg transition-opacity duration-300 ${
+      onTransitionEnd={(e) => e.target === e.currentTarget && leaving && setStep(null)}
+      className={`fixed inset-0 z-[75] overflow-hidden bg-bg transition-opacity duration-500 ease-out ${
         leaving ? "pointer-events-none opacity-0" : "opacity-100"
       }`}
     >
-      {step === "welcome" ? (
-        <>
-          {/* The sky fills everything above the words and button (no band of
-              flat black under the water); they sit on the water's fade,
-              centred under the ayah and the moon as sign-in is. */}
-          <NightSky className="flex-1" />
-          <div className="login-copy relative mx-auto -mt-10 flex w-full max-w-md flex-col px-7 pb-[calc(2.5rem+env(safe-area-inset-bottom))] text-center">
-            <p className="text-[15px] font-bold tracking-[0.25em] text-accent">LAYL</p>
-            <h1 className="mt-3 mb-7 text-[44px] leading-none font-black tracking-[-0.04em]">
-              {first ? (
-                <>
-                  Welcome,
-                  <br />
-                  {first}.
-                </>
-              ) : (
-                "Welcome."
-              )}
-            </h1>
-            <PrimaryButton onClick={() => setStep("tour")}>Get started</PrimaryButton>
-          </div>
-        </>
-      ) : step === "tour" ? (
-        <FirstOpenTour
-          key={tourAtEnd ? "end" : "start"}
-          startAtEnd={tourAtEnd}
-          onDone={() => setStep("picture")}
-          // Arriving by invite link skipped the welcome: nothing before the tour.
-          onBack={welcomed ? undefined : () => setStep("welcome")}
-        />
-      ) : step === "picture" ? (
-        <PictureStep
-          onNext={nextAfterPicture}
-          onBack={() => {
-            setTourAtEnd(true);
-            setStep("tour");
-          }}
-        />
-      ) : step === "reciters" ? (
-        <PickReciters reciters={reciters} onDone={finish} onBack={() => setStep("picture")} />
-      ) : (
-        <SetupStep
-          notifications={notifications}
-          code={code}
-          onDone={() => setLeaving(true)}
-          onBack={() => setStep(reciters.length > 0 ? "reciters" : "picture")}
-        />
-      )}
+      {(leavingStep === null ? [step] : [leavingStep, step]).map((s) => (
+        <div
+          key={s}
+          // The one being left takes no taps and isn't read out.
+          inert={s !== step}
+          aria-hidden={s !== step || undefined}
+          className={`absolute inset-0 flex flex-col overflow-x-hidden overflow-y-auto ${
+            s !== step ? "step-out" : moved ? "step-in" : ""
+          }`}
+          style={{ "--step-dir": dir } as React.CSSProperties}
+        >
+          {draw(s)}
+        </div>
+      ))}
     </div>
   );
 }
+
+/** The steps in the order they come, for which way a move between two goes. */
+const ORDER: Step[] = ["welcome", "tour", "picture", "reciters", "setup"];
+/** How long the step being left stays drawn: step-out's length, and a frame. */
+const STEP_OUT_MS = 240;
 
 const LABELS: Record<Step, string> = {
   welcome: "Welcome",
