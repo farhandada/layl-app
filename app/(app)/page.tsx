@@ -24,7 +24,7 @@ import {
   getPopularTracks,
   getWelcomeTracks,
   getRecentTracks,
-  getKahfWheel,
+  getKahfDue,
   getHomeCircles,
 } from "@/lib/queries";
 
@@ -36,7 +36,7 @@ export default async function HomePage({
   searchParams: Promise<{ at?: string; welcomed?: string }>;
 }) {
   // `?at=thu-21` stands in for the phone's clock in development only, so the
-  // Al-Kahf wheel can be checked on any day (getKahfWheel ignores it in
+  // Al-Kahf line can be checked on any day (getKahfDue ignores it in
   // production).
   const { at, welcomed } = await searchParams;
   const tester = (await getRole()) !== "admin";
@@ -56,7 +56,7 @@ export default async function HomePage({
     // a second library on Home.
     getMostPlayedTracks(6),
     getHomeStreak(),
-    getKahfWheel(at),
+    getKahfDue(at),
     getPopularReciters(6),
     // Shown while this account has nothing of its own, and what the play
     // pill starts with when there is nothing else to offer.
@@ -71,7 +71,7 @@ export default async function HomePage({
   // everyone plays most, instead of opening on the streak and lists further
   // down. Gone once Pick up or On repeat has something to show.
   const isNew = continueListening.length === 0 && onRepeat.length < 2;
-  const inProgress = kahf.length > 0 ? continueListening : continueListening.slice(1);
+  const inProgress = continueListening.slice(1);
 
   return (
     <div className="mx-auto max-w-5xl px-4 pt-4 md:px-8 md:pt-10">
@@ -126,7 +126,7 @@ export default async function HomePage({
           one thing to play (components/streak-card.tsx, home-play.tsx). The
           recitation you were last in; for an account with nothing in
           progress, what its picked reciters or everyone plays most; on
-          Jumu'ah, Al-Kahf with a wheel of reciters. Until Nov 26 2026 these
+          Jumu'ah, one more line under it that opens Al-Kahf. Until Nov 26 2026 these
           were four cards down the screen: a welcome card, the streak line,
           an Al-Kahf card and a resume card. */}
       <div className="mb-7">
@@ -151,13 +151,10 @@ export default async function HomePage({
         </section>
       )}
 
-      {/* The rest of what is in progress; the first is the card's play pill.
-          Except on Jumu'ah, when Al-Kahf has the pill's place: then the first
-          is here too, or the recitation you were last in would be nowhere on
-          Home (seen in the Simulator the day this was built). */}
+      {/* The rest of what is in progress; the first is the card's play pill. */}
       {inProgress.length > 0 && (
         <section className="mb-8 md:mb-10">
-          <SectionHeading>{kahf.length > 0 ? "In progress" : "Also in progress"}</SectionHeading>
+          <SectionHeading>Also in progress</SectionHeading>
           <AlsoInProgress tracks={inProgress} />
         </section>
       )}

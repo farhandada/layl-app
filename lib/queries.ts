@@ -524,10 +524,6 @@ function isFinishedAt(at: number, durationSeconds: number): boolean {
   );
 }
 
-/** Partway through: far enough in to resume, and not as good as finished. */
-function isResumableAt(at: number, durationSeconds: number): boolean {
-  return at >= MIN_RESUME_SECONDS && !isFinishedAt(at, durationSeconds);
-}
 
 /**
  * Anything awaiting confirmation: never published, no surah at all, or a
@@ -852,46 +848,40 @@ export async function getPlaylist(id: string) {
   };
 }
 
-/** How many reciters Home's Al-Kahf wheel offers. */
-const KAHF_WHEEL = 8;
-
 /**
- * Friday's Al-Kahf for Home's wheel (components/home-play.tsx), or nothing
- * when there is nothing to offer: it isn't Jumu'ah on the phone's clock
- * (lib/home-shelves.ts says when), or Al-Kahf has already been heard to the
- * end since it began. `at` overrides the clock in development only, as
- * "thu-21", so the wheel can be checked on any day.
+ * Whether Home offers Al-Kahf (the line in the night card,
+ * components/home-play.tsx): it is Jumu'ah on the phone's clock
+ * (lib/home-shelves.ts says when), there is a whole Al-Kahf to open, and none
+ * has been heard to the end since Jumu'ah began. `at` overrides the clock in
+ * development only, as "thu-21", so the line can be checked on any day.
  *
- * One recording a reciter, the first being where the wheel opens: the
- * Al-Kahf you are partway through, else the one by the reciter you have
- * listened to most this month. Until Nov 26 2026 only that first one was
- * returned, for a card with one play button; the owner then asked to choose
- * the reciter. Whole recitations only — Al-Kahf on Friday is the surah, not
- * a clip of its first ten ayat. Heard means finished: one you started and
- * left stays on the wheel to be carried on with.
+ * It returned recordings until Nov 27 2026: one for a card with a play
+ * button (Nov 20), then one a reciter for a wheel (Nov 26). The owner turned
+ * the wheel down ("too big", "too not intuitive") for a line that opens the
+ * surah's own page, where every reciter already is — so all Home needs is
+ * yes or no. Heard means finished: one you started and left keeps the line.
  */
-export async function getKahfWheel(at?: string): Promise<PlayerTrack[]> {
+export async function getKahfDue(at?: string): Promise<boolean> {
   let zone: string | undefined;
   try {
     zone = (await cookies()).get(TIME_ZONE_COOKIE)?.value;
   } catch {
-    return [];
+    return false;
   }
   const read = devClock(at) ?? clockIn(zone);
   const today = dateKeyIn(zone);
-  if (!read || !today) return [];
+  if (!read || !today) return false;
   // Maghrib to maghrib, by the sunset where this phone's zone is.
   const clock = { weekday: read.weekday, minutes: read.minutes, sunset: sunsetMinutes(zone, today) };
-  if (!kahfIsDue(clock)) return [];
+  if (!kahfIsDue(clock)) return false;
 
   const { accountId } = await currentAccount();
   const since = new Date(Date.now() - minutesSinceJumuahBegan(clock) * 60_000);
-  const [played, mine, all] = await Promise.all([
+  const [played, all] = await Promise.all([
     prisma.trackState.findMany({
       where: { accountId, lastPlayedAt: { gte: since }, track: { surahNumber: KAHF } },
       select: { resumePositionSeconds: true, track: { select: { durationSeconds: true, ayahStart: true, ayahEnd: true } } },
     }),
-    getMostListenedReciters(50),
     getSurahTracks(KAHF),
   ]);
   // A finished recitation has its position cleared ("ended"), or was left
@@ -901,23 +891,9 @@ export async function getKahfWheel(at?: string): Promise<PlayerTrack[]> {
       isWholeSurah(KAHF, s.track.ayahStart, s.track.ayahEnd) &&
       (s.resumePositionSeconds === null || isFinishedAt(s.resumePositionSeconds, s.track.durationSeconds)),
   );
-  if (heard) return [];
-
-  const rank = new Map(mine.map((r, i) => [r.id, i]));
-  const order = (t: PlayerTrack) => [
-    isResumableAt(t.resumePositionSeconds ?? 0, t.durationSeconds) ? 0 : 1,
-    rank.get(t.reciterId) ?? Number.MAX_SAFE_INTEGER,
-  ];
-  const whole = all
-    .filter((t) => isWholeSurah(KAHF, t.ayahStart, t.ayahEnd))
-    .sort((a, b) => {
-      const [pa, ra] = order(a);
-      const [pb, rb] = order(b);
-      return pa - pb || ra - rb;
-    });
-  // One recording a reciter: the wheel is a choice of voice.
-  const seen = new Set<string>();
-  return whole.filter((t) => !seen.has(t.reciterId) && seen.add(t.reciterId)).slice(0, KAHF_WHEEL);
+  // Whole recitations only: Al-Kahf on Friday is the surah, not a clip of
+  // its first ten ayat.
+  return !heard && all.some((t) => isWholeSurah(KAHF, t.ayahStart, t.ayahEnd));
 }
 
 /** "thu-21" → Thursday 21:00, in development only; anything else is null. */

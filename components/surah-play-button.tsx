@@ -29,7 +29,10 @@ export default function SurahPlayButton({ tracks }: { tracks: PlayerTrack[] }) {
         }
       }}
       aria-label={playingHere ? "Pause" : `Play ${first.reciterName}`}
-      className="flex min-h-12 items-center gap-2 rounded-full bg-accent px-6 text-sm font-semibold text-black transition active:scale-95"
+      // One width for both words: sized to its label, "Pause" was 14px wider
+      // than "Play", and the button and Shuffle beside it jumped sideways
+      // the moment a recitation started (seen in the Simulator, Nov 27 2026).
+      className="flex min-h-12 min-w-[124px] shrink-0 items-center justify-center gap-2 rounded-full bg-accent px-6 text-sm font-semibold text-black transition active:scale-95"
     >
       {playingHere ? <Pause size={18} fill="currentColor" /> : <Play size={18} fill="currentColor" />}
       {playingHere ? "Pause" : "Play"}

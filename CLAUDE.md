@@ -880,12 +880,15 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   a dark pill with only its play circle green — the resume card, the
   "Welcome to Layl" card and the Al-Kahf card were three more cards down the
   screen and are gone (`getHasNeverListened` and `getWelcomeTracks` now feed
-  the pill's `start`). **On Jumu'ah Al-Kahf takes the pill's place with a
-  wheel of reciters** (`getKahfWheel`, one whole recording a reciter, opening
-  on the one in progress or your most-listened reciter's); ten minutes after
-  it was first shown on a phone, or once something else is played, it is one
-  small line under the everyday pill (`layl:kahf-seen`). While the wheel is
-  up the shelf under it is "In progress" and holds the first recitation too.
+  the pill's `start`). **On Jumu'ah there is one more line under the pill, "Surah
+  Al-Kahf", which opens `/surah/18`** (`getKahfDue`; option 1 of
+  `mockups/home/part-kahf-entry`, Nov 27 2026). For a day Al-Kahf took the
+  pill's place with a wheel of reciters' faces; the owner: "I don't like the
+  sort of concept at all … when you swipe, it's too not intuitive. Also, it's
+  just way too big." Choosing whose is the surah page's job. The name is not
+  gold, at their word. The line goes once a whole Al-Kahf has been heard. A
+  look for the Al-Kahf page itself was mocked (`part-kahf-page`) and not yet
+  picked.
   Also in progress is the shelf at 112px (`TrackShelf small`); section
   headings lost their green icons; Recently added is the same rows, bigger
   (`TrackList roomy`); Popular in Layl is the same grid with bigger faces
@@ -939,7 +942,7 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   to published sunsets (within a minute across six cities). The card is
   `kahfIsDue({ weekday, minutes, sunset })`; the Friday reminder is 1 PM to
   sunset. Inside a zone it can be half an hour out east to west.
-- **Home offers Al-Kahf on Jumu'ah** (a wheel in the night card since Nov 26
+- **Home offers Al-Kahf on Jumu'ah** (a line in the night card since Nov 27
   2026, above; what follows is the one card it was, and when it is due). `lib/home-shelves.ts`
   decides on the phone's clock (`clockIn`, from the `tz` cookie): from 18:00
   Thursday (about sunset) through Friday. `getKahfCard` picks the one
@@ -1269,11 +1272,16 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   `mockups/surah-art`, Nov 25 2026. **At list size it is `small/<n>.jpg`**
   (`TrackArt small`, `trackArtUrl`): each name fitted to the tile with a cap,
   B of `mockups/popular-tile`, the owner's pick Nov 26 2026 — the one size
-  is about 9px tall in a 48px tile. `lib/surah-art.ts` imports nothing, so the
+  is about 9px tall in a 48px tile. **The small copy centres each name's ink**
+  (measured per name; within 0.6% of the middle on all 114): until Nov 27
+  2026 it was drawn straight after the shelf set and kept its 41%, so every
+  list tile had its name high — the owner spotted it on a mock-up. `lib/surah-art.ts` imports nothing, so the
   browser can use it (`lib/artwork-url.ts` reaches storage).
 - **The mini player has no ✕** (the owner's pick, Nov 2026): it stays with
   the last recitation, as on Spotify. A surah page has Play (the first
-  recording, your reciters first via `getMyReciterRank`) beside Shuffle; a
+  recording, your reciters first via `getMyReciterRank`) beside Shuffle; its
+  Play button is one width for "Play" and "Pause", or it and Shuffle jump
+  sideways when a recitation starts; a
   reciter's page opens with Popular (everyone's plays, top five), drawn as a
   chart (`TrackList ranked`, option A of `mockups/reciter-popular`, the
   owner's pick Nov 24 2026): place, the surah's picture, length. The play

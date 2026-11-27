@@ -116,18 +116,40 @@ async function main() {
       await page.screenshot({ path: join(OUT, set.dir, `${i + 1}.jpg`), type: "jpeg", quality: 88 });
     }
 
-    // The small copy: this name fitted to the tile, up to the cap.
+    // The small copy: this name fitted to the tile, up to the cap, with its
+    // *ink* in the middle. Until Nov 27 2026 it was drawn straight after the
+    // shelf set and kept that set's 41%, so every list tile in the app had
+    // its name above the middle (the owner, of Al-Kahf's: "it's not
+    // centered in the picture"). Centring the line box isn't enough at this
+    // size either: a name that is all ascenders (الكهف) sits high in its
+    // line and one with a deep tail low, so the shift is measured per name.
     await page.setViewportSize({ width: SMALL.edge, height: SMALL.edge });
     await page.evaluate(
       ({ fill, cap, edge }) => {
         const el = document.getElementById("n")!;
+        el.style.top = "50%";
         el.style.fontSize = "100px";
         const fitted = (100 * edge * fill) / el.getBoundingClientRect().width;
-        el.style.fontSize = `${Math.min(cap * edge, fitted)}px`;
+        const px = Math.min(cap * edge, fitted);
+        el.style.fontSize = `${px}px`;
+        const ctx = document.createElement("canvas").getContext("2d")!;
+        ctx.font = `${px}px Amiri`;
+        ctx.direction = "rtl";
+        ctx.textAlign = "left";
+        const m = ctx.measureText(el.textContent!);
+        // Both middles from the baseline, down positive: the line's is the
+        // font's own, the ink's is this name's. Sideways the same, from the
+        // left edge: a final ن or ر overhangs its advance.
+        const down = (m.fontBoundingBoxDescent - m.fontBoundingBoxAscent) / 2 - (m.actualBoundingBoxDescent - m.actualBoundingBoxAscent) / 2;
+        const across = m.width / 2 - (m.actualBoundingBoxRight - m.actualBoundingBoxLeft) / 2;
+        el.style.transform = `translate(calc(-50% + ${across}px), calc(-50% + ${down}px))`;
       },
       SMALL,
     );
     await page.screenshot({ path: join(OUT, "small", `${i + 1}.jpg`), type: "jpeg", quality: 88 });
+    await page.evaluate(() => {
+      document.getElementById("n")!.style.transform = "";
+    });
   }
   await browser.close();
   console.log(`wrote ${SURAH_NAMES_ARABIC.length} tiles, centred, lifted and small, to public/surah-art`);
