@@ -14,6 +14,7 @@ import {
   remindAtLabel,
   reminderDue,
   reminderText,
+  daytimeTurnFree,
   remindMinuteOn,
   circleDue,
   circleText,
@@ -40,8 +41,8 @@ expect("sent yesterday: due", reminderDue({ ...base, lastSentOn: "2026-11-17" })
 expect("before the chosen time: not due", reminderDue({ ...base, minutesNow: 20 * 60 + 59 }), false);
 expect("sender down at 9, back at 9:40: still due", reminderDue({ ...base, minutesNow: 21 * 60 + 40 }), true);
 
-expect("words with a streak", reminderText(3, 5), { title: "3-day streak", body: "5 minutes keeps it going" });
-expect("words with none", reminderText(0, 10), { title: "Layl", body: "10 minutes starts a streak" });
+expect("words with a streak", reminderText(12, 5), { title: "Don't lose your 12-day streak", body: "Listen for 5 minutes today." });
+expect("words with none, and the goal they chose", reminderText(0, 15), { title: "Start your streak", body: "Listen for 15 minutes today." });
 
 // Friday's Al-Kahf reminder: the afternoon of Jumu'ah, once, unless heard.
 // Sunset as Dallas had it that day, 5:24 PM (lib/sunset.ts works it out).
@@ -58,7 +59,7 @@ expect("sent last Friday: due", kahfReminderDue({ ...fri, kahfSentOn: "2026-11-1
 expect("Thursday afternoon: not due", kahfReminderDue({ ...fri, weekday: 4 }), false);
 expect("Saturday afternoon: not due", kahfReminderDue({ ...fri, weekday: 6 }), false);
 expect("this Jumu'ah reaches back to Thursday's 5:24 PM from Friday 1 PM", minutesSinceJumuahBegan(13 * 60, 17 * 60 + 24), 19 * 60 + 36);
-expect("Al-Kahf words", kahfReminderText(), { title: "Al-Kahf", body: "Jumu'ah" });
+expect("Al-Kahf words", kahfReminderText(), { title: "Did you recite Al-Kahf yet?", body: "Listen with your favorite reciter." });
 
 // ---- any time, or random ----------------------------------------------------
 expect("any minute of the day is a time", [0, 6 * 60 + 30, 23 * 60 + 59].every(isRemindAt), true);
@@ -93,14 +94,6 @@ expect("a chosen time is due from that time", remindMinuteOn(6 * 60 + 30, "https
   expect("random reaches every hour from noon to 9 PM", hours.size, 10);
 }
 expect("labels", [21 * 60, 6 * 60 + 30, 0, 12 * 60 + 5, RANDOM_REMIND_AT].map(remindAtLabel), ["9 PM", "6:30 AM", "12 AM", "12:05 PM", "Random"]);
-
-// ---- the streak reminder names what you're partway through -------------------
-expect(
-  "words with a recitation partway through",
-  reminderText(12, 5, { name: "Al-Mulk", secondsLeft: 6 * 60 + 10 }),
-  { title: "12-day streak", body: "Al-Mulk · 6 min left — 5 minutes keeps it going" },
-);
-expect("under a minute left still says 1", reminderText(0, 5, { name: "An-Nas", secondsLeft: 20 }).body, "An-Nas · 1 min left — 5 minutes starts a streak");
 
 // ---- new from reciters you follow ---------------------------------------------
 const nf = { minutesNow: 14 * 60, today: "2026-11-24", followedSentOn: null, newestMinutesAgo: 45 };
@@ -143,7 +136,7 @@ expect("3 PM, you've listened: due", circleDue(cd), true);
 expect("you haven't listened: the streak reminder's job", circleDue({ ...cd, mySeconds: 0 }), false);
 expect("already one today", circleDue({ ...cd, circleSentOn: "2026-11-24" }), false);
 expect("11 PM: not at night", circleDue({ ...cd, minutesNow: 23 * 60 }), false);
-expect("circle words", circleText("Brothers", "Ahmad", 34, 22), { title: "Brothers", body: "Ahmad passed you · 34 min to your 22" });
+expect("circle words", circleText("Brothers", "Ahmad"), { title: "Ahmad passed you", body: "Catch up in Brothers." });
 
 // ---- weekly summary -----------------------------------------------------------
 const wk = { weekday: 0, minutesNow: 18 * 60 + 5, today: "2026-11-29", weeklySentOn: null };
@@ -152,11 +145,20 @@ expect("Sunday 5 PM: not yet", weeklyDue({ ...wk, minutesNow: 17 * 60 }), false)
 expect("Saturday evening: no", weeklyDue({ ...wk, weekday: 6 }), false);
 expect("sent tonight already", weeklyDue({ ...wk, weeklySentOn: "2026-11-29" }), false);
 expect("time words", [45 * 60, 60 * 60, 160 * 60, 59].map(hoursAndMinutes), ["45 min", "1 h", "2 h 40 min", "1 min"]);
-expect("weekly words", weeklyText({ seconds: 160 * 60, daysMet: 6, topReciter: "Maher Al Meaqli" }), {
-  title: "Your week",
-  body: "2 h 40 min · 6 of 7 days · Maher Al Meaqli most",
-});
-expect("weekly with no reciter", weeklyText({ seconds: 600, daysMet: 1, topReciter: null }).body, "10 min · 1 of 7 days");
+expect("weekly words", weeklyText({ seconds: 160 * 60, daysMet: 6 }), { title: "Your week", body: "2 h 40 min · 6 of 7 days" });
+
+// ---- one in the daytime, whichever kind ----------------------------------------
+const none = { kahf: null, followed: null, circles: null, weekly: null };
+const turn = { kind: "followed" as const, today: "2026-11-27", sentOn: none, kahfPending: false, weeklyPending: false };
+expect("nothing gone today: the turn is free", daytimeTurnFree(turn), true);
+expect("a circle pass went today: new recitations wait", daytimeTurnFree({ ...turn, sentOn: { ...none, circles: "2026-11-27" } }), false);
+expect("one went yesterday: free again", daytimeTurnFree({ ...turn, sentOn: { ...none, circles: "2026-11-26" } }), true);
+expect("its own kind went today: spent", daytimeTurnFree({ ...turn, sentOn: { ...none, followed: "2026-11-27" } }), false);
+expect("Friday morning, Al-Kahf still to come: held for it", daytimeTurnFree({ ...turn, kahfPending: true }), false);
+expect("…and Al-Kahf itself may take it", daytimeTurnFree({ ...turn, kind: "kahf", kahfPending: true }), true);
+expect("Al-Kahf after new recitations already went: not a second", daytimeTurnFree({ ...turn, kind: "kahf", kahfPending: true, sentOn: { ...none, followed: "2026-11-27" } }), false);
+expect("Sunday before 6 PM: held for the week", daytimeTurnFree({ ...turn, kind: "circles", weeklyPending: true }), false);
+expect("…and the week may take it", daytimeTurnFree({ ...turn, kind: "weekly", weeklyPending: true }), true);
 
 if (failures) {
   console.error(`\n${failures} push check(s) failed`);

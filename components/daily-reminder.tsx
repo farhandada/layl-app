@@ -75,7 +75,7 @@ export function useNotifications() {
     const set = (s: NotifyState) => !cancelled && setState(s);
     if (process.env.NODE_ENV === "development" && new URLSearchParams(window.location.search).has("reminder-demo")) {
       void Promise.resolve().then(() =>
-        set({ kind: "ready", reg: null, publicKey: "", prefs: ALL_OFF, preview: { title: "12-day streak", body: "Al-Mulk · 6 min left — 5 minutes keeps it going" } }),
+        set({ kind: "ready", reg: null, publicKey: "", prefs: ALL_OFF, preview: { title: "Don't lose your 12-day streak", body: "Listen for 5 minutes today." } }),
       );
       return () => {
         cancelled = true;

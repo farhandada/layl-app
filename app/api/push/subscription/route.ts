@@ -4,7 +4,6 @@ import { prisma } from "@/lib/prisma";
 import { vapidPublicKey } from "@/lib/push";
 import { isRemindAt, NOTIFY_KINDS, reminderText, type NotifyKind } from "@/lib/push-rules";
 import { getStreak } from "@/lib/listen-days";
-import { getResumeFor } from "@/lib/queries";
 import { Prisma } from "@/app/generated/prisma/client";
 import { dateKeyIn } from "@/lib/time-zone";
 
@@ -37,11 +36,8 @@ export async function GET(req: Request) {
   const today = dateKeyIn(params.get("tz") ?? "") ?? null;
   let preview: { title: string; body: string } | null = null;
   if (today) {
-    const [streak, resume] = await Promise.all([
-      getStreak(accountId, today),
-      getResumeFor(accountId, new Date(Date.now() - 7 * 86_400_000)),
-    ]);
-    preview = reminderText(streak.streakDays, Math.round(streak.goalSeconds / 60), resume);
+    const streak = await getStreak(accountId, today);
+    preview = reminderText(streak.streakDays, Math.round(streak.goalSeconds / 60));
   }
   return NextResponse.json({
     publicKey: vapidPublicKey(),

@@ -133,26 +133,47 @@ async function main() {
   // ---- 1: Sunday 7 PM --------------------------------------------------------
   let got = await pass(sunday7pm);
   check("7 PM, reminder at 8:59 PM: no streak reminder yet", !has(got, "streak"));
-  const followed = has(got, "followed");
-  check("new from a reciter followed", followed?.title === `New from ${reciter.name}` && followed?.body === "Al-Mulk", JSON.stringify(followed));
-  check("…opens that reciter", followed?.url === `/reciter/${reciter.id}`);
   const weekly = has(got, "weekly");
-  check("weekly summary", weekly?.body === `1 h · 5 of 7 days · ${reciter.name} most`, JSON.stringify(weekly));
-  check("circles: the first look tells of nobody", !has(got, "circle"));
+  check("weekly summary", weekly?.title === "Your week" && weekly?.body === "1 h · 5 of 7 days", JSON.stringify(weekly));
+  check("Sunday's one turn is the week's: new recitations wait", !has(got, "followed") && got.length === 1, JSON.stringify(got));
 
   // ---- 2: 9:05 PM, the friend has passed -------------------------------------
   await prisma.listenDay.create({ data: { accountId: friend.id, date: today, secondsListened: 34 * 60, goalSeconds: 300 } });
   got = await pass(new Date("2026-11-30T03:05:00Z"));
   const streak = has(got, "streak");
-  check("streak reminder names what's partway through", streak?.body === "Al-Mulk · 6 min left — 5 minutes keeps it going", JSON.stringify(streak));
-  const passed = has(got, "circle");
-  check("circle: passed you", passed?.title === "Brothers" && passed?.body === "Throwaway Ahmad passed you · 34 min to your 3", JSON.stringify(passed));
-  check("…opens the board", passed?.url === `/circles/${circle.id}`);
-  check("nothing told twice", !has(got, "followed") && !has(got, "weekly"));
+  check(
+    "streak reminder: the streak and the goal",
+    /^Don't lose your \d+-day streak$/.test(streak?.title ?? "") && streak?.body === "Listen for 5 minutes today.",
+    JSON.stringify(streak),
+  );
+  check("the turn is spent: the pass in the circle isn't told, only the reminder", got.length === 1, JSON.stringify(got));
 
   // ---- 3: 9:10 PM: once each --------------------------------------------------
   got = await pass(new Date("2026-11-30T03:10:00Z"));
   check("third pass sends nothing", got.length === 0, JSON.stringify(got));
+
+  // ---- 3b: Monday, a free day ---------------------------------------------------
+  // 10 AM: Sunday's new recitation, which lost its turn, is told now.
+  await prisma.listenDay.create({ data: { accountId: me.id, date: "2026-11-30", secondsListened: 180, goalSeconds: 300 } });
+  got = await pass(new Date("2026-11-30T16:00:00Z"));
+  const followed = has(got, "followed");
+  check("Monday: new from a reciter followed", followed?.title === `New from ${reciter.name}` && followed?.body === "Al-Mulk", JSON.stringify(followed));
+  check("…opens that reciter", followed?.url === `/reciter/${reciter.id}`);
+  check("…and nothing else", got.length === 1, JSON.stringify(got));
+  // 2 PM: the friend passes, and Monday's turn is already spent.
+  await prisma.listenDay.create({ data: { accountId: friend.id, date: "2026-11-30", secondsListened: 20 * 60, goalSeconds: 300 } });
+  await prisma.pushSubscription.update({ where: { endpoint: ids.endpoint }, data: { remindAt: null } });
+  got = await pass(new Date("2026-11-30T20:00:00Z"));
+  check("Monday's turn is spent: a pass isn't told", got.length === 0, JSON.stringify(got));
+  // Tuesday: the first look tells of nobody, then the friend passes.
+  await prisma.listenDay.create({ data: { accountId: me.id, date: "2026-12-01", secondsListened: 180, goalSeconds: 300 } });
+  got = await pass(new Date("2026-12-01T16:00:00Z"));
+  check("circles: the first look of a day tells of nobody", got.length === 0, JSON.stringify(got));
+  await prisma.listenDay.create({ data: { accountId: friend.id, date: "2026-12-01", secondsListened: 34 * 60, goalSeconds: 300 } });
+  got = await pass(new Date("2026-12-01T20:00:00Z"));
+  const passed = has(got, "circle");
+  check("circle: passed you", passed?.title === "Throwaway Ahmad passed you" && passed?.body === "Catch up in Brothers.", JSON.stringify(passed));
+  check("…opens the board", passed?.url === `/circles/${circle.id}`);
 
   // ---- 4: Friday, Al-Kahf off then on -----------------------------------------
   await prisma.pushSubscription.update({ where: { endpoint: ids.endpoint }, data: { remindAt: null, kahf: false } });
@@ -172,6 +193,19 @@ async function main() {
   check("11 PM: new recitation waits for the morning", !has(got, "followed"));
   got = await pass(new Date("2026-12-05T15:00:00Z")); // Saturday 9 AM
   check("9 AM: told", has(got, "followed")?.body === "Al-Mulk");
+
+  // ---- 6: a Friday with both due: the turn is held for Al-Kahf ------------------
+  await prisma.pushSubscription.update({ where: { endpoint: ids.endpoint }, data: { followedSentOn: null } });
+  const friday10am = new Date("2026-12-11T16:00:00Z");
+  await prisma.track.update({ where: { id: track.id }, data: { publishedAt: new Date(friday10am.getTime() - 60 * 60_000) } });
+  got = await pass(friday10am);
+  check("Friday 10 AM, Al-Kahf still to come: new recitation held", got.length === 0, JSON.stringify(got));
+  got = await pass(new Date("2026-12-11T19:05:00Z")); // 1:05 PM
+  check("1:05 PM: Al-Kahf alone", got.length === 1 && has(got, "kahf")?.title === "Did you recite Al-Kahf yet?", JSON.stringify(got));
+  got = await pass(new Date("2026-12-11T21:00:00Z")); // 3 PM
+  check("3 PM: nothing more that day", got.length === 0, JSON.stringify(got));
+  got = await pass(new Date("2026-12-12T16:00:00Z")); // Saturday 10 AM
+  check("Saturday: the held recitation is told", got.length === 1 && has(got, "followed")?.body === "Al-Mulk", JSON.stringify(got));
 }
 
 async function cleanup() {

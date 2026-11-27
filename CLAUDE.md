@@ -800,8 +800,24 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   the row. A phone's first "on" also turns Al-Kahf and new recitations on,
   visibly; Circles and the weekly summary are asked for. Each kind is its
   own pass in `lib/push.ts` and its own `tag`, so one never replaces
-  another. **The streak reminder names what you're partway through**
-  (`getResumeFor`, Pick up's rule, last 7 days). **New from reciters you
+  another. **One in the daytime, whichever kind, and the words are the
+  owner's** (Nov 27 2026, from `mockups/notifications/revamp`: "don't
+  bombard them … maybe just once a day"). Al-Kahf, a circle pass, new
+  recitations and the weekly summary share one turn a day
+  (`daytimeTurnFree`, read off the dates each kind already keeps, no new
+  column); the streak reminder is apart, so someone who listens daily gets
+  one at most, where a Friday with everything on was four. The turn is held
+  on Friday for Al-Kahf (until sent, heard or sunset) and on Sunday for the
+  week, or new recitations at 9:30 AM would take what Al-Kahf wants at 1 PM;
+  among kinds due in the same pass the order is Al-Kahf, circle, new,
+  week. New recitations that lose their turn are told the next free day; a
+  circle pass that loses it is never told. Words, after Duolingo's: "Don't
+  lose your 12-day streak / Listen for 5 minutes today." (their goal's
+  minutes; "Start your streak" with none), "Did you recite Al-Kahf yet? /
+  Listen with your favorite reciter.", "Ahmad passed you / Catch up in
+  Brothers.", "Your week / 2 h 40 min · 6 of 7 days". The reminder named
+  what you were partway through for three days ("Al-Mulk · 6 min left");
+  the owner took that out, and the minute counts off the circle one. **New from reciters you
   follow** waits until the newest recitation has been out 30 minutes
   (imports come in bursts), goes once a day and only 9 AM-10 PM, and
   tells everything since `followedSeenAt` in one notification. **Circles**

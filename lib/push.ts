@@ -4,11 +4,11 @@ import { prisma } from "@/lib/prisma";
 import { sunsetMinutes } from "@/lib/sunset";
 import { clockIn, dateKeyIn } from "@/lib/time-zone";
 import { getStreak } from "@/lib/listen-days";
-import { getResumeFor } from "@/lib/queries";
 import { getCirclesAhead } from "@/lib/circles";
-import { minutesOf } from "@/lib/circle-sky";
 import { addDays, met } from "@/lib/streak";
 import {
+  daytimeTurnFree,
+  type NotifyKind,
   circleDue,
   circleText,
   followedDue,
@@ -36,9 +36,10 @@ import {
  * process to hold memory on the e2-micro. iOS delivers web push only to the
  * app added to the home screen, which is how this app is used.
  *
- * Quiet by design: never twice a day, never once the goal is met, nothing
- * at all without the keys configured. On Fridays one more, for Al-Kahf, and
- * only if it hasn't been played that Jumu'ah (lib/push-rules.ts).
+ * Quiet by design: the streak reminder never twice a day and never once the
+ * goal is met, and of every other kind together one a day
+ * (`daytimeTurnFree` in lib/push-rules.ts). Nothing at all without the keys
+ * configured.
  */
 
 
@@ -99,10 +100,19 @@ export async function sendDueReminders(now = new Date()): Promise<number> {
     const clock = clockIn(sub.timeZone, now);
     if (!today || minutesNow === null || !clock) continue;
     const at = { today, minutesNow, weekday: clock.weekday };
+    let turn: Turn;
+    try {
+      turn = await turnFor(sub, at, now);
+    } catch (err) {
+      console.error(`push: turn for ${sub.id} failed`, err);
+      continue;
+    }
     // One kind failing (a bad row, a query) must not cost the others theirs.
-    for (const kind of [kahfPass, streakPass, followedPass, circlesPass, weeklyPass]) {
+    // The order is who takes the day's one turn when several are due at
+    // once: Al-Kahf, a circle pass, new recitations, the week.
+    for (const kind of [kahfPass, streakPass, circlesPass, followedPass, weeklyPass]) {
       try {
-        if (await kind(sub, at, now)) sent++;
+        if (await kind(sub, at, now, turn)) sent++;
       } catch (err) {
         console.error(`push: ${kind.name} for ${sub.id} failed`, err);
       }
@@ -114,24 +124,56 @@ export async function sendDueReminders(now = new Date()): Promise<number> {
 type Sub = Awaited<ReturnType<typeof prisma.pushSubscription.findMany>>[number];
 type At = { today: string; minutesNow: number; weekday: number };
 
-async function kahfPass(sub: Sub, { today, minutesNow, weekday }: At, now: Date): Promise<boolean> {
-  if (!sub.kahf || weekday !== 5 || sub.kahfSentOn === today) return false;
-  const sunset = sunsetMinutes(sub.timeZone, today);
-  const since = new Date(now.getTime() - minutesSinceJumuahBegan(minutesNow, sunset) * 60_000);
+/**
+ * The day's one daytime turn on this phone, as it stands during a pass:
+ * when each kind last went (kept current as this pass sends), and whether
+ * the day is being held for Al-Kahf or the weekly summary.
+ */
+type Turn = {
+  sentOn: Record<NotifyKind, string | null>;
+  kahfPending: boolean;
+  weeklyPending: boolean;
+  /** Friday's sunset on the phone's clock; 0 on any other day. */
+  sunset: number;
+};
+
+const FRIDAY = 5;
+const SUNDAY = 0;
+
+async function turnFor(sub: Sub, { today, minutesNow, weekday }: At, now: Date): Promise<Turn> {
+  const turn: Turn = {
+    sentOn: { kahf: sub.kahfSentOn, followed: sub.followedSentOn, circles: sub.circleSentOn, weekly: sub.weeklySentOn },
+    kahfPending: false,
+    weeklyPending: sub.weekly && weekday === SUNDAY && sub.weeklySentOn !== today,
+    sunset: 0,
+  };
+  if (!sub.kahf || weekday !== FRIDAY || sub.kahfSentOn === today) return turn;
+  turn.sunset = sunsetMinutes(sub.timeZone, today);
+  if (minutesNow >= turn.sunset) return turn;
+  const since = new Date(now.getTime() - minutesSinceJumuahBegan(minutesNow, turn.sunset) * 60_000);
   const heard = await prisma.trackState.count({
     where: { accountId: sub.accountId, lastPlayedAt: { gte: since }, track: { surahNumber: 18 } },
   });
-  if (!kahfReminderDue({ weekday, minutesNow, sunset, today, kahfSentOn: sub.kahfSentOn, heardKahf: heard > 0 })) {
+  turn.kahfPending = heard === 0;
+  return turn;
+}
+
+const free = (kind: NotifyKind, today: string, turn: Turn) =>
+  daytimeTurnFree({ kind, today, sentOn: turn.sentOn, kahfPending: turn.kahfPending, weeklyPending: turn.weeklyPending });
+
+async function kahfPass(sub: Sub, { today, minutesNow, weekday }: At, _now: Date, turn: Turn): Promise<boolean> {
+  // Pending is "Friday before sunset, switched on, not sent, not heard".
+  if (!turn.kahfPending || !free("kahf", today, turn)) return false;
+  if (!kahfReminderDue({ weekday, minutesNow, sunset: turn.sunset, today, kahfSentOn: sub.kahfSentOn, heardKahf: false })) {
     return false;
   }
   await prisma.pushSubscription.update({ where: { id: sub.id }, data: { kahfSentOn: today } });
+  turn.sentOn.kahf = today;
+  turn.kahfPending = false;
   return push(sub, { ...kahfReminderText(), url: "/surah/18", tag: "kahf" });
 }
 
-/** How far back a recitation still counts as one you're in the middle of. */
-const RESUME_WITHIN_DAYS = 7;
-
-async function streakPass(sub: Sub, { today, minutesNow }: At, now: Date): Promise<boolean> {
+async function streakPass(sub: Sub, { today, minutesNow }: At): Promise<boolean> {
   if (sub.remindAt === null) return false;
   const remindAt = remindMinuteOn(sub.remindAt, sub.endpoint, today);
   if (sub.lastSentOn === today || minutesNow < remindAt) return false;
@@ -141,8 +183,7 @@ async function streakPass(sub: Sub, { today, minutesNow }: At, now: Date): Promi
   if (!reminderDue({ minutesNow, remindAt, today, lastSentOn: sub.lastSentOn, goalMet })) return false;
 
   await prisma.pushSubscription.update({ where: { id: sub.id }, data: { lastSentOn: today } });
-  const resume = await getResumeFor(sub.accountId, new Date(now.getTime() - RESUME_WITHIN_DAYS * 86_400_000));
-  const text = reminderText(streak.streakDays, Math.round(streak.goalSeconds / 60), resume);
+  const text = reminderText(streak.streakDays, Math.round(streak.goalSeconds / 60));
   return push(sub, { ...text, url: "/", tag: "streak" });
 }
 
@@ -151,8 +192,10 @@ async function streakPass(sub: Sub, { today, minutesNow }: At, now: Date): Promi
  * told goes in one notification, grouped by reciter; the watermark moves
  * only when it is sent, so what arrives at night is told in the morning.
  */
-async function followedPass(sub: Sub, { today, minutesNow }: At, now: Date): Promise<boolean> {
-  if (!sub.followed || sub.followedSentOn === today) return false;
+async function followedPass(sub: Sub, { today, minutesNow }: At, now: Date, turn: Turn): Promise<boolean> {
+  // A turn already spent leaves the watermark where it is, so what is new
+  // today is told on the next free day.
+  if (!sub.followed || sub.followedSentOn === today || !free("followed", today, turn)) return false;
   const follows = await prisma.reciterFollow.findMany({
     where: { accountId: sub.accountId },
     select: { reciterId: true },
@@ -179,6 +222,7 @@ async function followedPass(sub: Sub, { today, minutesNow }: At, now: Date): Pro
     where: { id: sub.id },
     data: { followedSeenAt: newest, followedSentOn: today },
   });
+  turn.sentOn.followed = today;
   // One reciter: their page. Several: Home, whose Recently added has them all.
   const url = groups.size === 1 ? `/reciter/${tracks[0].reciterId}` : "/";
   return push(sub, { ...followedText([...groups.values()]), url, tag: "followed" });
@@ -190,9 +234,10 @@ type CircleAhead = { date: string; ahead: Record<string, string[]> };
  * Circles: someone passed you today. Who was ahead is recorded every pass,
  * daytime or not, so a pass at 11 PM is not told at 9 the next morning as
  * news; and at most one a day, for the circle and the person furthest
- * ahead of those who just passed.
+ * ahead of those who just passed. A pass on a day whose turn is spent is
+ * recorded all the same and so never told: "passed you" is stale a day on.
  */
-async function circlesPass(sub: Sub, { today, minutesNow }: At): Promise<boolean> {
+async function circlesPass(sub: Sub, { today, minutesNow }: At, _now: Date, turn: Turn): Promise<boolean> {
   if (!sub.circles) return false;
   const circles = await getCirclesAhead(sub.accountId, today);
   const before = (sub.circleAhead as CircleAhead | null)?.date === today ? (sub.circleAhead as CircleAhead) : null;
@@ -209,7 +254,10 @@ async function circlesPass(sub: Sub, { today, minutesNow }: At): Promise<boolean
       }
     }
   }
-  const due = best !== null && circleDue({ minutesNow, today, circleSentOn: sub.circleSentOn, mySeconds: best.mySeconds });
+  const due =
+    best !== null &&
+    free("circles", today, turn) &&
+    circleDue({ minutesNow, today, circleSentOn: sub.circleSentOn, mySeconds: best.mySeconds });
   if (JSON.stringify(record) !== JSON.stringify(sub.circleAhead) || due) {
     await prisma.pushSubscription.update({
       where: { id: sub.id },
@@ -217,37 +265,29 @@ async function circlesPass(sub: Sub, { today, minutesNow }: At): Promise<boolean
     });
   }
   if (!due || !best) return false;
-  const text = circleText(best.circle, best.who, minutesOf(best.seconds), minutesOf(best.mySeconds));
+  turn.sentOn.circles = today;
+  const text = circleText(best.circle, best.who);
   return push(sub, { ...text, url: `/circles/${best.circleId}`, tag: "circle" });
 }
 
 /** Sunday evening: the seven days ending today, this account's own. */
-async function weeklyPass(sub: Sub, { today, minutesNow, weekday }: At): Promise<boolean> {
+async function weeklyPass(sub: Sub, { today, minutesNow, weekday }: At, _now: Date, turn: Turn): Promise<boolean> {
   if (!sub.weekly || !weeklyDue({ weekday, minutesNow, today, weeklySentOn: sub.weeklySentOn })) return false;
+  if (!free("weekly", today, turn)) return false;
   const dates = Array.from({ length: 7 }, (_, i) => addDays(today, i - 6));
-  const [days, reciters] = await Promise.all([
-    prisma.listenDay.findMany({
-      where: { accountId: sub.accountId, date: { in: dates } },
-      select: { secondsListened: true, goalSeconds: true },
-    }),
-    prisma.reciterListenDay.groupBy({
-      by: ["reciterId"],
-      where: { accountId: sub.accountId, date: { in: dates } },
-      _sum: { secondsListened: true },
-      orderBy: { _sum: { secondsListened: "desc" } },
-      take: 1,
-    }),
-  ]);
+  const days = await prisma.listenDay.findMany({
+    where: { accountId: sub.accountId, date: { in: dates } },
+    select: { secondsListened: true, goalSeconds: true },
+  });
   await prisma.pushSubscription.update({ where: { id: sub.id }, data: { weeklySentOn: today } });
+  turn.sentOn.weekly = today;
+  turn.weeklyPending = false;
   const seconds = days.reduce((n, d) => n + d.secondsListened, 0);
   // A week with nothing in it gets no summary: "0 min · 0 of 7 days" is a
   // scolding, and the streak reminder already asks.
   if (seconds < 60) return false;
-  const top = reciters[0]
-    ? await prisma.reciter.findUnique({ where: { id: reciters[0].reciterId }, select: { name: true } })
-    : null;
   const daysMet = days.filter((d) => met({ date: "", ...d })).length;
-  return push(sub, { ...weeklyText({ seconds, daysMet, topReciter: top?.name ?? null }), url: "/account", tag: "weekly" });
+  return push(sub, { ...weeklyText({ seconds, daysMet }), url: "/account", tag: "weekly" });
 }
 
 /**

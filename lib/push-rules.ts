@@ -77,21 +77,17 @@ export function reminderDue(opts: {
 }
 
 /**
- * The words. Labels, not explanations — the app's copy rule. With a
- * recitation partway through, it is named first (the owner's pick, Nov 24
- * 2026): "Al-Mulk · 6 min left" is a reason to open the app that "5 minutes
- * keeps it going" is not, and the tap lands on Home's Pick up.
+ * The words, as the owner asked for them on Nov 27 2026, after Duolingo's:
+ * what is at stake in the title, the one thing to do under it, with the
+ * minutes of the goal they chose. On a lock screen nobody has the app open,
+ * and "12-day streak / 5 minutes keeps it going" read as a row out of it.
+ * It named the recitation you were partway through for three days
+ * ("Al-Mulk · 6 min left"); the owner took that out with the rest.
  */
-export function reminderText(
-  streakDays: number,
-  goalMinutes: number,
-  resume?: { name: string; secondsLeft: number } | null,
-) {
-  const goal = `${goalMinutes} minutes ${streakDays > 0 ? "keeps it going" : "starts a streak"}`;
-  const lead = resume ? `${resume.name} · ${Math.max(1, Math.round(resume.secondsLeft / 60))} min left — ` : "";
+export function reminderText(streakDays: number, goalMinutes: number) {
   return {
-    title: streakDays > 0 ? `${streakDays}-day streak` : "Layl",
-    body: lead + goal,
+    title: streakDays > 0 ? `Don't lose your ${streakDays}-day streak` : "Start your streak",
+    body: `Listen for ${goalMinutes} ${goalMinutes === 1 ? "minute" : "minutes"} today.`,
   };
 }
 
@@ -183,8 +179,13 @@ export function circleDue(opts: { minutesNow: number; today: string; circleSentO
   return isDaytime(opts.minutesNow);
 }
 
-export function circleText(circle: string, who: string, theirMinutes: number, myMinutes: number) {
-  return { title: circle, body: `${who} passed you · ${theirMinutes} min to your ${myMinutes}` };
+/**
+ * The person leads, since a circle's name as the title said nothing to a
+ * lock screen, and no minutes: "9 min to your 3" pushed, where "catch up"
+ * invites (the owner, Nov 27 2026).
+ */
+export function circleText(circle: string, who: string) {
+  return { title: `${who} passed you`, body: `Catch up in ${circle}.` };
 }
 
 /** Sunday, from 6 PM: the week is all but over. */
@@ -206,10 +207,8 @@ export function hoursAndMinutes(seconds: number): string {
   return m ? `${h} h ${m} min` : `${h} h`;
 }
 
-export function weeklyText(week: { seconds: number; daysMet: number; topReciter: string | null }) {
-  const parts = [hoursAndMinutes(week.seconds), `${week.daysMet} of 7 days`];
-  if (week.topReciter) parts.push(`${week.topReciter} most`);
-  return { title: "Your week", body: parts.join(" · ") };
+export function weeklyText(week: { seconds: number; daysMet: number }) {
+  return { title: "Your week", body: `${hoursAndMinutes(week.seconds)} · ${week.daysMet} of 7 days` };
 }
 
 /** Friday, on the phone's calendar (0 is Sunday). */
@@ -253,7 +252,40 @@ export function minutesSinceJumuahBegan(minutesIntoFriday: number, sunset: numbe
   return minutesIntoFriday + 24 * 60 - sunset;
 }
 
-/** The words. Labels, not explanations. */
+/**
+ * The words: a question, the owner's (Nov 27 2026). "Al-Kahf / Jumu'ah" was
+ * two labels. No "Surah" in the title, which iOS keeps to one line.
+ */
 export function kahfReminderText() {
-  return { title: "Al-Kahf", body: "Jumu'ah" };
+  return { title: "Did you recite Al-Kahf yet?", body: "Listen with your favorite reciter." };
+}
+
+/**
+ * One notification in the daytime, whichever kind (the owner, Nov 27 2026:
+ * "don't bombard them … maybe just once a day"). Al-Kahf, a circle pass, new
+ * recitations and the weekly summary share that one turn; the streak
+ * reminder is apart, at its own time and only when the goal isn't met, so
+ * someone who listens daily gets one a day at most. Before this a Friday
+ * with everything on was four.
+ *
+ * A turn is spent by any of those kinds having gone today, read off the
+ * dates each already keeps. And it is held for the kind the day belongs to:
+ * on a Friday for Al-Kahf until it has gone, been heard or sunset has
+ * passed, on a Sunday for the weekly summary until it has gone — or new
+ * recitations at 9:30 AM would take the turn Al-Kahf wants at 1 PM.
+ */
+export function daytimeTurnFree(opts: {
+  kind: NotifyKind;
+  today: string;
+  /** The date each daytime kind last went on. */
+  sentOn: Record<NotifyKind, string | null>;
+  /** Al-Kahf's switch is on, it is Friday before sunset, and it hasn't been heard or sent. */
+  kahfPending: boolean;
+  /** The weekly summary's switch is on, it is Sunday, and it hasn't gone. */
+  weeklyPending: boolean;
+}): boolean {
+  if (NOTIFY_KINDS.some((k) => opts.sentOn[k] === opts.today)) return false;
+  if (opts.kahfPending && opts.kind !== "kahf") return false;
+  if (opts.weeklyPending && opts.kind !== "weekly" && opts.kind !== "kahf") return false;
+  return true;
 }
