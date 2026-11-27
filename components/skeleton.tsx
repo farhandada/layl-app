@@ -19,11 +19,39 @@
  * turns an infinite pulse into a flicker.
  */
 export function Skeleton({ className = "" }: { className?: string }) {
+  // The default corner only when the caller names none. Both set
+  // border-radius, and with both on one element the stylesheet's order wins,
+  // not the caller: every `rounded-full` here (avatars, reciter photos) was
+  // drawn as a rounded square until Nov 27 2026, and became a circle when
+  // the page arrived.
+  const corner = /(^|\s)rounded(-|\s|$)/.test(className) ? "" : "rounded-md ";
   return (
     <span
       aria-hidden
-      className={`block rounded-md bg-surface-2 motion-safe:animate-pulse ${className}`}
+      className={`block ${corner}bg-surface-2 motion-safe:animate-pulse ${className}`}
     />
+  );
+}
+
+/**
+ * A recitation list as TrackList draws it: 61px rows, the 48px picture with
+ * its rounded corners, two lines, and the ⋮ at the right. Measured on a
+ * surah page and on Recently played, so a list lands where these were.
+ */
+export function SkeletonTrackRows({ count = 6 }: { count?: number }) {
+  return (
+    <div>
+      {Array.from({ length: count }, (_, i) => (
+        <div key={i} className="flex h-[61px] items-center gap-3 px-1">
+          <Skeleton className="h-12 w-12 shrink-0 rounded-md" />
+          <div className="min-w-0 flex-1 space-y-1.5">
+            <Skeleton className="h-3.5 w-1/2" />
+            <Skeleton className="h-3 w-1/4" />
+          </div>
+          <Skeleton className="mr-4 h-4 w-1 shrink-0 rounded-full" />
+        </div>
+      ))}
+    </div>
   );
 }
 
