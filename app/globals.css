@@ -28,6 +28,12 @@
   --color-muted: #97a3b0;
   --color-accent: #34d399;
   --color-accent-soft: #0a4d38;
+  /* The medal colours: full moons earned, and first to third in Most
+     listened. Gold was the account moon's already; bronze is new (Nov 26
+     2026, the owner's "gold silver bronze type thing"). */
+  --color-gold: #e6c46a;
+  --color-silver: #c0c9d3;
+  --color-bronze: #c98d5b;
 
   --font-sans: var(--font-geist-sans), system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), monospace;

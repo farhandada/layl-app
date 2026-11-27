@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import StreakMoon, { MoonBeads } from "@/components/streak-moon";
+import StreakMoon, { MoonBeads, MoonTally } from "@/components/streak-moon";
 import StreakWeek from "@/components/streak-week";
 import { useStreak } from "@/components/use-streak";
 import { usePlayer } from "@/components/player-provider";
@@ -11,7 +11,7 @@ import { localDateKey } from "@/lib/local-date";
 import { onPlayError, onStreakEarned } from "@/lib/streak-event";
 import { useToast } from "@/components/toast-provider";
 import { ReminderOffer } from "@/components/daily-reminder";
-import { FULL_MOON_DAYS, isMilestone, moonFraction } from "@/lib/streak";
+import { FULL_MOON_DAYS, isMilestone, moonDay, moonFraction } from "@/lib/streak";
 import { trackDisplayTitle } from "@/lib/types";
 import { glade, wavePath } from "@/lib/moon-water";
 import { nowPlayingHeld } from "@/lib/now-playing";
@@ -141,7 +141,9 @@ function Moment({ days, onClose }: { days: number; onClose: () => void }) {
   // Now Playing tile exactly while its passage sounds, so that says which.
   const [clipSounding] = useState(nowPlayingHeld);
   const [view] = useStreak();
-  const from = moonFraction(days - 1);
+  // The first day of a new moon grows from nothing, not from yesterday's
+  // full one.
+  const from = moonDay(days) === 1 ? 0 : moonFraction(days - 1);
   const to = moonFraction(days);
   const reduce =
     typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -205,21 +207,22 @@ function Moment({ days, onClose }: { days: number; onClose: () => void }) {
   const size = big ? 200 : 176;
   // A beat, not a caption. The number and the moon are the message; this is
   // only ever said on the days that are worth naming, and never explains.
-  const toFull = FULL_MOON_DAYS - days;
+  const toFull = FULL_MOON_DAYS - moonDay(days);
+  const fullMoon = toFull === 0;
+  // Counted by the server once today is met; until it answers, at least this one.
+  const earned = fullMoon ? Math.max(1, view?.moons?.length ?? 0) : 0;
   const line =
     days === 1
       ? "Day one"
       : days === 7
         ? "One week"
-        : days === FULL_MOON_DAYS
+        : fullMoon
           ? "Full moon"
           : days % 30 === 0
             ? days === 30
               ? "A whole month"
               : `${days / 30} months`
-            : days < FULL_MOON_DAYS
-              ? `Full moon in ${toFull} ${toFull === 1 ? "day" : "days"}`
-              : null;
+            : `Full moon in ${toFull} ${toFull === 1 ? "day" : "days"}`;
 
   // The week as it stood before today was earned, until the week's beat:
   // today's moon then pops in at its new phase.
@@ -241,15 +244,14 @@ function Moment({ days, onClose }: { days: number; onClose: () => void }) {
       <div className="absolute inset-x-0 top-[11dvh] flex justify-center">
         <div className="streak-rise">
           <div className="relative" style={{ width: size, height: size }}>
-            {days <= FULL_MOON_DAYS && <MoonBeads days={days} filled={filled} size={size} />}
+            <MoonBeads days={moonDay(days)} filled={filled} size={size} />
             <div className={filled && !reduce ? "streak-bounce" : undefined}>
               <StreakMoon
                 fraction={fraction}
                 from={from}
                 highlight={highlight}
                 size={size}
-                glow={big ? 1 : Math.min(1, Math.max(0, (days - FULL_MOON_DAYS) / 30))}
-                rings={Math.floor(days / 30)}
+                glow={big ? 1 : 0}
                 dark="#0f1b24"
               />
             </div>
@@ -296,7 +298,16 @@ function Moment({ days, onClose }: { days: number; onClose: () => void }) {
           )}
         </div>
         <p className="mt-1 text-xl font-bold">day streak</p>
-        {line && <p className="mt-1.5 text-sm text-[#d1fae5]/85">{line}</p>}
+        {line && (
+          <p className="mt-1.5 flex items-center justify-center gap-2.5 text-sm text-[#d1fae5]/85">
+            {line}
+            {/* The moon just finished, going into the count: it lands with
+                the week, after the number has rolled. */}
+            {earned > 0 && (beat === "week" || reduce) && (
+              <MoonTally count={earned} className={`text-[15px] text-text ${reduce ? "" : "streak-pop"}`} />
+            )}
+          </p>
+        )}
         {/* Room kept for the week while it loads, so nothing jumps. */}
         <div className="mx-auto mt-5 h-[52px] max-w-sm">
           {week && (beat === "roll" || beat === "week" || reduce) && (

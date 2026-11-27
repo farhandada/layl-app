@@ -95,11 +95,18 @@ export function TrackShelf({
   tracks,
   byReciter = false,
   eagerFirst = false,
+  small = false,
   className = "",
 }: {
   tracks: PlayerTrack[];
   byReciter?: boolean;
   eagerFirst?: boolean;
+  /**
+   * 112px cards, not 128: Home's Also in progress, where the owner picked
+   * this shelf "just too big" at its first size (Nov 26 2026). Three fill a
+   * phone's width and a fourth shows its edge.
+   */
+  small?: boolean;
   className?: string;
 }) {
   const { current, isPlaying, lastPositionOf } = usePlayer();
@@ -114,7 +121,7 @@ export function TrackShelf({
     // screen and ate the inset, leaving it out of line with the heading above
     // it. Scroll padding is what moves the snap line in to meet it.
     <ul
-      className={`-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-2 md:-mx-8 md:scroll-px-8 md:px-8 ${className}`}
+      className={`-mx-4 flex snap-x snap-mandatory scroll-px-4 ${small ? "gap-2.5" : "gap-3"} overflow-x-auto px-4 pb-2 md:-mx-8 md:scroll-px-8 md:px-8 ${className}`}
     >
       {tracks.map((track, i) => {
         const { partway, percent, label } = progressOf(track, lastPositionOf(track.id));
@@ -124,7 +131,7 @@ export function TrackShelf({
           // Narrow enough that a third card peeks in at the right edge on a
           // phone — at w-40 two filled the row exactly and the strip read as
           // static, hiding the fact that it scrolls.
-          <li key={track.id} className="w-32 shrink-0 snap-start">
+          <li key={track.id} className={`${small ? "w-28" : "w-32"} shrink-0 snap-start`}>
             <button
               onClick={() => play(track)}
               className="group w-full text-left"

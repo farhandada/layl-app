@@ -855,6 +855,46 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   ayah's last word — 62 of 68 flags were that). The general whisper model
   drops a partial tail word, which once read as the opening; the Qur'an
   model keeps it ("فيرا" before Ta-Ha 34), so confirm uses the Qur'an model.
+- **Home was redrawn part by part on Nov 26 2026, and most of it came back
+  as what it already was.** The owner picked each part from three numbered
+  options (`mockups/home/part-*.html`, one picture a message). What changed:
+  **the top is one night card** (`components/streak-card.tsx`): a 40px moon
+  with no bead ring, the count, "N min to go today", the week's dots, and
+  inside the same card the one thing to play (`components/home-play.tsx`) as
+  a dark pill with only its play circle green — the resume card, the
+  "Welcome to Layl" card and the Al-Kahf card were three more cards down the
+  screen and are gone (`getHasNeverListened` and `getWelcomeTracks` now feed
+  the pill's `start`). **On Jumu'ah Al-Kahf takes the pill's place with a
+  wheel of reciters** (`getKahfWheel`, one whole recording a reciter, opening
+  on the one in progress or your most-listened reciter's); ten minutes after
+  it was first shown on a phone, or once something else is played, it is one
+  small line under the everyday pill (`layl:kahf-seen`). While the wheel is
+  up the shelf under it is "In progress" and holds the first recitation too.
+  Also in progress is the shelf at 112px (`TrackShelf small`); section
+  headings lost their green icons; Recently added is the same rows, bigger
+  (`TrackList roomy`); Popular in Layl is the same grid with bigger faces
+  and no recitation counts (`ReciterList variant="faces"`). **Most listened
+  is the lesson**: twelve other shapes were drawn over four rounds (faces,
+  bars, a collage, a podium…) and the pick was the list as it was, on a
+  filled card, with gold, silver and bronze medals for 1-3
+  (`--color-gold/-silver/-bronze` in `globals.css`). When a redraw is turned
+  down twice, show the original at its real sizes with one light touch.
+- **The moon is fourteen days and then starts over; full moons are counted
+  and kept** (the owner's idea, Nov 26 2026: "if it becomes full make it
+  empty again? isnt that how real life works, also gives more motivation").
+  `moonDay` / `moonFraction` in `lib/streak.ts`: full on day 14, a sliver on
+  day 15; the streak's number never resets. `StreakView.moons` is the date
+  each was earned, worked out from the account's own days and nothing
+  stored: a day earns one when the streak **as it stood that day** was a
+  multiple of fourteen, so a second miss that shortens the streak in
+  hindsight can't take one back, and a broken streak keeps them
+  (`pnpm test:streak`, 1,100 days in under 200 ms). Shown as `MoonTally`, a
+  small gold moon and a plain number under the week's dots — not a disc on
+  the moon (the owner disliked it), nor tiny moons, words or rings (all
+  drawn, all turned down). The streak sheet has a dated "Full moons" row with
+  the next one counted down; the celebration pops the count beside "Full
+  moon". The glow that grew past day 14 and the ring per thirty days went
+  with this. `/?streak-demo=14` and `=15` show both sides of it.
 - **Each kind of list has one home, across the tabs.** The owner's rule
   (Nov 2026): a recitation can appear in two sections of one screen, but the
   same *section* must not turn up on several tabs. Home has the streak, Pick
@@ -883,7 +923,8 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   to published sunsets (within a minute across six cities). The card is
   `kahfIsDue({ weekday, minutes, sunset })`; the Friday reminder is 1 PM to
   sunset. Inside a zone it can be half an hour out east to west.
-- **Home offers Al-Kahf on Jumu'ah as one card.** `lib/home-shelves.ts`
+- **Home offers Al-Kahf on Jumu'ah** (a wheel in the night card since Nov 26
+  2026, above; what follows is the one card it was, and when it is due). `lib/home-shelves.ts`
   decides on the phone's clock (`clockIn`, from the `tz` cookie): from 18:00
   Thursday (about sunset) through Friday. `getKahfCard` picks the one
   recitation — the Al-Kahf you're partway through, else your most-listened
@@ -1591,7 +1632,8 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   account on it. The row keeps the tester's name and a nullable account, so
   deleting a tester keeps what they said. The owner's Account has no row.
 - **A brand-new account gets one card and one offer, both the owner's picks
-  for the first testers** (Nov 21 2026: listen-only round, iPhone only, two
+  for the first testers** (the card is the night card's play pill since Nov
+  26 2026, above; `components/welcome-card.tsx` is gone) (Nov 21 2026: listen-only round, iPhone only, two
   weeks). `components/welcome-card.tsx` sits above the streak on Home until
   the account has played anything (`getHasNeverListened`: no `TrackState`,
   no `ListenDay`), and one tap plays what everyone plays most. It says

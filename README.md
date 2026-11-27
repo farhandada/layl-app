@@ -347,15 +347,19 @@ Two traps worth knowing about, both fixed:
 
 The home page leads with what you're most likely to want:
 
-1. **The streak**: today's progress toward the daily goal, and the week.
-2. **Pick up where you left off**: the recitation you were last in, large,
-   then the others you stopped partway through. Tapping one resumes at the
-   saved position and queues that reciter's following surahs.
-3. **On repeat**: the six you play most.
-4. **Most listened this month**: your top four reciters by minutes.
-5. **Recently added**: four, the newest in the library.
-6. **Featured reciters**: six at random, leaving out the ones in Most
-   listened.
+1. **The night card**: the streak (a moon that fills over fourteen days and
+   then begins again, with the full moons you have earned counted beside
+   the week) and, in the same card, one thing to play: the recitation you
+   were last in, or something to start with. On Jumu'ah, Al-Kahf takes that
+   place with a wheel of reciters to choose from.
+2. **Your circles**, one row each.
+3. **Also in progress**: the others you stopped partway through. Tapping one
+   resumes at the saved position and queues that reciter's following surahs.
+4. **On repeat**: the six you play most.
+5. **Most listened this month**: your top four reciters by minutes, the
+   first three with a gold, silver and bronze medal.
+6. **Recently added**: four, the newest in the library.
+7. **Popular in Layl**: the six reciters everyone listens to most.
 
 On repeat and Most listened are previews. Their "See all" opens the account
 screen, which keeps the full lists under the same names, the way an app

@@ -3,7 +3,7 @@
  * today: M met, s short (listened, under the goal), . nothing, so a failure
  * reads as the week it was.
  */
-import { addDays, computeStreak, isMilestone, moonFraction, type Day } from "../lib/streak";
+import { addDays, computeStreak, isMilestone, moonDay, moonFraction, type Day } from "../lib/streak";
 
 const TODAY = "2026-11-17";
 
@@ -74,8 +74,33 @@ check("month boundary walks back across it", streak(hist("M".repeat(20))), 20);
 
 check("moon on day 1", moonFraction(1).toFixed(3), (1 / 14).toFixed(3));
 check("moon full at 14", moonFraction(14), 1);
-check("moon stays full after", moonFraction(40), 1);
-check("milestones", [6, 7, 14, 29, 30, 60].map((d) => (isMilestone(d) ? "y" : "n")).join(""), "nyynyy");
+check("moon starts over on day 15", moonFraction(15).toFixed(3), (1 / 14).toFixed(3));
+check("moon full again at 28", moonFraction(28), 1);
+check("day 31 is day 3 of the third moon", moonDay(31), 3);
+check("milestones", [6, 7, 14, 15, 28, 29, 30, 60].map((d) => (isMilestone(d) ? "y" : "n")).join(""), "nyynynyy");
+
+// Full moons earned: every fourteenth day of a streak, dated, and kept.
+const moons = (days: Day[]) => computeStreak(days, TODAY, 300).moons;
+check("13 days: no moon yet", moons(hist("M".repeat(13))).length, 0);
+check("14 days: one, earned today", moons(hist("M".repeat(14))).join(), TODAY);
+check("31 days: two, on days 14 and 28", moons(hist("M".repeat(31))).join(), `${addDays(TODAY, -17)},${addDays(TODAY, -3)}`);
+check("a grace day doesn't count toward a moon", moons(hist("M".repeat(7) + "." + "M".repeat(6))).length, 0);
+check("...and the 14th met day after it does", moons(hist("M".repeat(7) + "." + "M".repeat(7))).join(), TODAY);
+// The streak broke (two days missed) and began again: the moon stays.
+const broke = hist("M".repeat(14) + ".." + "MMM");
+check("after a break: streak is the new run", streak(broke), 3);
+check("after a break: the moon earned before is kept", moons(broke).join(), addDays(TODAY, -5));
+// A second miss inside seven days shortens the streak in hindsight; a moon
+// already earned on its day is not taken back.
+const hindsight = hist("M".repeat(10) + "." + "MMMM" + "." + "M");
+check("hindsight: streak cut to the days after the first miss", streak(hindsight), 5);
+check("hindsight: the moon earned on its 14th day stays", moons(hindsight).join(), addDays(TODAY, -2));
+check("today not yet met earns nothing today", moons([...hist("M".repeat(13) + "s")]).length, 0);
+// A long history is still quick: three years of days.
+const t0 = Date.now();
+const long = computeStreak(hist("M".repeat(1100)), TODAY, 300);
+check("1,100 days: 78 moons", long.moons.length, 78);
+check("1,100 days: under 200 ms", Date.now() - t0 < 200 ? "ok" : `${Date.now() - t0} ms`, "ok");
 
 console.log(fail ? `\n${fail} failed` : "\nall passed");
 process.exit(fail ? 1 : 0);

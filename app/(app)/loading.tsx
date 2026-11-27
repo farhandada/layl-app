@@ -8,9 +8,8 @@ import {
 
 /**
  * Home. Also the fallback for any route in the group without its own.
- * Measured to app/(app)/page.tsx — header, the streak line, Pick up where you
- * left off, On repeat — and drawn again as the launch screen by
- * scripts/build-splash.ts, which carries the same numbers.
+ * Measured to app/(app)/page.tsx: header, the night card, the circle row,
+ * Also in progress, On repeat.
  */
 export default function HomeLoading() {
   return (
@@ -23,18 +22,17 @@ export default function HomeLoading() {
         <span className="w-8 shrink-0" />
       </div>
 
-      <Skeleton className="mb-7 h-14 w-full rounded-2xl" />
+      {/* The night card (streak line and play pill: 150px as measured),
+          then the circle row under it. */}
+      <div className="mb-7">
+        <Skeleton className="h-[150px] w-full rounded-[22px]" />
+        <Skeleton className="mt-2 h-16 w-full rounded-2xl" />
+      </div>
 
+      {/* "Also in progress" and its strip. */}
       <section className="mb-8 md:mb-10">
-        <SkeletonHeading width="w-56" />
-        {/* The resume card: 128px as measured — its text column, not the
-            88px cover, sets the height. */}
-        <Skeleton className="h-32 w-full rounded-2xl" />
-        {/* "Also in progress", then its strip. */}
-        <Skeleton className="mt-6 h-5 w-28" />
-        <div className="mt-3">
-          <SkeletonStrip />
-        </div>
+        <SkeletonHeading width="w-36" />
+        <SkeletonStrip />
       </section>
 
       <section className="mb-8 md:mb-10">

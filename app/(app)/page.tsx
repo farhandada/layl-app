@@ -2,16 +2,14 @@ import PrefetchLink from "@/components/prefetch-link";
 import AccountAvatar from "@/components/account-avatar";
 import FeedbackButton from "@/components/feedback-button";
 import FirstOpen from "@/components/first-open";
-import { Clock, Headphones, History, Repeat, TrendingUp } from "lucide-react";
 import OnRepeat from "@/components/on-repeat";
 import ReciterList from "@/components/reciter-list";
 import MostListenedReciters from "@/components/most-listened-reciters";
 import TrackList from "@/components/track-list";
-import ContinueListening from "@/components/continue-listening";
-import KahfCard from "@/components/kahf-card";
+import AlsoInProgress from "@/components/continue-listening";
+import HomePlay from "@/components/home-play";
 import StreakCard from "@/components/streak-card";
 import CircleRows from "@/components/circle-rows";
-import WelcomeCard from "@/components/welcome-card";
 import SuggestionBox from "@/components/suggestion-sheet";
 import { SUGGESTIONS_ENABLED } from "@/lib/suggestions";
 import { getRole } from "@/lib/session-role";
@@ -26,7 +24,7 @@ import {
   getPopularTracks,
   getWelcomeTracks,
   getRecentTracks,
-  getKahfCard,
+  getKahfWheel,
   getHomeCircles,
 } from "@/lib/queries";
 
@@ -38,7 +36,7 @@ export default async function HomePage({
   searchParams: Promise<{ at?: string; welcomed?: string }>;
 }) {
   // `?at=thu-21` stands in for the phone's clock in development only, so the
-  // Al-Kahf card can be checked on any day (getKahfCard ignores it in
+  // Al-Kahf wheel can be checked on any day (getKahfWheel ignores it in
   // production).
   const { at, welcomed } = await searchParams;
   const tester = (await getRole()) !== "admin";
@@ -58,12 +56,13 @@ export default async function HomePage({
     // a second library on Home.
     getMostPlayedTracks(6),
     getHomeStreak(),
-    getKahfCard(at),
+    getKahfWheel(at),
     getPopularReciters(6),
-    // Only shown while this account has nothing of its own; see below.
+    // Shown while this account has nothing of its own, and what the play
+    // pill starts with when there is nothing else to offer.
     getPopularTracks(6),
     getHasNeverListened(),
-    // The welcome card's, led by the reciters first-open had them pick.
+    // A brand-new account's first play, led by the reciters first-open had them pick.
     getWelcomeTracks(6),
     // Circles the account is in, with where it stands today (lib/circles.ts).
     getHomeCircles(),
@@ -72,6 +71,7 @@ export default async function HomePage({
   // everyone plays most, instead of opening on the streak and lists further
   // down. Gone once Pick up or On repeat has something to show.
   const isNew = continueListening.length === 0 && onRepeat.length < 2;
+  const inProgress = kahf.length > 0 ? continueListening : continueListening.slice(1);
 
   return (
     <div className="mx-auto max-w-5xl px-4 pt-4 md:px-8 md:pt-10">
@@ -122,20 +122,21 @@ export default async function HomePage({
         )}
       </header>
 
-      {/* A brand-new account's one card: play something, start the streak
-          (components/welcome-card.tsx). Above the streak because the streak
-          is still empty and this is how it stops being. */}
-      {neverListened && welcomeTracks.length > 0 && (
-        <div className="mb-7">
-          <WelcomeCard tracks={welcomeTracks} />
-        </div>
-      )}
-
-      {/* The streak as a moon that fills in — see components/streak-card.tsx.
-          Above "pick up where you left off" because it changes every day you
-          listen and is the one thing here that is about you, not the library. */}
+      {/* The top of Home is one night card: the streak, and inside it the
+          one thing to play (components/streak-card.tsx, home-play.tsx). The
+          recitation you were last in; for an account with nothing in
+          progress, what its picked reciters or everyone plays most; on
+          Jumu'ah, Al-Kahf with a wheel of reciters. Until Nov 26 2026 these
+          were four cards down the screen: a welcome card, the streak line,
+          an Al-Kahf card and a resume card. */}
       <div className="mb-7">
-        <StreakCard initial={streak} />
+        <StreakCard initial={streak}>
+          <HomePlay
+            resume={continueListening[0] ?? null}
+            start={neverListened && welcomeTracks.length > 0 ? welcomeTracks : onRepeat.length > 0 ? onRepeat : popularTracks}
+            kahf={kahf}
+          />
+        </StreakCard>
         {/* Circles: private boards of friends' minutes today. Under the
             streak because it is the same day's listening, seen together. */}
         <div className="mt-2">
@@ -143,37 +144,27 @@ export default async function HomePage({
         </div>
       </div>
 
-      {/* Al-Kahf from Thursday evening through Friday, until it has been
-          heard (lib/home-shelves.ts, getKahfCard). Straight under the streak:
-          it is about today, as the streak is. */}
-      {kahf && (
-        <div className="mb-7">
-          <KahfCard track={kahf} />
-        </div>
-      )}
-
       {isNew && popularTracks.length >= 2 && (
         <section className="mb-8 md:mb-10">
-          <SectionHeading icon={<TrendingUp size={18} className="text-accent" />}>Popular recitations</SectionHeading>
+          <SectionHeading>Popular recitations</SectionHeading>
           <OnRepeat tracks={popularTracks} />
         </section>
       )}
 
-      {continueListening.length > 0 && (
+      {/* The rest of what is in progress; the first is the card's play pill.
+          Except on Jumu'ah, when Al-Kahf has the pill's place: then the first
+          is here too, or the recitation you were last in would be nowhere on
+          Home (seen in the Simulator the day this was built). */}
+      {inProgress.length > 0 && (
         <section className="mb-8 md:mb-10">
-          <h2 className="mb-3 flex items-center gap-2 text-lg font-bold tracking-tight">
-            <Clock size={18} className="text-accent" />
-            Pick up where you left off
-          </h2>
-          <ContinueListening tracks={continueListening} />
+          <SectionHeading>{kahf.length > 0 ? "In progress" : "Also in progress"}</SectionHeading>
+          <AlsoInProgress tracks={inProgress} />
         </section>
       )}
 
       {onRepeat.length >= 2 && (
         <section className="mb-8 md:mb-10">
-          <SectionHeading icon={<Repeat size={18} className="text-accent" />} seeAll="/account#most-played">
-            On repeat
-          </SectionHeading>
+          <SectionHeading seeAll="/account#most-played">On repeat</SectionHeading>
           <OnRepeat tracks={onRepeat} />
         </section>
       )}
@@ -200,9 +191,7 @@ export default async function HomePage({
       */}
       {mostListened.length > 0 && (
         <section className="mb-8 md:mb-10">
-          <SectionHeading icon={<Headphones size={18} className="text-accent" />} seeAll="/account#top-reciters">
-            Most listened this month
-          </SectionHeading>
+          <SectionHeading seeAll="/account#top-reciters">Most listened this month</SectionHeading>
           <MostListenedReciters reciters={mostListened} />
         </section>
       )}
@@ -212,11 +201,8 @@ export default async function HomePage({
           only covers the import you're still standing in front of. */}
       {recent.length > 0 && (
         <section className="mb-8 md:mb-10">
-          <h2 className="mb-3 flex items-center gap-2 text-lg font-bold tracking-tight">
-            <History size={18} className="text-accent" />
-            Recently added
-          </h2>
-          <TrackList tracks={recent} showReciter showNumber={false} />
+          <SectionHeading>Recently added</SectionHeading>
+          <TrackList tracks={recent} showReciter showNumber={false} roomy />
         </section>
       )}
 
@@ -227,10 +213,8 @@ export default async function HomePage({
           pick it is not on Home as well. */}
       {popular.length > 0 && (
         <section className="mb-8 md:mb-10">
-          <SectionHeading icon={<TrendingUp size={18} className="text-accent" />} seeAll="/reciters">
-            Popular in Layl
-          </SectionHeading>
-          <ReciterList reciters={popular} variant="card" />
+          <SectionHeading seeAll="/reciters">Popular in Layl</SectionHeading>
+          <ReciterList reciters={popular} variant="faces" />
         </section>
       )}
 
@@ -257,20 +241,17 @@ export default async function HomePage({
  * the rest behind "See all", rather than the same list drawn in full twice.
  */
 function SectionHeading({
-  icon,
   seeAll,
   children,
 }: {
-  icon: React.ReactNode;
   seeAll?: string;
   children: React.ReactNode;
 }) {
   return (
     <div className="mb-3 flex items-center justify-between gap-3">
-      <h2 className="flex items-center gap-2 text-lg font-bold tracking-tight">
-        {icon}
-        {children}
-      </h2>
+      {/* No icon: each heading had a green one until Nov 26 2026, six down
+          the screen, and the owner had found the green too much. */}
+      <h2 className="text-lg font-bold tracking-tight">{children}</h2>
       {seeAll && (
         // Padded out to a 48px target; the text alone was ~20px tall.
         <PrefetchLink

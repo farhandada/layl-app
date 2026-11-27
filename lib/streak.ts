@@ -53,6 +53,11 @@ export type StreakView = {
   goalSeconds: number;
   /** The last seven days, oldest first, ending today. */
   week: { date: string; status: DayStatus }[];
+  /**
+   * The date each full moon was earned, oldest first: every fourteenth day of
+   * a streak, in this streak or one before it. Kept through a break.
+   */
+  moons: string[];
 };
 
 export function met(day: Day | undefined): boolean {
@@ -67,10 +72,40 @@ export function addDays(date: string, n: number): string {
   return t.toISOString().slice(0, 10);
 }
 
-function daysBetween(a: string, b: string): number {
-  const ta = Date.parse(`${a}T00:00:00Z`);
-  const tb = Date.parse(`${b}T00:00:00Z`);
-  return Math.round((tb - ta) / 86_400_000);
+/** A date as a count of days, so a long history is walked in integers. */
+function dayNumber(date: string): number {
+  return Math.round(Date.parse(`${date}T00:00:00Z`) / 86_400_000);
+}
+
+/**
+ * The streak as it stood at the end of day `end`, walking back from it: met
+ * days count, one miss in any seven is forgiven if the day before it was met,
+ * and anything else ends it. `mark` is told what each day behind `end` was.
+ */
+function runEndingAt(
+  isMet: (n: number) => boolean,
+  end: number,
+  oldest: number,
+  mark?: (n: number, status: DayStatus) => void,
+): number {
+  let streakDays = isMet(end) ? 1 : 0;
+  const forgiven: number[] = [];
+  // Hard stop well past any plausible streak, so a corrupt row can't spin this.
+  for (let cursor = end - 1; cursor >= oldest - 1; cursor--) {
+    if (isMet(cursor)) {
+      mark?.(cursor, "met");
+      streakDays++;
+      continue;
+    }
+    const tooClose = forgiven.some((f) => Math.abs(cursor - f) < GRACE_WINDOW_DAYS);
+    if (tooClose) break;
+    // A grace only bridges to something: the day before it must be met, or
+    // a streak of nothing would be carried along by forgiveness alone.
+    if (!isMet(cursor - 1)) break;
+    forgiven.push(cursor);
+    mark?.(cursor, "grace");
+  }
+  return streakDays;
 }
 
 /**
@@ -83,60 +118,76 @@ export function computeStreak(days: Day[], today: string, goalToday: number): St
   const todaySeconds = todayRow?.secondsListened ?? 0;
   const todayMet = todaySeconds >= (todayRow?.goalSeconds ?? goalToday);
 
-  const status = new Map<string, DayStatus>();
-  status.set(today, todayMet ? "met" : "today");
-
-  let streakDays = todayMet ? 1 : 0;
-  const forgiven: string[] = [];
-  // Hard stop well past any plausible streak, so a corrupt row can't spin this.
-  const oldest = days.reduce((min, d) => (d.date < min ? d.date : min), today);
-  for (let cursor = addDays(today, -1); cursor >= addDays(oldest, -1); cursor = addDays(cursor, -1)) {
-    if (met(byDate.get(cursor))) {
-      status.set(cursor, "met");
-      streakDays++;
-      continue;
-    }
-    const tooClose = forgiven.some((f) => Math.abs(daysBetween(cursor, f)) < GRACE_WINDOW_DAYS);
-    if (tooClose) break;
-    // A grace only bridges to something: the day before it must be met, or
-    // a streak of nothing would be carried along by forgiveness alone.
-    if (!met(byDate.get(addDays(cursor, -1)))) break;
-    forgiven.push(cursor);
-    status.set(cursor, "grace");
+  const todayN = dayNumber(today);
+  const metDays = new Set<number>();
+  let oldest = todayN;
+  for (const d of days) {
+    const n = dayNumber(d.date);
+    if (n < oldest) oldest = n;
+    if (n !== todayN && met(d)) metDays.add(n);
   }
+  if (todayMet) metDays.add(todayN);
+  const isMet = (n: number) => metDays.has(n);
+
+  const status = new Map<number, DayStatus>();
+  status.set(todayN, todayMet ? "met" : "today");
+  const streakDays = runEndingAt(isMet, todayN, oldest, (n, s) => status.set(n, s));
 
   const week = Array.from({ length: 7 }, (_, i) => {
-    const date = addDays(today, i - 6);
+    const n = todayN + i - 6;
     // A day the goal was met is shown met even when it's before a break the
     // streak can't cross: the walk above stops at the break, and every day
     // behind it came out empty — two days of 15 minutes drawn as missed.
     return {
-      date,
-      status: status.get(date) ?? (met(byDate.get(date)) ? "met" : "missed"),
+      date: addDays(today, i - 6),
+      status: status.get(n) ?? (isMet(n) ? "met" : "missed"),
     };
   });
+
+  // Every day, up to today, on which the streak as it stood that day reached
+  // a whole number of moons. Asked of each day by itself, with only what was
+  // known then, so a moon once earned is never taken back by what came after
+  // — a later miss can shorten the streak in hindsight, not the count.
+  const moons: string[] = [];
+  for (const n of [...metDays].sort((a, b) => a - b)) {
+    if (n > todayN) break;
+    if (runEndingAt(isMet, n, oldest) % FULL_MOON_DAYS === 0) moons.push(addDays(today, n - todayN));
+  }
 
   return {
     streakDays,
     todaySeconds,
     goalSeconds: todayRow?.goalSeconds ?? goalToday,
     week,
+    moons,
   };
 }
 
 /**
- * How full the moon is, 0 to 1: a sliver on day one, full on day fourteen
- * and from then on. The glow and the rings carry it further — see
- * components/streak-moon.tsx.
+ * The moon is fourteen days: a sliver on day one, full on day fourteen, and a
+ * new sliver on day fifteen. Each one finished is counted (`StreakView.moons`)
+ * and the streak's own number never starts over.
+ *
+ * Until Nov 26 2026 it filled once and stayed full, with a glow and a ring
+ * per thirty days after. The owner: "if it becomes full make it empty again?
+ * isnt that how real life works, also gives more motivation" — past day
+ * fourteen there was nothing left to fill.
  */
 export const FULL_MOON_DAYS = 14;
 
-export function moonFraction(streakDays: number): number {
+/** Which day of the current moon this is, 1 to 14; 0 before the first. */
+export function moonDay(streakDays: number): number {
   if (streakDays <= 0) return 0;
-  return Math.min(1, streakDays / FULL_MOON_DAYS);
+  return ((streakDays - 1) % FULL_MOON_DAYS) + 1;
 }
 
-/** Days that get the bigger celebration. */
+/** How full the moon is, 0 to 1. */
+export function moonFraction(streakDays: number): number {
+  return moonDay(streakDays) / FULL_MOON_DAYS;
+}
+
+/** Days that get the bigger celebration: the first week, every full moon, every thirty. */
 export function isMilestone(streakDays: number): boolean {
-  return streakDays === 7 || streakDays === FULL_MOON_DAYS || (streakDays > 0 && streakDays % 30 === 0);
+  if (streakDays <= 0) return false;
+  return streakDays === 7 || streakDays % FULL_MOON_DAYS === 0 || streakDays % 30 === 0;
 }

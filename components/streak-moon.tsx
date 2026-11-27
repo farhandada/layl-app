@@ -6,8 +6,10 @@ import { useId } from "react";
  * the upper left, a few craters — so the streak reads as Layl's own rather
  * than a borrowed flame. Waxing, so lit on the right, as a young crescent is.
  *
- * Past full, `glow` grows its halo, and each thirty days adds a ring: a
- * lunar month kept.
+ * A moon is fourteen days and then a new one begins (lib/streak.ts); each one
+ * finished is counted by `MoonTally`. `glow` is the full moon's halo, for the
+ * moment it is earned. `rings` is left from when the moon stayed full and
+ * gained a ring per thirty days; nothing passes it now.
  *
  * The whole disc is always outlined. Without it the dark side was the sky's
  * own colour and a 3-day moon read as a "C", not as a moon three fourteenths
@@ -156,6 +158,35 @@ export function MoonBeads({
         );
       })}
     </svg>
+  );
+}
+
+/**
+ * How many full moons have been earned: a small gold moon and a plain number.
+ * Beside the week on Home and in the streak sheet. Not a disc on the moon
+ * itself, which the owner turned down ("kinda dont like how the numbes
+ * look", Nov 26 2026) — there it read as a notification badge.
+ */
+export function MoonTally({ count, size = 13, className = "" }: { count: number; size?: number; className?: string }) {
+  if (count <= 0) return null;
+  return (
+    <span
+      className={`flex items-center gap-1.5 leading-none font-bold tabular-nums ${className}`}
+      aria-label={`${count} full ${count === 1 ? "moon" : "moons"} earned`}
+    >
+      <span
+        aria-hidden
+        style={{
+          display: "block",
+          width: size,
+          height: size,
+          borderRadius: 9999,
+          background: "radial-gradient(circle at 62% 34%, #f6e3a6, var(--color-gold))",
+          boxShadow: "0 0 6px rgba(230,196,106,.45)",
+        }}
+      />
+      <span aria-hidden>{count}</span>
+    </span>
   );
 }
 

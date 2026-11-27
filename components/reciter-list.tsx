@@ -38,7 +38,10 @@ export default function ReciterList({
   // "grouped": the list as one rounded card, rows divided inside it, the way
   //   iOS Settings groups a section (X, the owner's pick for /reciters, Nov 23
   //   2026, after the flat list "just looks like a contact list").
-  variant?: "list" | "row" | "card" | "grouped";
+  // "faces": the card grid with the cell's padding given to the face and no
+  //   recitation count — Home's Popular in Layl (the owner's pick, Nov 26
+  //   2026). Nearly every reciter's count is the same 114, so it said nothing.
+  variant?: "list" | "row" | "card" | "grouped" | "faces";
 }) {
   if (reciters.length === 0) {
     return (
@@ -71,6 +74,32 @@ export default function ReciterList({
                 className="aspect-square w-20 rounded-full shadow-lg"
               />
               <p className="w-full truncate text-center text-xs font-medium">
+                {reciter.name}
+              </p>
+            </PrefetchLink>
+          </li>
+        ))}
+      </ul>
+    );
+  }
+
+  if (variant === "faces") {
+    return (
+      <ul className="grid grid-cols-3 gap-x-3.5 gap-y-[18px] sm:grid-cols-4 lg:grid-cols-6">
+        {reciters.map((reciter) => (
+          <li key={reciter.id}>
+            <PrefetchLink
+              href={`/reciter/${reciter.id}`}
+              onClick={onSelect && (() => onSelect(reciter))}
+              className="flex flex-col items-center transition active:opacity-70"
+            >
+              <ReciterAvatar
+                name={reciter.name}
+                src={reciter.photoUrl}
+                className="aspect-square w-full rounded-full text-2xl shadow-lg"
+              />
+              {/* Two lines, for the reason given on the card grid below. */}
+              <p className="mt-2 line-clamp-2 w-full text-center text-[13.5px] leading-tight font-medium break-words">
                 {reciter.name}
               </p>
             </PrefetchLink>

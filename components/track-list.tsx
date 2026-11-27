@@ -58,6 +58,7 @@ export default function TrackList({
   byReciter = false,
   art = true,
   ranked = false,
+  roomy = false,
 }: {
   tracks: PlayerTrack[];
   showReciter?: boolean;
@@ -82,6 +83,12 @@ export default function TrackList({
    * picture is that name.
    */
   ranked?: boolean;
+  /**
+   * A bigger picture and bigger text, for a short list with room to give:
+   * Home's Recently added (the owner's pick, Nov 26 2026, over these rows on
+   * a card, as cards and as tiles). Everything a row does is unchanged.
+   */
+  roomy?: boolean;
 }) {
   const { playTrack, current, isPlaying, addToQueue } = usePlayer();
   const router = useRouter();
@@ -215,14 +222,14 @@ export default function TrackList({
                     ? "Pause"
                     : `Play ${byReciter ? `${track.reciterName}, ${trackDisplayTitle(track)}` : trackDisplayTitle(track)}`
                 }
-                className="flex min-h-12 min-w-0 flex-1 items-center gap-3 text-left"
+                className={`flex min-w-0 flex-1 items-center text-left ${roomy ? "min-h-14 gap-3.5" : "min-h-12 gap-3"}`}
               >
               {ranked && (
                 <TrackArt track={{ ...track, reciterPhotoUrl: null }} small className="h-12 w-12 shrink-0 rounded-md" />
               )}
               {art && !showNumber && !ranked && (
                 <span className="relative shrink-0">
-                  <TrackArt track={track} small className="h-11 w-11 rounded-md" />
+                  <TrackArt track={track} small className={roomy ? "h-[52px] w-[52px] rounded-lg" : "h-11 w-11 rounded-md"} />
                   {isCurrent && isPlaying && (
                     <span className="absolute inset-0 flex items-center justify-center rounded-md bg-black/45">
                       <AudioLines size={18} className="text-accent" />
@@ -232,7 +239,7 @@ export default function TrackList({
               )}
               <span className="min-w-0 flex-1">
                 <p
-                  className={`flex items-baseline gap-2 ${ranked ? "text-[15px] font-semibold" : "text-sm"} ${
+                  className={`flex items-baseline gap-2 ${ranked ? "text-[15px] font-semibold" : roomy ? "text-[15.5px] font-medium" : "text-sm"} ${
                     isCurrent ? "font-medium text-accent" : "text-text"
                   }`}
                 >
@@ -241,7 +248,7 @@ export default function TrackList({
                   ) : (
                     <>
                       <span className="truncate">{trackDisplayTitle(track)}</span>
-                      {!ranked && <SurahArabic number={track.surahNumber} className="text-base text-muted" />}
+                      {!ranked && <SurahArabic number={track.surahNumber} className={`${roomy ? "text-[17px]" : "text-base"} font-normal text-muted`} />}
                     </>
                   )}
                 </p>
@@ -253,7 +260,7 @@ export default function TrackList({
                     length shows before you commit to playing it; an unknown
                     one is left out rather than shown as 0:00, which would read
                     as a broken recording. */}
-                <p className="truncate text-xs text-muted tabular-nums">
+                <p className={`truncate ${roomy ? "mt-0.5 text-[13px]" : "text-xs"} text-muted tabular-nums`}>
                   {[
                     byReciter ? ayatOf(track) : null,
                     showReciter && !byReciter ? track.reciterName : null,

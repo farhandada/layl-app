@@ -666,7 +666,7 @@ export async function getHomeCircles(): Promise<CircleSummary[]> {
 /**
  * True until this account has played anything at all — no recitation started
  * and no listening day, which a Discover passage writes too. What Home's
- * welcome card hangs on (components/welcome-card.tsx). Not the same question
+ * first play hangs on (components/home-play.tsx, `start`). Not the same question
  * as Home's `isNew`, which is about having nothing to *show*: an account that
  * heard one recitation to the end has nothing to resume and has still been
  * welcomed.
@@ -882,32 +882,37 @@ export async function getPlaylist(id: string) {
   };
 }
 
+/** How many reciters Home's Al-Kahf wheel offers. */
+const KAHF_WHEEL = 8;
+
 /**
- * Friday's Al-Kahf for Home's card, or null when there is nothing to offer:
- * it isn't Jumu'ah on the phone's clock (lib/home-shelves.ts says when), or
- * Al-Kahf has already been heard to the end since it began. `at` overrides
- * the clock in development only, as "thu-21", so the card can be checked on
- * any day.
+ * Friday's Al-Kahf for Home's wheel (components/home-play.tsx), or nothing
+ * when there is nothing to offer: it isn't Jumu'ah on the phone's clock
+ * (lib/home-shelves.ts says when), or Al-Kahf has already been heard to the
+ * end since it began. `at` overrides the clock in development only, as
+ * "thu-21", so the wheel can be checked on any day.
  *
- * One recitation, because the card is one tap: the Al-Kahf you are partway
- * through, else the one by the reciter you have listened to most this month.
- * Whole recitations only — Al-Kahf on Friday is the surah, not a clip of its
- * first ten ayat. Heard means finished: one you started and left stays on
- * the card to be carried on with, which is the case the card is most use for.
+ * One recording a reciter, the first being where the wheel opens: the
+ * Al-Kahf you are partway through, else the one by the reciter you have
+ * listened to most this month. Until Nov 26 2026 only that first one was
+ * returned, for a card with one play button; the owner then asked to choose
+ * the reciter. Whole recitations only — Al-Kahf on Friday is the surah, not
+ * a clip of its first ten ayat. Heard means finished: one you started and
+ * left stays on the wheel to be carried on with.
  */
-export async function getKahfCard(at?: string): Promise<PlayerTrack | null> {
+export async function getKahfWheel(at?: string): Promise<PlayerTrack[]> {
   let zone: string | undefined;
   try {
     zone = (await cookies()).get(TIME_ZONE_COOKIE)?.value;
   } catch {
-    return null;
+    return [];
   }
   const read = devClock(at) ?? clockIn(zone);
   const today = dateKeyIn(zone);
-  if (!read || !today) return null;
+  if (!read || !today) return [];
   // Maghrib to maghrib, by the sunset where this phone's zone is.
   const clock = { weekday: read.weekday, minutes: read.minutes, sunset: sunsetMinutes(zone, today) };
-  if (!kahfIsDue(clock)) return null;
+  if (!kahfIsDue(clock)) return [];
 
   const { accountId } = await currentAccount();
   const since = new Date(Date.now() - minutesSinceJumuahBegan(clock) * 60_000);
@@ -926,7 +931,7 @@ export async function getKahfCard(at?: string): Promise<PlayerTrack | null> {
       isWholeSurah(KAHF, s.track.ayahStart, s.track.ayahEnd) &&
       (s.resumePositionSeconds === null || isFinishedAt(s.resumePositionSeconds, s.track.durationSeconds)),
   );
-  if (heard) return null;
+  if (heard) return [];
 
   const rank = new Map(mine.map((r, i) => [r.id, i]));
   const order = (t: PlayerTrack) => [
@@ -940,7 +945,9 @@ export async function getKahfCard(at?: string): Promise<PlayerTrack | null> {
       const [pb, rb] = order(b);
       return pa - pb || ra - rb;
     });
-  return whole[0] ?? null;
+  // One recording a reciter: the wheel is a choice of voice.
+  const seen = new Set<string>();
+  return whole.filter((t) => !seen.has(t.reciterId) && seen.add(t.reciterId)).slice(0, KAHF_WHEEL);
 }
 
 /** "thu-21" → Thursday 21:00, in development only; anything else is null. */
@@ -1202,7 +1209,7 @@ export async function getPopularTracks(limit = 6): Promise<PlayerTrack[]> {
 }
 
 /**
- * What a brand-new account's welcome card plays (components/welcome-card.tsx):
+ * What a brand-new account's play pill starts with (components/home-play.tsx):
  * the most played of the reciters it just picked in first-open, one per
  * surah, then everyone's most played behind them. Asking which reciters
  * someone likes and then offering a different one was the walk's first
