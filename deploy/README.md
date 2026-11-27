@@ -94,6 +94,24 @@ figures catch up; raise it under IAM → Quotas before resizing), and VM
 Manager is off (`enable-osconfig=FALSE`), since it was a $2.23 list-price line
 riding on a free allowance nothing here uses.
 
+**Google's agents on the VM are switched off** (Nov 27 2026), because the
+egress cap counts every byte the VM sends and the Ops Agent alone sent
+~400MB a day of the machine's own metrics to Google: measured per process,
+`otelopscol` 563KB in two minutes with no one using the site. Since the VM
+restarted on Nov 21 that was nearly all of the month's 3.1GB, and it would
+have tripped the 10GB cap around the 20th of every month with no users at
+all. It cost nothing (Google doesn't bill traffic to its own APIs, and
+October's bill was the snapshots alone) and nothing here reads its graphs;
+it also held ~90MB of the 1GB with the VM Manager agent beside it, which
+was still running although VM Manager was off. After: three quiet minutes
+sent 110KB, nearly all of it Caddy. Both were ticked by default when the VM
+was created. They are disabled, not uninstalled; to bring them back:
+```bash
+sudo systemctl enable --now google-cloud-ops-agent google-osconfig-agent
+```
+To see what is sending before blaming users, `sudo ss -tnip` gives
+`bytes_sent` per process, and `docker stats` gives each container's.
+
 **The VM's address is on Standard network tier** (`quran-app-ip-std`,
 35.208.38.188, since Nov 21 2026). Premium, the default, gives 1GB of
 internet traffic a month free; Standard gives 200GB, and with testers the
