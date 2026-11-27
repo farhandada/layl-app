@@ -1,4 +1,4 @@
-import { Ellipsis, Share, SquarePlus } from "lucide-react";
+import { Ellipsis, Menu, Share, SquarePlus } from "lucide-react";
 
 /**
  * How to add Layl to the Home Screen, as three rows. iOS delivers web push to
@@ -10,9 +10,12 @@ import { Ellipsis, Share, SquarePlus } from "lucide-react";
  * Share arrow, the Add to Home Screen square, Layl's own icon — because the
  * owner found the rows of words "very unclear" (Nov 27 2026): they named
  * three things without showing any of them. Where Share is depends on the
- * iPhone: in Safari's bar on most, inside the ⋯ page menu on the newest
- * (looked at in the Simulator, iOS 27: the menu is at the left of the
- * address, and Share is its second row).
+ * iPhone: in Safari's bar on most, inside the page menu at the left of the
+ * address on the newest. That menu's button is drawn as ⋯ or as ≡ depending
+ * on the version and Safari's tab layout — the Simulator's iOS 27.2 draws ≡
+ * with Share as its first row (Nov 27 2026), where this said only ⋯ — so
+ * the hint names both. The same Safari keeps Add to Home Screen behind the
+ * share sheet's View More, not further down a list, so step 2 names both.
  */
 export default function InstallStepList({ glass = false }: { glass?: boolean }) {
   return (
@@ -23,12 +26,13 @@ export default function InstallStepList({ glass = false }: { glass?: boolean }) 
         label="Tap Share"
         hint={
           <>
-            At the bottom of Safari. Not there? Tap <Ellipsis size={15} className="-mt-0.5 inline" aria-label="the three dots" /> first.
+            At the bottom of Safari. Not there? Tap <Ellipsis size={15} className="-mt-0.5 inline" aria-label="the three dots" /> or{" "}
+            <Menu size={15} className="-mt-0.5 inline" aria-label="the three lines" /> next to the address first.
           </>
         }
         icon={<Share size={22} />}
       />
-      <Step glass={glass} n={2} label="Add to Home Screen" hint="Scroll down the list to find it." icon={<SquarePlus size={22} />} />
+      <Step glass={glass} n={2} label="Add to Home Screen" hint="Scroll down the list, or tap View More, to find it." icon={<SquarePlus size={22} />} />
       <Step
         glass={glass}
         n={3}
