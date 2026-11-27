@@ -242,6 +242,79 @@ export async function getFavorites(): Promise<PlayerTrack[]> {
 const MAX_SEARCH_TRACKS = 150;
 
 /**
+ * How long Search keeps what it matches against in memory: the library's
+ * index, its reciters and the per-surah counts.
+ *
+ * Search asks on every pause in typing, and until Nov 27 2026 each ask read
+ * all 1,142 tracks from Neon before matching a letter: 116-430ms for that
+ * read alone against production (Neon is ~44ms a round trip away), then a
+ * second read for the matched rows, so the live search answered in
+ * 400-600ms where the same code against a local database took 20. None of
+ * what is kept here is anyone's own — no hearts, no resume points; those are
+ * still read per search through `trackInclude`, for the matched rows only.
+ *
+ * A minute is how long a recitation just published can be missing from
+ * Search (it shows on every other screen at once). Shorter buys little: a
+ * person types a search in well under a minute, so most of the win is
+ * between keystrokes of one search. Kept per process, which on the VM is the
+ * one Next server.
+ */
+const SEARCH_MEMORY_MS = 60_000;
+
+function rememberFor<T>(ms: number, load: () => Promise<T>): () => Promise<T> {
+  let kept: { at: number; value: Promise<T> } | null = null;
+  return () => {
+    if (kept && Date.now() - kept.at < ms) return kept.value;
+    const value = load();
+    kept = { at: Date.now(), value };
+    // A failed read is not kept: the next search asks again.
+    value.catch(() => {
+      if (kept?.value === value) kept = null;
+    });
+    return value;
+  };
+}
+
+/** Every published track, named the way the matcher reads names. */
+const searchIndex = rememberFor(SEARCH_MEMORY_MS, async () => {
+  const rows = await prisma.track.findMany({
+    where: publishedWhere(),
+    select: {
+      id: true,
+      title: true,
+      surahName: true,
+      surahNumber: true,
+      playCount: true,
+      lastPlayedAt: true,
+      reciter: { select: { name: true } },
+    },
+  });
+  // Named once per load rather than once per keystroke: on the VM's quarter
+  // of a CPU this is the part of a search that isn't waiting on Neon.
+  return rows.map((t) => ({
+    t,
+    names: {
+      surah: nameOf(t.surahName ?? ""),
+      surahArabic: t.surahNumber ? nameOf(SURAH_NAMES_ARABIC[t.surahNumber - 1] ?? "") : undefined,
+      surahAlso: surahAlsoKnownAs(t.surahNumber).map(nameOf),
+      title: nameOf(t.title),
+      reciter: nameOf(t.reciter.name),
+      reciterAlso: reciterAlsoKnownAs(t.reciter.name).map(nameOf),
+      surahNumber: t.surahNumber,
+    },
+  }));
+});
+
+const searchReciterRows = rememberFor(SEARCH_MEMORY_MS, () =>
+  prisma.reciter.findMany({
+    orderBy: { name: "asc" },
+    include: { _count: { select: { tracks: { where: { publishedAt: { not: null } } } } } },
+  }),
+);
+
+const searchSurahCounts = rememberFor(SEARCH_MEMORY_MS, () => getSurahCounts());
+
+/**
  * Recitations matching what was typed, best first.
  *
  * Matched in memory against a light index of the whole library rather than
@@ -274,32 +347,12 @@ export async function searchTracks(query: string): Promise<PlayerTrack[]> {
   const tokens = queryTokens(query);
   if (tokens.length === 0) return [];
 
-  const index = await prisma.track.findMany({
-    where: publishedWhere(),
-    select: {
-      id: true,
-      title: true,
-      surahName: true,
-      surahNumber: true,
-      playCount: true,
-      lastPlayedAt: true,
-      reciter: { select: { name: true } },
-    },
-  });
+  // The per-person part of the rows is read below, for the matches only; it
+  // starts now so it isn't waiting behind the matching.
+  const [index, include] = await Promise.all([searchIndex(), trackInclude()]);
 
   const scored = index
-    .map((t) => ({
-      t,
-      score: scoreTrack(tokens, {
-        surah: nameOf(t.surahName ?? ""),
-        surahArabic: t.surahNumber ? nameOf(SURAH_NAMES_ARABIC[t.surahNumber - 1] ?? "") : undefined,
-        surahAlso: surahAlsoKnownAs(t.surahNumber).map(nameOf),
-        title: nameOf(t.title),
-        reciter: nameOf(t.reciter.name),
-        reciterAlso: reciterAlsoKnownAs(t.reciter.name).map(nameOf),
-        surahNumber: t.surahNumber,
-      }),
-    }))
+    .map(({ t, names }) => ({ t, score: scoreTrack(tokens, names) }))
     .filter((r) => r.score > 0);
   const best = Math.max(0, ...scored.map((r) => r.score));
   const ranked = scored
@@ -317,8 +370,10 @@ export async function searchTracks(query: string): Promise<PlayerTrack[]> {
   if (ranked.length === 0) return [];
 
   const rows = await prisma.track.findMany({
-    where: { id: { in: ranked.map((r) => r.t.id) } },
-    include: await trackInclude(),
+    // Published asked again: the index may be a minute old, and one taken
+    // back to a draft (or deleted) in that minute must not come back here.
+    where: { id: { in: ranked.map((r) => r.t.id) }, ...publishedWhere() },
+    include,
     omit: TRACK_OMIT,
   });
   const byId = new Map(rows.map((row) => [row.id, row]));
@@ -357,7 +412,7 @@ export async function searchSurahs(query: string): Promise<SurahMatch[]> {
   })).filter((s) => s.score > 0);
   if (scored.length === 0) return [];
   const best = Math.max(...scored.map((s) => s.score));
-  const counts = await getSurahCounts();
+  const counts = await searchSurahCounts();
   return scored
     .filter((s) => worthShowing(s.score, best, tokens.length) && (counts[s.number - 1] ?? 0) > 0)
     .sort((a, b) => b.score - a.score || a.number - b.number)
@@ -369,10 +424,7 @@ export async function searchReciters(query: string): Promise<ReciterSummary[]> {
   const tokens = queryTokens(query);
   if (tokens.length === 0) return [];
 
-  const rows = await prisma.reciter.findMany({
-    orderBy: { name: "asc" },
-    include: { _count: { select: { tracks: { where: { publishedAt: { not: null } } } } } },
-  });
+  const rows = await searchReciterRows();
 
   const scored = rows
     .map((r) => ({ r, score: scoreName(tokens, nameOf(r.name), reciterAlsoKnownAs(r.name).map(nameOf)) }))
