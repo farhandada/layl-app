@@ -1,5 +1,4 @@
-import { NextResponse } from "next/server";
-import { SESSION_COOKIE, SESSION_MAX_AGE, createSessionToken } from "@/lib/auth";
+import { joinedAs, seeOther } from "@/lib/join-session";
 import { clientKey, rateLimit } from "@/lib/rate-limit";
 import { inviteCodeFromLink } from "@/lib/invite-code";
 import { findTesterForLink, spendInviteLink } from "@/lib/testers";
@@ -8,11 +7,6 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 type Ctx = { params: Promise<{ code: string }> };
-
-/** Relative, for the reason the sign-in route gives: see its `seeOther`. */
-function seeOther(path: string) {
-  return new NextResponse(null, { status: 303, headers: { Location: path } });
-}
 
 /**
  * The invite page's button (app/join/[code]/page.tsx): signs the tester in
@@ -46,13 +40,5 @@ export async function POST(req: Request, ctx: Ctx) {
   // worker's cache as the owner had last seen it, and the player restored the
   // owner's queue and went on to report its position under the tester's
   // cookie. /joined clears what sign-in and sign-out clear, then goes home.
-  const res = seeOther("/joined");
-  res.cookies.set(SESSION_COOKIE, await createSessionToken("listener", tester.id), {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
-    path: "/",
-    maxAge: SESSION_MAX_AGE,
-  });
-  return res;
+  return joinedAs(tester.id);
 }

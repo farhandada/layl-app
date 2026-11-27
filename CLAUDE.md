@@ -1690,6 +1690,16 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   before the change had their links marked used by the migration. The
   invite text still carries the code, so a group chat that has the message
   has the code; the link alone no longer signs anyone in.
+- **A group invite is one link and a name to tap each** (`/g/<code>`,
+  `lib/invite-group.ts`; the owner's ask, Nov 27 2026, to invite the family
+  in one WhatsApp message: "they just have to press their name and they're
+  in"). A tap POSTs (previews open links) and spends that member's own link,
+  so a name works once and greys to Joined; their code goes on working. A
+  group's link signs in only its own members (`pnpm test:accounts`). The
+  page is first-open's sky, not sign-in's scene: under the ayah and moon,
+  four names left one above Safari's bar. It greets by name after
+  (`/joined?greet=1`), since the names page said no one's. Groups are made
+  by script (`createInviteGroup`); no screen makes them yet.
 - **Settings → Testers asks for a code first** (`TESTERS_CODE`, the owner's
   ask, Nov 25 2026). The server checks it (`checkTestersCode` in
   `lib/auth.ts`) and sets a signed 15-minute unlock cookie; the page reads

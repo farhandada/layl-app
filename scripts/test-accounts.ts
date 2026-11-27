@@ -50,6 +50,8 @@ import * as removeSelf from "../app/api/account/delete/route";
 import * as feedback from "../app/api/feedback/route";
 import * as login from "../app/api/auth/login/route";
 import * as join from "../app/join/[code]/go/route";
+import * as groupGo from "../app/g/[code]/go/route";
+import { createInviteGroup, findInviteGroup } from "@/lib/invite-group";
 
 let failures = 0;
 function check(label: string, ok: boolean, detail = "") {
@@ -446,6 +448,42 @@ async function main() {
     }));
     check("switched off, the code no longer signs in", refused.status === 401);
 
+    console.log("\n=== a group invite ===");
+    // The owner's ask, Nov 27 2026: one link for the family, a name to tap
+    // each. A name works once, and only for a member of that group.
+    const d = await createTester("test-accounts D");
+    const e = await createTester("test-accounts E");
+    const stranger = await createTester("test-accounts F");
+    const group = await createInviteGroup("test-accounts group", [d.id, e.id]);
+    const tap = (who: string, from: string, code = group.code) => {
+      const body = new FormData();
+      body.set("who", who);
+      return groupGo.POST(new Request("http://localhost:3000/g/x/go", { method: "POST", headers: { "x-forwarded-for": from }, body }), {
+        params: Promise.resolve({ code: formatInviteCode(code) }),
+      });
+    };
+    const asD = await tap(d.id, "10.9.10.1");
+    check("tapping D's name signs in as D and greets them",
+      asD.headers.get("location") === "/joined?greet=1" && (asD.headers.get("set-cookie") ?? "").includes(`.t.${d.id}.`),
+      `went to ${asD.headers.get("location")}`);
+    check("…and D's name shows as joined, E's doesn't",
+      (await findInviteGroup(group.code))?.members.map((m) => `${m.first}:${m.joined}`).join(",") === "test-accounts:true,test-accounts:false");
+    const dAgain = await tap(d.id, "10.9.10.2");
+    check("D's name a second time signs nobody in",
+      dAgain.headers.get("location") === `/g/${formatInviteCode(group.code)}` && !(dAgain.headers.get("set-cookie") ?? "").includes(SESSION_COOKIE));
+    const asStranger = await tap(stranger.id, "10.9.10.3");
+    check("the group's link can't sign in a tester outside it",
+      asStranger.headers.get("location") === "/login?error=invite" && !(asStranger.headers.get("set-cookie") ?? "").includes(SESSION_COOKIE)
+        && (await prisma.account.findUnique({ where: { id: stranger.id } }))?.inviteLinkUsedAt === null);
+    const wrongGroup = await tap(e.id, "10.9.10.4", "ZZZZZZZZ");
+    check("a wrong group code signs nobody in", wrongGroup.headers.get("location") === "/login?error=invite");
+    const eCode = await login.POST(new Request("http://localhost:3000/api/auth/login", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-forwarded-for": "10.9.10.5" },
+      body: JSON.stringify({ password: d.inviteCode }),
+    }));
+    check("D's code still signs in after the name is taken", eCode.status === 200);
+
     console.log("\n=== a tester deleting their own data ===");
     // C has one of everything kept under an account, then removes themself.
     const c = await createTester("test-accounts C");
@@ -485,6 +523,7 @@ async function main() {
     // C removes themself in the test; this is for a run that stopped before that.
     await prisma.feedback.deleteMany({ where: { fromName: { startsWith: "test-accounts" } } });
     await prisma.circle.deleteMany({ where: { name: { startsWith: "test-accounts" } } });
+    await prisma.inviteGroup.deleteMany({ where: { name: { startsWith: "test-accounts" } } });
     await prisma.account.deleteMany({ where: { name: { startsWith: "test-accounts" } } });
     await prisma.track.update({
       where: { id: track.id },

@@ -271,6 +271,10 @@ model Account {
   /// and a colour (lib/account-identity.ts, parseAvatar). Null until they pick
   /// one, which draws the name's own initial as before.
   avatar           String?
+  /// A group invite this tester is one of (app/g/[code]): one link, a name
+  /// to tap each. Null for anyone invited on their own.
+  inviteGroupId    String?
+  inviteGroup      InviteGroup? @relation(fields: [inviteGroupId], references: [id], onDelete: SetNull)
   createdAt        DateTime  @default(now())
 
   favorites         Favorite[]
@@ -621,4 +625,16 @@ model CircleMember {
 
   @@id([circleId, accountId])
   @@index([accountId])
+}
+
+/// One link for several testers, each tapping their own name (app/g/[code]).
+/// The owner's ask, Nov 27 2026, to invite the family in one WhatsApp
+/// message. A name works once, as a tester's own link does: tapping it
+/// spends that member's `inviteLinkUsedAt`.
+model InviteGroup {
+  id        String    @id @default(cuid())
+  code      String    @unique
+  name      String
+  createdAt DateTime  @default(now())
+  members   Account[]
 }

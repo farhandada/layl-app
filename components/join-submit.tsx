@@ -15,7 +15,7 @@ import { Loader2 } from "lucide-react";
  * answered "already used"; WebKit was measured ignoring a second press while
  * the first was in flight, so this is a guard, not a fix for a seen failure.
  */
-export default function JoinSubmit({ className }: { className: string }) {
+export default function JoinSubmit({ className, children = "Get started" }: { className: string; children?: React.ReactNode }) {
   const [pending, setPending] = useState(false);
 
   // Back from the next page restores this one from Safari's page cache with
@@ -38,7 +38,7 @@ export default function JoinSubmit({ className }: { className: string }) {
       }}
       className={`${className} flex items-center justify-center gap-2 ${pending ? "opacity-80" : ""}`}
     >
-      Get started
+      {children}
       {pending && <Loader2 size={18} className="animate-spin" aria-hidden />}
     </button>
   );
