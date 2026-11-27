@@ -189,9 +189,17 @@ async function firstOpen(page: Page) {
   {
     // Push ready, no reminder yet: `reminder-demo` stands in, development only.
     const setup = await toSetup(page, `${BASE}/?welcomed=1&reminder-demo=1`);
-    check("tester: with push, the last step offers the reminder",
-      (await setup.getByRole("heading", { name: "Keep it going" }).count()) === 1 &&
-        (await setup.getByRole("radio", { checked: true }).count()) === 1);
+    check("tester: with push, the last step offers every kind, three on, and a time",
+      (await setup.getByRole("heading", { name: "Notifications" }).count()) === 1 &&
+        (await setup.getByRole("switch").count()) === 5 &&
+        (await setup.getByRole("switch", { checked: true }).count()) === 3 &&
+        (await setup.getByRole("radio", { checked: true }).count()) === 1 &&
+        (await setup.getByLabel("Other time").count()) === 1);
+    await setup.getByRole("switch", { name: "Streak reminder" }).click();
+    await page.waitForTimeout(200);
+    check("tester: reminder off folds its times away", (await setup.getByRole("radio").count()) === 0);
+    await setup.getByRole("switch", { name: "Streak reminder" }).click();
+    await page.waitForTimeout(200);
     await screen(page, "tester", "set up: reminder", '[role="dialog"]');
     await setup.getByRole("button", { name: "Not now", exact: true }).click();
     await page.waitForTimeout(800);

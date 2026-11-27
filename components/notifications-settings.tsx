@@ -121,14 +121,30 @@ function SwitchRow({
  * wheel's choice is kept when it closes (blur): on iOS that is the Done
  * button, and the phone is already subscribed by then, so no permission
  * prompt needs the tap.
+ *
+ * `glass` is first-open's last step, on the night sky, where the chips are
+ * the three evening times without Random (the owner, Nov 27 2026: "8, 9,
+ * 10, that's great", and a time of their own).
  */
-function ReminderTime({ remindAt, disabled, onPick }: { remindAt: number; disabled: boolean; onPick: (at: number) => void }) {
-  const isChip = (CHIPS as readonly number[]).includes(remindAt);
+export function ReminderTime({
+  remindAt,
+  disabled,
+  onPick,
+  chips = CHIPS,
+  glass = false,
+}: {
+  remindAt: number;
+  disabled: boolean;
+  onPick: (at: number) => void;
+  chips?: readonly number[];
+  glass?: boolean;
+}) {
+  const isChip = chips.includes(remindAt);
   const [clock, setClock] = useState(() => toClock(remindAt >= 0 ? remindAt : FIRST_TIME));
   return (
     <>
-      <div role="radiogroup" aria-label="Reminder time" className="flex gap-2 px-3.5 py-3">
-        {CHIPS.map((at) => (
+      <div role="radiogroup" aria-label="Reminder time" className={`flex gap-2 px-3.5 ${glass ? "pt-0 pb-1" : "py-3"}`}>
+        {chips.map((at) => (
           <button
             key={at}
             type="button"
@@ -136,15 +152,15 @@ function ReminderTime({ remindAt, disabled, onPick }: { remindAt: number; disabl
             aria-checked={remindAt === at}
             disabled={disabled}
             onClick={() => onPick(at)}
-            className={`min-h-12 flex-1 rounded-full text-sm font-semibold transition active:scale-95 ${
-              remindAt === at ? "bg-accent text-black" : "bg-surface-2 text-text"
+            className={`min-h-12 flex-1 text-sm font-semibold transition active:scale-95 ${glass ? "rounded-2xl" : "rounded-full"} ${
+              remindAt === at ? "bg-accent text-black" : glass ? "border border-white/10 bg-white/[0.055] text-text" : "bg-surface-2 text-text"
             }`}
           >
             {remindAtLabel(at)}
           </button>
         ))}
       </div>
-      <label className={row}>
+      <label className={glass ? "flex min-h-14 items-center gap-3 px-3.5" : row}>
         <span className="min-w-0 flex-1 text-base">Other time</span>
         <input
           type="time"
@@ -155,7 +171,7 @@ function ReminderTime({ remindAt, disabled, onPick }: { remindAt: number; disabl
             const at = fromClock(clock);
             if (at !== null && at !== remindAt) onPick(at);
           }}
-          className={`h-12 rounded-xl bg-surface-2 px-3 text-base [color-scheme:dark] ${isChip ? "text-muted" : "text-accent"}`}
+          className={`h-12 rounded-xl px-3 text-base [color-scheme:dark] ${glass ? "bg-white/10" : "bg-surface-2"} ${isChip ? "text-muted" : "text-accent"}`}
         />
       </label>
     </>

@@ -4,12 +4,13 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Copy, Plus } from "lucide-react";
 import { useAvatarDraft } from "@/components/avatar-picker";
-import { useNotifications } from "@/components/daily-reminder";
+import { anyOn, useNotifications, type NotifyPrefs } from "@/components/daily-reminder";
 import { PictureChoices } from "@/components/first-open-picture";
 import { GLASS, SkyBackdrop } from "@/components/first-open-sky";
 import FirstOpenTour, { StepBack } from "@/components/first-open-tour";
 import InstallStepList from "@/components/install-steps";
-import { NotificationPreview } from "@/components/notifications-settings";
+import { ReminderTime } from "@/components/notifications-settings";
+import Switch from "@/components/switch";
 import { useToast } from "@/components/toast-provider";
 import NightSky from "@/components/night-sky";
 import ReciterAvatar from "@/components/reciter-avatar";
@@ -17,7 +18,7 @@ import { useAccountName, useAvatar, useRole } from "@/components/role-provider";
 import { defaultColor, formatAvatar } from "@/lib/account-identity";
 import { followPending, forget } from "@/lib/clip-audio";
 import { writeFollow } from "@/lib/follow-state";
-import { REMIND_AT_PRESETS, remindAtLabel } from "@/lib/push-rules";
+import { REMIND_AT_PRESETS } from "@/lib/push-rules";
 import { lockScroll } from "@/lib/scroll-lock";
 import type { ReciterSuggestion } from "@/lib/types";
 
@@ -454,7 +455,11 @@ function cq(units: number): string {
  * Layl to the Home Screen; it was only under Settings → Notifications. So in
  * a Safari tab: the three steps, and the tester's code beside them, since the
  * Home Screen app keeps its own sign-in and asks for it. In the Home Screen
- * app (or a browser with push): the daily reminder, asked from the tap.
+ * app (or a browser with push): every kind of notification with its switch
+ * and the reminder's time, then iOS's prompt from the Turn on tap. That is
+ * option 2 of `mockups/notifications/revamp/5-allow`, the owner's pick, Nov
+ * 27 2026: the step it replaced said "One reminder" and showed the streak
+ * reminder alone, while Allow also turned on Al-Kahf and new recitations.
  */
 function SetupStep({
   notifications,
@@ -469,7 +474,13 @@ function SetupStep({
 }) {
   const { state, saving, update } = notifications;
   const toast = useToast();
+  // The time is kept apart from the draft, so switching the reminder off
+  // and on again comes back to the time that was chosen.
   const [at, setAt] = useState<number>(REMIND_AT_PRESETS[1]);
+  // Nothing is saved or asked of iOS until Turn on: what Allow keeps is
+  // exactly what these switches show. Three on, as a first "on" has been
+  // since Nov 24 2026; Circles and the week are asked for.
+  const [draft, setDraft] = useState<NotifyPrefs>({ remindAt: REMIND_AT_PRESETS[1], kahf: true, followed: true, circles: false, weekly: false });
 
   if (state.kind === "install") {
     return (
@@ -510,19 +521,22 @@ function SetupStep({
     );
   }
 
-  const preview = state.kind === "ready" ? state.preview : null;
+  const set = (change: Partial<NotifyPrefs>) => setDraft((d) => ({ ...d, ...change }));
   return (
     <StepFrame
-      title="Keep it going"
-      subtitle="One reminder, only on days you haven't listened."
+      title="Notifications"
+      subtitle="One or two a day at most."
       onBack={onBack}
       footer={
         <>
           <PrimaryButton
-            disabled={saving}
+            disabled={saving || !anyOn(draft)}
             onClick={() => {
               // Straight from the tap: iOS asks permission only from a gesture.
-              void update({ remindAt: at }).then((ok) => ok && onDone());
+              // Don't Allow is an answer too, and the welcome carries on.
+              void update(draft).then((ok) => {
+                if (ok || (typeof Notification !== "undefined" && Notification.permission === "denied")) onDone();
+              });
             }}
           >
             Turn on
@@ -533,30 +547,61 @@ function SetupStep({
         </>
       }
     >
-      <div className="flex flex-1 flex-col justify-center gap-6 pb-4">
-        <NotificationPreview
-          title={preview?.title ?? "Layl"}
-          body={preview?.body ?? "5 minutes keeps your streak going"}
-          when={remindAtLabel(at)}
-        />
-        <div role="radiogroup" aria-label="Reminder time" className="flex gap-2">
-          {REMIND_AT_PRESETS.map((t) => (
-            <button
-              key={t}
-              type="button"
-              role="radio"
-              aria-checked={at === t}
-              onClick={() => setAt(t)}
-              className={`min-h-12 flex-1 rounded-2xl text-[15px] font-semibold transition active:scale-95 ${
-                at === t ? "bg-accent text-black" : "border border-white/10 bg-white/[0.055] text-text"
-              }`}
-            >
-              {remindAtLabel(t)}
-            </button>
-          ))}
+      <div className="flex flex-1 flex-col justify-center pb-4">
+        <div className={`${GLASS} overflow-hidden`}>
+          <KindRow
+            label="Streak reminder"
+            hint="If you haven't listened"
+            on={draft.remindAt !== null}
+            onChange={(v) => set({ remindAt: v ? at : null })}
+            first
+          />
+          {draft.remindAt !== null && (
+            <ReminderTime
+              glass
+              chips={REMIND_AT_PRESETS}
+              remindAt={draft.remindAt}
+              disabled={saving}
+              onPick={(t) => {
+                setAt(t);
+                set({ remindAt: t });
+              }}
+            />
+          )}
+          <KindRow label="Al-Kahf on Friday" on={draft.kahf} onChange={(v) => set({ kahf: v })} />
+          <KindRow label="New from reciters you follow" on={draft.followed} onChange={(v) => set({ followed: v })} />
+          <KindRow label="Circles" hint="When someone passes you" on={draft.circles} onChange={(v) => set({ circles: v })} />
+          <KindRow label="Weekly summary" hint="Sunday evening" on={draft.weekly} onChange={(v) => set({ weekly: v })} />
         </div>
       </div>
     </StepFrame>
+  );
+}
+
+/** One kind of notification on the last step: its name and its switch. */
+function KindRow({
+  label,
+  hint,
+  on,
+  onChange,
+  first = false,
+}: {
+  label: string;
+  hint?: string;
+  on: boolean;
+  onChange: (on: boolean) => void;
+  first?: boolean;
+}) {
+  return (
+    // Shorter on a short phone: at 667px tall (an iPhone SE) the fifth row
+    // sat under Turn on, seen at that size in WebKit.
+    <div className={`flex min-h-[60px] items-center gap-2 pr-1.5 pl-4 [@media(max-height:700px)]:min-h-[49px] ${first ? "" : "border-t border-white/10"}`}>
+      <span className="min-w-0 flex-1 py-2 [@media(max-height:700px)]:py-0.5">
+        <span className="block text-base leading-snug font-medium">{label}</span>
+        {hint && <span className="block text-[13px] leading-snug text-muted">{hint}</span>}
+      </span>
+      <Switch on={on} label={label} onChange={onChange} />
+    </div>
   );
 }
 

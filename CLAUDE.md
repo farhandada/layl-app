@@ -1755,8 +1755,16 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   flow's start): in a Safari tab, how to add Layl to the Home Screen
   (`components/install-steps.tsx`, shared with Settings → Notifications)
   with the tester's code to copy, since the Home Screen app signs in again
-  (`currentInviteCode`); with push and no reminder, the reminder's three
-  times and Turn on, asked from the tap. An invite opens in Safari, and
+  (`currentInviteCode`); with push and no reminder, **every kind of
+  notification with a switch, three on, and the reminder's time** (8, 9,
+  10 PM or their own from iPhone's wheel), then iOS's prompt from Turn on
+  (option 2 of `mockups/notifications/revamp/5-allow`, the owner's pick, Nov
+  27 2026). Nothing is saved until Turn on, Allow keeps exactly what the
+  switches show, and Don't Allow carries on to Home. It replaced "Keep it
+  going / One reminder", which showed the streak reminder alone while Allow
+  also turned on Al-Kahf and new recitations. `ReminderTime` is Settings'
+  own control with `glass`; rows shrink under 700px of height, where the
+  fifth sat under Turn on. An invite opens in Safari, and
   until this nothing in first-open said to add Layl at all. `pnpm
   test:targets` reaches both versions (no `PushManager`; `reminder-demo`).
   Picks fill Discover's
