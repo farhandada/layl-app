@@ -4,6 +4,7 @@ import ToastProvider from "@/components/toast-provider";
 import StreakCelebration from "@/components/streak-celebration";
 import RefreshOnOpen from "@/components/refresh-on-open";
 import KeyboardWatch from "@/components/keyboard-watch";
+import InstallPromptCatcher from "@/components/install-prompt-catcher";
 import TimeZoneCookie from "@/components/time-zone-cookie";
 import GapSkipLoader from "@/components/gap-skip-loader";
 import DiscoverWarm from "@/components/discover-warm";
@@ -31,6 +32,7 @@ export default async function AppLayout({
             the data behind it brought up to date. */}
         <RefreshOnOpen />
         <KeyboardWatch />
+        <InstallPromptCatcher />
         <TimeZoneCookie />
         <GapSkipLoader />
         <DiscoverWarm />

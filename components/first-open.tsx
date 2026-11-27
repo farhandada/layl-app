@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Copy, Plus } from "lucide-react";
 import { useAvatarDraft } from "@/components/avatar-picker";
@@ -8,7 +8,7 @@ import { anyOn, useNotifications, type NotifyPrefs } from "@/components/daily-re
 import { PictureChoices } from "@/components/first-open-picture";
 import { GLASS, SkyBackdrop } from "@/components/first-open-sky";
 import FirstOpenTour, { StepBack } from "@/components/first-open-tour";
-import InstallStepList from "@/components/install-steps";
+import InstallStepList, { AndroidInstallStepList } from "@/components/install-steps";
 import { ReminderTime } from "@/components/notifications-settings";
 import Switch from "@/components/switch";
 import { useToast } from "@/components/toast-provider";
@@ -19,6 +19,7 @@ import { defaultColor, formatAvatar } from "@/lib/account-identity";
 import { followPending, forget } from "@/lib/clip-audio";
 import { writeFollow } from "@/lib/follow-state";
 import { REMIND_AT_PRESETS } from "@/lib/push-rules";
+import { canPromptInstall, isAndroid, isStandalone, promptInstall, subscribeInstall } from "@/lib/install-prompt";
 import { lockScroll } from "@/lib/scroll-lock";
 import type { ReciterSuggestion } from "@/lib/types";
 
@@ -151,8 +152,13 @@ function Flow({
   // (add to the Home Screen) or a Home Screen app with no reminder yet.
   // Push refused, unavailable or still unknown skips it.
   const { state: notify, subscribed } = notifications;
+  // Android in a Chrome tab has push already, but nothing has put Layl on
+  // its home screen yet, so it gets the step too (Nov 27 2026).
+  const androidTab = typeof window !== "undefined" && isAndroid() && !isStandalone();
   const setupNeeded =
-    notify.kind === "install" || (notify.kind === "ready" && !(subscribed && notify.prefs.remindAt !== null));
+    androidTab ||
+    notify.kind === "install" ||
+    (notify.kind === "ready" && !(subscribed && notify.prefs.remindAt !== null));
   const finish = () => (setupNeeded ? go("setup") : setLeaving(true));
   const nextAfterPicture = () => {
     if (reciters.length > 0) go("reciters");
@@ -481,6 +487,51 @@ function SetupStep({
   // exactly what these switches show. Three on, as a first "on" has been
   // since Nov 24 2026; Circles and the week are asked for.
   const [draft, setDraft] = useState<NotifyPrefs>({ remindAt: REMIND_AT_PRESETS[1], kahf: true, followed: true, circles: false, weekly: false });
+  // Android first offers the home screen, then notifications in the same
+  // tab: push works there, and the permission carries over to the installed
+  // app, which shares Chrome's sign-in too, so no code is shown.
+  const [androidInstall, setAndroidInstall] = useState(() => isAndroid() && !isStandalone());
+  const canPrompt = useSyncExternalStore(subscribeInstall, canPromptInstall, () => false);
+  const notifyNeeded = state.kind === "ready" && !(notifications.subscribed && state.prefs.remindAt !== null);
+  const afterInstall = () => (notifyNeeded ? setAndroidInstall(false) : onDone());
+
+  if (androidInstall) {
+    return (
+      <StepFrame
+        title="Add Layl to your phone"
+        subtitle="Opens like any app, from your home screen."
+        onBack={onBack}
+        footer={
+          canPrompt ? (
+            <>
+              <PrimaryButton
+                onClick={() =>
+                  void promptInstall().then((ok) => {
+                    if (ok) toast("Layl is on your home screen");
+                    afterInstall();
+                  })
+                }
+              >
+                Install Layl
+              </PrimaryButton>
+              <button type="button" onClick={afterInstall} className="mt-1 h-12 w-full text-sm font-semibold text-muted">
+                Later
+              </button>
+            </>
+          ) : (
+            <Footer done="Done" onDone={afterInstall} onSkip={afterInstall} skip="Later" />
+          )
+        }
+      >
+        <div className="mb-3 flex flex-col items-center gap-1">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/icons/icon-192.png" alt="" className="size-[58px] rounded-full shadow-[0_10px_30px_rgba(0,0,0,0.5)]" />
+          <span className="text-[12px] font-medium">Layl</span>
+        </div>
+        {!canPrompt && <AndroidInstallStepList glass />}
+      </StepFrame>
+    );
+  }
 
   if (state.kind === "install") {
     return (

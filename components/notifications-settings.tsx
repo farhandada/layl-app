@@ -4,6 +4,7 @@ import { useState } from "react";
 import { BookOpen, ChartColumn, Mic, Moon, Star } from "lucide-react";
 import InstallStepList from "@/components/install-steps";
 import Switch from "@/components/switch";
+import { isAndroid } from "@/lib/install-prompt";
 import { SETTINGS_ROW as row, SettingsGroup, SettingsIcon } from "@/components/settings-group";
 import { useNotifications, type NotifyPrefs } from "@/components/daily-reminder";
 import { RANDOM_REMIND_AT, REMIND_AT_PRESETS, remindAtLabel, type NotifyKind } from "@/lib/push-rules";
@@ -34,8 +35,10 @@ export default function NotificationsSettings() {
   if (state.kind === "install") return <InstallSteps />;
   if (state.kind === "denied") {
     return (
-      <SettingsGroup footer="iPhone Settings → Notifications → Layl">
-        <p className="px-3.5 py-4 text-base">Turned off in iPhone Settings</p>
+      // Android keeps the switch on the site, in Chrome (and in the
+      // installed app's own info screen); iPhone keeps it in Settings.
+      <SettingsGroup footer={isAndroid() ? "Chrome → ⋮ → Settings → Notifications" : "iPhone Settings → Notifications → Layl"}>
+        <p className="px-3.5 py-4 text-base">{isAndroid() ? "Turned off in Chrome" : "Turned off in iPhone Settings"}</p>
       </SettingsGroup>
     );
   }

@@ -222,6 +222,30 @@ async function firstOpen(page: Page) {
     await safari.close();
   }
   {
+    // Android in Chrome (Nov 27 2026, the owner's parents): push works in a
+    // tab, so only a user agent marks it, and it must get Chrome's ⋮ steps,
+    // not Safari's Share, and no code (the installed app shares Chrome's
+    // sign-in). Development has no service worker, so Chrome never offers
+    // its one-tap install here and the written steps are what show.
+    const android = await page.context().newPage();
+    await android.addInitScript(() => {
+      Object.defineProperty(navigator, "userAgent", {
+        get: () => "Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0 Mobile Safari/537.36",
+      });
+    });
+    const setup = await toSetup(android, `${BASE}/?welcomed=1`);
+    check("tester: on Android, the last step adds Layl from Chrome's menu",
+      (await setup.getByRole("heading", { name: "Add Layl to your phone" }).count()) === 1 &&
+        (await setup.getByText("The three dots at the top right of Chrome.").count()) === 1 &&
+        (await setup.getByText("Tap Share").count()) === 0 &&
+        (await setup.getByText(/asks for your code/).count()) === 0);
+    await screen(android, "tester", "set up: Android", '[role="dialog"]');
+    await setup.getByRole("button", { name: "Done", exact: true }).click();
+    await android.waitForTimeout(800);
+    check("tester: on Android, Done leaves for Home", (await android.locator('[role="dialog"]').count()) === 0);
+    await android.close();
+  }
+  {
     // The owner, Nov 22 2026: a picture is kept on Save, not on every tap.
     const stored = () =>
       prisma.account.findFirst({ where: { name: "Dev tester", role: "listener" }, select: { avatar: true } });

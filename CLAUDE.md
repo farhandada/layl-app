@@ -1869,6 +1869,18 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   screens** ("use simulator"): built behind a development switch and shot in
   the Simulator, on a second booted iPhone, since another session's taps
   were landing on the shared one. `pnpm test:targets` walks the new flow.
+- **Android is a tester's phone too** (Nov 27 2026: the owner's parents
+  have Android). iOS has no install API and Chrome has one, so first-open's
+  last step splits on the user agent (`lib/install-prompt.ts`): on Android
+  in a tab, "Add Layl to your phone" offers Chrome's own Install dialog from
+  `beforeinstallprompt` (caught from the layout, `InstallPromptCatcher`, since
+  it fires once at load) or, where Chrome never offers it, the ⋮ menu's
+  steps (`AndroidInstallStepList`), then notifications in the same tab —
+  push works there and the permission carries to the installed app, which
+  also shares Chrome's sign-in, so no code is shown. Discover's stream runs
+  on Chrome's plain `MediaSource`. Checked in desktop Chrome at Pixel size
+  and by `pnpm test:targets`; never on a real Android phone or emulator, and
+  the one-tap Install has not been seen (development has no worker).
 - **An account picks its own picture: an emblem or an Arabic letter, and a
   colour** (`components/avatar-picker.tsx`, the owner's ask Nov 21 2026, for
   testers and for themself). Tap the picture on the account screen. Six

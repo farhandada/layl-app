@@ -1,4 +1,4 @@
-import { Ellipsis, Menu, Share, SquarePlus } from "lucide-react";
+import { Ellipsis, EllipsisVertical, Menu, Share, SquarePlus } from "lucide-react";
 
 /**
  * How to add Layl to the Home Screen, as three rows. iOS delivers web push to
@@ -37,6 +37,29 @@ export default function InstallStepList({ glass = false }: { glass?: boolean }) 
         glass={glass}
         n={3}
         label="Open Layl from your Home Screen"
+        // eslint-disable-next-line @next/next/no-img-element
+        icon={<img src="/icons/icon-192.png" alt="" className="size-full rounded-[10px]" />}
+        plain
+      />
+    </ol>
+  );
+}
+
+/**
+ * The same three rows for Chrome on Android (Nov 27 2026, for the owner's
+ * parents), where the install event never came: Chrome keeps it in the ⋮ menu
+ * at the top right, named "Add to home screen" or "Install app" depending on
+ * the version, so step 2 names both.
+ */
+export function AndroidInstallStepList({ glass = false }: { glass?: boolean }) {
+  return (
+    <ol className={glass ? "overflow-hidden rounded-[24px] border border-white/10 bg-white/[0.055]" : "space-y-2.5"}>
+      <Step glass={glass} n={1} label="Tap the menu" hint="The three dots at the top right of Chrome." icon={<EllipsisVertical size={22} />} />
+      <Step glass={glass} n={2} label="Add to home screen" hint="Or Install app. Then tap Install." icon={<SquarePlus size={22} />} />
+      <Step
+        glass={glass}
+        n={3}
+        label="Open Layl from your home screen"
         // eslint-disable-next-line @next/next/no-img-element
         icon={<img src="/icons/icon-192.png" alt="" className="size-full rounded-[10px]" />}
         plain
