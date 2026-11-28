@@ -1704,8 +1704,9 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   `resetIfTutorial` in `lib/testers.ts`; the owner's ask, Nov 27 2026). Its
   code, typed or as a link, wipes every row under it and its picture first,
   so first-open runs as for a new tester; the code never changes. It is how
-  the owner checks first-open on their iPhone after a change to it: sign out,
-  type the code. Made by `scripts/make-tutorial-account.ts`, which prints the
+  the owner checks first-open on their iPhone after a change to it: open its
+  link in Safari (its page shows even when already signed in as it), or in
+  the Home Screen app sign out and type the code. Made by `scripts/make-tutorial-account.ts`, which prints the
   code; `pnpm test:accounts` holds that it resets only itself.
 - **Settings → Testers asks for a code first** (`TESTERS_CODE`, the owner's
   ask, Nov 25 2026). The server checks it (`checkTestersCode` in
