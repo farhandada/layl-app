@@ -25,7 +25,7 @@ export async function findTesterByCode(typed: string) {
 export async function findTesterForLink(code: string) {
   return prisma.account.findFirst({
     where: { inviteCode: code, role: "listener", disabledAt: null },
-    select: { id: true, name: true, inviteLinkUsedAt: true },
+    select: { id: true, name: true, inviteLinkUsedAt: true, resetsOnSignIn: true },
   });
 }
 

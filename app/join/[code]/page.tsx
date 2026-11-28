@@ -36,8 +36,12 @@ export default async function JoinPage({ params }: { params: Promise<{ code: str
   if (!tester) redirect("/login?error=invite");
 
   const session = await sessionFrom((await cookies()).get(SESSION_COOKIE)?.value);
-  if (session?.accountId === tester.id) redirect("/");
-  if (tester.inviteLinkUsedAt) redirect("/login?error=invite-used");
+  // The tutorial account's link is for opening again and again: its Get
+  // started wipes it and runs first-open from the start (resetIfTutorial).
+  if (!tester.resetsOnSignIn) {
+    if (session?.accountId === tester.id) redirect("/");
+    if (tester.inviteLinkUsedAt) redirect("/login?error=invite-used");
+  }
   const first = tester.name.trim().split(/\s+/)[0];
 
   return (
