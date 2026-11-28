@@ -26,6 +26,8 @@ import hajjOpening from "./fixtures/fatihah-hajj-55-unmeasured-opening.json";
 import zumarOpening from "./fixtures/fatihah-zumar-6-unmeasured-opening.json";
 import baqarahOpening from "./fixtures/fatihah-opening-baqarah-153.json";
 import anbiyaOpening from "./fixtures/fatihah-opening-anbiya-42-fused.json";
+import mulkBasmala from "./fixtures/fatihah-basmala-mulk-1.json";
+import mujadilaBasmala from "./fixtures/fatihah-basmala-mujadila-1.json";
 import zukhrufOpening from "./fixtures/fatihah-zukhruf-1-unmeasured-ha-mim.json";
 
 const bySurah = loadBySurah();
@@ -364,6 +366,25 @@ check("an empty transcript has none", findFatihahRecitations([]).length === 0);
     const cut = near(findFatihahRecitations(lines, env), 0);
     check("…nor where it could be inside the drawn-out 'ad-dallin'",
       !!cut && cut.endSeconds <= 50.11, cut ? show([cut]) : "none");
+  }
+  // The surah resumes whole at ayah 1, and the reciter's Basmala in front of
+  // it is the surah's (Qari Ahmed Ali's Taraweeh, Nov 28 2026). Al-Mulk: "bism"
+  // inside a 22.7s "ad-dallin" token, "ar-rahman ar-rahim" measured but
+  // unplaced, voiced 59.0-64.0 after quiet from 54; Tabarak at 64.62. The cut
+  // ended at 64.37.
+  {
+    const { lines, env } = load(mulkBasmala);
+    const cut = near(findFatihahRecitations(lines, env), 0);
+    check("a Basmala said before ayah 1 stays with the surah (Al-Mulk)",
+      !!cut && cut.endSeconds >= 55 && cut.endSeconds <= 59.0, cut ? show([cut]) : "none");
+  }
+  // Al-Mujadila: nothing of the Basmala measured, voiced 53.0-57.9 after quiet
+  // from 46.4; "qad" at 58.20. The cut ended at 57.95.
+  {
+    const { lines, env } = load(mujadilaBasmala);
+    const cut = near(findFatihahRecitations(lines, env), 0);
+    check("…measured or not (Al-Mujadila)",
+      !!cut && cut.endSeconds >= 47 && cut.endSeconds <= 53.0, cut ? show([cut]) : "none");
   }
   // Qari Ahmed Ali, Ash-Shura 53 → Fatihah → Az-Zukhruf: the new surah's
   // Basmala and "Ha Mim" (43:1) are voiced 303.2-310.5 with nothing

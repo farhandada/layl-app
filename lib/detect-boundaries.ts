@@ -733,6 +733,14 @@ const MAX_EDGE_WORD_SECONDS = 6;
  * excerpts that bought `excerptOpening` had 6 words and more.
  */
 const MIN_HIDDEN_AYAH_WORDS = 4;
+/**
+ * How near ayah 1's voice a frame must be to count as said, not echoed, when
+ * `keptBeforeOpening` weighs an aameen against a Basmala. Measured Nov 28
+ * 2026: Basmalas before ayah 1 4.2-4.8s at this, a hall aameen 2.5s.
+ */
+const VOICED_WITHIN_DB = 10;
+/** How near a measured "ad-dallin"'s start a stretch of voice must begin to be it. */
+const DALLIN_ONSET_SECONDS = 1;
 /** How much voice an aameen fused ahead of the surah's first word may hold. */
 const MAX_FUSED_AAMEEN_SECONDS = 3.5;
 
@@ -819,6 +827,76 @@ function excerptOpening(
   }
   if (fused && !opensWith(words[index].word, AAMEEN)) return null;
   return { index, fused };
+}
+
+/**
+ * What the reciter says between a Fatihah and ayah 1 that is not the
+ * Fatihah's: the voice after its last placed word, as stretches between real
+ * pauses (EDGE_PAUSE_SECONDS, PAUSE_DEPTH_DB under ayah 1's own voice). A
+ * stretch begun at the last placed word or at a measured "ad-dallin" is the
+ * Fatihah's ending, however long; one aameen may follow as a stretch of its
+ * own, at most MAX_FUSED_AAMEEN_SECONDS of voice. Anything after that — the Basmala, 4.8-5.4s on
+ * the recordings that bought this — is kept: the cut ends in the pause
+ * before it. Null when nothing is. An aameen left long by a hall's echo is
+ * kept too, the direction this may be wrong in.
+ */
+function keptBeforeOpening(
+  env: ArrayLike<number>,
+  fatihahEnd: number,
+  /** Where unplaced tokens reading as "ad-dallin" begin. */
+  dallin: number[],
+  opening: TimedWord,
+): number | null {
+  const rate = ENVELOPE_RATE;
+  const wordFrom = Math.max(0, Math.floor(opening.startSeconds * rate));
+  const wordTo = Math.min(env.length - 1, Math.ceil((opening.endSeconds ?? opening.startSeconds) * rate));
+  if (wordTo < wordFrom) return null;
+  let voice = -Infinity;
+  for (let f = wordFrom; f <= wordTo; f++) voice = Math.max(voice, env[f]);
+  const quiet = voice - PAUSE_DEPTH_DB;
+  const need = Math.round(EDGE_PAUSE_SECONDS * rate);
+  // Voiced stretches from the Fatihah's end to ayah 1, split at real pauses.
+  const stretches: { from: number; to: number }[] = [];
+  let run = 0;
+  let open: { from: number; to: number } | null = null;
+  for (let f = Math.max(0, Math.floor(fatihahEnd * rate)); f < wordFrom; f++) {
+    if (env[f] < quiet) {
+      run++;
+      if (run >= need && open) {
+        stretches.push(open);
+        open = null;
+      }
+      continue;
+    }
+    run = 0;
+    if (open) open.to = f;
+    else open = { from: f, to: f };
+  }
+  // A stretch still open runs into ayah 1 itself: measured up to the word.
+  if (open) stretches.push({ from: open.from, to: wordFrom });
+  // A stretch's length is its voice near ayah 1's level, not the echo it
+  // leaves: Abualnaja's Al-Anfal aameen rings on in the hall for 4s, 2.5s of
+  // it within 10 dB of his voice.
+  const loud = voice - VOICED_WITHIN_DB;
+  let aameen = false;
+  for (let i = 0; i < stretches.length; i++) {
+    const from = stretches[i].from / rate;
+    // The Fatihah's own ending: begun at its last placed word, or where the
+    // model began an "ad-dallin".
+    if (from <= fatihahEnd + EDGE_PAUSE_SECONDS || dallin.some((t) => Math.abs(from - t) <= DALLIN_ONSET_SECONDS)) continue;
+    let frames = 0;
+    for (let f = stretches[i].from; f <= stretches[i].to; f++) if (env[f] >= loud) frames++;
+    // A click or a breath, not a word: Gebril's Al-Hajj had a 0.01s one
+    // between the Fatihah and the aameen, and it took the aameen's place.
+    if (frames / rate < EDGE_PAUSE_SECONDS) continue;
+    if (!aameen && frames / rate <= MAX_FUSED_AAMEEN_SECONDS) {
+      aameen = true;
+      continue;
+    }
+    const gap = i > 0 ? (stretches[i].from - stretches[i - 1].to) / rate : EDGE_PAUSE_SECONDS;
+    return from - Math.min(gap / 2, CUT_PRE_ROLL_SECONDS);
+  }
+  return null;
 }
 
 /**
@@ -1152,6 +1230,23 @@ export function findFatihahRecitations(
           const at = endBeforeOpening(env, words, opening, k);
           if (at !== null) endSeconds = Math.max(endSeconds, at);
         }
+      }
+      // The surah resumes whole at ayah 1, and the cut runs up to its first
+      // placed word; but the reciter says the Basmala first, and the model
+      // often writes none of it — fused into a 20s "ad-dallin" token, or not
+      // at all. Qari Ahmed Ali's Al-Mulk and Al-Mujadila Taraweeh (Nov 28
+      // 2026) lost theirs: voiced 59.2-64.0 and 53.0-57.9, each after
+      // silence, cut with the Fatihah. The Basmala is the surah's (ayah 0 in
+      // follow-along), so what is voiced after the Fatihah's ending is kept
+      // (`keptBeforeOpening`). Only ever narrower.
+      if (env && resumesWhole && after && after.ayah === 1 && hasPrependedBasmala(after.surah)) {
+        // Where the model began an unplaced "ad-dallin" after the last placed
+        // word (Gebril's Al-Hajj: "ولا" placed, "الطار" not): a stretch
+        // starting there is the Fatihah's, however long. Its end is no help —
+        // Al-Mulk's ran 22.7s, into the Basmala.
+        const dallin = words.slice(last + 1, k).filter((w) => readsAsDallin(w.word)).map((w) => w.startSeconds);
+        const kept = keptBeforeOpening(env, words[last].endSeconds!, dallin, words[k]);
+        if (kept !== null) endSeconds = Math.min(endSeconds, kept);
       }
       if (endSeconds <= startSeconds) continue;
     } else {

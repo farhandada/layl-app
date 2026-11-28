@@ -246,6 +246,15 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   ad-dallin and aameen, and the ayah before must have four words besides the
   Basmala the corpus prints into ayah 1, or Ar-Rahman 1 could be inside.
   Over the 49: 45 identical, Sajjad Gul's Ibrahim 32 lost its aameen and 8s.
+  **What is said before ayah 1 is kept** (`keptBeforeOpening`, same day):
+  where the surah resumes whole at ayah 1 the cut ran right up to its first
+  placed word, through a Basmala the model wrote none of (fused into a 20s
+  "ad-dallin", or nothing) — Ahmed Ali's Al-Mulk and Al-Mujadila, and in
+  production Gebril's Yunus and Al-Hajj, and Abualnaja's Qaf lost the "Qaf"
+  of ayah 1 itself. Now the voice after the Fatihah is read as stretches:
+  begun at its last placed word or a measured "ad-dallin" is the Fatihah's,
+  one of an aameen's length (3.5s of voice within 10 dB of ayah 1's, so a
+  hall's echo doesn't count) is the aameen, anything else stays.
   Without measured times nothing is cut unasked and the form goes on offering
   whisper's ranges to be ticked — which still carry whisper's error.
   `quran-asr-tiny` was tried for this job too, since it could run on the
