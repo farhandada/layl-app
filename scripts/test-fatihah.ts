@@ -21,6 +21,9 @@ import yusufNight from "./fixtures/fatihah-yusuf-42-43-words.json";
 import yusufFused from "./fixtures/fatihah-yusuf-21-22-fused.json";
 import kahfFused from "./fixtures/fatihah-kahf-98-fused.json";
 import nahlStray from "./fixtures/fatihah-nahl-stray-basmala.json";
+import yunusStray from "./fixtures/fatihah-yunus-stray-alayhim.json";
+import hajjOpening from "./fixtures/fatihah-hajj-55-unmeasured-opening.json";
+import zumarOpening from "./fixtures/fatihah-zumar-6-unmeasured-opening.json";
 
 const bySurah = loadBySurah();
 const text = (surah: number, from: number, to: number) =>
@@ -236,7 +239,7 @@ check("an empty transcript has none", findFatihahRecitations([]).length === 0);
 }
 
 // ---- the surah's last word fused into the Basmala (measured words + sound) ----
-// Real CTC words and loudness from three Taraweeh uploads, Nov 28 2026. Where
+// Real CTC words and loudness from Taraweeh uploads, Nov 28 2026. Where
 // the words leave the surah's ayah unfinished and the next token opens with
 // its next word, the cut starts at the reciter's first real pause after it.
 {
@@ -273,14 +276,43 @@ check("an empty transcript has none", findFatihahRecitations([]).length === 0);
       !!cut && cut.startSeconds >= 279.2 && cut.startSeconds <= 280.4, cut ? show([cut]) : "none");
   }
   // Youssef Gebril's An-Nahl: the Basmala's "الله" was placed as An-Nahl 80's
-  // first word, so the words say an ayah was left unfinished — but nothing
-  // after it reads as that ayah's next word, and the cut stays where it was.
+  // first word, run straight into the Fatihah's "الرحمن" (0.1s), so the cut
+  // began after "bismillah". It is the Fatihah's word due there and is given
+  // back (`adoptStrays`); the pause rule must not fire on it either. "بسم" is
+  // at 1287.18; the takbir before it ends 1284.84.
   {
     const { lines, env } = load(nahlStray);
-    const withSound = near(findFatihahRecitations(lines, env), 1288);
-    const without = near(findFatihahRecitations(lines), 1288);
-    check("a stray placement in the Basmala doesn't move the cut (An-Nahl 80's 'Allah')",
-      !!withSound && !!without && withSound.startSeconds === without.startSeconds, `${withSound ? show([withSound]) : "none"} against ${without ? show([without]) : "none"}`);
+    const cut = near(findFatihahRecitations(lines, env), 1288);
+    check("a Basmala word placed in the surah is the Fatihah's: An-Nahl's cut takes 'bismillah'",
+      !!cut && cut.startSeconds > 1284.84 && cut.startSeconds < 1287.18, cut ? show([cut]) : "none");
+  }
+  // His Yunus: ayah 7's second "عليهم" placed as Yunus 10, 0.14s after
+  // "المغضوب". The cut ended there and left "'alayhim wa la d-dallin,
+  // aameen" in, and kept resumesWhole from seeing 10:8 go on to 10:9, whose
+  // "ان" is at 427.47; the aameen ends 426.44.
+  {
+    const { lines, env } = load(yunusStray);
+    const cut = near(findFatihahRecitations(lines, env), 383);
+    check("ayah 7's own word placed in the surah is the Fatihah's: Yunus's cut runs to 10:9",
+      !!cut && cut.endSeconds >= 426.44 && cut.endSeconds <= 427.47, cut ? show([cut]) : "none");
+  }
+  // The end side. His Al-Hajj resumes at 55, "wa la yazalu", whose "wa la"
+  // nothing measured (the model's one "ولا" being the Fatihah's): voice from
+  // 6179.2, "yazalu" written at 6180.0. The widest pause ended the cut at
+  // 6179.77, on the "wa". The fused "ad-dallin aameen" ends 6174.0.
+  {
+    const { lines, env } = load(hajjOpening);
+    const cut = findFatihahRecitations(lines, env).find((r) => r.endSeconds > 6170 && r.endSeconds < 6185);
+    check("a surah resuming mid ayah keeps its unmeasured opening: Al-Hajj 55's 'wa la' stays",
+      !!cut && cut.endSeconds >= 6174.0 && cut.endSeconds <= 6179.2, cut ? show([cut]) : "none");
+  }
+  // Abualnaja's Az-Zumar resumes at 6 with "khalaqakum" unplaced, voiced from
+  // 179.5 after a near-silence from 178.4; the cut ended at 179.83.
+  {
+    const { lines, env } = load(zumarOpening);
+    const cut = near(findFatihahRecitations(lines, env), 120);
+    check("…and Az-Zumar 6's 'khalaqakum' stays",
+      !!cut && cut.endSeconds >= 178.4 && cut.endSeconds <= 179.5, cut ? show([cut]) : "none");
   }
 }
 

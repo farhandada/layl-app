@@ -22,7 +22,7 @@ import { arabicWords, wordsMatch } from "@/lib/arabic";
 import { ENVELOPE_RATE, PAUSE_DEPTH_DB } from "@/lib/audio-onset";
 import { EDGE_PAUSE_SECONDS } from "@/lib/talk-trim-guard";
 import type { TranscriptSegment } from "@/lib/detect-audio";
-import { detectAyahRange, placeWords } from "@/lib/detect-ayah";
+import { detectAyahRange, placeWords, type PlacedWord } from "@/lib/detect-ayah";
 import { loadBySurah } from "@/lib/quran-corpus";
 import {
   FATIHAH_SURAH_NUMBER,
@@ -821,14 +821,14 @@ export function findFatihahRecitations(
   segments: TranscriptSegment[],
   /**
    * The recording's loudness, dB per 10 ms frame (`loudnessEnvelope`). Given,
-   * a measured cut is held off an ayah left unfinished (`pauseAfter`).
+   * a measured cut is held off an ayah left unfinished (`pauseBeside`).
    */
   env?: ArrayLike<number> | null,
 ): { startSeconds: number; endSeconds: number }[] {
   const words = timedWords(segments);
   if (words.length === 0) return [];
 
-  const placed = placeWords(words.map((w) => w.word));
+  const placed = adoptStrays(words, placeWords(words.map((w) => w.word)));
   const isFatihah = (i: number) => placed[i]?.surah === FATIHAH_SURAH_NUMBER;
   const endOf = (i: number) =>
     i + 1 < words.length
@@ -963,16 +963,36 @@ export function findFatihahRecitations(
       // and the word after it opens with the ayah's next word: the rest of
       // the ayah was recited into a token the model fused with the Basmala.
       // The cut starts no earlier than the reciter's first real pause after
-      // the surah's word (`pauseAfter`); with no pause in the sound, no cut.
+      // the surah's word (`pauseBeside`); with no pause in the sound, no cut.
       // The text check is what keeps a stray placement out of it: Youssef
       // Gebril's An-Nahl had the Basmala's "الله" placed as An-Nahl 80's
       // first word, and moving past the next pause left the Basmala and
       // ayah 2 in.
       if (env && before && !before.lastOfAyah && before.nextWord && p + 1 < words.length &&
           opensWith(words[p + 1].word, before.nextWord)) {
-        const at = pauseAfter(env, words[p], words[last].endSeconds!);
+        const at = pauseBeside(env, words[p], 1, words[last].endSeconds!);
         if (at === null) continue;
         startSeconds = Math.max(startSeconds, at);
+      }
+      // And the mirror: the surah resumes after the Fatihah partway into an
+      // ayah, so its opening words were said before its first placed word,
+      // unmeasured. The cut ends no later than the reciter's last real pause
+      // before that word. Gebril's Al-Hajj 55, "wa la yazalu": its "wa la" is
+      // in the sound at 6179.3-6180.0 with nothing measured there, the model's
+      // one "ولا" being the Fatihah's at 6168.5; the widest pause ended the
+      // cut at 6179.77, on the "wa". No text check here, since the words
+      // missing are the ones nothing heard; only ever narrower, so a stray
+      // placement on this side can only leave some of the Fatihah in.
+      // With no pause in the sound, the cut reaches no further than the
+      // post-roll past the last word it takes, so nothing unmeasured after
+      // that word goes (Abualnaja's Yusuf 12:19, a loud hall never 15 dB
+      // down: the cut still ends at 345.75, before the 13.7s token holding
+      // "wa ja'at").
+      if (env && after && !after.firstOfAyah && !resumesWhole) {
+        const at =
+          pauseBeside(env, words[k], -1, words[last].endSeconds!) ??
+          (words[closes].endSeconds ?? words[closes].startSeconds) + CUT_POST_ROLL_SECONDS;
+        endSeconds = Math.min(endSeconds, at);
       }
       if (endSeconds <= startSeconds) continue;
     } else {
@@ -1011,6 +1031,61 @@ export function findFatihahRecitations(
 }
 
 /**
+ * A Fatihah's own word that the matcher placed in the surah, given back.
+ *
+ * Found in three production cuts, Nov 28 2026, each leaving some of the
+ * Fatihah in: Youssef Gebril's An-Nahl had the Basmala's "الله" placed as
+ * An-Nahl 80's first word, his Al-Hajj had "الحمد" placed as Al-Hajj 24's
+ * "al-hamid", and his Yunus had ayah 7's second "عليهم" placed as Yunus 10.
+ * The walk stops at a placed word, so the cut began after "bismillah" and
+ * after "al-hamdu", and on Yunus ended mid ayah 7 with "'alayhim wa la
+ * d-dallin" left in — and kept `resumesWhole` from seeing that 10:9 followed
+ * 10:8 across it.
+ *
+ * Taken back only where nothing else is possible: the word is exactly the
+ * Fatihah word due next to a placed Fatihah word, within EDGE_PAUSE_SECONDS
+ * of it (said as one phrase: 0.04-0.14s in all three), and lone in its surah
+ * on the other side. The pause is what protects a surah's last word: a
+ * reciter stops after an ayah before the Basmala, and "...al-ghafur
+ * ar-raheem" ending a surah is not run into "al-hamdu".
+ */
+function adoptStrays(words: TimedWord[], placed: (PlacedWord | null)[]): (PlacedWord | null)[] {
+  const fatihah = (loadBySurah().get(FATIHAH_SURAH_NUMBER) ?? []).flatMap((a) =>
+    a.words.map((word, i, all) => ({ word, ayah: a.ayah, wordOfAyah: i, last: i === all.length - 1 })),
+  );
+  const at = (p: PlacedWord) => fatihah.findIndex((f) => f.ayah === p.ayah && f.wordOfAyah === p.wordOfAyah);
+  const out = [...placed];
+  const gap = (a: number, b: number) => words[b].startSeconds - (words[a].endSeconds ?? words[a].startSeconds);
+  // In its own surah if a neighbour on the far side is too, an ayah or less away.
+  const kin = (i: number, j: number) =>
+    j >= 0 && j < words.length && !!out[j] && out[j]!.surah === out[i]!.surah && Math.abs(out[j]!.ayah - out[i]!.ayah) <= 1;
+  for (let i = 0; i < words.length; i++) {
+    const p = out[i];
+    if (!p || p.surah === FATIHAH_SURAH_NUMBER || words[i].endSeconds === null) continue;
+    for (const side of [-1, 1] as const) {
+      const n = i + side; // the Fatihah word beside it
+      const f = n >= 0 && n < words.length ? out[n] : null;
+      if (!f || f.surah !== FATIHAH_SURAH_NUMBER || kin(i, i - side)) continue;
+      if (gap(Math.min(i, n), Math.max(i, n)) >= EDGE_PAUSE_SECONDS) continue;
+      const k = at(f);
+      const due = k < 0 ? undefined : fatihah[k - side];
+      if (!due || !wordsMatch(due.word, words[i].word)) continue;
+      const next = fatihah[k - side + 1];
+      out[i] = {
+        surah: FATIHAH_SURAH_NUMBER,
+        ayah: due.ayah,
+        firstOfAyah: due.wordOfAyah === 0,
+        lastOfAyah: due.last,
+        nextWord: !due.last && next ? next.word : null,
+        wordOfAyah: due.wordOfAyah,
+      };
+      break;
+    }
+  }
+  return out;
+}
+
+/**
  * Whether a heard token begins with `expected`, one corpus word: the token's
  * first letters, as many as the shorter has less one, match. A fused token
  * drops a word's last letter or two where the next begins — "المحسني" of
@@ -1022,12 +1097,13 @@ function opensWith(token: string, expected: string): boolean {
 }
 
 /**
- * Where a cut may begin after `word`, the surah's last placed word when the
- * words leave its ayah unfinished: in the reciter's first real pause before
- * `limit` — EDGE_PAUSE_SECONDS of quiet PAUSE_DEPTH_DB under that word's own
- * voice, as the talk trim's edges are (lib/talk-trim-guard.ts) — leaving the
- * surah the CUT_POST_ROLL_SECONDS a cut leaves it anywhere. Null if the sound
- * never pauses before `limit`.
+ * Where a cut may begin after `word` (`direction` 1: the surah's last placed
+ * word, when the words leave its ayah unfinished) or end before it (-1: the
+ * surah's first placed word after a Fatihah, when that resumes mid ayah): in
+ * the reciter's nearest real pause on the way to `limit` — EDGE_PAUSE_SECONDS
+ * of quiet PAUSE_DEPTH_DB under that word's own voice, as the talk trim's
+ * edges are (lib/talk-trim-guard.ts) — leaving the surah the margin a cut
+ * leaves it anywhere. Null if the sound never pauses before `limit`.
  *
  * Built for fused words, Nov 28 2026. On Moaz Abied's Yusuf Taraweeh the CTC
  * model wrote Yusuf 22's last word and the Basmala as one 5.75s token,
@@ -1042,7 +1118,13 @@ function opensWith(token: string, expected: string): boolean {
  * the reciter pauses 279.2-280.4. In both the words said the ayah was not
  * finished; only the sound can say where in a fused token it was.
  */
-function pauseAfter(env: ArrayLike<number>, word: TimedWord, limit: number): number | null {
+function pauseBeside(
+  env: ArrayLike<number>,
+  word: TimedWord,
+  /** 1: the first pause after the word; -1: the last one before it. */
+  direction: 1 | -1,
+  limit: number,
+): number | null {
   const rate = ENVELOPE_RATE;
   const from = Math.max(0, Math.floor(word.startSeconds * rate));
   const to = Math.min(env.length - 1, Math.ceil((word.endSeconds ?? word.startSeconds) * rate));
@@ -1052,17 +1134,21 @@ function pauseAfter(env: ArrayLike<number>, word: TimedWord, limit: number): num
   // held its qaf 0.6s at -30 to -38 dB against a -18 voice, which never
   // stays 15 under for 0.3s; the pause after the word does.
   const quiet = voice - PAUSE_DEPTH_DB;
-  const quietAt = (f: number) => f < env.length && env[f] < quiet;
+  const quietAt = (f: number) => f >= 0 && f < env.length && env[f] < quiet;
   const need = Math.round(EDGE_PAUSE_SECONDS * rate);
-  const stop = Math.min(env.length - 1, Math.round(limit * rate));
+  const stop = Math.max(0, Math.min(env.length - 1, Math.round(limit * rate)));
   let run = 0;
-  for (let f = to; f <= stop; f++) {
+  for (let f = direction > 0 ? to : from; direction > 0 ? f <= stop : f >= stop; f += direction) {
     run = quietAt(f) ? run + 1 : 0;
     if (run < need) continue;
-    const near = f - need + 1;
+    // The pause, from its side nearer the surah to wherever the quiet ends.
+    const near = f - direction * (need - 1);
     let far = f;
-    while (quietAt(far + 1)) far++;
-    return near / rate + Math.min((far - near + 1) / rate / 2, CUT_POST_ROLL_SECONDS);
+    while (quietAt(far + direction)) far += direction;
+    const length = (Math.abs(far - near) + 1) / rate;
+    return direction > 0
+      ? near / rate + Math.min(length / 2, CUT_POST_ROLL_SECONDS)
+      : (near + 1) / rate - Math.min(length / 2, CUT_PRE_ROLL_SECONDS);
   }
   return null;
 }

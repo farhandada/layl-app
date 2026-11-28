@@ -215,8 +215,20 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   with an auto-cut plus the local six-rakah Al-Baqarah and Ash-Shu'ara: 45
   identical, the two fixed, both Al-Baqarahs 1300.4 → 1300.42 inside the
   same pause. Auto-cleanup cuts no Fatihah without the loudness envelope now.
-  Only the start side: no end-side clip has been seen, and the mirror rule
-  misfired on Yunus, whose Fatihah "عليهم" is placed as Yunus 10.
+  **The end side is the mirror** (same day): where the surah resumes after
+  the Fatihah partway into an ayah, its opening words were said unmeasured,
+  so the cut ends at the last real pause before its first placed word, or no
+  more than the post-roll past the last word it takes. Gebril's Al-Hajj had
+  lost the "man" of 22:15 in production and would have lost 55's "wa";
+  Abualnaja's Az-Zumar 6's "kha-". No text check there: the words missing
+  are the ones nothing heard. **A Fatihah word placed in the surah is given
+  back** (`adoptStrays`) when it is exactly the Fatihah word due beside a
+  placed one, under 0.3s from it, and lone in its surah on the far side:
+  Gebril's An-Nahl ("الله" as An-Nahl 80) and Al-Hajj ("الحمد" as 22:24) left
+  "bismillah" and "al-hamdu" in, and his Yunus ("عليهم" as 10:10) ended mid
+  ayah 7 and hid that 10:9 followed 10:8. The mirror misfired on that Yunus
+  until this ran first. A placement is context: a fixture of a short window
+  may not reproduce it, so check a fixture fails on the old code.
   Without measured times nothing is cut unasked and the form goes on offering
   whisper's ranges to be ticked — which still carry whisper's error.
   `quran-asr-tiny` was tried for this job too, since it could run on the

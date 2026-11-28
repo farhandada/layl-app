@@ -633,6 +633,8 @@ export type PlacedWord = {
   lastOfAyah: boolean;
   /** The ayah's word after this one (normalised), or null at its end. */
   nextWord: string | null;
+  /** Which of its ayah's own words it is, from 0. */
+  wordOfAyah: number;
 };
 
 /**
@@ -664,6 +666,12 @@ const MIN_PLACED_DENSITY = 0.4;
  * `words` must already be normalised (`arabicWords`), so the indices returned
  * are the caller's own.
  */
+function firstOfAyahAt(stream: StreamWord[], at: number): number {
+  let i = at;
+  while (i > 0 && stream[i - 1].ayahIndex === stream[at].ayahIndex) i--;
+  return i;
+}
+
 export function placeWords(words: string[]): (PlacedWord | null)[] {
   const corpus = loadCorpus();
   const { stream } = loadStream();
@@ -704,6 +712,7 @@ export function placeWords(words: string[]): (PlacedWord | null)[] {
         firstOfAyah: at === 0 || stream[at - 1].ayahIndex !== ayahIndex,
         lastOfAyah: at === stream.length - 1 || stream[at + 1].ayahIndex !== ayahIndex,
         nextWord: at < stream.length - 1 && stream[at + 1].ayahIndex === ayahIndex ? stream[at + 1].word : null,
+        wordOfAyah: at - firstOfAyahAt(stream, at),
       };
     }
 
