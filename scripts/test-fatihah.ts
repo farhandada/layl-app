@@ -26,6 +26,7 @@ import hajjOpening from "./fixtures/fatihah-hajj-55-unmeasured-opening.json";
 import zumarOpening from "./fixtures/fatihah-zumar-6-unmeasured-opening.json";
 import baqarahOpening from "./fixtures/fatihah-opening-baqarah-153.json";
 import anbiyaOpening from "./fixtures/fatihah-opening-anbiya-42-fused.json";
+import zukhrufOpening from "./fixtures/fatihah-zukhruf-1-unmeasured-ha-mim.json";
 
 const bySurah = loadBySurah();
 const text = (surah: number, from: number, to: number) =>
@@ -363,6 +364,18 @@ check("an empty transcript has none", findFatihahRecitations([]).length === 0);
     const cut = near(findFatihahRecitations(lines, env), 0);
     check("…nor where it could be inside the drawn-out 'ad-dallin'",
       !!cut && cut.endSeconds <= 50.11, cut ? show([cut]) : "none");
+  }
+  // Qari Ahmed Ali, Ash-Shura 53 → Fatihah → Az-Zukhruf: the new surah's
+  // Basmala and "Ha Mim" (43:1) are voiced 303.2-310.5 with nothing
+  // measured, after silence from 302.8; the first word placed is 43:2's
+  // "wal-kitab" at 311.0. Not "resuming whole" (another surah, ayah 2) and
+  // not mid ayah, so neither rule looked: the cut ended at 310.76 and took
+  // the surah's first ayah.
+  {
+    const { lines, env } = load(zukhrufOpening);
+    const cut = near(findFatihahRecitations(lines, env), 266);
+    check("a new surah opening unmeasured keeps it: Az-Zukhruf's Basmala and 'Ha Mim' stay",
+      !!cut && cut.endSeconds >= 298.5 && cut.endSeconds <= 303.2, cut ? show([cut]) : "none");
   }
 }
 

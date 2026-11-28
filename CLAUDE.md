@@ -227,7 +227,13 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   Gebril's An-Nahl ("الله" as An-Nahl 80) and Al-Hajj ("الحمد" as 22:24) left
   "bismillah" and "al-hamdu" in, and his Yunus ("عليهم" as 10:10) ended mid
   ayah 7 and hid that 10:9 followed 10:8. The mirror misfired on that Yunus
-  until this ran first. A placement is context: a fixture of a short window
+  until this ran first. **Whole ayat unheard before the surah's first placed
+  word are held off by the widest quiet** (`widestQuiet`, same day): Qari
+  Ahmed Ali's Ash-Shura → Fatihah → Az-Zukhruf placed nothing before 43:2,
+  and the cut took the Basmala and "Ha Mim" voiced in the gap. Letters break
+  between themselves, so it is the widest stretch of quiet after the
+  Fatihah, not the last one. Over all 60 production cuts: 47 identical, 11
+  under 0.1s, Abualnaja's Ash-Shu'ara 0.7s narrower in the same quiet. A placement is context: a fixture of a short window
   may not reproduce it, so check a fixture fails on the old code.
   **An opening Fatihah before an excerpt** (nothing of the surah before it,
   the surah taken up past ayah 1) is cut to the reciter's last pause before

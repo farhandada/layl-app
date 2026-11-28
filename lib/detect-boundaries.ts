@@ -1119,6 +1119,24 @@ export function findFatihahRecitations(
           (words[closes].endSeconds ?? words[closes].startSeconds) + CUT_POST_ROLL_SECONDS;
         endSeconds = Math.min(endSeconds, at);
       }
+      // And where the surah resumes at the first word of an ayah, but whole
+      // ayat before it were never heard — another surah's ayah 2 after this
+      // one's last, or a jump — those ayat may be in the gap, unmeasured: a
+      // surah that opens on its letters. Qari Ahmed Ali's Ash-Shura then
+      // Az-Zukhruf: the Basmala and "Ha Mim" (43:1) voiced 303.2-310.5, the
+      // first placed word 43:2 at 311.0, and no word between for the widest
+      // pause to see, so the cut ended at 310.76 with the surah's first ayah
+      // in it. Letters are drawn out with breaks between them ("Ha … Mim"), so
+      // the last pause before the placed word is no answer either; the
+      // reciter's stop after the Fatihah and its aameen is the widest quiet in
+      // the sound (2.2s there, against 0.2 inside the letters).
+      if (env && after && after.firstOfAyah && !resumesWhole && after.ayah > 1 &&
+          !(before && before.surah === after.surah && before.ayah >= after.ayah - 1)) {
+        const at =
+          widestQuiet(env, words[k], words[last].endSeconds!) ??
+          (words[closes].endSeconds ?? words[closes].startSeconds) + CUT_POST_ROLL_SECONDS;
+        endSeconds = Math.min(endSeconds, at);
+      }
       // An opening Fatihah before an excerpt: nothing of the surah before it,
       // the surah taken up further in. The bar on long tokens keeps a cut in
       // front of a drawn-out "ad-dallin", since with nothing before there is
@@ -1292,6 +1310,36 @@ function pauseBeside(
       : (near + 1) / rate - Math.min(length / 2, CUT_PRE_ROLL_SECONDS);
   }
   return null;
+}
+
+/**
+ * Where a cut may end before `word` (the surah's first placed word after a
+ * Fatihah) when whole ayat before it may have been said unmeasured: at the
+ * end of the widest stretch of real quiet — PAUSE_DEPTH_DB under that word's
+ * own voice — between `from` (the Fatihah's last word) and the word, less the
+ * margin a cut leaves the surah. Null if no stretch is EDGE_PAUSE_SECONDS long.
+ */
+function widestQuiet(env: ArrayLike<number>, word: TimedWord, from: number): number | null {
+  const rate = ENVELOPE_RATE;
+  const wFrom = Math.max(0, Math.floor(word.startSeconds * rate));
+  const wTo = Math.min(env.length - 1, Math.ceil((word.endSeconds ?? word.startSeconds) * rate));
+  if (wTo < wFrom) return null;
+  const voice = Math.max(...Array.from({ length: wTo - wFrom + 1 }, (_, i) => env[wFrom + i]));
+  const quiet = voice - PAUSE_DEPTH_DB;
+  const start = Math.max(0, Math.round(from * rate));
+  let best: { near: number; far: number } | null = null;
+  let runStart = -1;
+  for (let f = start; f <= wFrom; f++) {
+    if (f < wFrom && env[f] < quiet) {
+      if (runStart < 0) runStart = f;
+      continue;
+    }
+    if (runStart >= 0 && (!best || f - runStart > best.far - best.near)) best = { near: runStart, far: f };
+    runStart = -1;
+  }
+  if (!best || (best.far - best.near) / rate < EDGE_PAUSE_SECONDS) return null;
+  const length = (best.far - best.near) / rate;
+  return best.far / rate - Math.min(length / 2, CUT_PRE_ROLL_SECONDS);
 }
 
 /**
