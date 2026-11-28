@@ -1,0 +1,380 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Layl — streak moment, new looks</title>
+<style>
+  @font-face { font-family:"Amiri"; src:url(amiri-arabic.woff2) format("woff2"); }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { background:#03060a; color:#f4f4f5; font-family:-apple-system,"SF Pro Text",system-ui,sans-serif; padding:28px 20px 40px; }
+  .grid { display:grid; grid-template-columns:repeat(3, 300px); gap:28px 26px; justify-content:center; }
+  .cell { display:flex; flex-direction:column; align-items:center; gap:10px; }
+  .name { font-size:17px; font-weight:800; }
+  .name i { font-style:normal; color:#34d399; margin-right:6px; }
+  .phone { width:300px; height:650px; border-radius:40px; border:8px solid #1a1f26; overflow:hidden; position:relative; background:#000; box-shadow:0 24px 60px rgba(0,0,0,.6); }
+  .scene { position:absolute; inset:0; overflow:hidden; }
+  .abs { position:absolute; }
+  /* The status bar is drawn over every scene: the background must run under it. */
+  .status { position:absolute; top:0; left:0; right:0; height:40px; display:flex; justify-content:space-between; align-items:center; padding:6px 26px 0 30px; font-size:13px; font-weight:600; z-index:5; pointer-events:none; }
+  .island { position:absolute; top:9px; left:50%; width:84px; height:24px; margin-left:-42px; border-radius:20px; background:#000; z-index:6; }
+  .numbox { position:relative; overflow:hidden; }
+  .num { position:absolute; left:0; right:0; text-align:center; font-variant-numeric:tabular-nums; }
+  .btn { position:absolute; left:18px; right:18px; bottom:30px; height:48px; border-radius:99px; display:grid; place-items:center; font-weight:800; font-size:14px; }
+  .np { position:absolute; left:0; right:0; bottom:12px; text-align:center; font-size:10px; }
+  .week { position:absolute; left:22px; right:22px; display:flex; justify-content:space-between; }
+  .wd { width:30px; display:flex; flex-direction:column; align-items:center; gap:4px; font-size:8.5px; }
+  .meaning { font-family:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif; font-style:italic; }
+</style>
+</head>
+<body>
+<div class="grid" id="grid"></div>
+<script>
+/* Every frame is a pure function of the time: seamless loops, and ?t=<ms>
+   freezes every phone on one instant for checking stills. */
+const LOOP = 6400, DAYS = 6;
+const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const seg = (t, a, b) => clamp((t - a) / (b - a));
+const eo = x => 1 - Math.pow(1 - x, 3);
+const eio = x => x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+const ei = x => x * x * x;
+const back = x => { const c1 = 1.9, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); };
+const lerp = (a, b, k) => a + (b - a) * k;
+const bump = (t, a, b) => Math.sin(Math.PI * seg(t, a, b));
+const h = (tag, cls, parent, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; parent && parent.appendChild(e); return e; };
+const css = (e, o) => Object.assign(e.style, o);
+const mix = (a, b, k) => { const p = s => [1, 3, 5].map(i => parseInt(s.slice(i, i + 2), 16)); const A = p(a), B = p(b); return `rgb(${A.map((v, i) => Math.round(lerp(v, B[i], k))).join(",")})`; };
+const gradAt = (stops, k) => { // stops: [[pos, "#hex"], ...]
+  for (let i = 1; i < stops.length; i++) if (k <= stops[i][0]) return mix(stops[i - 1][1], stops[i][1], seg(k, stops[i - 1][0], stops[i][0]));
+  return mix(stops[stops.length - 1][1], stops[stops.length - 1][1], 0);
+};
+
+/* The shared rhythm, as in option 1: earlier days counted in quickly, a
+   wait on today, then it lands. */
+const LIGHTS = [500, 760, 980, 1160, 1310];
+const BEAT1 = 1750, BEAT2 = 2250, LAND = 2900;
+const litCount = t => LIGHTS.filter(a => t >= a).length;
+const tickPulse = t => LIGHTS.reduce((m, a) => Math.max(m, bump(t, a, a + 200)), 0);
+const beat = t => Math.max(bump(t, BEAT1, BEAT1 + 330), bump(t, BEAT2, BEAT2 + 330));
+const sus = t => seg(t, LIGHTS[4] + 200, LAND);
+
+/* A count that climbs with the ticks and rolls once to today. */
+function counter(parent, { size, color, todayColor = color, weight = 900, font, top, track = "-.05em" }) {
+  const box = h("div", "numbox abs", parent);
+  css(box, { left: 0, right: 0, top: top + "px", height: size + "px" });
+  const a = h("div", "num", box), b = h("div", "num", box);
+  [a, b].forEach(e => css(e, { fontSize: size + "px", lineHeight: size + "px", fontWeight: weight, letterSpacing: track, fontFamily: font || "inherit", color }));
+  b.style.color = todayColor; b.textContent = DAYS;
+  return t => {
+    const n = litCount(t);
+    a.textContent = n;
+    if (t < LAND + 100) {
+      css(a, { transform: `scale(${1 + .08 * tickPulse(t)})`, opacity: n ? 1 : .35 }); b.style.opacity = 0;
+    } else {
+      const p = seg(t, LAND + 100, LAND + 650);
+      css(a, { transform: `translateY(${-eo(clamp(p * 1.6)) * 100}%)`, opacity: 1 - clamp(p * 1.6) });
+      const q = seg(p, .2, 1);
+      css(b, { transform: `translateY(${(1 - back(q)) * 100}%)`, opacity: q > 0 ? 1 : 0 });
+    }
+  };
+}
+function fadeUp(el, p, dy = 14) { el.style.opacity = p; el.style.transform = `translateY(${(1 - p) * dy}px)`; }
+function chrome(scene, { dark = true, btnBg, btnFg, np }) {
+  const st = h("div", "status", scene, `<span>9:41</span><span style="letter-spacing:2px">▂▄▆ ▮</span>`);
+  st.style.color = dark ? "#fff" : "#1d160c";
+  h("div", "island", scene);
+  const btn = h("div", "btn", scene, "Keep listening"); css(btn, { background: btnBg, color: btnFg, bottom: "34px" });
+  const n = h("div", "np", scene, "Al-Mulk · Mishary Alafasy · still playing"); n.style.color = np;
+  return t => { const p = eo(seg(t, LAND + 700, LAND + 1200)); fadeUp(btn, p); n.style.opacity = p * .9; };
+}
+function weekRow(scene, top, draw) {
+  const w = h("div", "week abs", scene); w.style.top = top + "px";
+  const names = ["Sat", "Sun", "Mon", "Tue", "Wed", "Thu", "Today"];
+  const cells = names.map((n, i) => { const c = h("div", "wd", w); const pic = h("div", "", c); h("span", "", c, n); return { c, pic }; });
+  return { w, cells, set(t) { fadeUp(w, eo(seg(t, LAND + 250, LAND + 750))); draw(cells, seg(t, LAND + 650, LAND + 1150)); } };
+}
+
+/* =====================================================================
+   1 · Lanterns — a string of fourteen lanterns across the night, as hung
+   for Ramadan. Five light down the line; the sixth flickers twice like a
+   wick catching; it takes, and the big lantern below glows warm.
+   ===================================================================== */
+function lanterns(scene) {
+  css(scene, { background: "linear-gradient(#120b1c 0%, #1b1026 45%, #2a1426 100%)" });
+  const glow = h("div", "abs", scene); css(glow, { left: "-60px", right: "-60px", top: "120px", height: "330px", background: "radial-gradient(50% 50% at 50% 50%, rgba(245,165,36,.42), rgba(230,196,106,.10) 50%, transparent 72%)" });
+  // The string: a catenary across the top, fourteen small lanterns on it.
+  const N = 14, pts = Array.from({ length: N }, (_, i) => { const x = 18 + i * (264 / (N - 1)); const u = (x - 150) / 132; return [x, 80 + 30 * (1 - u * u)]; });
+  const lamp = (cls) => `<g class="${cls}"><line x1="0" y1="-9" x2="0" y2="-4" stroke="#7a5a3a" stroke-width="1"/><rect class="body" x="-4.5" y="-4" width="9" height="12" rx="3" fill="#3a2a35"/><rect x="-5.5" y="-5" width="11" height="2.4" rx="1" fill="#8a6a3a"/><rect x="-5.5" y="7" width="11" height="2.4" rx="1" fill="#8a6a3a"/><circle class="halo" cy="2" r="11" fill="url(#lh)" opacity="0"/></g>`;
+  const s = h("div", "abs", scene);
+  s.innerHTML = `<svg width="300" height="650" style="overflow:visible"><defs>
+    <radialGradient id="lh"><stop offset="0" stop-color="#ffd27a" stop-opacity=".9"/><stop offset="1" stop-color="#f5a524" stop-opacity="0"/></radialGradient>
+    <radialGradient id="bigl" cx="50%" cy="45%"><stop offset="0" stop-color="#fff1c4"/><stop offset=".55" stop-color="#f5b445"/><stop offset="1" stop-color="#b3641c"/></radialGradient></defs>
+    <path d="M0 58 ${pts.map(([x, y]) => `L${x} ${y - 9}`).join(" ")} L300 58" fill="none" stroke="#6b4a3a" stroke-width="1"/>
+    ${pts.map(([x, y], i) => `<g transform="translate(${x} ${y})">${lamp("l" + i)}</g>`).join("")}
+    <g transform="translate(150 250)">
+      <line x1="0" y1="-150" x2="0" y2="-74" stroke="#7a5a3a" stroke-width="1.5"/>
+      <path d="M-14 -74 L14 -74 L22 -60 L-22 -60Z" fill="#a07a3e"/>
+      <path class="bigglass" d="M-26 -58 Q-40 -10 -26 40 L26 40 Q40 -10 26 -58Z" fill="#3a2a35"/>
+      <path d="M-26 -58 Q-40 -10 -26 40 L26 40 Q40 -10 26 -58Z" fill="none" stroke="#c49a52" stroke-width="2.2"/>
+      <path d="M0 -58 L0 40 M-34 -9 Q0 -14 34 -9" stroke="#c49a52" stroke-width="1.4" fill="none" opacity=".7"/>
+      <path d="M-30 40 L30 40 L22 54 L-22 54Z" fill="#a07a3e"/>
+      <path class="flame" d="M0 -4 Q9 10 0 22 Q-9 10 0 -4Z" fill="#fff1c4" opacity="0"/>
+    </g></svg>`;
+  const lamps = [...s.querySelectorAll("g[class^=l]")];
+  const bigglass = s.querySelector(".bigglass"), flame = s.querySelector(".flame");
+  const count = counter(scene, { size: 66, color: "#f6e7c8", todayColor: "#ffd27a", top: 352 });
+  const label = h("div", "abs", scene, "day streak"); css(label, { left: 0, right: 0, top: "422px", textAlign: "center", fontSize: "17px", fontWeight: 700, color: "#f6e7c8" });
+  const line = h("div", "abs meaning", scene, "Full moon in 8 days"); css(line, { left: 0, right: 0, top: "446px", textAlign: "center", fontSize: "13px", color: "#e6c46a" });
+  const wk = weekRow(scene, 480, (cells, pop) => cells.forEach(({ c, pic }, i) => {
+    const on = i >= 1 && i <= 5 || (i === 6 && pop > 0);
+    pic.innerHTML = `<svg width="22" height="26" viewBox="-6 -6 12 16"><rect x="-4.5" y="-4" width="9" height="12" rx="3" fill="${on ? "#f5b445" : "#3a2a35"}"/>${on ? `<circle cy="2" r="7" fill="#f5a524" opacity=".25"/>` : ""}</svg>`;
+    pic.style.transform = i === 6 && pop > 0 && pop < 1 ? `scale(${.4 + .6 * back(pop)})` : "";
+    c.style.color = i === 6 ? "#f6e7c8" : "#a08a9a";
+  }));
+  const ch = chrome(scene, { btnBg: "#f6e7c8", btnFg: "#1b1026", np: "#cdb8a8" });
+  return t => {
+    scene.style.opacity = seg(t, 0, 300);
+    lamps.forEach((g, i) => {
+      const body = g.querySelector(".body"), halo = g.querySelector(".halo");
+      let on = 0;
+      if (i < 5) on = t >= LIGHTS[i] ? 1 : 0;
+      else if (i === 5) {
+        // A wick catching: two flickers, then it holds.
+        on = t >= LAND ? 1 : (t > BEAT1 && t < BEAT1 + 140) || (t > BEAT2 && t < BEAT2 + 90) || (t > BEAT2 + 160 && t < BEAT2 + 230) ? .7 : 0;
+      }
+      const pop = i < 5 ? bump(t, LIGHTS[i], LIGHTS[i] + 240) : bump(t, LAND, LAND + 400);
+      body.setAttribute("fill", on ? mix("#3a2a35", "#ffc65a", on) : "#3a2a35");
+      halo.setAttribute("opacity", on * (.7 + .3 * Math.sin(t / 130 + i)));
+      g.setAttribute("transform", `scale(${1 + .35 * pop}) rotate(${Math.sin(t / 900 + i * .7) * 4})`);
+    });
+    const warm = t < LAND ? .12 * sus(t) + .25 * beat(t) : .35 + .65 * eo(seg(t, LAND, LAND + 600));
+    bigglass.setAttribute("fill", t < LAND ? mix("#3a2a35", "#6a3a2a", warm) : "url(#bigl)");
+    bigglass.setAttribute("opacity", t < LAND ? 1 : .55 + .45 * eo(seg(t, LAND, LAND + 500)));
+    flame.setAttribute("opacity", t < LAND ? .25 * beat(t) : 1);
+    flame.setAttribute("transform", `scale(${1 + .08 * Math.sin(t / 90)}, ${1 + .12 * Math.sin(t / 70)})`);
+    glow.style.opacity = t < LAND ? .15 * sus(t) + .3 * beat(t) : .6 + .4 * bump(t, LAND, LAND + 1400) - .1;
+    count(t); line.style.opacity = seg(t, LAND + 400, LAND + 800);
+    fadeUp(label, eo(seg(t, 200, 600)), 8); wk.set(t); ch(t);
+  };
+}
+
+/* =====================================================================
+   2 · Ink and gold — daylight, a page. The ayah's end mark draws itself
+   in gold round the count, waits, and fills as today inks in.
+   ===================================================================== */
+function inkGold(scene) {
+  css(scene, { background: "radial-gradient(120% 70% at 50% 30%, #fbf6ea 0%, #f1e7d0 70%, #e8dbbd 100%)" });
+  const R = 92;
+  // A rosette: two squares turned to an eight-point star, ringed, with petals.
+  const star = (r) => Array.from({ length: 16 }, (_, i) => { const a = (i * 22.5 - 90) * Math.PI / 180, rr = i % 2 ? r * .78 : r; return `${(rr * Math.cos(a)).toFixed(1)},${(rr * Math.sin(a)).toFixed(1)}`; }).join(" ");
+  const petals = Array.from({ length: 14 }, (_, i) => { const a = (i * 360 / 14 - 90); return `<g transform="rotate(${a + 90})"><path class="pet" d="M0 ${-R - 6} Q8 ${-R - 18} 0 ${-R - 30} Q-8 ${-R - 18} 0 ${-R - 6}Z" fill="none" stroke="#b08a3a" stroke-width="1.3"/></g>`; }).join("");
+  const s = h("div", "abs", scene);
+  s.innerHTML = `<svg width="300" height="400" viewBox="-150 -200 300 400" style="position:absolute;left:0;top:40px;overflow:visible">
+    <defs><radialGradient id="gold" cx="40%" cy="35%"><stop offset="0" stop-color="#f6dc8e"/><stop offset="1" stop-color="#c79a3e"/></radialGradient></defs>
+    <circle class="fillc" r="${R * .62}" fill="url(#gold)" opacity="0"/>
+    <polygon class="d1" points="${star(R * .86)}" fill="none" stroke="#a87f2c" stroke-width="2"/>
+    <circle class="d2" r="${R}" fill="none" stroke="#a87f2c" stroke-width="2.2"/>
+    <circle class="d3" r="${R * .64}" fill="none" stroke="#a87f2c" stroke-width="1.3"/>
+    ${petals}</svg>`;
+  const draws = [".d1", ".d2", ".d3"].map(q => s.querySelector(q)); const pets = [...s.querySelectorAll(".pet")], fillc = s.querySelector(".fillc");
+  draws.forEach(d => { const L = d.getTotalLength ? d.getTotalLength() : 600; d.style.strokeDasharray = L; d.dataset.l = L; });
+  const count = counter(scene, { size: 60, color: "#2a2116", todayColor: "#3a2a12", top: 210, weight: 600, font: "'Iowan Old Style',Palatino,Georgia,serif", track: "-.02em" });
+  const label = h("div", "abs meaning", scene, "day streak"); css(label, { left: 0, right: 0, top: "384px", textAlign: "center", fontSize: "24px", color: "#2a2116" });
+  const line = h("div", "abs", scene, "Full moon in 8 days"); css(line, { left: 0, right: 0, top: "418px", textAlign: "center", fontSize: "12.5px", color: "#8a6a2a", fontWeight: 600, letterSpacing: ".02em" });
+  const wk = weekRow(scene, 456, (cells, pop) => cells.forEach(({ c, pic }, i) => {
+    const on = i >= 1 && i <= 5 || (i === 6 && pop > 0);
+    pic.innerHTML = `<svg width="22" height="22" viewBox="-12 -12 24 24"><polygon points="${star(10)}" fill="${on ? "#d4a94a" : "none"}" stroke="#b08a3a" stroke-width="1.2"/></svg>`;
+    pic.style.transform = i === 6 && pop > 0 && pop < 1 ? `scale(${.4 + .6 * back(pop)})` : "";
+    c.style.color = i === 6 ? "#2a2116" : "#8a7a5a"; c.style.fontWeight = i === 6 ? 700 : 400;
+  }));
+  const ch = chrome(scene, { dark: false, btnBg: "#2a2116", btnFg: "#fbf6ea", np: "#6a5a3a" });
+  return t => {
+    scene.style.opacity = seg(t, 0, 300);
+    // The outline draws round as the days count in.
+    const dr = eio(seg(t, 300, 1500));
+    draws.forEach((d, i) => d.style.strokeDashoffset = d.dataset.l * (1 - clamp(dr * 1.2 - i * .1)));
+    pets.forEach((p, i) => {
+      const done = i < 5 ? t >= LIGHTS[i] : i === 5 ? t >= LAND : false;
+      const pop = i < 5 ? bump(t, LIGHTS[i], LIGHTS[i] + 240) : i === 5 ? bump(t, LAND, LAND + 420) : 0;
+      p.setAttribute("fill", done ? "#d4a94a" : "none");
+      p.setAttribute("opacity", i === 5 && !done ? .4 + .6 * Math.max(beat(t), sus(t) * .4) : i > 5 ? .45 * dr : 1);
+      p.parentNode.setAttribute("transform", `rotate(${i * 360 / 14}) scale(${1 + .12 * (i === 5 && !done ? beat(t) : pop)})`);
+    });
+    const fill = t < LAND ? .1 * beat(t) : eo(seg(t, LAND, LAND + 500));
+    fillc.setAttribute("opacity", fill);
+    fillc.setAttribute("transform", `scale(${t < LAND ? .9 : .7 + .3 * back(seg(t, LAND, LAND + 500))})`);
+    s.style.transform = `rotate(${t < LAND ? Math.sin(t / 30) * .6 * ei(sus(t)) : 0}deg)`;
+    count(t); line.style.opacity = seg(t, LAND + 400, LAND + 800);
+    fadeUp(label, eo(seg(t, 200, 600)), 8); wk.set(t); ch(t);
+  };
+}
+
+/* =====================================================================
+   3 · Maghrib — the screen opens at sunset. Each day counted brings the
+   night on and puts a star in it; at today the sky is dark and waiting,
+   and the brightest star comes out with the number.
+   ===================================================================== */
+function maghrib(scene) {
+  const sky = h("div", "abs", scene); css(sky, { inset: 0 });
+  const sun = h("div", "abs", scene); css(sun, { left: "105px", width: "90px", height: "90px", borderRadius: "50%", background: "radial-gradient(circle, #ffe2a8, #f6a35a 70%)", boxShadow: "0 0 60px 20px rgba(246,163,90,.45)" });
+  const hills = h("div", "abs", scene); css(hills, { left: 0, right: 0, bottom: 0, height: "300px" });
+  hills.innerHTML = `<svg width="300" height="300" viewBox="0 0 300 300" style="display:block"><path class="h1" d="M0 70 Q60 40 120 62 T240 54 T300 60 L300 300 L0 300Z"/><path class="h2" d="M0 104 Q80 78 160 100 T300 92 L300 300 L0 300Z"/></svg>`;
+  const h1 = hills.querySelector(".h1"), h2 = hills.querySelector(".h2");
+  const STARS = [[64, 92], [226, 74], [120, 140], [258, 160], [36, 196]], BIG = [196, 128];
+  const st = h("div", "abs", scene); css(st, { inset: 0 });
+  st.innerHTML = `<svg width="300" height="650" style="overflow:visible"><defs><radialGradient id="sh"><stop offset="0" stop-color="#fff" stop-opacity=".8"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient></defs>
+    ${STARS.map(([x, y]) => `<g class="s" transform="translate(${x} ${y})"><circle r="8" fill="url(#sh)"/><circle r="1.8" fill="#fff"/></g>`).join("")}
+    <g class="big" transform="translate(${BIG[0]} ${BIG[1]})"><circle r="26" fill="url(#sh)"/><path d="M0 -15 L2.4 -2.4 L15 0 L2.4 2.4 L0 15 L-2.4 2.4 L-15 0 L-2.4 -2.4Z" fill="#fff"/><circle class="ring" r="9" fill="none" stroke="#fff" stroke-width="1" stroke-dasharray="2 3"/></g></svg>`;
+  const stars = [...st.querySelectorAll(".s")], big = st.querySelector(".big"), ring = st.querySelector(".ring");
+  const count = counter(scene, { size: 120, color: "#fff", top: 316, weight: 200, track: "-.04em" });
+  const label = h("div", "abs", scene, "day streak"); css(label, { left: 0, right: 0, top: "440px", textAlign: "center", fontSize: "14px", fontWeight: 600, letterSpacing: ".22em", textTransform: "uppercase", color: "rgba(255,255,255,.85)" });
+  const line = h("div", "abs meaning", scene, "Full moon in 8 days"); css(line, { left: 0, right: 0, top: "464px", textAlign: "center", fontSize: "14px", color: "rgba(255,226,200,.8)" });
+  const wk = weekRow(scene, 500, (cells, pop) => cells.forEach(({ c, pic }, i) => {
+    const on = i >= 1 && i <= 5 || (i === 6 && pop > 0);
+    pic.innerHTML = `<svg width="16" height="16" viewBox="-8 -8 16 16">${on ? `<path d="M0 -6 L1.2 -1.2 L6 0 L1.2 1.2 L0 6 L-1.2 1.2 L-6 0 L-1.2 -1.2Z" fill="#fff"/>` : `<circle r="2" fill="rgba(255,255,255,.25)"/>`}</svg>`;
+    pic.style.transform = i === 6 && pop > 0 && pop < 1 ? `scale(${.4 + .8 * back(pop)})` : "";
+    c.style.color = i === 6 ? "#fff" : "rgba(255,255,255,.55)";
+  }));
+  const ch = chrome(scene, { btnBg: "#fff", btnFg: "#141432", np: "rgba(255,255,255,.7)" });
+  // Sunset to night, keyed to how many days have counted.
+  const TOP = [[0, "#f2a46b"], [.35, "#8a4a7a"], [.7, "#2a2160"], [1, "#0b0d2a"]];
+  const MID = [[0, "#f7c59a"], [.35, "#d0707a"], [.7, "#4a2f78"], [1, "#151640"]];
+  const LOW = [[0, "#ffd9a8"], [.35, "#f29a7a"], [.7, "#7a3f7a"], [1, "#24205a"]];
+  return t => {
+    scene.style.opacity = seg(t, 0, 300);
+    let k = 0; LIGHTS.forEach((a, i) => { k = lerp(k, (i + 1) / 6 * .7, eo(seg(t, a, a + 300))); });
+    k = lerp(k, 1, eio(seg(t, LIGHTS[4] + 200, LAND)));
+    sky.style.background = `linear-gradient(${gradAt(TOP, k)} 0%, ${gradAt(MID, k)} 50%, ${gradAt(LOW, k)} 72%)`;
+    css(sun, { top: `${lerp(250, 400, eio(clamp(k * 1.25)))}px`, opacity: 1 - seg(k, .6, .85) });
+    h1.setAttribute("fill", gradAt([[0, "#a3546a"], [.5, "#4a2550"], [1, "#0e0c24"]], k));
+    h2.setAttribute("fill", gradAt([[0, "#6e3050"], [.5, "#2a1638"], [1, "#07061a"]], k));
+    stars.forEach((s, i) => {
+      const p = seg(t, LIGHTS[i], LIGHTS[i] + 260);
+      s.setAttribute("opacity", p * (.75 + .25 * Math.sin(t / 400 + i)));
+      s.setAttribute("transform", `translate(${STARS[i][0]} ${STARS[i][1]}) scale(${p ? 1 + .8 * bump(t, LIGHTS[i], LIGHTS[i] + 260) : 0})`);
+    });
+    // Where today's star will be: a faint dashed ring that beats, then the star.
+    const land = seg(t, LAND, LAND + 500);
+    ring.setAttribute("opacity", t < LAND ? seg(t, 1450, 1700) * (.4 + .6 * beat(t)) : 1 - land);
+    ring.setAttribute("transform", `scale(${1 + .5 * beat(t)})`);
+    [...big.children].forEach((c, i) => { if (c !== ring) c.setAttribute("opacity", t < LAND ? 0 : eo(land)); });
+    big.setAttribute("transform", `translate(${BIG[0]} ${BIG[1]}) scale(${t < LAND ? 1 : .3 + .7 * back(land)}) rotate(${t < LAND ? 0 : 45 * (1 - eo(land))})`);
+    count(t); line.style.opacity = seg(t, LAND + 400, LAND + 800);
+    fadeUp(label, eo(seg(t, 200, 600)), 8); wk.set(t); ch(t);
+  };
+}
+
+/* =====================================================================
+   4 · Rosette — a fourteen-point star, a tile of geometric pattern, one
+   point a day. The pattern around it wakes as today's point fills.
+   ===================================================================== */
+function rosette(scene) {
+  css(scene, { background: "radial-gradient(110% 70% at 50% 32%, #0b4a48 0%, #06302f 50%, #041d1d 100%)" });
+  // The faint field of eight-point stars behind.
+  const field = h("div", "abs", scene); css(field, { inset: 0 });
+  const st8 = (cx, cy, r) => { const pts = Array.from({ length: 16 }, (_, i) => { const a = (i * 22.5) * Math.PI / 180, rr = i % 2 ? r * .55 : r; return `${(cx + rr * Math.cos(a)).toFixed(1)},${(cy + rr * Math.sin(a)).toFixed(1)}`; }); return `<polygon points="${pts.join(" ")}"/>`; };
+  let tiles = ""; for (let y = -20; y < 680; y += 60) for (let x = (y / 60) % 2 ? 0 : 30; x < 330; x += 60) tiles += st8(x, y, 22);
+  field.innerHTML = `<svg width="300" height="650"><g class="tiles" fill="none" stroke="#3fd0c9" stroke-width=".8">${tiles}</g></svg>`;
+  const tilesG = field.querySelector(".tiles");
+  const N = 14, Ro = 96, Ri = 44, C = [150, 200];
+  const petal = i => { const a0 = (i * 360 / N - 90) * Math.PI / 180, a1 = ((i + .5) * 360 / N - 90) * Math.PI / 180, a2 = ((i + 1) * 360 / N - 90) * Math.PI / 180;
+    const p = (r, a) => `${(C[0] + r * Math.cos(a)).toFixed(1)},${(C[1] + r * Math.sin(a)).toFixed(1)}`;
+    return `M${p(Ri, a0)} L${p(Ro, a1)} L${p(Ri, a2)} L${p(Ri * .55, a1)}Z`; };
+  const s = h("div", "abs", scene); css(s, { inset: 0 });
+  s.innerHTML = `<svg width="300" height="650"><defs><radialGradient id="tq" cx="50%" cy="40%"><stop offset="0" stop-color="#9ff5ee"/><stop offset="1" stop-color="#2bb5ad"/></radialGradient></defs>
+    <circle class="halo" cx="${C[0]}" cy="${C[1]}" r="130" fill="#3fd0c9" opacity="0" style="filter:blur(18px)"/>
+    ${Array.from({ length: N }, (_, i) => `<path class="p" d="${petal(i)}" stroke="#e6c46a" stroke-width="1.2" stroke-linejoin="round"/>`).join("")}
+    <circle cx="${C[0]}" cy="${C[1]}" r="${Ri * .5}" fill="#062a2a" stroke="#e6c46a" stroke-width="1.2"/>
+    <circle cx="${C[0]}" cy="${C[1]}" r="${Ro + 10}" fill="none" stroke="#e6c46a" stroke-width="1" opacity=".5"/></svg>`;
+  const ps = [...s.querySelectorAll(".p")], halo = s.querySelector(".halo");
+  const count = counter(scene, { size: 64, color: "#eafffd", todayColor: "#9ff5ee", top: 340, track: "-.04em" });
+  const label = h("div", "abs", scene, "day streak"); css(label, { left: 0, right: 0, top: "408px", textAlign: "center", fontSize: "17px", fontWeight: 700, color: "#eafffd" });
+  const line = h("div", "abs", scene, "Full moon in 8 days"); css(line, { left: 0, right: 0, top: "432px", textAlign: "center", fontSize: "12.5px", color: "#e6c46a" });
+  const wk = weekRow(scene, 470, (cells, pop) => cells.forEach(({ c, pic }, i) => {
+    const on = i >= 1 && i <= 5 || (i === 6 && pop > 0);
+    pic.innerHTML = `<svg width="20" height="20" viewBox="-10 -10 20 20"><path d="M0 -8 L3 0 L0 8 L-3 0Z" transform="rotate(45)" fill="${on ? "#3fd0c9" : "none"}" stroke="${on ? "#9ff5ee" : "#2a5a58"}" stroke-width="1.2"/></svg>`;
+    pic.style.transform = i === 6 && pop > 0 && pop < 1 ? `scale(${.4 + .6 * back(pop)})` : "";
+    c.style.color = i === 6 ? "#eafffd" : "#7aaaa6";
+  }));
+  const ch = chrome(scene, { btnBg: "#eafffd", btnFg: "#06302f", np: "#9ac8c4" });
+  return t => {
+    scene.style.opacity = seg(t, 0, 300);
+    const land = seg(t, LAND, LAND + 500);
+    ps.forEach((p, i) => {
+      const done = i < 5 ? t >= LIGHTS[i] : i === 5 ? t >= LAND : false;
+      const pop = i < 5 ? bump(t, LIGHTS[i], LIGHTS[i] + 240) : i === 5 ? bump(t, LAND, LAND + 420) : 0;
+      p.setAttribute("fill", done ? (i === 5 && land < 1 ? mix("#e6c46a", "#3fd0c9", land) : "url(#tq)") : i === 5 ? `rgba(63,208,201,${(.08 + .35 * beat(t)).toFixed(2)})` : "rgba(63,208,201,.06)");
+      p.setAttribute("stroke-opacity", i === 5 && !done ? .4 + .6 * Math.max(beat(t), sus(t) * .5) : done ? 1 : .45);
+      const a = ((i + .5) * 360 / N - 90) * Math.PI / 180, push = 7 * (i === 5 && !done ? beat(t) : pop);
+      p.setAttribute("transform", `translate(${(Math.cos(a) * push).toFixed(1)} ${(Math.sin(a) * push).toFixed(1)})`);
+    });
+    halo.setAttribute("opacity", t < LAND ? .08 * sus(t) : .35 * bump(t, LAND, LAND + 1600) + .08);
+    // The field lights outward from the rosette when today lands.
+    tilesG.setAttribute("stroke-opacity", t < LAND ? .07 : .07 + .35 * bump(t, LAND + 100, LAND + 1500));
+    s.style.transform = `rotate(${t < LAND ? lerp(0, 3, eio(seg(t, 300, LAND))) + Math.sin(t / 28) * .5 * ei(sus(t)) : 3 + (360 / 14 / 4) * eo(land)}deg)`; s.style.transformOrigin = "150px 200px";
+    count(t); line.style.opacity = seg(t, LAND + 400, LAND + 800);
+    fadeUp(label, eo(seg(t, 200, 600)), 8); wk.set(t); ch(t);
+  };
+}
+
+/* =====================================================================
+   5 · Phases — black and silver, nothing else. The moon's fourteen
+   phases run past like a film strip, slow, and stop on an empty frame;
+   today's moon grows into it. Then the strip steps back to show them all.
+   ===================================================================== */
+function phases(scene) {
+  css(scene, { background: "#000" });
+  const litPath = (f, c = 50, r = 40) => { if (f <= 0) return null; if (f >= 1) return `M${c} ${c - r} A${r} ${r} 0 1 1 ${c} ${c + r} A${r} ${r} 0 1 1 ${c} ${c - r}Z`; const rx = Math.abs(1 - 2 * f) * r; return `M${c} ${c - r} A${r} ${r} 0 0 1 ${c} ${c + r} A${rx} ${r} 0 0 ${f < .5 ? 0 : 1} ${c} ${c - r}Z`; };
+  const moon = (f, dashed) => `<svg viewBox="0 0 100 100" width="100%" height="100%" style="overflow:visible"><defs><radialGradient id="sv" cx="62%" cy="34%" r="80%"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#9aa3ad"/></radialGradient></defs>
+    ${dashed ? `<circle cx="50" cy="50" r="40" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="1.2" stroke-dasharray="3 4"/>` : `<circle cx="50" cy="50" r="40" fill="#111"/>${f > 0 ? `<path d="${litPath(f)}" fill="url(#sv)"/>` : ""}<circle cx="50" cy="50" r="40" fill="none" stroke="#fff" stroke-opacity=".18" stroke-width="1"/>`}</svg>`;
+  const strip = h("div", "abs", scene); css(strip, { left: 0, top: "120px", height: "160px", width: "300px" });
+  const W = 120; // one frame's width when close
+  const frames = Array.from({ length: 14 }, (_, i) => { const f = h("div", "abs", strip); css(f, { top: 0, width: W + "px", height: "160px", display: "flex", alignItems: "center", justifyContent: "center" }); const m = h("div", "", f); css(m, { width: "96px", height: "96px" }); const lbl = h("div", "abs", f, String(i + 1)); css(lbl, { bottom: "-6px", left: 0, right: 0, textAlign: "center", fontSize: "10px", color: "#666", fontVariantNumeric: "tabular-nums" }); return { f, m, lbl }; });
+  frames.forEach(({ m }, i) => { m.innerHTML = moon(i < 5 ? (i + 1) / 14 : 0, i === 5); });
+  const today = h("div", "abs", strip); css(today, { width: "96px", height: "96px", top: "32px" }); today.innerHTML = moon(6 / 14);
+  const count = counter(scene, { size: 96, color: "#fff", top: 340, weight: 250, track: "-.04em" });
+  const label = h("div", "abs", scene, "day streak"); css(label, { left: 0, right: 0, top: "442px", textAlign: "center", fontSize: "13px", fontWeight: 500, letterSpacing: ".24em", textTransform: "uppercase", color: "#bbb" });
+  const line = h("div", "abs", scene, "Full moon in 8 days"); css(line, { left: 0, right: 0, top: "466px", textAlign: "center", fontSize: "12.5px", color: "#777" });
+  const ch = chrome(scene, { btnBg: "#fff", btnFg: "#000", np: "#777" });
+  // Where the strip's centre sits over time: frame 1 → 5, slowing, then onto 6.
+  const centreAt = t => { let c = 0; LIGHTS.forEach((a, i) => { c = lerp(c, i, eio(seg(t, a, a + 220))); }); return lerp(c, 5, eio(seg(t, LIGHTS[4] + 300, BEAT1 + 100))); };
+  return t => {
+    scene.style.opacity = seg(t, 0, 300);
+    const out = eio(seg(t, LAND + 700, LAND + 1500)); // the strip stepping back
+    const w = lerp(W, 18.5, out), centre = lerp(centreAt(t), 6.5, out);
+    frames.forEach(({ f, m, lbl }, i) => {
+      const x = 150 + (i - centre) * w - w / 2;
+      const d = Math.abs(i - centreAt(t));
+      css(f, { left: x + "px", width: w + "px", opacity: lerp(i === 5 ? 1 : clamp(1 - d * .38, .12, 1), i <= 5 ? 1 : .6, out) });
+      const sz = lerp(96, 15.5, out); css(m, { width: sz + "px", height: sz + "px" });
+      lbl.style.opacity = 1 - out;
+      if (i === 5) m.style.transform = `scale(${t < LAND ? 1 + .14 * beat(t) : 1})`;
+    });
+    // Today's moon grows into the empty frame and stays with it as the strip steps back.
+    const land = seg(t, LAND, LAND + 500);
+    const sz = lerp(96, 15.5, out);
+    css(today, { left: (150 + (5 - centre) * w - sz / 2) + "px", width: sz + "px", height: sz + "px", top: (80 - sz / 2) + "px", opacity: t < LAND ? 0 : 1, transform: `scale(${t < LAND ? .2 : .2 + .8 * back(land)})` });
+    strip.style.filter = t >= LAND ? `drop-shadow(0 0 ${18 * bump(t, LAND, LAND + 1200)}px rgba(255,255,255,.6))` : "";
+    count(t); line.style.opacity = seg(t, LAND + 400, LAND + 800);
+    fadeUp(label, eo(seg(t, 200, 600)), 8); ch(t);
+  };
+}
+
+const OPTIONS = [["Lanterns", lanterns], ["Ink and gold", inkGold], ["Maghrib", maghrib], ["Rosette", rosette], ["Phases", phases]];
+const q = new URLSearchParams(location.search);
+const frozen = q.has("t") ? +q.get("t") : q.has("manual") ? 0 : null;
+const grid = document.getElementById("grid");
+const renders = [];
+OPTIONS.forEach(([name, make], i) => {
+  const cell = h("div", "cell", grid);
+  h("div", "name", cell, `<i>${i + 1}</i>${name}`);
+  const phone = h("div", "phone", cell);
+  const scene = h("div", "scene", phone);
+  renders.push({ f: make(scene), scene });
+});
+const render = t => renders.forEach(({ f, scene }) => { f(t); scene.style.opacity = Math.min(+scene.style.opacity, 1 - seg(t, LOOP - 450, LOOP)); });
+if (q.has("manual")) window.__render = render;
+else { const t0 = performance.now(); const tick = now => { render(frozen ?? (now - t0) % LOOP); if (frozen === null) requestAnimationFrame(tick); }; requestAnimationFrame(tick); }
+</script>
+</body>
+</html>

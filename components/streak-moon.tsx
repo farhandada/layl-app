@@ -207,11 +207,13 @@ function clamp(n: number) {
 }
 
 /**
- * The lit part of a waxing moon. The terminator is half an ellipse whose
+ * The lit part of a waxing moon, in the moon's 100-unit box (centre 50,
+ * radius 40). Exported for the streak moment, which outlines today's slice
+ * before it is lit. The terminator is half an ellipse whose
  * width runs from the full radius (new and full) to nothing (half), bulging
  * into the dark side before half and into the lit side after.
  */
-function litPath(f: number, c: number, r: number, waning = false): string | null {
+export function litPath(f: number, c = 50, r = 40, waning = false): string | null {
   if (f <= 0) return null;
   if (f >= 1) return `M${c} ${c - r} A${r} ${r} 0 1 1 ${c} ${c + r} A${r} ${r} 0 1 1 ${c} ${c - r}Z`;
   const rx = Math.abs(1 - 2 * f) * r;

@@ -646,15 +646,11 @@ input[type="range"]:active::-moz-range-thumb {
 }
 
 /* ---- Streak moment (components/streak-celebration.tsx) ----
-   The moon rises out of the water, the light on the water shimmers (the
-   sign-in screen's login-wave and login-shimmer, shared), the
-   stars come out and the count settles in. All of it only with motion
-   allowed; under Reduce Motion the scene simply stands. */
+   The moon's rise and wind-up are driven frame by frame from the component;
+   these are the pieces that play once on a beat (the burst, the sparks, the
+   count rolling, the week). All of it only with motion allowed; under
+   Reduce Motion the scene simply stands. */
 @keyframes streak-fade { from { opacity: 0; } to { opacity: 1; } }
-@keyframes streak-rise {
-  from { transform: translateY(46dvh) scale(0.9); }
-  to { transform: translateY(0) scale(1); }
-}
 @keyframes streak-copy-up {
   from { opacity: 0; transform: translateY(14px); }
   to { opacity: 1; transform: translateY(0); }
@@ -662,13 +658,9 @@ input[type="range"]:active::-moz-range-thumb {
 @keyframes streak-twinkle { from { opacity: 0; } }
 @media (prefers-reduced-motion: no-preference) {
   .streak-moment { animation: streak-fade 0.35s ease-out both; }
-  .streak-rise { animation: streak-rise 0.9s cubic-bezier(0.16, 1, 0.3, 1) 0.1s both; }
-  .streak-copy { animation: streak-copy-up 0.6s cubic-bezier(0.16, 1, 0.3, 1) 0.8s both; }
   .streak-star { animation: streak-twinkle 1.6s ease-out both; }
   .streak-leave { animation: streak-fade 0.22s ease-in reverse both; }
-  .streak-late { animation: streak-copy-up 0.5s cubic-bezier(0.16, 1, 0.3, 1) 1.5s both; }
   .streak-week-in { animation: streak-copy-up 0.5s cubic-bezier(0.16, 1, 0.3, 1) both; }
-  .streak-bounce { animation: streak-bounce 0.55s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
   .streak-pop { animation: streak-pop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
   .streak-bead-pop {
     transform-box: fill-box;
@@ -681,14 +673,8 @@ input[type="range"]:active::-moz-range-thumb {
   .streak-roll-in { animation: streak-roll-in 0.55s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
 }
 
-/* The day being earned: the moon bounces as its new slice lights, today's
-   bead and today's moon in the week pop, sparks fly off the moon, and the
-   count rolls over — Duolingo's beat, in Layl's moonlight (Nov 2026). */
-@keyframes streak-bounce {
-  0% { transform: scale(1); }
-  40% { transform: scale(1.12); }
-  100% { transform: scale(1); }
-}
+/* The day being earned: today's moon in the week pops, sparks fly off the
+   moon, and the count rolls over — Duolingo's beat, in Layl's moonlight. */
 @keyframes streak-pop {
   0% { transform: scale(0); opacity: 0; }
   60% { transform: scale(1.35); opacity: 1; }
@@ -731,4 +717,10 @@ html:has([data-scrub]) [data-stack-fade] {
 @keyframes circle-star { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.78; transform: scale(0.88); } }
 @media (prefers-reduced-motion: no-preference) {
   .circle-star { animation: circle-star 3.4s ease-in-out infinite; }
+}
+
+/* Today's outline in the streak moment's week, drawn on as today lands. */
+@keyframes streak-ring-in { from { opacity: 0; transform: scale(0.85); } }
+@media (prefers-reduced-motion: no-preference) {
+  .streak-ring-in { animation: streak-ring-in 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) 0.2s both; }
 }

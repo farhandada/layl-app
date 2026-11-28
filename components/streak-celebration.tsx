@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import StreakMoon, { MoonBeads, MoonTally } from "@/components/streak-moon";
+import StreakMoon, { litPath, MoonTally } from "@/components/streak-moon";
 import StreakWeek from "@/components/streak-week";
 import { useStreak } from "@/components/use-streak";
 import { usePlayer } from "@/components/player-provider";
@@ -18,7 +18,8 @@ import { nowPlayingHeld } from "@/lib/now-playing";
 
 /**
  * The moment the day's goal is met: the screen goes to the night sky, the
- * moon rises out of the water and grows its phase, and the count ticks over.
+ * light comes up on the horizon, the moon rises grey and waits, then catches
+ * today's light; the count above it ticks over and today lands in the week.
  * The recitation carries on underneath — the user chose a full screen, right
  * when it's earned, over a banner or waiting; nothing here touches playback.
  *
@@ -121,17 +122,61 @@ export default function StreakCelebration() {
 }
 
 /**
- * The beats, in milliseconds from opening. The moon has risen by FILL_AT;
- * then today's slice lights and the moon bounces, the count rolls over a beat
- * later, and the week comes in with today's moon popping last.
+ * The beats, in milliseconds from opening — Duolingo's build-up in Layl's
+ * night (the owner's pick, "Week on the water", from
+ * mockups/streak-moment/horizons.html, Nov 28 2026). The light comes up on
+ * the horizon before anything else; the moon rises grey, at yesterday's
+ * phase, with yesterday's count greyed above it; it waits, today's slice a
+ * dashed outline, trembling more and more; then it catches its light with a
+ * jump and a burst, the count rolls over, today lands in the week, and the
+ * button comes up. A tap anywhere skips to the end.
  */
-const FILL_AT = 1000;
-const GROW_MS = 700;
-const ROLL_AT = 1350;
-const WEEK_AT = 1600;
-/** How long today's slice stays lit in the accent before it settles. */
-const HIGHLIGHT_HOLD_MS = 1500;
+const GLOW_AT = 200;
+const RISE_AT = 1100;
+const RISEN_AT = 2300;
+const WIND_AT = 2400;
+const IGNITE_AT = 3050;
+const TICK_AT = 3300;
+const CHECK_AT = 3850;
+const BUTTON_AT = 4350;
+/** Today's slice stays lit in the accent this long after it lands, then settles. */
+const HIGHLIGHT_UNTIL = IGNITE_AT + 1500;
 const HIGHLIGHT_FADE_MS = 900;
+/** Nothing moves after this; the clock stops. */
+const END_AT = HIGHLIGHT_UNTIL + HIGHLIGHT_FADE_MS;
+
+const clamp = (x: number) => Math.max(0, Math.min(1, x));
+const seg = (t: number, a: number, b: number) => clamp((t - a) / (b - a));
+const easeOut = (x: number) => 1 - Math.pow(1 - x, 3);
+const easeInOut = (x: number) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+const easeIn = (x: number) => x * x * x;
+const bump = (t: number, a: number, b: number) => Math.sin(Math.PI * seg(t, a, b));
+
+/**
+ * Milliseconds since the moment opened, one render a frame until END_AT.
+ * `skip` jumps to the end.
+ */
+function useMomentClock(reduce: boolean) {
+  const [t, setT] = useState(reduce ? END_AT : 0);
+  const skipped = useRef(false);
+  useEffect(() => {
+    if (reduce) return;
+    let raf = 0;
+    let start = 0;
+    const frame = (now: number) => {
+      if (!start) start = now;
+      const next = skipped.current ? END_AT : Math.min(END_AT, now - start);
+      setT(next);
+      if (next < END_AT) raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
+    return () => cancelAnimationFrame(raf);
+  }, [reduce]);
+  const skip = useCallback(() => {
+    skipped.current = true;
+  }, []);
+  return [t, skip] as const;
+}
 
 function Moment({ days, onClose }: { days: number; onClose: () => void }) {
   const { current, isPlaying } = usePlayer();
@@ -145,46 +190,11 @@ function Moment({ days, onClose }: { days: number; onClose: () => void }) {
   // full one.
   const from = moonDay(days) === 1 ? 0 : moonFraction(days - 1);
   const to = moonFraction(days);
-  const reduce =
-    typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const [fraction, setFraction] = useState(reduce ? to : from);
-  const [highlight, setHighlight] = useState(reduce ? 0 : 1);
-  const [beat, setBeat] = useState<"rise" | "fill" | "roll" | "week">(reduce ? "week" : "rise");
+  const [reduce] = useState(
+    () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+  );
+  const [t, skip] = useMomentClock(reduce);
   const [leaving, setLeaving] = useState(false);
-
-  useEffect(() => {
-    if (reduce) return;
-    let raf = 0;
-    const timers = [
-      window.setTimeout(() => {
-        setBeat("fill");
-        let start = 0;
-        const grow = (t: number) => {
-          if (!start) start = t;
-          const k = Math.min(1, (t - start) / GROW_MS);
-          setFraction(from + (to - from) * (1 - Math.pow(1 - k, 3)));
-          if (k < 1) raf = requestAnimationFrame(grow);
-        };
-        raf = requestAnimationFrame(grow);
-      }, FILL_AT),
-      window.setTimeout(() => setBeat("roll"), ROLL_AT),
-      window.setTimeout(() => setBeat("week"), WEEK_AT),
-      window.setTimeout(() => {
-        let start = 0;
-        const fade = (t: number) => {
-          if (!start) start = t;
-          const k = Math.min(1, (t - start) / HIGHLIGHT_FADE_MS);
-          setHighlight(1 - k);
-          if (k < 1) raf = requestAnimationFrame(fade);
-        };
-        raf = requestAnimationFrame(fade);
-      }, FILL_AT + GROW_MS + HIGHLIGHT_HOLD_MS),
-    ];
-    return () => {
-      timers.forEach(window.clearTimeout);
-      cancelAnimationFrame(raf);
-    };
-  }, [reduce, from, to]);
 
   // Out with a fade rather than gone in a frame.
   const close = useCallback(() => {
@@ -201,10 +211,11 @@ function Moment({ days, onClose }: { days: number; onClose: () => void }) {
     return () => document.removeEventListener("keydown", onKey);
   }, [close]);
 
-  const filled = beat !== "rise";
-  const rolled = beat === "roll" || beat === "week";
+  const lit = t >= IGNITE_AT;
+  const rolled = t >= TICK_AT;
+  const checked = t >= CHECK_AT;
   const big = isMilestone(days);
-  const size = big ? 200 : 176;
+  const size = big ? 196 : 172;
   // A beat, not a caption. The number and the moon are the message; this is
   // only ever said on the days that are worth naming, and never explains.
   const toFull = FULL_MOON_DAYS - moonDay(days);
@@ -224,108 +235,146 @@ function Moment({ days, onClose }: { days: number; onClose: () => void }) {
               : `${days / 30} months`
             : `Full moon in ${toFull} ${toFull === 1 ? "day" : "days"}`;
 
-  // The week as it stood before today was earned, until the week's beat:
-  // today's moon then pops in at its new phase.
-  const week =
-    view && beat !== "week"
-      ? view.week.map((d, i) => (i === view.week.length - 1 ? { ...d, status: "today" as const } : d))
-      : view?.week;
+  // The week as it stood before today was earned, until today lands in it —
+  // and met from then on, whether or not the streak has been fetched again
+  // since: this moment only opens once today's goal is met.
+  const week = view?.week.map((d, i) =>
+    i === view.week.length - 1 ? { ...d, status: checked ? ("met" as const) : ("today" as const) } : d,
+  );
+
+  // The moon: up out of the water, then the wind-up — it sinks a touch,
+  // squashes and trembles, more and more — then a jump as it lights.
+  const glowUp = seg(t, GLOW_AT, RISE_AT + 500);
+  const risen = easeOut(seg(t, RISE_AT, RISEN_AT));
+  const wind = seg(t, WIND_AT, IGNITE_AT);
+  const squash = lit ? 0 : 0.04 * easeInOut(wind);
+  const shake = lit ? 0 : Math.sin(t / 24) * 2.4 * easeIn(wind);
+  const jump = bump(t, IGNITE_AT, IGNITE_AT + 420);
+  // Grey until it lights: yesterday's moon, waiting.
+  const light = easeOut(seg(t, IGNITE_AT, IGNITE_AT + 260));
+  const fraction = from + (to - from) * easeOut(seg(t, IGNITE_AT, IGNITE_AT + 450));
+  const highlight = lit ? 1 - seg(t, HIGHLIGHT_UNTIL, HIGHLIGHT_UNTIL + HIGHLIGHT_FADE_MS) : 0;
+  const outline = t > RISEN_AT && !lit ? 0.3 + 0.7 * Math.abs(Math.sin((t - RISEN_AT) / 180)) : 0;
+  const slice = litPath(to);
+  const footIn = easeOut(seg(t, BUTTON_AT, BUTTON_AT + 450));
 
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-label={`${days}-day streak`}
-      className={`streak-moment fixed inset-0 z-[90] overflow-hidden bg-[radial-gradient(100%_60%_at_50%_34%,#10283b_0%,#070c12_70%)] text-text ${
+      onClick={t < END_AT ? skip : undefined}
+      // The top runs from the page's own colour: Safari paints the strip
+      // behind the status bar in the theme colour (#080d13), and a sky that
+      // began navy there met it in a hard line — the moment looked cut off
+      // at the top (the owner's iPhone, Nov 28 2026).
+      className={`streak-moment fixed inset-0 z-[90] overflow-hidden bg-[linear-gradient(#080d13,rgba(8,13,19,0)_16dvh),radial-gradient(100%_60%_at_50%_38%,#10283b_0%,#070c12_70%)] text-text ${
         leaving ? "streak-leave" : ""
       }`}
     >
-      <Stars />
-      <div className="absolute inset-x-0 top-[11dvh] flex justify-center">
-        <div className="streak-rise">
-          <div className="relative" style={{ width: size, height: size }}>
-            <MoonBeads days={moonDay(days)} filled={filled} size={size} />
-            <div className={filled && !reduce ? "streak-bounce" : undefined}>
-              <StreakMoon
-                fraction={fraction}
-                from={from}
-                highlight={highlight}
-                size={size}
-                glow={big ? 1 : 0}
-                dark="#0f1b24"
-              />
-            </div>
-            {filled && !reduce && (
-              <>
-                {/* A ring of moonlight thrown off as the day lands: the
-                    slice alone is a fourteenth of a crescent, too small to
-                    be the moment by itself. */}
-                <span aria-hidden className="streak-burst pointer-events-none absolute inset-[10%] rounded-full border-[3px] border-[#34d399]" />
-                <span aria-hidden className="streak-burst pointer-events-none absolute inset-[10%] rounded-full border-2 border-[#d1fae5]" style={{ animationDelay: "120ms" }} />
-                <Sparks size={size} />
-              </>
-            )}
-          </div>
-        </div>
-      </div>
-      {/* The water, in front of the moon so it rises out of it: two swells
-          at the horizon with the moon's light broken across them, then the
-          deep water the copy sits on. */}
-      <div className="absolute inset-x-0 top-[44dvh] bottom-0 flex flex-col">
-        <Sea />
-        <div className="-mt-px flex-1 bg-[linear-gradient(#0a4d38_0,#073a2b_120px,#05261d_380px)]" />
-      </div>
+      <Stars dim={0.4 * glowUp} />
+      {/* The light on the horizon, before the moon. */}
+      <div
+        aria-hidden
+        className="absolute inset-x-[-15%] top-[calc(57dvh-110px)] h-[220px] bg-[radial-gradient(50%_50%_at_50%_50%,rgba(209,250,229,.38),rgba(52,211,153,.10)_45%,transparent_70%)]"
+        style={{ opacity: easeInOut(glowUp) * (1 - 0.45 * seg(t, IGNITE_AT, IGNITE_AT + 1500)) }}
+      />
 
-      {/* 50dvh, not 48: the number used to start where the light on the
-          water did, and the reflection ran into the top of it. */}
-      <div className="streak-copy absolute inset-x-0 top-[50dvh] px-6 text-center">
-        <div className="relative mx-auto h-[84px] overflow-hidden" aria-live="polite">
-          {!rolled ? (
-            <p className="absolute inset-x-0 text-[84px] leading-none font-black tracking-[-0.05em] tabular-nums">
-              {Math.max(0, days - 1)}
+      {/* The count, at the top of the sky: yesterday's in grey, rolled over to today's. */}
+      <div className="absolute inset-x-0 top-[calc(max(env(safe-area-inset-top),20px)+18px)] text-center">
+        <div className="relative mx-auto h-[78px] overflow-hidden" aria-live="polite">
+          <p
+            aria-hidden={rolled}
+            className={`absolute inset-x-0 text-[78px] leading-none font-black tracking-[-0.05em] text-[#4d5a66] tabular-nums ${
+              rolled ? (reduce ? "opacity-0" : "streak-roll-out") : ""
+            }`}
+          >
+            {Math.max(0, days - 1)}
+          </p>
+          {rolled && (
+            <p className={`absolute inset-x-0 text-[78px] leading-none font-black tracking-[-0.05em] tabular-nums ${reduce ? "" : "streak-roll-in"}`}>
+              {days}
             </p>
-          ) : (
-            <>
-              {!reduce && (
-                <p aria-hidden className="streak-roll-out absolute inset-x-0 text-[84px] leading-none font-black tracking-[-0.05em] tabular-nums">
-                  {Math.max(0, days - 1)}
-                </p>
-              )}
-              <p className={`absolute inset-x-0 text-[84px] leading-none font-black tracking-[-0.05em] text-[#d1fae5] tabular-nums ${reduce ? "" : "streak-roll-in"}`}>
-                {days}
-              </p>
-            </>
           )}
         </div>
-        <p className="mt-1 text-xl font-bold">day streak</p>
-        {line && (
-          <p className="mt-1.5 flex items-center justify-center gap-2.5 text-sm text-[#d1fae5]/85">
-            {line}
-            {/* The moon just finished, going into the count: it lands with
-                the week, after the number has rolled. */}
-            {earned > 0 && (beat === "week" || reduce) && (
-              <MoonTally count={earned} className={`text-[15px] text-text ${reduce ? "" : "streak-pop"}`} />
-            )}
-          </p>
+        <p className={`mt-1 text-xl font-bold transition-colors duration-300 ${rolled ? "text-text" : "text-[#4d5a66]"}`}>day streak</p>
+      </div>
+
+      <div className="absolute top-[37dvh] left-1/2" style={{ width: 0, height: 0 }}>
+        <div
+          className="absolute"
+          style={{
+            width: size,
+            height: size,
+            left: -size / 2,
+            top: -size / 2,
+            transform: `translate(${shake}px, calc(${(1 - risen) * 20}dvh + ${(1 - risen) * (size / 2 + 30) + squash * 40 - 18 * jump}px)) scale(${1 + squash + 0.1 * jump}, ${1 - squash + 0.12 * jump})`,
+          }}
+        >
+          {/* The filter on the moon alone: today's outline below stays green. */}
+          <div style={{ filter: light < 1 ? `grayscale(${1 - light}) brightness(${0.55 + 0.45 * light})` : undefined }}>
+            <StreakMoon
+              fraction={fraction}
+              from={from}
+              highlight={highlight}
+              size={size}
+              glow={big ? 1 : 0.3 + 0.6 * bump(t, IGNITE_AT, IGNITE_AT + 1500)}
+              dark="#0f1b24"
+            />
+          </div>
+          {outline > 0 && slice && (
+            <svg aria-hidden viewBox="0 0 100 100" className="absolute inset-0" style={{ width: size, height: size, opacity: outline }}>
+              <path d={slice} fill="none" stroke="#34d399" strokeWidth={1.6} strokeDasharray="3 3" />
+            </svg>
+          )}
+        </div>
+        {lit && !reduce && (
+          <>
+            {/* A ring of moonlight thrown off as the day lands. */}
+            <span aria-hidden className="streak-burst pointer-events-none absolute rounded-full border-[3px] border-[#34d399]" style={{ width: size * 0.8, height: size * 0.8, left: -size * 0.4, top: -size * 0.4 }} />
+            <span aria-hidden className="streak-burst pointer-events-none absolute rounded-full border-2 border-[#d1fae5]" style={{ width: size * 0.8, height: size * 0.8, left: -size * 0.4, top: -size * 0.4, animationDelay: "120ms" }} />
+            <Sparks size={size} />
+          </>
         )}
-        {/* Room kept for the week while it loads, so nothing jumps. */}
-        <div className="mx-auto mt-5 h-[52px] max-w-sm">
-          {week && (beat === "roll" || beat === "week" || reduce) && (
+      </div>
+
+      {/* The water, in front of the moon so it rises out of it: the sign-in
+          screen's navy sea, not the green it was. */}
+      <div className="absolute inset-x-0 top-[57dvh] bottom-0 flex flex-col">
+        <Sea />
+        <div className="-mt-px flex-1 bg-[linear-gradient(#0f1e31_0,#0c1828_150px,#080d13_420px)]" />
+      </div>
+
+      {/* The week, on a band of darker water. Room is kept while it loads, so nothing jumps. */}
+      <div className="streak-week-in absolute inset-x-4 top-[calc(57dvh+68px)] rounded-[20px] border border-[#d1fae5]/[0.08] bg-[#040a12]/55 px-2 pt-3 pb-2.5">
+        <div className="h-[52px]">
+          {week && (
             <StreakWeek
               week={week}
-              streakDays={beat === "week" ? days : Math.max(0, days - 1)}
-              popToday={beat === "week" && !reduce}
-              className="streak-week-in rounded-2xl bg-[#04201a]/70 px-2 py-2"
+              streakDays={checked ? days : Math.max(0, days - 1)}
+              popToday={checked && !reduce}
+              ringToday={checked}
             />
           )}
         </div>
+        <p
+          className="mt-2.5 flex items-center justify-center gap-2.5 border-t border-[#d1fae5]/[0.08] pt-2.5 text-[13px] text-muted transition-opacity duration-300"
+          style={{ opacity: rolled ? 1 : 0.4 }}
+        >
+          {line}
+          {/* The moon just finished, going into the count: it lands with today. */}
+          {earned > 0 && checked && (
+            <MoonTally count={earned} className={`text-[15px] text-text ${reduce ? "" : "streak-pop"}`} />
+          )}
+        </p>
       </div>
 
-      <div className="streak-late absolute inset-x-6 bottom-[calc(1.25rem+env(safe-area-inset-bottom))] space-y-2.5">
+      <div
+        className="absolute inset-x-6 bottom-[calc(1.25rem+env(safe-area-inset-bottom))] space-y-2.5"
+        style={{ opacity: footIn, transform: `translateY(${(1 - footIn) * 14}px)`, pointerEvents: footIn > 0.5 ? undefined : "none" }}
+      >
         {/* Only on a screen tall enough to hold it clear of the week above.
-            The gap between the two is half the screen's height less 380px:
-            20px at 800, 42 at 844, and nothing at all at 760. Shorter phones
-            still have it in Settings. */}
+            Shorter phones still have it in Settings. */}
         <ReminderOffer className="hidden pb-1.5 [@media(min-height:800px)]:flex" />
         <button
           onClick={close}
@@ -346,21 +395,15 @@ function Moment({ days, onClose }: { days: number; onClose: () => void }) {
 }
 
 /**
- * The horizon: the sign-in screen's sea (lib/moon-water.ts), cut to the strip
- * nearest the sky. Until Nov 2026 the light here was a funnel of evenly
- * spaced bars running into the count — read as an icon, and the owner said it
- * looked out of place. Broken strokes that shimmer one at a time are what
- * moonlight on moving water looks like, and what the sign-in screen already
- * draws, so the app has one sea.
- *
- * Kept to the top ~45 units (about 47px on a phone) so the count below has
- * clear water. The swells' fills meet the deep water's first colour at the
- * bottom edge, so there is no seam.
+ * The horizon: the sign-in screen's sea (lib/moon-water.ts and its navy),
+ * cut to the strip nearest the sky, with the moon's light broken across it.
+ * The swells' fills meet the deep water's first colour at the bottom edge,
+ * so there is no seam.
  */
 const SEA_H = 60;
 const SEA = [
-  { top: 5, amp: 2.5, len: 130, phase: 0.4, from: "#0c6e50", to: "#0b6249", drift: 26 },
-  { top: 27, amp: 4, len: 170, phase: 1.8, from: "#0b5c44", to: "#0a4d38", drift: 21 },
+  { top: 5, amp: 2.5, len: 130, phase: 0.4, from: "#1a3150", to: "#13243a", drift: 26 },
+  { top: 27, amp: 4, len: 170, phase: 1.8, from: "#13243a", to: "#0f1e31", drift: 21 },
 ].map((w) => ({ ...w, d: wavePath(w.top, w.amp, w.len, w.phase, 390, SEA_H) }));
 const SEA_LIGHT = [glade(2, 9, 25, 116, 76, 195), glade(3, 31, 46, 76, 40, 195)];
 
@@ -402,19 +445,22 @@ function Sea() {
   );
 }
 
-/** A handful of sparks off the moon as the day lands. Fixed angles, so it's the same every time. */
+/**
+ * A handful of sparks off the moon as the day lands. Fixed angles, so it's
+ * the same every time; kept short of the count above the moon.
+ */
 function Sparks({ size }: { size: number }) {
   const angles = [0, 32, 68, 104, 140, 176, 212, 248, 284, 320];
   return (
-    <div aria-hidden className="pointer-events-none absolute inset-0">
+    <div aria-hidden className="pointer-events-none absolute">
       {angles.map((a, i) => (
         <span
           key={a}
-          className="streak-spark absolute top-1/2 left-1/2 -mt-1 -ml-1 h-2 w-2 rounded-full"
+          className="streak-spark absolute -mt-1 -ml-1 h-2 w-2 rounded-full"
           style={{
             background: i % 3 === 0 ? "#34d399" : "#d1fae5",
             ["--a" as string]: `${a}deg`,
-            ["--d" as string]: `${size * (0.62 + (i % 3) * 0.09)}px`,
+            ["--d" as string]: `${size * (0.5 + (i % 3) * 0.06)}px`,
             animationDelay: `${(i % 4) * 30}ms`,
           }}
         />
@@ -423,14 +469,17 @@ function Sparks({ size }: { size: number }) {
   );
 }
 
-/** Placed by a fixed sequence, so the sky is the same every time. */
-function Stars() {
+/**
+ * Placed by a fixed sequence, so the sky is the same every time. `dim` fades
+ * them as the light comes up on the horizon.
+ */
+function Stars({ dim = 0 }: { dim?: number }) {
   const stars: { x: number; y: number; o: number }[] = [];
   let seed = 3;
   const next = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
   for (let i = 0; i < 40; i++) stars.push({ x: next() * 100, y: 6 + next() * 38, o: 0.3 + ((i * 7) % 10) / 14 });
   return (
-    <div aria-hidden className="absolute inset-0">
+    <div aria-hidden className="absolute inset-0" style={{ opacity: 1 - dim }}>
       {stars.map((s, i) => (
         <span
           key={i}

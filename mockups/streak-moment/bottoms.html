@@ -1,0 +1,385 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Layl — streak moment, bottom halves</title>
+<style>
+  @font-face { font-family:"Geist"; src:url(geist.woff2) format("woff2"); font-weight:100 900; }
+  :root {
+    --bg:#080d13; --text:#f4f4f5; --muted:#97a3b0; --accent:#34d399; --glow:#d1fae5; --gold:#e6c46a;
+  }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { background:#03060a; color:var(--text); font-family:"Geist",system-ui,sans-serif; padding:28px 20px 40px; }
+  .grid { display:grid; grid-template-columns:repeat(4, 300px); gap:28px 26px; justify-content:center; }
+  .cell { display:flex; flex-direction:column; align-items:center; gap:10px; }
+  .name { font-size:17px; font-weight:800; letter-spacing:-.01em; }
+  .name i { font-style:normal; color:var(--accent); margin-right:6px; }
+
+  .phone { width:300px; height:650px; border-radius:40px; border:8px solid #1a1f26; overflow:hidden; position:relative;
+           background:radial-gradient(100% 60% at 50% 34%, #10283b 0%, #070c12 70%); box-shadow:0 24px 60px rgba(0,0,0,.6); }
+  .scene { position:absolute; inset:0; }
+  .abs { position:absolute; }
+  .star { position:absolute; width:2px; height:2px; border-radius:50%; background:#fff; }
+  .moonbox { position:absolute; left:50%; top:170px; width:0; height:0; }
+  .moonbox > * { position:absolute; left:0; top:0; transform:translate(-50%,-50%); }
+  .sea { position:absolute; left:0; right:0; top:286px; bottom:0; display:flex; flex-direction:column; }
+  .deep { flex:1; margin-top:-1px; background:linear-gradient(#0a4d38 0, #073a2b 90px, #05261d 290px); }
+  .copy { position:absolute; left:0; right:0; top:322px; text-align:center; padding:0 18px; }
+  .numbox { position:relative; height:70px; overflow:hidden; }
+  .num { position:absolute; left:0; right:0; font-size:70px; line-height:70px; font-weight:900; letter-spacing:-.05em; font-variant-numeric:tabular-nums; }
+  .ds { margin-top:2px; font-size:17px; font-weight:700; }
+  .line { margin-top:4px; font-size:12px; color:rgba(209,250,229,.85); height:16px; }
+  .week { margin:14px auto 0; height:48px; border-radius:16px; background:rgba(4,32,26,.7); display:flex; justify-content:space-between; padding:6px 8px; }
+  .wd { width:30px; display:flex; flex-direction:column; align-items:center; gap:3px; font-size:8.5px; color:var(--muted); }
+  .wd.today { color:var(--text); font-weight:700; }
+  .wd svg { display:block; }
+  .foot { position:absolute; left:18px; right:18px; bottom:16px; }
+  .btn { height:48px; border-radius:99px; background:var(--text); color:var(--bg); font-weight:800; font-size:14px; display:grid; place-items:center; }
+  .np { margin-top:8px; text-align:center; font-size:10px; color:rgba(207,233,223,.8); }
+  .hint { position:absolute; left:0; right:0; text-align:center; font-size:13px; font-weight:700; color:var(--glow); letter-spacing:.02em; }
+  .ring { position:absolute; border-radius:50%; }
+  .spark { position:absolute; width:7px; height:7px; margin:-3.5px 0 0 -3.5px; border-radius:50%; }
+</style>
+</head>
+<body>
+<div class="grid" id="grid"></div>
+<script>
+/* Every frame is a pure function of the time, so the loop has no seam and
+   ?t=<ms> freezes every phone on the same instant for checking stills. */
+const LOOP = 6800;
+const DAYS = 6;                 // today makes six
+const FROM = (DAYS - 1) / 14, TO = DAYS / 14;
+
+const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const seg = (t, a, b) => clamp((t - a) / (b - a));
+const eo = x => 1 - Math.pow(1 - x, 3);
+const eio = x => x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+const ei = x => x * x * x;
+const back = x => { const c1 = 1.9, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); };
+const lerp = (a, b, k) => a + (b - a) * k;
+const h = (tag, cls, parent, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html) e.innerHTML = html; parent && parent.appendChild(e); return e; };
+
+/* ---- the moon, as components/streak-moon.tsx draws it ---- */
+function litPath(f, c = 50, r = 40) {
+  if (f <= 0) return null;
+  if (f >= 1) return `M${c} ${c - r} A${r} ${r} 0 1 1 ${c} ${c + r} A${r} ${r} 0 1 1 ${c} ${c - r}Z`;
+  const rx = Math.abs(1 - 2 * f) * r;
+  return `M${c} ${c - r} A${r} ${r} 0 0 1 ${c} ${c + r} A${rx} ${r} 0 0 ${f < .5 ? 0 : 1} ${c} ${c - r}Z`;
+}
+let uid = 0;
+function moonSVG(size, { f, from = null, hl = 0, glow = 0, dashed = null, dark = "#0f1b24", rim = .28 }) {
+  const id = "m" + (uid++);
+  const lit = litPath(f), before = from === null ? null : litPath(Math.min(from, f));
+  let s = `<svg width="${size}" height="${size}" viewBox="0 0 100 100" style="overflow:visible">
+  <defs><radialGradient id="${id}l" cx="62%" cy="34%" r="75%"><stop offset="0" stop-color="#f0fdf6"/><stop offset="1" stop-color="#a7d9c2"/></radialGradient>
+  <radialGradient id="${id}g"><stop offset=".5" stop-color="#d1fae5" stop-opacity="${(0.12 + glow * .3)}"/><stop offset="1" stop-color="#d1fae5" stop-opacity="0"/></radialGradient>
+  ${lit ? `<clipPath id="${id}c"><path d="${lit}"/></clipPath>` : ""}</defs>`;
+  if (f > 0) s += `<circle cx="50" cy="50" r="${58 + glow * 26}" fill="url(#${id}g)"/>`;
+  s += `<circle cx="50" cy="50" r="40" fill="${dark}"/>`;
+  if (lit) {
+    s += `<path d="${lit}" fill="url(#${id}l)"/>`;
+    if (before !== null && hl > 0) { s += `<path d="${lit}" fill="#34d399" opacity="${hl}"/>`; if (before) s += `<path d="${before}" fill="url(#${id}l)"/>`; }
+    s += `<g clip-path="url(#${id}c)" fill="#86b8a1" opacity=".55"><circle cx="64" cy="36" r="6"/><circle cx="72" cy="56" r="4"/><circle cx="58" cy="66" r="3.5"/><circle cx="42" cy="44" r="5"/><circle cx="36" cy="62" r="3"/><circle cx="52" cy="24" r="2.5"/></g>`;
+  }
+  if (dashed) s += `<path d="${litPath(dashed)}" fill="none" stroke="#34d399" stroke-width="1.4" stroke-dasharray="3 3" opacity=".8"/>`;
+  s += `<circle cx="50" cy="50" r="40" fill="none" stroke="#d1fae5" stroke-opacity="${rim}" stroke-width="1.6"/></svg>`;
+  return s;
+}
+
+/* ---- the sea, lib/moon-water.ts ---- */
+function wavePath(top, amp, len, phase, width = 300, bottom = 48) {
+  let d = `M${-len} ${bottom}`;
+  for (let x = -len; x <= width + len; x += 6) d += `L${x} ${(top + Math.sin((x / len) * Math.PI * 2 + phase) * amp).toFixed(1)}`;
+  return `${d}L${width + len} ${bottom}Z`;
+}
+function glade(seed, top, bottom, maxW, minW, cx) {
+  const out = [];
+  for (let y = top, i = 0; y < bottom; i++) {
+    const t = (y - top) / (bottom - top), w = maxW * (1 - t) + minW * t;
+    const mid = cx + Math.sin(i * 1.7 + seed) * 8 * (1 - t * .5), hh = 2 + t * 1.6;
+    if (i % 3 === 0) { const sw = w * .42; out.push([mid - w / 2, y, sw, hh], [mid + w / 2 - sw, y, sw, hh]); }
+    else { const sw = w * (.6 + .4 * Math.abs(Math.sin(i * 2.3))); out.push([mid - sw / 2, y, sw, hh]); }
+    y += 6 + t * 7;
+  }
+  return out;
+}
+const WAVES = [
+  { top: 4, amp: 2, len: 110, phase: .4, from: "#0c6e50", to: "#0b6249", drift: 26000 },
+  { top: 22, amp: 3.2, len: 140, phase: 1.8, from: "#0b5c44", to: "#0a4d38", drift: 21000 },
+];
+const LIGHT = [glade(2, 7, 20, 90, 60, 150), glade(3, 25, 46, 60, 30, 150)];
+function buildSea(parent, pal = null) {
+  const box = h("div", "sea", parent);
+  const W = pal ? WAVES.map((w, i) => ({ ...w, from: pal.waves[i][0], to: pal.waves[i][1] })) : WAVES;
+  if (pal && pal.top) box.style.top = pal.top + "px";
+  box.innerHTML = `<svg viewBox="0 0 300 48" width="300" height="48" style="display:block;flex:none">
+  <defs>${W.map((w, i) => `<linearGradient id="sg${uid}${i}" x1="0" y1="${w.top}" x2="0" y2="48" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="${w.from}"/><stop offset="1" stop-color="${w.to}"/></linearGradient>`).join("")}</defs>
+  ${WAVES.map((w, i) => `<g><path class="wv" d="${wavePath(w.top, w.amp, w.len, w.phase)}" fill="url(#sg${uid}${i})"/><g fill="#d1fae5">${LIGHT[i].map(([x, y, ww, hh]) => `<rect x="${x}" y="${y}" width="${ww}" height="${hh}" rx="${hh / 2}"/>`).join("")}</g></g>`).join("")}
+  </svg><div class="deep" style="${pal ? `background:${pal.deep}` : ""}"></div>`;
+  uid++;
+  const waves = [...box.querySelectorAll(".wv")];
+  const rects = [...box.querySelectorAll("rect")];
+  return (t, bright = 1) => {
+    waves.forEach((p, i) => p.setAttribute("transform", `translate(${-((t % WAVES[i].drift) / WAVES[i].drift) * WAVES[i].len} 0)`));
+    rects.forEach((r, j) => {
+      const k = (Math.sin(t / 700 + j * 1.31) + 1) / 2;
+      r.setAttribute("opacity", ((.15 + .4 * k) * bright).toFixed(3));
+    });
+  };
+}
+
+/* ---- the pieces every option ends on ---- */
+function buildStars(parent, n = 40) {
+  const layer = h("div", "abs", parent); layer.style.inset = "0";
+  let seed = 3; const next = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
+  const stars = [];
+  for (let i = 0; i < n; i++) {
+    const s = h("span", "star", layer); const x = next() * 300, y = 14 + next() * 262;
+    s.style.left = x + "px"; s.style.top = y + "px"; stars.push({ el: s, x, y, o: .3 + ((i * 7) % 10) / 14 });
+  }
+  return { layer, stars };
+}
+function buildCopy(parent, { big = true } = {}) {
+  const c = h("div", "copy", parent);
+  const nb = h("div", "numbox", c);
+  const a = h("div", "num", nb), b = h("div", "num", nb);
+  a.textContent = DAYS - 1; b.textContent = DAYS; b.style.color = "#d1fae5";
+  if (!big) nb.style.display = "none";
+  const ds = h("div", "ds", c, "day streak");
+  const line = h("div", "line", c, `Full moon in ${14 - DAYS} days`);
+  const week = h("div", "week", c);
+  const letters = ["Sat", "Sun", "Mon", "Tue", "Wed", "Thu", "Today"];
+  const cells = letters.map((l, i) => {
+    const d = h("div", "wd" + (i === 6 ? " today" : ""), week);
+    const pic = h("div", "", d); h("span", "", d, l); return pic;
+  });
+  cells[0].innerHTML = `<svg width="24" height="24" viewBox="0 0 100 100"><circle cx="50" cy="50" r="38" fill="none" stroke="#24323f" stroke-width="6"/></svg>`;
+  for (let i = 1; i <= 5; i++) cells[i].innerHTML = moonSVG(24, { f: i / 14 });
+  const todayEmpty = `<svg width="24" height="24" viewBox="0 0 100 100"><circle cx="50" cy="50" r="38" fill="none" stroke="#34d399" stroke-width="6" stroke-dasharray="6 9"/></svg>`;
+  const todayFull = moonSVG(24, { f: TO });
+  let todayState = "";
+  const foot = h("div", "foot", parent);
+  h("div", "btn", foot, "Keep listening");
+  h("div", "np", foot, "Al-Mulk · Mishary Alafasy · still playing");
+  return {
+    c, nb, a, b, ds, line, week, foot,
+    /* p: 0 → 1 rolls the old count up and out and the new one in. */
+    roll(p) {
+      a.style.transform = `translateY(${-eo(clamp(p * 1.6)) * 100}%)`; a.style.opacity = (a.dataset.base ?? 1) * (1 - clamp(p * 1.6));
+      const q = seg(p, .2, 1);
+      b.style.transform = `translateY(${(1 - back(q)) * 100}%)`; b.style.opacity = q > 0 ? 1 : 0;
+    },
+    today(pop) {
+      const st = pop > 0 ? "full" : "empty";
+      if (st !== todayState) { cells[6].innerHTML = st === "full" ? todayFull : todayEmpty; todayState = st; }
+      cells[6].style.transform = pop > 0 && pop < 1 ? `scale(${.4 + .6 * back(pop)})` : "";
+    },
+  };
+}
+function fadeUp(el, p, dy = 14) { el.style.opacity = p; el.style.transform = `translateY(${(1 - p) * dy}px)`; }
+
+/* Burst rings and sparks, thrown off as the day lands. */
+function buildBurst(parent, size, top = 170) {
+  const box = h("div", "moonbox", parent);
+  box.style.top = top + "px";
+  const rings = [h("div", "ring", box), h("div", "ring", box)];
+  rings[0].style.border = "3px solid #34d399"; rings[1].style.border = "2px solid #d1fae5";
+  const sparks = [0, 32, 68, 104, 140, 176, 212, 248, 284, 320].map((a, i) => {
+    const s = h("div", "spark", box); s.style.background = i % 3 === 0 ? "#34d399" : "#d1fae5";
+    return { s, a: a * Math.PI / 180, d: size * (.5 + (i % 3) * .06), delay: (i % 4) * 30 };
+  });
+  return (t, at) => {
+    rings.forEach((r, i) => {
+      const k = seg(t, at + i * 120, at + 900 + i * 120), s = size * .8 * (1 + .45 * eo(k));
+      r.style.width = r.style.height = s + "px"; r.style.opacity = k > 0 && k < 1 ? 1 - k : 0;
+    });
+    sparks.forEach(({ s, a, d, delay }) => {
+      const k = seg(t, at + delay, at + delay + 900), r = size * .42 + (d - size * .3) * eo(k);
+      s.style.transform = `translate(${Math.cos(a) * r}px, ${Math.sin(a) * r}px) scale(${1 - k * .7})`;
+      s.style.opacity = k > 0 && k < 1 ? 1 - ei(k) : 0;
+    });
+  };
+}
+function twinkle(stars, t, gain = 1) {
+  stars.forEach((s, i) => { s.el.style.opacity = (s.o * (.75 + .25 * Math.sin(t / 900 + i))) * gain; });
+}
+/* The finale every option shares once the day has landed at `at`. */
+function finale(cp, t, at) {
+  cp.today(seg(t, at + 650, at + 1150));
+  fadeUp(cp.week, eo(seg(t, at + 250, at + 750)));
+  fadeUp(cp.foot, eo(seg(t, at + 700, at + 1200)));
+}
+
+/* =====================================================================
+   Moonrise, with Duolingo's beats. The light comes up on the horizon, the
+   moon rises grey (yesterday's), winds up, catches its light with a
+   burst, the count rolls over, today checks off, then the button.
+   ===================================================================== */
+const GLOW = 200, RISE = 1100, TOP = 2300, WIND = 2400, IGNITE = 3050, TICK = 3300, CHECK = 3850, BTN = 4350;
+
+/* The streak moon, able to start grey: k 0 is unlit stone, 1 is moonlight. */
+function moonK(size, { f, from = null, hl = 0, glow = 0, k = 1, dashed = null }) {
+  const id = "k" + (uid++);
+  const lit = litPath(f), before = from === null ? null : litPath(Math.min(from, f));
+  const a = mix("#5d6b76", "#f0fdf6", k), b = mix("#3c4852", "#a7d9c2", k), cr = mix("#4a5660", "#86b8a1", k);
+  let s = `<svg width="${size}" height="${size}" viewBox="0 0 100 100" style="overflow:visible">
+  <defs><radialGradient id="${id}l" cx="62%" cy="34%" r="75%"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></radialGradient>
+  <radialGradient id="${id}g"><stop offset=".5" stop-color="#d1fae5" stop-opacity="${(0.12 + glow * .3) * k}"/><stop offset="1" stop-color="#d1fae5" stop-opacity="0"/></radialGradient>
+  ${lit ? `<clipPath id="${id}c"><path d="${lit}"/></clipPath>` : ""}</defs>
+  <circle cx="50" cy="50" r="${58 + glow * 26}" fill="url(#${id}g)"/><circle cx="50" cy="50" r="40" fill="#0f1b24"/>`;
+  if (lit) {
+    s += `<path d="${lit}" fill="url(#${id}l)"/>`;
+    if (before !== null && hl > 0) { s += `<path d="${lit}" fill="#34d399" opacity="${hl}"/>`; if (before) s += `<path d="${before}" fill="url(#${id}l)"/>`; }
+    s += `<g clip-path="url(#${id}c)" fill="${cr}" opacity=".55"><circle cx="64" cy="36" r="6"/><circle cx="72" cy="56" r="4"/><circle cx="58" cy="66" r="3.5"/><circle cx="42" cy="44" r="5"/><circle cx="36" cy="62" r="3"/><circle cx="52" cy="24" r="2.5"/></g>`;
+  }
+  if (dashed) s += `<path d="${litPath(dashed)}" fill="none" stroke="#34d399" stroke-width="1.6" stroke-dasharray="3 3" opacity="${dashed.o ?? .8}"/>`;
+  s += `<circle cx="50" cy="50" r="40" fill="none" stroke="#d1fae5" stroke-opacity="${.12 + .16 * k}" stroke-width="1.6"/></svg>`;
+  return s;
+}
+function statusBar(scene) {
+  const st = h("div", "abs", scene, `<span>9:41</span><span style="letter-spacing:2px">▂▄▆ ▮</span>`);
+  css(st, { top: 0, left: 0, right: 0, height: "40px", display: "flex", justifyContent: "space-between", alignItems: "center", padding: "6px 26px 0 30px", fontSize: "13px", fontWeight: 600, zIndex: 5 });
+  const isl = h("div", "abs", scene); css(isl, { top: "9px", left: "50%", width: "84px", height: "24px", marginLeft: "-42px", borderRadius: "20px", background: "#000", zIndex: 6 });
+}
+function css(e, o) { Object.assign(e.style, o); }
+function mix(a, b, k) { const p = s => [1, 3, 5].map(i => parseInt(s.slice(i, i + 2), 16)); const A = p(a), B = p(b); return `rgb(${A.map((v, i) => Math.round(lerp(v, B[i], k))).join(",")})`; }
+const bump = (t, a, b) => Math.sin(Math.PI * seg(t, a, b));
+
+/* Everything the three share: sky, dawn, the rising moon, its burst. */
+function riseScene(scene, { size = 150, top = 170, pal = null } = {}) {
+  const { stars } = buildStars(scene);
+  const dawn = h("div", "abs", scene);
+  css(dawn, { left: "-40px", right: "-40px", top: "206px", height: "160px", background: "radial-gradient(50% 50% at 50% 50%, rgba(209,250,229,.38), rgba(52,211,153,.10) 45%, transparent 70%)" });
+  const moonbox = h("div", "moonbox", scene); moonbox.style.top = top + "px";
+  const moon = h("div", "", moonbox);
+  const burst = buildBurst(scene, size, top);
+  const sea = buildSea(scene, pal);
+  if (pal && pal.top) dawn.style.top = (pal.top - 80) + "px";
+  statusBar(scene);
+  return { stars, dawn, moon, burst, sea, size };
+}
+function riseFrame(r, t) {
+  const glowUp = seg(t, GLOW, RISE + 500);
+  twinkle(r.stars, t, 1 - .4 * glowUp);
+  r.dawn.style.opacity = eio(glowUp) * (1 - .45 * seg(t, IGNITE, IGNITE + 1500));
+  const y = lerp(210, 0, eo(seg(t, RISE, TOP)));
+  // Wind-up: it sinks a touch, squashes and trembles, more and more.
+  const wind = seg(t, WIND, IGNITE);
+  const sq = t < IGNITE ? .04 * eio(wind) : 0;
+  const shake = t < IGNITE ? Math.sin(t / 24) * 2.4 * ei(wind) : 0;
+  const jump = bump(t, IGNITE, IGNITE + 420);
+  const k = eo(seg(t, IGNITE, IGNITE + 260));
+  const land = seg(t, IGNITE, IGNITE + 450);
+  r.moon.innerHTML = moonK(r.size, {
+    f: lerp(FROM, TO, eo(land)), from: FROM, k,
+    hl: t < IGNITE ? 0 : 1 - seg(t, IGNITE + 1500, IGNITE + 2400),
+    glow: t < IGNITE ? .2 * wind : .3 + .6 * bump(t, IGNITE, IGNITE + 1500),
+    dashed: t < IGNITE && t > TOP ? Object.assign(new Number(TO), { o: .3 + .7 * Math.abs(Math.sin((t - TOP) / 180)) }) : null,
+  });
+  r.moon.style.transform = `translate(calc(-50% + ${shake}px), calc(-50% + ${y + sq * 40 - 18 * jump}px)) scale(${1 + sq + .1 * jump}, ${1 - sq + .12 * jump})`;
+  r.burst(t, IGNITE);
+  r.sea(t, .3 + 1.0 * eio(glowUp) + .5 * bump(t, IGNITE, IGNITE + 1400));
+}
+/* The count: grey yesterday, rolled to today with a pop. */
+function rollAt(cp, t, at) {
+  cp.a.style.color = "#5d6b76";
+  if (t < at) { cp.a.style.transform = ""; cp.a.style.opacity = 1; cp.b.style.opacity = 0; }
+  else { cp.roll(seg(t, at, at + 520)); cp.b.style.transform += ` scale(${1 + .1 * bump(t, at + 300, at + 700)})`; }
+  cp.ds.style.color = mix("#5d6b76", "#f4f4f5", seg(t, at, at + 300));
+}
+
+
+/* The sign-in screen's sea: navy, not green (components/night-sky.tsx). */
+const NAVY = { waves: [["#1a3150", "#13243a"], ["#13243a", "#0f1e31"]], deep: "linear-gradient(#0f1e31 0, #0c1828 120px, #080d13 330px)" };
+const GLASS = { background: "rgba(255,255,255,.055)", border: "1px solid rgba(255,255,255,.1)", borderRadius: "24px", backdropFilter: "blur(6px)", webkitBackdropFilter: "blur(6px)" };
+
+/* The week as moons with no box under them. */
+function bareWeek(cp) { css(cp.week, { background: "transparent", padding: "0 4px" }); }
+function steps(cp, t) {
+  rollAt(cp, t, TICK);
+  cp.a.style.color = "#4d5a66";
+  fadeUp(cp.ds, eo(seg(t, 200, 600)), 8);
+  cp.line.style.opacity = seg(t, TICK + 300, TICK + 700);
+  fadeUp(cp.week, eo(seg(t, 200, 600)), 8);
+  cp.today(seg(t, CHECK, CHECK + 450));
+  fadeUp(cp.foot, eo(seg(t, BTN, BTN + 450)));
+}
+
+/* ---- 0 · as it is in the mock-up before ---- */
+function bottomNow(scene) {
+  const r = riseScene(scene); const cp = buildCopy(scene);
+  return t => { scene.style.opacity = seg(t, 0, 300); riseFrame(r, t); steps(cp, t); };
+}
+
+/* ---- 1 · Night water: the sign-in sea, the moon's light down it ---- */
+function bottomNavy(scene) {
+  const r = riseScene(scene, { pal: NAVY });
+  // The moon's reflection, a long broken column the number sits in.
+  const col = h("div", "abs", scene); css(col, { left: "95px", width: "110px", top: "300px", height: "230px", background: "radial-gradient(40% 50% at 50% 0%, rgba(209,250,229,.16), transparent 75%)" });
+  const cp = buildCopy(scene);
+  bareWeek(cp);
+  cp.b.style.color = "#f4f4f5";
+  css(cp.line, { color: "#97a3b0" });
+  return t => { scene.style.opacity = seg(t, 0, 300); riseFrame(r, t); col.style.opacity = .3 + .7 * eo(seg(t, IGNITE, IGNITE + 700)); steps(cp, t); };
+}
+
+/* ---- 2 · Glass: the sea stays a strip, everything else in one card ---- */
+function bottomGlass(scene) {
+  const r = riseScene(scene, { pal: NAVY });
+  const cp = buildCopy(scene);
+  css(cp.c, { ...GLASS, left: "18px", right: "18px", top: "336px", padding: "12px 10px 8px" });
+  bareWeek(cp); css(cp.week, { marginTop: "8px" });
+  cp.b.style.color = "#d1fae5";
+  return t => { scene.style.opacity = seg(t, 0, 300); riseFrame(r, t); fadeUp(cp.c, eo(seg(t, 150, 600)), 10); steps(cp, t); };
+}
+
+/* ---- 3 · Horizon: the count in the sky, the week sat on the horizon,
+   one small moon a day, today's coming up with the big one ---- */
+function bottomHorizon(scene) {
+  const r = riseScene(scene, { top: 236, pal: { ...NAVY, top: 360 } });
+  const cp = buildCopy(scene);
+  // Count at the top of the sky.
+  css(cp.c, { top: "54px" });
+  [cp.a, cp.b].forEach(e => css(e, { fontSize: "58px", lineHeight: "58px" })); cp.nb.style.height = "58px";
+  css(cp.ds, { fontSize: "15px" });
+  cp.line.remove(); cp.week.remove();
+  // The week on the water's edge.
+  const days = ["Sat", "Sun", "Mon", "Tue", "Wed", "Thu", "Today"];
+  const edge = h("div", "abs", scene); css(edge, { left: "22px", right: "22px", top: "418px", display: "flex", justifyContent: "space-between" });
+  const ms = days.map((d, i) => { const w = h("div", "", edge); css(w, { width: "32px", display: "flex", flexDirection: "column", alignItems: "center", gap: "5px", fontSize: "9px", color: i === 6 ? "#f4f4f5" : "#97a3b0", fontWeight: i === 6 ? 700 : 400 }); const m = h("div", "", w); h("span", "", w, d); return m; });
+  ms[0].innerHTML = `<svg width="22" height="22" viewBox="0 0 100 100"><circle cx="50" cy="50" r="38" fill="none" stroke="#24323f" stroke-width="6"/></svg>`;
+  for (let i = 1; i <= 5; i++) ms[i].innerHTML = moonSVG(22, { f: i / 14 });
+  const line = h("div", "abs", scene, "Full moon in 8 days"); css(line, { left: 0, right: 0, top: "478px", textAlign: "center", fontSize: "12.5px", color: "#97a3b0" });
+  let st = "";
+  return t => {
+    scene.style.opacity = seg(t, 0, 300); riseFrame(r, t);
+    rollAt(cp, t, TICK); cp.a.style.color = "#4d5a66"; cp.b.style.color = "#f4f4f5";
+    fadeUp(cp.ds, eo(seg(t, 200, 600)), 8);
+    fadeUp(edge, eo(seg(t, 300, 800)), 8);
+    const c = seg(t, CHECK, CHECK + 450), now = c > 0 ? "f" : "e";
+    if (now !== st) { ms[6].innerHTML = c > 0 ? moonSVG(22, { f: TO }) : `<svg width="22" height="22" viewBox="0 0 100 100"><circle cx="50" cy="50" r="38" fill="none" stroke="#34d399" stroke-width="6" stroke-dasharray="6 9"/></svg>`; st = now; }
+    ms[6].style.transform = c > 0 ? `translateY(${(1 - eo(c)) * 14}px) scale(${.5 + .5 * back(c)})` : "";
+    line.style.opacity = seg(t, TICK + 300, TICK + 700);
+    fadeUp(cp.foot, eo(seg(t, BTN, BTN + 450)));
+  };
+}
+
+const OPTIONS = [["As it was", bottomNow], ["Night water", bottomNavy], ["Glass", bottomGlass], ["Horizon", bottomHorizon]];
+const q = new URLSearchParams(location.search);
+const frozen = q.has("t") ? +q.get("t") : q.has("manual") ? 0 : null;
+const grid = document.getElementById("grid");
+const renders = [];
+OPTIONS.forEach(([name, make], i) => {
+  const cell = h("div", "cell", grid);
+  h("div", "name", cell, `<i>${i + 1}</i>${name}`);
+  const phone = h("div", "phone", cell);
+  const scene = h("div", "scene", phone);
+  renders.push({ f: make(scene), scene });
+});
+const render = t => renders.forEach(({ f, scene }) => { f(t); scene.style.opacity = Math.min(+scene.style.opacity, 1 - seg(t, LOOP - 400, LOOP)); });
+if (q.has("manual")) window.__render = render;
+else { const t0 = performance.now(); const tick = now => { render(frozen ?? (now - t0) % LOOP); if (frozen === null) requestAnimationFrame(tick); }; requestAnimationFrame(tick); }
+</script>
+</body>
+</html>

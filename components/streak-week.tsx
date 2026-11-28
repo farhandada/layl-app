@@ -38,11 +38,14 @@ export default function StreakWeek({
   week,
   streakDays,
   popToday = false,
+  ringToday = false,
   className = "",
 }: {
   week: Day[];
   streakDays: number;
   popToday?: boolean;
+  /** Today's day drawn in a green outline: the streak moment, once it lands. */
+  ringToday?: boolean;
   className?: string;
 }) {
   const phases = phasesFor(week, streakDays);
@@ -54,7 +57,7 @@ export default function StreakWeek({
         return (
           <li
             key={d.date}
-            className={`flex w-10 flex-col items-center gap-1.5 text-[10px] ${
+            className={`relative flex w-10 flex-col items-center gap-1.5 text-[10px] ${
               isToday ? "font-bold text-text" : "text-muted"
             }`}
           >
@@ -77,6 +80,9 @@ export default function StreakWeek({
               )}
             </span>
             <span>{isToday ? "Today" : weekday(d.date)}</span>
+            {isToday && ringToday && (
+              <span aria-hidden className="streak-ring-in pointer-events-none absolute -inset-x-0.5 -inset-y-1.5 rounded-xl border-[1.5px] border-accent" />
+            )}
           </li>
         );
       })}

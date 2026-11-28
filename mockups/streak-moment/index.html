@@ -1,0 +1,526 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Layl — streak moment, suspense mock-ups</title>
+<style>
+  :root {
+    --bg:#080d13; --text:#f4f4f5; --muted:#97a3b0; --accent:#34d399; --glow:#d1fae5; --gold:#e6c46a;
+  }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { background:#03060a; color:var(--text); font-family:-apple-system,"SF Pro Text",system-ui,sans-serif; padding:28px 20px 40px; }
+  .grid { display:grid; grid-template-columns:repeat(3, 300px); gap:28px 26px; justify-content:center; }
+  .cell { display:flex; flex-direction:column; align-items:center; gap:10px; }
+  .name { font-size:17px; font-weight:800; letter-spacing:-.01em; }
+  .name i { font-style:normal; color:var(--accent); margin-right:6px; }
+
+  .phone { width:300px; height:650px; border-radius:40px; border:8px solid #1a1f26; overflow:hidden; position:relative;
+           background:radial-gradient(100% 60% at 50% 34%, #10283b 0%, #070c12 70%); box-shadow:0 24px 60px rgba(0,0,0,.6); }
+  .scene { position:absolute; inset:0; }
+  .abs { position:absolute; }
+  .star { position:absolute; width:2px; height:2px; border-radius:50%; background:#fff; }
+  .moonbox { position:absolute; left:50%; top:170px; width:0; height:0; }
+  .moonbox > * { position:absolute; left:0; top:0; transform:translate(-50%,-50%); }
+  .sea { position:absolute; left:0; right:0; top:286px; bottom:0; display:flex; flex-direction:column; }
+  .deep { flex:1; margin-top:-1px; background:linear-gradient(#0a4d38 0, #073a2b 90px, #05261d 290px); }
+  .copy { position:absolute; left:0; right:0; top:322px; text-align:center; padding:0 18px; }
+  .numbox { position:relative; height:70px; overflow:hidden; }
+  .num { position:absolute; left:0; right:0; font-size:70px; line-height:70px; font-weight:900; letter-spacing:-.05em; font-variant-numeric:tabular-nums; }
+  .ds { margin-top:2px; font-size:17px; font-weight:700; }
+  .line { margin-top:4px; font-size:12px; color:rgba(209,250,229,.85); height:16px; }
+  .week { margin:14px auto 0; height:48px; border-radius:16px; background:rgba(4,32,26,.7); display:flex; justify-content:space-between; padding:6px 8px; }
+  .wd { width:30px; display:flex; flex-direction:column; align-items:center; gap:3px; font-size:8.5px; color:var(--muted); }
+  .wd.today { color:var(--text); font-weight:700; }
+  .wd svg { display:block; }
+  .foot { position:absolute; left:18px; right:18px; bottom:16px; }
+  .btn { height:48px; border-radius:99px; background:var(--text); color:var(--bg); font-weight:800; font-size:14px; display:grid; place-items:center; }
+  .np { margin-top:8px; text-align:center; font-size:10px; color:rgba(207,233,223,.8); }
+  .hint { position:absolute; left:0; right:0; text-align:center; font-size:13px; font-weight:700; color:var(--glow); letter-spacing:.02em; }
+  .ring { position:absolute; border-radius:50%; }
+  .spark { position:absolute; width:7px; height:7px; margin:-3.5px 0 0 -3.5px; border-radius:50%; }
+</style>
+</head>
+<body>
+<div class="grid" id="grid"></div>
+<script>
+/* Every frame is a pure function of the time, so the loop has no seam and
+   ?t=<ms> freezes every phone on the same instant for checking stills. */
+const LOOP = 6200;
+const DAYS = 6;                 // today makes six
+const FROM = (DAYS - 1) / 14, TO = DAYS / 14;
+
+const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const seg = (t, a, b) => clamp((t - a) / (b - a));
+const eo = x => 1 - Math.pow(1 - x, 3);
+const eio = x => x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+const ei = x => x * x * x;
+const back = x => { const c1 = 1.9, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); };
+const lerp = (a, b, k) => a + (b - a) * k;
+const h = (tag, cls, parent, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html) e.innerHTML = html; parent && parent.appendChild(e); return e; };
+
+/* ---- the moon, as components/streak-moon.tsx draws it ---- */
+function litPath(f, c = 50, r = 40) {
+  if (f <= 0) return null;
+  if (f >= 1) return `M${c} ${c - r} A${r} ${r} 0 1 1 ${c} ${c + r} A${r} ${r} 0 1 1 ${c} ${c - r}Z`;
+  const rx = Math.abs(1 - 2 * f) * r;
+  return `M${c} ${c - r} A${r} ${r} 0 0 1 ${c} ${c + r} A${rx} ${r} 0 0 ${f < .5 ? 0 : 1} ${c} ${c - r}Z`;
+}
+let uid = 0;
+function moonSVG(size, { f, from = null, hl = 0, glow = 0, dashed = null, dark = "#0f1b24", rim = .28 }) {
+  const id = "m" + (uid++);
+  const lit = litPath(f), before = from === null ? null : litPath(Math.min(from, f));
+  let s = `<svg width="${size}" height="${size}" viewBox="0 0 100 100" style="overflow:visible">
+  <defs><radialGradient id="${id}l" cx="62%" cy="34%" r="75%"><stop offset="0" stop-color="#f0fdf6"/><stop offset="1" stop-color="#a7d9c2"/></radialGradient>
+  <radialGradient id="${id}g"><stop offset=".5" stop-color="#d1fae5" stop-opacity="${(0.12 + glow * .3)}"/><stop offset="1" stop-color="#d1fae5" stop-opacity="0"/></radialGradient>
+  ${lit ? `<clipPath id="${id}c"><path d="${lit}"/></clipPath>` : ""}</defs>`;
+  if (f > 0) s += `<circle cx="50" cy="50" r="${58 + glow * 26}" fill="url(#${id}g)"/>`;
+  s += `<circle cx="50" cy="50" r="40" fill="${dark}"/>`;
+  if (lit) {
+    s += `<path d="${lit}" fill="url(#${id}l)"/>`;
+    if (before !== null && hl > 0) { s += `<path d="${lit}" fill="#34d399" opacity="${hl}"/>`; if (before) s += `<path d="${before}" fill="url(#${id}l)"/>`; }
+    s += `<g clip-path="url(#${id}c)" fill="#86b8a1" opacity=".55"><circle cx="64" cy="36" r="6"/><circle cx="72" cy="56" r="4"/><circle cx="58" cy="66" r="3.5"/><circle cx="42" cy="44" r="5"/><circle cx="36" cy="62" r="3"/><circle cx="52" cy="24" r="2.5"/></g>`;
+  }
+  if (dashed) s += `<path d="${litPath(dashed)}" fill="none" stroke="#34d399" stroke-width="1.4" stroke-dasharray="3 3" opacity=".8"/>`;
+  s += `<circle cx="50" cy="50" r="40" fill="none" stroke="#d1fae5" stroke-opacity="${rim}" stroke-width="1.6"/></svg>`;
+  return s;
+}
+
+/* ---- the sea, lib/moon-water.ts ---- */
+function wavePath(top, amp, len, phase, width = 300, bottom = 48) {
+  let d = `M${-len} ${bottom}`;
+  for (let x = -len; x <= width + len; x += 6) d += `L${x} ${(top + Math.sin((x / len) * Math.PI * 2 + phase) * amp).toFixed(1)}`;
+  return `${d}L${width + len} ${bottom}Z`;
+}
+function glade(seed, top, bottom, maxW, minW, cx) {
+  const out = [];
+  for (let y = top, i = 0; y < bottom; i++) {
+    const t = (y - top) / (bottom - top), w = maxW * (1 - t) + minW * t;
+    const mid = cx + Math.sin(i * 1.7 + seed) * 8 * (1 - t * .5), hh = 2 + t * 1.6;
+    if (i % 3 === 0) { const sw = w * .42; out.push([mid - w / 2, y, sw, hh], [mid + w / 2 - sw, y, sw, hh]); }
+    else { const sw = w * (.6 + .4 * Math.abs(Math.sin(i * 2.3))); out.push([mid - sw / 2, y, sw, hh]); }
+    y += 6 + t * 7;
+  }
+  return out;
+}
+const WAVES = [
+  { top: 4, amp: 2, len: 110, phase: .4, from: "#0c6e50", to: "#0b6249", drift: 26000 },
+  { top: 22, amp: 3.2, len: 140, phase: 1.8, from: "#0b5c44", to: "#0a4d38", drift: 21000 },
+];
+const LIGHT = [glade(2, 7, 20, 90, 60, 150), glade(3, 25, 46, 60, 30, 150)];
+function buildSea(parent) {
+  const box = h("div", "sea", parent);
+  box.innerHTML = `<svg viewBox="0 0 300 48" width="300" height="48" style="display:block;flex:none">
+  <defs>${WAVES.map((w, i) => `<linearGradient id="sg${uid}${i}" x1="0" y1="${w.top}" x2="0" y2="48" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="${w.from}"/><stop offset="1" stop-color="${w.to}"/></linearGradient>`).join("")}</defs>
+  ${WAVES.map((w, i) => `<g><path class="wv" d="${wavePath(w.top, w.amp, w.len, w.phase)}" fill="url(#sg${uid}${i})"/><g fill="#d1fae5">${LIGHT[i].map(([x, y, ww, hh]) => `<rect x="${x}" y="${y}" width="${ww}" height="${hh}" rx="${hh / 2}"/>`).join("")}</g></g>`).join("")}
+  </svg><div class="deep"></div>`;
+  uid++;
+  const waves = [...box.querySelectorAll(".wv")];
+  const rects = [...box.querySelectorAll("rect")];
+  return (t, bright = 1) => {
+    waves.forEach((p, i) => p.setAttribute("transform", `translate(${-((t % WAVES[i].drift) / WAVES[i].drift) * WAVES[i].len} 0)`));
+    rects.forEach((r, j) => {
+      const k = (Math.sin(t / 700 + j * 1.31) + 1) / 2;
+      r.setAttribute("opacity", ((.15 + .4 * k) * bright).toFixed(3));
+    });
+  };
+}
+
+/* ---- the pieces every option ends on ---- */
+function buildStars(parent, n = 40) {
+  const layer = h("div", "abs", parent); layer.style.inset = "0";
+  let seed = 3; const next = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
+  const stars = [];
+  for (let i = 0; i < n; i++) {
+    const s = h("span", "star", layer); const x = next() * 300, y = 14 + next() * 262;
+    s.style.left = x + "px"; s.style.top = y + "px"; stars.push({ el: s, x, y, o: .3 + ((i * 7) % 10) / 14 });
+  }
+  return { layer, stars };
+}
+function buildCopy(parent, { big = true } = {}) {
+  const c = h("div", "copy", parent);
+  const nb = h("div", "numbox", c);
+  const a = h("div", "num", nb), b = h("div", "num", nb);
+  a.textContent = DAYS - 1; b.textContent = DAYS; b.style.color = "#d1fae5";
+  if (!big) nb.style.display = "none";
+  const ds = h("div", "ds", c, "day streak");
+  const line = h("div", "line", c, `Full moon in ${14 - DAYS} days`);
+  const week = h("div", "week", c);
+  const letters = ["Sat", "Sun", "Mon", "Tue", "Wed", "Thu", "Today"];
+  const cells = letters.map((l, i) => {
+    const d = h("div", "wd" + (i === 6 ? " today" : ""), week);
+    const pic = h("div", "", d); h("span", "", d, l); return pic;
+  });
+  cells[0].innerHTML = `<svg width="24" height="24" viewBox="0 0 100 100"><circle cx="50" cy="50" r="38" fill="none" stroke="#24323f" stroke-width="6"/></svg>`;
+  for (let i = 1; i <= 5; i++) cells[i].innerHTML = moonSVG(24, { f: i / 14 });
+  const todayEmpty = `<svg width="24" height="24" viewBox="0 0 100 100"><circle cx="50" cy="50" r="38" fill="none" stroke="#34d399" stroke-width="6" stroke-dasharray="6 9"/></svg>`;
+  const todayFull = moonSVG(24, { f: TO });
+  let todayState = "";
+  const foot = h("div", "foot", parent);
+  h("div", "btn", foot, "Keep listening");
+  h("div", "np", foot, "Al-Mulk · Mishary Alafasy · still playing");
+  return {
+    c, nb, a, b, ds, line, week, foot,
+    /* p: 0 → 1 rolls the old count up and out and the new one in. */
+    roll(p) {
+      a.style.transform = `translateY(${-eo(clamp(p * 1.6)) * 100}%)`; a.style.opacity = (a.dataset.base ?? 1) * (1 - clamp(p * 1.6));
+      const q = seg(p, .2, 1);
+      b.style.transform = `translateY(${(1 - back(q)) * 100}%)`; b.style.opacity = q > 0 ? 1 : 0;
+    },
+    today(pop) {
+      const st = pop > 0 ? "full" : "empty";
+      if (st !== todayState) { cells[6].innerHTML = st === "full" ? todayFull : todayEmpty; todayState = st; }
+      cells[6].style.transform = pop > 0 && pop < 1 ? `scale(${.4 + .6 * back(pop)})` : "";
+    },
+  };
+}
+function fadeUp(el, p, dy = 14) { el.style.opacity = p; el.style.transform = `translateY(${(1 - p) * dy}px)`; }
+
+/* Burst rings and sparks, thrown off as the day lands. */
+function buildBurst(parent, size) {
+  const box = h("div", "moonbox", parent);
+  const rings = [h("div", "ring", box), h("div", "ring", box)];
+  rings[0].style.border = "3px solid #34d399"; rings[1].style.border = "2px solid #d1fae5";
+  const sparks = [0, 32, 68, 104, 140, 176, 212, 248, 284, 320].map((a, i) => {
+    const s = h("div", "spark", box); s.style.background = i % 3 === 0 ? "#34d399" : "#d1fae5";
+    return { s, a: a * Math.PI / 180, d: size * (.62 + (i % 3) * .09), delay: (i % 4) * 30 };
+  });
+  return (t, at) => {
+    rings.forEach((r, i) => {
+      const k = seg(t, at + i * 120, at + 900 + i * 120), s = size * .8 * (1 + .9 * eo(k));
+      r.style.width = r.style.height = s + "px"; r.style.opacity = k > 0 && k < 1 ? 1 - k : 0;
+    });
+    sparks.forEach(({ s, a, d, delay }) => {
+      const k = seg(t, at + delay, at + delay + 900), r = size * .42 + (d - size * .3) * eo(k);
+      s.style.transform = `translate(${Math.cos(a) * r}px, ${Math.sin(a) * r}px) scale(${1 - k * .7})`;
+      s.style.opacity = k > 0 && k < 1 ? 1 - ei(k) : 0;
+    });
+  };
+}
+function twinkle(stars, t, gain = 1) {
+  stars.forEach((s, i) => { s.el.style.opacity = (s.o * (.75 + .25 * Math.sin(t / 900 + i))) * gain; });
+}
+/* The finale every option shares once the day has landed at `at`. */
+function finale(cp, t, at) {
+  cp.today(seg(t, at + 650, at + 1150));
+  fadeUp(cp.week, eo(seg(t, at + 250, at + 750)));
+  fadeUp(cp.foot, eo(seg(t, at + 700, at + 1200)));
+}
+
+/* =====================================================================
+   1 · Count up — the beads light one by one from day one, stop at today,
+   and today's bead beats twice before it lands.
+   ===================================================================== */
+function countUp(scene) {
+  const { stars } = buildStars(scene);
+  const size = 132;
+  const moonbox = h("div", "moonbox", scene);
+  const moon = h("div", "", moonbox);
+  const beads = h("div", "", moonbox);
+  const burst = buildBurst(scene, size);
+  const sea = buildSea(scene);
+  const cp = buildCopy(scene);
+  const n = 14, R = size * .68;
+  beads.innerHTML = `<svg width="${R * 2 + 20}" height="${R * 2 + 20}" viewBox="${-R - 10} ${-R - 10} ${R * 2 + 20} ${R * 2 + 20}">${
+    Array.from({ length: n }, (_, i) => { const a = (-90 + i * 360 / n) * Math.PI / 180; return `<circle cx="${(R * Math.cos(a)).toFixed(1)}" cy="${(R * Math.sin(a)).toFixed(1)}" r="3.2" fill="#24323f"/>`; }).join("")}</svg>`;
+  const dots = [...beads.querySelectorAll("circle")];
+  // When each earlier day's bead lights: quick, and quicker.
+  const LIGHTS = [500, 760, 980, 1160, 1310];
+  const BEAT1 = 1750, BEAT2 = 2250, LAND = 2900;
+  return t => {
+    const fin = seg(t, 0, 300);
+    scene.style.opacity = fin;
+    sea(t, .8 + .5 * eo(seg(t, LAND, LAND + 500)) * (1 - seg(t, LAND + 600, LAND + 2000)) );
+    twinkle(stars, t);
+    let lit = 0; LIGHTS.forEach(at => { if (t >= at) lit++; });
+    // The moon steps with each bead, then waits.
+    let f = 0; LIGHTS.forEach((at, i) => { f = lerp(f, (i + 1) / 14, eo(seg(t, at, at + 160))); });
+    const land = seg(t, LAND, LAND + 450);
+    f = lerp(f, TO, eo(land));
+    const hl = t < LAND ? 0 : 1 - seg(t, LAND + 1500, LAND + 2400);
+    // Suspense: from the last bead to the landing the moon trembles, more and more.
+    const sus = seg(t, LIGHTS[4] + 200, LAND);
+    const shake = t < LAND ? Math.sin(t / 26) * 1.6 * ei(sus) : 0;
+    const bounce = t >= LAND ? 1 + .1 * Math.sin(Math.PI * seg(t, LAND, LAND + 500)) : 1 - .03 * ei(sus);
+    moon.innerHTML = moonSVG(size, { f, from: FROM, hl, glow: .35 * sus * (t < LAND ? 1 : 1 - seg(t, LAND, LAND + 1200)) + (t >= LAND ? .4 * (1 - seg(t, LAND, LAND + 1600)) : 0) });
+    moon.style.transform = `translate(calc(-50% + ${shake}px), -50%) scale(${bounce})`;
+    dots.forEach((d, i) => {
+      if (i < 5) {
+        const k = seg(t, LIGHTS[i], LIGHTS[i] + 220);
+        d.setAttribute("fill", t >= LIGHTS[i] ? "#d1fae5" : "#24323f");
+        d.setAttribute("r", (3.2 + 2.2 * Math.sin(Math.PI * k)).toFixed(2));
+      } else if (i === 5) {
+        // Today's: an empty ring that beats twice, then fills green.
+        const beat = Math.max(Math.sin(Math.PI * seg(t, BEAT1, BEAT1 + 330)), Math.sin(Math.PI * seg(t, BEAT2, BEAT2 + 330)));
+        const k = seg(t, LAND, LAND + 420);
+        if (t < LAND) { d.setAttribute("fill", "none"); d.setAttribute("stroke", "#34d399"); d.setAttribute("stroke-width", "1.6"); d.setAttribute("r", (3.6 + 2.6 * beat).toFixed(2)); d.setAttribute("opacity", (.35 + .65 * Math.max(beat, sus * .5)).toFixed(2)); }
+        else { d.setAttribute("fill", "#34d399"); d.setAttribute("stroke", "none"); d.setAttribute("opacity", 1); d.setAttribute("r", (4.2 + 4 * Math.sin(Math.PI * Math.min(k, .5) * 1) * (1 - k) + 0).toFixed(2)); }
+      }
+    });
+    burst(t, LAND);
+    // The count climbs with the beads, waits on five, then rolls to six.
+    const counted = lit;
+    cp.a.textContent = counted; cp.a.style.opacity = counted ? 1 : .35;
+    const pulse = LIGHTS.reduce((m, at) => Math.max(m, Math.sin(Math.PI * seg(t, at, at + 200))), 0);
+    if (t < LAND + 100) { cp.a.style.transform = `scale(${1 + .08 * pulse})`; cp.b.style.opacity = 0; }
+    else cp.roll(seg(t, LAND + 100, LAND + 650));
+    fadeUp(cp.ds, eo(seg(t, 200, 600)), 8);
+    cp.line.style.opacity = seg(t, LAND + 400, LAND + 800);
+    finale(cp, t, LAND);
+  };
+}
+
+/* =====================================================================
+   2 · The cloud passes — the moon is behind cloud, its light leaking
+   round the edges, then the cloud parts and today's slice is lit.
+   ===================================================================== */
+function cloudPasses(scene) {
+  const { stars } = buildStars(scene);
+  const size = 150;
+  const moonbox = h("div", "moonbox", scene);
+  const rays = h("div", "", moonbox);
+  const moon = h("div", "", moonbox);
+  const clouds = h("div", "", moonbox);
+  const burst = buildBurst(scene, size);
+  const sea = buildSea(scene);
+  const cp = buildCopy(scene);
+  rays.innerHTML = `<svg width="360" height="360" viewBox="-180 -180 360 360">${[-48, 14, 132, 200].map((a, i) =>
+    `<path d="M0 0 L${(Math.cos((a - 6) * Math.PI / 180) * 180).toFixed(1)} ${(Math.sin((a - 6) * Math.PI / 180) * 180).toFixed(1)} L${(Math.cos((a + 6) * Math.PI / 180) * 180).toFixed(1)} ${(Math.sin((a + 6) * Math.PI / 180) * 180).toFixed(1)}Z" fill="url(#rayg)" />`).join("")}
+    <defs><radialGradient id="rayg" r="50%"><stop offset=".25" stop-color="#d1fae5" stop-opacity=".22"/><stop offset="1" stop-color="#d1fae5" stop-opacity="0"/></radialGradient></defs></svg>`;
+  // Two banks of cloud, each a cluster of soft lobes with a lit edge behind.
+  const bank = (lobes, id) => `<g id="${id}"><g class="lining" filter="url(#cb)">${lobes.map(([x, y, rx, ry]) => `<ellipse cx="${x}" cy="${y - 2}" rx="${rx + 2}" ry="${ry + 2}" fill="#d1fae5"/>`).join("")}</g><g fill="url(#cf)">${lobes.map(([x, y, rx, ry]) => `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}"/>`).join("")}</g></g>`;
+  clouds.innerHTML = `<svg width="320" height="220" viewBox="-160 -110 320 220" style="overflow:visible"><defs><filter id="cb" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="3"/></filter><linearGradient id="cf" x1="0" y1="-80" x2="0" y2="80" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#16283a"/><stop offset="1" stop-color="#0b1520"/></linearGradient></defs>
+    ${bank([[-58, -30, 54, 30], [-14, -46, 44, 34], [-86, 2, 40, 24], [-30, 0, 56, 30], [8, -14, 40, 26]], "cl")}
+    ${bank([[52, 8, 52, 30], [18, 30, 48, 28], [84, 34, 40, 24], [44, 50, 56, 26], [-6, 50, 36, 22]], "cr")}</svg>`;
+  const cl = clouds.querySelector("#cl"), cr = clouds.querySelector("#cr"), linings = [...clouds.querySelectorAll(".lining")];
+  const PART = 2500, LAND = 2850;
+  return t => {
+    scene.style.opacity = seg(t, 0, 300);
+    twinkle(stars, t, 1 - .35 * seg(t, 400, PART) + .35 * seg(t, PART, PART + 600));
+    const build = seg(t, 300, PART);                // light gathering behind the cloud
+    const part = eio(seg(t, PART, PART + 700));     // the cloud going
+    const drift = 6 * eio(build);
+    cl.setAttribute("transform", `translate(${-drift - 190 * part} ${-4 * part})`);
+    cr.setAttribute("transform", `translate(${drift + 190 * part} ${6 * part})`);
+    linings.forEach(l => l.setAttribute("opacity", (.1 + .55 * ei(build)) * (1 - part)));
+    rays.style.opacity = (.0 + .9 * ei(build)) * (1 - seg(t, PART + 200, PART + 900));
+    rays.style.transform = `translate(-50%,-50%) rotate(${t / 120}deg)`;
+    const land = seg(t, LAND, LAND + 450);
+    const f = lerp(FROM, TO, eo(land));
+    const hl = t < LAND ? 0 : 1 - seg(t, LAND + 1500, LAND + 2400);
+    const glow = .3 * build * (1 - part) + .7 * Math.sin(Math.PI * seg(t, PART, PART + 1400));
+    moon.innerHTML = moonSVG(size, { f, from: FROM, hl, glow });
+    moon.style.transform = `translate(-50%,-50%) scale(${t >= LAND ? 1 + .08 * Math.sin(Math.PI * land) : 1})`;
+    burst(t, LAND);
+    sea(t, .35 + .65 * eo(seg(t, PART, PART + 700)) + .4 * Math.sin(Math.PI * seg(t, PART + 200, PART + 1600)));
+    cp.a.dataset.base = .45; if (t < LAND + 50) cp.a.style.opacity = .45;
+    if (t < LAND + 50) cp.b.style.opacity = 0; else { cp.roll(seg(t, LAND + 50, LAND + 600)); }
+    fadeUp(cp.ds, eo(seg(t, 200, 600)), 8);
+    cp.line.style.opacity = seg(t, LAND + 400, LAND + 800);
+    finale(cp, t, LAND);
+  };
+}
+
+/* =====================================================================
+   3 · Hold to light — the day is yours to land: press the moon, a ring
+   fills under the thumb, the moon tightens, and on full it lets go.
+   ===================================================================== */
+function holdToLight(scene) {
+  const { layer, stars } = buildStars(scene);
+  const size = 140;
+  const moonbox = h("div", "moonbox", scene);
+  const track = h("div", "", moonbox);
+  const moon = h("div", "", moonbox);
+  const finger = h("div", "", moonbox);
+  const burst = buildBurst(scene, size);
+  const sea = buildSea(scene);
+  const cp = buildCopy(scene);
+  const hint = h("div", "hint", scene, "Hold the moon"); hint.style.top = "262px";
+  const R = 86, C = 2 * Math.PI * R;
+  track.innerHTML = `<svg width="${R * 2 + 12}" height="${R * 2 + 12}" viewBox="${-R - 6} ${-R - 6} ${R * 2 + 12} ${R * 2 + 12}" style="transform:rotate(-90deg)">
+    <circle r="${R}" fill="none" stroke="#1d2b37" stroke-width="5"/>
+    <circle class="pr" r="${R}" fill="none" stroke="#34d399" stroke-width="5" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C}"/></svg>`;
+  const pr = track.querySelector(".pr");
+  finger.style.cssText = "width:54px;height:54px;border-radius:50%;background:rgba(255,255,255,.22);box-shadow:0 0 0 1.5px rgba(255,255,255,.5)";
+  const DOWN = 1150, FULL = 2750, LAND = FULL;
+  return t => {
+    scene.style.opacity = seg(t, 0, 300);
+    const p = eio(seg(t, DOWN + 80, FULL));        // how far the hold has got
+    const held = t >= DOWN && t < FULL + 60;
+    // Stars are drawn in toward the moon as it charges, and thrown back out.
+    const pull = p * (t < LAND ? 1 : 1 - eo(seg(t, LAND, LAND + 500)));
+    stars.forEach((s, i) => {
+      const dx = s.x - 150, dy = s.y - 170;
+      s.el.style.transform = `translate(${-dx * .1 * pull}px, ${-dy * .1 * pull}px)`;
+      s.el.style.opacity = s.o * (.7 + .3 * Math.sin(t / 900 + i)) * (1 + pull * .6);
+    });
+    pr.setAttribute("stroke-dashoffset", (C * (1 - p)).toFixed(1));
+    track.style.opacity = t < LAND ? seg(t, 300, 700) : 1 - seg(t, LAND + 100, LAND + 500);
+    track.style.transform = `translate(-50%,-50%) scale(${t < LAND ? 1 : 1 + .25 * eo(seg(t, LAND, LAND + 500))})`;
+    // The slice fills under the thumb, in green, as the ring does.
+    const f = t < LAND ? lerp(FROM, TO, p) : TO;
+    const hl = t < LAND ? .6 + .4 * p : 1 - seg(t, LAND + 1500, LAND + 2400);
+    const shake = held ? Math.sin(t / 22) * 2.2 * ei(p) : 0;
+    const press = held ? 1 - .06 * eo(seg(t, DOWN, DOWN + 200)) : t >= LAND ? 1 + .12 * Math.sin(Math.PI * seg(t, LAND, LAND + 480)) : 1;
+    moon.innerHTML = moonSVG(size, { f, from: FROM, hl, glow: t < LAND ? .5 * p : .9 * (1 - seg(t, LAND, LAND + 1500)), dashed: t < DOWN ? TO : null });
+    moon.style.transform = `translate(calc(-50% + ${shake}px), -50%) scale(${press})`;
+    // The demo's thumb.
+    const fin = seg(t, DOWN - 220, DOWN) * (1 - seg(t, FULL + 60, FULL + 260));
+    finger.style.opacity = fin;
+    finger.style.transform = `translate(-50%, calc(-50% + ${(1 - seg(t, DOWN - 220, DOWN)) * 30 + 14}px)) scale(${held ? .9 : 1})`;
+    burst(t, LAND);
+    sea(t, .8 + .6 * Math.sin(Math.PI * seg(t, LAND, LAND + 1400)));
+    hint.style.opacity = seg(t, 400, 800) * (1 - seg(t, DOWN, DOWN + 250));
+    cp.a.dataset.base = .45; if (t < LAND + 50) cp.a.style.opacity = .45;
+    if (t < LAND + 50) cp.b.style.opacity = 0; else cp.roll(seg(t, LAND + 50, LAND + 600));
+    fadeUp(cp.ds, eo(seg(t, 200, 600)), 8);
+    cp.line.style.opacity = seg(t, LAND + 400, LAND + 800);
+    finale(cp, t, LAND);
+  };
+}
+
+/* =====================================================================
+   4 · Written in the stars — the count is a constellation: stars gather
+   into yesterday's number, hold, and a shooting star redraws it as today's.
+   ===================================================================== */
+const DIGITS = {
+  5: [[80, 12], [54, 10], [30, 12], [27, 38], [24, 64], [46, 54], [70, 60], [84, 84], [80, 112], [60, 128], [34, 128], [16, 114]],
+  6: [[78, 16], [52, 8], [30, 22], [18, 56], [16, 96], [30, 124], [56, 132], [78, 116], [80, 88], [60, 70], [34, 74], [18, 98]],
+};
+function constellation(scene) {
+  const { stars } = buildStars(scene, 34);
+  const size = 54;
+  const sky = h("div", "abs", scene); sky.style.inset = "0";
+  const smallMoon = h("div", "abs", scene); smallMoon.style.cssText = "left:236px;top:44px;transform:translate(-50%,-50%)";
+  const sea = buildSea(scene);
+  const cp = buildCopy(scene, { big: false });
+  cp.c.style.top = "318px";
+  cp.ds.style.cssText = "font-size:20px;font-weight:800;margin-top:6px";
+  // The digit sits in the sky: 100 × 140 units scaled to 1.3 at (86, 66).
+  const S = 1.3, OX = 86, OY = 70;
+  const N = 12;
+  let seed = 11; const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
+  const starts = Array.from({ length: N }, () => [20 + rnd() * 260, 20 + rnd() * 240]);
+  sky.innerHTML = `<svg width="300" height="300" style="overflow:visible"><defs><filter id="sg" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="3"/></filter></defs>
+    <polyline class="ln" fill="none" stroke="#d1fae5" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round"/>
+    <polyline class="lnh" fill="none" stroke="#34d399" stroke-width="3" stroke-linejoin="round" filter="url(#sg)"/>
+    ${Array.from({ length: N }, () => `<g class="st"><circle r="7" fill="#d1fae5" opacity=".25" filter="url(#sg)"/><circle class="core" r="2.6" fill="#f0fdf6"/></g>`).join("")}
+    <g class="comet"><line x1="0" y1="0" x2="44" y2="-26" stroke="url(#cg)" stroke-width="2.4" stroke-linecap="round"/><circle r="2.8" fill="#fff"/></g>
+    <defs><linearGradient id="cg" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs></svg>`;
+  const ln = sky.querySelector(".ln"), lnh = sky.querySelector(".lnh"), sts = [...sky.querySelectorAll(".st")], comet = sky.querySelector(".comet");
+  const at = (d, i) => [OX + DIGITS[d][i][0] * S, OY + DIGITS[d][i][1] * S];
+  const GATHER = 500, LINES = 1500, COMET = 2300, LAND = 2750;
+  return t => {
+    scene.style.opacity = seg(t, 0, 300);
+    twinkle(stars, t, 1 - .3 * seg(t, GATHER, LINES));
+    const pts = [];
+    for (let i = 0; i < N; i++) {
+      const g = eio(seg(t, GATHER + i * 45, GATHER + 700 + i * 45));
+      const m = eio(seg(t, LAND + i * 25, LAND + 550 + i * 25));
+      const five = at(5, i), six = at(6, i);
+      const x = lerp(lerp(starts[i][0], five[0], g), six[0], m), y = lerp(lerp(starts[i][1], five[1], g), six[1], m);
+      pts.push([x, y]);
+      const tw = 1 + .25 * Math.sin(t / 300 + i * 2);
+      const flare = t >= LAND ? Math.sin(Math.PI * seg(t, LAND + i * 25, LAND + 600 + i * 25)) : 0;
+      sts[i].setAttribute("transform", `translate(${x.toFixed(1)} ${y.toFixed(1)}) scale(${(tw + flare * 1.2).toFixed(2)})`);
+      sts[i].querySelector(".core").setAttribute("fill", flare > .3 ? "#a7f3d0" : "#f0fdf6");
+    }
+    // Lines drawn star to star once they've gathered; a pulse runs through while it waits.
+    const drawn = seg(t, LINES, LINES + 600);
+    const len = pts.length - 1, upto = drawn * len;
+    const vis = pts.slice(0, Math.floor(upto) + 1);
+    if (upto < len && drawn > 0) { const k = upto % 1, a = pts[Math.floor(upto)], b = pts[Math.floor(upto) + 1]; vis.push([lerp(a[0], b[0], k), lerp(a[1], b[1], k)]); }
+    const str = drawn > 0 ? vis.map(p => p.map(v => v.toFixed(1)).join(",")).join(" ") : "";
+    ln.setAttribute("points", str); lnh.setAttribute("points", str);
+    const wait = seg(t, LINES + 600, LAND);
+    ln.setAttribute("opacity", (.55 + .2 * Math.sin(t / 160) * wait).toFixed(2));
+    lnh.setAttribute("opacity", t >= LAND ? (.9 * Math.sin(Math.PI * seg(t, LAND, LAND + 1400))).toFixed(2) : (.15 * wait).toFixed(2));
+    // The shooting star, from the top right into the number.
+    const c = seg(t, COMET, LAND);
+    const cx = lerp(330, at(6, 0)[0], ei(c)), cy = lerp(-20, at(6, 0)[1], ei(c));
+    comet.setAttribute("transform", `translate(${cx.toFixed(1)} ${cy.toFixed(1)})`);
+    comet.setAttribute("opacity", c > 0 && c < 1 ? 1 : 0);
+    // A small moon keeps the phase in the corner and gains its slice as the number turns.
+    const land = seg(t, LAND, LAND + 450);
+    smallMoon.innerHTML = moonSVG(size, { f: lerp(FROM, TO, eo(land)), from: FROM, hl: t < LAND ? 0 : 1 - seg(t, LAND + 1500, LAND + 2400), glow: .5 * Math.sin(Math.PI * land) });
+    smallMoon.style.opacity = seg(t, 200, 700);
+    sea(t, .7 + .6 * Math.sin(Math.PI * seg(t, LAND, LAND + 1400)));
+    fadeUp(cp.ds, eo(seg(t, LAND + 200, LAND + 600)), 8);
+    cp.line.style.opacity = seg(t, LAND + 400, LAND + 800);
+    finale(cp, t, LAND);
+  };
+}
+
+/* =====================================================================
+   5 · Moonrise — the calm one, closest to now: the light comes up on the
+   horizon first, long before the moon, then the moon rises and lands.
+   ===================================================================== */
+function moonrise(scene) {
+  const { stars } = buildStars(scene);
+  const size = 150;
+  const dawn = h("div", "abs", scene);
+  dawn.style.cssText = "left:-40px;right:-40px;top:206px;height:160px;background:radial-gradient(50% 50% at 50% 50%, rgba(209,250,229,.38), rgba(52,211,153,.10) 45%, transparent 70%)";
+  const moonbox = h("div", "moonbox", scene);
+  const moon = h("div", "", moonbox);
+  const burst = buildBurst(scene, size);
+  const sea = buildSea(scene);
+  const cp = buildCopy(scene);
+  const RISE = 1500, TOP = 2900, LAND = 3050;
+  return t => {
+    scene.style.opacity = seg(t, 0, 300);
+    const glowUp = seg(t, 200, RISE + 400);
+    twinkle(stars, t, 1 - .4 * glowUp);
+    dawn.style.opacity = eio(glowUp) * (1 - .5 * seg(t, TOP, TOP + 1500));
+    const r = eo(seg(t, RISE, TOP));
+    const y = lerp(210, 0, r);
+    const land = seg(t, LAND, LAND + 450);
+    moon.innerHTML = moonSVG(size, { f: lerp(FROM, TO, eo(land)), from: FROM, hl: t < LAND ? 0 : 1 - seg(t, LAND + 1500, LAND + 2400), glow: .3 + .5 * Math.sin(Math.PI * seg(t, LAND, LAND + 1500)) });
+    moon.style.transform = `translate(-50%, calc(-50% + ${y}px)) scale(${t >= LAND ? 1 + .07 * Math.sin(Math.PI * land) : 1})`;
+    burst(t, LAND);
+    sea(t, .3 + 1.0 * eio(glowUp));
+    cp.a.dataset.base = .45; if (t < LAND + 50) cp.a.style.opacity = .45;
+    if (t < LAND + 50) cp.b.style.opacity = 0; else cp.roll(seg(t, LAND + 50, LAND + 600));
+    fadeUp(cp.ds, eo(seg(t, 200, 600)), 8);
+    cp.line.style.opacity = seg(t, LAND + 400, LAND + 800);
+    finale(cp, t, LAND);
+  };
+}
+
+const OPTIONS = [
+  ["Count up", countUp],
+  ["The cloud passes", cloudPasses],
+  ["Hold to light", holdToLight],
+  ["Written in the stars", constellation],
+  ["Moonrise", moonrise],
+];
+const q = new URLSearchParams(location.search);
+const only = q.get("only");
+const frozen = q.has("t") ? +q.get("t") : q.has("manual") ? 0 : null;
+const grid = document.getElementById("grid");
+if (only) grid.style.gridTemplateColumns = "300px";
+const frames = [];
+OPTIONS.forEach(([name, make], i) => {
+  if (only && +only !== i + 1) return;
+  const cell = h("div", "cell", grid);
+  h("div", "name", cell, `<i>${i + 1}</i>${name}`);
+  const phone = h("div", "phone", cell);
+  const scene = h("div", "scene", phone);
+  frames.push(make(scene));
+});
+const t0 = performance.now();
+function tick(now) {
+  const t = frozen ?? ((now - t0) % LOOP);
+  // Each loop goes dark at the end so the next one starts from nothing, as it would on the phone.
+  frames.forEach(f => f(t));
+  if (frozen === null) {
+    const out = 1 - seg(t, LOOP - 450, LOOP);
+    document.querySelectorAll(".scene").forEach(s => s.style.opacity = Math.min(+s.style.opacity, out));
+    requestAnimationFrame(tick);
+  }
+}
+// ?manual exposes one frame at a time, so the video is rendered frame-exact rather than screen-recorded.
+if (q.has("manual")) window.__render = t => { frames.forEach(f => f(t)); const out = 1 - seg(t, LOOP - 450, LOOP); document.querySelectorAll(".scene").forEach(s => s.style.opacity = Math.min(+s.style.opacity, out)); };
+else requestAnimationFrame(tick);
+</script>
+</body>
+</html>
