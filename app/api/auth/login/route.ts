@@ -7,7 +7,7 @@ import {
   createSessionToken,
 } from "@/lib/auth";
 import { clientKey, rateLimit } from "@/lib/rate-limit";
-import { findTesterByCode } from "@/lib/testers";
+import { findTesterByCode, resetIfTutorial } from "@/lib/testers";
 
 export const runtime = "nodejs";
 
@@ -87,6 +87,9 @@ export async function POST(req: Request) {
       ? seeOther(`/login?next=${encodeURIComponent(next)}&error=1`)
       : NextResponse.json({ error: "Incorrect password or code" }, { status: 401 });
   }
+
+  // The tutorial account starts over on every sign-in (resetIfTutorial).
+  if (tester) await resetIfTutorial(tester.id);
 
   const res = fromForm
     ? seeOther(next)

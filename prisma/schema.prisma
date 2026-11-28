@@ -275,6 +275,11 @@ model Account {
   /// to tap each. Null for anyone invited on their own.
   inviteGroupId    String?
   inviteGroup      InviteGroup? @relation(fields: [inviteGroupId], references: [id], onDelete: SetNull)
+  /// Wiped back to a brand-new account every time it signs in, so the
+  /// first-open tutorial runs again (lib/testers.ts, resetIfTutorial). The
+  /// owner's ask, Nov 27 2026: one code to check the tutorial on a phone
+  /// after each change to it. Made by script; nothing in the app sets it.
+  resetsOnSignIn   Boolean   @default(false)
   createdAt        DateTime  @default(now())
 
   favorites         Favorite[]

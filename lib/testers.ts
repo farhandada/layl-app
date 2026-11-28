@@ -120,3 +120,41 @@ export async function listFeedback(limit = 100): Promise<FeedbackRow[]> {
     createdAt: r.createdAt.toISOString(),
   }));
 }
+
+/**
+ * The tutorial account (`Account.resetsOnSignIn`) back to the day it was
+ * made, run on every sign-in to it: the owner's way to see first-open as a
+ * new tester does, on a real iPhone, after each change to it (Nov 27 2026).
+ * First-open shows while `avatar` is null; the rest goes so that every step
+ * after the picture (reciters to follow, notifications, the streak) starts
+ * empty too. The code itself stays, and so does the link, whose use is
+ * forgotten so it works again.
+ *
+ * Only ever an account flagged for it, and never the owner's: the condition
+ * is in each write, so a call with any other id changes nothing.
+ */
+export async function resetIfTutorial(accountId: string): Promise<boolean> {
+  const where = { id: accountId, role: "listener", resetsOnSignIn: true };
+  const found = await prisma.account.findFirst({ where, select: { id: true } });
+  if (!found) return false;
+  const mine = { accountId: found.id };
+  await prisma.$transaction([
+    // A circle only it is in goes, as leaving would take it (lib/circles.ts).
+    prisma.circle.deleteMany({ where: { members: { every: mine } } }),
+    prisma.circleMember.deleteMany({ where: mine }),
+    prisma.favorite.deleteMany({ where: mine }),
+    prisma.reciterFollow.deleteMany({ where: mine }),
+    prisma.clipTaste.deleteMany({ where: mine }),
+    prisma.playlist.deleteMany({ where: mine }),
+    prisma.listenDay.deleteMany({ where: mine }),
+    prisma.reciterListenDay.deleteMany({ where: mine }),
+    prisma.trackState.deleteMany({ where: mine }),
+    prisma.pushSubscription.deleteMany({ where: mine }),
+    prisma.feedback.deleteMany({ where: mine }),
+    prisma.account.updateMany({
+      where,
+      data: { avatar: null, dailyGoalSeconds: 300, inviteLinkUsedAt: null },
+    }),
+  ]);
+  return true;
+}

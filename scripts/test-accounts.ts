@@ -518,6 +518,52 @@ async function main() {
     check("the deleted sign-in no longer gets through", !(await through("/api/playlists", "GET", tc)).next);
     const ownerTry = await removeSelf.POST(req("/api/account/delete", "POST", owner));
     check("the owner's account can't be deleted this way", ownerTry.status === 403 && (await prisma.account.count({ where: { id: "owner" } })) === 1);
+
+    console.log("\n=== the tutorial account ===");
+    // The owner's ask, Nov 27 2026: one code that opens first-open as a new
+    // tester sees it, every time, on a real phone.
+    const t = await createTester("test-accounts T");
+    await prisma.account.update({ where: { id: t.id }, data: { resetsOnSignIn: true, avatar: "emblem:crescent:gold", dailyGoalSeconds: 900 } });
+    const tt = await createSessionToken("listener", t.id);
+    await favorites.POST(req("/api/favorites", "POST", tt, { trackId: track.id, favorite: true }));
+    await playlists.POST(req("/api/playlists", "POST", tt, { name: "T's" }));
+    await follows.POST(req("/api/follows", "POST", tt, { reciterId: followId, follow: true }));
+    await plays.POST(req("/api/plays", "POST", tt, {
+      trackId: track.id, event: "start", positionSeconds: 5, localDate: "2099-01-02", elapsedSeconds: 10, accountId: t.id,
+    }));
+    await prisma.feedback.create({ data: { accountId: t.id, fromName: "test-accounts T", message: "to be reset" } });
+    await circles.POST(req("/api/circles", "POST", tt, { name: "test-accounts T's circle" }));
+    const tHeld = await held(t.id);
+    const beside = [await held(b.id), await held("owner")];
+    const bBefore = await prisma.account.findUnique({ where: { id: b.id } });
+    const tIn = await login.POST(new Request("http://localhost:3000/api/auth/login", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-forwarded-for": "10.9.11.1" },
+      body: JSON.stringify({ password: t.inviteCode }),
+    }));
+    const tAfter = await prisma.account.findUnique({ where: { id: t.id } });
+    check("T had something of every kind before signing in", tHeld >= 7, `${tHeld} rows`);
+    check("T's code signs in as T", tIn.status === 200 && (tIn.headers.get("set-cookie") ?? "").includes(`.t.${t.id}.`));
+    check("…with every row under T gone", (await held(t.id)) === 0, `${await held(t.id)} left`);
+    check("…no picture, so first-open runs, and the goal back to 5 min",
+      tAfter?.avatar === null && tAfter?.dailyGoalSeconds === 300);
+    check("…the same code and still flagged", tAfter?.inviteCode === t.inviteCode && tAfter?.resetsOnSignIn === true);
+    check("…and the circle only T was in", (await prisma.circle.count({ where: { name: "test-accounts T's circle" } })) === 0);
+    const bIn = await login.POST(new Request("http://localhost:3000/api/auth/login", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-forwarded-for": "10.9.11.2" },
+      body: JSON.stringify({ password: b.inviteCode }),
+    }));
+    const bAfter = await prisma.account.findUnique({ where: { id: b.id } });
+    check("an ordinary tester's code signs in and resets nothing", bIn.status === 200
+      && JSON.stringify([await held(b.id), await held("owner")]) === JSON.stringify(beside)
+      && bAfter?.avatar === bBefore?.avatar);
+    await prisma.account.update({ where: { id: t.id }, data: { avatar: "initial::sand" } });
+    const tLink = await open(formatInviteCode(t.inviteCode!), "10.9.11.3");
+    check("T's link works again after use, and resets the same way",
+      tLink.headers.get("location") === "/joined" && (await prisma.account.findUnique({ where: { id: t.id } }))?.avatar === null);
+    const tLink2 = await open(formatInviteCode(t.inviteCode!), "10.9.11.4");
+    check("…every time", tLink2.headers.get("location") === "/joined");
   } finally {
     await prisma.account.deleteMany({ where: { id: { in: [a.id, b.id] } } });
     // C removes themself in the test; this is for a run that stopped before that.

@@ -1700,6 +1700,13 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   four names left one above Safari's bar. It greets by name after
   (`/joined?greet=1`), since the names page said no one's. Groups are made
   by script (`createInviteGroup`); no screen makes them yet.
+- **One tester account starts over on every sign-in** (`Account.resetsOnSignIn`,
+  `resetIfTutorial` in `lib/testers.ts`; the owner's ask, Nov 27 2026). Its
+  code, typed or as a link, wipes every row under it and its picture first,
+  so first-open runs as for a new tester; the code never changes. It is how
+  the owner checks first-open on their iPhone after a change to it: sign out,
+  type the code. Made by `scripts/make-tutorial-account.ts`, which prints the
+  code; `pnpm test:accounts` holds that it resets only itself.
 - **Settings → Testers asks for a code first** (`TESTERS_CODE`, the owner's
   ask, Nov 25 2026). The server checks it (`checkTestersCode` in
   `lib/auth.ts`) and sets a signed 15-minute unlock cookie; the page reads
