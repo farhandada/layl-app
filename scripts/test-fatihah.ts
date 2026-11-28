@@ -18,6 +18,9 @@ import { FATIHAH_ALONE_WORDS_AROUND, findFatihahRecitations, rakahFatihahs, snap
 import { wordsToLines } from "@/lib/measured-words";
 import { loadBySurah } from "@/lib/quran-corpus";
 import yusufNight from "./fixtures/fatihah-yusuf-42-43-words.json";
+import yusufFused from "./fixtures/fatihah-yusuf-21-22-fused.json";
+import kahfFused from "./fixtures/fatihah-kahf-98-fused.json";
+import nahlStray from "./fixtures/fatihah-nahl-stray-basmala.json";
 
 const bySurah = loadBySurah();
 const text = (surah: number, from: number, to: number) =>
@@ -230,6 +233,55 @@ check("an empty transcript has none", findFatihahRecitations([]).length === 0);
   const ayah24 = saffatLines.flatMap((l) => l.words ?? []).find((w) => w.text === text(37, 24, 24)[0].split(" ")[0])!;
   check("…and stops before the surah", saffat.length === 1 && saffat[0].endSeconds <= ayah24.startSeconds,
     `${show(saffat)}, ayah 24 at ${ayah24.startSeconds.toFixed(1)}s`);
+}
+
+// ---- the surah's last word fused into the Basmala (measured words + sound) ----
+// Real CTC words and loudness from three Taraweeh uploads, Nov 28 2026. Where
+// the words leave the surah's ayah unfinished and the next token opens with
+// its next word, the cut starts at the reciter's first real pause after it.
+{
+  type Fixture = { words: { text: string; start: number; end: number }[]; env: { fromSeconds: number; rate: number; db: number[] } };
+  const load = (f: Fixture) => {
+    const lines = wordsToLines(f.words);
+    const env = new Float64Array(Math.ceil((f.words[f.words.length - 1].end + 60) * f.env.rate)).fill(-100);
+    env.set(f.env.db, f.env.fromSeconds * f.env.rate);
+    return { lines, env };
+  };
+  const near = (found: { startSeconds: number; endSeconds: number }[], t: number) =>
+    found.find((r) => Math.abs(r.startSeconds - t) < 15);
+
+  // Moaz Abied's Yusuf: "المحسني" + "رحمان", one 5.75s token from 632.36s,
+  // and the cut began at 632.29. "Al-muhsinin" is voiced to 634.9, the
+  // reciter silent 635.0-635.9, the Basmala at 636.
+  {
+    const { lines, env } = load(yusufFused);
+    const fused = findFatihahRecitations(lines, env);
+    check("Yusuf 22's last word fused into the Basmala stays: the cut starts in the pause after it",
+      fused.length === 1 && fused[0].startSeconds >= 635.0 && fused[0].startSeconds <= 635.9, show(fused));
+    const blind = findFatihahRecitations(lines);
+    check("…which the words alone can't see (the token is under MAX_EDGE_WORD_SECONDS)",
+      blind.length === 1 && blind[0].startSeconds < 633, show(blind));
+  }
+  // Abdullah Abualnaja's Al-Kahf: "حقا", 18:98's last word, written into the
+  // Basmala as "حقرحمان" and placed as Al-Fatihah 1, so the cut began on it, at
+  // 276.79. Whisper hears "rabbi haqqa" whole only through 279.3; the qaf's
+  // 0.6s closure at 277.44 is inside the word; the pause is 279.2-280.4.
+  {
+    const { lines, env } = load(kahfFused);
+    const cut = near(findFatihahRecitations(lines, env), 278);
+    check("Al-Kahf 98's 'haqqa', fused and placed as the Fatihah's, stays: the cut starts after the word, not in its qaf",
+      !!cut && cut.startSeconds >= 279.2 && cut.startSeconds <= 280.4, cut ? show([cut]) : "none");
+  }
+  // Youssef Gebril's An-Nahl: the Basmala's "الله" was placed as An-Nahl 80's
+  // first word, so the words say an ayah was left unfinished — but nothing
+  // after it reads as that ayah's next word, and the cut stays where it was.
+  {
+    const { lines, env } = load(nahlStray);
+    const withSound = near(findFatihahRecitations(lines, env), 1288);
+    const without = near(findFatihahRecitations(lines), 1288);
+    check("a stray placement in the Basmala doesn't move the cut (An-Nahl 80's 'Allah')",
+      !!withSound && !!without && withSound.startSeconds === without.startSeconds, `${withSound ? show([withSound]) : "none"} against ${without ? show([without]) : "none"}`);
+  }
 }
 
 // ---- a talk-trim edge inside a Fatihah (snapToFatihahs) ----------------------

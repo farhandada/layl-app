@@ -19,6 +19,8 @@
  * Everything runs locally against the vendored corpus. No API, no cost.
  */
 import { arabicWords, wordsMatch } from "@/lib/arabic";
+import { ENVELOPE_RATE, PAUSE_DEPTH_DB } from "@/lib/audio-onset";
+import { EDGE_PAUSE_SECONDS } from "@/lib/talk-trim-guard";
 import type { TranscriptSegment } from "@/lib/detect-audio";
 import { detectAyahRange, placeWords } from "@/lib/detect-ayah";
 import { loadBySurah } from "@/lib/quran-corpus";
@@ -817,6 +819,11 @@ export function rakahFatihahs<T extends { startSeconds: number; endSeconds: numb
  */
 export function findFatihahRecitations(
   segments: TranscriptSegment[],
+  /**
+   * The recording's loudness, dB per 10 ms frame (`loudnessEnvelope`). Given,
+   * a measured cut is held off an ayah left unfinished (`pauseAfter`).
+   */
+  env?: ArrayLike<number> | null,
 ): { startSeconds: number; endSeconds: number }[] {
   const words = timedWords(segments);
   if (words.length === 0) return [];
@@ -952,6 +959,22 @@ export function findFatihahRecitations(
               words[closes + 1].startSeconds - CUT_PRE_ROLL_SECONDS,
             )
           : words[closes].lineEndSeconds;
+      // The surah's last word heard before the Fatihah doesn't end its ayah,
+      // and the word after it opens with the ayah's next word: the rest of
+      // the ayah was recited into a token the model fused with the Basmala.
+      // The cut starts no earlier than the reciter's first real pause after
+      // the surah's word (`pauseAfter`); with no pause in the sound, no cut.
+      // The text check is what keeps a stray placement out of it: Youssef
+      // Gebril's An-Nahl had the Basmala's "الله" placed as An-Nahl 80's
+      // first word, and moving past the next pause left the Basmala and
+      // ayah 2 in.
+      if (env && before && !before.lastOfAyah && before.nextWord && p + 1 < words.length &&
+          opensWith(words[p + 1].word, before.nextWord)) {
+        const at = pauseAfter(env, words[p], words[last].endSeconds!);
+        if (at === null) continue;
+        startSeconds = Math.max(startSeconds, at);
+      }
+      if (endSeconds <= startSeconds) continue;
     } else {
       const limit = words[first].startSeconds - FATIHAH_REACH_BACK_SECONDS;
       for (
@@ -985,6 +1008,63 @@ export function findFatihahRecitations(
   }
 
   return found;
+}
+
+/**
+ * Whether a heard token begins with `expected`, one corpus word: the token's
+ * first letters, as many as the shorter has less one, match. A fused token
+ * drops a word's last letter or two where the next begins — "المحسني" of
+ * "المحسنين", "حق" of "حقا" — so the whole word is not asked for.
+ */
+function opensWith(token: string, expected: string): boolean {
+  const n = Math.max(2, Math.min(token.length, expected.length) - 1);
+  return token.length >= n && wordsMatch(token.slice(0, n), expected.slice(0, n));
+}
+
+/**
+ * Where a cut may begin after `word`, the surah's last placed word when the
+ * words leave its ayah unfinished: in the reciter's first real pause before
+ * `limit` — EDGE_PAUSE_SECONDS of quiet PAUSE_DEPTH_DB under that word's own
+ * voice, as the talk trim's edges are (lib/talk-trim-guard.ts) — leaving the
+ * surah the CUT_POST_ROLL_SECONDS a cut leaves it anywhere. Null if the sound
+ * never pauses before `limit`.
+ *
+ * Built for fused words, Nov 28 2026. On Moaz Abied's Yusuf Taraweeh the CTC
+ * model wrote Yusuf 22's last word and the Basmala as one 5.75s token,
+ * "المحسني" + "رحمان", 632.36-638.11s: under MAX_EDGE_WORD_SECONDS, and the
+ * 0.14s before it was the widest gap the walk could see, so the cut began at
+ * 632.29 and "al-muhsinin", at full voice (-18 dB) to 634.9, went with the
+ * Fatihah. The reciter stopped 635.0-635.9 (-35 to -56 dB) and began the
+ * Basmala at 636. An audit of production's auto-cuts found the same on Abdullah
+ * Abualnaja's Al-Kahf: "حقا", 18:98's last word, written into the Basmala
+ * as "حقرحمان" and *placed* as Al-Fatihah 1, which made it the cut's first
+ * word, at 276.79; whisper hears "rabbi haqqa" whole only through 279.3, and
+ * the reciter pauses 279.2-280.4. In both the words said the ayah was not
+ * finished; only the sound can say where in a fused token it was.
+ */
+function pauseAfter(env: ArrayLike<number>, word: TimedWord, limit: number): number | null {
+  const rate = ENVELOPE_RATE;
+  const from = Math.max(0, Math.floor(word.startSeconds * rate));
+  const to = Math.min(env.length - 1, Math.ceil((word.endSeconds ?? word.startSeconds) * rate));
+  if (to < from) return null;
+  const voice = Math.max(...Array.from({ length: to - from + 1 }, (_, i) => env[from + i]));
+  // Not lower: a held shadda is a near-silence too. Al-Kahf 98's "ḥaq-qā"
+  // held its qaf 0.6s at -30 to -38 dB against a -18 voice, which never
+  // stays 15 under for 0.3s; the pause after the word does.
+  const quiet = voice - PAUSE_DEPTH_DB;
+  const quietAt = (f: number) => f < env.length && env[f] < quiet;
+  const need = Math.round(EDGE_PAUSE_SECONDS * rate);
+  const stop = Math.min(env.length - 1, Math.round(limit * rate));
+  let run = 0;
+  for (let f = to; f <= stop; f++) {
+    run = quietAt(f) ? run + 1 : 0;
+    if (run < need) continue;
+    const near = f - need + 1;
+    let far = f;
+    while (quietAt(far + 1)) far++;
+    return near / rate + Math.min((far - near + 1) / rate / 2, CUT_POST_ROLL_SECONDS);
+  }
+  return null;
 }
 
 /**

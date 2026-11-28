@@ -68,7 +68,10 @@ export async function measuredFatihahCuts(
 
   const measuredBoth = await withAudioFile(raw, async (audioPath) => {
     const lines = await measureWords(audioPath, durationSeconds);
-    const env = wantTalk && lines ? await loudnessEnvelope(audioPath).catch(() => null) : null;
+    // The loudness holds both kinds of cut to a real pause: a talk cut's edge
+    // (`guardTalkCuts`) and a Fatihah's (`findFatihahRecitations`, where the
+    // CTC model fused the surah's last word into the Basmala).
+    const env = (wantTalk || wantFatihahs) && lines ? await loudnessEnvelope(audioPath).catch(() => null) : null;
     return lines ? { lines, env } : null;
   });
   if (!measuredBoth) return nothing;
@@ -77,7 +80,7 @@ export async function measuredFatihahCuts(
     .flatMap((l) => l.words ?? [])
     .map((w) => ({ text: w.text, startSeconds: w.startSeconds, endSeconds: w.endSeconds ?? w.startSeconds }));
 
-  const found = findFatihahRecitations(measured);
+  const found = findFatihahRecitations(measured, env);
   const guardedTalk =
     wantTalk && env
       ? guardTalkCuts({
@@ -90,6 +93,8 @@ export async function measuredFatihahCuts(
       : [];
 
   if (!wantFatihahs) return { cuts: [], talkCuts: guardedTalk, words };
+  // Without the sound an edge can't be held to a pause, so nothing is cut unasked.
+  if (!env) return { cuts: [], talkCuts: guardedTalk, words };
   // Whisper names the recording; the measured words only say when. A recording
   // it calls Al-Fatihah is not cut here.
   if (detectFromTranscript(transcript)?.surahNumber === FATIHAH_SURAH_NUMBER) {

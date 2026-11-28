@@ -200,6 +200,23 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   No production recording holds a Fatihah inside another surah. Proven by
   cutting and re-measuring: Al-Baqarah 150 Fatihah words before and 0 after,
   711 of the surah before and 717 after; Ash-Shu'ara 22 and 0, 587 and 587.
+  **A surah's last word fused into the Basmala is found by the sound**
+  (`pauseAfter`, Nov 28 2026). Moaz Abied's Yusuf cut started at 632.29,
+  inside "al-muhsinin": the CTC model wrote it and the Basmala as one 5.75s
+  token, under the 6s bar, with 0.14s before it. An audit of production's
+  auto-cuts found Abualnaja's Al-Kahf had lost 18:98's "haqqa" the same
+  way, the token there *placed* as Al-Fatihah 1. Where the surah's last
+  placed word doesn't end its ayah and the next token opens with that
+  ayah's next word (`nextWord` on `placeWords`), the cut starts at the
+  first pause 15 dB under that word's voice, or is not made. The text
+  check is load bearing: Gebril's An-Nahl had the Basmala's "الله" placed
+  as An-Nahl 80. Not lower than 15 dB: Al-Kahf's held qaf is a 0.6s
+  near-silence inside "ḥaq-qā". Re-run over all 47 production recordings
+  with an auto-cut plus the local six-rakah Al-Baqarah and Ash-Shu'ara: 45
+  identical, the two fixed, both Al-Baqarahs 1300.4 → 1300.42 inside the
+  same pause. Auto-cleanup cuts no Fatihah without the loudness envelope now.
+  Only the start side: no end-side clip has been seen, and the mirror rule
+  misfired on Yunus, whose Fatihah "عليهم" is placed as Yunus 10.
   Without measured times nothing is cut unasked and the form goes on offering
   whisper's ranges to be ticked — which still carry whisper's error.
   `quran-asr-tiny` was tried for this job too, since it could run on the

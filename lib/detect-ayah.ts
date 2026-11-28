@@ -631,6 +631,8 @@ export type PlacedWord = {
   /** Where in its ayah: the first word, the last, both (a one-word ayah) or neither. */
   firstOfAyah: boolean;
   lastOfAyah: boolean;
+  /** The ayah's word after this one (normalised), or null at its end. */
+  nextWord: string | null;
 };
 
 /**
@@ -701,6 +703,7 @@ export function placeWords(words: string[]): (PlacedWord | null)[] {
         ayah: corpus[ayahIndex].ayah,
         firstOfAyah: at === 0 || stream[at - 1].ayahIndex !== ayahIndex,
         lastOfAyah: at === stream.length - 1 || stream[at + 1].ayahIndex !== ayahIndex,
+        nextWord: at < stream.length - 1 && stream[at + 1].ayahIndex === ayahIndex ? stream[at + 1].word : null,
       };
     }
 
