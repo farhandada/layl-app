@@ -254,7 +254,11 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   of ayah 1 itself. Now the voice after the Fatihah is read as stretches:
   begun at its last placed word or a measured "ad-dallin" is the Fatihah's,
   one of an aameen's length (3.5s of voice within 10 dB of ayah 1's, so a
-  hall's echo doesn't count) is the aameen, anything else stays.
+  hall's echo doesn't count) is the aameen, anything else with 1s of voice
+  at that level stays. A placed token over 6s is the Fatihah's only from
+  its start: Ahmed Ali's Al-Isra had a 20.9s "ad-dallin" ending inside the
+  Basmala, and an aameen 10 dB down that counted as a click until clicks
+  were judged by length (`scripts/fixtures/fatihah-basmala-isra-1.json`).
   Without measured times nothing is cut unasked and the form goes on offering
   whisper's ranges to be ticked — which still carry whisper's error.
   `quran-asr-tiny` was tried for this job too, since it could run on the

@@ -739,6 +739,8 @@ const MIN_HIDDEN_AYAH_WORDS = 4;
  * 2026: Basmalas before ayah 1 4.2-4.8s at this, a hall aameen 2.5s.
  */
 const VOICED_WITHIN_DB = 10;
+/** The least voice near ayah 1's level a stretch needs before it is kept. */
+const MIN_KEPT_VOICE_SECONDS = 1;
 /** How near a measured "ad-dallin"'s start a stretch of voice must begin to be it. */
 const DALLIN_ONSET_SECONDS = 1;
 /** How much voice an aameen fused ahead of the surah's first word may hold. */
@@ -886,13 +888,20 @@ function keptBeforeOpening(
     if (from <= fatihahEnd + EDGE_PAUSE_SECONDS || dallin.some((t) => Math.abs(from - t) <= DALLIN_ONSET_SECONDS)) continue;
     let frames = 0;
     for (let f = stretches[i].from; f <= stretches[i].to; f++) if (env[f] >= loud) frames++;
-    // A click or a breath, not a word: Gebril's Al-Hajj had a 0.01s one
-    // between the Fatihah and the aameen, and it took the aameen's place.
-    if (frames / rate < EDGE_PAUSE_SECONDS) continue;
+    // A click or a breath, not a word: Gebril's Al-Hajj had a 0.04s one
+    // between the Fatihah and the aameen, and it took the aameen's place. By
+    // how long it lasts, not how loud: Ahmed Ali's Al-Isra aameen is 1.7s
+    // at 10 dB under his voice, and read as a click its Basmala took the
+    // aameen's place instead.
+    if ((stretches[i].to - stretches[i].from + 1) / rate < EDGE_PAUSE_SECONDS) continue;
     if (!aameen && frames / rate <= MAX_FUSED_AAMEEN_SECONDS) {
       aameen = true;
       continue;
     }
+    // Kept only if it is said at the reciter's level: an aameen from far
+    // off (Abualnaja's Al-Baqarah, 2s with 0.01s of it within 10 dB) is
+    // not a Basmala. Every Basmala measured had 2.0s and more.
+    if (frames / rate < MIN_KEPT_VOICE_SECONDS) continue;
     const gap = i > 0 ? (stretches[i].from - stretches[i - 1].to) / rate : EDGE_PAUSE_SECONDS;
     return from - Math.min(gap / 2, CUT_PRE_ROLL_SECONDS);
   }
@@ -1245,7 +1254,18 @@ export function findFatihahRecitations(
         // starting there is the Fatihah's, however long. Its end is no help —
         // Al-Mulk's ran 22.7s, into the Basmala.
         const dallin = words.slice(last + 1, k).filter((w) => readsAsDallin(w.word)).map((w) => w.startSeconds);
-        const kept = keptBeforeOpening(env, words[last].endSeconds!, dallin, words[k]);
+        // Nor is a long last placed word's: Ahmed Ali's Al-Isra placed a 20.9s
+        // "الضالرح" as Al-Fatihah 7, its end at 55.28 inside a Basmala voiced
+        // 52.5-56.4 that nothing else measured. What began with it is the
+        // Fatihah's; what follows its first pause is read like the rest.
+        const tail = words[last];
+        const long = tail.endSeconds! - tail.startSeconds > MAX_EDGE_WORD_SECONDS;
+        const kept = keptBeforeOpening(
+          env,
+          long ? tail.startSeconds : tail.endSeconds!,
+          long ? [tail.startSeconds, ...dallin] : dallin,
+          words[k],
+        );
         if (kept !== null) endSeconds = Math.min(endSeconds, kept);
       }
       if (endSeconds <= startSeconds) continue;

@@ -28,6 +28,7 @@ import baqarahOpening from "./fixtures/fatihah-opening-baqarah-153.json";
 import anbiyaOpening from "./fixtures/fatihah-opening-anbiya-42-fused.json";
 import mulkBasmala from "./fixtures/fatihah-basmala-mulk-1.json";
 import mujadilaBasmala from "./fixtures/fatihah-basmala-mujadila-1.json";
+import israBasmala from "./fixtures/fatihah-basmala-isra-1.json";
 import zukhrufOpening from "./fixtures/fatihah-zukhruf-1-unmeasured-ha-mim.json";
 
 const bySurah = loadBySurah();
@@ -385,6 +386,15 @@ check("an empty transcript has none", findFatihahRecitations([]).length === 0);
     const cut = near(findFatihahRecitations(lines, env), 0);
     check("…measured or not (Al-Mujadila)",
       !!cut && cut.endSeconds >= 47 && cut.endSeconds <= 53.0, cut ? show([cut]) : "none");
+  }
+  // Al-Isra: "ad-dallin" and the aameen as one 20.9s token placed as
+  // Al-Fatihah 7, 34.38-55.28, its end inside the Basmala (voiced 52.5-56.4,
+  // nothing measured); quiet 44-52.4; "subhana" at 58.64. The cut ended 58.39.
+  {
+    const { lines, env } = load(israBasmala);
+    const cut = near(findFatihahRecitations(lines, env), 0);
+    check("…nor inside a placed token whose end runs into it (Al-Isra)",
+      !!cut && cut.endSeconds >= 44 && cut.endSeconds <= 52.5, cut ? show([cut]) : "none");
   }
   // Qari Ahmed Ali, Ash-Shura 53 → Fatihah → Az-Zukhruf: the new surah's
   // Basmala and "Ha Mim" (43:1) are voiced 303.2-310.5 with nothing
