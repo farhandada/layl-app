@@ -749,11 +749,17 @@ const MAX_FUSED_AAMEEN_SECONDS = 3.5;
 /**
  * Whether a measured token opens on "ad-dallin", with or without the "wa la"
  * fused on: "الضالين", "ولالضلي", "الضا", and "الطامي", the model writing
- * ط for the drawn-out ض.
+ * ط for the drawn-out ض; "ضاليمن" with no article (Abualnaja's Aal-E-Imran
+ * 122, Nov 28 2026), and "الضي" then "لينمن", its halves apart (156).
  */
 function readsAsDallin(token: string): boolean {
   return [token, token.replace(/^و/, ""), token.replace(/^ول/, "")].some(
-    (t) => t.length >= 4 && wordsMatch(t.slice(0, 4), "الضا"),
+    (t) =>
+      (t.length >= 4 && wordsMatch(t.slice(0, 4), "الضا")) ||
+      // The article dropped: "ضاليمن", ad-dallin and aameen as one token.
+      (/^[ضظط]/.test(t) && t.length >= 3 && wordsMatch(t.slice(0, 3), "ضال")) ||
+      // Its second half, alone or with the aameen fused on: "لين", "لينمن".
+      /^ا?لين(ا?مي?ن)?$/.test(t),
   );
 }
 
@@ -799,15 +805,17 @@ function excerptOpening(
   while (wi >= 0) {
     if (j <= last || placed[j] !== null) return null;
     const heard = words[j].word;
-    if (sameWord(heard, opening[wi])) {
-      wi--;
-      j--;
-      continue;
-    }
-    // The corpus writes "يا أيها" as one word, the model as two.
+    // The corpus writes "يا أيها" as one word, the model as two. Tried
+    // first: "ايها" alone is a letter from "يايها", and taken for it, it
+    // left "يا" over as a word nothing explained (Aal-E-Imran 156).
     if (j - 1 > last && placed[j - 1] === null && sameWord(words[j - 1].word + heard, opening[wi])) {
       wi--;
       j -= 2;
+      continue;
+    }
+    if (sameWord(heard, opening[wi])) {
+      wi--;
+      j--;
       continue;
     }
     if (wi === 0 && opening[0].length >= 2 && heard.length > opening[0].length + 1 && heard.endsWith(opening[0])) {

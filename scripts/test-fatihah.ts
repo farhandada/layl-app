@@ -26,6 +26,8 @@ import hajjOpening from "./fixtures/fatihah-hajj-55-unmeasured-opening.json";
 import zumarOpening from "./fixtures/fatihah-zumar-6-unmeasured-opening.json";
 import baqarahOpening from "./fixtures/fatihah-opening-baqarah-153.json";
 import anbiyaOpening from "./fixtures/fatihah-opening-anbiya-42-fused.json";
+import imran122Opening from "./fixtures/fatihah-opening-imran-122.json";
+import imran156Opening from "./fixtures/fatihah-opening-imran-156.json";
 import mulkBasmala from "./fixtures/fatihah-basmala-mulk-1.json";
 import mujadilaBasmala from "./fixtures/fatihah-basmala-mujadila-1.json";
 import israBasmala from "./fixtures/fatihah-basmala-isra-1.json";
@@ -340,6 +342,24 @@ check("an empty transcript has none", findFatihahRecitations([]).length === 0);
     const cut = near(findFatihahRecitations(lines, env), 0);
     check("…and an aameen fused onto the excerpt's first word goes, up to the pause before it",
       !!cut && cut.endSeconds >= 55.5 && cut.endSeconds <= 59.25, cut ? show([cut]) : "none");
+  }
+  // Aal-E-Imran 122: "ad-dallin" and the aameen as one 7.3s token with no
+  // article, "ضاليمن" 30.44-37.75; quiet to -54 dB 38.0-39.9; "idh" at 40.17.
+  // The cut ended 30.19, before the token.
+  {
+    const { lines, env } = load(imran122Opening);
+    const cut = near(findFatihahRecitations(lines, env), 0);
+    check("…and an 'ad-dallin' written without its article (Aal-E-Imran 122)",
+      !!cut && cut.endSeconds >= 37.75 && cut.endSeconds <= 40.17, cut ? show([cut]) : "none");
+  }
+  // Aal-E-Imran 156: "الضي" then "لينمن" (its second half and the aameen),
+  // quiet 37.0-38.4, "يا" 38.67 then "ايها", which alone is a letter from
+  // the corpus's one word "يايها". The cut ended 33.07, inside the aameen.
+  {
+    const { lines, env } = load(imran156Opening);
+    const cut = near(findFatihahRecitations(lines, env), 0);
+    check("…and one in halves, before 'ya ayyuha' heard as two words (Aal-E-Imran 156)",
+      !!cut && cut.endSeconds >= 36.82 && cut.endSeconds <= 38.67, cut ? show([cut]) : "none");
   }
   // The guard it keeps: the same sound and the same Fatihah, but the surah
   // taken up at Ar-Rahman 2 with ayah 1, one word, fused onto the aameen in

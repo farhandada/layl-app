@@ -245,6 +245,10 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   if what is voiced before it is an aameen's length). Between may be only
   ad-dallin and aameen, and the ayah before must have four words besides the
   Basmala the corpus prints into ayah 1, or Ar-Rahman 1 could be inside.
+  "Ad-dallin" is read in all the shapes the model writes it: "الضالين",
+  "ضاليمن" with no article (Aal-E-Imran 122), "الضي" + "لينمن" in halves
+  (156); and "يا"+"ايها" is tried as the corpus's one word before "ايها"
+  alone, which is a letter from it and left "يا" unexplained.
   Over the 49: 45 identical, Sajjad Gul's Ibrahim 32 lost its aameen and 8s.
   **What is said before ayah 1 is kept** (`keptBeforeOpening`, same day):
   where the surah resumes whole at ayah 1 the cut ran right up to its first
