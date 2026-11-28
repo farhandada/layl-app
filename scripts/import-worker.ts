@@ -17,6 +17,7 @@
  *   pnpm import:worker            # polls until Ctrl+C
  *   pnpm import:worker --once     # claims and runs a single job, then exits
  *   pnpm import:worker --drain    # runs everything queued, then exits
+ *   … --reciter=<id>              # only that reciter's jobs, with either of the above
  *
  * `--drain` is what the launchd agent runs (see scripts/import-worker-agent.sh).
  * A periodic run that took one job would clear a queue of five over five
@@ -48,6 +49,9 @@ const POLL_INTERVAL_MS = 20_000;
 
 const ONCE = process.argv.includes("--once");
 const DRAIN = process.argv.includes("--drain");
+// Only this reciter's jobs, so a fresh batch can run ahead of an older backlog
+// without touching anyone's queue position. Unset means everything, oldest first.
+const ONLY_RECITER = process.argv.find((a) => a.startsWith("--reciter="))?.slice("--reciter=".length);
 
 /**
  * Reads one claimable row, then claims it with a compare-and-swap update so
@@ -79,7 +83,7 @@ async function claimNext() {
   await failAbandonedJobs();
 
   const candidate = await prisma.importJob.findFirst({
-    where: { status: "queued" },
+    where: { status: "queued", ...(ONLY_RECITER ? { reciterId: ONLY_RECITER } : {}) },
     orderBy: { createdAt: "asc" },
   });
   if (!candidate) return null;
