@@ -24,6 +24,8 @@ import nahlStray from "./fixtures/fatihah-nahl-stray-basmala.json";
 import yunusStray from "./fixtures/fatihah-yunus-stray-alayhim.json";
 import hajjOpening from "./fixtures/fatihah-hajj-55-unmeasured-opening.json";
 import zumarOpening from "./fixtures/fatihah-zumar-6-unmeasured-opening.json";
+import baqarahOpening from "./fixtures/fatihah-opening-baqarah-153.json";
+import anbiyaOpening from "./fixtures/fatihah-opening-anbiya-42-fused.json";
 
 const bySurah = loadBySurah();
 const text = (surah: number, from: number, to: number) =>
@@ -313,6 +315,54 @@ check("an empty transcript has none", findFatihahRecitations([]).length === 0);
     const cut = near(findFatihahRecitations(lines, env), 120);
     check("…and Az-Zumar 6's 'khalaqakum' stays",
       !!cut && cut.endSeconds >= 178.4 && cut.endSeconds <= 179.5, cut ? show([cut]) : "none");
+  }
+  // Single rakahs of an excerpt (Abualnaja, Nov 28 2026): the recording opens
+  // on the Fatihah, so nothing of the surah is before it, and "ad-dallin"
+  // drawn out past MAX_EDGE_WORD_SECONDS stopped the cut in front of it.
+  // Al-Baqarah 153: "ولالضلي" 35.04-41.17, the aameen in a hall's decay to
+  // about 47, near-silence to 49.9, "يا" (one corpus word with "ايها") at
+  // 50.23 and voiced from 50.0. The cut ended at 34.92.
+  {
+    const { lines, env } = load(baqarahOpening);
+    const cut = near(findFatihahRecitations(lines, env), 0);
+    check("an opening Fatihah's drawn-out 'ad-dallin' goes when an excerpt resumes on 'ya ayyuha'",
+      !!cut && cut.endSeconds >= 47 && cut.endSeconds <= 50.0, cut ? show([cut]) : "none");
+  }
+  // Al-Anbiya 42: "الضا" 43.57-50.11, then the aameen and "qul" as one token,
+  // "امنقل" 52.49-59.84, the aameen voiced to about 55, quiet 55.3-59.2, "qul"
+  // from 59.25. The cut ended at 43.47.
+  {
+    const { lines, env } = load(anbiyaOpening);
+    const cut = near(findFatihahRecitations(lines, env), 0);
+    check("…and an aameen fused onto the excerpt's first word goes, up to the pause before it",
+      !!cut && cut.endSeconds >= 55.5 && cut.endSeconds <= 59.25, cut ? show([cut]) : "none");
+  }
+  // The guard it keeps: the same sound and the same Fatihah, but the surah
+  // taken up at Ar-Rahman 2 with ayah 1, one word, fused onto the aameen in
+  // a token short enough to pass. Nothing says ayah 1 isn't in it, so the
+  // cut stays in front of it (MIN_HIDDEN_AYAH_WORDS).
+  {
+    const f = anbiyaOpening as typeof anbiyaOpening;
+    const k = f.words.findIndex((w) => w.text === "آمِنَقُلْ");
+    const rahman = text(55, 2, 4).join(" ").split(" ");
+    const words = [...f.words.slice(0, k), { ...f.words[k], text: "آمِينَالرَّحْمَٰن", end: f.words[k].start + 5 },
+      ...f.words.slice(k + 1, k + 1 + rahman.length).map((w, i) => ({ ...w, text: rahman[i] }))];
+    const { lines, env } = load({ ...f, words });
+    const cut = near(findFatihahRecitations(lines, env), 0);
+    check("…but not where the ayah before is short enough to be in the token (Ar-Rahman 1)",
+      !!cut && cut.endSeconds <= 52.49, cut ? show([cut]) : "none");
+  }
+  // Nor where it could be inside the drawn-out "ad-dallin" itself: the same
+  // sound, Ar-Rahman 2 from its first word where "qul" was.
+  {
+    const f = anbiyaOpening as typeof anbiyaOpening;
+    const k = f.words.findIndex((w) => w.text === "آمِنَقُلْ");
+    const rahman = text(55, 2, 8).join(" ").split(" ");
+    const words = [...f.words.slice(0, k), ...f.words.slice(k + 1, k + 1 + rahman.length).map((w, i) => ({ ...w, text: rahman[i] }))];
+    const { lines, env } = load({ ...f, words });
+    const cut = near(findFatihahRecitations(lines, env), 0);
+    check("…nor where it could be inside the drawn-out 'ad-dallin'",
+      !!cut && cut.endSeconds <= 50.11, cut ? show([cut]) : "none");
   }
 }
 

@@ -229,6 +229,17 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   ayah 7 and hid that 10:9 followed 10:8. The mirror misfired on that Yunus
   until this ran first. A placement is context: a fixture of a short window
   may not reproduce it, so check a fixture fails on the old code.
+  **An opening Fatihah before an excerpt** (nothing of the surah before it,
+  the surah taken up past ayah 1) is cut to the reciter's last pause before
+  the excerpt's first word (`excerptOpening`, Nov 28 2026). Four Abualnaja
+  single rakahs kept 8-16s of a drawn-out "ad-dallin" (6.1-10.4s, over the
+  6s bar) and aameen. The opening is read off the words: the short first
+  words the matcher leaves unplaced ("يا", which the corpus joins to "أيها"
+  and "بني"; "قل" fused onto an aameen, found in the sound and taken only
+  if what is voiced before it is an aameen's length). Between may be only
+  ad-dallin and aameen, and the ayah before must have four words besides the
+  Basmala the corpus prints into ayah 1, or Ar-Rahman 1 could be inside.
+  Over the 49: 45 identical, Sajjad Gul's Ibrahim 32 lost its aameen and 8s.
   Without measured times nothing is cut unasked and the form goes on offering
   whisper's ranges to be ticked — which still carry whisper's error.
   `quran-asr-tiny` was tried for this job too, since it could run on the

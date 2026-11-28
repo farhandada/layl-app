@@ -18,12 +18,12 @@
  *
  * Everything runs locally against the vendored corpus. No API, no cost.
  */
-import { arabicWords, wordsMatch } from "@/lib/arabic";
+import { arabicWords, levenshtein, wordsMatch } from "@/lib/arabic";
 import { ENVELOPE_RATE, PAUSE_DEPTH_DB } from "@/lib/audio-onset";
 import { EDGE_PAUSE_SECONDS } from "@/lib/talk-trim-guard";
 import type { TranscriptSegment } from "@/lib/detect-audio";
 import { detectAyahRange, placeWords, type PlacedWord } from "@/lib/detect-ayah";
-import { loadBySurah } from "@/lib/quran-corpus";
+import { BASMALA_WORDS, hasPrependedBasmala, loadBySurah } from "@/lib/quran-corpus";
 import {
   FATIHAH_SURAH_NUMBER,
   MAX_FATIHAH_SECONDS,
@@ -725,6 +725,131 @@ const FATIHAH_EDGE_WORDS = 6;
  */
 const MAX_EDGE_WORD_SECONDS = 6;
 
+/**
+ * The fewest words the ayah before an excerpt's first must have, so that it
+ * can't have been said inside a token the cut passes. Ayah 1 of Ar-Rahman
+ * and Ta-Ha is one word, the muqatta'at a few letters, and both were once
+ * fused into an aameen (MAX_EDGE_WORD_SECONDS); the ayat before the four
+ * excerpts that bought `excerptOpening` had 6 words and more.
+ */
+const MIN_HIDDEN_AYAH_WORDS = 4;
+/** How much voice an aameen fused ahead of the surah's first word may hold. */
+const MAX_FUSED_AAMEEN_SECONDS = 3.5;
+
+/**
+ * Whether a measured token opens on "ad-dallin", with or without the "wa la"
+ * fused on: "الضالين", "ولالضلي", "الضا", and "الطامي", the model writing
+ * ط for the drawn-out ض.
+ */
+function readsAsDallin(token: string): boolean {
+  return [token, token.replace(/^و/, ""), token.replace(/^ول/, "")].some(
+    (t) => t.length >= 4 && wordsMatch(t.slice(0, 4), "الضا"),
+  );
+}
+
+/** One word of an ayah's opening as the CTC model writes it, short ones included. */
+function sameWord(heard: string, expected: string): boolean {
+  return wordsMatch(heard, expected) ||
+    (Math.min(heard.length, expected.length) >= 2 && Math.max(heard.length, expected.length) <= 3 &&
+      levenshtein(heard, expected) <= 1);
+}
+
+/**
+ * Where the surah starts again after an opening Fatihah, when it is taken up
+ * past ayah 1 (an excerpt) and the words between are the Fatihah's: the
+ * index of the ayah's first word, and whether that word was fused onto the
+ * end of a longer token (the aameen). Null unless every part of that holds.
+ *
+ * `after` is the first word placed; its ayah's words before it, at most two,
+ * must be heard just ahead of it, unplaced. They are short ("يا", "قل"),
+ * which is why the matcher left them: Al-Baqarah 153 and 40 resume on "يا"
+ * (one corpus word with what follows, "يا أيها" and "يا بني"),
+ * Al-Anbiya 42 on "قل" written as the tail of "امنقل". The ayah before must
+ * be too long to hide in a token (MIN_HIDDEN_AYAH_WORDS), and every token
+ * between must be the Fatihah's ending (ad-dallin, an aameen), so a fused
+ * "aameen + Ta-Ha" is never passed.
+ */
+function excerptOpening(
+  words: TimedWord[],
+  placed: (PlacedWord | null)[],
+  last: number,
+  k: number,
+  after: PlacedWord,
+): { index: number; fused: boolean } | null {
+  if (after.ayah <= 1 || after.wordOfAyah > 2) return null;
+  const ayat = loadBySurah().get(after.surah);
+  // Ayah 1 as recited after the Fatihah: the corpus prints the Basmala into it.
+  const hidden = (ayat?.[after.ayah - 2]?.words.length ?? 0) -
+    (after.ayah === 2 && hasPrependedBasmala(after.surah) ? BASMALA_WORDS : 0);
+  if (hidden < MIN_HIDDEN_AYAH_WORDS) return null;
+  const opening = ayat?.[after.ayah - 1]?.words ?? [];
+  let j = k - 1;
+  let wi = after.wordOfAyah - 1;
+  let fused = false;
+  while (wi >= 0) {
+    if (j <= last || placed[j] !== null) return null;
+    const heard = words[j].word;
+    if (sameWord(heard, opening[wi])) {
+      wi--;
+      j--;
+      continue;
+    }
+    // The corpus writes "يا أيها" as one word, the model as two.
+    if (j - 1 > last && placed[j - 1] === null && sameWord(words[j - 1].word + heard, opening[wi])) {
+      wi--;
+      j -= 2;
+      continue;
+    }
+    if (wi === 0 && opening[0].length >= 2 && heard.length > opening[0].length + 1 && heard.endsWith(opening[0])) {
+      fused = true;
+      break;
+    }
+    return null;
+  }
+  const index = fused ? j : j + 1;
+  const between = words.slice(last + 1, index);
+  if (between.length > FATIHAH_EDGE_WORDS) return null;
+  // Only what the Fatihah ends with may be between: its "wa la d-dallin",
+  // drawn out however long, and an aameen. Anything else might be the surah
+  // — a word or two of it misplaced, a short ayah fused into an aameen.
+  for (let b = last + 1; b < index; b++) {
+    if (placed[b] !== null) return null;
+    const w = words[b].word;
+    if (!readsAsDallin(w) && !wordsMatch(w, AAMEEN) && !["و", "ولا", "لا"].includes(w)) return null;
+  }
+  if (fused && !opensWith(words[index].word, AAMEEN)) return null;
+  return { index, fused };
+}
+
+/**
+ * Where a cut before an excerpt's opening ends: at the reciter's last real
+ * pause before its first word. For a word fused onto the aameen, the pause is
+ * looked for inside that token, back from the next word, and taken only if
+ * what is voiced in the token before it is an aameen's length; otherwise null,
+ * and the cut stays where it was.
+ */
+function endBeforeOpening(
+  env: ArrayLike<number>,
+  words: TimedWord[],
+  opening: { index: number; fused: boolean },
+  k: number,
+): number | null {
+  const first = words[opening.index];
+  if (!opening.fused) {
+    return pauseBeside(env, first, -1, first.startSeconds - 30) ?? first.startSeconds - CUT_PRE_ROLL_SECONDS;
+  }
+  const at = pauseBeside(env, words[k], -1, first.startSeconds);
+  if (at === null || at <= first.startSeconds) return null;
+  const rate = ENVELOPE_RATE;
+  const from = Math.floor(first.startSeconds * rate);
+  const to = Math.min(env.length - 1, Math.round(at * rate));
+  let voice = -Infinity;
+  for (let f = from; f <= to; f++) voice = Math.max(voice, env[f]);
+  let voiced = 0;
+  for (let f = from; f <= to; f++) if (env[f] >= voice - PAUSE_DEPTH_DB) voiced++;
+  return voiced / rate <= MAX_FUSED_AAMEEN_SECONDS ? at : null;
+}
+
 /** "Aameen", and the words of its last ayah a transcript drops off the end. */
 const FATIHAH_TAIL_WORDS = 6;
 
@@ -993,6 +1118,22 @@ export function findFatihahRecitations(
           pauseBeside(env, words[k], -1, words[last].endSeconds!) ??
           (words[closes].endSeconds ?? words[closes].startSeconds) + CUT_POST_ROLL_SECONDS;
         endSeconds = Math.min(endSeconds, at);
+      }
+      // An opening Fatihah before an excerpt: nothing of the surah before it,
+      // the surah taken up further in. The bar on long tokens keeps a cut in
+      // front of a drawn-out "ad-dallin", since with nothing before there is
+      // no saying from the words alone what is inside it, and four of
+      // Abdullah Abualnaja's single-rakah uploads (Nov 28 2026: Al-Baqarah
+      // 153 and 40, Al-Anbiya 42, Al-An'am 139) kept 8-16s of "…ad-dallin,
+      // aameen" for it. Where the surah's opening can be read off the words
+      // (`excerptOpening`) and everything between is the Fatihah's own
+      // ad-dallin, the cut runs to the reciter's last pause before it.
+      if (env && !before && after) {
+        const opening = excerptOpening(words, placed, last, k, after);
+        if (opening) {
+          const at = endBeforeOpening(env, words, opening, k);
+          if (at !== null) endSeconds = Math.max(endSeconds, at);
+        }
       }
       if (endSeconds <= startSeconds) continue;
     } else {
