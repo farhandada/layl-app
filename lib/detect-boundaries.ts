@@ -743,6 +743,8 @@ const VOICED_WITHIN_DB = 10;
 const MIN_KEPT_VOICE_SECONDS = 1;
 /** How near a measured "ad-dallin"'s start a stretch of voice must begin to be it. */
 const DALLIN_ONSET_SECONDS = 1;
+/** How much voice the opening word fused onto the end of an "ad-dallin" may hold. */
+const MAX_FUSED_WORD_SECONDS = 3;
 /** How much voice an aameen fused ahead of the surah's first word may hold. */
 const MAX_FUSED_AAMEEN_SECONDS = 3.5;
 
@@ -791,13 +793,15 @@ function excerptOpening(
   last: number,
   k: number,
   after: PlacedWord,
-): { index: number; fused: boolean } | null {
+  /** The ayah before `after`'s was heard before the Fatihah: none can hide. */
+  heardBefore = false,
+): { index: number; fused: "aameen" | "dallin" | null } | null {
   if (after.ayah <= 1 || after.wordOfAyah > 2) return null;
   const ayat = loadBySurah().get(after.surah);
   // Ayah 1 as recited after the Fatihah: the corpus prints the Basmala into it.
   const hidden = (ayat?.[after.ayah - 2]?.words.length ?? 0) -
     (after.ayah === 2 && hasPrependedBasmala(after.surah) ? BASMALA_WORDS : 0);
-  if (hidden < MIN_HIDDEN_AYAH_WORDS) return null;
+  if (!heardBefore && hidden < MIN_HIDDEN_AYAH_WORDS) return null;
   const opening = ayat?.[after.ayah - 1]?.words ?? [];
   let j = k - 1;
   let wi = after.wordOfAyah - 1;
@@ -835,8 +839,13 @@ function excerptOpening(
     const w = words[b].word;
     if (!readsAsDallin(w) && !wordsMatch(w, AAMEEN) && !["و", "ولا", "لا"].includes(w)) return null;
   }
-  if (fused && !opensWith(words[index].word, AAMEEN)) return null;
-  return { index, fused };
+  if (!fused) return { index, fused: null };
+  // The token the opening is fused onto begins as the aameen ("امنقل") or
+  // as "ad-dallin" itself, aameen and all ("الضالينمالحج").
+  const token = words[index].word;
+  if (opensWith(token, AAMEEN)) return { index, fused: "aameen" };
+  if (readsAsDallin(token)) return { index, fused: "dallin" };
+  return null;
 }
 
 /**
@@ -926,7 +935,7 @@ function keptBeforeOpening(
 function endBeforeOpening(
   env: ArrayLike<number>,
   words: TimedWord[],
-  opening: { index: number; fused: boolean },
+  opening: { index: number; fused: "aameen" | "dallin" | null },
   k: number,
 ): number | null {
   const first = words[opening.index];
@@ -936,6 +945,15 @@ function endBeforeOpening(
   const at = pauseBeside(env, words[k], -1, first.startSeconds);
   if (at === null || at <= first.startSeconds) return null;
   const rate = ENVELOPE_RATE;
+  if (opening.fused === "dallin") {
+    // What the token holds after the pause must be the opening word alone,
+    // no more voice than a word: "al-hajj", "wadhkuru" 0.9-1.6s measured.
+    const voice = Math.max(...Array.from({ length: Math.max(1, Math.ceil(((words[k].endSeconds ?? words[k].startSeconds) - words[k].startSeconds) * rate)) },
+      (_, i) => env[Math.min(env.length - 1, Math.floor(words[k].startSeconds * rate) + i)]));
+    let voiced = 0;
+    for (let f = Math.round(at * rate); f < Math.floor(words[k].startSeconds * rate); f++) if (env[f] >= voice - PAUSE_DEPTH_DB) voiced++;
+    return voiced / rate <= MAX_FUSED_WORD_SECONDS ? at : null;
+  }
   const from = Math.floor(first.startSeconds * rate);
   const to = Math.min(env.length - 1, Math.round(at * rate));
   let voice = -Infinity;
@@ -1241,8 +1259,13 @@ export function findFatihahRecitations(
       // aameen" for it. Where the surah's opening can be read off the words
       // (`excerptOpening`) and everything between is the Fatihah's own
       // ad-dallin, the cut runs to the reciter's last pause before it.
-      if (env && !before && after) {
-        const opening = excerptOpening(words, placed, last, k, after);
+      // The same after a rakah's Fatihah mid-recording, when the surah takes
+      // up at the ayah after the last one heard: Ahmed Ali's Al-Baqarah night
+      // (VRIC, Nov 28 2026) had "ad-dallin + aameen + al-hajj" as one 21.3s
+      // token, then "ashhur" (2:197 from its second word), and the cut
+      // stopped at the token's start, leaving 20s of it in.
+      if (env && after && (!before || (before.surah === after.surah && before.ayah === after.ayah - 1))) {
+        const opening = excerptOpening(words, placed, last, k, after, !!before);
         if (opening) {
           const at = endBeforeOpening(env, words, opening, k);
           if (at !== null) endSeconds = Math.max(endSeconds, at);

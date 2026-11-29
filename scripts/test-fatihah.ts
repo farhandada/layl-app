@@ -28,6 +28,7 @@ import baqarahOpening from "./fixtures/fatihah-opening-baqarah-153.json";
 import anbiyaOpening from "./fixtures/fatihah-opening-anbiya-42-fused.json";
 import imran122Opening from "./fixtures/fatihah-opening-imran-122.json";
 import imran156Opening from "./fixtures/fatihah-opening-imran-156.json";
+import fusedDallin from "./fixtures/fatihah-fused-dallin-baqarah-197-203.json";
 import mulkBasmala from "./fixtures/fatihah-basmala-mulk-1.json";
 import mujadilaBasmala from "./fixtures/fatihah-basmala-mujadila-1.json";
 import israBasmala from "./fixtures/fatihah-basmala-isra-1.json";
@@ -360,6 +361,20 @@ check("an empty transcript has none", findFatihahRecitations([]).length === 0);
     const cut = near(findFatihahRecitations(lines, env), 0);
     check("…and one in halves, before 'ya ayyuha' heard as two words (Aal-E-Imran 156)",
       !!cut && cut.endSeconds >= 36.82 && cut.endSeconds <= 38.67, cut ? show([cut]) : "none");
+  }
+  // Mid-recording, after a rakah's Fatihah: "ad-dallin + aameen" and the
+  // ayah's first word as one token, then its second word placed (Ahmed Ali's
+  // Al-Baqarah night). "الضالينمالحج" 1385.92-1407.22, quiet 1395.1-1406.3,
+  // "ashhur" at 1407.34; "الضاليواذكروا" 1655.70-1673.46, quiet to 1672.7,
+  // "Allah" at 1673.50. Both cuts stopped at the token's start.
+  {
+    const { lines, env } = load(fusedDallin);
+    const found = findFatihahRecitations(lines, env);
+    const a = found.find((r) => r.startSeconds > 1250 && r.startSeconds < 1390);
+    const b = found.find((r) => r.startSeconds > 1600 && r.startSeconds < 1660);
+    check("a rakah's 'ad-dallin + aameen' fused onto the surah's next word goes, to the quiet inside it (2:197)",
+      !!a && a.endSeconds >= 1395.1 && a.endSeconds <= 1406.3, a ? show([a]) : "none");
+    check("…and 2:203", !!b && b.endSeconds >= 1664.4 && b.endSeconds <= 1672.7, b ? show([b]) : "none");
   }
   // The guard it keeps: the same sound and the same Fatihah, but the surah
   // taken up at Ar-Rahman 2 with ayah 1, one word, fused onto the aameen in

@@ -248,7 +248,12 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   "Ad-dallin" is read in all the shapes the model writes it: "الضالين",
   "ضاليمن" with no article (Aal-E-Imran 122), "الضي" + "لينمن" in halves
   (156); and "يا"+"ايها" is tried as the corpus's one word before "ايها"
-  alone, which is a letter from it and left "يا" unexplained.
+  alone, which is a letter from it and left "يا" unexplained. The same rule
+  runs after a rakah's Fatihah mid-recording when the surah takes up at the
+  ayah after the last heard, and takes a token that *opens on* "ad-dallin"
+  with the ayah's first word fused on its end: Ahmed Ali's "الضالينمالحج",
+  21.3s, cut at the quiet inside it only if what follows that quiet is a
+  word's voice (3s at most).
   Over the 49: 45 identical, Sajjad Gul's Ibrahim 32 lost its aameen and 8s.
   **What is said before ayah 1 is kept** (`keptBeforeOpening`, same day):
   where the surah resumes whole at ayah 1 the cut ran right up to its first
