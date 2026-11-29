@@ -743,6 +743,12 @@ const VOICED_WITHIN_DB = 10;
 const MIN_KEPT_VOICE_SECONDS = 1;
 /** How near a measured "ad-dallin"'s start a stretch of voice must begin to be it. */
 const DALLIN_ONSET_SECONDS = 1;
+/**
+ * The least voice a fused token must hold between the surah's last placed
+ * word and a pause, for the pause to fall after the word's rest rather than
+ * between two of its words.
+ */
+const MIN_FUSED_TAIL_SECONDS = 0.5;
 /** How much voice the opening word fused onto the end of an "ad-dallin" may hold. */
 const MAX_FUSED_WORD_SECONDS = 3;
 /** How much voice an aameen fused ahead of the surah's first word may hold. */
@@ -923,6 +929,53 @@ function keptBeforeOpening(
     return from - Math.min(gap / 2, CUT_PRE_ROLL_SECONDS);
   }
   return null;
+}
+
+/** A placed Al-Fatihah word's place in the whole surah, the Basmala's first word 0. */
+function fatihahWordIndex(word: PlacedWord): number {
+  const ayat = loadBySurah().get(FATIHAH_SURAH_NUMBER) ?? [];
+  return ayat.slice(0, word.ayah - 1).reduce((n, a) => n + a.words.length, 0) + word.wordOfAyah;
+}
+
+/**
+ * Where a cut may start inside a token that holds the surah's last word and
+ * the Fatihah's first ("العميمالحمد"): at `at`, the first real pause after
+ * the surah's last placed word, if the token (`p + 1`, just before the
+ * Fatihah's first placed word) ends on the Fatihah word due there, there is
+ * half a second of voice between that placed word and the pause, and at
+ * most MAX_FUSED_WORD_SECONDS of voice between the pause and the Fatihah's
+ * placed word. Null otherwise, and the start stays where it was.
+ */
+function fusedFatihahOpening(
+  env: ArrayLike<number>,
+  words: TimedWord[],
+  placed: (PlacedWord | null)[],
+  p: number,
+  first: number,
+  at: number,
+): number | null {
+  if (p + 2 !== first || at >= words[first].startSeconds) return null;
+  const opening = placed[first];
+  if (!opening || opening.surah !== FATIHAH_SURAH_NUMBER) return null;
+  const fatihah = (loadBySurah().get(FATIHAH_SURAH_NUMBER) ?? []).flatMap((a) => a.words);
+  const index = fatihahWordIndex(opening);
+  const due = index > 0 ? fatihah[index - 1] : null;
+  if (!due || !words[p + 1].word.endsWith(due)) return null;
+  const rate = ENVELOPE_RATE;
+  const level = (from: number, to: number) => {
+    let max = -Infinity;
+    for (let f = Math.floor(from * rate); f <= Math.min(env.length - 1, Math.ceil(to * rate)); f++) max = Math.max(max, env[f]);
+    return max;
+  };
+  const voice = level(words[p].startSeconds, words[p].endSeconds ?? words[p].startSeconds);
+  const voicedBetween = (from: number, to: number) => {
+    let n = 0;
+    for (let f = Math.round(from * rate); f < Math.round(to * rate) && f < env.length; f++) if (env[f] >= voice - PAUSE_DEPTH_DB) n++;
+    return n / rate;
+  };
+  if (voicedBetween(words[p].endSeconds!, at) < MIN_FUSED_TAIL_SECONDS) return null;
+  if (voicedBetween(at, words[first].startSeconds) > MAX_FUSED_WORD_SECONDS) return null;
+  return at;
 }
 
 /**
@@ -1210,7 +1263,30 @@ export function findFatihahRecitations(
           opensWith(words[p + 1].word, before.nextWord)) {
         const at = pauseBeside(env, words[p], 1, words[last].endSeconds!);
         if (at === null) continue;
-        startSeconds = Math.max(startSeconds, at);
+        // And earlier, where the same token also holds the Fatihah's opening:
+        // Abualnaja's Al-Baqarah 126-150 (Nov 28 2026) wrote 2:137's
+        // "al-'alim" and the Fatihah's "al-hamdu" as one 6.65s token, over the
+        // bar, so the cut began after "al-hamdu", at 398.93; he was silent
+        // 395.9-397.9. Only when the token ends on the Fatihah word due, the
+        // surah's word has voice before the pause (not a pause between two of
+        // its words), and no more than a word's voice follows it.
+        startSeconds = fusedFatihahOpening(env, words, placed, p, first, at) ?? Math.max(startSeconds, at);
+      }
+      // The surah's last word placed and ending its ayah, but its token far
+      // longer than a word, right before a Fatihah whose opening nothing
+      // measured: the Fatihah began inside it. Abualnaja's Taraweeh night
+      // (Nov 28 2026) wrote 2:61's "ya'tadun" as one 10.4s token, 639.37-649.75,
+      // holding the Basmala (644-647.5) and "al-hamdu" (649-649.75); "لله"
+      // was the Fatihah's first placed word and the cut began at 649.81. The
+      // cut starts at the first real pause after half a second of the word.
+      // Nothing of the surah can be after that pause: its ayah ended in the
+      // token, and the Fatihah follows it.
+      if (env && before?.lastOfAyah && p + 1 === first && placed[first]?.surah === FATIHAH_SURAH_NUMBER &&
+          fatihahWordIndex(placed[first]!) > 0 &&
+          words[p].endSeconds! - words[p].startSeconds > MAX_EDGE_WORD_SECONDS) {
+        const said = words[p].startSeconds + MIN_FUSED_TAIL_SECONDS;
+        const at = pauseBeside(env, { ...words[p], endSeconds: said }, 1, words[first].startSeconds);
+        if (at !== null && at < startSeconds) startSeconds = at;
       }
       // And the mirror: the surah resumes after the Fatihah partway into an
       // ayah, so its opening words were said before its first placed word,

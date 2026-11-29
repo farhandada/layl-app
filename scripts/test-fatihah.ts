@@ -29,6 +29,8 @@ import anbiyaOpening from "./fixtures/fatihah-opening-anbiya-42-fused.json";
 import imran122Opening from "./fixtures/fatihah-opening-imran-122.json";
 import imran156Opening from "./fixtures/fatihah-opening-imran-156.json";
 import fusedDallin from "./fixtures/fatihah-fused-dallin-baqarah-197-203.json";
+import fusedAlimHamdu from "./fixtures/fatihah-fused-alim-hamdu-baqarah-137.json";
+import fusedBasmala from "./fixtures/fatihah-fused-basmala-baqarah-61.json";
 import mulkBasmala from "./fixtures/fatihah-basmala-mulk-1.json";
 import mujadilaBasmala from "./fixtures/fatihah-basmala-mujadila-1.json";
 import israBasmala from "./fixtures/fatihah-basmala-isra-1.json";
@@ -375,6 +377,26 @@ check("an empty transcript has none", findFatihahRecitations([]).length === 0);
     check("a rakah's 'ad-dallin + aameen' fused onto the surah's next word goes, to the quiet inside it (2:197)",
       !!a && a.endSeconds >= 1395.1 && a.endSeconds <= 1406.3, a ? show([a]) : "none");
     check("…and 2:203", !!b && b.endSeconds >= 1664.4 && b.endSeconds <= 1672.7, b ? show([b]) : "none");
+  }
+  // The start side: 2:137's "al-'alim" and the Fatihah's "al-hamdu" as one
+  // 6.65s token, "العميمالحمد" 392.22-398.87 (Abualnaja's Al-Baqarah
+  // 126-150). Voice to 395.9, silence to 397.9, "لله" placed at 398.99. The
+  // cut began 398.93, after "al-hamdu".
+  {
+    const { lines, env } = load(fusedAlimHamdu);
+    const cut = findFatihahRecitations(lines, env).find((r) => r.startSeconds > 380 && r.startSeconds < 410);
+    check("a cut starts before a Fatihah opening fused onto the surah's last word, after that word",
+      !!cut && cut.startSeconds >= 395.9 && cut.startSeconds <= 397.9, cut ? show([cut]) : "none");
+  }
+  // …and where that token is placed as the surah's last word: 2:61's
+  // "ya'tadun" written as a 10.4s "يعتلو" (639.37-649.75) holding the
+  // Basmala (voiced 644.0-647.5) and "al-hamdu"; "لله" the Fatihah's first
+  // placed word. Quiet 642.75-643.9. The cut began 649.81.
+  {
+    const { lines, env } = load(fusedBasmala);
+    const cut = findFatihahRecitations(lines, env).find((r) => r.startSeconds > 630 && r.startSeconds < 660);
+    check("…and where the surah's last word placed holds the Basmala too",
+      !!cut && cut.startSeconds >= 642.5 && cut.startSeconds <= 644.0, cut ? show([cut]) : "none");
   }
   // The guard it keeps: the same sound and the same Fatihah, but the surah
   // taken up at Ar-Rahman 2 with ayah 1, one word, fused onto the aameen in

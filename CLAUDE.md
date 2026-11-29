@@ -253,7 +253,13 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   ayah after the last heard, and takes a token that *opens on* "ad-dallin"
   with the ayah's first word fused on its end: Ahmed Ali's "الضالينمالحج",
   21.3s, cut at the quiet inside it only if what follows that quiet is a
-  word's voice (3s at most).
+  word's voice (3s at most). **The start side has both shapes too**: the
+  surah's last word and the Fatihah's opening in one token, unplaced
+  ("العميمالحمد", Al-Baqarah 137, `fusedFatihahOpening`) or placed as the
+  surah's last word ("يعتلو", 10.4s, the Basmala inside it, 2:61). Where the
+  token ends on the Fatihah word due, or is over 6s right before a Fatihah
+  whose opening nothing measured, the cut starts at the first real pause
+  after half a second of the surah's word, earlier than the bar allowed.
   Over the 49: 45 identical, Sajjad Gul's Ibrahim 32 lost its aameen and 8s.
   **What is said before ayah 1 is kept** (`keptBeforeOpening`, same day):
   where the surah resumes whole at ayah 1 the cut ran right up to its first
