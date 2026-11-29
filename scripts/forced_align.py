@@ -40,6 +40,29 @@ CHUNK_SECONDS = 30.0
 # Widest audio one chunk may cover before it is split. Past this a window is
 # almost certainly spanning something that isn't in the text.
 MAX_CHUNK_SECONDS = 60.0
+# Longest window the model is run over in one go. A chunk is bounded by the
+# next chunk's first line, so a chunk just before a long stretch that isn't
+# the surah — a talk between two sets of rakahs, cut from the recording but
+# still in the original the timeline's offsets are kept in — reaches across
+# all of it, and the model's memory grows with the square of the window:
+# Gebril's Al-Anbiya (a two-hour Taraweeh night) gave it one 760s window over
+# an eleven-minute talk, and macOS killed the aligner three times, the last
+# with nothing else running. A window past this is run in LOGIT_PIECE_SECONDS
+# pieces (each with LOGIT_CONTEXT_SECONDS either side, trimmed off) and the
+# frames joined, so the alignment still sees the whole window. Real windows
+# measured up to 286s (Al-Anbiya) and 215s (Al-Hajj), and those ran whole and
+# right before, so the bar sits above them and they are untouched.
+WHOLE_WINDOW_MAX_SECONDS = 300.0
+LOGIT_PIECE_SECONDS = 60.0
+LOGIT_CONTEXT_SECONDS = 3.0
+# The last chunk runs to the end of the file, and the file can go on far past
+# the surah: Gebril's Al-Anbiya is followed in its original by nineteen minutes
+# of Witr and du'a, and its last ayah was placed there, at 4248s against a
+# real 3405s. Past the bar above, the last chunk ends this long after its own
+# last line's seed. A normal recording's last window is nowhere near the bar.
+LAST_CHUNK_TAIL_SECONDS = 120.0
+# wav2vec2's frame is 320 samples (20 ms at 16 kHz).
+FRAME_SAMPLES = 320
 PAD = 2.5
 # Log-probability, per 20ms frame, of an extra "anything" token placed before,
 # between and after the lines of a chunk.
@@ -98,6 +121,22 @@ def load_corpus(path):
             if len(p) == 3:
                 out[(int(p[0]), int(p[1]))] = p[2]
     return out
+
+
+def window_logits(model, seg):
+    """The model's frames over `seg`, in pieces when it is too long to run whole."""
+    n = seg.numel()
+    if n <= WHOLE_WINDOW_MAX_SECONDS * SR:
+        return model(seg.unsqueeze(0)).logits
+    step, ctx = int(LOGIT_PIECE_SECONDS * SR), int(LOGIT_CONTEXT_SECONDS * SR)
+    parts = []
+    for s0 in range(0, n, step):
+        s1 = min(n, s0 + step)
+        a, b = max(0, s0 - ctx), min(n, s1 + ctx)
+        lg = model(seg[a:b].unsqueeze(0)).logits
+        k0, k1 = (s0 - a) // FRAME_SAMPLES, (s1 - a) // FRAME_SAMPLES
+        parts.append(lg[:, k0:min(k1, lg.shape[1])])
+    return torch.cat(parts, dim=1)
 
 
 def main():
@@ -382,12 +421,14 @@ def main():
             else:
                 nxt = lines[chunks[ci + 1][0]]["t"] if ci + 1 < len(chunks) else total
             end = min(total, nxt + PAD)
+            if ci + 1 >= len(chunks) and end - start > WHOLE_WINDOW_MAX_SECONDS:
+                end = min(end, max(start + 1.0, lines[group[-1]]["t"] + LAST_CHUNK_TAIL_SECONDS))
             seg = wave[int(start * SR):int(end * SR)]
             if seg.numel() < SR // 2:
                 continue
 
             with torch.inference_mode():
-                logits = model(seg.unsqueeze(0)).logits
+                logits = window_logits(model, seg)
             logp = torch.log_softmax(logits, dim=-1)
             # One more column, the same value at every frame: see STAR_LOGP.
             star = logp.shape[-1]

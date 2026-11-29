@@ -502,6 +502,22 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   Al-Alaq 1 early. Over 38 forced timelines, hearing every start that
   moved: 29 fixed, 3 broken, two of those a reciter saying the ayah twice.
   The table is on the constant. `FA_LOOKAHEAD=0` gives the old chunking.
+- **A window too long to run whole is run in pieces** (`window_logits`,
+  `WHOLE_WINDOW_MAX_SECONDS` in `scripts/forced_align.py`, Nov 29 2026). The
+  timeline is kept in the original's offsets, so a Taraweeh night cut down to
+  one surah still hands the aligner every stretch that was cut: Gebril's
+  Al-Anbiya gave it one 760s window across an eleven-minute talk, and since
+  the model's memory grows with the square of the window macOS killed it three
+  times. Past 300s the model runs in 60s pieces (3s of context each side,
+  trimmed) and the frames are joined, so the alignment still sees the whole
+  window; real windows measured up to 286s and run whole as before (An-Najm's
+  output byte-identical old against new). The last chunk, which runs to the
+  end of the file, ends 120s after its last line's seed when it passes the
+  bar: Al-Anbiya's original holds nineteen minutes of Witr and du'a after the
+  surah, and ayah 112 had been placed in them, at 4248s against 3407s. A cap
+  that cut every window past 180s was tried first and broke Al-Hajj (ayat 5-12
+  up to two minutes late): a rakah and its rukuh, sujood and Fatihah make a
+  real window longer than that.
 - **Tagged excerpts align from their tag.** `alignAyat` takes the track's
   `ayahStart` as both the cursor's start and a floor. Without the first, a
   clip from deep in a surah never matched (the search only looks a few
