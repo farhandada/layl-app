@@ -265,7 +265,18 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   the cuts began on "lillahi". Read back from the Fatihah's first placed
   word over the words due before it (unplaced, or a lone stray), a token
   opening on "akbar" and ending on the word due starts the cut, with the
-  "Allahu" said just before it: a takbir is never the surah.
+  "Allahu" said just before it: a takbir is never the surah. **A run
+  short of the three-ayat floor only because its opening came out garbled**
+  is read back (`openingReadBack`): Night Fourteen placed ayat 6-7 whole and
+  left "كررالحمد", "العالمينالرحمايوم", "لدينااك", "واياستعين" unplaced, so a
+  whole rakah's Fatihah was never cut. Unplaced tokens matching the Fatihah's
+  earlier words in order, whole or at either end of a fused token, count;
+  reached back to a takbir, its "Allahu" goes too (`takbirPause`, past the
+  dip between its two words). **An aameen follows the Fatihah within 3s**
+  (`MAX_AAMEEN_QUIET_SECONDS`): that night's Al-Isra Basmala came after 9.5s
+  of quiet with 3.2s of voice, was taken for the aameen and cut. A kept
+  stretch's margin is left before where its sound rises (30 dB under ayah 1's
+  voice), not where it crosses the pause line: a Basmala's "b" comes up soft.
   Over the 49: 45 identical, Sajjad Gul's Ibrahim 32 lost its aameen and 8s.
   **What is said before ayah 1 is kept** (`keptBeforeOpening`, same day):
   where the surah resumes whole at ayah 1 the cut ran right up to its first

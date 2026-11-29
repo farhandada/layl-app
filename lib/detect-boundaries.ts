@@ -739,6 +739,10 @@ const MIN_HIDDEN_AYAH_WORDS = 4;
  * 2026: Basmalas before ayah 1 4.2-4.8s at this, a hall aameen 2.5s.
  */
 const VOICED_WITHIN_DB = 10;
+/** The widest gap `openingReadBack` reads across between Fatihah words. */
+const MAX_READ_BACK_GAP_SECONDS = 2;
+/** The longest quiet an aameen comes after, from the Fatihah's ending (2.5s measured). */
+const MAX_AAMEEN_QUIET_SECONDS = 3;
 /** The least voice near ayah 1's level a stretch needs before it is kept. */
 const MIN_KEPT_VOICE_SECONDS = 1;
 /** How near a measured "ad-dallin"'s start a stretch of voice must begin to be it. */
@@ -919,7 +923,13 @@ function keptBeforeOpening(
     // at 10 dB under his voice, and read as a click its Basmala took the
     // aameen's place instead.
     if ((stretches[i].to - stretches[i].from + 1) / rate < EDGE_PAUSE_SECONDS) continue;
-    if (!aameen && frames / rate <= MAX_FUSED_AAMEEN_SECONDS) {
+    // The aameen follows the Fatihah closely: measured gaps 0.3-2.5s
+    // (Gebril's Al-Hajj the widest). After a long quiet it is the next thing
+    // said, a Basmala: Ahmed Ali's Night Fourteen Al-Isra had his aameen
+    // inside the "ad-dallin" stretch, then 9.5s of quiet, then a Basmala of
+    // 3.2s at this level, which took the aameen's place and was cut.
+    const quietBefore = i > 0 ? (stretches[i].from - stretches[i - 1].to) / rate : 0;
+    if (!aameen && frames / rate <= MAX_FUSED_AAMEEN_SECONDS && quietBefore <= MAX_AAMEEN_QUIET_SECONDS) {
       aameen = true;
       continue;
     }
@@ -927,8 +937,15 @@ function keptBeforeOpening(
     // off (Abualnaja's Al-Baqarah, 2s with 0.01s of it within 10 dB) is
     // not a Basmala. Every Basmala measured had 2.0s and more.
     if (frames / rate < MIN_KEPT_VOICE_SECONDS) continue;
-    const gap = i > 0 ? (stretches[i].from - stretches[i - 1].to) / rate : EDGE_PAUSE_SECONDS;
-    return from - Math.min(gap / 2, CUT_PRE_ROLL_SECONDS);
+    // From where its sound rises, not where it crosses the pause line: a
+    // Basmala's "b" comes up softly (Night Fourteen: -32 dB at 53.15 against
+    // -15.7, the stretch counted from 53.33), and the margin is left before it.
+    let onset = stretches[i].from;
+    const floor = voice - 2 * PAUSE_DEPTH_DB;
+    const lowest = i > 0 ? stretches[i - 1].to + 1 : 0;
+    while (onset - 1 >= lowest && env[onset - 1] >= floor) onset--;
+    const gap = i > 0 ? (onset - stretches[i - 1].to) / rate : EDGE_PAUSE_SECONDS;
+    return onset / rate - Math.min(gap / 2, CUT_PRE_ROLL_SECONDS);
   }
   return null;
 }
@@ -937,6 +954,88 @@ function keptBeforeOpening(
 function fatihahWordIndex(word: PlacedWord): number {
   const ayat = loadBySurah().get(FATIHAH_SURAH_NUMBER) ?? [];
   return ayat.slice(0, word.ayah - 1).reduce((n, a) => n + a.words.length, 0) + word.wordOfAyah;
+}
+
+/**
+ * The Fatihah words said before a run's first placed word that the matcher
+ * left unplaced: read back over unplaced tokens no more than
+ * FATIHAH_WORD_GAP apart, each the Fatihah word due before the last one
+ * read, or one of the two before it (a word the model dropped), whole or as
+ * the end or start of a token it fused ("واياستعين", "كررالحمد", "لدينااك");
+ * a token that ends on one and opens on an earlier one holds the words
+ * between. Null if none reads.
+ */
+function openingReadBack(
+  words: TimedWord[],
+  placed: (PlacedWord | null)[],
+  first: number,
+): { first: number; ayat: number[] } | null {
+  const ayat = loadBySurah().get(FATIHAH_SURAH_NUMBER) ?? [];
+  const flat = ayat.flatMap((a, n) => a.words.map((w) => ({ w, ayah: n + 1 })));
+  let due = fatihahWordIndex(placed[first]!);
+  let at = first;
+  const found: number[] = [];
+  const whole = (token: string, w: string) => sameWord(token, w);
+  const ends = (token: string, w: string) =>
+    token.length > w.length + 1 && w.length >= 3 && wordsMatch(token.slice(-w.length), w);
+  const opens = (token: string, w: string) =>
+    token.length > w.length + 1 && w.length >= 4 && wordsMatch(token.slice(0, w.length), w);
+  for (let j = first - 1; j >= 0 && placed[j] === null && at - j <= FATIHAH_WORD_GAP; j--) {
+    if (words[at].startSeconds - (words[j].endSeconds ?? words[j].startSeconds) > MAX_READ_BACK_GAP_SECONDS) break;
+    const token = words[j].word;
+    let hit = -1;
+    for (let k = due - 1; k >= Math.max(0, due - 3) && hit < 0; k--) {
+      if (whole(token, flat[k].w) || ends(token, flat[k].w) || opens(token, flat[k].w)) hit = k;
+    }
+    if (hit < 0) break;
+    found.push(flat[hit].ayah);
+    // A token holding several of its words ("العالمينالرحمايوم", al-'alamin
+    // through yawm) ends on one and opens on an earlier one: read on to it.
+    if (ends(token, flat[hit].w)) {
+      for (let k = hit - 1; k >= Math.max(0, hit - 6); k--) {
+        if (opens(token, flat[k].w)) {
+          for (let m = k; m < hit; m++) found.push(flat[m].ayah);
+          hit = k;
+          break;
+        }
+      }
+    }
+    due = hit;
+    at = j;
+  }
+  return found.length ? { first: at, ayat: found } : null;
+}
+
+/** Whether a token opens on "akbar": "اكبر", or drawn out and garbled, "كرر". */
+function opensTakbir(token: string): boolean {
+  return (token.length >= 4 && wordsMatch(token.slice(0, 4), "اكبر")) || /^ا?كب?ر/.test(token);
+}
+
+/**
+ * Where a drawn takbir's "Allahu" begins, back from its "akbar" token: the
+ * pause before it, past the short dip between its two words. Measured on
+ * Night Fourteen: voice 2488.75-2491.5, a dip at 2491.56, "akbar" written
+ * from 2492.06. The pause nearest the token is taken when nothing word-sized
+ * is voiced before it; else the one before that word. Null if neither.
+ */
+function takbirPause(env: ArrayLike<number>, akbar: TimedWord, limit: number): number | null {
+  const near = pauseBeside(env, akbar, -1, limit);
+  if (near === null) return null;
+  const rate = ENVELOPE_RATE;
+  const from = Math.max(0, Math.floor(akbar.startSeconds * rate));
+  const to = Math.min(env.length - 1, Math.ceil((akbar.endSeconds ?? akbar.startSeconds) * rate));
+  let voice = -Infinity;
+  for (let f = from; f <= to; f++) voice = Math.max(voice, env[f]);
+  const quiet = voice - PAUSE_DEPTH_DB;
+  // The quiet the nearest pause is in, and the voice before it.
+  let f = Math.round(near * rate);
+  while (f > 0 && env[f] >= quiet) f--;
+  while (f > 0 && env[f] < quiet) f--;
+  const wordEnd = f;
+  const word = { ...akbar, startSeconds: wordEnd / rate, endSeconds: wordEnd / rate };
+  const earlier = pauseBeside(env, word, -1, limit);
+  if (earlier === null) return near;
+  return near - earlier <= MAX_FUSED_WORD_SECONDS ? earlier : near;
 }
 
 /**
@@ -969,7 +1068,7 @@ function takbirOpening(words: TimedWord[], placed: (PlacedWord | null)[], first:
   if (due < 0 || j < 0 || placed[j] !== null) return null;
   const token = words[j].word;
   const tail = fatihah[due];
-  if (token.length < tail.length + 3 || !wordsMatch(token.slice(0, 4), "اكبر")) return null;
+  if (token.length < tail.length + 3 || !opensTakbir(token)) return null;
   if (!wordsMatch(token.slice(-tail.length), tail)) return null;
   const allahu = j - 1;
   if (allahu >= 0 && placed[allahu] === null && words[allahu].word === "الله" &&
@@ -1184,6 +1283,7 @@ export function findFatihahRecitations(
     // and never running backwards — ayah 2 after ayah 7 is the next rakah.
     let first = i;
     let last = i;
+    let drawnTakbirAt: number | null = null;
     let count = 0;
     const ayat = new Set<number>();
     let highest = 0;
@@ -1197,6 +1297,27 @@ export function findFatihahRecitations(
       count++;
     }
     i = last + 1;
+    // Short of the floor only because the Fatihah's opening came out garbled:
+    // Ahmed Ali's Night Fourteen placed ayat 6-7 whole (12 words) and left
+    // "lillahi rabb", "na'budu" and fused tokens like "واياستعين" unplaced
+    // before them, so the run held two ayat and a whole rakah's Fatihah was
+    // never cut. The words read back in order (`openingReadBack`) count.
+    if (count >= MIN_FATIHAH_WORDS && ayat.size < MIN_FATIHAH_AYAT) {
+      const back = openingReadBack(words, placed, first);
+      if (back) {
+        for (const a of back.ayat) ayat.add(a);
+        first = back.first;
+        // Read back to a takbir fused on ("كررالحمد"), its "Allahu" goes too.
+        // That was the tail of the token before, "اكبرالله" (the previous
+        // takbir's "akbar" and this one's "Allahu"), voiced unbroken into
+        // "akbar": the cut starts at the last real pause before it.
+        const allahu = first - 1;
+        if (env && opensTakbir(words[first].word) && allahu >= 0 && placed[allahu] === null &&
+            words[allahu].word.endsWith("الله")) {
+          drawnTakbirAt = takbirPause(env, words[first], words[allahu].startSeconds);
+        }
+      }
+    }
     if (count < MIN_FATIHAH_WORDS || ayat.size < MIN_FATIHAH_AYAT) continue;
 
     let startSeconds: number;
@@ -1342,6 +1463,7 @@ export function findFatihahRecitations(
           if (at < startSeconds) startSeconds = at;
         }
       }
+      if (drawnTakbirAt !== null && drawnTakbirAt < startSeconds) startSeconds = drawnTakbirAt;
       // And the mirror: the surah resumes after the Fatihah partway into an
       // ayah, so its opening words were said before its first placed word,
       // unmeasured. The cut ends no later than the reciter's last real pause

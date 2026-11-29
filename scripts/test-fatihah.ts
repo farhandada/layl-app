@@ -33,6 +33,8 @@ import fusedAlimHamdu from "./fixtures/fatihah-fused-alim-hamdu-baqarah-137.json
 import fusedBasmala from "./fixtures/fatihah-fused-basmala-baqarah-61.json";
 import takbirHamdu1638 from "./fixtures/fatihah-takbir-hamdu-1638.json";
 import takbirHamdu2280 from "./fixtures/fatihah-takbir-hamdu-2280.json";
+import israVric2024 from "./fixtures/fatihah-basmala-isra-vric2024.json";
+import garbledOpening from "./fixtures/fatihah-garbled-opening-n14.json";
 import mulkBasmala from "./fixtures/fatihah-basmala-mulk-1.json";
 import mujadilaBasmala from "./fixtures/fatihah-basmala-mujadila-1.json";
 import israBasmala from "./fixtures/fatihah-basmala-isra-1.json";
@@ -416,6 +418,27 @@ check("an empty transcript has none", findFatihahRecitations([]).length === 0);
     const cut = findFatihahRecitations(lines, env).find((r) => r.startSeconds > 2260 && r.startSeconds < 2300);
     check("…read back over 'lillahi rabbil 'alamin' to the takbir",
       !!cut && cut.startSeconds > 2265 && cut.startSeconds <= 2280.9, cut ? show([cut]) : "none");
+  }
+  // Night Fourteen's Al-Isra: "ad-dallin" and the aameen ran together to
+  // 47.2, quiet to 52.4, the Basmala 53.0-57.0, "subhana" at 59.28. The
+  // Basmala was taken for the aameen (3.2s of voice) and cut: the cut ended
+  // 59.03. An aameen doesn't come after 5s of quiet.
+  {
+    const { lines, env } = load(israVric2024);
+    const cut = near(findFatihahRecitations(lines, env), 0);
+    check("a Basmala after a long quiet is not the aameen (Al-Isra, Night Fourteen)",
+      !!cut && cut.endSeconds >= 47.2 && cut.endSeconds <= 53.0, cut ? show([cut]) : "none");
+  }
+  // The same night, a whole rakah's Fatihah never found: ayat 6-7 placed (12
+  // words) and everything before them garbled and fused ("كررالحمد",
+  // "العالمينالرحمايوم", "لدينااك", "واياستعين"), so the run held two ayat.
+  // Voice from 2488.95 ("Allahu akbar"), 17:67 "wa idha" at 2544.50.
+  {
+    const { lines, env } = load(garbledOpening);
+    const cut = findFatihahRecitations(lines, env).find((r) => r.startSeconds > 2470 && r.startSeconds < 2530);
+    check("a Fatihah whose opening came out garbled is still found, takbir and all",
+      !!cut && cut.startSeconds >= 2482 && cut.startSeconds <= 2488.95 && cut.endSeconds <= 2544.5 && cut.endSeconds >= 2536,
+      cut ? show([cut]) : "none");
   }
   // The guard it keeps: the same sound and the same Fatihah, but the surah
   // taken up at Ar-Rahman 2 with ayah 1, one word, fused onto the aameen in
