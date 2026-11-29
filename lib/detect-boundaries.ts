@@ -749,6 +749,8 @@ const DALLIN_ONSET_SECONDS = 1;
  * between two of its words.
  */
 const MIN_FUSED_TAIL_SECONDS = 0.5;
+/** How close the takbir's "Allahu" sits to its "akbar" to be taken with it (0.12-0.14s measured). */
+const TAKBIR_JOIN_SECONDS = 0.5;
 /** How much voice the opening word fused onto the end of an "ad-dallin" may hold. */
 const MAX_FUSED_WORD_SECONDS = 3;
 /** How much voice an aameen fused ahead of the surah's first word may hold. */
@@ -935,6 +937,44 @@ function keptBeforeOpening(
 function fatihahWordIndex(word: PlacedWord): number {
   const ayat = loadBySurah().get(FATIHAH_SURAH_NUMBER) ?? [];
   return ayat.slice(0, word.ayah - 1).reduce((n, a) => n + a.words.length, 0) + word.wordOfAyah;
+}
+
+/**
+ * Where a rakah's takbir begins, when the model fused it onto the Fatihah's
+ * opening ("اكبرالحمد") and left that token unplaced: read back from the
+ * Fatihah's first placed word over the Fatihah words due before it, in order
+ * (unplaced, or one lone word the matcher put elsewhere, as "العالمين" was
+ * put in Al-A'raf 149), to a token that opens on "akbar" and ends on the
+ * Fatihah word due there. The index of that token, or of the "Allahu" said
+ * straight before it; null unless all of it holds. The walk crosses only
+ * unplaced words and lone strays, so it never reaches back into the surah:
+ * on that night the stray "العالمين" was itself the last "surah" word.
+ */
+function takbirOpening(words: TimedWord[], placed: (PlacedWord | null)[], first: number): number | null {
+  const opening = placed[first];
+  if (!opening || opening.surah !== FATIHAH_SURAH_NUMBER) return null;
+  const fatihah = (loadBySurah().get(FATIHAH_SURAH_NUMBER) ?? []).flatMap((a) => a.words);
+  let due = fatihahWordIndex(opening) - 1;
+  let j = first - 1;
+  const lone = (i: number) => {
+    const at = placed[i];
+    if (!at) return true;
+    const kin = (n: number) => n >= 0 && n < placed.length && placed[n]?.surah === at.surah;
+    return !kin(i - 1) && !kin(i + 1);
+  };
+  while (due >= 0 && j >= 0 && lone(j) && sameWord(words[j].word, fatihah[due])) {
+    j--;
+    due--;
+  }
+  if (due < 0 || j < 0 || placed[j] !== null) return null;
+  const token = words[j].word;
+  const tail = fatihah[due];
+  if (token.length < tail.length + 3 || !wordsMatch(token.slice(0, 4), "اكبر")) return null;
+  if (!wordsMatch(token.slice(-tail.length), tail)) return null;
+  const allahu = j - 1;
+  if (allahu >= 0 && placed[allahu] === null && words[allahu].word === "الله" &&
+      words[j].startSeconds - words[allahu].endSeconds! < TAKBIR_JOIN_SECONDS) return allahu;
+  return j;
 }
 
 /**
@@ -1287,6 +1327,20 @@ export function findFatihahRecitations(
         const said = words[p].startSeconds + MIN_FUSED_TAIL_SECONDS;
         const at = pauseBeside(env, { ...words[p], endSeconds: said }, 1, words[first].startSeconds);
         if (at !== null && at < startSeconds) startSeconds = at;
+      }
+      // The rakah's takbir and the Fatihah's opening as one token, unplaced,
+      // so the cut began at the next word: Qari Ahmed Ali's VRIC Night Eight
+      // (Nov 29 2026) wrote "اكبرالحمد" four times, and four cuts started on
+      // "lillahi" (or, with "rabbil 'alamin" left unplaced too, on
+      // "ar-rahman") with "Allahu akbar al-hamdu" in front. The cut starts at
+      // the takbir instead (`takbirOpening`): a takbir is never the surah.
+      {
+        const takbir = takbirOpening(words, placed, first);
+        if (takbir !== null) {
+          const prevEnd = takbir > 0 ? words[takbir - 1].endSeconds! : 0;
+          const at = prevEnd + Math.min((words[takbir].startSeconds - prevEnd) / 2, CUT_POST_ROLL_SECONDS);
+          if (at < startSeconds) startSeconds = at;
+        }
       }
       // And the mirror: the surah resumes after the Fatihah partway into an
       // ayah, so its opening words were said before its first placed word,

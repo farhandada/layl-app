@@ -31,6 +31,8 @@ import imran156Opening from "./fixtures/fatihah-opening-imran-156.json";
 import fusedDallin from "./fixtures/fatihah-fused-dallin-baqarah-197-203.json";
 import fusedAlimHamdu from "./fixtures/fatihah-fused-alim-hamdu-baqarah-137.json";
 import fusedBasmala from "./fixtures/fatihah-fused-basmala-baqarah-61.json";
+import takbirHamdu1638 from "./fixtures/fatihah-takbir-hamdu-1638.json";
+import takbirHamdu2280 from "./fixtures/fatihah-takbir-hamdu-2280.json";
 import mulkBasmala from "./fixtures/fatihah-basmala-mulk-1.json";
 import mujadilaBasmala from "./fixtures/fatihah-basmala-mujadila-1.json";
 import israBasmala from "./fixtures/fatihah-basmala-isra-1.json";
@@ -397,6 +399,23 @@ check("an empty transcript has none", findFatihahRecitations([]).length === 0);
     const cut = findFatihahRecitations(lines, env).find((r) => r.startSeconds > 630 && r.startSeconds < 660);
     check("…and where the surah's last word placed holds the Basmala too",
       !!cut && cut.startSeconds >= 642.5 && cut.startSeconds <= 644.0, cut ? show([cut]) : "none");
+  }
+  // The rakah's takbir fused onto the Fatihah's opening, unplaced (Qari Ahmed
+  // Ali's VRIC Night Eight): "اكبرهالحمد" 1638.21-1643.76 after "اكبرالله"
+  // ending 1638.09; the cut began on "lillahi", 1643.82.
+  {
+    const { lines, env } = load(takbirHamdu1638);
+    const cut = findFatihahRecitations(lines, env).find((r) => r.startSeconds > 1600 && r.startSeconds < 1660);
+    check("a takbir fused onto 'al-hamdu' goes with the Fatihah",
+      !!cut && cut.startSeconds >= 1638.09 && cut.startSeconds <= 1638.21, cut ? show([cut]) : "none");
+  }
+  // …and where "lillahi rabb" are unplaced and "al-'alamin" a stray put in
+  // Al-A'raf 149: "اكبرالحمد" 2280.90-2287.99 after "Allahu" at 2271.
+  {
+    const { lines, env } = load(takbirHamdu2280);
+    const cut = findFatihahRecitations(lines, env).find((r) => r.startSeconds > 2260 && r.startSeconds < 2300);
+    check("…read back over 'lillahi rabbil 'alamin' to the takbir",
+      !!cut && cut.startSeconds > 2265 && cut.startSeconds <= 2280.9, cut ? show([cut]) : "none");
   }
   // The guard it keeps: the same sound and the same Fatihah, but the surah
   // taken up at Ar-Rahman 2 with ayah 1, one word, fused onto the aameen in

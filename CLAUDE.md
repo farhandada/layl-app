@@ -260,6 +260,12 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   token ends on the Fatihah word due, or is over 6s right before a Fatihah
   whose opening nothing measured, the cut starts at the first real pause
   after half a second of the surah's word, earlier than the bar allowed.
+  **A takbir fused onto the opening goes too** (`takbirOpening`, Nov 29
+  2026): Ahmed Ali's Night Eight wrote "اكبرالحمد" unplaced four times and
+  the cuts began on "lillahi". Read back from the Fatihah's first placed
+  word over the words due before it (unplaced, or a lone stray), a token
+  opening on "akbar" and ending on the word due starts the cut, with the
+  "Allahu" said just before it: a takbir is never the surah.
   Over the 49: 45 identical, Sajjad Gul's Ibrahim 32 lost its aameen and 8s.
   **What is said before ayah 1 is kept** (`keptBeforeOpening`, same day):
   where the surah resumes whole at ayah 1 the cut ran right up to its first
