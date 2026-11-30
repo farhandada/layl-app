@@ -1,25 +1,33 @@
-# Layl
+<img src="docs/readme/banner.svg" width="100%" alt="Layl: Quran recitations, read along ayah by ayah">
 
 <p align="center">
-  <img src="docs/readme/layl-demo.gif" width="300" alt="Layl: save recitations, it finds the surah and ayah, read along, compete with friends">
+<img src="https://img.shields.io/badge/Next.js-111111?style=for-the-badge&logo=nextdotjs&logoColor=white" alt="Next.js"> <img src="https://img.shields.io/badge/TypeScript-111111?style=for-the-badge&logo=typescript&logoColor=white" alt="TypeScript"> <img src="https://img.shields.io/badge/PostgreSQL-111111?style=for-the-badge&logo=postgresql&logoColor=white" alt="PostgreSQL"> <img src="https://img.shields.io/badge/Prisma-111111?style=for-the-badge&logo=prisma&logoColor=white" alt="Prisma"> <img src="https://img.shields.io/badge/Tailwind-111111?style=for-the-badge&logo=tailwindcss&logoColor=white" alt="Tailwind"> <img src="https://img.shields.io/badge/Docker-111111?style=for-the-badge&logo=docker&logoColor=white" alt="Docker"> <img src="https://img.shields.io/badge/Google_Cloud-111111?style=for-the-badge&logo=googlecloud&logoColor=white" alt="Google Cloud"> <img src="https://img.shields.io/badge/Cloudflare_R2-111111?style=for-the-badge&logo=cloudflare&logoColor=white" alt="Cloudflare R2"> <img src="https://img.shields.io/badge/GitHub_Actions-111111?style=for-the-badge&logo=githubactions&logoColor=white" alt="GitHub Actions">
 </p>
 
-An app for listening to Quran recitations, made for my phone and for my friends.
+<p align="center">
+  <img src="docs/readme/layl-demo.gif" width="300" alt="Layl demo: saving recitations, passage detection, read-along, circles">
+</p>
 
-Paste a YouTube, Instagram or TikTok link and it figures out which surah and ayat are being recited, and checks the audio itself with Whisper. Then you can read along ayah by ayah as it plays. Friends can start circles and see who listened the most that day.
+## Overview
 
-It runs on a small Google Cloud VM. Audio streams from Cloudflare R2, so it never passes through the server, and the app enforces its own storage and spending limits so it stays free. See [Staying inside the free tier](#staying-inside-the-free-tier).
+A Next.js 16 PWA for streaming Quran recitations. Paste a YouTube, Instagram or TikTok link, and the import pipeline works out which passage is being recited and timestamps every ayah for live read-along.
 
-**Built with** Next.js, TypeScript, PostgreSQL (Prisma), Tailwind, Whisper, ffmpeg, Docker, Caddy and GitHub Actions.
+- **Passage detection:** the surah, ayah range and reciter are parsed from the source title, then verified against the audio with whisper.cpp. A Quran-only gate rejects anything that isn't recitation.
+- **Forced alignment:** per-ayah timestamps drive the read-along view, so the Arabic and the translation track playback in real time.
+- **Streaming:** \`/api/files\` implements HTTP Range, which iOS Safari requires for seeking. Bulk audio is served straight from R2 and the mp3quran CDN, never proxied through the VM.
+- **Cost controls:** the storage quota is claimed with a conditional \`UPDATE\` in Postgres, so concurrent uploads can't overshoot. Upload routes are rate limited, and a Cloud Function unlinks billing if spend passes budget. See [Staying inside the free tier](#staying-inside-the-free-tier).
+- **Social:** circles with invite codes, plus a daily listening leaderboard and streaks.
+
+## Architecture
 
 ```
 iPhone (PWA) ──HTTPS──▶ Caddy ──▶ Next.js app ──▶ PostgreSQL (Neon)
       │                              │
-      │                              └─▶ import worker: yt-dlp → ffmpeg → Whisper → alignment
+      │                              └─▶ import worker: yt-dlp → ffmpeg → whisper.cpp → alignment
       └──── audio streamed directly from Cloudflare R2 / mp3quran CDN
 ```
 
-The rest of this README is my own notes on how everything works.
+Deploys: GitHub Actions builds the Docker image (whisper.cpp takes 3+ hours to compile on the VM's quarter vCPU), pushes it to GHCR, and the GCE \`e2-micro\` pulls and restarts. Migrations run on boot.
 
 ---
 
