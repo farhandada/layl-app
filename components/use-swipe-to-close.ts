@@ -25,7 +25,22 @@ const THROW_DISTANCE_PX = 100;
 /** Movement before a touch is read as a drag at all, so taps stay taps. */
 const SLOP_PX = 6;
 
-const SETTLE_MS = 260;
+/**
+ * How a sheet leaves, and comes back from a drag that didn't close it: the
+ * curve iOS gives its own sheets (globals.css, `sheet-rise`). It was 260ms on
+ * a curve that stops short; the owner asked for Spotify's (Nov 30 2026).
+ */
+const EASE = "cubic-bezier(0.32, 0.72, 0, 1)";
+const CLOSE_MS = 420;
+const RETURN_MS = 380;
+/**
+ * A sheet let go of in motion keeps the speed it had. The curve above leaves
+ * at 2.25 times its average speed (0.72 / 0.32), so the time that makes its
+ * first frame match the finger is 2.25 x distance / speed; held between
+ * these so a flick is still seen and a slow one doesn't crawl.
+ */
+const EASE_START_SLOPE = 2.25;
+const THROWN_MIN_MS = 180;
 
 /**
  * Lets a full-screen sheet be pulled down and thrown away, the way every
@@ -93,6 +108,11 @@ export function useSwipeToClose({
     let velocity = 0;
     let state: "idle" | "undecided" | "dragging" | "ignored" = "idle";
 
+    // The dark behind a bottom sheet (bottom-sheet.tsx), where there is one:
+    // it thins as the sheet is pulled away, as the system's does, so the
+    // page shows through in step with how far gone the sheet is.
+    const dim = () => el.parentElement?.querySelector<HTMLElement>(":scope > [data-sheet-dim]") ?? null;
+
     const onStart = (e: TouchEvent) => {
       if (e.touches.length !== 1) {
         state = "ignored";
@@ -139,12 +159,30 @@ export function useSwipeToClose({
       lastY = t.clientY;
       lastAt = e.timeStamp;
       el.style.transform = `translateY(${Math.max(0, dy)}px)`;
+      const behind = dim();
+      if (behind) {
+        behind.style.transition = "none";
+        behind.style.opacity = String(1 - Math.min(1, Math.max(0, dy) / Math.max(1, el.clientHeight)));
+      }
     };
 
-    const settle = (to: "open" | "closed") => {
-      const ms = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : SETTLE_MS;
-      el.style.transition = `transform ${ms}ms cubic-bezier(0.2, 0.8, 0.2, 1)`;
-      el.style.transform = to === "closed" ? "translateY(100%)" : "translateY(0)";
+    const settle = (to: "open" | "closed", travelled = 0, speed = 0) => {
+      const left = to === "closed" ? el.clientHeight - travelled : travelled;
+      const still = to === "closed" ? CLOSE_MS : RETURN_MS;
+      const thrown = to === "closed" && speed > 0 ? (EASE_START_SLOPE * left) / speed : still;
+      const ms = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? 0
+        : Math.round(Math.min(still, Math.max(THROWN_MIN_MS, thrown)));
+      el.style.transition = `transform ${ms}ms ${EASE}`;
+      // A little past its own height: the curve's last tenth takes a third
+      // of its time, and at exactly 100% the sheet's top edge sat along the
+      // bottom of the screen for that long (seen in the Simulator's frames).
+      el.style.transform = to === "closed" ? "translateY(110%)" : "translateY(0)";
+      const behind = dim();
+      if (behind) {
+        behind.style.transition = `opacity ${ms}ms ${EASE}`;
+        behind.style.opacity = to === "closed" ? "0" : "1";
+      }
       // Closed is closed the moment it is decided: taps go through while it
       // slides away. A tab tapped straight after closing a sheet landed on
       // the sheet on its way out and did nothing (Simulator, Nov 24 2026).
@@ -161,6 +199,10 @@ export function useSwipeToClose({
           el.style.transition = "";
           el.style.transform = "";
           el.style.willChange = "";
+          if (behind) {
+            behind.style.transition = "";
+            behind.style.opacity = "";
+          }
         }
       }, ms);
     };
@@ -174,13 +216,13 @@ export function useSwipeToClose({
       const travelled = lastY - startY;
       const far = travelled > el.clientHeight * CLOSE_FRACTION;
       const thrown = velocity > THROW_VELOCITY_PX_PER_MS && travelled > THROW_DISTANCE_PX;
-      settle(far || thrown ? "closed" : "open");
+      settle(far || thrown ? "closed" : "open", Math.max(0, travelled), velocity);
     };
 
     const onCancel = () => {
       const was = state;
       state = "idle";
-      if (was === "dragging") settle("open");
+      if (was === "dragging") settle("open", Math.max(0, lastY - startY));
     };
 
     el.addEventListener("touchstart", onStart, { passive: true });

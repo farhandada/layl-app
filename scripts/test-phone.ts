@@ -1398,25 +1398,37 @@ async function checkKeyboardLift(browser: Browser) {
     document.addEventListener("focusin", (e) => {
       const field = e.target as HTMLElement;
       if (!field.closest('[role="dialog"]')) return;
-      (window as unknown as { __lift?: object }).__lift = {
-        inset: parseFloat(document.documentElement.style.getPropertyValue("--keyboard-inset")) || 0,
-        fieldBottom: field.getBoundingClientRect().bottom,
-        screen: window.innerHeight,
+      // Read once the script that focused it is done, which is when iOS
+      // reads it (a field moved after `focus()` is found where it was moved
+      // to), and on every frame of the rise after that: the sheet slides up
+      // around a field that has to stay where it is.
+      const w = window as unknown as { __lift?: { inset: number; fieldBottom: number; screen: number } };
+      const until = performance.now() + 700;
+      const read = () => {
+        const bottom = field.getBoundingClientRect().bottom;
+        w.__lift = {
+          inset: parseFloat(document.documentElement.style.getPropertyValue("--keyboard-inset")) || w.__lift?.inset || 0,
+          fieldBottom: Math.max(bottom, w.__lift?.fieldBottom ?? 0),
+          screen: window.innerHeight,
+        };
+        if (performance.now() < until) requestAnimationFrame(read);
       };
+      queueMicrotask(read);
     });
   });
   await page.goto(`${BASE}/`);
   await page.locator("button", { hasText: /Start (or join )?a circle/ }).first().tap();
   await page.locator('[role="dialog"] input').first().waitFor();
+  await page.waitForTimeout(750);
   const at = await page.evaluate(
     () => (window as unknown as { __lift?: { inset: number; fieldBottom: number; screen: number } }).__lift ?? null,
   );
   check(
-    "a sheet's field takes focus above where the keyboard will stand",
+    "a sheet's field is above where the keyboard will stand, from focus to the end of the rise",
     !!at && at.inset > 150 && at.fieldBottom <= at.screen - at.inset,
-    at ? `lifted ${at.inset}px; field ends at ${Math.round(at.fieldBottom)}px, keys from ${at.screen - at.inset}px` : "the field never took focus",
+    at ? `lifted ${at.inset}px; field never below ${Math.round(at.fieldBottom)}px, keys from ${at.screen - at.inset}px` : "the field never took focus",
   );
-  await page.waitForTimeout(1400);
+  await page.waitForTimeout(700);
   const after = await page.evaluate(() => document.documentElement.style.getPropertyValue("--keyboard-inset"));
   check("with no keyboard after a second, the sheet comes back down", after === "0px", `inset ${after}`);
   await page.context().close();

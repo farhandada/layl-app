@@ -219,17 +219,9 @@ html[data-keyboard] [data-bottom-stack] {
     transform: translateX(32%);
   }
 }
-/* From its own height below; or, when it arrives with a field that has just
- * taken focus, faded in over its last few points, already standing where the
- * keyboard will be (components/keyboard-watch.tsx says why). */
-html[data-sheet-near] {
-  --sheet-rise-from: 40px;
-  --sheet-rise-opacity: 0;
-}
 @keyframes sheet-rise {
   from {
-    transform: translateY(var(--sheet-rise-from, 100%));
-    opacity: var(--sheet-rise-opacity, 1);
+    transform: translateY(100%);
   }
 }
 @keyframes sheet-backdrop { from { opacity: 0; } to { opacity: 1; } }
@@ -431,13 +423,19 @@ html[data-sheet-near] {
 }
 @media (prefers-reduced-motion: no-preference) {
   .meaning-in { animation: meaning-in 260ms ease-out both; }
+  /* The curve iOS gives its own sheets, as near as a bezier gets to that
+   * spring: away fast, a long soft landing. The owner's ask (Nov 30 2026)
+   * was sheets "as smooth as Spotify", whose sheets are the system's. It was
+   * 320ms on (0.2, 0.8, 0.2, 1), which arrives and stops. The same curve is
+   * in use-swipe-to-close.ts for the way out. */
   .sheet-rise {
-    animation: sheet-rise 320ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    animation: sheet-rise 480ms cubic-bezier(0.32, 0.72, 0, 1);
   }
-  .sheet-backdrop-in { animation: sheet-backdrop 220ms ease-out both; }
+  /* The dark behind a sheet comes with it. `backwards`, not `both`: once it
+   * is in, a finger dragging the sheet sets its opacity by hand. */
+  .sheet-dim-in { animation: sheet-backdrop 480ms cubic-bezier(0.32, 0.72, 0, 1) backwards; }
   .toast-in { animation: toast-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
   .toast-out { animation: toast-out 200ms ease-in both; }
-  .sheet-backdrop-out { animation: sheet-backdrop 240ms ease-in reverse both; }
   @media (max-width: 767px) {
     .page-push {
       animation: page-push 260ms cubic-bezier(0.2, 0.8, 0.2, 1);

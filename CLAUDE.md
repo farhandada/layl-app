@@ -331,8 +331,12 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
 - Sheets stand on the keyboard (`--keyboard-inset`, `keyboard-watch.tsx`),
   lifted **before** a field that focuses itself takes focus, lowered as it
   lets go; measure against `innerHeight`, never the root's `clientHeight`
-  (`pnpm test:phone keyboard`). A field labelled "name" gets AutoFill
-  Contact — avoid the word.
+  (`pnpm test:phone keyboard`). **A focused field must never be moved
+  under where the keys will stand, even for a frame**: iOS scrolls the page
+  for it, so a sheet with a field slides up around a field held still
+  (`bottom-sheet.tsx`). Sheet motion is one curve, `cubic-bezier(0.32, 0.72,
+  0, 1)` (`sheet-rise`, `use-swipe-to-close.ts`); the dim is its own layer.
+  A field labelled "name" gets AutoFill Contact — avoid the word.
 - A recitation row is one button (whole row plays, only ⋮ at the right).
   Anything in the bottom 32px of a full-screen view is under the stack fade.
 - Toasts are z-[80]. Listening time reads as hours past 60 min

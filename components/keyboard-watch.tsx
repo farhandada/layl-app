@@ -20,8 +20,8 @@ const KEYBOARD_HEIGHT_KEY = "layl:keyboard-height";
  */
 const KEYBOARD_GUESS = 0.42;
 
-/** Longer than `sheet-rise` runs (320ms, globals.css). */
-const SHEET_RISE_MS = 600;
+/** How long a mounting sheet has to read `data-keyboard-coming`. */
+const SHEET_READS_MS = 100;
 
 /** A field focused this soon after a finger came down on it was tapped. */
 const TAP_FOCUS_MS = 1000;
@@ -104,7 +104,9 @@ export default function KeyboardWatch() {
       // eased, a sheet opening for the second time was still 130pt short of
       // it when the keyboard came up (Simulator; bottom-sheet.tsx eases its
       // padding by this). Everything after that is a move and is eased.
-      root.style.setProperty("--keyboard-inset-ms", coming > 0 && !leaving ? "0ms" : "200ms");
+      // Leaving is the longest of them: the sheet goes down with the
+      // keyboard at the keyboard's pace, not ahead of it.
+      root.style.setProperty("--keyboard-inset-ms", coming > 0 && !leaving ? "0ms" : leaving ? "380ms" : "200ms");
       root.style.setProperty("--keyboard-inset", `${Math.round(inset)}px`);
     };
 
@@ -170,14 +172,12 @@ export default function KeyboardWatch() {
       if (e.target === tapped && performance.now() - tappedAt < TAP_FOCUS_MS) return;
       coming = remembered || Math.round(tallest * KEYBOARD_GUESS);
       apply();
-      // And a sheet arriving with this field comes its last few points, not
-      // its whole height (`sheet-rise` in globals.css): iOS notes where a
-      // field is as it takes focus, and one still on its way up from under
-      // the screen is a field behind the keyboard. Held past the rise, since
-      // letting go of it sooner would start the rise again from the bottom.
-      root.setAttribute("data-sheet-near", "");
+      // Says so to a sheet opening with this field (bottom-sheet.tsx), which
+      // rises with the keyboard instead of by `sheet-rise`. Held a moment:
+      // the sheet reads it as it mounts, in this same script.
+      root.setAttribute("data-keyboard-coming", "");
       window.clearTimeout(nearTimer);
-      nearTimer = window.setTimeout(() => root.removeAttribute("data-sheet-near"), SHEET_RISE_MS);
+      nearTimer = window.setTimeout(() => root.removeAttribute("data-keyboard-coming"), SHEET_READS_MS);
       // Focus is not a keyboard (see above): with a hardware one attached, or
       // focus nobody tapped for, none rises, and a sheet must not be left
       // standing on a keyboard that never came.
@@ -238,7 +238,7 @@ export default function KeyboardWatch() {
       window.clearTimeout(comingTimer);
       window.clearTimeout(leavingTimer);
       window.clearTimeout(nearTimer);
-      document.documentElement.removeAttribute("data-sheet-near");
+      document.documentElement.removeAttribute("data-keyboard-coming");
       vv.removeEventListener("resize", update);
       vv.removeEventListener("scroll", update);
       window.removeEventListener("resize", update);

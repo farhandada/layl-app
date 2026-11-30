@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { useSwipeToClose } from "@/components/use-swipe-to-close";
 import { lockScroll } from "@/lib/scroll-lock";
 
@@ -14,6 +14,9 @@ import { lockScroll } from "@/lib/scroll-lock";
  *
  * On a wide screen it centres instead, so it doesn't look stranded.
  */
+/** The sheet's rise when it comes with the keyboard; `sheet-rise`'s length. */
+const KEYBOARD_RISE_MS = 480;
+
 export default function BottomSheet({
   title,
   onClose,
@@ -27,8 +30,7 @@ export default function BottomSheet({
   // It used to appear and vanish in a single frame, and the grab handle
   // promised a drag that did nothing (Nov 2026). Now it rises, follows a
   // finger down, and slides away — the same hook the player's sheet uses —
-  // with the backdrop fading in step.
-  const [leaving, setLeaving] = useState(false);
+  // with the dark behind it thinning in step (use-swipe-to-close.ts).
   const scroller = useRef<HTMLDivElement>(null);
   const handle = useRef<HTMLButtonElement>(null);
   const { ref, dismiss } = useSwipeToClose({ enabled: true, onClose, scroller, handle });
@@ -38,7 +40,6 @@ export default function BottomSheet({
     // the two go together.
     const focused = document.activeElement;
     if (focused instanceof HTMLElement && ref.current?.contains(focused)) focused.blur();
-    setLeaving(true);
     dismiss();
   }, [dismiss, ref]);
 
@@ -55,17 +56,86 @@ export default function BottomSheet({
   // `close` changes.
   useEffect(() => lockScroll(), []);
 
+  // A sheet that opens with a field rises with the keyboard, as one movement
+  // (the owner's ask, Nov 30 2026: "as smooth as Spotify"). The catch is the
+  // field. iOS reads where a focused field is *after* the script that focused
+  // it has finished, and one below where the keys will stand gets the whole
+  // page scrolled to show it: on a test page in the Simulator, a field moved
+  // under the keyboard straight after `focus()` scrolled the page 370pt, the
+  // same as one moved there before; left alone, 45pt. So the sheet cannot
+  // carry its field up from under the screen.
+  //
+  // The field therefore never moves. The sheet slides its whole way while the
+  // field is slid the opposite way by the same amount on the same clock, which
+  // leaves it exactly where it will end up, unseen; a copy of it rides up in
+  // its place in the sheet, and is taken away as the real one shows. A layout
+  // effect: after the field's own `autoFocus`, before anything is painted.
+  useLayoutEffect(() => {
+    const sheet = ref.current;
+    const field = document.activeElement;
+    if (!sheet || !(field instanceof HTMLElement) || !sheet.contains(field)) return;
+    // Set by keyboard-watch.tsx as the field took focus by itself: the sheet
+    // is already lifted to where the keyboard will be.
+    if (!document.documentElement.hasAttribute("data-keyboard-coming")) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+    // In place of `sheet-rise`, which knows nothing of the lift.
+    sheet.style.animation = "none";
+    const at = sheet.getBoundingClientRect();
+    const from = field.getBoundingClientRect();
+    const travel = Math.max(0, window.innerHeight - at.top);
+
+    const copy = field.cloneNode(false) as HTMLElement;
+    for (const name of ["id", "name", "autofocus", "aria-label"]) copy.removeAttribute(name);
+    copy.setAttribute("aria-hidden", "true");
+    copy.tabIndex = -1;
+    if (copy instanceof HTMLInputElement && field instanceof HTMLInputElement) copy.value = field.value;
+    Object.assign(copy.style, {
+      position: "absolute",
+      left: `${from.left - at.left}px`,
+      top: `${from.top - at.top}px`,
+      width: `${from.width}px`,
+      height: `${from.height}px`,
+      margin: "0",
+      pointerEvents: "none",
+      // The focused look it is standing in for.
+      borderColor: getComputedStyle(field).borderColor,
+    });
+    sheet.appendChild(copy);
+
+    const timing = { duration: KEYBOARD_RISE_MS, easing: "cubic-bezier(0.32, 0.72, 0, 1)" };
+    const rise = sheet.animate(
+      [{ transform: `translateY(${travel}px)` }, { transform: "translateY(0)" }],
+      timing,
+    );
+    const hold = field.animate(
+      [
+        { transform: `translateY(${-travel}px)`, opacity: 0 },
+        { transform: "translateY(0)", opacity: 0 },
+      ],
+      timing,
+    );
+    const done = () => copy.remove();
+    rise.finished.then(done, done);
+    return () => {
+      rise.cancel();
+      hold.cancel();
+      copy.remove();
+    };
+  }, [ref]);
+
   return (
     <div
       // Padded up by the keyboard's height while it is raised
       // (components/keyboard-watch.tsx sets --keyboard-inset), so a sheet
       // with a field in it stands on the keyboard instead of behind it.
-      className={`fixed inset-0 z-[70] flex items-end justify-center pb-[var(--keyboard-inset,0px)] transition-[padding] duration-[var(--keyboard-inset-ms,200ms)] sm:items-center sm:p-6 ${
-        leaving ? "sheet-backdrop-out" : "sheet-backdrop-in"
-      } bg-black/65`}
+      className="fixed inset-0 z-[70] flex items-end justify-center pb-[var(--keyboard-inset,0px)] transition-[padding] duration-[var(--keyboard-inset-ms,200ms)] ease-[cubic-bezier(0.32,0.72,0,1)] sm:items-center sm:p-6"
       onClick={close}
       role="presentation"
     >
+      {/* The dark behind the sheet, a layer of its own so it can come and go
+          without taking the sheet's own opacity with it. */}
+      <div data-sheet-dim aria-hidden="true" className="sheet-dim-in absolute inset-0 bg-black/65" />
       <div
         ref={ref}
         onClick={(e) => e.stopPropagation()}

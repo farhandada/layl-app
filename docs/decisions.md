@@ -2243,6 +2243,41 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   only for a tapped field. Still as it was: tick away the keyboard, tap the
   field again, and iOS scrolls Home behind the sheet. `pnpm test:phone
   keyboard` holds where the field is at focus (0px of lift without the fix).
+- **Sheets move like the system's, and one with a field rises with the
+  keyboard around a field that stays still.** The owner, the same day, once
+  the lurch was gone: "could we make the sliding as smooth as Spotify?",
+  and asked which part: opening, closing, dragging, every sheet. So:
+  - *The curve.* `cubic-bezier(0.32, 0.72, 0, 1)`, the usual stand-in for
+    iOS's sheet spring: 480ms in (`sheet-rise`, was 320ms on 0.2/0.8/0.2/1),
+    420ms out, 380ms back from a drag that didn't close
+    (`use-swipe-to-close.ts`), for the full player, queue, follow-along and
+    review as well as `BottomSheet`.
+  - *The dark behind a bottom sheet is its own layer* (`data-sheet-dim`): as
+    the sheet's parent it took the sheet's opacity with it. It thins as a
+    finger pulls the sheet away and goes with it on release.
+  - *A sheet let go of in motion keeps its speed*: 2.25 x distance / speed
+    (the curve's opening slope), between 180ms and 420.
+  - *It leaves to 110% of its height*: at 100% the curve's long tail left the
+    sheet's top edge along the bottom of the screen (Simulator frames).
+  - *Opening with a field.* The first fix faded the sheet in over 40px
+    because a field carried up from under the screen is scrolled for. How
+    late iOS looks was then measured, on a test page in the Simulator's
+    Safari with a pinned body and a button that focuses a field: field left
+    alone, the page scrolled 45pt; field moved under the keyboard *before*
+    `focus()`, 370pt; moved there straight *after* `focus()`, in the same
+    script, 370pt. So iOS reads the field once the script is done, and
+    starting the slide after focus is no way round it. What works: the field
+    does not move. `BottomSheet` slides the sheet its whole way from the
+    bottom edge and slides the field the opposite way by the same amount on
+    the same clock, unseen, while a copy of the field rides up in its place
+    and is removed as the real one shows (`data-keyboard-coming` from
+    `keyboard-watch.tsx` says when). In the Home Screen app the page behind
+    never moved through the rise.
+  - *Closing with the keyboard up.* The inset eases out over 380ms on the
+    same curve, so sheet and keyboard go down together.
+  `pnpm test:phone keyboard` reads the field on every frame of the rise:
+  never below 246px with keys from 386; let the field ride with the sheet
+  and it reads 784.
 - **The page is never shorter than the screen.** The owner's screen
   recording (Nov 30 2026, follow-along's Text sheet) showed every sheet
   stopping about 60pt above the bottom edge over a strip of bare page, "on
