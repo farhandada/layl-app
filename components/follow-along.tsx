@@ -858,12 +858,13 @@ function subscribeMeaning(callback: () => void) {
 }
 
 /**
- * The Arabic's size in px, smallest first, and the smallest is the one it
- * opens at (the owner, Nov 27 2026: "the smallest one should be the
- * default"). Five, a little apart, so each press of the stepper is a change
- * you can see. Every ayah is drawn at it, lit or not.
+ * The Arabic's size in px, smallest first. It opens at 28 (the owner, Nov 27
+ * 2026: "the smallest one should be the default"); on Nov 30 they asked for
+ * one smaller still while keeping 28 as the default, so 24 sits below it and
+ * is reached only by pressing A−. A little apart, so each press of the
+ * stepper is a change you can see. Every ayah is drawn at it, lit or not.
  */
-const ARABIC_SIZES = [28, 32, 36, 41, 46] as const;
+const ARABIC_SIZES = [24, 28, 32, 36, 41, 46] as const;
 /** An ayah over this share of the list's height is placed by its top, not its middle. */
 const TALL_AYAH_SHARE = 0.74;
 /** Where its top goes, as a share of the list's height: clear of the fade at the top edge. */
@@ -874,10 +875,13 @@ const TALL_READING_SHARE = 0.6;
 const TALL_GLIDE_AFTER_MS = 700;
 /** Back restarts the ayah being recited once it is this far in; before that it goes to the one before. */
 const BACK_RESTARTS_AFTER_SECONDS = 2;
-const DEFAULT_SIZE_STEP = 0;
-// A new key with the new sizes: a step kept under the old one meant a size
-// on a different scale, and everyone starts from the new default.
-const SIZE_KEY = "layl:arabic-size-2";
+/** 28px, one up from the smallest. */
+const DEFAULT_SIZE_STEP = 1;
+// A step is an index into ARABIC_SIZES, so adding 24 in front moved every
+// size up one step: a new key, and a step kept under the last one is read
+// one higher so a phone keeps the size it had.
+const SIZE_KEY = "layl:arabic-size-3";
+const PREVIOUS_SIZE_KEY = "layl:arabic-size-2";
 
 /** The Arabic's size, remembered on this phone; the same pattern as English. */
 function useArabicSizePreference(): [number, (step: number) => void] {
@@ -885,10 +889,10 @@ function useArabicSizePreference(): [number, (step: number) => void] {
     subscribeSize,
     () => {
       try {
-        const n = Number(window.localStorage.getItem(SIZE_KEY));
-        return Number.isInteger(n) && n >= 0 && n < ARABIC_SIZES.length && window.localStorage.getItem(SIZE_KEY) !== null
-          ? n
-          : DEFAULT_SIZE_STEP;
+        const kept = window.localStorage.getItem(SIZE_KEY);
+        const previous = window.localStorage.getItem(PREVIOUS_SIZE_KEY);
+        const n = kept !== null ? Number(kept) : previous !== null ? Number(previous) + 1 : DEFAULT_SIZE_STEP;
+        return Number.isInteger(n) && n >= 0 && n < ARABIC_SIZES.length ? n : DEFAULT_SIZE_STEP;
       } catch {
         return DEFAULT_SIZE_STEP;
       }
