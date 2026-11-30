@@ -724,6 +724,10 @@ html:has([data-scrub]) [data-stack-fade] {
 [data-show-all="5"] li:nth-child(n + 6) {
   display: none;
 }
+/* A reciter's All recitations: ten, where 114 ran eighteen screens deep. */
+[data-show-all="10"] li:nth-child(n + 11) {
+  display: none;
+}
 
 /* ---- Circle board (components/circle-board.tsx) ----
    Members' stars breathe, as the sign-in sky's do, more slowly. */

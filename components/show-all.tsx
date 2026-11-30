@@ -21,18 +21,27 @@ export default function ShowAll({
   count,
   visible = 5,
   openOn,
+  openOnPrefix,
   children,
 }: {
   count: number;
   visible?: number;
   /** The section id whose hash opens it. */
   openOn?: string;
+  /**
+   * Opens for any hash starting with this: a reciter page's `#track-…`
+   * (ScrollToHash) names a row that may be past the fold, and a link to a
+   * hidden row would land on nothing.
+   */
+  openOnPrefix?: string;
   children: React.ReactNode;
 }) {
   const [toggled, setToggled] = useState(false);
   const linked = useSyncExternalStore(
     subscribeHash,
-    () => !!openOn && window.location.hash === `#${openOn}`,
+    () =>
+      (!!openOn && window.location.hash === `#${openOn}`) ||
+      (!!openOnPrefix && window.location.hash.startsWith(`#${openOnPrefix}`)),
     () => false,
   );
   const open = toggled || linked || count <= visible;

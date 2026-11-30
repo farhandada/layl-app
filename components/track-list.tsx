@@ -7,7 +7,7 @@ import { AudioLines, Heart, ListPlus } from "lucide-react";
 import TrackArt from "@/components/track-art";
 import { usePlayer } from "@/components/player-provider";
 import { formatTime, trackDisplayTitle, type PlayerTrack } from "@/lib/types";
-import { ayahCount } from "@/lib/surahs";
+import { ayahCount, isWholeSurah } from "@/lib/surahs";
 import TrackMenu from "@/components/track-menu";
 import SwipeRow from "@/components/swipe-row";
 import { useToast } from "@/components/toast-provider";
@@ -59,6 +59,7 @@ export default function TrackList({
   art = true,
   ranked = false,
   roomy = false,
+  markFull = false,
 }: {
   tracks: PlayerTrack[];
   showReciter?: boolean;
@@ -89,6 +90,15 @@ export default function TrackList({
    * a card, as cards and as tiles). Everything a row does is unchanged.
    */
   roomy?: boolean;
+  /**
+   * "FULL SURAH" at the right of a whole one, on a reciter's page, where
+   * whole surahs and passages of them sit in one list and the only tell was
+   * a bracket in the title (the owner's pick, option 1 of
+   * mockups/reciter-page/fullsurah.png, Nov 30 2026: small green capitals,
+   * no tick — a tick read as "listened to"). Passages are left unmarked:
+   * "indicating that it's full is what's important".
+   */
+  markFull?: boolean;
 }) {
   const { playTrack, current, isPlaying, addToQueue } = usePlayer();
   const router = useRouter();
@@ -312,6 +322,13 @@ export default function TrackList({
                   shows it, the way Spotify marks a liked song. */}
               {isFavorite && (
                 <Heart size={14} aria-label="In favorites" className="shrink-0 text-accent" fill="currentColor" />
+              )}
+
+              {/* Never on a draft: its surah is still a guess. */}
+              {markFull && !track.needsReview && !track.isDraft && isWholeSurah(track.surahNumber, track.ayahStart, track.ayahEnd) && (
+                <span className="shrink-0 whitespace-nowrap text-[10px] font-bold uppercase tracking-[0.14em] text-accent">
+                  Full surah
+                </span>
               )}
 
               {/* The menu is everyone's now that it holds Add to queue; the

@@ -3,7 +3,7 @@ import { surahArtUrl, trackArtUrl } from "@/lib/surah-art";
 import { juzSurahs, nameOf, queryTokens, scoreName, scoreTrack, worthShowing } from "@/lib/search-match";
 import { reciterAlsoKnownAs } from "@/lib/reciter-aliases";
 import { surahAlsoKnownAs } from "@/lib/surah-aliases";
-import { SURAH_AYAH_COUNTS, SURAH_NAMES, SURAH_NAMES_ARABIC } from "@/lib/surahs";
+import { isWholeSurah, SURAH_AYAH_COUNTS, SURAH_NAMES, SURAH_NAMES_ARABIC } from "@/lib/surahs";
 import "server-only";
 import { prisma } from "@/lib/prisma";
 import { cookies } from "next/headers";
@@ -187,12 +187,6 @@ export async function getSurahCounts(): Promise<number[]> {
     }
   }
   return counts;
-}
-
-/** A recitation of the whole surah, not a clip of some of its ayat. */
-function isWholeSurah(surahNumber: number, ayahStart: number | null, ayahEnd: number | null) {
-  const total = SURAH_AYAH_COUNTS[surahNumber - 1] ?? 0;
-  return (ayahStart ?? 1) <= 1 && (ayahEnd == null || ayahEnd >= total);
 }
 
 /**

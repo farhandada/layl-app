@@ -1,0 +1,71 @@
+"use client";
+
+import { useState } from "react";
+import ShowAll from "@/components/show-all";
+import TrackList from "@/components/track-list";
+import { isWholeSurah } from "@/lib/surahs";
+import type { PlayerTrack } from "@/lib/types";
+
+type Kind = "all" | "full" | "partial";
+
+const LABELS: Record<Kind, string> = {
+  all: "All",
+  full: "Full surahs",
+  partial: "Partial",
+};
+
+/**
+ * A reciter's recitations: the first ten, then Show all, with a choice of
+ * whole surahs or passages where the reciter has both (the owner, Nov 30
+ * 2026: "a feature that would allow them to just show full surah").
+ *
+ * A filter and not a re-sort ("full on top and partial at the bottom" was the
+ * other idea): the list is in the Qur'an's order and the number at the left
+ * is that order, which sorting by kind would scramble. The filter gives both
+ * halves on their own instead.
+ *
+ * What plays after a tapped row is the rest of the list as filtered — under
+ * Full surahs, whole surahs only — because TrackList queues its own rows.
+ * The chips are left out for a reciter who has only one kind: three buttons
+ * that all show the same list are noise.
+ */
+export default function ReciterTracks({ tracks }: { tracks: PlayerTrack[] }) {
+  const [kind, setKind] = useState<Kind>("all");
+
+  const full = tracks.filter((t) => isWholeSurah(t.surahNumber, t.ayahStart, t.ayahEnd));
+  const partial = tracks.filter((t) => !isWholeSurah(t.surahNumber, t.ayahStart, t.ayahEnd));
+  const both = full.length > 0 && partial.length > 0;
+  const shown = !both || kind === "all" ? tracks : kind === "full" ? full : partial;
+
+  return (
+    <>
+      {both && (
+        <div className="mb-1 mt-2 flex gap-2 px-1">
+          {(["all", "full", "partial"] as const).map((k) => (
+            <button
+              key={k}
+              type="button"
+              aria-pressed={kind === k}
+              onClick={() => setKind(k)}
+              className={`flex min-h-11 items-center rounded-full border px-4 text-sm font-semibold transition-colors ${
+                kind === k
+                  ? "border-transparent bg-text text-bg"
+                  : "border-border text-muted"
+              }`}
+            >
+              {LABELS[k]}
+            </button>
+          ))}
+        </div>
+      )}
+      <ShowAll count={shown.length} visible={10} openOnPrefix="track-">
+        <TrackList
+          showNumber
+          markFull
+          tracks={shown}
+          emptyMessage="No recitations for this reciter yet."
+        />
+      </ShowAll>
+    </>
+  );
+}

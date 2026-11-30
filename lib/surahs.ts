@@ -162,6 +162,21 @@ export const SURAH_AYAH_COUNTS: readonly number[] = [
   8, 8, 11, 11, 8, 3, 9, 5, 4, 7, 3, 6, 3, 5, 4, 5, 6,
 ];
 
+/**
+ * A recitation of the whole surah, not a clip of some of its ayat. A blank
+ * range is the whole surah (see Track.ayahStart); so is one typed out in
+ * full. No surah, no claim: an untagged recitation is never called whole.
+ */
+export function isWholeSurah(
+  surahNumber: number | null | undefined,
+  ayahStart: number | null,
+  ayahEnd: number | null,
+): boolean {
+  if (!surahNumber || surahNumber < 1 || surahNumber > SURAH_AYAH_COUNTS.length) return false;
+  const total = SURAH_AYAH_COUNTS[surahNumber - 1];
+  return (ayahStart ?? 1) <= 1 && (ayahEnd == null || ayahEnd >= total);
+}
+
 export function ayahCount(surah: number | null | undefined): number | null {
   if (!surah || surah < 1 || surah > SURAH_AYAH_COUNTS.length) return null;
   return SURAH_AYAH_COUNTS[surah - 1];

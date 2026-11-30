@@ -1520,6 +1520,22 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   heart. A reciter's own page keeps surah numbers instead of artwork
   (`showNumber`), and its Popular has none (`art={false}`): every row would
   be the same face.
+- **A reciter's page marks whole surahs and opens to ten rows** (Nov 30
+  2026). A whole surah carries "FULL SURAH" at the right (`TrackList
+  markFull`, `isWholeSurah` in `lib/surahs.ts`, `pnpm test:full-surah`):
+  small green capitals, no tick. The owner's pick, option 1 of
+  `mockups/reciter-page/fullsurah.png`, after turning down a ring per row, an
+  "Ayat 1-53" line, two sections, and "Full"/"Complete" as a grey word, a
+  chip, serif italic and gold capitals; "Complete" with a tick was dropped
+  because it reads as "listened to". Passages are left unmarked: "indicating
+  that it's full is what's important". Never on a draft. All recitations
+  shows ten then "Show all N" (`ShowAll visible={10}`; a 114-surah page was
+  8,235px tall, now 1,948), and a `#track-…` link opens it
+  (`openOnPrefix`). Where a reciter has both kinds, chips All / Full surahs /
+  Partial filter the list (`components/reciter-tracks.tsx`): a filter, not
+  "full on top", because the list is in the Qur'an's order. Coverage was
+  left as it is: a 114-square map, a one-line bar by ayat and a header line
+  were all turned down the same day.
 - **Browse by surah.** The empty Search screen lists all 114 (`SurahGrid`,
   counts from `getSurahCounts`); `/surah/[n]` lists every reciter's recording,
   whole ones first, titled by reciter (`TrackList byReciter`).

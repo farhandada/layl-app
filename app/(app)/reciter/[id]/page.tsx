@@ -11,6 +11,7 @@ import ReciterHonorific from "@/components/reciter-honorific";
 import ReciterMenu from "@/components/reciter-menu";
 import ReciterPhotoUpload from "@/components/reciter-photo-upload";
 import TrackList from "@/components/track-list";
+import ReciterTracks from "@/components/reciter-tracks";
 import PlayAllButton from "@/components/play-all-button";
 import ShuffleButton from "@/components/shuffle-button";
 import { addressOf } from "@/lib/honorifics";
@@ -172,15 +173,11 @@ export default async function ReciterPage({ params }: Props) {
       {popular.length > 0 && tracks.length > popular.length && (
         <>
           <h2 className="mb-1 px-1 text-xl font-bold tracking-tight">Popular</h2>
-          <TrackList tracks={popular} ranked />
+          <TrackList tracks={popular} ranked markFull />
           <h2 className="mt-7 mb-1 px-1 text-xl font-bold tracking-tight">All recitations</h2>
         </>
       )}
-      <TrackList
-        showNumber
-        tracks={tracks}
-        emptyMessage="No recitations for this reciter yet."
-      />
+      <ReciterTracks tracks={tracks} />
 
       <ReciterCoverageSection coverage={coverage} />
     </div>
