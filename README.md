@@ -14,8 +14,8 @@ A Next.js 16 PWA for streaming Quran recitations. Paste a YouTube, Instagram or 
 
 - **Passage detection:** the surah, ayah range and reciter are parsed from the source title, then verified against the audio with whisper.cpp. A Quran-only gate rejects anything that isn't recitation.
 - **Forced alignment:** per-ayah timestamps drive the read-along view, so the Arabic and the translation track playback in real time.
-- **Streaming:** \`/api/files\` implements HTTP Range, which iOS Safari requires for seeking. Bulk audio is served straight from R2 and the mp3quran CDN, never proxied through the VM.
-- **Cost controls:** the storage quota is claimed with a conditional \`UPDATE\` in Postgres, so concurrent uploads can't overshoot. Upload routes are rate limited, and a Cloud Function unlinks billing if spend passes budget. See [Staying inside the free tier](#staying-inside-the-free-tier).
+- **Streaming:** `/api/files` implements HTTP Range, which iOS Safari requires for seeking. Bulk audio is served straight from R2 and the mp3quran CDN, never proxied through the VM.
+- **Cost controls:** the storage quota is claimed with a conditional `UPDATE` in Postgres, so concurrent uploads can't overshoot. Upload routes are rate limited, and a Cloud Function unlinks billing if spend passes budget. See [Staying inside the free tier](#staying-inside-the-free-tier).
 - **Social:** circles with invite codes, plus a daily listening leaderboard and streaks.
 
 ## Architecture
@@ -27,7 +27,7 @@ iPhone (PWA) ──HTTPS──▶ Caddy ──▶ Next.js app ──▶ PostgreS
       └──── audio streamed directly from Cloudflare R2 / mp3quran CDN
 ```
 
-Deploys: GitHub Actions builds the Docker image (whisper.cpp takes 3+ hours to compile on the VM's quarter vCPU), pushes it to GHCR, and the GCE \`e2-micro\` pulls and restarts. Migrations run on boot.
+Deploys: GitHub Actions builds the Docker image (whisper.cpp takes 3+ hours to compile on the VM's quarter vCPU), pushes it to GHCR, and the GCE `e2-micro` pulls and restarts. Migrations run on boot.
 
 ---
 
