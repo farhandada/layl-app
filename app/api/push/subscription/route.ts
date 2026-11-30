@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requestAccount } from "@/lib/account";
 import { prisma } from "@/lib/prisma";
-import { vapidPublicKey } from "@/lib/push";
+import { markPushScheduleStale, vapidPublicKey } from "@/lib/push";
 import { isRemindAt, NOTIFY_KINDS, reminderText, type NotifyKind } from "@/lib/push-rules";
 import { getStreak } from "@/lib/listen-days";
 import { Prisma } from "@/app/generated/prisma/client";
@@ -111,6 +111,8 @@ export async function POST(req: Request) {
     create: { endpoint, ...data },
     update: mine ? data : { ...data, lastSentOn: null, kahfSentOn: null, followedSentOn: null, circleSentOn: null, circleAhead: Prisma.DbNull, weeklySentOn: null },
   });
+  // A new time or switch the notification pass hasn't seen yet.
+  markPushScheduleStale();
   return NextResponse.json({ ok: true, subscribed: true, ...next });
 }
 export async function DELETE(req: Request) {

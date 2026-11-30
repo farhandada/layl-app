@@ -892,6 +892,18 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   the image without secrets. iOS delivers web push only to the Home Screen
   app. Proven against a stand-in push service over HTTPS: one encrypted,
   VAPID-signed send, none on the second pass, a 410 deletes the row.
+  **The pass must let the database sleep** (`lib/push-schedule.ts`, Nov 29
+  2026). Neon's free plan sleeps after five idle minutes and allows 100
+  CU-hours a month; a pass every five minutes kept it awake around the clock
+  (~180), and the project reached 93 with two days left. Now a minute tick
+  runs a pass only when someone else's query has the database up anyway
+  (`lib/db-activity.ts`; the pass's own queries are `quietly`), at a moment
+  on a phone's clock (reminder time, Friday 1 PM, Sunday 6 PM, daytime hours
+  for "new from"), or with no plan to go by. `pnpm test:push-schedule` holds
+  it to the old pass over a week in six zones: every kind no later, "new
+  from" at most an hour. Anything new that reads the database on a timer
+  must do the same, or the site goes down when the allowance runs out.
+  Neon's compute is capped at 0.25 CU (the dashboard) for the same reason.
   On Fridays one more, for Al-Kahf (`kahfReminderDue`), 1-6 PM on the
   phone's clock (after the Jumu'ah prayer, before about sunset; the evening
   reminder times would be after Jumu'ah is over), once, and only if no

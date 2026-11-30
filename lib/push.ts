@@ -6,6 +6,7 @@ import { clockIn, dateKeyIn } from "@/lib/time-zone";
 import { getStreak } from "@/lib/listen-days";
 import { getCirclesAhead } from "@/lib/circles";
 import { addDays, met } from "@/lib/streak";
+import type { ScheduleSub } from "@/lib/push-schedule";
 import {
   daytimeTurnFree,
   type NotifyKind,
@@ -85,13 +86,46 @@ function minutesIn(zone: string, now: Date): number | null {
   }
 }
 
+/**
+ * What the last pass saw, for lib/push-schedule.ts to plan the next one
+ * from without asking the database. Null until a pass has run, after a
+ * phone changed its notifications, or after a pass where something failed:
+ * each means "run a pass", as every tick did before.
+ */
+type ScheduleState = { subs: ScheduleSub[] | null; changes: number };
+const scheduleState = ((globalThis as unknown as { __laylPushSchedule?: ScheduleState }).__laylPushSchedule ??= {
+  subs: null,
+  changes: 0,
+});
+
+export function pushSchedule(): ScheduleSub[] | null {
+  return scheduleState.subs;
+}
+
+/** A phone's notifications changed (app/api/push/subscription): plan from the database again. */
+export function markPushScheduleStale(): void {
+  scheduleState.subs = null;
+  scheduleState.changes++;
+}
+
 /** One pass over every phone that asked. Returns how many were sent. */
 export async function sendDueReminders(now = new Date()): Promise<number> {
   if (!configure()) return 0;
 
+  const changesBefore = scheduleState.changes;
   const subs = await prisma.pushSubscription.findMany({
     include: { account: { select: { disabledAt: true } } },
   });
+  const seen: ScheduleSub[] = subs.map((s) => ({
+    timeZone: s.timeZone,
+    endpoint: s.endpoint,
+    remindAt: s.remindAt,
+    kahf: s.kahf,
+    weekly: s.weekly,
+    followed: s.followed,
+    disabled: s.account.disabledAt !== null,
+  }));
+  let failed = false;
   let sent = 0;
   for (const sub of subs) {
     if (sub.account.disabledAt) continue;
@@ -105,6 +139,7 @@ export async function sendDueReminders(now = new Date()): Promise<number> {
       turn = await turnFor(sub, at, now);
     } catch (err) {
       console.error(`push: turn for ${sub.id} failed`, err);
+      failed = true;
       continue;
     }
     // One kind failing (a bad row, a query) must not cost the others theirs.
@@ -115,9 +150,13 @@ export async function sendDueReminders(now = new Date()): Promise<number> {
         if (await kind(sub, at, now, turn)) sent++;
       } catch (err) {
         console.error(`push: ${kind.name} for ${sub.id} failed`, err);
+        failed = true;
       }
     }
   }
+  // A failure is retried on the next tick, as it was when every tick ran.
+  // A change made while this pass ran may not be in what it read.
+  scheduleState.subs = failed || scheduleState.changes !== changesBefore ? null : seen;
   return sent;
 }
 
