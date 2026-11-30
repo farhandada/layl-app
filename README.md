@@ -1,5 +1,39 @@
 # Layl
 
+<p align="center">
+  <img src="docs/readme/layl-demo.gif" width="300" alt="Layl: save recitations, auto-detect the surah and ayah, read along, compete with friends">
+</p>
+
+<p align="center">
+  <b>A mobile-first streaming app for Quran recitations: paste a link, and it works out the surah and every ayah, then lets you read along as it plays.</b>
+</p>
+
+<p align="center">
+  Next.js 16 · React 19 · TypeScript · PostgreSQL (Prisma) · Tailwind 4 · Whisper · ffmpeg · Docker · Caddy · Google Cloud · Cloudflare R2 · GitHub Actions
+</p>
+
+## Highlights
+
+- **Finds the passage on its own.** For an imported recording it reads the surah, ayah range and reciter out of the title, then checks them against the audio with a Whisper speech model, and keeps only Quran recitation.
+- **Read along, ayah by ayah.** Forced alignment times every ayah to the audio, so the text and translation follow the recitation live.
+- **Runs in production on a free-tier budget.** Self-hosted on a Google Compute Engine `e2-micro` with Caddy and Docker Compose. GitHub Actions builds the image (3+ hours on the VM, minutes in CI), and the VM only pulls it.
+- **Spend caps enforced in code, not alerts.** Storage quota is claimed with a conditional `UPDATE` so concurrent uploads can't overshoot, routes are rate limited, and a Cloud Function unlinks billing if the monthly bill passes budget. See [Staying inside the free tier](#staying-inside-the-free-tier).
+- **Installable PWA built for iPhone Safari**: lock-screen controls, HTTP Range streaming (iOS won't seek without it), push notifications, and friend circles with a daily leaderboard.
+- **Built steadily.** 520+ commits since August 2026, 60 test scripts, and a README that records *why* each piece works the way it does.
+
+## Architecture
+
+```
+iPhone (PWA) ──HTTPS──▶ Caddy ──▶ Next.js app ──▶ PostgreSQL (Neon)
+      │                              │
+      │                              └─▶ import worker: yt-dlp → ffmpeg → Whisper → alignment
+      └──── audio streamed directly from Cloudflare R2 / mp3quran CDN (never through the VM)
+```
+
+---
+
+## About the name
+
 A personal, Spotify-style streaming app for Quran recitations. Single admin
 (you), password-gated, mobile-first for iPhone Safari.
 
