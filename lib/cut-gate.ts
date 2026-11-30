@@ -23,6 +23,8 @@ import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { DETECTION_MODEL, transcribeClip, type TranscriptSegment } from "@/lib/detect-audio";
+import { placeWords } from "@/lib/detect-ayah";
+import { arabicWords } from "@/lib/arabic";
 import {
   blocksOutright,
   checkCut,
@@ -56,6 +58,28 @@ async function hear(audioPath: string, from: number, seconds: number): Promise<s
     return await transcribeClip(wav, DETECTION_MODEL);
   } finally {
     await fs.rm(dir, { recursive: true, force: true });
+  }
+}
+
+/**
+ * Whether whisper's Qur'an model hears the surah's own words in a stretch: a
+ * run of three placed in it. The second opinion `rukuhCuts` asks before
+ * cutting a break, since the CTC words left Saba's slurred 34:14 unplaced and
+ * the sound alone can read soft recitation as dhikr. True when it can't run:
+ * a break that can't be cleared is not cut.
+ */
+export async function surahHeardIn(audioPath: string, from: number, to: number, surah: number): Promise<boolean> {
+  try {
+    const ws = arabicWords(await hear(audioPath, from, to - from));
+    const placed = placeWords(ws);
+    let run = 0;
+    for (const p of placed) {
+      run = p && p.surah === surah ? run + 1 : 0;
+      if (run >= 3) return true;
+    }
+    return false;
+  } catch {
+    return true;
   }
 }
 

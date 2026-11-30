@@ -319,7 +319,23 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   joins; all fixed by hand that night, backups in ~/.cache/layl-cuts/backups.
   The sound check alone is too eager (a hall's reverb sits 15-19 dB under
   the voice), which is why hearing decides it. `pnpm test:cut-check` holds
-  the four real cases, stored and fixed.
+  the real cases, stored and fixed.
+- **A rakah's rukuh and sujood go with its Fatihah on import**
+  (`lib/rukuh-cuts.ts`, Nov 30 2026, the owner's "Yes, cut them" and their
+  verdicts on real joins). Each Fatihah cut is extended back to just after
+  the rakah's last word, and the tail after the last rakah is cut: the edge
+  where the sound has died (20 dB under for 0.2s) or the dip before a new
+  sound rises 6 dB; anchored on the last spoken token that isn't dhikr; a
+  token that runs past its word (fused onto a takbir, or holding a silence
+  and the "sami'a") is read for where the word itself ends; a rakah's last
+  word needs three of the surah's words within ten seconds, so a Fatihah
+  word placed in the surah isn't taken for it. Not cut where the stretch is
+  over 45% voiced, holds 4s of full voice, or whisper hears the surah in it.
+  Every cut it makes goes through the gate, and a refused one falls back to
+  its Fatihah alone, asked again. Rebuilt over Ahmed Ali's 44 hand-checked
+  nights (`scripts/.rukuh-compare.ts`): 162 of 183 cuts within 0.5s of the
+  stored ones, the rest either cleaner (sami'a taken that was left in) or
+  refused (the 5:95 break). `pnpm test:rukuh-cuts`.
 - **The trim editor's timeline is collapsed, the data is not.** `toEditedTime`
   and `toOriginalTime` map between the two. Everything stored, played or cut
   stays in original offsets; only the drawing is in edited ones. `WaveLayout`'s

@@ -15,7 +15,9 @@ import {
 import { findFatihahRecitations, rakahFatihahs, snapToFatihahs } from "@/lib/detect-boundaries";
 import { measureWords, measuredWordsAvailable } from "@/lib/measured-words";
 import { loudnessEnvelope } from "@/lib/audio-onset";
-import { cutsThatKeepAyatWhole } from "@/lib/cut-gate";
+import { cutsThatKeepAyatWhole, surahHeardIn } from "@/lib/cut-gate";
+import { wordsForCheckFromLines } from "@/lib/cut-check";
+import { rukuhCuts } from "@/lib/rukuh-cuts";
 import { guardTalkCuts, widenToMeasured, type GuardWord } from "@/lib/talk-trim-guard";
 import { ayahCount, rangeThatFits } from "@/lib/surahs";
 import { FATIHAH_SURAH_NUMBER } from "@/lib/surahs";
@@ -109,9 +111,36 @@ export async function measuredFatihahCuts(
   // And only those that leave every ayah whole (lib/cut-gate.ts): whatever
   // rule placed an edge, a cut that takes recitation or cuts a sound in half
   // where the words don't line up is left for a person, Fatihah and all.
-  const gated = await withAudioFile(raw, (audioPath) =>
-    cutsThatKeepAyatWhole(audioPath, planned, measured, env, titledSurah ?? null, durationSeconds),
-  );
+  // Each rakah's rukuh and sujood go with its Fatihah, and the salam after
+  // the last (lib/rukuh-cuts.ts) — only where the surah is known, since the
+  // break is read off where its words stop.
+  const surah = titledSurah ?? detectFromTranscript(transcript)?.surahNumber ?? null;
+  const gated = await withAudioFile(raw, async (audioPath) => {
+    const withRukuh = surah
+      ? await rukuhCuts({
+          fatihahs: planned,
+          words: wordsForCheckFromLines(measured),
+          env,
+          surah,
+          durationSeconds,
+          hearsSurah: (from, to) => surahHeardIn(audioPath, from, to, surah),
+        })
+      : { cuts: planned, fatihahOf: planned, flagged: [] };
+    for (const f of withRukuh.flagged) console.warn(`auto-cleanup: rukuh left in at ${f}`);
+    const first = await cutsThatKeepAyatWhole(audioPath, withRukuh.cuts, measured, env, surah, durationSeconds);
+    // A refused rukuh cut falls back to its Fatihah alone, asked again: Ahmed
+    // Ali's 5:95 break was refused whole, which left that rakah's Fatihah in
+    // as well as the rukuh the rules had misjudged.
+    const retry = first.refused
+      .map((r) => withRukuh.fatihahOf[withRukuh.cuts.indexOf(r.cut)])
+      .filter((f): f is { startSeconds: number; endSeconds: number } => !!f && !first.cuts.includes(f));
+    if (!retry.length) return first;
+    const second = await cutsThatKeepAyatWhole(audioPath, retry, measured, env, surah, durationSeconds);
+    return {
+      cuts: [...first.cuts, ...second.cuts].sort((a, b) => a.startSeconds - b.startSeconds),
+      refused: [...first.refused.filter((r) => !second.cuts.some((c) => c.endSeconds === r.cut.endSeconds)), ...second.refused],
+    };
+  });
   for (const r of gated.refused) {
     console.warn(`auto-cleanup: not cutting ${r.cut.startSeconds.toFixed(2)}-${r.cut.endSeconds.toFixed(2)}: ${r.why}`);
   }

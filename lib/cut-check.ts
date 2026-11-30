@@ -24,7 +24,7 @@
  * can be heard. A flag never moves an edge.
  */
 import { placeWords, type PlacedWord } from "@/lib/detect-ayah";
-import { arabicWords, similarity, wordsMatch } from "@/lib/arabic";
+import { arabicWords, similarity } from "@/lib/arabic";
 import { wordsToLines, type CtcWord } from "@/lib/measured-words";
 import type { TranscriptSegment } from "@/lib/detect-audio";
 import { ENVELOPE_RATE, backgroundLevel, voiceLevel } from "@/lib/audio-onset";
@@ -86,6 +86,13 @@ const HEARD_SHARE = 0.4;
 const DHIKR = /اكبر|كبر$|حمده|حمد[هة]?$|^سمع|سبحان|العظيم$|الاعلي$|امين|ضالين|ضالي/;
 /** How far past a join's end kept dhikr is looked for. */
 const DHIKR_SECONDS = 8;
+/** What makes a placed word the surah's, not a stray: this many of its words within this long. */
+const RUN_WORDS = 3;
+const RUN_SECONDS = 10;
+/** Whisper's words for a takbir's or rukuh's last or first word, normalised. */
+const PRAYER_HEARD = /^(اكبر|سمع|حمده?)$/;
+/** How alike the words heard at a join must read to the ayah's own. */
+const HEARD_SIMILARITY = 0.7;
 /** How far inside a cut its edge's missing words are looked for, and how alike they must read. */
 const SPELLED_SECONDS = 15;
 const SPELLED_SIMILARITY = 0.5;
@@ -184,8 +191,16 @@ export function checkCut(
   // The surah's words either side, in what is kept.
   const before = words.filter((w) => w.endSeconds <= cut.start + ACROSS_SLACK_SECONDS && w.startSeconds >= cut.start - NEIGHBOUR_SECONDS && kept(w.startSeconds));
   const after = words.filter((w) => w.startSeconds >= cut.end - ACROSS_SLACK_SECONDS && w.startSeconds <= cut.end + NEIGHBOUR_SECONDS && kept(w.startSeconds));
-  const lastI = before.map((w) => inSurah(w.placed, surah)).lastIndexOf(true);
-  const firstI = after.findIndex((w) => inSurah(w.placed, surah));
+  // The surah's word beside a cut must have the surah's words around it: one
+  // the matcher gave the surah from inside a rukuh's dhikr is a stray, and
+  // reading where the recitation stopped off it refused a sound Fatihah cut
+  // after Ahmed Ali's 5:95 (Nov 30 2026). Three within ten seconds, as
+  // `rukuhCuts` asks of a rakah's last word.
+  const surahTimes = words.filter((w) => inSurah(w.placed, surah)).map((w) => w.startSeconds);
+  const inRun = (w: CheckWord, dir: -1 | 1) =>
+    surahTimes.filter((t) => (dir < 0 ? t <= w.startSeconds && t >= w.startSeconds - RUN_SECONDS : t >= w.startSeconds && t <= w.startSeconds + RUN_SECONDS)).length >= RUN_WORDS;
+  const lastI = before.map((w) => inSurah(w.placed, surah) && inRun(w, -1)).lastIndexOf(true);
+  const firstI = after.findIndex((w) => inSurah(w.placed, surah) && inRun(w, 1));
   const P = lastI >= 0 ? before[lastI] : null;
   const N = firstI >= 0 ? after[firstI] : null;
 
@@ -341,14 +356,27 @@ export function joinReadsWhole(
   next: PlacedWord | null,
 ): { beforeOk: boolean; afterOk: boolean } {
   const ayah = (p: PlacedWord) => loadBySurah().get(p.surah)?.[p.ayah - 1]?.words ?? [];
-  const same = (x?: string, y?: string) => !!x && !!y && (wordsMatch(x, y) || similarity(x, y) >= 0.6);
+  // Two words either side, not one: 9:112's "at-ta'ibun" and its second word
+  // "al-'abidun" are 0.62 alike, and a cut that took the first passed as
+  // opening the ayah (Nov 30 2026). One, two or three heard words are tried
+  // against the corpus's two, since "يا أيها" is one corpus word and two of
+  // whisper's, and a fused pair is one of whisper's.
+  const close = (heard: string[], want: string[]) => {
+    const target = want.join("");
+    if (!target) return false;
+    for (let n = 1; n <= 3 && n <= heard.length; n++) {
+      if (similarity(heard.slice(0, n).join(""), target) >= HEARD_SIMILARITY) return true;
+    }
+    return false;
+  };
   const b = before === null ? null : arabicWords(before);
   const a = after === null ? null : arabicWords(after);
+  // A side that ends (or opens) on the prayer's own words clips no ayah: a
+  // Fatihah cut kept after a rukuh that wasn't cut has a takbir before it.
+  const prayer = (w?: string) => !!w && PRAYER_HEARD.test(w);
   return {
-    // Two heard words may be one of the corpus's: "يا أيها", "يا بني" are
-    // written as one word (يَٰٓأَيُّهَا), and whisper writes them as two.
-    beforeOk: b === null || (!!prev && (same(b.at(-1), ayah(prev).at(-1)) || same((b.at(-2) ?? "") + (b.at(-1) ?? ""), ayah(prev).at(-1)))),
-    afterOk: a === null || (!!next && (same(a[0], ayah(next)[0]) || same((a[0] ?? "") + (a[1] ?? ""), ayah(next)[0]))),
+    beforeOk: b === null || b.length === 0 || prayer(b.at(-1)) || (!!prev && close([...b].reverse(), [...ayah(prev).slice(-2)].reverse())),
+    afterOk: a === null || a.length === 0 || prayer(a[0]) || (!!next && close(a, ayah(next).slice(0, 2))),
   };
 }
 

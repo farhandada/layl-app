@@ -103,6 +103,10 @@ const anyAt = (xs: CutIssue[], at: number) => xs.some((i) => Math.abs(i.at - at)
   check("hearing: 22:72 into 22:73, 'ya ayyuha' heard as two words", hajj.beforeOk && hajj.afterOk);
   const ankabut = joinReadsWhole(null, "بِالْعَذَابِ وَلَوْلَا أَجَلٌ مُسَمًّى", null, p(29, 53));
   check("hearing: 29:53 resumed at its second word does not read as its opening", !ankabut.afterOk);
+  const tawbah = joinReadsWhole(null, "الْعَابِدُونَ الْحَامِدُونَ السَّائِحُونَ الرَّاكِعُونَ", null, { ...p(9, 112), firstOfAyah: true });
+  check("hearing: 9:112 resumed at 'al-'abidun' does not read as 'at-ta'ibun'", !tawbah.afterOk);
+  const tawbahWhole = joinReadsWhole(null, "التَّائِبُونَ الْعَابِدُونَ الْحَامِدُونَ", null, p(9, 112));
+  check("hearing: 9:112 from 'at-ta'ibun' reads whole", tawbahWhole.afterOk);
 }
 
 if (failures) {
