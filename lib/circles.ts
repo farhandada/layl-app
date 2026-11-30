@@ -134,6 +134,8 @@ export type CircleSummary = {
   name: string;
   rank: number;
   count: number;
+  /** How many members have a minute or more today. */
+  listened: number;
   /** The top three, for the faces on Home's row. */
   top: Ranked[];
 };
@@ -148,16 +150,22 @@ export async function getMyCircles(accountId: string, today: string): Promise<Ci
   if (mine.length === 0) return [];
   const ids = mine.map((m) => m.circle.id);
   const standings = await standingsFor(ids, today);
-  return mine.map(({ circle }) => {
+  const summaries = mine.map(({ circle }) => {
     const ranked = rankStandings(standings.get(circle.id) ?? [], accountId);
     return {
       id: circle.id,
       name: circle.name,
       rank: ranked.find((r) => r.me)?.rank ?? ranked.length,
       count: ranked.length,
+      listened: ranked.filter((r) => minutesOf(r.seconds) > 0).length,
       top: ranked.slice(0, 3),
     };
   });
+  // Home shows the first and folds the rest (components/circle-rows.tsx), so
+  // the first is the circle where the most people have listened today. The
+  // sort is stable: before anyone has, and between ties, it is the order
+  // joined, so the row doesn't change hands for no reason.
+  return summaries.sort((a, b) => b.listened - a.listened);
 }
 
 /**

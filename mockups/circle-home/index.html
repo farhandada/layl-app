@@ -1,0 +1,117 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Layl — circles on Home</title>
+<style>
+  @font-face { font-family:"Amiri"; src:url(amiri-arabic.woff2) format("woff2"); }
+  :root { --bg:#080d13; --border:#202b37; --text:#f4f4f5; --muted:#97a3b0; --accent:#34d399; --gold:#e6c46a; --card:#0e1822; --cb:#1c2b3a; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { background:#03060a; color:var(--text); font-family:-apple-system,"SF Pro Text",system-ui,sans-serif; padding:36px 24px 50px; }
+  h1.page { font-size:15px; font-weight:600; color:var(--muted); letter-spacing:.08em; text-transform:uppercase; text-align:center; margin-bottom:30px; }
+  .grid { display:flex; gap:28px; justify-content:center; }
+  .col { width:390px; display:flex; flex-direction:column; gap:12px; }
+  .label b { display:block; font-size:22px; margin-bottom:4px; }
+  .label span { font-size:13px; color:var(--muted); line-height:1.45; display:block; min-height:38px; }
+  .phone { width:390px; border-radius:32px 32px 0 0; background:var(--bg); border:8px solid #1a1f26; border-bottom:none; padding:14px 16px 0; height:600px; overflow:hidden; position:relative; }
+  .phone::after { content:""; position:absolute; left:0; right:0; bottom:0; height:50px; background:linear-gradient(transparent, var(--bg)); }
+  .head { display:flex; justify-content:center; align-items:center; height:44px; margin-bottom:10px; position:relative; color:var(--accent); font-weight:700; letter-spacing:.3em; font-size:14px; }
+  .night { border-radius:22px; border:1px solid #1c2b3a; background:linear-gradient(#0c1626,#0e1b2c); padding:14px; }
+  .night .top { display:flex; align-items:center; gap:12px; margin-bottom:12px; }
+  .moon { width:36px; height:36px; border-radius:50%; background:#0a121c; box-shadow:inset -7px 0 0 #dfe9e4; flex:none; }
+  .t17 { font-size:17px; font-weight:800; line-height:1.15; } .sub { font-size:12.5px; color:var(--muted); }
+  .beads { margin-left:auto; display:flex; gap:5px; } .beads i { width:6px; height:6px; border-radius:50%; background:#2a3644; } .beads i.on { background:#cfd8e3; } .beads i.g { box-shadow:0 0 0 1.5px var(--accent); background:none; }
+  .pill { height:60px; border-radius:99px; background:#0a121b; border:1px solid #1c2836; display:flex; align-items:center; gap:12px; padding:0 8px; }
+  .pill .img { width:44px; height:44px; border-radius:50%; background:url(reciter.jpg) center/cover; }
+  .pill b { display:block; font-size:15px; } .pill span { font-size:12px; color:var(--muted); }
+  .pill .play { margin-left:auto; width:42px; height:42px; border-radius:50%; background:var(--accent); display:grid; place-items:center; color:#04130d; font-size:15px; }
+  .h2 { margin-top:26px; font-size:20px; font-weight:800; }
+  .shelf { margin-top:12px; display:flex; gap:10px; } .shelf i { width:118px; height:118px; border-radius:14px; background:#0e1822; flex:none; }
+  .gap { height:8px; }
+  .row { height:64px; border-radius:16px; border:1px solid var(--cb); background:var(--card); display:flex; align-items:center; gap:12px; padding:0 14px; }
+  .row b { display:block; font-size:15px; font-weight:700; line-height:1.2; } .row .s { font-size:12px; color:var(--muted); }
+  .chev { color:#6b7785; font-size:22px; margin-left:auto; }
+  .faces { display:flex; flex:none; }
+  .f { width:30px; height:30px; border-radius:50%; display:grid; place-items:center; font-family:Amiri,serif; font-size:16px; line-height:1; box-shadow:0 0 0 2px var(--card); margin-left:-10px; position:relative; padding-bottom:3px; }
+  .f:first-child { margin-left:0; }
+  .gold { background:#2a2010; color:#e6c46a; } .sky { background:#10233a; color:#7cc4f5; } .green { background:#0c2a20; color:#34d399; } .sand { background:#2a241a; color:#d9c7a3; } .rose { background:#2c1620; color:#e79ab0; }
+  .another { height:44px; display:flex; align-items:center; gap:6px; padding:0 4px; font-size:13px; font-weight:600; color:var(--muted); }
+  .dots { display:flex; gap:6px; justify-content:center; margin-top:8px; } .dots i { width:6px; height:6px; border-radius:50%; background:#2a3644; } .dots i.on { background:#cfd8e3; }
+  .swipe { display:flex; gap:8px; margin-right:-16px; } .swipe .row { flex:none; width:330px; }
+  .tiles { display:flex; gap:8px; margin-right:-16px; overflow:hidden; }
+  .tile { flex:none; width:150px; height:92px; border-radius:16px; border:1px solid var(--cb); background:var(--card); padding:12px; display:flex; flex-direction:column; justify-content:space-between; }
+  .tile b { font-size:14px; font-weight:700; display:block; } .tile .s { font-size:12px; color:var(--muted); }
+  .tile .f { width:26px; height:26px; font-size:14px; margin-left:-9px; } .tile .f:first-child { margin-left:0; }
+  .tile.plus { width:64px; align-items:center; justify-content:center; color:var(--muted); font-size:24px; border-style:dashed; background:none; }
+  .more { height:44px; display:flex; align-items:center; justify-content:space-between; padding:0 6px; font-size:13px; font-weight:600; color:var(--muted); }
+  .more .faces .f { width:22px; height:22px; font-size:12px; margin-left:-7px; }
+
+  .f:has(.badge), .f.ringed { z-index:2; }
+  /* winner marks */
+  .badge { position:absolute; right:-4px; bottom:-4px; width:15px; height:15px; border-radius:50%; background:var(--card); display:grid; place-items:center; }
+  .cres { width:10px; height:10px; border-radius:50%; box-shadow:inset -3px 0 0 var(--gold); transform:rotate(-25deg); }
+  .ringed { box-shadow:0 0 0 2px var(--card), 0 0 0 3.5px var(--gold); }
+  .star { color:var(--gold); font-size:10px; line-height:1; }
+  .board { border-radius:18px; overflow:hidden; border:1px solid #16243d; }
+  .bsky { height:150px; background:linear-gradient(#060b19,#0b1630 70%,#0e1d3a); padding:14px 16px; position:relative; }
+  .bsky h3 { font-size:24px; font-weight:800; } .bsky .t { font-size:13px; color:#b7c2cf; margin-top:2px; }
+  .bsky .y { position:absolute; left:16px; bottom:12px; font-size:12.5px; color:#b7c2cf; display:flex; align-items:center; gap:7px; }
+  .bsky .y b { color:var(--gold); font-weight:700; }
+  .bsky .m { position:absolute; right:18px; top:16px; width:44px; height:44px; border-radius:50%; background:radial-gradient(circle at 38% 38%, #f2fbf7, #bfe6d6 60%, #9fcfbd); box-shadow:0 0 26px rgba(200,240,225,.35); }
+  .li { display:flex; align-items:center; gap:12px; height:56px; padding:0 16px; background:#0b121a; border-top:1px solid #131c26; font-size:15px; font-weight:600; }
+  .li .n { width:14px; color:var(--muted); font-size:13px; } .li .f { margin:0; box-shadow:none; width:34px; height:34px; font-size:18px; } .li .mm { margin-left:auto; color:var(--muted); font-weight:500; font-size:14px; }
+  .li .f.ringed { box-shadow:0 0 0 2px #0b121a, 0 0 0 3.5px var(--gold); } .li .badge { background:#0b121a; }
+  .cap { font-size:12px; color:var(--muted); margin:14px 2px 8px; letter-spacing:.06em; text-transform:uppercase; font-weight:700; }
+  .phone.short { height:520px; }
+</style>
+</head>
+<body>
+<div id="a"></div>
+<script>
+const P = new URLSearchParams(location.search).get("p") || "several";
+const head = `<div class="head">LAYL</div>`;
+const night = `<div class="night"><div class="top"><span class="moon"></span><div><div class="t17">6-day streak</div><div class="sub">5 min to go today</div></div><div class="beads"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="g"></i></div></div><div class="pill"><span class="img"></span><div><b>Resume Al-Kahf</b><span>Hani Arrifai · 14:19 left</span></div><span class="play">▶</span></div></div>`;
+const below = `<div class="h2">Also in progress</div><div class="shelf"><i></i><i></i><i></i></div>`;
+const face = (c, l, extra = "", cls = "") => `<span class="f ${c} ${cls}">${l}${extra}</span>`;
+const F = { fam: face("gold","ف")+face("sky","ع")+face("green","م"), bro: face("rose","ح")+face("gold","ف")+face("sand","ي"), mas: face("green","س")+face("sky","ب")+face("gold","ف") };
+const row = (faces, name, line) => `<div class="row"><span class="faces">${faces}</span><div><b>${name}</b><span class="s">${line}</span></div><span class="chev">›</span></div>`;
+const C = [[F.fam,"Family","You're 2nd of 5 today"],[F.bro,"Brothers","You're 1st of 4 today"],[F.mas,"Masjid crew","No one has listened yet"]];
+
+const several = [
+  { t:"Now", n:"A row per circle, all showing. Three circles take 250px; five push the shelf off the screen.",
+    h: C.map(c=>row(...c)).join('<div class="gap"></div>') + `<div class="another">＋ Start another circle</div>` },
+  { t:"1", n:"One row, swipe sideways for the next. The next one peeks at the edge; dots say how many. Starting another is the last swipe.",
+    h: `<div class="swipe">${row(...C[0])}${row(...C[1])}</div><div class="dots"><i class="on"></i><i></i><i></i><i></i></div>` },
+  { t:"2", n:"Small tiles in a row you scroll, like the shelf under it. Two and a bit fit; a + tile at the end starts another.",
+    h: `<div class="tiles">${C.map(c=>`<div class="tile"><span class="faces">${c[0]}</span><div><b>${c[1]}</b><span class="s">${c[2].replace("You're ","").replace(" today","").replace("No one has listened yet","No one yet")}</span></div></div>`).join("")}<div class="tile plus">＋</div></div>` },
+  { t:"3", n:"The first circle as it is now, the rest folded into one line that opens the list. Home never grows past this.",
+    h: row(...C[0]) + `<div class="more"><span style="display:flex;align-items:center;gap:8px"><span class="faces">${face("rose","ح")+face("green","س")}</span>2 more circles</span><span>See all ›</span></div>` },
+];
+
+const marks = {
+  cres: `<span class="badge"><i class="cres"></i></span>`,
+  star: `<span class="badge"><i class="star">★</i></span>`,
+};
+function win(kind) {
+  const w = kind === "ring" ? face("sky","ع","","ringed") : face("sky","ع",marks[kind]);
+  const homeFaces = face("gold","ف") + w + face("green","م");
+  const liFace = kind === "ring" ? `<span class="f sky ringed">ع</span>` : `<span class="f sky">ع${marks[kind]}</span>`;
+  const yMark = kind === "cres" ? `<i class="cres" style="width:12px;height:12px"></i>` : kind === "star" ? `<i class="star" style="font-size:12px">★</i>` : `<i style="width:9px;height:9px;border-radius:50%;border:1.5px solid var(--gold)"></i>`;
+  return `<div class="cap">Home</div>${row(homeFaces,"Family","You're 2nd of 5 today")}
+  <div class="cap">Inside the circle</div>
+  <div class="board"><div class="bsky"><span class="m"></span><h3>Family</h3><div class="t">Today</div><div class="y">${yMark}<span>Yesterday · <b>Aisha</b> · 42 min</span></div></div>
+  <div class="li"><span class="n">1</span><span class="f gold">ف</span>Fatima<span class="mm">18 min</span></div>
+  <div class="li"><span class="n">2</span><span class="f green">م</span>You<span class="mm">11 min</span></div>
+  <div class="li"><span class="n">3</span>${liFace}Aisha<span class="mm">4 min</span></div></div>`;
+}
+const winner = [
+  { t:"1", n:"A small gold crescent on yesterday's winner's picture. The app's own moon, kept for the day.", h: win("cres") },
+  { t:"2", n:"A thin gold ring round their picture. No extra object at all.", h: win("ring") },
+  { t:"3", n:"A small gold star on their picture, like the stars on the circle's sky.", h: win("star") },
+];
+const set = P === "winner" ? winner : several;
+document.getElementById("a").innerHTML = `<h1 class="page">${P === "winner" ? "Yesterday's winner · the mark" : "Home · when you're in several circles"}</h1><div class="grid">` +
+  set.map(o=>`<div class="col"><div class="label"><b>${o.t}</b><span>${o.n}</span></div><div class="phone ${P==="winner"?"short":""}">${P==="winner"?o.h:head+night+'<div class="gap"></div>'+o.h+below}</div></div>`).join("") + `</div>`;
+</script>
+</body>
+</html>

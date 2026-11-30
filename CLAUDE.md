@@ -2209,6 +2209,16 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   to 9 letters. `pnpm test:circles` holds five crowded boards at 375-430px;
   the Simulator caught two things that test first missed (a label on a star
   sitting on the line, and the line striking a name through).
+  **Home shows one circle and folds the rest** (3 of `mockups/circle-home`,
+  the owner's pick, Nov 29 2026): the first row, then "N more circles · See
+  all", which opens a sheet with every circle and Start another. A row each
+  was 370px for five. First is the circle where the most members have
+  listened today (`listened`), joined order between ties. Before anyone's
+  first minute a row says "No one has listened yet": tied at 0, it told every
+  member they were 1st. Asked and turned down the same day: the gap or a mini
+  board on the row, a mark for yesterday's winner, a moment when everyone
+  meets their goal; a nudge is "not yet". Circles are for keeping each other
+  going, not a race.
 - **The database is backed up nightly by `.github/workflows/backup-db.yml`**,
   encrypted, into R2 under a random name, newest 14 kept — the bucket is
   public through r2.dev, so a plain dump at a dated key would be readable by
