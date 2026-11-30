@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { getObject, objectSize } from "@/lib/storage";
+import { driver, getObject, objectSize, publicUrl } from "@/lib/storage";
 
 // Streams from disk / R2, so this must not run on the Edge runtime.
 export const runtime = "nodejs";
@@ -42,9 +42,37 @@ function parseRange(
   return { start, end: Math.min(end, total - 1) };
 }
 
+/**
+ * What this route answers without reading the object, or null to serve it.
+ *
+ * A queued upload is the owner's until the worker files it, and the worker
+ * reads it through lib/storage, never over HTTP. With a public bucket this
+ * route only answers the few addresses stored before R2 served directly (Nov
+ * 29 2026: 8 covers, 10 reciter photos, no audio); streaming them from here
+ * put every byte through the e2-micro, whose egress is capped at 10GB a month
+ * (deploy/egress-cap.sh), and any signed-in tester could loop a 100MB
+ * recitation through it until the site stopped serving. Sending the phone to
+ * the bucket costs the VM nothing.
+ */
+function answeredElsewhere(key: string): Response | null {
+  if (key === "staging" || key.startsWith("staging/")) {
+    return new Response("Not found", { status: 404 });
+  }
+  if (driver === "r2" && process.env.R2_PUBLIC_BASE_URL) {
+    try {
+      return Response.redirect(publicUrl(key), 308);
+    } catch {
+      return new Response("Not found", { status: 404 });
+    }
+  }
+  return null;
+}
+
 export async function GET(req: NextRequest, ctx: Ctx) {
   const { key: segments } = await ctx.params;
   const key = segments.join("/");
+  const elsewhere = answeredElsewhere(key);
+  if (elsewhere) return elsewhere;
 
   let total: number | null;
   try {
@@ -88,6 +116,8 @@ export async function GET(req: NextRequest, ctx: Ctx) {
 export async function HEAD(_req: NextRequest, ctx: Ctx) {
   const { key: segments } = await ctx.params;
   const key = segments.join("/");
+  const elsewhere = answeredElsewhere(key);
+  if (elsewhere) return elsewhere;
 
   const total = await objectSize(key).catch(() => null);
   if (total === null) return new Response(null, { status: 404 });

@@ -86,6 +86,11 @@ async function probe(url: string, proxy: string | null): Promise<Attempt> {
     ...playerClientArgs(),
     ...jsRuntimeArgs(),
     ...(proxy ? ["--proxy", proxy] : []),
+    // `?url=` is the owner's to type and is not run through validateSourceUrl
+    // (this probes any address), so "--" keeps a value like
+    // "--batch-file=/proc/self/environ" from being read as an option, with
+    // its contents echoed back in `detail`.
+    "--",
     url,
   ];
 

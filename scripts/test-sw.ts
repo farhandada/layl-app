@@ -601,6 +601,57 @@ async function main() {
     check("and evicts only what it has to", calls.deleted.length, 1);
   }
 
+  /*
+   * The two audio addresses take a URL and answer with what is there. Until
+   * Nov 29 2026 the worker took any http(s) one, page loads included, so a
+   * link could put another site's page under this site's address. Each case
+   * here is one the old worker answered.
+   */
+  {
+    let lastFetched: string[] = [];
+    const audioAsk = (url: string, mode = "cors") => {
+      const { listeners, calls } = load({ netResponse: response("X") });
+      lastFetched = calls.fetched;
+      let responded: unknown = undefined;
+      listeners.fetch({
+        request: { url, method: "GET", mode, destination: mode === "navigate" ? "document" : "audio", headers: { has: () => false } },
+        respondWith: (p) => {
+          responded = p;
+        },
+        waitUntil: () => {},
+      });
+      return responded !== undefined;
+    };
+    const u = (target: string) => encodeURIComponent(target);
+    check("a foreign site is not fetched as levelled audio", audioAsk(`https://app.test/level-audio?u=${u("https://evil.example/x.html")}&g=0`), false);
+    check("a foreign site is not redirected to from offline audio", audioAsk(`https://app.test/offline-audio?u=${u("https://evil.example/login")}`), false);
+    check("a lookalike host is refused", audioAsk(`https://app.test/level-audio?u=${u("https://mp3quran.net.evil.example/a.mp3")}&g=0`), false);
+    // Opened as a page it is an ordinary page load: the worker asks the
+    // server for /level-audio itself, whose route allowlists, and never
+    // fetches the target.
+    audioAsk(`https://app.test/level-audio?u=${u("https://server8.mp3quran.net/a/001.mp3")}&g=0`, "navigate");
+    await settle();
+    check("a page load of an audio address is left to the server", lastFetched.some((f) => f.includes("mp3quran.net/a/001")), false);
+    check("mp3quran is still levelled", audioAsk(`https://app.test/level-audio?u=${u("https://server8.mp3quran.net/a/001.mp3")}&g=2`), true);
+    check("the bucket is still levelled", audioAsk(`https://app.test/level-audio?u=${u("https://pub-abc.r2.dev/audio/x.mp3")}&g=0`), true);
+    check("this site's own files still play offline", audioAsk(`https://app.test/offline-audio?u=${u("https://app.test/api/files/audio/x.mp3")}`), true);
+  }
+
+  // Settings → Testers lists sign-in codes behind a 15-minute unlock; a kept
+  // copy would outlive it.
+  {
+    for (const path of ["/account/testers", "/account/timings", "/admin", "/admin/import"]) {
+      const { listeners } = load({ netResponse: response("PAGE") });
+      const event = pageLoad(`https://app.test${path}`);
+      listeners.fetch(event);
+      check(`${path} is not answered from the page cache`, event.responded(), undefined);
+    }
+    const { listeners } = load({ netResponse: response("PAGE") });
+    const event = pageLoad("https://app.test/account");
+    listeners.fetch(event);
+    check("/account itself still is", event.responded() !== undefined, true);
+  }
+
   console.log(failures === 0 ? "\nAll checks passed." : `\n${failures} check(s) failed.`);
   process.exit(failures === 0 ? 0 : 1);
 }

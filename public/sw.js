@@ -393,11 +393,39 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
+  /*
+   * The two audio addresses below take a URL in `u` and answer with what is
+   * there. They are only ever asked for by the player and Discover, never
+   * opened as a page, and only ever point at where recitations live. Until
+   * Nov 29 2026 the worker checked neither: a link to
+   * /level-audio?u=https://any.site/page.html&g=0 was answered with that
+   * site's page under this site's address, and /offline-audio redirected
+   * anywhere — the server routes behind them allowlist hosts, but the worker
+   * answers first. A navigation now falls through to those routes, and the
+   * worker fetches nothing but this site's files, the bucket and mp3quran.
+   */
+  const audioTarget = (raw) => {
+    if (!raw || request.mode === "navigate") return null;
+    let target;
+    try {
+      target = new URL(raw, self.location.origin);
+    } catch {
+      return null;
+    }
+    if (!/^https?:$/.test(target.protocol)) return null;
+    const ours = target.origin === self.location.origin && target.pathname.startsWith("/api/files/");
+    const bucket = /\.r2\.dev$/i.test(target.hostname);
+    const mp3quran = /(^|\.)mp3quran\.net$/i.test(target.hostname);
+    // The address as given, not as URL re-spells it: a download is saved
+    // under exactly the string it was fetched with (lib/downloads.ts).
+    return ours || bucket || mp3quran ? raw : null;
+  };
+
   // A downloaded recitation, ranges included — the one audio request this
   // worker answers. Above the range bail-out below on purpose: everything
   // else stays out of the way of streaming, as it always has.
   if (url.pathname === "/offline-audio") {
-    const target = url.searchParams.get("u");
+    const target = audioTarget(url.searchParams.get("u"));
     if (target) {
       event.respondWith(savedAudio(request, target, Number(url.searchParams.get("g")) || 0));
       return;
@@ -407,9 +435,9 @@ self.addEventListener("fetch", (event) => {
   // A recitation, levelled (lib/levelled-audio.ts) — ranges included, like the
   // saved copies above and for the same reason.
   if (url.pathname === "/level-audio") {
-    const target = url.searchParams.get("u");
+    const target = audioTarget(url.searchParams.get("u"));
     const steps = Number(url.searchParams.get("g")) || 0;
-    if (target && /^https?:/.test(target)) {
+    if (target) {
       event.respondWith(steps ? levelledAudio(request, target, steps) : fetch(target, { headers: request.headers.has("range") ? { Range: request.headers.get("range") } : {} }));
       return;
     }
@@ -500,6 +528,21 @@ self.addEventListener("fetch", (event) => {
    * half of the change: components/refresh-on-open.tsx pulls the current data
    * in behind the paint. Neither half is much use without the other.
    */
+  /*
+   * Owner screens are never kept. Settings → Testers lists every tester's
+   * sign-in code behind a 15-minute unlock (lib/testers-lock.ts), and a kept
+   * copy of it was painted before the network said the unlock had run out,
+   * and sat in the Cache API until sign-out (Nov 29 2026 audit). These are
+   * opened rarely and only by the owner, so the cold-open speed this cache
+   * buys is worth nothing here.
+   */
+  if (
+    request.mode === "navigate" &&
+    /^\/(admin|account\/(testers|timings|audio-log))(\/|$)/.test(url.pathname)
+  ) {
+    return;
+  }
+
   if (request.mode === "navigate") {
     event.respondWith(
       caches.match(request).then((hit) => {

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { SESSION_COOKIE } from "@/lib/auth";
+import { crossSite } from "@/lib/cross-site";
 
 export const runtime = "nodejs";
 
@@ -14,6 +15,7 @@ function seeOther(path: string) {
 }
 
 export async function POST(req: Request) {
+  if (crossSite(req)) return NextResponse.json({ error: "Not from this site" }, { status: 403 });
   // A plain form post (no script) wants a page, not `{"ok":true}` on a blank
   // screen, which is what the sidebar's old form got.
   const fromForm = (req.headers.get("content-type") ?? "").includes("form");

@@ -58,6 +58,30 @@ type Body = {
   timeZone?: string;
 } & Partial<Record<NotifyKind, unknown>>;
 
+/**
+ * The push services a phone's browser actually subscribes with. The endpoint
+ * is where lib/push.ts POSTs every notification, so taking any https address
+ * let a tester point the server's sends at a host of their choosing, and
+ * register as many as they liked for every pass to work through (Nov 29 2026
+ * audit). Apple's for iPhone, FCM for Android Chrome, Mozilla's and Windows'
+ * for the rest. (scripts/test-push-send.ts writes its stand-in's row
+ * directly, so it never comes through here.)
+ */
+const PUSH_HOSTS = /^(?:[a-z0-9-]+\.)*(?:push\.apple\.com|fcm\.googleapis\.com|push\.services\.mozilla\.com|notify\.windows\.com)$/i;
+// A phone each, and some to spare for re-subscribing; a person with more is
+// not a person.
+const MAX_SUBSCRIPTIONS_PER_ACCOUNT = 10;
+
+function isPushEndpoint(endpoint: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(endpoint);
+  } catch {
+    return false;
+  }
+  return url.protocol === "https:" && PUSH_HOSTS.test(url.hostname);
+}
+
 export async function POST(req: Request) {
   const { accountId } = await requestAccount(req);
   const body = (await req.json().catch(() => ({}))) as Body;
@@ -66,7 +90,7 @@ export async function POST(req: Request) {
   const auth = body.subscription?.keys?.auth;
   const timeZone = body.timeZone;
 
-  if (!endpoint || !/^https:\/\//.test(endpoint) || !p256dh || !auth) {
+  if (!endpoint || !isPushEndpoint(endpoint) || !p256dh || !auth) {
     return NextResponse.json({ error: "Not a push subscription" }, { status: 400 });
   }
   if (body.remindAt !== undefined && body.remindAt !== null && !isRemindAt(body.remindAt)) {
@@ -99,8 +123,11 @@ export async function POST(req: Request) {
   };
 
   if (next.remindAt === null && !next.kahf && !next.followed && !next.circles && !next.weekly) {
-    await prisma.pushSubscription.deleteMany({ where: { endpoint } });
+    await prisma.pushSubscription.deleteMany({ where: { endpoint, accountId } });
     return NextResponse.json({ ok: true, subscribed: false, ...next });
+  }
+  if (!mine && (await prisma.pushSubscription.count({ where: { accountId } })) >= MAX_SUBSCRIPTIONS_PER_ACCOUNT) {
+    return NextResponse.json({ error: "Too many phones" }, { status: 429 });
   }
 
   // Turned on now: what was published before isn't news to announce.

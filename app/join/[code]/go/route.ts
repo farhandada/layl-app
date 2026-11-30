@@ -1,4 +1,5 @@
 import { joinedAs, seeOther } from "@/lib/join-session";
+import { crossSite } from "@/lib/cross-site";
 import { clientKey, rateLimit } from "@/lib/rate-limit";
 import { inviteCodeFromLink } from "@/lib/invite-code";
 import { findTesterForLink, resetIfTutorial, spendInviteLink } from "@/lib/testers";
@@ -20,6 +21,7 @@ type Ctx = { params: Promise<{ code: string }> };
  * a different place.
  */
 export async function POST(req: Request, ctx: Ctx) {
+  if (crossSite(req)) return seeOther("/login");
   if (!rateLimit(`login:${clientKey(req)}`, 10, 600).ok) {
     return seeOther("/login?error=limited");
   }

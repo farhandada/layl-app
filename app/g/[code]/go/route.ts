@@ -2,6 +2,7 @@ import { clientKey, rateLimit } from "@/lib/rate-limit";
 import { formatInviteCode, inviteCodeFromLink } from "@/lib/invite-code";
 import { findInviteGroup } from "@/lib/invite-group";
 import { joinedAs, seeOther } from "@/lib/join-session";
+import { crossSite } from "@/lib/cross-site";
 import { spendInviteLink } from "@/lib/testers";
 
 export const runtime = "nodejs";
@@ -17,6 +18,7 @@ type Ctx = { params: Promise<{ code: string }> };
  * *this* group, so a group's link can't be pointed at any other tester's id.
  */
 export async function POST(req: Request, ctx: Ctx) {
+  if (crossSite(req)) return seeOther("/login");
   if (!rateLimit(`login:${clientKey(req)}`, 10, 600).ok) return seeOther("/login?error=limited");
   const { code } = await ctx.params;
   const typed = inviteCodeFromLink(code);

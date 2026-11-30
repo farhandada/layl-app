@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { crossSite } from "@/lib/cross-site";
 import { z } from "zod";
 import {
   SESSION_COOKIE,
@@ -37,6 +38,7 @@ function safeNext(value: unknown): string {
 }
 
 export async function POST(req: Request) {
+  if (crossSite(req)) return NextResponse.json({ error: "Not from this site" }, { status: 403 });
   // A plain form post is the sign-in form submitted before its script loaded
   // (see components/login-form.tsx). It gets a redirect rather than JSON.
   const fromForm = (req.headers.get("content-type") ?? "").includes("form");
