@@ -1454,6 +1454,25 @@ async function checkBand(browser: Browser) {
   await page.waitForTimeout(300);
   const atTop = await fade();
   check("at the top of a reciter's page nothing covers the photo", atTop === "0", `status-bar fade opacity ${atTop} (other pages ${before})`);
+  // The photo starts under the status bar with its top row whole, so the
+  // island and clock never sit on the reciter's head (Nov 30 2026). This
+  // WebKit has no inset; the probe makes the check exact on a phone too.
+  const photo = await page.evaluate(() => {
+    const img = document.querySelector<HTMLImageElement>("img[data-band-photo]");
+    if (!img) return null;
+    const probe = document.createElement("div");
+    probe.style.height = "env(safe-area-inset-top, 0px)";
+    document.body.append(probe);
+    const inset = probe.getBoundingClientRect().height;
+    probe.remove();
+    const band = img.parentElement!.getBoundingClientRect();
+    return { offset: img.getBoundingClientRect().top - band.top, inset, pos: getComputedStyle(img).objectPosition };
+  });
+  check(
+    "the reciter's photo starts under the status bar, top row whole",
+    !!photo && Math.abs(photo.offset - photo.inset) < 1 && photo.pos.endsWith(" 0%"),
+    photo ? `photo ${photo.offset}pt below the band's top, inset ${photo.inset}, object-position ${photo.pos}` : "no photo on the first reciter",
+  );
   await page.evaluate(() => window.scrollTo(0, 200));
   await page.waitForTimeout(400);
   const scrolled = await fade();

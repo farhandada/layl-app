@@ -38,8 +38,23 @@ export default function ReciterBand({ name, photoUrl }: { name: string; photoUrl
       <TopFadeAtRest />
       {photoUrl ? (
         <>
+          {/* The photo itself starts under the status bar, its top row
+              whole; behind the clock is a blurred copy of it. Drawn from the
+              screen's top, the Dynamic Island and the clock sat on the
+              reciter's head: the owner's phone, Nov 30 2026 ("it cuts off at
+              the top"), and the Simulator's Home Screen app measured the
+              same: Hani Arrifai's agal, 24-48pt down, entirely under the
+              island. The mockups drew no island, so it never showed there. */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={photoUrl} alt="" decoding="async" className="h-full w-full object-cover object-[50%_22%]" />
+          <img src={photoUrl} alt="" decoding="async" className="absolute inset-0 h-full w-full scale-110 object-cover object-top blur-xl" />
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={photoUrl}
+            alt=""
+            decoding="async"
+            data-band-photo
+            className="absolute inset-x-0 top-[env(safe-area-inset-top,0px)] h-[20rem] w-full object-cover object-top [mask-image:linear-gradient(transparent,black_1rem)]"
+          />
           <div className="absolute inset-0 bg-[linear-gradient(rgb(8_13_19/0.55),rgb(8_13_19/0.1)_22%,rgb(8_13_19/0.1)_46%,rgb(8_13_19/0.8)_76%,var(--color-bg)_98%)]" />
         </>
       ) : (

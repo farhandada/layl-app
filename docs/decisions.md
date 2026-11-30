@@ -1570,6 +1570,18 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   the face is (was 42-82%), and the name sits under the face
   (`min-h-[14.5rem]` on the header). The no-photo band grew with it, its
   initials 3rem down. All five Popular rows still fit a 402x874 screen.
+  Still that evening the owner: "it cuts off at the top so it doesn't look how
+  it does on ur end". Measured in the Simulator's Home Screen app (a beacon
+  from the page): the band was exactly as built, 402x382pt from the screen's
+  top, the 500px photo scaled to 402 and 4pt trimmed. The cut was the
+  Dynamic Island and the clock: drawn from y=0, Hani Arrifai's agal (24-48pt
+  down) sat wholly under the island and Maher's turban under the clock. The
+  mockups drew a bare "9:41" and no island, so the head looked whole there.
+  Now the photo starts at the safe-area line, `object-top` so its top row is
+  whole, its first 1rem masked into a blurred copy of itself that fills the
+  strip behind the clock. Band height unchanged; Safari (no inset) shows the
+  photo from the top as before. `pnpm test:phone band` checks the photo's
+  offset equals the inset and its position is top.
 - **Pills spring under a press instead of dimming** (`[data-spring]` in
   `app/globals.css`, Nov 30 2026, the owner's "make all the buttons super
   fluid"): Play all, Shuffle, Follow, Add, Show all and the reciter page's
