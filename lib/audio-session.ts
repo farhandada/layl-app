@@ -37,7 +37,8 @@ type AudioSessionLike = EventTarget & { type: string; state?: string };
 export type AudioLogEntry = { at: number; what: string; detail?: string };
 
 const LOG_KEY = "layl:audio-log";
-const LOG_MAX = 80;
+// Room for an evening: each play now writes "play" and "playing" both.
+const LOG_MAX = 200;
 
 function session(): AudioSessionLike | null {
   if (typeof navigator === "undefined") return null;
@@ -62,6 +63,11 @@ export function clearAudioLog(): void {
   }
 }
 
+/** A line in the log from elsewhere (the lock screen's buttons). */
+export function noteAudio(what: string, detail?: string): void {
+  log(what, detail);
+}
+
 function log(what: string, detail?: string): void {
   try {
     const list = readAudioLog();
@@ -75,7 +81,9 @@ function log(what: string, detail?: string): void {
 function describe(el: HTMLMediaElement): string {
   const which = el.hasAttribute("data-clip-audio") ? "discover" : "player";
   const app = document.hidden ? "app hidden" : "app on screen";
-  return `${which} at ${el.currentTime.toFixed(1)}s, ${app}${levelling(el)}`;
+  // readyState 4 = enough to play on; 2 or below = nothing ahead to play,
+  // so a "play" there sounds only once more bytes arrive.
+  return `${which} at ${el.currentTime.toFixed(1)}s, ${app}, ready ${el.readyState}${levelling(el)}`;
 }
 
 /**
@@ -130,15 +138,32 @@ export function claimPlaybackSession(): () => void {
     for (const el of document.querySelectorAll("audio")) if (!el.paused) el.pause();
   };
   const onVisible = () => log(document.hidden ? "app hidden" : "app shown");
+  /*
+   * Whether a play turned into sound. The owner, Nov 30 2026: paused, left
+   * for a while, Play from the lock screen, and the button turned to Pause
+   * with no sound until the app was opened. "play" alone can't tell that
+   * from a good resume; "playing" is the element actually under way, and
+   * "waiting"/"stalled" are it sitting on bytes that don't come (the
+   * levelled audio is fetched through the service worker).
+   */
+  const onMedia = (e: Event) => {
+    const el = e.target as HTMLMediaElement;
+    if (el.dataset?.priming) return;
+    const err = e.type === "error" && el.error ? `, error ${el.error.code}` : "";
+    log(e.type, `${describe(el)}, network ${el.networkState}${err}`);
+  };
+  const mediaEvents = ["playing", "waiting", "stalled", "error"];
 
   document.addEventListener("play", onPlay, true);
   document.addEventListener("pause", onPause, true);
   document.addEventListener("visibilitychange", onVisible);
+  for (const t of mediaEvents) document.addEventListener(t, onMedia, true);
   s?.addEventListener("statechange", onState);
   return () => {
     document.removeEventListener("play", onPlay, true);
     document.removeEventListener("pause", onPause, true);
     document.removeEventListener("visibilitychange", onVisible);
+    for (const t of mediaEvents) document.removeEventListener(t, onMedia, true);
     s?.removeEventListener("statechange", onState);
   };
 }

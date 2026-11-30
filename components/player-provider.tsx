@@ -34,7 +34,7 @@ import {
   removeDownload,
 } from "@/lib/downloads";
 import { emitPlayError, onFavoriteChanged } from "@/lib/streak-event";
-import { claimPlaybackSession } from "@/lib/audio-session";
+import { claimPlaybackSession, noteAudio } from "@/lib/audio-session";
 import {
   addToQueue as queueAdd,
   carryQueued,
@@ -1430,12 +1430,19 @@ export default function PlayerProvider({
         "play",
         () => {
           const audio = audioRef.current;
+          noteAudio("lock screen play", audio ? `paused ${audio.paused}, ready ${audio.readyState}` : "no element");
           if (!audio || !audio.src || !currentIdRef.current || !audio.paused) return;
           autoPlayRef.current = true;
           audio.play().catch(() => setIsPlaying(false));
         },
       ],
-      ["pause", () => audioRef.current?.pause()],
+      [
+        "pause",
+        () => {
+          noteAudio("lock screen pause");
+          audioRef.current?.pause();
+        },
+      ],
       ["previoustrack", () => prev()],
       ["nexttrack", () => next()],
       [
