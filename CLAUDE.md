@@ -328,8 +328,11 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   in `app/globals.css`): a Home Screen app lays an unscrollable page out 62pt
   short, and every fixed layer stops there. Check sheets in the Simulator's
   Home Screen app, not Safari (`pnpm test:phone fullheight`).
-- Sheets stand on the keyboard (`--keyboard-inset`, `keyboard-watch.tsx`); a
-  field labelled "name" gets AutoFill Contact — avoid the word.
+- Sheets stand on the keyboard (`--keyboard-inset`, `keyboard-watch.tsx`),
+  lifted **before** a field that focuses itself takes focus, lowered as it
+  lets go; measure against `innerHeight`, never the root's `clientHeight`
+  (`pnpm test:phone keyboard`). A field labelled "name" gets AutoFill
+  Contact — avoid the word.
 - A recitation row is one button (whole row plays, only ⋮ at the right).
   Anything in the bottom 32px of a full-screen view is under the stack fade.
 - Toasts are z-[80]. Listening time reads as hours past 60 min

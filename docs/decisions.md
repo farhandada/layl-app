@@ -2206,6 +2206,43 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   a hardware keyboard attached the Simulator raises none. And a field whose
   label says "name" gets "AutoFill Contact" over the keyboard whatever
   `autocomplete` says: the playlist fields are labelled "Playlist title".
+- **A sheet with a field is on the keyboard before the keyboard is.** The
+  owner's recording (Nov 30 2026, Home's "Start or join a circle"): one tap
+  gave three movements — the page slid, the sheet appeared part-way, then
+  jumped to its place — the page behind stayed about 250pt up while the
+  keyboard was out, and on closing the sheet hung where it had stood for half
+  a second after the keyboard had gone, then dropped. What the Simulator's
+  Home Screen app showed, logged every 50ms (iPhone 17, iOS 27.2):
+  - *iOS notes where a field is as it takes focus.* A field behind where the
+    keyboard will stand is iOS's to reveal: tapped there, the page shrank to
+    what is left above the keys and scrolled (innerHeight 874 to 505, scrollY
+    369, body pinned or not). The sheet's field took focus at 652-700 of 874;
+    the keys start at 505.
+  - *The measurement comes after.* `--keyboard-inset` was set on the visual
+    viewport's resize, which a phone hears once the keyboard has moved.
+  - *The root's `clientHeight` is 62pt off on some launches* of the Home
+    Screen app (812, with innerHeight and the backdrop's bottom both 874, no
+    sheet open). Measured against it the sheet stood 62pt into the keyboard,
+    "Join with a code" under the bar above the keys. It is `innerHeight` now.
+  Fix, all in `components/keyboard-watch.tsx`: a field taking focus **by
+  itself** lifts the sheets inside the `focus()` call by the height the
+  keyboard had last time (`layl:keyboard-height`; 42% of the screen before
+  one has been measured), instantly, and the sheet comes its last 40px faded
+  rather than its whole height (`data-sheet-near`, `sheet-rise`), so the
+  field is at 323-371 when iOS looks. A field letting go lowers them at once
+  (`leaving`), and `BottomSheet`'s close lets its field go first, so sheet
+  and keyboard leave together. After: sheet 266-545 at focus, 260-505
+  settled, offsetTop and scrollY 0 throughout, on a first and a second
+  opening. Three things tried and dropped, each seen: lifting for a *tapped*
+  field too (iOS scrolls for those anyway, and the lift on top threw the
+  sheet to the top of the screen); setting the short rise from the sheet's
+  own layout effect (it runs after `autoFocus`, so the field was still at
+  535-583 when focused); easing the lift (a second opening was 130pt short
+  when the keyboard arrived). **Not seen on a real phone yet**: the
+  Simulator never slid the page for the old code's opening as the phone did,
+  only for a tapped field. Still as it was: tick away the keyboard, tap the
+  field again, and iOS scrolls Home behind the sheet. `pnpm test:phone
+  keyboard` holds where the field is at focus (0px of lift without the fix).
 - **The page is never shorter than the screen.** The owner's screen
   recording (Nov 30 2026, follow-along's Text sheet) showed every sheet
   stopping about 60pt above the bottom edge over a strip of bare page, "on

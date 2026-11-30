@@ -33,9 +33,14 @@ export default function BottomSheet({
   const handle = useRef<HTMLButtonElement>(null);
   const { ref, dismiss } = useSwipeToClose({ enabled: true, onClose, scroller, handle });
   const close = useCallback(() => {
+    // The keyboard leaves with the sheet, not after it: its field lets go
+    // now, which starts the keyboard down and the sheet's lift with it, and
+    // the two go together.
+    const focused = document.activeElement;
+    if (focused instanceof HTMLElement && ref.current?.contains(focused)) focused.blur();
     setLeaving(true);
     dismiss();
-  }, [dismiss]);
+  }, [dismiss, ref]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -55,7 +60,7 @@ export default function BottomSheet({
       // Padded up by the keyboard's height while it is raised
       // (components/keyboard-watch.tsx sets --keyboard-inset), so a sheet
       // with a field in it stands on the keyboard instead of behind it.
-      className={`fixed inset-0 z-[70] flex items-end justify-center pb-[var(--keyboard-inset,0px)] transition-[padding] duration-200 sm:items-center sm:p-6 ${
+      className={`fixed inset-0 z-[70] flex items-end justify-center pb-[var(--keyboard-inset,0px)] transition-[padding] duration-[var(--keyboard-inset-ms,200ms)] sm:items-center sm:p-6 ${
         leaving ? "sheet-backdrop-out" : "sheet-backdrop-in"
       } bg-black/65`}
       onClick={close}

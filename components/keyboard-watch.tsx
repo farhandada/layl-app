@@ -9,6 +9,39 @@ import { useEffect } from "react";
  */
 const KEYBOARD_MIN_PX = 150;
 
+/** Where the last keyboard's height is kept between visits. */
+const KEYBOARD_HEIGHT_KEY = "layl:keyboard-height";
+
+/**
+ * The keyboard's share of the screen before one has ever been measured: 369
+ * of 874pt on an iPhone 17 with the bar above the keys. Short of the truth
+ * the field still clears the keyboard (it sits 100pt and more above the
+ * sheet's foot); over it the sheet settles down a little once measured.
+ */
+const KEYBOARD_GUESS = 0.42;
+
+/** Longer than `sheet-rise` runs (320ms, globals.css). */
+const SHEET_RISE_MS = 600;
+
+/** A field focused this soon after a finger came down on it was tapped. */
+const TAP_FOCUS_MS = 1000;
+
+/** How long an expected keyboard is waited for, and a leaving one. */
+const KEYBOARD_WAIT_MS = 1000;
+
+const NO_KEYBOARD_TYPES = new Set([
+  "button", "checkbox", "color", "file", "hidden", "image", "radio", "range", "reset", "submit",
+]);
+
+/** Whether focus here raises the on-screen keyboard. */
+function takesKeyboard(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  if (target instanceof HTMLInputElement) {
+    return !NO_KEYBOARD_TYPES.has(target.type) && !target.readOnly && target.inputMode !== "none";
+  }
+  return target instanceof HTMLTextAreaElement || target.isContentEditable;
+}
+
 /**
  * Marks the document while the on-screen keyboard is actually up.
  *
@@ -38,6 +71,43 @@ export default function KeyboardWatch() {
     let width = vv.width;
     let tallest = vv.height;
 
+    // The keyboard is told to a page late. On the owner's iPhone (screen
+    // recording, Nov 30 2026, "Start or join a circle") the sheet's field took
+    // focus where the keyboard was about to stand, iOS pushed the whole page
+    // up some 250pt to show it, and only then did the measurement below lift
+    // the sheet the rest of the way: three movements for one tap. Closing, the
+    // keyboard went and the sheet hung where it had stood for half a second
+    // before the resize arrived and dropped it.
+    //
+    // So neither end waits for the measurement. A field taking focus lifts
+    // the sheets by the height the keyboard had last time, before iOS looks
+    // at where the field is, so it finds nothing to reveal; a field letting
+    // go of focus lowers them at once, alongside the keyboard. The
+    // measurement still has the last word once it comes.
+    let remembered = 0;
+    try {
+      remembered = Number(window.localStorage.getItem(KEYBOARD_HEIGHT_KEY)) || 0;
+    } catch {
+      // Private mode: the guess below serves.
+    }
+    let measured = 0;
+    let coming = 0;
+    let leaving = false;
+    let comingTimer = 0;
+    let leavingTimer = 0;
+    let nearTimer = 0;
+
+    const apply = () => {
+      const root = document.documentElement;
+      const inset = leaving ? 0 : Math.max(measured, coming);
+      // The lift ahead of the keyboard is a place to arrive at, not a move:
+      // eased, a sheet opening for the second time was still 130pt short of
+      // it when the keyboard came up (Simulator; bottom-sheet.tsx eases its
+      // padding by this). Everything after that is a move and is eased.
+      root.style.setProperty("--keyboard-inset-ms", coming > 0 && !leaving ? "0ms" : "200ms");
+      root.style.setProperty("--keyboard-inset", `${Math.round(inset)}px`);
+    };
+
     const update = () => {
       if (vv.width !== width) {
         width = vv.width;
@@ -57,8 +127,94 @@ export default function KeyboardWatch() {
       // keyboard and showed nothing wrong). Measured against the layout's own
       // height, which is what a fixed element is pinned to, less wherever the
       // visible part has been panned to.
-      const inset = up ? Math.max(0, root.clientHeight - vv.height - vv.offsetTop) : 0;
-      root.style.setProperty("--keyboard-inset", `${Math.round(inset)}px`);
+      //
+      // `innerHeight`, not the root's `clientHeight`: in the Home Screen app
+      // the root reads 812 of the screen's 874 on some launches, before any
+      // sheet is open, while the fixed layers still end at 874 (measured in
+      // the Simulator, Nov 30 2026: backdrop bottom 874, innerHeight 874,
+      // clientHeight 812). The sheet then stood 62pt into the keyboard, its
+      // last button under the bar above the keys.
+      measured = up ? Math.max(0, window.innerHeight - vv.height - vv.offsetTop) : 0;
+      if (up) {
+        const height = Math.round(tallest - vv.height);
+        if (height !== remembered) {
+          remembered = height;
+          try {
+            window.localStorage.setItem(KEYBOARD_HEIGHT_KEY, String(height));
+          } catch {
+            // Remembered for this visit only.
+          }
+        }
+        // It is here: what was expected gives way to what is.
+        coming = 0;
+        window.clearTimeout(comingTimer);
+      } else {
+        leaving = false;
+        window.clearTimeout(leavingTimer);
+      }
+      apply();
+    };
+
+    const onFocusIn = (e: FocusEvent) => {
+      if (!takesKeyboard(e.target)) return;
+      const root = document.documentElement;
+      leaving = false;
+      window.clearTimeout(leavingTimer);
+      if (measured > 0) return;
+      // Only for a field that took focus by itself, as a sheet opening with
+      // one does. A field somebody tapped is iOS's to show: where it lies
+      // behind the keyboard iOS shrinks the page to what is left above the
+      // keys and scrolls it there (Simulator: innerHeight 874 to 505,
+      // scrollY 369), the fixed layers come up with it, and a lift on top of
+      // that threw the sheet to the top of the screen for a moment.
+      if (e.target === tapped && performance.now() - tappedAt < TAP_FOCUS_MS) return;
+      coming = remembered || Math.round(tallest * KEYBOARD_GUESS);
+      apply();
+      // And a sheet arriving with this field comes its last few points, not
+      // its whole height (`sheet-rise` in globals.css): iOS notes where a
+      // field is as it takes focus, and one still on its way up from under
+      // the screen is a field behind the keyboard. Held past the rise, since
+      // letting go of it sooner would start the rise again from the bottom.
+      root.setAttribute("data-sheet-near", "");
+      window.clearTimeout(nearTimer);
+      nearTimer = window.setTimeout(() => root.removeAttribute("data-sheet-near"), SHEET_RISE_MS);
+      // Focus is not a keyboard (see above): with a hardware one attached, or
+      // focus nobody tapped for, none rises, and a sheet must not be left
+      // standing on a keyboard that never came.
+      window.clearTimeout(comingTimer);
+      comingTimer = window.setTimeout(() => {
+        coming = 0;
+        apply();
+      }, KEYBOARD_WAIT_MS);
+    };
+
+    let tapped: EventTarget | null = null;
+    let tappedAt = 0;
+    const onPointerDown = (e: PointerEvent) => {
+      tapped = e.target;
+      tappedAt = performance.now();
+    };
+
+    const onFocusOut = () => {
+      // After the event: focus moving from one field to another passes
+      // through here, and the keyboard stays for that.
+      window.setTimeout(() => {
+        if (takesKeyboard(document.activeElement)) return;
+        coming = 0;
+        window.clearTimeout(comingTimer);
+        if (measured > 0) {
+          leaving = true;
+          // iOS pans the visible part on the keyboard's way down, and each
+          // pan is measured: without `leaving` one of those put the sheet
+          // back up for a frame. Let go of in case no resize ever says so.
+          window.clearTimeout(leavingTimer);
+          leavingTimer = window.setTimeout(() => {
+            leaving = false;
+            update();
+          }, KEYBOARD_WAIT_MS);
+        }
+        apply();
+      }, 0);
     };
 
     update();
@@ -69,12 +225,26 @@ export default function KeyboardWatch() {
     // resizing it, which moves where the bottom of the screen is.
     vv.addEventListener("scroll", update);
     window.addEventListener("resize", update);
+    // Capture, so it runs inside the very `focus()` call: React focuses an
+    // `autoFocus` field as it mounts the sheet, and the lift has to be in
+    // place before that returns.
+    document.addEventListener("focusin", onFocusIn, true);
+    document.addEventListener("focusout", onFocusOut, true);
+    document.addEventListener("pointerdown", onPointerDown, true);
     return () => {
+      document.removeEventListener("pointerdown", onPointerDown, true);
+      document.removeEventListener("focusin", onFocusIn, true);
+      document.removeEventListener("focusout", onFocusOut, true);
+      window.clearTimeout(comingTimer);
+      window.clearTimeout(leavingTimer);
+      window.clearTimeout(nearTimer);
+      document.documentElement.removeAttribute("data-sheet-near");
       vv.removeEventListener("resize", update);
       vv.removeEventListener("scroll", update);
       window.removeEventListener("resize", update);
       document.documentElement.removeAttribute("data-keyboard");
       document.documentElement.style.removeProperty("--keyboard-inset");
+      document.documentElement.style.removeProperty("--keyboard-inset-ms");
     };
   }, []);
 

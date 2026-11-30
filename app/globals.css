@@ -219,9 +219,17 @@ html[data-keyboard] [data-bottom-stack] {
     transform: translateX(32%);
   }
 }
+/* From its own height below; or, when it arrives with a field that has just
+ * taken focus, faded in over its last few points, already standing where the
+ * keyboard will be (components/keyboard-watch.tsx says why). */
+html[data-sheet-near] {
+  --sheet-rise-from: 40px;
+  --sheet-rise-opacity: 0;
+}
 @keyframes sheet-rise {
   from {
-    transform: translateY(100%);
+    transform: translateY(var(--sheet-rise-from, 100%));
+    opacity: var(--sheet-rise-opacity, 1);
   }
 }
 @keyframes sheet-backdrop { from { opacity: 0; } to { opacity: 1; } }

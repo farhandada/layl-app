@@ -1378,6 +1378,50 @@ async function checkFullHeight(browser: Browser) {
   await page.context().close();
 }
 
+/**
+ * A sheet that opens with a field is already standing where the keyboard
+ * will be when the field takes focus. The owner's recording (Nov 30 2026,
+ * "Start or join a circle"): the field took focus at the foot of the screen,
+ * iOS pushed the page up about 250pt to show it, and the sheet was lifted
+ * the rest of the way afterwards; in the Simulator a field tapped behind the
+ * keyboard does the same (innerHeight 874 to 505, scrollY 369). So
+ * components/keyboard-watch.tsx lifts the sheets inside the `focus()` call
+ * itself, by the height the keyboard had last time. WebKit here has no
+ * keyboard: what this holds is where the field is at that moment (0px of
+ * lift without the fix, the field 100pt and more into where the keys go),
+ * and that a keyboard which never comes lets the sheet back down. The motion
+ * is checked in the Simulator's Home Screen app.
+ */
+async function checkKeyboardLift(browser: Browser) {
+  const page = await signedInPage(browser);
+  await page.addInitScript(() => {
+    document.addEventListener("focusin", (e) => {
+      const field = e.target as HTMLElement;
+      if (!field.closest('[role="dialog"]')) return;
+      (window as unknown as { __lift?: object }).__lift = {
+        inset: parseFloat(document.documentElement.style.getPropertyValue("--keyboard-inset")) || 0,
+        fieldBottom: field.getBoundingClientRect().bottom,
+        screen: window.innerHeight,
+      };
+    });
+  });
+  await page.goto(`${BASE}/`);
+  await page.locator("button", { hasText: /Start (or join )?a circle/ }).first().tap();
+  await page.locator('[role="dialog"] input').first().waitFor();
+  const at = await page.evaluate(
+    () => (window as unknown as { __lift?: { inset: number; fieldBottom: number; screen: number } }).__lift ?? null,
+  );
+  check(
+    "a sheet's field takes focus above where the keyboard will stand",
+    !!at && at.inset > 150 && at.fieldBottom <= at.screen - at.inset,
+    at ? `lifted ${at.inset}px; field ends at ${Math.round(at.fieldBottom)}px, keys from ${at.screen - at.inset}px` : "the field never took focus",
+  );
+  await page.waitForTimeout(1400);
+  const after = await page.evaluate(() => document.documentElement.style.getPropertyValue("--keyboard-inset"));
+  check("with no keyboard after a second, the sheet comes back down", after === "0px", `inset ${after}`);
+  await page.context().close();
+}
+
 async function main() {
   const browser = await launchWebKit({ headless: !headed });
   const want = (name: string) => only.length === 0 || only.includes(name);
@@ -1386,6 +1430,7 @@ async function main() {
     if (want("streak")) await checkStreakFirstPaint(browser);
     if (want("seeall")) await checkSeeAllLands(browser);
     if (want("fullheight")) await checkFullHeight(browser);
+    if (want("keyboard")) await checkKeyboardLift(browser);
     if (want("breaks")) await checkBreaks(browser);
     if (want("from")) await checkPlayingFrom(browser);
     if (want("next")) await checkNextOnEnd(browser);
