@@ -4,6 +4,7 @@
  * test:accounts`; this is what the board then draws.
  */
 import {
+  circleCodeFrom,
   circleLink,
   circleMessage,
   labelPlaces,
@@ -25,7 +26,7 @@ function check(label: string, ok: boolean, detail = "") {
   }
 }
 
-const p = (accountId: string, name: string, seconds: number): Standing => ({ accountId, name, role: "listener", avatar: null, seconds, metGoal: seconds >= 300 });
+const p = (accountId: string, name: string, seconds: number): Standing => ({ accountId, name, role: "listener", avatar: null, seconds, metGoal: seconds >= 300, isNew: false });
 const people = [p("y", "Yusuf", 1560), p("a", "Abdullah", 2520), p("m", "Musa", 1140), p("me", "Farhan", 190), p("b", "Bilal", 0)];
 const ranked = rankStandings(people, "me");
 
@@ -102,6 +103,9 @@ const link = circleLink("https://laylapp.duckdns.org", "FCAYF4CX");
 check("links carry the name to hand out, the code in groups", link === "https://layl-app.duckdns.org/c/FCAY-F4CX", link);
 const msg = circleMessage("The brothers", link);
 check("the invite opens with a sentence, not a scheme", !/^\S+:/.test(msg) && msg.includes(link));
+
+check("a pasted invite gives the link's code, not the circle's eight-letter name", circleCodeFrom(msg) === "FCAY-F4CX", circleCodeFrom(msg));
+check("a typed code is passed as typed", circleCodeFrom(" fcay f4cx ") === "fcay f4cx");
 
 console.log(failures === 0 ? "\nall circle checks passed" : `\n${failures} FAILING`);
 process.exitCode = failures === 0 ? 0 : 1;

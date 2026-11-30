@@ -2228,6 +2228,15 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   since the person removed still holds the old link. This supersedes "there
   is no owner to reserve it for" for removal only: renaming is still anyone's.
   Places stay numbered and nothing passes between members (no reactions).
+  **A circle is joined from inside the app too** (`useNewCircle`, "Join with a
+  code"; where it went was left to me): a circle's link opens in Safari and
+  the Home Screen app has its own sign-in. One box takes the code typed or
+  the whole invite pasted; `circleCodeFrom` looks for the link first, since a
+  circle's name can be eight letters of the code's alphabet ("brothers").
+  A member's first day shows "New" beside their name (`isNew`; no
+  notification, the owner's pick). **Three circles each, down from five.**
+  Circle links stay for people already on Layl: asked, and turned down, was a
+  link that makes an account.
 - **The database is backed up nightly by `.github/workflows/backup-db.yml`**,
   encrypted, into R2 under a random name, newest 14 kept — the bucket is
   public through r2.dev, so a plain dump at a dated key would be readable by

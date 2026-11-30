@@ -19,6 +19,8 @@ export type Standing = {
   seconds: number;
   /** Whether they have met their own goal today. The goal's size never leaves the server. */
   metGoal: boolean;
+  /** Joined in the last day: "New" beside their name on the board. */
+  isNew: boolean;
 };
 
 export type Ranked = Standing & { rank: number; me: boolean };
@@ -267,6 +269,19 @@ export function circleMessage(name: string, link: string): string {
   return `Join my circle “${name}” on Layl and see who listens most each day.\n${link}`;
 }
 
+/**
+ * What was typed or pasted into "Join a circle", as the text to look the
+ * circle up by: the code out of a link if there is one, else what was typed.
+ * The link is looked for first because a pasted invite is a sentence with
+ * the circle's name in it, and a name can be eight letters of the code's own
+ * alphabet ("brothers").
+ */
+export function circleCodeFrom(raw: string): string {
+  const linked = /\/c\/([A-Za-z0-9]{4}[-–—]?[A-Za-z0-9]{4})(?![A-Za-z0-9])/.exec(raw);
+  return (linked ? linked[1] : raw).trim();
+}
+
 export const MAX_MEMBERS = 12;
-export const MAX_CIRCLES = 5;
+/** Three, down from five (the owner's pick, Nov 29 2026): circles are family and close friends. */
+export const MAX_CIRCLES = 3;
 export const MAX_NAME_LENGTH = 40;

@@ -258,6 +258,11 @@ export default function CircleBoard({
             <AccountPicture size={42} role={r.role as Role} name={r.name} avatar={parseAvatar(r.avatar)} />
             <span className="flex min-w-0 flex-1 items-center gap-1.5 text-[16px] font-semibold">
               <span className="truncate">{r.me ? "You" : r.name}</span>
+              {r.isNew && !r.me && (
+                <span className="shrink-0 rounded-full bg-accent/15 px-1.5 py-0.5 text-[10px] leading-none font-bold tracking-[0.06em] text-accent uppercase">
+                  New
+                </span>
+              )}
               {/* Met their own goal today; how long that goal is isn't sent. */}
               {r.metGoal && (
                 <span

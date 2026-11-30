@@ -47,7 +47,7 @@ export default function CircleRows({ circles }: { circles: CircleSummary[] }) {
           </span>
           <span className="min-w-0 flex-1 leading-tight">
             <span className="block truncate text-[15px] font-bold">Start a circle</span>
-            <span className="block truncate text-[12px] text-muted">Invite friends by link</span>
+            <span className="block truncate text-[12px] text-muted">Or join one with a code</span>
           </span>
           <ChevronRight size={20} className="shrink-0 text-muted" />
         </button>
@@ -99,7 +99,7 @@ export default function CircleRows({ circles }: { circles: CircleSummary[] }) {
             className="flex min-h-11 items-center gap-1.5 px-1 text-[13px] font-semibold text-muted transition active:opacity-60"
           >
             <Plus size={15} />
-            Start another circle
+            Start or join a circle
           </button>
         )
       )}
@@ -119,7 +119,7 @@ export default function CircleRows({ circles }: { circles: CircleSummary[] }) {
                 className="flex h-12 w-full items-center gap-2 px-1.5 text-[14px] font-semibold text-muted transition active:opacity-60"
               >
                 <Plus size={17} />
-                Start another circle
+                Start or join a circle
               </button>
             )}
           </div>

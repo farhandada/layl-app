@@ -22,6 +22,8 @@ import { getGoalSeconds } from "@/lib/listen-days";
 import { MAX_CIRCLES, MAX_MEMBERS, MAX_NAME_LENGTH, minutesOf, rankStandings, type Ranked, type Standing } from "@/lib/circle-sky";
 import type { Role } from "@/lib/auth";
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 export class CircleError extends Error {
   constructor(
     message: string,
@@ -251,6 +253,8 @@ async function standingsFor(circleIds: string[], today: string): Promise<Map<str
     where: { circleId: { in: circleIds } },
     select: {
       circleId: true,
+      joinedAt: true,
+      circle: { select: { createdAt: true } },
       account: { select: { id: true, name: true, role: true, avatar: true, disabledAt: true, dailyGoalSeconds: true } },
     },
   });
@@ -274,6 +278,9 @@ async function standingsFor(circleIds: string[], today: string): Promise<Map<str
       role: m.account.role,
       avatar: m.account.avatar,
       seconds: seconds.get(m.account.id) ?? 0,
+      // A day from joining, and not whoever made the circle as they made
+      // it: on a new circle everyone would be new, which says nothing.
+      isNew: Date.now() - m.joinedAt.getTime() < DAY_MS && m.joinedAt.getTime() - m.circle.createdAt.getTime() > 5000,
       // Met or not, and nothing more: a tick on the board (the owner's pick,
       // Nov 29 2026). How long someone's goal is stays theirs.
       metGoal:
