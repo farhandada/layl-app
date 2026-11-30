@@ -95,9 +95,8 @@ export default function PrivacyPolicy() {
         </Item>
         <Item title="Notifications.">
           If you turn notifications on, the delivery address your phone’s push service gives us. It identifies the
-          app on your phone, not you. If you turn on Circles notifications, we keep who was ahead of you today, so we
-          tell you only when someone passes you; a Circles notification shows what the circle’s board already shows
-          its members.
+          app on your phone, not you. A Circles notification tells you when others in your circle have listened today and you
+          have not; it shows what the circle’s board already shows its members.
         </Item>
         <Item title="Feedback.">Anything you choose to send us from the app.</Item>
       </Section>

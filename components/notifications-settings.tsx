@@ -85,7 +85,7 @@ export default function NotificationsSettings() {
 
       <SettingsGroup title="More">
         <SwitchRow icon={<SettingsIcon icon={Mic} tint="#2f6fe0" />} label="New from reciters I follow" on={on("followed")} onChange={flip("followed")} />
-        <SwitchRow icon={<SettingsIcon icon={Star} tint="#0f8f6a" />} label="Circles" hint="When someone passes you" on={on("circles")} onChange={flip("circles")} />
+        <SwitchRow icon={<SettingsIcon icon={Star} tint="#0f8f6a" />} label="Circles" hint="When others have listened" on={on("circles")} onChange={flip("circles")} />
         <SwitchRow icon={<SettingsIcon icon={ChartColumn} tint="#d9822b" />} label="Weekly summary" hint="Sunday evening" on={on("weekly")} onChange={flip("weekly")} />
       </SettingsGroup>
 

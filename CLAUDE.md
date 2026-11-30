@@ -2237,6 +2237,18 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   notification, the owner's pick). **Three circles each, down from five.**
   Circle links stay for people already on Layl: asked, and turned down, was a
   link that makes an account.
+  **The Circles notification is "others have listened", not "passed you"**
+  (the owner's pick, Nov 29 2026; this supersedes the Circles lines in the
+  notifications notes above): "3 of 5 in Family listened today / Join them."
+  when you have not listened and at least half of the other members have
+  (`circleDue`), one listener named instead of counted. Daytime, once a day,
+  inside the one daytime turn. `circleAhead` is no longer written.
+  **The streak reminder is outside that turn and goes every day** at the time
+  set, while the goal is unmet: the owner restated it the same day ("that way
+  they don't lose their streak") and it was already so (`streakPass` takes no
+  turn; `pnpm test:push-send` holds it on a day whose turn is spent). So a
+  day can bring two: the circle's in the daytime, the reminder at its time.
+  The board says "No one has listened yet" under Today until the first minute.
 - **The database is backed up nightly by `.github/workflows/backup-db.yml`**,
   encrypted, into R2 under a random name, newest 14 kept — the bucket is
   public through r2.dev, so a plain dump at a dated key would be readable by

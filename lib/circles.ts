@@ -209,14 +209,14 @@ export async function getMyCircles(accountId: string, today: string): Promise<Ci
 
 /**
  * For the Circles notification (lib/push.ts): in each of the viewer's own
- * circles, who has more minutes than them today. Starts from the viewer's
- * CircleMember rows like Home's, so it reads nothing a member couldn't see
- * on the board itself.
+ * circles, which other members have listened today. Starts from the
+ * viewer's CircleMember rows like Home's, so it reads nothing a member
+ * couldn't see on the board itself.
  */
-export async function getCirclesAhead(
+export async function getCirclesListened(
   accountId: string,
   today: string,
-): Promise<{ id: string; name: string; mySeconds: number; ahead: { accountId: string; name: string; seconds: number }[] }[]> {
+): Promise<{ id: string; name: string; mySeconds: number; members: number; listened: string[] }[]> {
   const mine = await prisma.circleMember.findMany({
     where: { accountId },
     select: { circle: { select: { id: true, name: true } } },
@@ -228,11 +228,17 @@ export async function getCirclesAhead(
   );
   return mine.map(({ circle }) => {
     const list = standings.get(circle.id) ?? [];
-    const mySeconds = list.find((s) => s.accountId === accountId)?.seconds ?? 0;
-    const ahead = list
-      .filter((s) => s.accountId !== accountId && minutesOf(s.seconds) > minutesOf(mySeconds))
-      .map((s) => ({ accountId: s.accountId, name: s.name, seconds: s.seconds }));
-    return { id: circle.id, name: circle.name, mySeconds, ahead };
+    return {
+      id: circle.id,
+      name: circle.name,
+      mySeconds: list.find((s) => s.accountId === accountId)?.seconds ?? 0,
+      members: list.length,
+      // Most minutes first, so the one named alone is whoever listened most.
+      listened: list
+        .filter((s) => s.accountId !== accountId && minutesOf(s.seconds) > 0)
+        .sort((a, b) => b.seconds - a.seconds)
+        .map((s) => s.name),
+    };
   });
 }
 

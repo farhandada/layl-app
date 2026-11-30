@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { sunsetMinutes } from "@/lib/sunset";
 import { clockIn, dateKeyIn } from "@/lib/time-zone";
 import { getStreak } from "@/lib/listen-days";
-import { getCirclesAhead } from "@/lib/circles";
+import { getCirclesListened } from "@/lib/circles";
 import { addDays, met } from "@/lib/streak";
 import type { ScheduleSub } from "@/lib/push-schedule";
 import {
@@ -14,7 +14,6 @@ import {
   circleText,
   followedDue,
   followedText,
-  passedSince,
   weeklyDue,
   weeklyText,
   type NewFrom,
@@ -267,46 +266,31 @@ async function followedPass(sub: Sub, { today, minutesNow }: At, now: Date, turn
   return push(sub, { ...followedText([...groups.values()]), url, tag: "followed" });
 }
 
-type CircleAhead = { date: string; ahead: Record<string, string[]> };
-
 /**
- * Circles: someone passed you today. Who was ahead is recorded every pass,
- * daytime or not, so a pass at 11 PM is not told at 9 the next morning as
- * news; and at most one a day, for the circle and the person furthest
- * ahead of those who just passed. A pass on a day whose turn is spent is
- * recorded all the same and so never told: "passed you" is stale a day on.
+ * Circles: others have listened today and you haven't (lib/push-rules.ts,
+ * circleDue). One a day at most, for the circle where the most have. It
+ * kept who was ahead of you at each pass (`circleAhead`) while it told of
+ * being passed; nothing is kept now, and the column is no longer written.
  */
 async function circlesPass(sub: Sub, { today, minutesNow }: At, _now: Date, turn: Turn): Promise<boolean> {
-  if (!sub.circles) return false;
-  const circles = await getCirclesAhead(sub.accountId, today);
-  const before = (sub.circleAhead as CircleAhead | null)?.date === today ? (sub.circleAhead as CircleAhead) : null;
-  const record: CircleAhead = { date: today, ahead: {} };
-  let best: { circle: string; circleId: string; who: string; seconds: number; mySeconds: number } | null = null;
-  for (const c of circles) {
-    const ids = c.ahead.map((a) => a.accountId);
-    record.ahead[c.id] = ids;
-    const passed = passedSince(before ? (before.ahead[c.id] ?? null) : null, ids);
-    for (const a of c.ahead) {
-      if (!passed.includes(a.accountId)) continue;
-      if (!best || a.seconds > best.seconds) {
-        best = { circle: c.name, circleId: c.id, who: a.name, seconds: a.seconds, mySeconds: c.mySeconds };
-      }
-    }
-  }
-  const due =
-    best !== null &&
-    free("circles", today, turn) &&
-    circleDue({ minutesNow, today, circleSentOn: sub.circleSentOn, mySeconds: best.mySeconds });
-  if (JSON.stringify(record) !== JSON.stringify(sub.circleAhead) || due) {
-    await prisma.pushSubscription.update({
-      where: { id: sub.id },
-      data: { circleAhead: record, ...(due ? { circleSentOn: today } : {}) },
-    });
-  }
-  if (!due || !best) return false;
+  if (!sub.circles || sub.circleSentOn === today || !free("circles", today, turn)) return false;
+  const circles = await getCirclesListened(sub.accountId, today);
+  const best = circles
+    .filter((c) =>
+      circleDue({
+        minutesNow,
+        today,
+        circleSentOn: sub.circleSentOn,
+        mySeconds: c.mySeconds,
+        listened: c.listened.length,
+        others: c.members - 1,
+      }),
+    )
+    .sort((a, b) => b.listened.length - a.listened.length)[0];
+  if (!best) return false;
+  await prisma.pushSubscription.update({ where: { id: sub.id }, data: { circleSentOn: today } });
   turn.sentOn.circles = today;
-  const text = circleText(best.circle, best.who);
-  return push(sub, { ...text, url: `/circles/${best.circleId}`, tag: "circle" });
+  return push(sub, { ...circleText(best.name, best.listened, best.members), url: `/circles/${best.id}`, tag: "circle" });
 }
 
 /** Sunday evening: the seven days ending today, this account's own. */

@@ -184,6 +184,11 @@ export default function CircleBoard({
             <span>Today</span>
             <LiveRefresh />
           </div>
+          {/* Home's row says the same until the first minute; the sky alone
+              was every star at the water and a list of zeros. */}
+          {!alone && ranked.every((r) => minutesOf(r.seconds) === 0) && (
+            <p className="mt-1 text-[13px] text-[#b7c2cf]">No one has listened yet</p>
+          )}
         </div>
 
         {/* The goal: the viewer's own, as the streak is. */}

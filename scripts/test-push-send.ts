@@ -160,19 +160,18 @@ async function main() {
   check("Monday: new from a reciter followed", followed?.title === `New from ${reciter.name}` && followed?.body === "Al-Mulk", JSON.stringify(followed));
   check("…opens that reciter", followed?.url === `/reciter/${reciter.id}`);
   check("…and nothing else", got.length === 1, JSON.stringify(got));
-  // 2 PM: the friend passes, and Monday's turn is already spent.
+  // 2 PM: the friend listens; I have too, and Monday's turn is spent besides.
   await prisma.listenDay.create({ data: { accountId: friend.id, date: "2026-11-30", secondsListened: 20 * 60, goalSeconds: 300 } });
   await prisma.pushSubscription.update({ where: { endpoint: ids.endpoint }, data: { remindAt: null } });
   got = await pass(new Date("2026-11-30T20:00:00Z"));
   check("Monday's turn is spent: a pass isn't told", got.length === 0, JSON.stringify(got));
-  // Tuesday: the first look tells of nobody, then the friend passes.
-  await prisma.listenDay.create({ data: { accountId: me.id, date: "2026-12-01", secondsListened: 180, goalSeconds: 300 } });
+  // Tuesday: nobody has listened, then the friend does and I haven't.
   got = await pass(new Date("2026-12-01T16:00:00Z"));
-  check("circles: the first look of a day tells of nobody", got.length === 0, JSON.stringify(got));
+  check("circles: nobody has listened, nothing is told", got.length === 0, JSON.stringify(got));
   await prisma.listenDay.create({ data: { accountId: friend.id, date: "2026-12-01", secondsListened: 34 * 60, goalSeconds: 300 } });
   got = await pass(new Date("2026-12-01T20:00:00Z"));
   const passed = has(got, "circle");
-  check("circle: passed you", passed?.title === "Throwaway Ahmad passed you" && passed?.body === "Catch up in Brothers.", JSON.stringify(passed));
+  check("circle: the other one listened", passed?.title === "Throwaway Ahmad listened today" && passed?.body === "Join them in Brothers.", JSON.stringify(passed));
   check("…opens the board", passed?.url === `/circles/${circle.id}`);
 
   // ---- 4: Friday, Al-Kahf off then on -----------------------------------------

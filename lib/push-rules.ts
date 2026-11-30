@@ -157,35 +157,36 @@ export function followedText(groups: NewFrom[]) {
 }
 
 /**
- * Circles: who passed you since the last pass. `before` is who was ahead
- * then, null where nothing was recorded today (first pass of the day, or
- * the switch just turned on) — which records and tells of nobody, since
- * someone already ahead at that moment didn't pass you then.
+ * Circles: others have listened today and you haven't (the owner's pick,
+ * Nov 29 2026). It was "Ahmad passed you / Catch up in Brothers", a race's
+ * words; circles are for keeping each other going. Once a day at most, in
+ * the daytime, and only once half of the others have listened: one person
+ * up at Fajr is not "the circle listened". Never once you've listened
+ * yourself, which is all it asks for.
  */
-export function passedSince(before: string[] | null, now: string[]): string[] {
-  if (before === null) return [];
-  const was = new Set(before);
-  return now.filter((id) => !was.has(id));
-}
-
-/**
- * Once a day at most, in the daytime, and only when you've listened today:
- * at 0 minutes everyone who listens "passes" you, and that is the streak
- * reminder's job, with its own time.
- */
-export function circleDue(opts: { minutesNow: number; today: string; circleSentOn: string | null; mySeconds: number }): boolean {
+export function circleDue(opts: {
+  minutesNow: number;
+  today: string;
+  circleSentOn: string | null;
+  mySeconds: number;
+  /** How many of the other members have a minute or more today. */
+  listened: number;
+  /** How many other members there are. */
+  others: number;
+}): boolean {
   if (opts.circleSentOn === opts.today) return false;
-  if (opts.mySeconds < 60) return false;
+  if (opts.mySeconds >= 60) return false;
+  if (opts.others < 1 || opts.listened < Math.max(1, Math.ceil(opts.others / 2))) return false;
   return isDaytime(opts.minutesNow);
 }
 
 /**
- * The person leads, since a circle's name as the title said nothing to a
- * lock screen, and no minutes: "9 min to your 3" pushed, where "catch up"
- * invites (the owner, Nov 27 2026).
+ * "3 of 5 in Family listened today / Join them." The five counts you. With
+ * one listener a count reads oddly ("1 of 2"), so that one is named.
  */
-export function circleText(circle: string, who: string) {
-  return { title: `${who} passed you`, body: `Catch up in ${circle}.` };
+export function circleText(circle: string, listened: string[], members: number) {
+  if (listened.length === 1) return { title: `${listened[0]} listened today`, body: `Join them in ${circle}.` };
+  return { title: `${listened.length} of ${members} in ${circle} listened today`, body: "Join them." };
 }
 
 /** Sunday, from 6 PM: the week is all but over. */
@@ -262,7 +263,7 @@ export function kahfReminderText() {
 
 /**
  * One notification in the daytime, whichever kind (the owner, Nov 27 2026:
- * "don't bombard them … maybe just once a day"). Al-Kahf, a circle pass, new
+ * "don't bombard them … maybe just once a day"). Al-Kahf, a circle's news, new
  * recitations and the weekly summary share that one turn; the streak
  * reminder is apart, at its own time and only when the goal isn't met, so
  * someone who listens daily gets one a day at most. Before this a Friday

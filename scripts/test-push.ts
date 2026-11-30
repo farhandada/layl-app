@@ -21,7 +21,6 @@ import {
   followedDue,
   followedText,
   hoursAndMinutes,
-  passedSince,
   weeklyDue,
   weeklyText,
 } from "../lib/push-rules";
@@ -127,16 +126,18 @@ expect(
 );
 
 // ---- circles ------------------------------------------------------------------
-expect("first look of the day tells of nobody", passedSince(null, ["a", "b"]), []);
-expect("someone new ahead passed you", passedSince(["a"], ["a", "b"]), ["b"]);
-expect("someone already ahead didn't", passedSince(["a", "b"], ["a", "b"]), []);
-expect("you passed someone: nothing", passedSince(["a", "b"], ["a"]), []);
-const cd = { minutesNow: 15 * 60, today: "2026-11-24", circleSentOn: null, mySeconds: 22 * 60 };
-expect("3 PM, you've listened: due", circleDue(cd), true);
-expect("you haven't listened: the streak reminder's job", circleDue({ ...cd, mySeconds: 0 }), false);
+const cd = { minutesNow: 15 * 60, today: "2026-11-24", circleSentOn: null, mySeconds: 0, listened: 3, others: 4 };
+expect("3 PM, 3 of the other 4 listened, you haven't: due", circleDue(cd), true);
+expect("you've listened: nothing to ask", circleDue({ ...cd, mySeconds: 22 * 60 }), false);
+expect("one of four others: not the circle yet", circleDue({ ...cd, listened: 1 }), false);
+expect("half of them: due", circleDue({ ...cd, listened: 2 }), true);
+expect("a circle of two, the other listened: due", circleDue({ ...cd, listened: 1, others: 1 }), true);
+expect("nobody has: not due", circleDue({ ...cd, listened: 0, others: 1 }), false);
+expect("alone in the circle: not due", circleDue({ ...cd, listened: 0, others: 0 }), false);
 expect("already one today", circleDue({ ...cd, circleSentOn: "2026-11-24" }), false);
 expect("11 PM: not at night", circleDue({ ...cd, minutesNow: 23 * 60 }), false);
-expect("circle words", circleText("Brothers", "Ahmad"), { title: "Ahmad passed you", body: "Catch up in Brothers." });
+expect("circle words", circleText("Family", ["Ahmad", "Aisha", "Bilal"], 5), { title: "3 of 5 in Family listened today", body: "Join them." });
+expect("one listener is named", circleText("Brothers", ["Ahmad"], 2), { title: "Ahmad listened today", body: "Join them in Brothers." });
 
 // ---- weekly summary -----------------------------------------------------------
 const wk = { weekday: 0, minutesNow: 18 * 60 + 5, today: "2026-11-29", weeklySentOn: null };
