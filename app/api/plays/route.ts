@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { addListening, getStreak } from "@/lib/listen-days";
 import { requestAccount } from "@/lib/account";
+import { countsAsPlay, creditableSeconds } from "@/lib/listening-guard";
 
 /**
  * How often listening position is reported to the server, mirrored from
@@ -108,8 +109,10 @@ export async function POST(req: Request) {
     // without a date to key it on.
     if (!localDate) return null;
 
+    // Never more than has passed since this account's last report
+    // (lib/listening-guard.ts), or a loop of reports was any number of hours.
     const seconds = elapsedSeconds
-      ? Math.round(Math.min(elapsedSeconds, MAX_ELAPSED_SECONDS))
+      ? Math.round(creditableSeconds(accountId, Math.min(elapsedSeconds, MAX_ELAPSED_SECONDS)))
       : 0;
 
     const [{ crossed }] = await Promise.all([
@@ -164,11 +167,14 @@ export async function POST(req: Request) {
   // Popularity is everyone's (the owner's pick, Nov 2026): every account's
   // "start" counts a play and moves Track.lastPlayedAt. Where each person got
   // to and what they played last are theirs, in TrackState.
+  // Once per person per recitation in ten minutes (lib/listening-guard.ts):
+  // a loop of starts raised what everyone sees as popular.
+  const countedPlay = event === "start" && countsAsPlay(accountId, trackId);
   const [, , streakDays] = await Promise.all([
     prisma.track.update({
       where: { id: trackId },
       data: {
-        ...(event === "start" ? { playCount: { increment: 1 } } : {}),
+        ...(countedPlay ? { playCount: { increment: 1 } } : {}),
         lastPlayedAt: now,
         ...backfill,
       },
