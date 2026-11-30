@@ -1,89 +1,70 @@
 /**
- * A lock-screen Play that says it plays and doesn't: checked, and nudged.
+ * A lock-screen Play, followed until it sounds — by the element's own events,
+ * because timers don't run.
  *
- * The owner's audio log, Nov 30 2026, three presses in a row:
+ * The owner's audio log, Nov 30 2026. First, three presses in a row:
  *
  *   11:19:21.4  lock screen play  paused true, ready 4
  *   11:19:21.6  playing  player at 89.0s, app hidden
  *   11:19:29.4  pause    player at 89.0s, app hidden
  *
- * The page was awake (the handler ran at once), the element had its bytes
- * (`readyState` 4, no `waiting` or `stalled`) and fired `playing`, and in
- * eight seconds its clock never moved: no sound, while the lock screen's
- * counter ran on its own guess (their screen recording: 1:32 → 1:36, back at
- * 1:32 when the app opened). Paused in the app and locked, every try. The
- * same element plays the moment the app is on screen.
+ * the handler ran at once and the element said "playing", and its clock
+ * never moved. A watch on a 1.5s timer went out to see why, and wrote
+ * nothing in ten seconds: iOS holds a hidden page's timers. What did get
+ * written was the element's own event:
  *
- * Not reproducible here: the Simulator's lock screen shows no Now Playing
- * controls for Safari. So rather than guess which part of iOS is holding the
- * sound, this watches the clock after a lock-screen Play and, if it hasn't
- * moved in `STUCK_CHECK_MS`, tries the two things a page can do, in order of
- * how little they disturb, writing each to the audio log:
+ *   11:36:13.4  playing  player at 101.8s, app hidden
+ *   11:36:16.5  stalled  player at 101.8s, app hidden, network 2
  *
- *   1. pause and play again (a new start of the same pipeline);
- *   2. reload the address at the same place (a new pipeline).
- *
- * Whichever the log shows working on the owner's phone is the fix; if
- * neither does, the log says that too, and what's left is keeping the page
- * playing while paused (see docs/decisions.md).
+ * loading, and nothing arriving (11:25:20 the same). A levelled recitation
+ * is fetched through the service worker (`/level-audio`,
+ * lib/levelled-audio.ts), and the suspect is the worker not answering for a
+ * page iOS has in the background. So `directAddress` gives the player the
+ * recitation's own address for a lock-screen resume while hidden — unlevelled
+ * for the rest of that recitation — and this follows the element to say in
+ * the log whether that made sound.
  */
 
-export const STUCK_CHECK_MS = 1500;
-/** A reload fetches again before it can sound: give it longer. */
-export const RELOAD_CHECK_MS = 4000;
-/** The clock must have moved at least this far to count as sounding. */
-const MOVED_SECONDS = 0.2;
+/** How far the clock must move before a resume counts as sounding. */
+export const SOUNDING_SECONDS = 0.5;
 
-export type StuckResumeDeps = {
-  el: Pick<HTMLMediaElement, "paused" | "currentTime" | "play" | "pause">;
-  /** Loads the same recitation again and plays it from `at` seconds. */
-  reload: (at: number) => void;
-  note: (what: string, detail?: string) => void;
-  wait?: (ms: number) => Promise<void>;
-  /** False once a newer press (or a pause) has taken over. */
-  current: () => boolean;
-};
+/**
+ * The address to resume from while hidden, or null to keep the one playing.
+ * Only a levelled stream is swapped: a saved copy (`/offline-audio`) has no
+ * address outside the worker, and an unlevelled one already goes direct.
+ */
+export function directAddress(src: string): string | null {
+  let u: URL;
+  try {
+    u = new URL(src, "http://x.invalid");
+  } catch {
+    return null;
+  }
+  if (u.pathname !== "/level-audio") return null;
+  const target = u.searchParams.get("u");
+  return target || null;
+}
 
-export type StuckResumeOutcome = "sounding" | "nudged" | "reloaded" | "stuck" | "left";
+type Listening = Pick<HTMLMediaElement, "currentTime" | "addEventListener" | "removeEventListener">;
 
-const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
-
-export async function watchLockScreenPlay(d: StuckResumeDeps): Promise<StuckResumeOutcome> {
-  const wait = d.wait ?? sleep;
-  const from = d.el.currentTime;
-  // Whether the listener still wants sound and the clock has moved since `t`.
-  const check = async (ms: number, t: number): Promise<boolean | null> => {
-    await wait(ms);
-    if (!d.current() || d.el.paused) return null;
-    return d.el.currentTime - t >= MOVED_SECONDS;
+/**
+ * Notes "sounding" once the clock has moved `SOUNDING_SECONDS` past `from`,
+ * and every `stalled`/`waiting` before that is already in the log. Stands
+ * down on a pause or once it has sounded (not on `emptied`: the swap to the
+ * direct address fires it after this is set up). Returns the stand-down,
+ * for a newer press to call.
+ */
+export function followForSound(el: Listening, from: number, note: (what: string, detail?: string) => void): () => void {
+  const onTime = () => {
+    if (el.currentTime - from < SOUNDING_SECONDS) return;
+    note("lock screen play sounding", `${from.toFixed(1)}s → ${el.currentTime.toFixed(1)}s`);
+    stop();
   };
-
-  const first = await check(STUCK_CHECK_MS, from);
-  if (first === null) return "left";
-  if (first) {
-    d.note("lock screen play sounding", `${from.toFixed(1)}s → ${d.el.currentTime.toFixed(1)}s`);
-    return "sounding";
-  }
-
-  d.note("stuck", `clock still at ${d.el.currentTime.toFixed(1)}s after ${STUCK_CHECK_MS}ms; pause and play`);
-  const at = d.el.currentTime;
-  d.el.pause();
-  await d.el.play().catch(() => {});
-  const nudged = await check(STUCK_CHECK_MS, at);
-  if (nudged === null) return "left";
-  if (nudged) {
-    d.note("unstuck by pause and play", `now ${d.el.currentTime.toFixed(1)}s`);
-    return "nudged";
-  }
-
-  d.note("still stuck", `reloading at ${at.toFixed(1)}s`);
-  d.reload(at);
-  const reloaded = await check(RELOAD_CHECK_MS, at);
-  if (reloaded === null) return "left";
-  if (reloaded) {
-    d.note("unstuck by reload", `now ${d.el.currentTime.toFixed(1)}s`);
-    return "reloaded";
-  }
-  d.note("still stuck after reload", `at ${d.el.currentTime.toFixed(1)}s`);
-  return "stuck";
+  const stop = () => {
+    el.removeEventListener("timeupdate", onTime);
+    el.removeEventListener("pause", stop);
+  };
+  el.addEventListener("timeupdate", onTime);
+  el.addEventListener("pause", stop);
+  return stop;
 }

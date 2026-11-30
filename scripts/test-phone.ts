@@ -1255,6 +1255,59 @@ async function checkHeldOverPlay(browser: Browser) {
 }
 
 /**
+ * A lock-screen Play while hidden resumes a levelled stream from the
+ * recitation's own address, at the same place (lib/stuck-resume.ts: on the
+ * owner's phone the worker's stream stalled in the background). The lock
+ * screen's handler is caught as the page registers it, and called with the
+ * page acted hidden. Development has no service worker, so the levelled
+ * address is put on by hand; the server answers /level-audio the same.
+ */
+async function checkLockResume(browser: Browser) {
+  const page = await signedInPage(browser);
+  await page.addInitScript(() => {
+    const w = window as unknown as { __h: Record<string, MediaSessionActionHandler | null> };
+    w.__h = {};
+    const proto = MediaSession.prototype;
+    const set = proto.setActionHandler;
+    proto.setActionHandler = function (a, h) {
+      w.__h[a] = h;
+      return set.call(this, a, h);
+    };
+  });
+  await page.goto(`${BASE}/surah/${SURAH}`);
+  await page.locator("button", { hasText: /^Play$/ }).first().tap();
+  await page.waitForFunction(() => {
+    const a = document.querySelector<HTMLAudioElement>("audio:not([data-clip-audio])");
+    return a && !a.paused && a.currentTime > 1;
+  }, null, { timeout: 30_000 });
+  const r = await page.evaluate(async () => {
+    const a = document.querySelector<HTMLAudioElement>("audio:not([data-clip-audio])")!;
+    a.muted = true;
+    const own = a.src;
+    a.src = `/level-audio?u=${encodeURIComponent(own)}&g=0`;
+    a.currentTime = 0;
+    await new Promise((res) => a.addEventListener("loadedmetadata", res, { once: true }));
+    a.currentTime = 20;
+    await a.play();
+    await new Promise((res) => setTimeout(res, 800));
+    a.pause();
+    const from = a.currentTime;
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
+    const h = (window as unknown as { __h: Record<string, MediaSessionActionHandler | null> }).__h;
+    if (!h.play) throw new Error(`no play handler caught: ${Object.keys(h).join(",")}`);
+    h.play({ action: "play" });
+    // The swap fetches the recitation again before it sounds.
+    await new Promise((res) => setTimeout(res, 6000));
+    const log = JSON.parse(localStorage.getItem("layl:audio-log") ?? "[]") as { what: string }[];
+    return { own, src: a.src, from, at: a.currentTime, playing: !a.paused, log: log.slice(-12).map((e) => e.what) };
+  });
+  check("hidden, Play resumes from the recitation's own address", r.src === r.own, r.src.slice(0, 70));
+  check("at the same place, and plays", r.playing && r.at >= r.from && r.at - r.from < 8, `${r.from.toFixed(1)}s → ${r.at.toFixed(1)}s, ${r.playing ? "playing" : "paused"}`);
+  check("and the log says so", r.log.includes("resumed direct") && r.log.includes("lock screen play sounding"), r.log.join(", "));
+  await page.context().close();
+}
+
+/**
  * The feed meets the tab bar with nothing between them. Its bottom was the
  * bar's height rounded to a whole pixel, and in the Home Screen app the
  * home-indicator padding makes that height fractional: on the owner's
@@ -1337,6 +1390,7 @@ async function main() {
     if (want("from")) await checkPlayingFrom(browser);
     if (want("next")) await checkNextOnEnd(browser);
     if (want("wake")) await checkHeldOverPlay(browser);
+    if (want("lock")) await checkLockResume(browser);
     if (want("discover") || want("gap")) await checkFeedMeetsBar(browser);
     if (want("discover")) await checkDiscover(browser);
     if (want("discover") || want("slow")) await checkDiscoverSlow(browser);

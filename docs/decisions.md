@@ -1391,18 +1391,26 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   apps and costs battery; that is the owner's call. The log now also writes
   `playing`/`waiting`/`stalled`/`error`, `ready <readyState>` on each line,
   and `lock screen play`/`pause` when those handlers run.
-- **A lock-screen Play is watched until it sounds** (`lib/stuck-resume.ts`,
-  Nov 30 2026). The owner's next log disproved "the page sleeps" for short
-  pauses: paused in the app, locked, Play pressed, and the handler ran at
-  once, the element (readyState 4, no waiting/stalled) fired `playing`, and
-  its clock stayed at 89.0s for eight seconds; three times. Their screen
-  recording: lock-screen counter 1:32 → 1:36 in silence, the app back at
-  1:32 on opening. The Simulator's lock screen shows no Now Playing
-  controls for Safari, so it can't reproduce this. After 1.5s with the clock
-  still, pause+play, then a reload at the same place, each logged
-  (`stuck`, `unstuck by …`, `still stuck after reload`). The owner's next
-  log says which works; if neither, keeping the page sounding while paused
-  is what's left. `pnpm test:stuck-resume`.
+- **A lock-screen Play while hidden resumes a levelled stream direct**
+  (`directAddress`, `followForSound`, `lib/stuck-resume.ts`, Nov 30 2026).
+  The owner's log, short pauses: paused in the app, locked, Play pressed —
+  the handler ran at once, `playing` fired, readyState 4, and the clock
+  stayed at 89.0s for eight seconds, three times; their screen recording
+  shows the lock-screen counter running on a guess (1:32 → 1:36, back at
+  1:32 in the app). A 1.5s timer watch logged nothing in ten seconds:
+  **a hidden page's timers don't run**, so anything here must hang off the
+  element's events. What it did log: `stalled … app hidden, network 2`
+  (11:36:16, 11:25:20), loading with nothing arriving. The levelled stream
+  comes through the service worker, suspected of not answering a page iOS
+  has in the background, so a lock-screen Play while hidden swaps to the
+  recitation's own address at the same place (unlevelled for the rest of
+  that recitation; saved copies stay on `/offline-audio`). The log writes
+  `resumed direct` and `lock screen play sounding` when the clock moves.
+  **Unconfirmed on the phone**: the Simulator's lock screen shows no Now
+  Playing for Safari. If the owner's log shows `resumed direct` without
+  `sounding`, the worker wasn't it, and what's left is keeping the page
+  sounding while paused. `pnpm test:stuck-resume`, `pnpm test:phone lock`
+  (fails without the swap).
 - **The next recitation is started inside `ended`, not by a render**
   (`startNow` in `components/player-provider.tsx`, Nov 27 2026). The owner:
   with the phone asleep the queue stopped between recitations. A locked

@@ -35,7 +35,7 @@ import {
 } from "@/lib/downloads";
 import { emitPlayError, onFavoriteChanged } from "@/lib/streak-event";
 import { claimPlaybackSession, noteAudio } from "@/lib/audio-session";
-import { watchLockScreenPlay } from "@/lib/stuck-resume";
+import { directAddress, followForSound } from "@/lib/stuck-resume";
 import {
   addToQueue as queueAdd,
   carryQueued,
@@ -244,8 +244,8 @@ export default function PlayerProvider({
   const autoPlayRef = useRef(false);
   // Position to apply once the restored track reports its metadata.
   const pendingSeekRef = useRef<number | null>(null);
-  /** Counts lock-screen presses, so a watch on an older one stands down. */
-  const lockPlayRef = useRef(0);
+  /** Stands down the follow on the last lock-screen Play (lib/stuck-resume.ts). */
+  const lockPlayStopRef = useRef<(() => void) | null>(null);
   const hydratedRef = useRef(false);
   // Read inside audio event handlers, which don't re-bind when the track changes.
   const currentIdRef = useRef<string | null>(null);
@@ -1436,29 +1436,25 @@ export default function PlayerProvider({
           noteAudio("lock screen play", audio ? `paused ${audio.paused}, ready ${audio.readyState}` : "no element");
           if (!audio || !audio.src || !currentIdRef.current || !audio.paused) return;
           autoPlayRef.current = true;
+          lockPlayStopRef.current?.();
+          const from = audio.currentTime;
+          // Hidden, a levelled stream resumes from its own address, not
+          // through the service worker (lib/stuck-resume.ts: on the owner's
+          // phone the worker's stream stalled in the background).
+          const direct = document.hidden ? directAddress(audio.src) : null;
+          if (direct) {
+            noteAudio("resumed direct", `at ${from.toFixed(1)}s, unlevelled`);
+            pendingSeekRef.current = from;
+            audio.src = direct;
+            audio.load();
+          }
           audio.play().catch(() => setIsPlaying(false));
-          // Watched until it sounds (lib/stuck-resume.ts): on the owner's
-          // phone a background resume said "playing" with the clock stopped.
-          const press = ++lockPlayRef.current;
-          const track = currentIdRef.current;
-          void watchLockScreenPlay({
-            el: audio,
-            note: noteAudio,
-            current: () => lockPlayRef.current === press && currentIdRef.current === track,
-            reload: (at) => {
-              const src = audio.src;
-              pendingSeekRef.current = at;
-              audio.src = src;
-              audio.load();
-              audio.play().catch(() => setIsPlaying(false));
-            },
-          });
+          lockPlayStopRef.current = followForSound(audio, from, noteAudio);
         },
       ],
       [
         "pause",
         () => {
-          lockPlayRef.current++;
           noteAudio("lock screen pause");
           audioRef.current?.pause();
         },
