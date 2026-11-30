@@ -7,7 +7,8 @@ import { AudioLines, Heart, ListPlus } from "lucide-react";
 import TrackArt from "@/components/track-art";
 import { usePlayer } from "@/components/player-provider";
 import { formatTime, trackDisplayTitle, type PlayerTrack } from "@/lib/types";
-import { ayahCount, isWholeSurah } from "@/lib/surahs";
+import { ayahCount, isWholeSurah, surahName } from "@/lib/surahs";
+import { surahRuns } from "@/lib/surah-groups";
 import TrackMenu from "@/components/track-menu";
 import SwipeRow from "@/components/swipe-row";
 import { useToast } from "@/components/toast-provider";
@@ -60,6 +61,8 @@ export default function TrackList({
   ranked = false,
   roomy = false,
   markFull = false,
+  numberOnce = false,
+  ayatAtRight = false,
 }: {
   tracks: PlayerTrack[];
   showReciter?: boolean;
@@ -99,6 +102,22 @@ export default function TrackList({
    * "indicating that it's full is what's important".
    */
   markFull?: boolean;
+  /**
+   * A surah in several recordings reads as one block: its number on the
+   * first row only and no line between its rows (lib/surah-groups.ts). With
+   * `ayatAtRight`, the owner's pick, look 3 of mockups/reciter-page/quiet.png
+   * (Nov 30 2026). A heading on the surah's art tile, picked from a drawing
+   * the same day, was "too loud" and "uneven" once built: here every row
+   * keeps its shape and nothing is added.
+   */
+  numberOnce?: boolean;
+  /**
+   * A passage's ayat at the right, in grey, where a whole surah's mark sits,
+   * and the title the surah alone: the part that differs between a surah's
+   * rows is in one column. A recitation with a title of its own keeps it,
+   * brackets and all.
+   */
+  ayatAtRight?: boolean;
 }) {
   const { playTrack, current, isPlaying, addToQueue } = usePlayer();
   const router = useRouter();
@@ -112,6 +131,7 @@ export default function TrackList({
       ),
     [],
   );
+  const runs = numberOnce ? surahRuns(tracks) : null;
   const isSaved = (url: string) =>
     typeof window !== "undefined" && downloads.saved.has(new URL(url, window.location.origin).href);
 
@@ -159,8 +179,13 @@ export default function TrackList({
 
   return (
     <>
-      <ul className="divide-y divide-border/60">
+      <ul className={numberOnce ? undefined : "divide-y divide-border/60"}>
         {tracks.map((track, i) => {
+          const run = runs?.get(i);
+          const later = !!run && i !== run.start;
+          const lastOfRun = run ? i === run.start + run.size - 1 : true;
+          const ayat =
+            ayatAtRight && track.title === surahName(track.surahNumber) ? ayatOf(track, "–") : null;
           const isCurrent = current?.id === track.id;
           const isFavorite = favorites[track.id] ?? false;
           const play = () => {
@@ -175,7 +200,9 @@ export default function TrackList({
               // ViewAddedTrackLink in admin-client.tsx and the :target rule in
               // globals.css.
               id={`track-${track.id}`}
-              className="scroll-mt-24 rounded-lg target:ring-2 target:ring-accent"
+              className={`scroll-mt-24 rounded-lg target:ring-2 target:ring-accent ${
+                numberOnce && lastOfRun ? "border-b border-border/60" : ""
+              }`}
             >
               {/* Swipe right to add to the queue, Spotify's gesture, on every
                   list of recitations in the app. Open to a listener too: the
@@ -211,7 +238,7 @@ export default function TrackList({
               {showNumber && (
                 <span
                   aria-hidden
-                  className={`w-5 shrink-0 text-right font-mono text-xs ${
+                  className={`w-5 shrink-0 text-right font-mono text-xs ${later ? "invisible" : ""} ${
                     isCurrent ? "text-accent" : "text-muted"
                   }`}
                 >
@@ -257,7 +284,7 @@ export default function TrackList({
                     <span className="truncate">{track.reciterName}</span>
                   ) : (
                     <>
-                      <span className="truncate">{trackDisplayTitle(track)}</span>
+                      <span className="truncate">{ayat ? track.title : trackDisplayTitle(track)}</span>
                       {!ranked && <SurahArabic number={track.surahNumber} className={`${roomy ? "text-[17px]" : "text-base"} font-normal text-muted`} />}
                     </>
                   )}
@@ -325,6 +352,8 @@ export default function TrackList({
               )}
 
               {/* Never on a draft: its surah is still a guess. */}
+              {ayat && <span className="shrink-0 whitespace-nowrap text-xs tabular-nums text-muted">{ayat}</span>}
+
               {markFull && !track.needsReview && !track.isDraft && isWholeSurah(track.surahNumber, track.ayahStart, track.ayahEnd) && (
                 <span className="shrink-0 whitespace-nowrap text-[10px] font-bold uppercase tracking-[0.14em] text-accent">
                   Full surah
@@ -350,11 +379,11 @@ export default function TrackList({
 }
 
 /** "Ayat 1-10" for an excerpt; nothing for a whole surah or an untagged one. */
-function ayatOf(track: PlayerTrack): string | null {
+function ayatOf(track: PlayerTrack, dash = "-"): string | null {
   const start = track.ayahStart ?? track.ayahEnd;
   const end = track.ayahEnd ?? track.ayahStart;
   if (start === null || end === null) return null;
   const total = ayahCount(track.surahNumber);
   if (start <= 1 && total && end >= total) return null;
-  return start === end ? `Ayah ${start}` : `Ayat ${start}-${end}`;
+  return start === end ? `Ayah ${start}` : `Ayat ${start}${dash}${end}`;
 }

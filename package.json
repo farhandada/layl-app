@@ -26,6 +26,7 @@
     "test:listening-private": "tsx scripts/test-listening-private.ts",
     "test:ayah-loop": "tsx scripts/test-ayah-loop.ts",
     "test:phone": "tsx scripts/test-phone.ts",
+    "test:surah-groups": "tsx scripts/test-surah-groups.ts",
     "test:library": "tsx scripts/test-library.ts",
     "test:targets": "tsx scripts/test-targets.ts",
     "timings:bench": "tsx scripts/timing-bench.ts",

@@ -2502,6 +2502,22 @@ Favorites) went surah → title, so Al-Baqarah 255 could sit above 1-5. Now sura
 Checked on throwaway rows: old 255, 284, 1, whole; new whole, 1, 255, 284. The
 surah page already ordered excerpts by `ayahStart` (`getSurahTracks`).
 
+### A surah in several recordings reads as one block
+Nov 30 2026. Asked what got in the way on a reciter's list, the owner picked
+the same surah repeating ("2 Al-Baqarah" three rows running). Three sheets:
+- `grouped.png` (heading / one row that opens / light touch): "leaning towards
+  1 but still dont like any of them… need something more visually obvious".
+- `grouped2.png` (card / green line / surah tile): picked 1C, the surah tile.
+  Built, shown on the real page, and turned down: "i lowkey dont like it
+  anymore". Why: "too loud / too much" and "list looks uneven". Never deployed.
+- `quiet.png`, screenshots of the real page (number once / ayat at the right /
+  both): **picked 3, both.** `numberOnce` and `ayatAtRight` on `TrackList`,
+  `lib/surah-groups.ts`, `pnpm test:surah-groups`.
+Lessons: a pick from a drawn sheet is not a pick of the built thing, so show
+the real page before calling a look settled; and on this list, quiet and one
+row shape beat anything added. A row awaiting review is never joined to a
+surah's block (its surah is a guess).
+
 ## Conventions
 
 - **Comments explain *why*, not *what*.** Most valuable on the non-obvious
