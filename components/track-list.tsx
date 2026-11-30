@@ -103,13 +103,14 @@ export default function TrackList({
    */
   markFull?: boolean;
   /**
-   * A surah in several recordings reads as one block: no line between its
-   * rows (lib/surah-groups.ts). With `ayatAtRight`, the owner's pick, look 3
-   * of mockups/reciter-page/quiet.png (Nov 30 2026). That look also showed
-   * the surah's number on the first row only; live for an hour, then "just
-   * have the number there and not only for one", so every row has it again.
-   * A heading on the surah's art tile, picked from a drawing the same day,
-   * was "too loud" and "uneven" once built.
+   * A surah in several recordings sits on one raised card, so it stands out
+   * from the single rows around it (lib/surah-groups.ts): the owner's pick,
+   * look 1 of mockups/reciter-page/standout.png, Nov 30 2026, over a green
+   * bar and the card with a count on top. Every row keeps its shape and its
+   * number. How it got here, all the same day: a heading on the surah's art
+   * tile was "too loud" and "uneven" once built; the number on the first row
+   * only, with no lines, was too quiet ("surahs with multiple recitations
+   * should stand out more").
    */
   joinSurahs?: boolean;
   /**
@@ -184,6 +185,10 @@ export default function TrackList({
         {tracks.map((track, i) => {
           const run = runs?.get(i);
           const lastOfRun = run ? i === run.start + run.size - 1 : true;
+          // The card's corners: the first row's top, the last row's bottom.
+          const corners = !run
+            ? undefined
+            : `${i === run.start ? "rounded-t-2xl" : ""} ${lastOfRun ? "rounded-b-2xl" : ""}`;
           const ayat =
             ayatAtRight && track.title === surahName(track.surahNumber) ? ayatOf(track, "–") : null;
           const isCurrent = current?.id === track.id;
@@ -200,8 +205,9 @@ export default function TrackList({
               // ViewAddedTrackLink in admin-client.tsx and the :target rule in
               // globals.css.
               id={`track-${track.id}`}
+              data-card-row={run ? "" : undefined}
               className={`scroll-mt-24 rounded-lg target:ring-2 target:ring-accent ${
-                joinSurahs && lastOfRun ? "border-b border-border/60" : ""
+                !joinSurahs ? "" : !run ? "border-b border-border/60" : `${i === run.start ? "mt-3" : ""} ${lastOfRun ? "mb-3" : ""}`
               }`}
             >
               {/* Swipe right to add to the queue, Spotify's gesture, on every
@@ -210,6 +216,7 @@ export default function TrackList({
               <SwipeRow
                 direction="right"
                 tone="add"
+                frameClassName={corners}
                 action={
                   <>
                     <ListPlus size={18} />
@@ -221,7 +228,7 @@ export default function TrackList({
                   toast("Added to queue");
                 }}
                 className={`group flex items-center gap-2 px-1 py-1.5 transition sm:gap-3 sm:px-2 ${
-                  isCurrent ? "bg-surface-2/60" : "hover:bg-surface-2/40"
+                  isCurrent ? "bg-surface-2/60" : `hover:bg-surface-2/40 ${run ? "bg-surface" : ""}`
                 }`}
               >
               {ranked && (

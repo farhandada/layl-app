@@ -27,6 +27,7 @@ export default function SwipeRow({
   onCommit,
   removeOnCommit = false,
   className = "",
+  frameClassName = "rounded-lg",
   children,
 }: {
   /** Which way the row moves to reveal the action. */
@@ -39,6 +40,8 @@ export default function SwipeRow({
   /** Slide the row away before calling onCommit, for a row that is about to go. */
   removeOnCommit?: boolean;
   className?: string;
+  /** The corners of the row and of the action behind it; a row inside a card takes the card's. */
+  frameClassName?: string;
   children: React.ReactNode;
 }) {
   const [dx, setDx] = useState(0);
@@ -112,7 +115,7 @@ export default function SwipeRow({
   }
 
   return (
-    <div className="relative overflow-hidden rounded-lg">
+    <div className={`relative overflow-hidden ${frameClassName}`}>
       <div
         aria-hidden
         className={`absolute inset-0 flex items-center px-6 text-xs font-semibold ${

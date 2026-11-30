@@ -772,6 +772,12 @@ html:has([data-scrub]) [data-stack-fade] {
 [data-show-all="10"] li:nth-child(n + 11) {
   display: none;
 }
+/* The tenth row may be the middle of a surah's card (TrackList joinSurahs):
+   closed, the card ends there, so it takes the card's bottom corners. */
+[data-show-all="10"] li[data-card-row]:nth-child(10) > div {
+  border-bottom-left-radius: 1rem;
+  border-bottom-right-radius: 1rem;
+}
 
 /* ---- Circle board (components/circle-board.tsx) ----
    Members' stars breathe, as the sign-in sky's do, more slowly. */

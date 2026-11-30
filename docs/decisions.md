@@ -2502,24 +2502,28 @@ Favorites) went surah → title, so Al-Baqarah 255 could sit above 1-5. Now sura
 Checked on throwaway rows: old 255, 284, 1, whole; new whole, 1, 255, 284. The
 surah page already ordered excerpts by `ayahStart` (`getSurahTracks`).
 
-### A surah in several recordings reads as one block
+### A surah in several recordings sits on one raised card
 Nov 30 2026. Asked what got in the way on a reciter's list, the owner picked
-the same surah repeating ("2 Al-Baqarah" three rows running). Three sheets:
+the same surah repeating ("2 Al-Baqarah" three rows running). Five sheets in
+`mockups/reciter-page`, the last three screenshots of the real page:
 - `grouped.png` (heading / one row that opens / light touch): "leaning towards
   1 but still dont like any of them… need something more visually obvious".
 - `grouped2.png` (card / green line / surah tile): picked 1C, the surah tile.
-  Built, shown on the real page, and turned down: "i lowkey dont like it
-  anymore". Why: "too loud / too much" and "list looks uneven". Never deployed.
-- `quiet.png`, screenshots of the real page (number once / ayat at the right /
-  both): **picked 3, both.** `joinSurahs` and `ayatAtRight` on `TrackList`,
+  Built, shown on the real page, turned down: "too loud / too much", "list
+  looks uneven". Never deployed.
+- `quiet.png` (number once / ayat at the right / both): picked 3, both. Live
+  an hour: "still there has to be a better way… just have the number there
+  and not only for one". Number back on every row.
+- `more.png` (other ways to write the ayat): a misreading. "i meant surahs
+  with multiple recitations should stand out more."
+- `standout.png` (raised card / green bar / card with a count): **picked 1,
+  the raised card.** `joinSurahs` + `ayatAtRight` on `TrackList`,
   `lib/surah-groups.ts`, `pnpm test:surah-groups`.
-- An hour live: "still there has to be a better way… just have the number
-  there and not only for one". The number is on every row again; the missing
-  lines and the ayat at the right stay.
-Lessons: a pick from a drawn sheet is not a pick of the built thing, so show
-the real page before calling a look settled; and on this list, quiet and one
-row shape beat anything added. A row awaiting review is never joined to a
-surah's block (its surah is a guess).
+What holds: every row the same shape with its number; a passage's ayat in grey
+at the right; nothing added but the card. Lessons: a pick from a drawing is
+not a pick of the built thing, so show the real page; ask what a vague "better
+way" means before drawing. A row awaiting review is never put on a surah's
+card (its surah is a guess).
 
 ## Conventions
 
