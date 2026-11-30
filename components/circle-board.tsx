@@ -2,7 +2,7 @@
 
 import { Fragment, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { LogOut, Pencil, UserPlus } from "lucide-react";
+import { Check, LogOut, MoreVertical, Pencil, UserPlus } from "lucide-react";
 import BackButton from "@/components/back-button";
 import BottomSheet from "@/components/bottom-sheet";
 import LiveRefresh from "@/components/live-refresh";
@@ -38,6 +38,7 @@ export default function CircleBoard({
   name,
   code,
   goalSeconds,
+  canRemove,
   ranked,
   inviteOnArrival,
 }: {
@@ -45,6 +46,7 @@ export default function CircleBoard({
   name: string;
   code: string;
   goalSeconds: number;
+  canRemove: boolean;
   ranked: Ranked[];
   inviteOnArrival: boolean;
 }) {
@@ -53,6 +55,7 @@ export default function CircleBoard({
   const [inviting, setInviting] = useState(inviteOnArrival);
   const [leaving, setLeaving] = useState(false);
   const [renaming, setRenaming] = useState(false);
+  const [removing, setRemoving] = useState<Ranked | null>(null);
   const [busy, setBusy] = useState(false);
   const { stars, goalY } = skyPlaces(ranked, goalSeconds);
   const alone = ranked.length <= 1;
@@ -117,6 +120,23 @@ export default function CircleBoard({
     toast(`Left ${name}`);
     router.refresh();
     router.replace("/");
+  }
+
+  async function remove(who: Ranked) {
+    setBusy(true);
+    const res = await fetch(`/api/circles/${id}/remove`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ accountId: who.accountId }),
+    }).catch(() => null);
+    setBusy(false);
+    if (!res?.ok) {
+      toast("Couldn't remove. Try again.");
+      return;
+    }
+    setRemoving(null);
+    toast(`Removed ${who.name}`);
+    router.refresh();
   }
 
   return (
@@ -236,7 +256,19 @@ export default function CircleBoard({
               {r.rank}
             </span>
             <AccountPicture size={42} role={r.role as Role} name={r.name} avatar={parseAvatar(r.avatar)} />
-            <span className="min-w-0 flex-1 truncate text-[16px] font-semibold">{r.me ? "You" : r.name}</span>
+            <span className="flex min-w-0 flex-1 items-center gap-1.5 text-[16px] font-semibold">
+              <span className="truncate">{r.me ? "You" : r.name}</span>
+              {/* Met their own goal today; how long that goal is isn't sent. */}
+              {r.metGoal && (
+                <span
+                  role="img"
+                  aria-label="Goal met"
+                  className="flex size-[17px] shrink-0 items-center justify-center rounded-full bg-accent text-black"
+                >
+                  <Check size={12} strokeWidth={3.2} />
+                </span>
+              )}
+            </span>
             <span className="text-[17px] font-extrabold tabular-nums">
               {listenParts(minutesOf(r.seconds)).map((p, i) => (
                 <Fragment key={p.unit}>
@@ -246,6 +278,16 @@ export default function CircleBoard({
                 </Fragment>
               ))}
             </span>
+            {canRemove && !r.me && (
+              <button
+                type="button"
+                onClick={() => setRemoving(r)}
+                aria-label={`Remove ${r.name}`}
+                className="-mr-3 flex size-11 shrink-0 items-center justify-center text-muted transition active:opacity-60"
+              >
+                <MoreVertical size={19} />
+              </button>
+            )}
           </li>
         ))}
       </ol>
@@ -273,6 +315,29 @@ export default function CircleBoard({
 
       {renaming && <RenameSheet id={id} name={name} onClose={() => setRenaming(false)} />}
       {inviting && <InviteSheet name={name} code={code} onClose={closeInvite} />}
+      {removing && (
+        <BottomSheet title={`Remove ${removing.name}?`} onClose={() => !busy && setRemoving(null)}>
+          <div className="space-y-3 px-5 pb-3">
+            <p className="text-[14px] text-muted">The invite link changes, so the old one stops working.</p>
+            <button
+              type="button"
+              onClick={() => remove(removing)}
+              disabled={busy}
+              className="flex min-h-12 w-full items-center justify-center rounded-full bg-red-500 text-[15px] font-bold text-white transition active:scale-[0.98] disabled:opacity-50"
+            >
+              Remove from circle
+            </button>
+            <button
+              type="button"
+              onClick={() => setRemoving(null)}
+              disabled={busy}
+              className="flex min-h-12 w-full items-center justify-center rounded-full text-sm font-medium text-muted"
+            >
+              Cancel
+            </button>
+          </div>
+        </BottomSheet>
+      )}
       {leaving && (
         <BottomSheet title={`Leave ${name}?`} onClose={() => !busy && setLeaving(false)}>
           <div className="space-y-3 px-5 pb-3">

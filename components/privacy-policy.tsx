@@ -18,7 +18,7 @@
  * .github/workflows/backup-db.yml; "no access logs" is deploy/Caddyfile. A
  * new per-person table, tracker or service means a line here first.
  */
-export const POLICY_UPDATED = "25 November 2026";
+export const POLICY_UPDATED = "29 November 2026";
 export const POLICY_CONTACT = "farhanmdada@gmail.com";
 
 const SUMMARY = [
@@ -128,8 +128,10 @@ export default function PrivacyPolicy() {
         </p>
         <p className="mt-2.5">
           If you join a circle, its other members see your name, your picture and how many minutes you have
-          listened today. Nothing else: not what you listened to, not other days. Only someone with a circle’s
-          invite link can join it, and leaving takes you off its board at once.
+          listened today, and a tick once you have met your own goal for the day (not how long that goal is).
+          Nothing else: not what you listened to, not other days. Only someone with a circle’s invite link can
+          join it, and leaving takes you off its board at once. Whoever started a circle can remove someone
+          from it.
         </p>
       </Section>
 

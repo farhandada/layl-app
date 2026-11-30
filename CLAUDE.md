@@ -2219,6 +2219,15 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   board on the row, a mark for yesterday's winner, a moment when everyone
   meets their goal; a nudge is "not yet". Circles are for keeping each other
   going, not a race.
+  **The board ticks whoever met their own goal, and whoever started a
+  circle can remove someone** (the owner's picks, same day). `metGoal` is a
+  boolean worked out on the server from the day's own `goalSeconds`; the
+  goal's length is never sent, and the privacy policy says so. `removeMember`
+  is for `createdById` while they are still a member (not Layl's owner, and
+  nobody once the starter leaves); it swaps the invite code in the same step,
+  since the person removed still holds the old link. This supersedes "there
+  is no owner to reserve it for" for removal only: renaming is still anyone's.
+  Places stay numbered and nothing passes between members (no reactions).
 - **The database is backed up nightly by `.github/workflows/backup-db.yml`**,
   encrypted, into R2 under a random name, newest 14 kept — the bucket is
   public through r2.dev, so a plain dump at a dated key would be readable by

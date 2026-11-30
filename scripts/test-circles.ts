@@ -25,7 +25,7 @@ function check(label: string, ok: boolean, detail = "") {
   }
 }
 
-const p = (accountId: string, name: string, seconds: number): Standing => ({ accountId, name, role: "listener", avatar: null, seconds });
+const p = (accountId: string, name: string, seconds: number): Standing => ({ accountId, name, role: "listener", avatar: null, seconds, metGoal: seconds >= 300 });
 const people = [p("y", "Yusuf", 1560), p("a", "Abdullah", 2520), p("m", "Musa", 1140), p("me", "Farhan", 190), p("b", "Bilal", 0)];
 const ranked = rankStandings(people, "me");
 

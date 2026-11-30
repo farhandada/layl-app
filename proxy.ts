@@ -163,6 +163,7 @@ export const TESTER_WRITES: readonly RegExp[] = [
   /^\/api\/circles\/join$/,
   /^\/api\/circles\/[^/]+$/,
   /^\/api\/circles\/[^/]+\/leave$/,
+  /^\/api\/circles\/[^/]+\/remove$/,
 ];
 
 /**

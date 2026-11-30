@@ -17,6 +17,8 @@ export type Standing = {
   avatar: string | null;
   /** Today's listening on the viewer's date (lib/circles.ts says why the viewer's). */
   seconds: number;
+  /** Whether they have met their own goal today. The goal's size never leaves the server. */
+  metGoal: boolean;
 };
 
 export type Ranked = Standing & { rank: number; me: boolean };

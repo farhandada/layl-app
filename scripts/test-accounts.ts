@@ -41,6 +41,7 @@ import * as follows from "../app/api/follows/route";
 import * as circles from "../app/api/circles/route";
 import * as circleJoin from "../app/api/circles/join/route";
 import * as circleLeave from "../app/api/circles/[id]/leave/route";
+import * as circleRemove from "../app/api/circles/[id]/remove/route";
 import * as circleOne from "../app/api/circles/[id]/route";
 import { getCircleBoard, getMyCircles } from "@/lib/circles";
 import * as clips from "../app/api/clips/route";
@@ -111,6 +112,7 @@ const PERSONAL_WRITES: Record<string, string[]> = {
   "/api/circles/join": ["POST"],
   "/api/circles/x1": ["PATCH"],
   "/api/circles/x1/leave": ["POST"],
+  "/api/circles/x1/remove": ["POST"],
 };
 
 // What proxy.ts lets through before asking who you are.
@@ -296,6 +298,27 @@ async function main() {
       renamed.status === 200 && (await getCircleBoard(a.id, circle.id, circleDay))?.name === "Fajr crew");
     const blank = await circleOne.PATCH(req(`/api/circles/${circle.id}`, "PATCH", tb, { name: "   " }), circleParams);
     check("a blank name is refused", blank.status === 400);
+    // A's goal was set to 15 minutes above: 10 minutes is not it, 15 is.
+    check("ten minutes under A's own 15-minute goal is no tick, for A or B",
+      boardForB?.ranked.find((r) => r.accountId === a.id)?.metGoal === false && boardForB?.ranked.find((r) => r.accountId === b.id)?.metGoal === false);
+    await prisma.listenDay.update({ where: { accountId_date: { accountId: a.id, date: circleDay } }, data: { secondsListened: 900 } });
+    check("…and at fifteen the board says A met it",
+      (await getCircleBoard(b.id, circle.id, circleDay))?.ranked.find((r) => r.accountId === a.id)?.metGoal === true);
+    await prisma.listenDay.update({ where: { accountId_date: { accountId: a.id, date: circleDay } }, data: { secondsListened: 600 } });
+    // Removing is for whoever started it (the owner's pick, Nov 29 2026).
+    const bRemoves = await circleRemove.POST(req(`/api/circles/${circle.id}/remove`, "POST", tb, { accountId: a.id }), circleParams);
+    check("B, who didn't start it, can't remove A", bRemoves.status === 403 && (await getCircleBoard(a.id, circle.id, circleDay)) !== null);
+    const selfRemove = await circleRemove.POST(req(`/api/circles/${circle.id}/remove`, "POST", ta, { accountId: a.id }), circleParams);
+    check("A can't remove themself that way", selfRemove.status === 400);
+    const ownerRemoves = await circleRemove.POST(req(`/api/circles/${circle.id}/remove`, "POST", owner, { accountId: b.id }), circleParams);
+    check("the owner, not in it, removes no one", ownerRemoves.status === 404 && (await getCircleBoard(b.id, circle.id, circleDay)) !== null);
+    const aRemoves = await circleRemove.POST(req(`/api/circles/${circle.id}/remove`, "POST", ta, { accountId: b.id }), circleParams);
+    check("A, who started it, removes B", aRemoves.status === 200 && (await getCircleBoard(b.id, circle.id, circleDay)) === null);
+    const oldLink = await circleJoin.POST(req("/api/circles/join", "POST", tb, { code: circle.code }));
+    check("…and the old invite no longer joins", oldLink.status === 404);
+    const newCode = (await getCircleBoard(a.id, circle.id, circleDay))?.code;
+    const back = await circleJoin.POST(req("/api/circles/join", "POST", tb, { code: newCode }));
+    check("…but the new one does", newCode !== circle.code && back.status === 200);
     await circleLeave.POST(req(`/api/circles/${circle.id}/leave`, "POST", tb), { params: Promise.resolve({ id: circle.id }) });
     const outsider = await circleOne.PATCH(req(`/api/circles/${circle.id}`, "PATCH", tb, { name: "Taken over" }), circleParams);
     check("B, out of it, can't rename it",

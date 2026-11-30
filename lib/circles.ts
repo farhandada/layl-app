@@ -109,11 +109,41 @@ export async function leaveCircle(accountId: string, circleId: string): Promise<
   if (left === 0) await prisma.circle.deleteMany({ where: { id: circleId } });
 }
 
+/**
+ * Whoever started the circle may remove someone from it (the owner's pick,
+ * Nov 29 2026), while they are in it themselves; once they leave, nobody
+ * can. Not Layl's owner, who is a member like any other. The invite link is
+ * swapped in the same step: the old one is what the person removed still
+ * holds, and with it they would be back in a tap. Anyone else gets the 404
+ * a wrong id gets.
+ */
+export async function removeMember(accountId: string, circleId: string, rawTarget: unknown): Promise<void> {
+  const target = typeof rawTarget === "string" ? rawTarget : "";
+  const circle = (await membership(accountId, circleId))
+    ? await prisma.circle.findUnique({ where: { id: circleId }, select: { createdById: true } })
+    : null;
+  if (!circle) throw new CircleError("Circle not found", 404);
+  if (circle.createdById !== accountId) throw new CircleError("Only whoever started the circle can remove someone", 403);
+  if (!target || target === accountId) throw new CircleError("Pick someone else to remove", 400);
+  const gone = await prisma.circleMember.deleteMany({ where: { circleId, accountId: target } });
+  if (gone.count === 0) throw new CircleError("They're not in this circle", 404);
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      await prisma.circle.update({ where: { id: circleId }, data: { code: newInviteCode() } });
+      return;
+    } catch (err) {
+      if ((err as { code?: string }).code !== "P2002") throw err;
+    }
+  }
+}
+
 export type CircleBoard = {
   id: string;
   name: string;
   code: string;
   goalSeconds: number;
+  /** The viewer started this circle and is still in it, so may remove a member. */
+  canRemove: boolean;
   ranked: Ranked[];
 };
 
@@ -122,11 +152,18 @@ export async function getCircleBoard(accountId: string, circleId: string, today:
   if (!(await membership(accountId, circleId))) return null;
   const circle = await prisma.circle.findUnique({
     where: { id: circleId },
-    select: { id: true, name: true, code: true },
+    select: { id: true, name: true, code: true, createdById: true },
   });
   if (!circle) return null;
   const [standings, goalSeconds] = await Promise.all([standingsFor([circleId], today), getGoalSeconds(accountId)]);
-  return { ...circle, goalSeconds, ranked: rankStandings(standings.get(circleId) ?? [], accountId) };
+  return {
+    id: circle.id,
+    name: circle.name,
+    code: circle.code,
+    goalSeconds,
+    canRemove: circle.createdById === accountId,
+    ranked: rankStandings(standings.get(circleId) ?? [], accountId),
+  };
 }
 
 export type CircleSummary = {
@@ -214,15 +251,17 @@ async function standingsFor(circleIds: string[], today: string): Promise<Map<str
     where: { circleId: { in: circleIds } },
     select: {
       circleId: true,
-      account: { select: { id: true, name: true, role: true, avatar: true, disabledAt: true } },
+      account: { select: { id: true, name: true, role: true, avatar: true, disabledAt: true, dailyGoalSeconds: true } },
     },
   });
   const accountIds = [...new Set(members.map((m) => m.account.id))];
   const days = await prisma.listenDay.findMany({
     where: { accountId: { in: accountIds }, date: today },
-    select: { accountId: true, secondsListened: true },
+    select: { accountId: true, secondsListened: true, goalSeconds: true },
   });
   const seconds = new Map(days.map((d) => [d.accountId, d.secondsListened]));
+  // The goal in force today is on the day's own row (lib/listen-days.ts).
+  const dayGoal = new Map(days.map((d) => [d.accountId, d.goalSeconds]));
   const out = new Map<string, Standing[]>();
   for (const m of members) {
     // A switched-off tester can't sign in to see the board; nor is their
@@ -235,6 +274,11 @@ async function standingsFor(circleIds: string[], today: string): Promise<Map<str
       role: m.account.role,
       avatar: m.account.avatar,
       seconds: seconds.get(m.account.id) ?? 0,
+      // Met or not, and nothing more: a tick on the board (the owner's pick,
+      // Nov 29 2026). How long someone's goal is stays theirs.
+      metGoal:
+        (seconds.get(m.account.id) ?? 0) > 0 &&
+        (seconds.get(m.account.id) ?? 0) >= (dayGoal.get(m.account.id) ?? m.account.dailyGoalSeconds),
     });
     out.set(m.circleId, list);
   }
