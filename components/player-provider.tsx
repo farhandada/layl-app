@@ -35,6 +35,7 @@ import {
 } from "@/lib/downloads";
 import { emitPlayError, onFavoriteChanged } from "@/lib/streak-event";
 import { claimPlaybackSession, noteAudio } from "@/lib/audio-session";
+import { watchLockScreenPlay } from "@/lib/stuck-resume";
 import {
   addToQueue as queueAdd,
   carryQueued,
@@ -243,6 +244,8 @@ export default function PlayerProvider({
   const autoPlayRef = useRef(false);
   // Position to apply once the restored track reports its metadata.
   const pendingSeekRef = useRef<number | null>(null);
+  /** Counts lock-screen presses, so a watch on an older one stands down. */
+  const lockPlayRef = useRef(0);
   const hydratedRef = useRef(false);
   // Read inside audio event handlers, which don't re-bind when the track changes.
   const currentIdRef = useRef<string | null>(null);
@@ -1434,11 +1437,28 @@ export default function PlayerProvider({
           if (!audio || !audio.src || !currentIdRef.current || !audio.paused) return;
           autoPlayRef.current = true;
           audio.play().catch(() => setIsPlaying(false));
+          // Watched until it sounds (lib/stuck-resume.ts): on the owner's
+          // phone a background resume said "playing" with the clock stopped.
+          const press = ++lockPlayRef.current;
+          const track = currentIdRef.current;
+          void watchLockScreenPlay({
+            el: audio,
+            note: noteAudio,
+            current: () => lockPlayRef.current === press && currentIdRef.current === track,
+            reload: (at) => {
+              const src = audio.src;
+              pendingSeekRef.current = at;
+              audio.src = src;
+              audio.load();
+              audio.play().catch(() => setIsPlaying(false));
+            },
+          });
         },
       ],
       [
         "pause",
         () => {
+          lockPlayRef.current++;
           noteAudio("lock screen pause");
           audioRef.current?.pause();
         },

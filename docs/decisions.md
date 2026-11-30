@@ -1391,6 +1391,18 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   apps and costs battery; that is the owner's call. The log now also writes
   `playing`/`waiting`/`stalled`/`error`, `ready <readyState>` on each line,
   and `lock screen play`/`pause` when those handlers run.
+- **A lock-screen Play is watched until it sounds** (`lib/stuck-resume.ts`,
+  Nov 30 2026). The owner's next log disproved "the page sleeps" for short
+  pauses: paused in the app, locked, Play pressed, and the handler ran at
+  once, the element (readyState 4, no waiting/stalled) fired `playing`, and
+  its clock stayed at 89.0s for eight seconds; three times. Their screen
+  recording: lock-screen counter 1:32 → 1:36 in silence, the app back at
+  1:32 on opening. The Simulator's lock screen shows no Now Playing
+  controls for Safari, so it can't reproduce this. After 1.5s with the clock
+  still, pause+play, then a reload at the same place, each logged
+  (`stuck`, `unstuck by …`, `still stuck after reload`). The owner's next
+  log says which works; if neither, keeping the page sounding while paused
+  is what's left. `pnpm test:stuck-resume`.
 - **The next recitation is started inside `ended`, not by a render**
   (`startNow` in `components/player-provider.tsx`, Nov 27 2026). The owner:
   with the phone asleep the queue stopped between recitations. A locked

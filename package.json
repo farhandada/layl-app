@@ -97,7 +97,8 @@
     "test:session": "tsx scripts/test-session-token.ts",
     "cuts:check": "tsx scripts/cuts-check.ts",
     "test:cut-check": "tsx scripts/test-cut-check.ts",
-    "test:rukuh-cuts": "tsx scripts/test-rukuh-cuts.ts"
+    "test:rukuh-cuts": "tsx scripts/test-rukuh-cuts.ts",
+    "test:stuck-resume": "tsx scripts/test-stuck-resume.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1095.0",
