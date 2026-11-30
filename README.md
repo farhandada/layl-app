@@ -25,9 +25,6 @@ The rest of this README is my own notes on how everything works.
 
 ## About the name
 
-A personal, Spotify-style streaming app for Quran recitations. Single admin
-(you), password-gated, mobile-first for iPhone Safari.
-
 Named for the night — it is dark-only by design and mostly listened to after
 one. Installed to the home screen it runs as its own app; the icon is a mihrab,
 generated along with the favicon by `npx tsx scripts/build-icons.ts`.
