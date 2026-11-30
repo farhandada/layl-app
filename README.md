@@ -1,34 +1,25 @@
 # Layl
 
 <p align="center">
-  <img src="docs/readme/layl-demo.gif" width="300" alt="Layl: save recitations, auto-detect the surah and ayah, read along, compete with friends">
+  <img src="docs/readme/layl-demo.gif" width="300" alt="Layl: save recitations, it finds the surah and ayah, read along, compete with friends">
 </p>
 
-<p align="center">
-  <b>A mobile-first streaming app for Quran recitations: paste a link, and it works out the surah and every ayah, then lets you read along as it plays.</b>
-</p>
+An app for listening to Quran recitations, made for my phone and for my friends.
 
-<p align="center">
-  Next.js 16 · React 19 · TypeScript · PostgreSQL (Prisma) · Tailwind 4 · Whisper · ffmpeg · Docker · Caddy · Google Cloud · Cloudflare R2 · GitHub Actions
-</p>
+Paste a YouTube, Instagram or TikTok link and it figures out which surah and ayat are being recited, and checks the audio itself with Whisper. Then you can read along ayah by ayah as it plays. Friends can start circles and see who listened the most that day.
 
-## Highlights
+It runs on a small Google Cloud VM. Audio streams from Cloudflare R2, so it never passes through the server, and the app enforces its own storage and spending limits so it stays free. See [Staying inside the free tier](#staying-inside-the-free-tier).
 
-- **Finds the passage on its own.** For an imported recording it reads the surah, ayah range and reciter out of the title, then checks them against the audio with a Whisper speech model, and keeps only Quran recitation.
-- **Read along, ayah by ayah.** Forced alignment times every ayah to the audio, so the text and translation follow the recitation live.
-- **Runs in production on a free-tier budget.** Self-hosted on a Google Compute Engine `e2-micro` with Caddy and Docker Compose. GitHub Actions builds the image (3+ hours on the VM, minutes in CI), and the VM only pulls it.
-- **Spend caps enforced in code, not alerts.** Storage quota is claimed with a conditional `UPDATE` so concurrent uploads can't overshoot, routes are rate limited, and a Cloud Function unlinks billing if the monthly bill passes budget. See [Staying inside the free tier](#staying-inside-the-free-tier).
-- **Installable PWA built for iPhone Safari**: lock-screen controls, HTTP Range streaming (iOS won't seek without it), push notifications, and friend circles with a daily leaderboard.
-- **Built steadily.** 520+ commits since August 2026, 60 test scripts, and a README that records *why* each piece works the way it does.
-
-## Architecture
+**Built with** Next.js, TypeScript, PostgreSQL (Prisma), Tailwind, Whisper, ffmpeg, Docker, Caddy and GitHub Actions.
 
 ```
 iPhone (PWA) ──HTTPS──▶ Caddy ──▶ Next.js app ──▶ PostgreSQL (Neon)
       │                              │
       │                              └─▶ import worker: yt-dlp → ffmpeg → Whisper → alignment
-      └──── audio streamed directly from Cloudflare R2 / mp3quran CDN (never through the VM)
+      └──── audio streamed directly from Cloudflare R2 / mp3quran CDN
 ```
+
+The rest of this README is my own notes on how everything works.
 
 ---
 
