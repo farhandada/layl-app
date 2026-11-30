@@ -94,7 +94,9 @@
     "test:sunset": "tsx scripts/test-sunset.ts",
     "test:circles": "tsx scripts/test-circles.ts",
     "test:listening-guard": "tsx scripts/test-listening-guard.ts",
-    "test:session": "tsx scripts/test-session-token.ts"
+    "test:session": "tsx scripts/test-session-token.ts",
+    "cuts:check": "tsx scripts/cuts-check.ts",
+    "test:cut-check": "tsx scripts/test-cut-check.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1095.0",

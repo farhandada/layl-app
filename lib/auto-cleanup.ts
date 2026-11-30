@@ -15,6 +15,7 @@ import {
 import { findFatihahRecitations, rakahFatihahs, snapToFatihahs } from "@/lib/detect-boundaries";
 import { measureWords, measuredWordsAvailable } from "@/lib/measured-words";
 import { loudnessEnvelope } from "@/lib/audio-onset";
+import { cutsThatKeepAyatWhole } from "@/lib/cut-gate";
 import { guardTalkCuts, widenToMeasured, type GuardWord } from "@/lib/talk-trim-guard";
 import { ayahCount, rangeThatFits } from "@/lib/surahs";
 import { FATIHAH_SURAH_NUMBER } from "@/lib/surahs";
@@ -102,10 +103,19 @@ export async function measuredFatihahCuts(
   }
 
   // Only a rakah's: two or more, or one with the surah either side of it.
-  const cuts = rakahFatihahs(found, words);
-  const total = cuts.reduce((n, r) => n + (r.endSeconds - r.startSeconds), 0);
+  const planned = rakahFatihahs(found, words);
+  const total = planned.reduce((n, r) => n + (r.endSeconds - r.startSeconds), 0);
   if (total > durationSeconds * MAX_AUTOMATIC_CUT_FRACTION) return { cuts: [], talkCuts: guardedTalk, words };
-  return { cuts, talkCuts: guardedTalk, words };
+  // And only those that leave every ayah whole (lib/cut-gate.ts): whatever
+  // rule placed an edge, a cut that takes recitation or cuts a sound in half
+  // where the words don't line up is left for a person, Fatihah and all.
+  const gated = await withAudioFile(raw, (audioPath) =>
+    cutsThatKeepAyatWhole(audioPath, planned, measured, env, titledSurah ?? null, durationSeconds),
+  );
+  for (const r of gated.refused) {
+    console.warn(`auto-cleanup: not cutting ${r.cut.startSeconds.toFixed(2)}-${r.cut.endSeconds.toFixed(2)}: ${r.why}`);
+  }
+  return { cuts: gated.cuts, talkCuts: guardedTalk, words };
 }
 
 type Range = { startSeconds: number; endSeconds: number };

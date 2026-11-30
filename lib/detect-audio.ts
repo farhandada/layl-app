@@ -43,6 +43,9 @@ const WHISPER_MODEL = (() => {
   return existsSync(quran) ? quran : path.join(MODEL_DIR, "ggml-base.bin");
 })();
 
+/** Detection's model, for a caller that asks the Qur'an fine-tune itself (lib/cut-gate.ts). */
+export const DETECTION_MODEL = WHISPER_MODEL;
+
 /**
  * The model the recitation gate transcribes with, which is deliberately **not**
  * the model detection uses.

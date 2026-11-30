@@ -295,6 +295,31 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   whisper's ranges to be ticked — which still carry whisper's error.
   `quran-asr-tiny` was tried for this job too, since it could run on the
   server; its boundaries were up to 28s out.
+- **Every cut is asked one question last: does it leave every ayah whole?**
+  (`lib/cut-check.ts`, Nov 29 2026; the owner: "its really bad if an ayah
+  gets cut off".) The rules above each place an edge for one shape and were
+  each bought by an edge heard wrong; this does not care which rule placed
+  it. From measured words and the loudness: no run of the surah's words
+  inside the cut, no edge in the middle of a sound, and the surah's last word
+  before a cut ends its ayah and its first after a join opens one (a fused
+  token's surplus letters, unplaced tokens and voice in the kept gap count
+  as the missing words heard). Where only the sound or a crossing word is in
+  doubt, the join is **heard**: six seconds either side by the Qur'an model,
+  which must end on the ayah's last word and resume on an ayah's first
+  (`joinReadsWhole`; "يا أيها" is one corpus word and two of whisper's).
+  `lib/cut-gate.ts` applies it to every Fatihah an import cuts unasked: a
+  cut that fails is not made, so a new shape costs a Fatihah left in, not an
+  ayah. `pnpm cuts:check` asks it of every stored cut (`--hear` to confirm
+  by ear, `--clips <dir>` for the joins left to listen to), cached in
+  ~/.cache/layl-cuts. Its first run over production's 384 cuts found a cut
+  holding Gebril's Al-Anbiya 36-44 whole, two through an ayah's opening
+  fused onto "ad-dallin" (29:53 "wa yasta'jilunaka", 9:112 "at-ta'ibun"),
+  four starting inside a Basmala Gebril and Abualnaja say without a breath,
+  held endings clipped (17:15, 19:84, 6:19), and takbirs and aameens left at
+  joins; all fixed by hand that night, backups in ~/.cache/layl-cuts/backups.
+  The sound check alone is too eager (a hall's reverb sits 15-19 dB under
+  the voice), which is why hearing decides it. `pnpm test:cut-check` holds
+  the four real cases, stored and fixed.
 - **The trim editor's timeline is collapsed, the data is not.** `toEditedTime`
   and `toOriginalTime` map between the two. Everything stored, played or cut
   stays in original offsets; only the drawing is in edited ones. `WaveLayout`'s
