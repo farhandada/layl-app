@@ -1,0 +1,2558 @@
+# Decisions and their evidence
+
+The full record behind the rules in [CLAUDE.md](../CLAUDE.md): what was measured, what broke, and the owner's words, by date. CLAUDE.md keeps the rules short and loads every session; this file is read when working in an area. Code comments that say "see CLAUDE.md" mean this record too. Add new history here, not there.
+
+
+A personal Quran recitation streaming app — single admin, password-gated,
+**used almost entirely on an iPhone**. [README.md](README.md) documents what the
+features do and why; this file covers how to work on them.
+
+## Standing constraints
+
+These have been stated repeatedly. Don't re-litigate them.
+
+- **Recurring cost is back to $0.** Revised again Aug 2026, superseding the
+  "paid infrastructure is allowed, ~$10/month" revision of earlier that month.
+  That one was justified by the app being headed for other users; it isn't any
+  more — single user, one phone. The residential proxy is already bought and is
+  the one exception, since YouTube's bot check judges the calling address and
+  nothing free changes it.
+  Free tiers do carry it, but only in a specific shape, and each piece is load
+  bearing: GCE `e2-micro` for compute (1GB RAM, no spin-down, no expiry), Neon
+  for Postgres (free, no card, and **no expiry date** — a free database that
+  dies a month after creation is the trap to check for when weighing an
+  alternative), and R2 for audio — R2 because its egress is free and
+  GCE's Always Free allowance is **1GB/month**, against ~28MB per recitation.
+  That last one is why `R2_PUBLIC_BASE_URL` must be set: audio has to reach the
+  phone without passing through the VM. See `deploy/README.md`.
+  **The Google account is a paid one since Nov 21 2026**, when the trial ended
+  and took the site down; the owner's ceiling is **$5 a month, no exceptions**.
+  The VM itself is still free (October's real bill was $1.31, all of it a
+  snapshot schedule, now detached). Two caps hold the ceiling and both were
+  tripped on purpose to prove them: `deploy/egress-cap.sh` on the VM (stops
+  serving past 10GB sent in a month, enforced by a kernel quota as well as a
+  minute count) and `deploy/billing-shutoff/` (disconnects billing at $3). The
+  project's CPU quota is lowered to 2 for the same reason. Anything that would add a billed Google resource — a bigger
+  machine, a second disk, a snapshot, a new service — is the owner's call first.
+  See "What it costs" in `deploy/README.md`.
+  What has *not* changed is where the work happens: yt-dlp, ffmpeg, whisper.cpp
+  and the vendored Quran corpus all still run on hardware we control.
+  A hosted transcription API would be a real regression — the Qur'an-fine-tuned
+  model is why detection is any good (see the two-models note below) — so
+  per-minute inference services remain out. If a feature seems to need one,
+  find another way or say it can't be done.
+- **A wrong label is worse than no label.** Low-confidence detection goes to the
+  "Needs tagging" queue; it is never auto-applied. Same rule for reciter names,
+  ayah ranges and honorifics — blank beats a confident guess.
+- **No reciter *name* is inferred from video metadata.** That is exactly what put
+  junk in the database originally. Honorifics are the one exception, added
+  deliberately in Aug 2026: a title is taken when it sits directly in front of
+  the name the source gave, since a caption writing "Sheikh Fulan" is stating how
+  he's addressed rather than being guessed at. It is written only where a new
+  reciter is created — never over an existing profile, which the import form
+  offers as a tap instead. See `honorificInFrontOf` in `lib/honorifics.ts`.
+- **Only Qur'an recitation goes in the library.** Everything else is refused at
+  the door, by both the upload and the import route. Not a filter over what gets
+  *labelled* — a gate over what gets *stored*.
+- **Mobile first.** 48px minimum touch targets, bottom sheets rather than
+  dropdowns or anchored menus, controls within thumb reach.
+
+## Stack
+
+Next 16 (App Router, Turbopack) · React 19 · Tailwind v4 · Prisma 7 + `@prisma/adapter-pg`
+· local PostgreSQL 16 · TypeScript.
+
+Auth is one `ADMIN_PASSWORD` (in `.env`) plus an HMAC cookie, checked in
+`proxy.ts` — Next 16's replacement for `middleware.ts`.
+
+### Prisma 7 gotchas
+
+- v7 removed `datasourceUrl` and schema-level `url`. The connection lives in
+  `prisma.config.ts` and reaches the client via the pg driver adapter
+  (`lib/prisma.ts`).
+- **`prisma migrate dev` fails here** — it's interactive and this environment
+  isn't. Use:
+  ```bash
+  npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --script 2>/dev/null > prisma/migrations/<timestamp>_<name>/migration.sql
+  npx prisma migrate deploy && npx prisma generate
+  ```
+- **After any migration, fully restart the dev server** (`preview_stop` →
+  `rm -rf .next` → `preview_start`). Turbopack HMR does not reload the
+  regenerated Prisma client, and the errors it produces are misleading.
+
+### Local binaries
+
+`ffmpeg`, `yt-dlp`, `whisper-cli` (with `ggml-base.bin` in
+`~/.cache/whisper-models/`). `psql` is at `/opt/homebrew/opt/postgresql@16/bin`
+and is **not on PATH** — use the full path.
+
+**Two whisper models, doing opposite jobs.** Detection runs a Whisper fine-tuned
+on Qur'anic recitation (`tarteel-ai/whisper-base-ar-quran`, Apache 2.0), built
+by `sh scripts/build-quran-model.sh` and pointed at by `WHISPER_MODEL`. The
+recitation gate runs a **general** `small`, via `WHISPER_VERIFY_MODEL`.
+
+Never put the fine-tune on the gate. It is better at recitation precisely
+because it is biased toward emitting Qur'anic Arabic, and the gate's whole
+question is how Qur'anic a transcript looks — so that bias inflates every
+negative. Measured: corpus coverage on real recitation went 0.784 → 0.950,
+0.685 → 0.862 and 0.589 → 0.907, but an Arabic news bulletin went 0.195 → 0.290
+and a lecture quoting hadith 0.400 → 0.484, against a 0.6 bar with the worst
+known real negative (a nasheed) already at 0.500. `small` for the gate rather
+than `base` because base scored an Abdul Basit mujawwad recording 0.324 and
+would have refused it as not being Qur'an.
+
+With `WHISPER_VERIFY_MODEL` unset the gate falls back to `WHISPER_MODEL`, which
+is now the dangerous direction rather than a harmless one — it logs loudly, and
+both `.env` and the Dockerfile set it explicitly. Keep it that way.
+
+**Production ships the gate model quantized**, and that is the one place dev and
+deploy deliberately differ. The `e2-micro` has 1GB of RAM shared with Next's own
+~250MB and the worker, and whisper holds the model plus its buffers on top, so
+the 488MB f16 `small` would OOM there while passing every test on a laptop; the
+image carries `small-q5_1` at 190MB instead.
+Measured over the same clips, that costs ~0.06 on the positive side only —
+lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
+`pnpm test:recitation` against the quantized file before touching either.
+
+## Architecture notes
+
+- **`lib/storage.ts`** is the only thing that touches files. Local disk in dev,
+  Cloudflare R2 in production, one env var apart. `storageKeyFor()` is the
+  inverse of `publicUrl()`; use it rather than re-deriving keys.
+- **Non-destructive audio editing.** `Track.editMap` holds `{start, end, keep}`
+  segments as offsets in the *original*; `originalAudioUrl` keeps the untouched
+  file; `audioUrl` is a render. **Every save re-derives from the original**, never
+  from the previous render — that's what stops edits compounding. The pure model
+  is `lib/edit-map.ts` (importable from the client); `lib/audio-edit.ts` spawns
+  ffmpeg and is server-only.
+- **A piece leaves an edit through `excludeWhere`, and only there.** The delete
+  button and the cleanup sheet both go through it, so "excluded" has one
+  definition and one shape in `editMap`. Excluding is not destructive — the
+  boundary stays with `keep: false`, which is what lets a save re-derive from
+  the original.
+- **"What isn't the surah" is planned in `lib/track-cleanup.ts`, and only
+  offered.** A Taraweeh recording is a rakah at a time — Fatihah, part of the
+  surah, rukuh and sujood, Fatihah again — so filed under one surah, everything
+  else in it is padding. `planCleanup` turns detection plus the silence scan
+  into a list of candidate pieces; the sheet shows it; `applyCleanup` excludes
+  what was ticked, in one dispatch so a single undo takes the lot back. **The
+  defaults are the design**: demonstrably-not-the-surah (every Fatihah, long
+  silence) arrives ticked, only-probably-not (unidentified audio, a different
+  surah) arrives unticked. Leaving a Fatihah in is an annoyance; deleting real
+  recitation that merely transcribed badly is not. The suggestion this replaced
+  offered the *first* Fatihah only, which left five in on the six-rakah
+  recording it was tested against. Whether it's already been applied is
+  **derived** from the segments, never latched — a flag left undo restoring the
+  audio but not the offer.
+- **Al-Fatihah is found by placing every word, not by segmenting and not by
+  scoring lines.** `findFatihahRecitations` runs `placeWords` (in
+  `lib/detect-ayah.ts`) over the whole transcript and reads off the stretches
+  that landed in Al-Fatihah; `findSections` is not used for this and must not
+  be, since its smoothing discards anything a window long. Until Nov 2026 it
+  scored each *line* for how Fatihah-like it was and chained the lines, with a
+  twenty-second floor. On the thirty-second lines an import really transcribes
+  in, that found 4 of the 6 on the six-rakah recording and none of the one in
+  the Ash-Shu'ara recording (between ayat 48 and 49); this finds 6 and 1.
+  The shared phrases are no longer a threshold's job: "ar-rahman ar-raheem" is
+  Al-Fatihah 3 *and* Al-Baqarah 163, but a word is given to the passage it was
+  recited in, so a phrase inside a surah is never left over to be read as
+  Al-Fatihah. `pnpm test:fatihah` carries eight of those.
+  **It says which, not when.** Whisper's times can sit most of a window early
+  — the fourth Fatihah's end came back at 12:09 against a real pause at 12:29 —
+  and `{ fine: true }` does not help, because the per-word onsets drift with
+  their line. Cuts made on these ranges need snapping to a real pause, and a
+  cut that must be right to the second wants forced alignment.
+- **A cut is made on measured times or not made unasked.** Whisper says what
+  was recited; its times are a by-product and sit up to a window from the
+  truth. On the six-rakah recording they put the start of one Al-Fatihah 5.7s
+  inside the surah before it and the ends of four others 10 to 22s early.
+  `lib/measured-words.ts` runs the wav2vec2 CTC model greedily
+  (`scripts/ctc_words.py`) to get every word's real start and end — the model
+  forced alignment already uses, behind the same `FORCED_ALIGN_PYTHON`, so on
+  the worker at home and never on the e2-micro. With those,
+  `findFatihahRecitations` places each cut's edges at the reciter's **widest
+  pause** among the few unplaced words beside the Fatihah (`widestPause`), not
+  by what those words say: telling "aameen" from the surah's own "ya bani
+  Isra'il" as text cut the "ya" off Al-Baqarah 40 and left a nine-second
+  aameen in elsewhere, while in time the pause before the surah was 2.6-10.7s
+  against 1.3-2.2s before an aameen. All fourteen edges of seven real
+  Fatihahs landed within 0.4s of the truth.
+  `lib/auto-cleanup.ts` then takes them out on import, link or upload, through
+  the same `cutRanges` an edit uses — original kept, one undo. **Only a
+  rakah's** (`rakahFatihahs`; the owner, Nov 22 2026: "we don't want to make
+  any mistakes", then "up to you, do hella research"): two or more in a
+  recording all go; one alone goes when the surah follows it (20+ measured
+  words after), and one with nothing of the surah after it stays. Researched
+  on seven YouTube Taraweeh uploads: one held four, three none, and three
+  were single rakahs (Fatihah, aameen, surah) — the commonest shape, which
+  "twice" alone would have left in. **An edge never passes a long fused
+  word that may hold the surah** (`MAX_EDGE_WORD_SECONDS`, 6s; aameens
+  measure 1-3s): the CTC model wrote "aameen + Ta-Ha" as one 10.6s token and
+  the old cut took Ta-Ha 1 with the Fatihah; on a YouTube Ar-Rahman it took
+  Ar-Rahman 1, the "wa liman" of 46 and the end of 61. It may pass one only
+  where the surah's words show nothing is missing (`firstOfAyah` /
+  `lastOfAyah` on `placeWords`): the Ash-Shu'ara Taraweeh's 9.2s "ad-dallin
+  … aameen", followed by 49 from its first word, is still cut whole.
+  **Where the surah resumes whole** (`resumesWhole`: ayah 1's first word, or
+  the next ayah's after the last one heard) the cut runs right up to it, not
+  to the widest pause: two Abualnaja uploads (Nov 23 2026) left "ad-dallin
+  aameen" in, one an opening Fatihah before Al-A'la 1 (nothing before, so no
+  passing), one with a fused aameen whose quiet after was shorter than
+  before. The six-rakah Al-Baqarah and Ash-Shu'ara cut identically. Skip
+  breaks uses the same rule (`recordingFatihahs`, `BREAK_CHECK_VERSION` 5).
+  No production recording holds a Fatihah inside another surah. Proven by
+  cutting and re-measuring: Al-Baqarah 150 Fatihah words before and 0 after,
+  711 of the surah before and 717 after; Ash-Shu'ara 22 and 0, 587 and 587.
+  **A surah's last word fused into the Basmala is found by the sound**
+  (`pauseAfter`, Nov 28 2026). Moaz Abied's Yusuf cut started at 632.29,
+  inside "al-muhsinin": the CTC model wrote it and the Basmala as one 5.75s
+  token, under the 6s bar, with 0.14s before it. An audit of production's
+  auto-cuts found Abualnaja's Al-Kahf had lost 18:98's "haqqa" the same
+  way, the token there *placed* as Al-Fatihah 1. Where the surah's last
+  placed word doesn't end its ayah and the next token opens with that
+  ayah's next word (`nextWord` on `placeWords`), the cut starts at the
+  first pause 15 dB under that word's voice, or is not made. The text
+  check is load bearing: Gebril's An-Nahl had the Basmala's "الله" placed
+  as An-Nahl 80. Not lower than 15 dB: Al-Kahf's held qaf is a 0.6s
+  near-silence inside "ḥaq-qā". Re-run over all 47 production recordings
+  with an auto-cut plus the local six-rakah Al-Baqarah and Ash-Shu'ara: 45
+  identical, the two fixed, both Al-Baqarahs 1300.4 → 1300.42 inside the
+  same pause. Auto-cleanup cuts no Fatihah without the loudness envelope now.
+  **The end side is the mirror** (same day): where the surah resumes after
+  the Fatihah partway into an ayah, its opening words were said unmeasured,
+  so the cut ends at the last real pause before its first placed word, or no
+  more than the post-roll past the last word it takes. Gebril's Al-Hajj had
+  lost the "man" of 22:15 in production and would have lost 55's "wa";
+  Abualnaja's Az-Zumar 6's "kha-". No text check there: the words missing
+  are the ones nothing heard. **A Fatihah word placed in the surah is given
+  back** (`adoptStrays`) when it is exactly the Fatihah word due beside a
+  placed one, under 0.3s from it, and lone in its surah on the far side:
+  Gebril's An-Nahl ("الله" as An-Nahl 80) and Al-Hajj ("الحمد" as 22:24) left
+  "bismillah" and "al-hamdu" in, and his Yunus ("عليهم" as 10:10) ended mid
+  ayah 7 and hid that 10:9 followed 10:8. The mirror misfired on that Yunus
+  until this ran first. **Whole ayat unheard before the surah's first placed
+  word are held off by the widest quiet** (`widestQuiet`, same day): Qari
+  Ahmed Ali's Ash-Shura → Fatihah → Az-Zukhruf placed nothing before 43:2,
+  and the cut took the Basmala and "Ha Mim" voiced in the gap. Letters break
+  between themselves, so it is the widest stretch of quiet after the
+  Fatihah, not the last one. Over all 60 production cuts: 47 identical, 11
+  under 0.1s, Abualnaja's Ash-Shu'ara 0.7s narrower in the same quiet. A placement is context: a fixture of a short window
+  may not reproduce it, so check a fixture fails on the old code.
+  **An opening Fatihah before an excerpt** (nothing of the surah before it,
+  the surah taken up past ayah 1) is cut to the reciter's last pause before
+  the excerpt's first word (`excerptOpening`, Nov 28 2026). Four Abualnaja
+  single rakahs kept 8-16s of a drawn-out "ad-dallin" (6.1-10.4s, over the
+  6s bar) and aameen. The opening is read off the words: the short first
+  words the matcher leaves unplaced ("يا", which the corpus joins to "أيها"
+  and "بني"; "قل" fused onto an aameen, found in the sound and taken only
+  if what is voiced before it is an aameen's length). Between may be only
+  ad-dallin and aameen, and the ayah before must have four words besides the
+  Basmala the corpus prints into ayah 1, or Ar-Rahman 1 could be inside.
+  "Ad-dallin" is read in all the shapes the model writes it: "الضالين",
+  "ضاليمن" with no article (Aal-E-Imran 122), "الضي" + "لينمن" in halves
+  (156); and "يا"+"ايها" is tried as the corpus's one word before "ايها"
+  alone, which is a letter from it and left "يا" unexplained. The same rule
+  runs after a rakah's Fatihah mid-recording when the surah takes up at the
+  ayah after the last heard, and takes a token that *opens on* "ad-dallin"
+  with the ayah's first word fused on its end: Ahmed Ali's "الضالينمالحج",
+  21.3s, cut at the quiet inside it only if what follows that quiet is a
+  word's voice (3s at most). **The start side has both shapes too**: the
+  surah's last word and the Fatihah's opening in one token, unplaced
+  ("العميمالحمد", Al-Baqarah 137, `fusedFatihahOpening`) or placed as the
+  surah's last word ("يعتلو", 10.4s, the Basmala inside it, 2:61). Where the
+  token ends on the Fatihah word due, or is over 6s right before a Fatihah
+  whose opening nothing measured, the cut starts at the first real pause
+  after half a second of the surah's word, earlier than the bar allowed.
+  **A takbir fused onto the opening goes too** (`takbirOpening`, Nov 29
+  2026): Ahmed Ali's Night Eight wrote "اكبرالحمد" unplaced four times and
+  the cuts began on "lillahi". Read back from the Fatihah's first placed
+  word over the words due before it (unplaced, or a lone stray), a token
+  opening on "akbar" and ending on the word due starts the cut, with the
+  "Allahu" said just before it: a takbir is never the surah. **A run
+  short of the three-ayat floor only because its opening came out garbled**
+  is read back (`openingReadBack`): Night Fourteen placed ayat 6-7 whole and
+  left "كررالحمد", "العالمينالرحمايوم", "لدينااك", "واياستعين" unplaced, so a
+  whole rakah's Fatihah was never cut. Unplaced tokens matching the Fatihah's
+  earlier words in order, whole or at either end of a fused token, count;
+  reached back to a takbir, its "Allahu" goes too (`takbirPause`, past the
+  dip between its two words). **An aameen follows the Fatihah within 3s**
+  (`MAX_AAMEEN_QUIET_SECONDS`): that night's Al-Isra Basmala came after 9.5s
+  of quiet with 3.2s of voice, was taken for the aameen and cut. A kept
+  stretch's margin is left before where its sound rises (30 dB under ayah 1's
+  voice), not where it crosses the pause line: a Basmala's "b" comes up soft.
+  Over the 49: 45 identical, Sajjad Gul's Ibrahim 32 lost its aameen and 8s.
+  **What is said before ayah 1 is kept** (`keptBeforeOpening`, same day):
+  where the surah resumes whole at ayah 1 the cut ran right up to its first
+  placed word, through a Basmala the model wrote none of (fused into a 20s
+  "ad-dallin", or nothing) — Ahmed Ali's Al-Mulk and Al-Mujadila, and in
+  production Gebril's Yunus and Al-Hajj, and Abualnaja's Qaf lost the "Qaf"
+  of ayah 1 itself. Now the voice after the Fatihah is read as stretches:
+  begun at its last placed word or a measured "ad-dallin" is the Fatihah's,
+  one of an aameen's length (3.5s of voice within 10 dB of ayah 1's, so a
+  hall's echo doesn't count) is the aameen, anything else with 1s of voice
+  at that level stays. A placed token over 6s is the Fatihah's only from
+  its start: Ahmed Ali's Al-Isra had a 20.9s "ad-dallin" ending inside the
+  Basmala, and an aameen 10 dB down that counted as a click until clicks
+  were judged by length (`scripts/fixtures/fatihah-basmala-isra-1.json`).
+  Without measured times nothing is cut unasked and the form goes on offering
+  whisper's ranges to be ticked — which still carry whisper's error.
+  `quran-asr-tiny` was tried for this job too, since it could run on the
+  server; its boundaries were up to 28s out.
+- **Every cut is asked one question last: does it leave every ayah whole?**
+  (`lib/cut-check.ts`, Nov 29 2026; the owner: "its really bad if an ayah
+  gets cut off".) The rules above each place an edge for one shape and were
+  each bought by an edge heard wrong; this does not care which rule placed
+  it. From measured words and the loudness: no run of the surah's words
+  inside the cut, no edge in the middle of a sound, and the surah's last word
+  before a cut ends its ayah and its first after a join opens one (a fused
+  token's surplus letters, unplaced tokens and voice in the kept gap count
+  as the missing words heard). Where only the sound or a crossing word is in
+  doubt, the join is **heard**: six seconds either side by the Qur'an model,
+  which must end on the ayah's last word and resume on an ayah's first
+  (`joinReadsWhole`; "يا أيها" is one corpus word and two of whisper's).
+  `lib/cut-gate.ts` applies it to every Fatihah an import cuts unasked: a
+  cut that fails is not made, so a new shape costs a Fatihah left in, not an
+  ayah. `pnpm cuts:check` asks it of every stored cut (`--hear` to confirm
+  by ear, `--clips <dir>` for the joins left to listen to), cached in
+  ~/.cache/layl-cuts. Its first run over production's 384 cuts found a cut
+  holding Gebril's Al-Anbiya 36-44 whole, two through an ayah's opening
+  fused onto "ad-dallin" (29:53 "wa yasta'jilunaka", 9:112 "at-ta'ibun"),
+  four starting inside a Basmala Gebril and Abualnaja say without a breath,
+  held endings clipped (17:15, 19:84, 6:19), and takbirs and aameens left at
+  joins; all fixed by hand that night, backups in ~/.cache/layl-cuts/backups.
+  The sound check alone is too eager (a hall's reverb sits 15-19 dB under
+  the voice), which is why hearing decides it. `pnpm test:cut-check` holds
+  the real cases, stored and fixed.
+- **A rakah's rukuh and sujood go with its Fatihah on import**
+  (`lib/rukuh-cuts.ts`, Nov 30 2026, the owner's "Yes, cut them" and their
+  verdicts on real joins). Each Fatihah cut is extended back to just after
+  the rakah's last word, and the tail after the last rakah is cut: the edge
+  where the sound has died (20 dB under for 0.2s) or the dip before a new
+  sound rises 6 dB; anchored on the last spoken token that isn't dhikr; a
+  token that runs past its word (fused onto a takbir, or holding a silence
+  and the "sami'a") is read for where the word itself ends; a rakah's last
+  word needs three of the surah's words within ten seconds, so a Fatihah
+  word placed in the surah isn't taken for it. Not cut where the stretch is
+  over 45% voiced, holds 4s of full voice, or whisper hears the surah in it.
+  Every cut it makes goes through the gate, and a refused one falls back to
+  its Fatihah alone, asked again. Rebuilt over Ahmed Ali's 44 hand-checked
+  nights (`scripts/.rukuh-compare.ts`): 162 of 183 cuts within 0.5s of the
+  stored ones, the rest either cleaner (sami'a taken that was left in) or
+  refused (the 5:95 break). `pnpm test:rukuh-cuts`.
+- **The trim editor's timeline is collapsed, the data is not.** `toEditedTime`
+  and `toOriginalTime` map between the two. Everything stored, played or cut
+  stays in original offsets; only the drawing is in edited ones. `WaveLayout`'s
+  `toX`/`toTime` deliberately take and return **original** seconds and collapse
+  inside, so callers never hold an edited offset — that asymmetry is what keeps
+  the playhead on the waveform, and it's the thing to preserve when changing
+  either file. `pnpm test:edit-map` covers the round trip.
+- **All audio cuts use `-c copy`.** Never re-encode: this is an archive.
+  One exception was made, with the owner's OK, Nov 2026: stored files are
+  constant-bitrate MP3, because iOS seeks a VBR file through its Xing table
+  and lands tenths of a second off — the follow-along highlight came on after
+  the reciter's "wa" on every play that began with a seek. Imports encode at
+  160k CBR (`lib/extract.ts`); the eleven older VBR files were converted by
+  `scripts/cbr-convert.ts`, which proves 0 ms offset before uploading and
+  keeps the old objects. Check a new stored file's header says `Info`, not
+  `Xing`.
+- **Waveform peaks are computed server-side** (`lib/audio-peaks.ts`). Decoding a
+  37-minute recitation in the browser is ~800 MB as Float32 and will crash mobile
+  Safari. The waveform is hand-drawn on a canvas so zoom, scroll and overlays stay
+  pixel-aligned — and, since the strip collapses, so the bars can be drawn on one
+  grid across a cut rather than laid out range by range, which leaves a seam.
+- **Volume is levelled in the bytes as they're served, never baked into the
+  file.** `Track.loudnessLufs` and `truePeakDb` are measured
+  (`lib/audio-loudness.ts`, ffmpeg `loudnorm`); `gainDbFor` in `lib/loudness.ts`
+  turns them into a gain toward -16 LUFS, a lift capped at the headroom to -1
+  dBTP; `stepsForGain` (`lib/mp3-gain.ts`) makes that whole 1.5 dB steps of
+  every frame's `global_gain`, the mp3gain technique — no decode, no
+  re-encode, so the `-c copy` rule holds and the stored file never changes.
+  The service worker serves `/level-audio?u=…&g=…` (`lib/levelled-audio.ts`,
+  `public/sw.js`, whose `public/mp3-gain.js` is generated by
+  `scripts/build-mp3-gain.ts` and must stay public in `proxy.ts`); Discover
+  levels the bytes it appends itself. **Until Nov 23 2026 it was
+  `HTMLMediaElement.volume`, and iOS ignores that** (WebKit gates it behind
+  HAVE(MEDIA_VOLUME_PER_ELEMENT); the value reads back, the sound doesn't
+  change): on the phone the app is used from, nothing was levelled, and the
+  owner heard reciters 8 dB apart. Measured lossless: two steps on Hani
+  Arrifai's Ad-Duha took -20.9 to -17.9 LUFS, the decode fitting the original
+  times √2 to -58.5 dB. At -16, 81% of the library lands within 1 dB; the rest
+  peak too high to lift without a limiter, which would mean re-encoding.
+  Without a worker in charge (first open, development) a recitation plays as
+  it is, and `/level-audio` on the server redirects there. A range is read
+  with `RANGE_PAD` either side or its edge frames level differently
+  (`pnpm test:mp3-gain`, `pnpm test:level-audio`). Null loudness still means
+  "play it as it is"; backfill with `pnpm loudness:measure`.
+- **Nothing may route the `<audio>` element through Web Audio.** This is the one
+  rule that outranks levelling quality. iOS suspends an AudioContext the moment
+  Safari is backgrounded or the phone locks, and an element routed through a
+  suspended context is silent — so a gain node costs background playback entirely,
+  on the platform this app is almost only used from. The consequence is that
+  levelling can attenuate and never lift (`HTMLMediaElement.volume` is capped at 1),
+  which is why `playbackGainDb` clamps at 0: loud downloads come down toward the
+  target, quiet phone captures stay quiet. Same direction as Spotify. It also means
+  the element needs no `crossOrigin` — nothing reads its samples, and requiring CORS
+  would only break hosts that don't send the header.
+- **Follow-along is forced alignment, not detection, and the difference is
+  load bearing.** `lib/ayah-align.ts` walks a timestamped transcript against
+  the vendored corpus for a **known** surah, with a monotonic cursor. Detection
+  asks "which passage is this?" and can answer with the wrong surah — the
+  "Sad 74" trap above; alignment only ever asks "how far into this surah are
+  we", which makes that whole class of error unrepresentable. Two things guard
+  the cursor and both were bought with a failure: `FORWARD_WINDOW_WORDS` (a
+  900-word window let Al-Baqarah's own repeated phrasing pull the cursor to
+  ayah 144 where the audio said 26) and `MIN_ANCHOR_RUN`, which is the same
+  contiguous-run lesson `detect-ayah.ts` already carries — scoring scattered
+  word matches let an opening Al-Fatihah shove the cursor past ayat 2-10. The
+  Basmala is discounted when anchoring for the same reason: the corpus stores
+  it on ayah 1 of every surah but At-Tawbah, so it is four words that match the
+  front of every Fatihah.
+- **A highlight that lingers is this feature's wrong label.** `MAX_HOLD_SECONDS`
+  bounds how long an ayah stays lit past the last word heard of it. Without it
+  an ayah's end ran to wherever the next matched ayah began, so on the
+  six-rakah Taraweeh recording ayah 10 was highlighted for 90 seconds — across
+  a whole Al-Fatihah — asserting it was still being recited. Highlighting
+  **nothing** through dhikr is the correct answer, and `activeAyahIndex`
+  returning -1 is a real answer rather than a failure.
+- **When an ayah starts is measured, not inferred.** `lib/ayah-align.ts`
+  answers *which* ayat a recording holds, which it does well; whisper cannot
+  answer *when*, because its timestamps are a by-product of decoding rather
+  than a measurement and drift a word or two on held mujawwad notes — seconds,
+  at that pace. `lib/forced-align.ts` asks the other question: given the audio
+  and the exact text, a CTC model scores every 20ms frame against the known
+  characters and dynamic programming picks the one best path. Nothing can be
+  misheard because nothing is being heard. Measured with the same onset probe:
+  Ash-Shu'ara went from 3 of 8 ayah starts landing exactly on the word to 7 of
+  8, and "slightly early" disappeared rather than shrank.
+  The model is `rabah2026/wav2vec2-large-xlsr-53-arabic-quran-v_final`
+  (Apache 2.0), which emits Uthmani characters, so the corpus aligns as it
+  stands with no grapheme-to-phoneme step. **Not** whisper.cpp's `-dtw`, which
+  is the flag built for this and silently returns `t_dtw = -1` for every token
+  against the Qur'an fine-tune.
+  Optional at runtime: `FORCED_ALIGN_PYTHON` unset means the whisper timings
+  stand. The app image does not carry torch — it is ~2GB the app never uses —
+  so the align workflow installs it, cached, and the e2-micro never sees it.
+- **Forced alignment is given somewhere to put audio that isn't the surah.**
+  CTC must lay its text across everything in the window, and CTC is peaky —
+  most frames of any speech score well as blank — so stretching an ayah over
+  foreign audio is cheap and nothing in the scores objects. The Ash-Shu'ara
+  recording holds a whole Al-Fatihah between ayat 48 and 49, and ayah 49 was
+  placed 12.3s early, inside it. `STAR_LOGP` in `scripts/forced_align.py` adds
+  an "anything" token before, between and after the lines of a chunk at a flat
+  cost per frame. Ayah starts landing exactly on the ayah, of all of them:
+  Ash-Shu'ara 53 → 91 of 104 against whisper's timings, the six-rakah
+  Al-Baqarah 28 → 39 of 52 with "early" going 5 → 0. The table is on the
+  constant; re-score before moving it. What it does **not** fix is a seed so
+  wrong that the ayah's real audio is outside its chunk's window — Ash-Shu'ara
+  48, a three-word ayah whisper filed inside that Fatihah, is still there.
+- **An ayah's end is measured too, and the method is written on the row.**
+  The end is the first pause at or after the ayah's last character
+  (`withMeasuredTimes`), joined to the next ayah only when that follows within
+  `MAX_HOLD_SECONDS`; it was "the next start, capped at thirty seconds", which
+  lit the last ayah before every rukuh through half a minute of dhikr.
+  `ayahTimings.method` says `forced` or `whisper`, because nothing else could:
+  in Nov 2026 all 1,145 aligned tracks in production turned out to be
+  whisper-timed, two months after forced alignment shipped — the only workflow
+  with torch had not completed a run since, and the import worker never had
+  it. `pnpm ayat:align` treats a whisper-timed row as stale wherever
+  `FORCED_ALIGN_PYTHON` is set, and `--refine` re-measures a stored timeline
+  without paying for whisper again: 53s for a 13-minute recitation against
+  276s + 68s for the full alignment. Locally the interpreter is
+  `~/.cache/forced-align/venv/bin/python`; it is not in `.env`, so set it for
+  the run.
+- **Most ayah timings are fetched, not computed.** mp3quran times its own
+  recordings (`api/v3/ayat_timing?surah=N&read=R`) and nine of the ten
+  reciters streamed from it are covered; `pnpm ayat:published` writes those
+  with `method: "published"`. As of Nov 2026 the library is 1,009 published
+  and 141 forced, none whisper. Maher Al Meaqli is the exception — the only
+  read published for him is a different recording — so his 114, the 17
+  tracks the importer refused, and every upload stay on forced alignment.
+  The read ids are a hand-matched table in `scripts/published-timings.ts`,
+  so nothing is written on its say-so: a track is accepted only if the
+  published timeline is the right length for our file *and* agrees with the
+  timeline already stored. Published timelines list every ayah from 1, which
+  the aligner's did not always — its lists started at ayah 2 wherever whisper
+  dropped a one-word opening or Al-Fatihah's Basmala, because `located` is
+  whisper's account of which ayat are there and "alif laam meem" drawn out
+  over six seconds reads to whisper as nothing. `alignTrack` now hands ayah 1
+  to forced alignment anyway when the track is filed from the surah's start,
+  ayah 2 was found and ayah 1 is three words or fewer (for Al-Fatihah: when
+  the Basmala was heard). Measured on Ash-Shu'ara, where whisper found 2-104:
+  ayah 1 placed at 0.0-7.4s, and the drift test still 11 of 11 on target.
+  The fifteen stored timelines that started at 2 were re-measured on Nov 16;
+  only Al-Fatihahs with no Basmala heard still do, which is correct.
+  **A dropped *run* is handed over too** (`droppedOpeningRun`): eight
+  production timelines started at ayah 3 to 7 with 13-30s unaccounted for —
+  Ya-Sin from 7. The run goes to forced alignment only when the gap fits the
+  missing text at a pace within 4x of the recording's median, and comes back
+  out if what was measured is impossible (`recoveredToKeep`). The muqatta'at
+  are the exception both ways: said as letter *names*, they are slow by nature
+  and the CTC model can't place them — Ash-Shura's "حم" and "عسق" both landed in
+  ayah 1 — so a letter-ayah measured under 0.5s a letter drops itself and what
+  is before it, and the opening highlights nothing rather than the wrong ayah.
+  Checked by transcribing every recovered slice: Ya-Sin 1-6, the three Ha
+  Mims, Al-Haqqah, Maryam all on their own words. **The opening check answers
+  whether as well as where** (`openingFormula`): whisper stretched Maher Al
+  Meaqli's Basmala over its whole 12s window, the length bound threw the
+  answer away, and his Al-Fatihah lost ayah 1.
+- **A reciter who goes back is timed going back.** `alignAyat` keeps the
+  recitation as passes: a line that jumps back to an earlier ayah, matched
+  solidly, starts a new one, and it stands only once it has matched eight
+  words *inside* the ayat it went back over (`REPEAT_CONFIRM_WORDS`) and does
+  not overlap the pass before it in time. So a timeline can hold an ayah more
+  than once, in recited order; `parseAyahTimeline` sorts by time, forced
+  alignment reports by line (`byLine`), and the view lists each ayah once and
+  lights it on every recitation. Gebril's Al-Alaq (1-5, 1-5, on) went from
+  48s dark to 9; Al-Ajmy's Al-Ma'arij gained 17 repeats, each probed on its
+  ayah. Measured on 20 real transcripts: 18 came out byte-identical to the
+  matcher before passes. Each guard was bought by a false repeat — the
+  opening re-read overlapping itself (Maher's Ibrahim, Al-Jinn), a phrase in
+  ayat 1 and 5 of Ibrahim, a pass interleaving with An-Najm 23-28.
+  **A refrain is not a repeat** (`pnpm test:repeats`). `bestPosition` tried
+  candidates by corpus position, so once its window reached behind the
+  cursor the copy of a phrase *before* the reciter was tried first: every
+  forced Ash-Shu'ara held 124-186 fake repeat entries ("إن في ذلك لآية" closes
+  eight stories in the same words), Ar-Rahman up to 86, and on Saud
+  Al-Shuraim's Ash-Shu'ara 15 of 226 taps landed on the ayah tapped. Fixed
+  Nov 19 2026 by sorting nearest the cursor, ahead counting 1.5x; real
+  repeats (Gebril's Al-Alaq, Al-Ajmy's Al-Ma'arij, the bench's Al-Mulk) came
+  out the same or closer. `pnpm repeats:probe` caches real transcripts in
+  `~/.cache/layl-repeats` and diffs the matcher's output in seconds.
+  **Three words don't carry the cursor far** (`FAR_AHEAD_WORDS`, Nov 21
+  2026): a line landing more than 40 words ahead needs `REPEAT_MIN_PAIRS`
+  of agreement, not just a three-word run. On Al-Ajmy's Maryam
+  "للذين امنوا يعملون" matched ayah 96, 23 ayat on; 74-86 then never
+  matched, a false repeat appeared at 79, and the highlight ran ahead of
+  him for a minute. Tap check after: 96 right and 1 wrong, against 71 and 21.
+  48 of 50 cached transcripts came out identical.
+- **Ayah 1 is aligned on its own words.** The corpus prints the Basmala inside
+  ayah 1, and `scripts/forced_align.py` used to hand CTC that text after the
+  Basmala's own line, so ayah 1 lit mid-formula: At-Tur 1.2s against 4.0,
+  Al-Jinn 1.3 against 4.8, Gebril's Al-Alaq 3.1 against 14.1. Timelines
+  stored before Nov 17 2026 still carry it until re-aligned.
+- **A chunk never reaches behind the previous chunk's last measured end.**
+  The backward padding that forgives a late seed also hands a chunk the tail
+  of the ayah before it, and on Mishary Alafasy's Al-Fatihah the "مَٰ" of
+  "مَٰلِكِ" was matched to the same characters inside "ٱلرَّحْمَٰنِ" — ayah 4
+  marked four seconds early, so tapping it played ayah 3. Found by a person
+  reading along on a phone, not by any probe here.
+- **A chunk aligns the next chunk's first line too, and opens where it put
+  it** (`LOOKAHEAD_LINES`, Nov 21 2026). With nothing after its last line
+  but the star, a line whose words come back a few seconds on could take the
+  later copy — Ar-Rahman's refrain — and the next chunk, barred from
+  reaching behind, crushed what was between into a second each: on Maher's
+  Ar-Rahman a tap on 22 played 24. A second line rides along only when the
+  first is itself a refrain (67, said again at 69); always two moved Gebril's
+  Al-Alaq 1 early. Over 38 forced timelines, hearing every start that
+  moved: 29 fixed, 3 broken, two of those a reciter saying the ayah twice.
+  The table is on the constant. `FA_LOOKAHEAD=0` gives the old chunking.
+- **A window too long to run whole is run in pieces** (`window_logits`,
+  `WHOLE_WINDOW_MAX_SECONDS` in `scripts/forced_align.py`, Nov 29 2026). The
+  timeline is kept in the original's offsets, so a Taraweeh night cut down to
+  one surah still hands the aligner every stretch that was cut: Gebril's
+  Al-Anbiya gave it one 760s window across an eleven-minute talk, and since
+  the model's memory grows with the square of the window macOS killed it three
+  times. Past 300s the model runs in 60s pieces (3s of context each side,
+  trimmed) and the frames are joined, so the alignment still sees the whole
+  window; real windows measured up to 286s and run whole as before (An-Najm's
+  output byte-identical old against new). The last chunk, which runs to the
+  end of the file, ends 120s after its last line's seed when it passes the
+  bar: Al-Anbiya's original holds nineteen minutes of Witr and du'a after the
+  surah, and ayah 112 had been placed in them, at 4248s against 3407s. A cap
+  that cut every window past 180s was tried first and broke Al-Hajj (ayat 5-12
+  up to two minutes late): a rakah and its rukuh, sujood and Fatihah make a
+  real window longer than that.
+- **Tagged excerpts align from their tag.** `alignAyat` takes the track's
+  `ayahStart` as both the cursor's start and a floor. Without the first, a
+  clip from deep in a surah never matched (the search only looks a few
+  hundred words ahead); without the second, the look-behind placed ayat
+  before the clip's real start.
+- **Chunking is where forced alignment lives or dies, and `pnpm
+  test:forced-align` is what keeps it honest.** That test cuts audio at each
+  reported time and identifies which ayah is *really* there, so a slip of two
+  ayat reads as two rather than as an unreadable clip. Three recordings, three
+  different failures, each of which bought a rule: whisper's times seed the
+  chunks, but every tied run is repaired between its trusted neighbours — the
+  first member of a tie included, since on the six-rakah recording whisper
+  stamped ayat 40-48 all at 1517.6s when ayah 39 is at 1279.6 and ayah 50 at
+  1561.3, and believing that started a chunk four minutes late. Where the
+  anchors are gone entirely *and* the recording is dense enough to be nothing
+  but recitation, text proportion seeds instead and passes iterate — Ar-Rahman,
+  whose refrain recurs 31 times, went 4, 4, 3, 0 ayat of worst drift by pass
+  count. Density is what separates that from a Taraweeh recording at 4.2
+  chars/s, half of which is Al-Fatihah and dhikr in no surah's text: there,
+  iterating slid every probe two or three ayat, so a healthy seed gets exactly
+  one pass.
+- **The Basmala is a line of its own, and only where it was said.** Every surah
+  but At-Tawbah opens with it, the reciter says it, and it is not one of that
+  surah's numbered ayat — so it is carried as `ayah: 0`, shown without a
+  number, and Al-Fatihah is untouched because there it genuinely is ayah 1.
+  Forced alignment must consume every line it is given, so an absent formula
+  does not go unplaced: it is squeezed in ahead of ayah 1 and steals the
+  opening, measured at 0.00s with ayah 1 at 1.22s on a recording that opens
+  straight on the muqatta'at. `openingFormulaSeconds` gates it and answers 0
+  where there is none. On Ad-Duha the two methods agree without being made to —
+  that check ends the formula at 2.58s, forced alignment starts ayah 1 at 2.30s.
+- **Ayah timings are stored in original offsets** (`Track.ayahTimings`), the
+  same frame as `editMap` and for the same reason — a save re-renders from the
+  original. `app/api/tracks/[id]/ayat` is the only place that converts, joining
+  the Arabic on from the corpus and mapping through `toEditedTime` so the phone
+  receives neither the 1.3MB corpus nor the edit model. Ayat inside a cut
+  collapse to zero length there and are dropped: they are never heard.
+- **The Basmala is skipped before the opening is timed.** Every surah recording
+  but At-Tawbah's opens with one, the corpus deliberately doesn't carry it, and
+  the detection fine-tune declines to transcribe it — of six recordings from six
+  reciters, five open with one and the fine-tune transcribed it in a single one
+  of those five. That leaves three to
+  seven seconds at the front that no transcript accounts for, and whisper only
+  ever assigns times *within* its thirty-second decode window, so it spreads
+  the words it did hear across the whole of it and every time in the first
+  window comes back early by roughly the formula's length. Measured on Hani
+  Arrifai's Al-Mutaffifin: ayah 1 timed at 0.00s against 4.8s, ayah 2 at 3.31s
+  against 8.3s, ayah 3 at 10.88s against 14.5s, decaying to nothing by the end
+  of the window. Reading along, that is the highlight running several seconds
+  ahead of the reciter through the opening of every recitation in the library —
+  which is exactly where anyone reading along starts.
+  `openingFormulaSeconds` finds where the formula ends by asking the **general**
+  `small` the gate already carries, not the fine-tune: the fine-tune is better
+  at recitation precisely because it is biased toward emitting Qur'anic text,
+  and the Basmala is the one utterance it reliably won't emit. It is read from
+  12 seconds of audio rather than 30 for the same reason the window matters —
+  given more, whisper runs the formula together with the ayat after it into one
+  line, and telling those apart is the whole check. Measured: 12s and 15s
+  returned the Basmala as its own line on all six, 20s and 30s ran a Maher Al
+  Meaqli Ash-Shams into an 18.6-second line reaching ayah 5. A line that isn't
+  the formula *alone* is refused, and refusing means doing nothing, so the
+  failure mode of this check is the bug it was written to fix.
+- **Only the first window is re-read, and that is not an economy.** Seeking past
+  the formula moves every window boundary after it, which changes which words
+  whisper drops throughout the recording. Measured on the same recitation,
+  transcribing the whole file from 4.5s fixed ayat 1-6 and cost ayat 17-19 and
+  29 two to four seconds each — a stretch the model had transcribed under the
+  old phase went missing under the new one. So `transcribeWithTimestamps`
+  splices a second, short pass over the first window only: ayat 1-6 corrected,
+  every other ayah byte-identical to what it was. Whisper is deterministic given
+  the same input and flags, which is what makes "byte-identical" a check you can
+  actually run.
+- **The timeline carries a version, and the backfill skips what is current.**
+  `AYAH_TIMELINE_VERSION` in `lib/ayah-timeline.ts` is bumped when a change
+  alters what a stored timing *means*; older versions are still read and still
+  followed, they are simply stale. This exists because the bytes cannot answer
+  it — 612 of 613 tracks re-aligned under `--force` came out identical — so
+  `pnpm ayat:align` used to have no way to resume a re-align, and a run that
+  died had to redo everything. Bump it only when no backfill is in flight: a
+  run already going loaded `lib/align-track.ts` at startup and would keep
+  writing the old number.
+- **Alignment never runs in a request.** It transcribes the whole recording.
+  `lib/align-track.ts` is the seam, called from `scripts/import-worker.ts`
+  after a job is already marked done — best effort, and it swallows its own
+  errors so a failed alignment can't rewrite a completed import as a failed one
+  and buy the download again. Everything else is `pnpm ayat:align`, at home.
+  It refuses below `MIN_ALIGNMENT_COVERAGE` rather than storing a timeline that
+  has lost the recitation.
+- **Re-aligning a track is deterministic, and nothing records which model wrote
+  a timeline.** Measured during the Sep 2026 backfill: of 613 tracks re-run
+  under `--force`, 612 came out byte-identical to what was already stored. That
+  is reassuring about the aligner and awkward for a backfill, because it means
+  the stored value cannot answer "was this written before the b4b585b timing
+  fix or after". A long `--all --force` run that dies therefore has no clean
+  resume: restarting plainly redoes everything, and dropping `--force` skips
+  precisely the stale rows. Comparing against a snapshot taken mid-run is the
+  workaround and it is conservative rather than exact — it redoes anything
+  whose bytes didn't move. The stamp this wants already half exists: the stored
+  object carries `version: 1`, which was never bumped when b4b585b changed what
+  a timing means. Bumping it there, and having `--force` mean "anything not
+  aligned by the current version", is the whole fix — but do it when no
+  backfill is in flight, since a running one loaded `lib/align-track.ts` at
+  startup and would keep writing the old number.
+- **A transcript is placed in the Qur'an as one sequence, not scored ayah by
+  ayah.** `detectAyahRange` in `lib/detect-ayah.ts` lets every distinctive
+  word vote on where the passage would have to start, then aligns the text
+  word for word against that neighbourhood. Until Nov 2026 it asked each ayah
+  whether it appeared *somewhere* in the text, and that was the fault behind
+  "wrong range" and most of Needs tagging — not the model. Measured on 81
+  clips of known surah and range: handed the **exact text** the old matcher
+  got 74 right and wrote 6 wrong ranges at confidence 1.000 (two-word ayat
+  could never count; Al-Kafirun 3 and 5 are the same words; Al-Qari'ah 9-11
+  came back as Al-Haqqah). Through the real model it went 63 right with 14
+  wrong ones applied, to 80 with 1. Matching a 24-minute transcript went from
+  46s to 2s on the way.
+  **The model was tested and kept.** Over the same clips a Qur'an-tuned
+  whisper-small, wav2vec2-large and the 19MB `Abdou/quran-asr-tiny` all
+  labelled no better (78, 78 and 76 of 81 against 80), so a bigger model is
+  not the next thing to try. Untested and worth knowing about if real phone
+  captures still mislabel: `Muno459/fastconformer-quran` (gated, no-profit
+  licence), whose own benchmark has it far ahead on phone audio.
+  Confidence is now the lower of "how much of what was heard the passage
+  explains" and "how much of the passage was heard", so the auto-apply bar
+  was re-measured rather than carried over — 0.65, see `AUTO_APPLY_CONFIDENCE`.
+  Captions keep the per-ayah matcher (`detectAyahRangeUnordered`) and their
+  own 0.80: OCR reads the same caption off several frames running, which a
+  matcher that follows order takes for the reciter going backwards.
+- **Search is matched in memory, in `lib/search-match.ts`.** A database
+  `contains` could not find "al kahf" for "Al-Kahf". Articles and punctuation
+  are ignored, transliteration's vowels folded, prefixes match, and one wrong
+  letter is forgiven from four letters up; every typed word must land in some
+  field, so "maher kahf" is one recitation. Results are ordered by match and
+  then by play count, and the screen shows six with "Show all". The screen's
+  query and results are remembered at module scope so Back returns to them.
+  `pnpm test:search` carries the negatives — "kahf" is not Qaf.
+  The screen opens on browsing (reciters and the 114 surahs; two Juz tiles
+  came off at the owner's word, Nov 20 2026); recent searches show only once you tap into the box, with Cancel
+  to leave, as on Spotify. Results lead with a top-result card
+  (`pickTopResult`: a reciter-only name opens the reciter, a surah-only name
+  the surah, anything else the recitation) and chips to narrow by kind;
+  `searchSurahs` uses the same scoring, Arabic included. Only juz 29 and 30
+  are offered: the rest start mid-surah. The other names surahs go by
+  (Tabarak, Alam Nashrah, Lahab…) and reciters' usual spellings and Arabic
+  names (muaiqly, ماهر) are search-only tables, `lib/surah-aliases.ts` and
+  `lib/reciter-aliases.ts`, keyed by number and stored name; never shown. A
+  near miss must share the first letter: "husary" read as Al-Dosari.
+- **Lock-screen artwork has a signed, cookie-less address.** iOS draws the
+  Now Playing tile at whatever shape the artwork arrives in, so
+  `/api/artwork` returns a 512px square JPEG (made once with ffmpeg, stored
+  under `artwork/`). The route is public in `proxy.ts` and answers only for an
+  address signed by `lib/artwork-url.ts` with `SESSION_SECRET`, bound to one
+  picture's key; the server puts it on each track as `artworkUrl`. Whether iOS
+  really fetches artwork without cookies was never proven — the simulator's
+  lock screen draws no web artwork at all — so treat that as the reason it
+  was built, not as an established fact. ffmpeg there is 5.1 and misparses
+  commas inside quoted filter expressions: pass it numbers.
+- **The bottom stack hides for the keyboard, measured.**
+  `components/keyboard-watch.tsx` sets `<html data-keyboard>` from the visual
+  viewport's height. It was keyed on `:focus` for one deploy, and the search
+  box focuses itself on arrival with no keyboard, which hid the tab bar.
+- **Downloads live in the Cache API and play through the service worker.**
+  `lib/downloads.ts` saves a whole recitation under its own address in
+  `layl-downloads` (spared by `activate`, never trimmed: only the person
+  removes one). The player asks for `/offline-audio?u=…` when a copy is
+  saved, and `public/sw.js` answers it by slicing the stored file for each
+  Range request, which is what lets iOS seek in it; everything else stays
+  out of the worker's way as before. Nothing downloads on its own. The
+  element is keyed on the recitation, not its address, so a download
+  finishing mid-play doesn't restart it. R2 needs a GET rule for the site
+  (`pnpm r2:cors --apply https://<site>`); mp3quran's CDN already sends `*`.
+  Checked with the server stopped: played, and seeked to 0:40.
+- **Review reads the stored ayah map; it never transcribes.**
+  `components/review-sheet.tsx` (⋮ → Review & cut, and the Review button on
+  a finished upload) draws a recording as pieces from `lib/recording-map.ts`:
+  stretches the measured ayat cover, the gaps no ayah accounts for, and cuts
+  already saved — which keep their own edges, since they were placed on
+  measured pauses and the timeline's gap can disagree by seconds. Every piece
+  has a play button and the cut sheet has "Hear the join", because the user
+  said plainly they couldn't trust the output; trust here is heard, not
+  shown. Gaps arrive ticked only when measured and 20s or longer. The old
+  trim sheet transcribed the whole file on every open — minutes on the
+  e2-micro — and stays as "Cut by hand". `pnpm test:recording-map`.
+- **A link is stored canonical and matched by video, not by string.**
+  `lib/source-url.ts` strips the share tags the phone's apps add (`?stkn=`,
+  `?igsh=`, `?si=`, `?is=`, `?_t=`) and spells each video one way;
+  `findTrackFromSource` (`lib/source-lookup.ts`) also finds links stored
+  before Nov 2026, which kept their tags. Use it for "already in your
+  library" anywhere — an exact `sourceUrl` match lets a re-share through.
+  `pnpm test:source-url`.
+- **The streak is a moon, counted per sign-in, and the rules are one pure
+  file.** `lib/streak.ts` decides: a day counts once its goal is met (5 min
+  by default, 5/10/15/30 in Settings, stored on each day so raising it never
+  un-meets a past day), one missed day in any seven is a grace day, today is
+  never a miss, days end at midnight on the phone's clock. Words are *days*,
+  never "nights" or "in a row" — the user listens at any hour. Every
+  account's days are `ListenDay`, keyed by account (`lib/listen-days.ts`).
+  `components/streak-celebration.tsx` is the full-screen moment when the
+  goal is met, recitation playing on underneath; earned with the phone
+  locked it waits for the next time the app is on screen that day, once.
+  `pnpm test:streak` holds the rules, the user's real week among them.
+- **"Add to queue" is a flag on the one queue, not a second list.**
+  `lib/play-queue.ts` marks an added entry `queued`; the ones still to play
+  always sit together straight after the current one, which is what lets the
+  queue screen split "Next in queue" from "Next from", and lets a new play,
+  a shuffle or Clear lift them out and put them back whole. Starting
+  something else keeps them (Spotify's rule); Repeat all goes round without
+  them. Anything that rebuilds the queue must carry the flag across — the
+  restore refresh dropped it once and an add came back under Next from.
+  `pnpm test:play-queue` holds the rules.
+- **Skip breaks skips only what was listened to and confirmed, and a gap in
+  the timeline is somewhere to look, never something to skip.**
+  `lib/gap-skip.ts` is the rule (`pnpm test:gap-skip`), `lib/break-check.ts`
+  the listening, `Track.ayahTimings.breaks` the verdicts; the player's
+  `timeupdate` jumps by that list, for the sleep timer's reason — it fires
+  with the phone locked. On by default (the owner's pick; `"0"` in
+  localStorage is off). It was "Skip gaps" and skipped any stretch of 10s or
+  more that no ayah accounted for. **On Nov 21 2026 that was listed for all
+  of production and listened to**: 84 stretches on 76 of 1,151 recordings,
+  22 cut out and transcribed. Every one between two ayat was the surah, most
+  of them **the reciter saying the ayah again** (Maher Al Meaqli recites
+  Al-Hashr 21 twice, Hud 16 twice; Al Shatri the last ayah of Al-Mulk): the
+  timeline holds one pass and the other looks exactly like a gap with n and
+  n+1 either side. All 34 lead-ins began at ayah 1, so held the reciter's
+  Basmala. The real breaks, on the six-rakah Al-Baqarah, are a whole
+  Al-Fatihah each, and on two of them the next ayah's first words were
+  inside the gap (its stored start is 6s late), so even a real break skipped
+  by the timeline's edges clipped the surah.
+  Now a gap is a *candidate* (`breakCandidates`), and `checkBreaks` cuts it
+  from the audio with a minute either side, measures its words with the CTC
+  model (`scripts/ctc_words.py --batch`) and its sound level, finds the
+  Fatihahs (`findFatihahRecitations`), and keeps only runs of 10s or more
+  where **everything that can be heard is Al-Fatihah, or nothing can be
+  heard**. One unexplained word or sound ends the break there. Three rules
+  in it were each bought by a wrong answer that day:
+  **(1) sound as well as words.** The words alone called 12s of Maher's
+  Al-Ma'idah "quiet" that were ayah 29 at full voice: he says it twice
+  inside one 30s window and the model wrote it once. A model that knows the
+  Qur'an's text can leave out a repeat; no words is not no recitation.
+  Caught by listening to the stretch before anything was stored.
+  `QUIET_BELOW_DB` carries the measurements.
+  **(2) the file is decoded whole and clips are cut from PCM.** Seeking in
+  an MP3 is a guess from its bitrate, and Maher's Al-Insan has a header
+  that says 449s over 300.6s of audio: a seek to 298s returned recitation
+  from somewhere earlier, and "150 seconds of recitation after the surah"
+  was written into a commit message on the strength of it. It was never
+  there. (The stored lengths were then measured: next bullet.)
+  **(3) a minute of context, not twenty seconds**, or the surah's words
+  before a Fatihah are too few to be placed and are given to the Fatihah.
+  Runs where alignment runs: `alignTrack` checks a fresh timeline when
+  `FORCED_ALIGN_PYTHON` is set, and `pnpm breaks:check --all` does what is
+  stored (only recordings with a gap are fetched). **Over a library it is
+  run twice**: `--dry-run` with `BREAKS_KEEP_WORDS=<dir>` measures and keeps
+  the evidence; every break it names is then listened to by other means (a
+  level meter, a transcript); `--from <dir>` writes the verdicts from what
+  was kept. Production, Nov 21 2026: 77 recordings checked, 70 with no
+  break, 7 with one — each 10 to 14s of silence at the end of a file, each
+  about -60dB against recitation at -15 to -27dB just before it. Not one
+  between two ayat. `scripts/fixtures/breaks-heard.json` is 24 of those
+  stretches as measured, with what a transcript showed each to hold, and
+  `pnpm test:gap-skip` puts them through the real decision; with the sound
+  level taken out it fails on the Al-Ma'idah repeat, which is the bar. A timeline never checked
+  skips nothing. Breaks are stored in original offsets and served in edited
+  time by `timedBreaks`, clear of every ayah (`clearOfAyat`), so a start
+  moved later by `timings:snap` can't leave a break reaching into it; a
+  timeline rebuilt by `ayat:align` or `ayat:published` loses its breaks and
+  is due again. Not skipped, because nothing here has measured one: a
+  takbir or "sami'a Allahu liman hamidah" between quiet stretches plays —
+  no recording in either library has a rukuh in it to set a rule from.
+  `pnpm test:phone breaks` holds the player to the list (`PHONE_BREAK_SURAH`,
+  `PHONE_PLAIN_SURAH`). `components/gap-skip-loader.tsx` fetches the
+  timeline itself — importing follow-along's hook into the layout left
+  every play button inert in development, no error.
+- **A silence is skipped only from 15 seconds** (`MIN_QUIET_SECONDS`, the
+  owner's line, Nov 22 2026: "15 plus seconds, I think that's sufficient
+  enough to skip"), wherever it is; an Al-Fatihah between rakahs keeps 10.
+  `clearOfAyat` holds served breaks to it too, and `BREAK_CHECK_VERSION` is
+  3. All seven silence breaks in production were 10-14s at a file's end, so
+  production has none now; Skip breaks waits on rakah recordings. The owner
+  also wants rukuh/sujood, takbirs and talk before and after skipped: not
+  built, since no recording here holds one to measure a rule against.
+- **Mujawwad and repeats are judged by measurement, not by a label**
+  (the owner asked whether follow-along and Skip should be off for them;
+  "Yes, all three", Nov 22 2026). The break check (`BREAK_CHECK_VERSION`
+  2) now measures the whole recording as well as its gaps, and three
+  things come of it. **(1) A quiet stretch between two ayat must stand out
+  from that recording's own pauses** (`quietBreakBar`: 10s and 3x the
+  median pause of 2s+, from whole-file levels): Mustafa Ismail's mujawwad
+  Al-Qiyamah has a median of 8.1s and seven pauses of 10-12.5s, all his
+  pacing; murattal recordings sit at 3.5-4.3, so their bar stays ~10s.
+  Not asked of the opening, the end, or a gap holding an Al-Fatihah. The
+  voice level for this is the span's 75th percentile, **not** the level
+  under the timeline: the whisper-timed Ismail timeline sat in his pauses
+  (-50dB under its ayat in a -17dB file). **(2) Follow-along is offered
+  only where reading along agrees** (`lib/read-along.ts`, `readAlong` on
+  the row, `followAlongOffered`, `READ_ALONG_MIN`): the CTC model hears
+  the whole recording, and a heard word agrees if it belongs to the ayah
+  lit when it was said. Real timelines 0.82-0.98; the same timelines with
+  every label moved one ayah over 0.08-0.14, which is the control. A
+  Minshawi teaching recording (An-Naba, each ayah three times) scored
+  0.191: the aligner drifted an ayah behind from ayah 6, so it lit the
+  wrong ayah, not none, and is refused. "How much voice an ayah covers"
+  was tried first and read 1.000 on every forced timeline, since a wrong
+  ayah lights the voice as well as the right one. The route still sends
+  the ayat with `followAlong: false` (Skip breaks and Check timings need
+  them); Discover skips such a timeline. Published timelines are never
+  measured and always offered. **(3) An ayah said again that the timeline
+  misses becomes a pass** (`lib/missed-passes.ts`, `passes` on the row,
+  merged in by `withPasses` where the timeline is served): in each gap of
+  4s+, the heard words read in order against the ayat round it, named only
+  with no tie (Ar-Rahman's refrain names none), then cut from the decoded
+  audio and confirmed by whisper's **general** model naming the same ayah.
+  A pass running into the same ayah's own entry extends it instead — the
+  first one found was Abualnaja's Al-Baqarah 11 said once from 291.1s with
+  the stored start at 298.1, the late start after a Fatihah noted above.
+  `pnpm test:missed-passes`, `pnpm test:gap-skip`.
+- **A recording's stored length is measured by `pnpm lengths:check`, not
+  read off its head.** `Track.durationSeconds` for a streamed recitation was
+  ffprobe's reading (`durations:backfill`) or the phone's `audio.duration`
+  (`/api/plays`), and both are one guess: file size over the first frame's
+  bitrate. `lib/mp3-length.ts` reads the head, the tail and eight stretches
+  across the file by Range (about 50 KB, by byte offset, never by time) and
+  does the arithmetic where every frame agrees; anything that doesn't add
+  up is downloaded and decoded (`decodedDuration`), and only a decode is
+  reported or written (`--write`, rows backed up). Nov 21 2026, all 1,151:
+  the arithmetic was within 0.06s of a full decode on 18 files, and exactly
+  two stored lengths were wrong, both now corrected. Maher Al Meaqli's
+  Al-Baqarah said 7212s over 6479 (its head is right, so the phone is too).
+  **His Al-Insan is the one file whose own head is wrong**: 177 frames at
+  128 kbps, then 192, no tag. WebKit says 7:28 for 5:00 of audio and a seek
+  to 4:10 lands at 2:46 (measured by timing the play to the end), so resume,
+  a tap on an ayah and a Discover passage (`pnpm test:clip-bytes` fails on
+  it, every passage) are wrong there and no stored figure reaches it.
+  `scripts/cbr-convert.ts <id> --adopt` keeps a corrected constant-bitrate
+  copy and points the track at it; dry-run on that file: 0 ms offset, same
+  length, 7.2 MB. **Applied**: the track now plays our copy on R2 (192
+  kbps constant, `Info` head, 300.59s by header and by decode), and on Nov
+  24 2026 `pnpm test:clip-bytes` cut it at +0.0 ms. The owner OK'd it the
+  same day, after it had already gone live. `pnpm test:mp3-length` makes its own
+  files, that shape among them.
+- **The player shows Skip breaks only where there is a break, and says what
+  it will do.** It was a bare "Skip gaps" toggle on every recitation with a
+  timeline; on all but a handful there was nothing to skip, so a press
+  showed nothing, and the owner said it wasn't clear what it meant (Nov 21
+  2026). Now, on a recording with breaks, the row under the transport reads
+  "Skipping 4 breaks" and opens a panel: the switch, the count and total,
+  and each break named for what it holds (Al-Fatihah or Silence) with
+  **Hear it**, which plays that one once with the skip
+  standing down (`hearBreak` in `lib/gap-skip-state.ts`; it ends itself when
+  playback is anywhere else). Each break is marked on the seek line in gold,
+  the colour the "Skipping" row is written in (`--range-track`,
+  `lineWithBreaks`, `SKIP_COLOUR`; they were transparent gaps until Nov 22
+  2026, which on a 4px line read as nothing), and a jump raises "Skipped a
+  59s break" (`BREAK_SKIPPED_EVENT`, said by `gap-skip-loader.tsx`, only
+  with the app on screen). The switch's permanent home is Settings →
+  Listening, since in the player it now appears on few recordings; its one
+  line of explanation there is the owner's ask. All of it reads the
+  list the server confirmed, so what is shown is what is skipped. **Toasts are
+  z-[80] now**: at z-50 they were level with the full player, which is
+  drawn later and covered them, so no toast raised with the player open
+  had ever been seen. `pnpm test:phone breaks` walks all of this.
+- **The daily reminder is web push, sent from inside the app server.**
+  `lib/push.ts` sends; `lib/push-rules.ts` decides (`pnpm test:push`): from
+  the phone's chosen time until midnight, once a day, never once the goal is
+  met. The time is any minute of the day (Settings → Reminder opens a sheet:
+  Off, Random, 8/9/10 PM, or the phone's own time wheel) or **Random**,
+  stored as `remindAt = -1` and resolved each day by `remindMinuteOn` to a
+  minute between noon and 10 PM on the phone's clock, the same answer on
+  every pass that day (the owner's ask, Nov 22 2026). `instrumentation.ts` runs a pass every five minutes in the Next
+  process — the one thing always up on the VM — and only in production with
+  `VAPID_PRIVATE_KEY` set (`PUSH_IN_DEV` to try it locally). The public key
+  is served by `GET /api/push/subscription`, not built in, since CI builds
+  the image without secrets. iOS delivers web push only to the Home Screen
+  app. Proven against a stand-in push service over HTTPS: one encrypted,
+  VAPID-signed send, none on the second pass, a 410 deletes the row.
+  **The pass must let the database sleep** (`lib/push-schedule.ts`, Nov 29
+  2026). Neon's free plan sleeps after five idle minutes and allows 100
+  CU-hours a month; a pass every five minutes kept it awake around the clock
+  (~180), and the project reached 93 with two days left. Now a minute tick
+  runs a pass only when someone else's query has the database up anyway
+  (`lib/db-activity.ts`; the pass's own queries are `quietly`), at a moment
+  on a phone's clock (reminder time, Friday 1 PM, Sunday 6 PM, daytime hours
+  for "new from"), or with no plan to go by. `pnpm test:push-schedule` holds
+  it to the old pass over a week in six zones: every kind no later, "new
+  from" at most an hour. Anything new that reads the database on a timer
+  must do the same, or the site goes down when the allowance runs out.
+  Neon's compute is capped at 0.25 CU (the dashboard) for the same reason.
+  On Fridays one more, for Al-Kahf (`kahfReminderDue`), 1-6 PM on the
+  phone's clock (after the Jumu'ah prayer, before about sunset; the evening
+  reminder times would be after Jumu'ah is over), once, and only if no
+  Al-Kahf was played since 6 PM Thursday. Its own `kahfSentOn`, so it
+  never uses up the streak reminder. Proven the same way: one send, none
+  on the second pass, none after hearing Al-Kahf Thursday night.
+- **Notifications are five kinds, a switch each, on one screen** (Settings →
+  Notifications, `/account/notifications`, also the streak sheet's Remind
+  me; the owner picked 3, 4 and 5 from `mockups/notifications`, Nov 24
+  2026). A `PushSubscription` is now "this phone takes notifications": the
+  streak reminder is `remindAt` (null off), and `kahf`, `followed`,
+  `circles`, `weekly` are switches; a POST that leaves nothing on deletes
+  the row. A phone's first "on" also turns Al-Kahf and new recitations on,
+  visibly; Circles and the weekly summary are asked for. Each kind is its
+  own pass in `lib/push.ts` and its own `tag`, so one never replaces
+  another. **One in the daytime, whichever kind, and the words are the
+  owner's** (Nov 27 2026, from `mockups/notifications/revamp`: "don't
+  bombard them … maybe just once a day"). Al-Kahf, a circle pass, new
+  recitations and the weekly summary share one turn a day
+  (`daytimeTurnFree`, read off the dates each kind already keeps, no new
+  column); the streak reminder is apart, so someone who listens daily gets
+  one at most, where a Friday with everything on was four. The turn is held
+  on Friday for Al-Kahf (until sent, heard or sunset) and on Sunday for the
+  week, or new recitations at 9:30 AM would take what Al-Kahf wants at 1 PM;
+  among kinds due in the same pass the order is Al-Kahf, circle, new,
+  week. New recitations that lose their turn are told the next free day; a
+  circle pass that loses it is never told. Words, after Duolingo's: "Don't
+  lose your 12-day streak / Listen for 5 minutes today." (their goal's
+  minutes; "Start your streak" with none), "Did you recite Al-Kahf yet? /
+  Listen with your favorite reciter.", "Ahmad passed you / Catch up in
+  Brothers.", "Your week / 2 h 40 min · 6 of 7 days". The reminder named
+  what you were partway through for three days ("Al-Mulk · 6 min left");
+  the owner took that out, and the minute counts off the circle one. **New from reciters you
+  follow** waits until the newest recitation has been out 30 minutes
+  (imports come in bursts), goes once a day and only 9 AM-10 PM, and
+  tells everything since `followedSeenAt` in one notification. **Circles**
+  tells you when someone passed you: who is ahead is recorded every pass
+  (`circleAhead`), and only someone newly ahead counts, once a day, in
+  daytime, and only once you've listened today. It reads through
+  `getCirclesAhead` in `lib/circles.ts`, the file allowed to read others'
+  minutes. **Weekly summary** is Sunday from 6 PM, and nothing is sent for
+  an empty week. Grace-day and Ramadan notifications were offered and not
+  picked. In a Safari tab the screen shows how to add Layl to the Home
+  Screen (newer Safari keeps Share under ⋯). `pnpm test:push` holds the
+  rules; `pnpm test:push-send` sends every kind for real into a stand-in
+  push service over HTTPS and decrypts what arrives (it writes throwaway
+  rows and refuses to run if any other subscription exists).
+- **Check timings is how follow-along complaints arrive.**
+  `/account/timings` (owner only; its Settings row came off Nov 27 2026, so
+  put it back when there is a batch to check, since the Home Screen app has no
+  address bar) plays each ayah exactly as the stored timeline cuts it
+  and records Right / Early / Late / Cut off / Wrong ayah in `TimingFeedback`.
+  `pnpm timings:feedback` prints them (against production with the usual
+  dotenv override). Fix from those, not from a description of a feeling.
+- **`pnpm timings:bench` measures alignment against built truth — and the
+  truth is a definition, not the owner's ear.** It joins everyayah.com's
+  per-ayah recordings of six reciters back into 48 recordings (Basmala,
+  muqatta'at openings, a Taraweeh shape, a reciter going back), runs the real
+  aligner on throwaway drafts and scores lit >30 ms after the voice late,
+  >350 ms before early, a second out wrong, plus missing, cut off, lit over a
+  Fatihah. It is exact about *which* ayah and about anything a second out.
+  About milliseconds it is only as right as its definition of a start (the
+  first sustained syllable in the ayah's own file, `sustainedOnset`), and on
+  Nov 19 the owner's own verdicts showed that definition sits *later* than
+  their ear: of 15 verdicts, `voiceOnsetNear` (the same measure in context)
+  agreed with 5, and six ayat they heard as late were lit 80-311 ms before
+  the voice it finds. So the bench's "early" (124 of 1,068 at baseline) may
+  be right to the owner, and a change that scores better by moving starts
+  later is suspect. Cached in `~/.cache/layl-bench`; `run` ~2h,
+  `score`/`judge`/`whatif` minutes. Use it for wrong/missing ayat, Fatihah
+  handling, repeats and regressions; calibrate any millisecond rule against
+  `TimingFeedback` verdicts before trusting it.
+- **`voiceOnsetNear` (`lib/audio-onset.ts`) is the machine ear, and only
+  moves starts earlier.** From the pause before a stored start, the first
+  sustained syllable traced back to where it rose. `snapStartsToVoice`
+  (applied by `alignTrack` and `timings:snap`) moves a start back onto it
+  when the voice began inside the same sound, never across >120 ms of
+  silence (which pulled Al-Ajmy's Ad-Duha 4 into ayah 3), stepping until it
+  stays put. It moved clearly-early starts later too, for a day: 439 such
+  moves were made in production on Nov 19 and undone the same day from
+  `~/.cache/forced-align/backups/` once the owner's verdicts disagreed.
+  `timings:flag` judges with it at a 30 ms late line, which under-flags by
+  the owner's ear; `timings:confirm` then hears three seconds from the found
+  voice and from the stored start and lets the ayah's opening words decide
+  (on Maher's continuous recitation the onset often lands on the previous
+  ayah's last word — 62 of 68 flags were that). The general whisper model
+  drops a partial tail word, which once read as the opening; the Qur'an
+  model keeps it ("فيرا" before Ta-Ha 34), so confirm uses the Qur'an model.
+- **Home was redrawn part by part on Nov 26 2026, and most of it came back
+  as what it already was.** The owner picked each part from three numbered
+  options (`mockups/home/part-*.html`, one picture a message). What changed:
+  **the top is one night card** (`components/streak-card.tsx`): a 40px moon
+  with no bead ring, the count, "N min to go today", the week's dots, and
+  inside the same card the one thing to play (`components/home-play.tsx`) as
+  a dark pill with only its play circle green — the resume card, the
+  "Welcome to Layl" card and the Al-Kahf card were three more cards down the
+  screen and are gone (`getHasNeverListened` and `getWelcomeTracks` now feed
+  the pill's `start`). **On Jumu'ah there is one more line under the pill, "Surah
+  Al-Kahf", which opens `/surah/18`** (`getKahfDue`; option 1 of
+  `mockups/home/part-kahf-entry`, Nov 27 2026). For a day Al-Kahf took the
+  pill's place with a wheel of reciters' faces; the owner: "I don't like the
+  sort of concept at all … when you swipe, it's too not intuitive. Also, it's
+  just way too big." Choosing whose is the surah page's job. The name is not
+  gold, at their word. The line goes once a whole Al-Kahf has been heard. **Al-Kahf's
+  page is its own** (look 1 of `part-kahf-page`, picked the same day): the
+  surah page under the night card's sky, "Jumu'ah" over the name while it is
+  (`getIsJumuah`), and Home's pill (`components/kahf-play.tsx`: the Al-Kahf
+  sounding, else the one you are partway through, else the first listed) in
+  place of Play and Shuffle. The sky's gradient starts from the page's own
+  colour: begun blue, it ended in a hard line under the status bar.
+  Also in progress is the shelf at 112px (`TrackShelf small`); section
+  headings lost their green icons; Recently added is the same rows, bigger
+  (`TrackList roomy`); Popular in Layl is the same grid with bigger faces
+  and no recitation counts (`ReciterList variant="faces"`). **Most listened
+  is the lesson**: twelve other shapes were drawn over four rounds (faces,
+  bars, a collage, a podium…) and the pick was the list as it was, on a
+  filled card, with gold, silver and bronze medals for 1-3
+  (`--color-gold/-silver/-bronze` in `globals.css`). When a redraw is turned
+  down twice, show the original at its real sizes with one light touch.
+- **The moon is fourteen days and then starts over; full moons are counted
+  and kept** (the owner's idea, Nov 26 2026: "if it becomes full make it
+  empty again? isnt that how real life works, also gives more motivation").
+  `moonDay` / `moonFraction` in `lib/streak.ts`: full on day 14, a sliver on
+  day 15; the streak's number never resets. `StreakView.moons` is the date
+  each was earned, worked out from the account's own days and nothing
+  stored: a day earns one when the streak **as it stood that day** was a
+  multiple of fourteen, so a second miss that shortens the streak in
+  hindsight can't take one back, and a broken streak keeps them
+  (`pnpm test:streak`, 1,100 days in under 200 ms). Shown as `MoonTally`, a
+  small gold moon and a plain number under the week's dots — not a disc on
+  the moon (the owner disliked it), nor tiny moons, words or rings (all
+  drawn, all turned down). The streak sheet has a dated "Full moons" row with
+  the next one counted down; the celebration pops the count beside "Full
+  moon". The glow that grew past day 14 and the ring per thirty days went
+  with this. `/?streak-demo=14` and `=15` show both sides of it.
+- **Each kind of list has one home, across the tabs.** The owner's rule
+  (Nov 2026): a recitation can appear in two sections of one screen, but the
+  same *section* must not turn up on several tabs. Home has the streak, Pick
+  up where you left off, On repeat, Most listened this month, Recently
+  added and Featured. On repeat and Most listened are previews whose "See
+  all" opens `/account#most-played` and `#top-reciters`, where the account
+  screen keeps the full lists under the same names (`ScrollToHash` lands
+  them, since Next's own jump misses a page that streams in behind its
+  skeleton). Library is collections and reciters, with no recents. Account is
+  the profile, those two lists, and Recently played as a shelf of cards
+  (See all → `/account/history`); its Favorites and Playlists rows and
+  "Recently played reciters" went. **Settings is a gear at the top right**
+  (H, the owner's pick, Nov 23 2026: the two rows at the bottom sat under
+  ten rows of On repeat). On repeat shows five with Show all
+  (`components/show-all.tsx`, rows hidden by CSS so a tap's queue is still
+  the whole list), and opens whole when Home's See all brings you. A one-grid Home that merged the
+  sections was shipped and reverted the same day; the owner wanted the
+  sections, not fewer of them.
+- **Jumu'ah is maghrib to maghrib, by the phone's time zone**
+  (`lib/sunset.ts`, Nov 20 2026; this supersedes the hours given in the
+  Al-Kahf card and reminder notes). The card ran 18:00 Thursday to midnight
+  Friday and the owner met it up on a Friday night, hours after maghrib. Of
+  three options they picked sunset worked out per time zone: NOAA's short
+  formula for one city standing for each zone (Dallas for Central, and for
+  any zone not listed), no location asked for. `pnpm test:sunset` holds it
+  to published sunsets (within a minute across six cities). The card is
+  `kahfIsDue({ weekday, minutes, sunset })`; the Friday reminder is 1 PM to
+  sunset. Inside a zone it can be half an hour out east to west.
+- **Home offers Al-Kahf on Jumu'ah** (a line in the night card since Nov 27
+  2026, above; what follows is the one card it was, and when it is due). `lib/home-shelves.ts`
+  decides on the phone's clock (`clockIn`, from the `tz` cookie): from 18:00
+  Thursday (about sunset) through Friday. `getKahfCard` picks the one
+  recitation — the Al-Kahf you're partway through, else your most-listened
+  reciter's — and returns nothing once a whole Al-Kahf has been heard to the
+  end since Thursday evening. `components/kahf-card.tsx` plays it in one tap.
+  It was a shelf of eight reciters for two days, beside a "Before sleep"
+  shelf (Al-Mulk, As-Sajdah, 20:00-04:00); the owner took the second off and
+  asked for the card, Nov 20 2026. In development, `/?at=fri-13` stands in
+  for the clock. `pnpm test:home-shelves`. `TrackShelf`
+  (`components/track-shelf.tsx`) is still Pick up's "Also in progress";
+  `useResumeThenReciter` is the tap the card shares with it.
+- **Discover is a swipe feed of clips, and a clip is not a file.** The middle
+  tab (`/discover`, `components/discover-feed.tsx`): one passage a
+  screen, the Arabic lit as it's recited, repeating until you swipe — the
+  owner's idea, Nov 20 2026, after Reels. `lib/clips.ts` cuts a stored ayah
+  timeline into passages (`pnpm test:clips`): a clip is a start and an end in
+  a recitation already stored, begins and ends on an ayah, runs 45s to two
+  minutes and ends at the reciter's first real pause past 45s (it was 30-60s
+  for a day; the owner asked for longer, "depending on what's best for that
+  particular one"), and is only ever
+  ayat n, n+1, n+2 with at most `MAX_JOIN_SECONDS` between them — a rakah
+  break, an Al-Fatihah and a reciter going back all show as a line that
+  doesn't follow on, so none can end up inside one. Measured timelines only.
+  `lib/clip-feed.ts` draws a page the way Instagram ranks Reels (the
+  owner, Nov 24 2026: "just copy that"): about 70% from reciters this
+  account doesn't follow or listen to, each weighted by this account's
+  heard-through/swiped-past and everyone's (`crowdWeight`), a recitation by
+  how many accounts hearted it, never one reciter twice running
+  (`noneBackToBack`, `pnpm test:clips`); repeats allowed. Reciter first and
+  recitation second.
+  **A quarter of each page is new** (`NEW_DAYS`, `NEW_EVERY`, Nov 23
+  2026): after 107 recitations were added in a day the owner said Discover
+  "only has old stuff" — they were there, at the share two reciters of
+  fifteen get, since the draw is by reciter. Every fourth passage is now
+  drawn from what was published in the last two weeks, a reciter at a time.
+  **It learns with no buttons** (the owner's pick): heard through once counts
+  for the reciter, swiped past inside five seconds counts against
+  (`ClipTaste`, `tasteWeight`, bounded so nobody is shut out).
+  **Discover's audio is one stream, and the screen is drawn from the
+  layout** — both rebuilt Nov 20 2026 after the owner said to prove each
+  cause before fixing it, and both proven first with probe pages run in the
+  iOS Simulator. *Opening:* the tab was a navigation and every screen here
+  is rendered on request; with the server held back two seconds the feed
+  appeared after 2,341 ms, `/discover?_rsc` the one thing asked for. Now
+  `nav.tsx` changes the address with `history.pushState` (Next's router
+  follows it) and `components/discover-host.tsx` draws the feed from the
+  layout the same instant: 70-110 ms, nothing asked of the server. The
+  `/discover` page renders nothing and exists so a reload lands in the app.
+  *Swiping:* the wait was never the audio engine — a cold start measured
+  ~95 ms on iOS, the same as a jump inside playing audio — it was data: a
+  passage had to arrive whole (up to 2 MB) before it could start.
+  `lib/clip-stream.ts` appends every passage into one `<audio>` through
+  Managed Media Source, each in its own 150s stretch of the timeline, as
+  whole MP3 frames only (`wholeFrames`); a passage starts on its first
+  eight seconds, the rest streams in while it plays, and only the openings
+  of the next three are fetched ahead. `pnpm test:phone slow` holds every
+  large audio request for six seconds and requires a swipe to sound within
+  1.2s (measured 180-430 ms) and the late data to join as one stretch.
+  **`changeType("audio/mpeg")` before appending a different passage is
+  load bearing**: two recordings in different formats (64 kbps mono beside
+  160 kbps stereo is ordinary) in one buffer otherwise keep 0.05s of 7.97s
+  appended and drop the rest, silently. The first probe used one recording
+  and missed it. Where Media Source is missing or a file can't be cut, a
+  passage is a file of its own in a second element (below), which is how
+  all of them were played at first; only one element ever plays.
+  **Discover measures itself on the phone it runs on** (`lib/clip-diag.ts`):
+  three quick taps on the open tab's name ("For you") open a panel (the
+  owner's button for it came off Nov 27 2026) with the
+  iOS version, which audio path is in use, tab-tap and swipe to sound in ms
+  and whether the passage was ready, each fetch's size and time, frames
+  dropped in a drag, and every time the audio waited for data; Copy puts it
+  on the clipboard. Built because three rounds of fixes passed every check
+  on this Mac and the owner's iPhone still said "slow, lagging": nothing
+  here is that phone. Ask for the panel before the next fix to Discover's
+  speed, not after.
+  **Taps are read off the finger, not off `click`** (third version, Nov 20
+  2026; this supersedes what is said about taps further down). A tap on a
+  playing passage pauses after `PAUSE_AFTER_MS` (160) unless a finger lands
+  again first; a second tap is a like the moment it lifts, and nothing was
+  paused and no mark drawn. Before it, the first tap paused at once and the
+  second put it back: every like cut the recitation, and the owner called
+  liking "flawed". The double-tap heart is keyed to its passage
+  (`burst.clip`): one shared count replayed it on the next slide. On a swipe
+  the glide is set before the sound is started, one frame apart, because
+  seek + play() holds that phone's page 85-190 ms (the panel's STALL lines).
+  The panel's "worst gap" over-read fast swipes for two builds: a count cut
+  short by the next touch reported the time since as a gap. A long ayah is
+  fitted by measurement (`lib/fit-ayah.ts`), not by its length. Of 1,151
+  recitations with timelines, 3 can't be cut (Al-Ajmy 42 and Al-Dosari 4 are
+  VBR, Maher 100's head is unreadable); uploads on R2 are 256 kbps, not the
+  160 the import note says.
+  **The progress line is dragged** (the owner asked to see how long a
+  passage is and to go back, Nov 20 2026): a 32px strip along the bottom,
+  outside the pager so a drag on it is never a swipe. While a finger is on
+  it the line, a time readout and the ayah shown follow the finger; the
+  recitation moves once, on letting go (`seekClip`), because a seek per
+  pixel stutters and each seek holds that phone's page. The passage's
+  length is in its caption line. The bottom blocks were lifted clear of the
+  strip.
+  **The panel's first catch: a Range lost in a redirect.** mp3quran began
+  answering `serverN.mp3quran.net` with a 301 to `cdn.mp3quran.net`, and the
+  owner's iPhone drops the Range header across it, so the CDN sent the whole
+  file (200) and every mp3quran passage was "not cuttable": played by seeking
+  the whole recitation, the page stalled ~0.7s on each swipe that changed
+  element (stream to stream was 220 ms in the same session). The Simulator
+  and Playwright's WebKit keep the header. `lib/clip-fetch.ts` now remembers
+  where a redirect led and asks there (`moved`); `pnpm test:clip-redirect`
+  stands in for the phone. It also learns the *folder* from the first
+  redirect and keeps it between visits (`folders`, localStorage): all 1,140
+  mp3quran files redirect to the same file name in one folder per reciter,
+  so only the first file of a reciter pays the 550-950 ms. Learnt and not a
+  table or a database column, on purpose: the stored address stays the one
+  mp3quran keeps answering for, and a learnt one that stops giving the range
+  is forgotten and the stored one asked again. The player still asks the
+  stored address; it never lost the range, and gains only the hop. The Simulator's user agent also says "18_7" on
+  iOS 27.2, so the panel's iOS version is not to be believed.
+  **A clip's audio is cut by bytes** (`lib/clip-bytes.ts`).
+  The first version pointed an `<audio>` at the whole recitation and sought:
+  a connection, the head, then a second request at the seek point, all after
+  the swipe, and an iPhone buffers nothing until play(). The owner: "much,
+  much faster". Stored files are CBR, so second `t` is byte `firstAudio + t ×
+  bitrate / 8`, and a run of MP3 frames is a playable MP3: one Range request
+  fetches a passage (300 KB-1 MB) and it plays from a blob. Nothing is
+  re-encoded or stored. `pnpm test:clip-bytes <mp3…>` cuts passages exactly
+  as the phone does and slides them against ffmpeg's decode of the whole
+  file: 0.0-0.1 ms from where the cut says it is, on two mp3quran streams
+  and a tagged CBR file, with a half-second control that must not match.
+  **A cut is played from its own first byte and is never sought into**,
+  except back to zero to go round again. It first carried 0.35s of lead and
+  was placed past it with a seek; on the owner's iPhone that "glitched",
+  because iOS does not seek exactly in an MP3 with no index, the feed saw
+  the clock short of the passage and sought again every frame. Neither the
+  Simulator nor Playwright seeks inexactly, so neither showed it;
+  `pnpm test:phone` now counts seeks during plain playback (must be 0).
+  A `Xing` head (VBR — every file in the *local* dev library) or an
+  unreadable one is refused and the feed seeks the whole file instead.
+  WebKit sends a `Range` fetch cross-origin with no preflight (measured), so
+  R2's CORS rule needs nothing added. **The feed's state lives outside React,
+  in `lib/clip-audio.ts`**: the passages, their audio, and the position you
+  left at. `DiscoverWarm` in the layout fetches the first page and the first
+  passage's opening 0.4s after the app opens (a few hundred KB at most,
+  nothing on Save-Data), and **the Discover tab's own tap calls
+  `startFromTap()`: a real play() in a real tap on audio already in memory**
+  — so the screen is never what is waited on. **Tap-to-sound is not
+  solved**: "40-70 ms" was measured to the element reporting `playing`;
+  to its clock actually moving it is 0.5-0.9s in WebKit for a cut started
+  cold, on the tab's tap and on a swipe alike, and the owner feels it. A
+  second element can't be warmed (one stream, below). That is
+  also the answer to iOS's tap rule; an unlock-then-play-on-arrival version
+  worked in the Simulator and not on the owner's phone, where the wait for
+  the audio was long enough that they tapped, which paused it. So
+  `/discover` fetches nothing on the server. Each way of playing has its own
+  clock; `clipTime()` is always the recitation's. Its own audio, not the player's, because a clip
+  must not move a recitation's resume point or count as a play. One tap
+  pauses (after the 250 ms double-tap window, or a like would break the
+  recitation off) or plays (at once, inside the tap); two taps like and
+  never unlike. Paused dims the whole slide. A line breathes along the
+  bottom while audio is on its way. "Continue full surah" starts the real
+  player from the clip's position, the clip keeps sounding until the player
+  is, and the full player opens over the feed (`OPEN_PLAYER_EVENT` in
+  `player-bar.tsx`) — it first only made the mini player appear, which the
+  owner read as nothing having happened. **The frame is a reel's** (from a screenshot the owner sent, Nov
+  20): two tabs at the top, "For you" and "Following" (`?only=following`:
+  only reciters the account follows; each tab keeps its own list and place,
+  and a follow made in one empties the other's so it is drawn again); a
+  column at the right with the heart and a bookmark that opens Add to
+  playlist; bottom left the reciter's picture, name and a Follow pill, then
+  the surah and ayat, then Continue. No counts and no share, by their pick,
+  until a stranger can open a link. **One ayah at a time**, large and
+  centred with its meaning under it, picked by me after "you pick" over the
+  whole passage with one ayah lit — nothing scrolls, which is what cut the
+  first ayah off twice (a lit index shared across slides, and a fade that
+  began inside the first line). Behind it a glow in the surah's own hue
+  (`hueOf`), not the blurred reciter photo it started with, which was muddy
+  behind half the library.
+  **One stream at a time, always.** An iPhone gives a page one: starting a
+  second `<audio>`, even muted, pauses the first. "Readying" the next
+  passage with a silent play passed every check in Playwright's WebKit,
+  where two elements sound together, and in the iOS Simulator stopped the
+  passage being heard, with nothing on screen to say so. Found only because
+  the Simulator was looked at before shipping; `pnpm test:phone` now fails
+  if any other element is ever started while one plays. An on-screen
+  readout of both elements (state plus the last media events) is the way to
+  see this in the Simulator, where there is no console.
+  **The page is turned by hand, not by scroll snapping** (pointer events on
+  `[data-pager]`, `touch-action: none`): the slide follows the finger through
+  its own transform (`place` — never a CSS variable on the parent: it is
+  inherited, so every pixel restyled everything in all three slides, and on
+  a phone the slide trailed the finger), and on letting go `sound(i)` plays the next passage inside
+  the pointer event itself (15-45 ms to sound, and a real gesture for iOS),
+  the slides finish their move by CSS alone, and React is told which slide
+  is on screen only when that is over (`turn`, `flushSync`), so no render
+  sits between the finger and the movement. Three passages ahead are
+  fetched, not one. A tap pauses at once — waiting out
+  the double-tap window made every pause feel slow — and a double tap puts
+  back what its first tap did. The tap target is a `div`, not a button:
+  every button here dims to 55% while pressed (`lib/press.ts`), and a
+  passage-sized button dimmed the words — "it seems like you're pressing
+  the ayah". Pressing it must look like pressing a video.
+  Leaving the app pauses it and it stays paused until a tap (resuming by
+  itself shipped for an hour and the owner turned it down).
+  The mini player is hidden on Discover unless the player is sounding
+  (`player-bar.tsx`), and the feed only gives way to a player that *starts*
+  while it is open: giving way on arrival stopped the first passage.
+  A slide is `overflow-clip`, not hidden: a hidden box still scrolls, and one
+  did when the mini player appeared. The feed must survive a remount
+  (React's development double-mount paused it and never restarted it).
+  Its listening is reported
+  as `/api/plays` event `clip`, which counts toward the day's goal and the
+  reciter's minutes and writes nothing about the track. It is the tab only:
+  a preview row on Home shipped and came off the same hour, the owner
+  wanting it "its own bar at the bottom", not on Home.
+  `lib/track-ayat.ts` is the one conversion of a timeline to edited time,
+  shared with follow-along's route. `pnpm test:phone discover` holds
+  playback: sound within 700 ms of the tab's tap, the passage a cut and not
+  a seek, inside its edges, round again at the end, the next one placed
+  before the swipe, double tap likes, hidden pauses. The Simulator shows
+  the same on real iOS WebKit; the owner's phone is still the last word.
+- **The first passage is seated before the Discover tab is tapped**
+  (`seat` in `lib/clip-stream.ts`, Nov 20 2026), so the tap is play() alone.
+  It began as an experiment, because the panel could not say whether the
+  seek and the start from paused added up. On the owner's phone, tab tap to
+  sound: 525 and 718 ms before (the second with the seek running for 200 ms
+  *after* a 440 ms freeze), **409 ms** with it, one reading, the tab's start
+  showing `seated ahead` and no seek. Kept. A Mac can't show this: a seek
+  there costs 10-20 ms, and a production build in Playwright's WebKit gave
+  360 ms both ways (dev mounts the feed twice and the second mount seeks, so
+  dev shows nothing at all). What is left is the freeze inside play() from
+  paused, ~280 ms on that phone (`STALL …: play returned@28, ev play@284`),
+  which nothing of ours is in. The same cost shows wherever the feed's audio
+  starts cold: an app opened straight onto Discover, Continue tapped before
+  anything had sounded, and the passage took 0.85s when the player was put
+  away.
+- **Discover checks its audio is still there before playing it again**
+  (Nov 20 2026). The owner left the app with a passage playing, came back,
+  tapped play, and nothing happened, twice, until the app was closed. Not
+  reproduced in the Simulator (45s away, resumed fine). Reproduced by hand:
+  with the stream's Media Source gone, the old resume called play() on an
+  element that reported playing with `rs=0` and stayed there. The stream's
+  books (`slot.seconds`) say what was appended, not what is still held, and
+  Managed Media Source may drop either while the app is away. Now
+  `clipIntact` asks the buffer, `mendClip` drops the passage or rebuilds the
+  stream, a return to the app mends ahead of the tap, and a play whose clock
+  has not moved in two seconds is started from nothing, once. A mended
+  passage begins again from its start. **Whether this is what the owner's
+  phone did is not proven**: the panel now writes `buffer lost`, `stream
+  lost` and `STUCK`, so a paste after the next time says. Emptying only the
+  buffer did not hang the old code in Playwright's WebKit; losing the stream
+  did. `pnpm test:phone discover` does both. Its "sound starts with the
+  tab's tap" check is flaky in dev (React's double mount; 0.2-5s) with or
+  without this change.
+- **Layl claims the "playback" audio session on its first play**
+  (`lib/audio-session.ts`, Nov 22 2026), so another app's sound should
+  pause it as it pauses Spotify; the owner heard a recitation and an
+  Instagram reel play over each other. Not reproduced: the Simulator has no
+  Instagram, and Photos re-mutes and stops its video off screen. The audio log
+  (`/account/audio-log`, no Settings row since Nov 27 2026) keeps every play, pause and session change on the
+  phone; read a paste of it before changing this. `audioSession.state`
+  reads undefined in the Simulator, so the interruption handler may be
+  dead weight.
+- **The next recitation is started inside `ended`, not by a render**
+  (`startNow` in `components/player-provider.tsx`, Nov 27 2026). The owner:
+  with the phone asleep the queue stopped between recitations. A locked
+  iPhone keeps a page running only while it sounds, and the load used to
+  wait for the render advance() asked for. The Simulator moved on locked
+  every time (three in a row), so it cannot show this; `pnpm test:phone
+  next` reads the element's address inside the `ended` dispatch and fails
+  with the start moved back into the effect. Lock-screen Next does the
+  same. Whether it fixes the owner's phone is theirs to say.
+- **Listening time reads as hours past sixty minutes** (`lib/listen-time.ts`:
+  "45 min", "5 h 26 min", "37 h" from ten hours; "5h 26m" on a circle's
+  sky). The owner, Nov 27 2026, on "326 min" for their top reciter. Use it
+  wherever listening is counted; goals stay in minutes.
+- **The Now Playing tile is held by whatever sounds** (`lib/now-playing.ts`,
+  Nov 20 2026). The player owned the Media Session alone, so with a Discover
+  passage playing the Dynamic Island showed the player's last recitation,
+  another reciter's picture and a pause button that paused nothing (the
+  owner's screenshot). The feed now holds the tile while its passage sounds
+  (`announce`) and releases it when the player starts or the feed is left;
+  the player's four Media Session effects stand aside while it is held.
+  Hiding the tile as Instagram does was not done: on the web that is
+  `navigator.audioSession.type = "ambient"`, which the silent switch mutes,
+  and the owner's phone is kept on silent. Held by `pnpm test:phone
+  discover`; the island itself was not seen, since the Simulator draws none
+  of this.
+- **Discover's progress line has a knob, and the tab bar's fade is off
+  there** (Nov 20 2026; the owner: "you don't know it's there"). The line
+  was 2px on the tab bar's edge, and the layout's 32px fade over the bottom
+  stack (`data-stack-fade`) was painted on top of it, so accent green drew as
+  dark grey. `globals.css` hides the fade while `[data-scrub]` exists; the
+  line is 3px on a white/25 track, 6px up, with a white knob that grows
+  while dragged. Anything put in the bottom 32px of a full-screen view is
+  under that fade.
+- **On Discover, putting the full player away gives the sound back to the
+  feed** (Nov 20 2026). "Continue full surah" opens the player over the feed;
+  pulled down, the surah played on under a silent feed with the mini player
+  between them, and the owner said it should stop and left the rest to me.
+  Now `PlayerBar` sends `PLAYER_CLOSED_EVENT` when the sheet is put away
+  (swipe, chevron, Escape; not when a link inside it leaves), and the feed
+  pauses the surah and plays its passage, from where the surah had reached
+  if that is still inside the passage. A surah paused in the player leaves
+  the passage paused. The surah keeps its resume point. Stopping goes
+  through `player.pause()`, never `toggle()`: toggle acts on the element,
+  `isPlaying` is what React last heard, and between the two a toggle starts
+  a player that was already stopped. Held by `pnpm test:phone discover`.
+  **The mini player is never drawn on Discover** (same day): it used to
+  show there while the player sounded, which put it under the full player,
+  and it showed as the sheet slid away until the surah's pause landed. This
+  supersedes "hidden on Discover unless the player is sounding" below.
+- **Library is sections, and reciters are followed.** `LibraryList`
+  (`components/library-list.tsx`), the owner's pick from three mock-ups, Nov
+  20 2026, over the one list with chips and a sort it had been (Spotify's
+  Your Library): with one favorite and nobody followed that was two rows
+  under a green block with a heart. Now Favorites is a banner showing its
+  own pictures with a play button on it, Downloaded a slim row once
+  something is saved, playlists a row of covers (four pictures when a
+  playlist has four different ones, `covers` from `getPlaylists`), and
+  reciters a row of four faces: the ones followed, then
+  `getReciterSuggestions` (most played by everyone, not yet followed) with
+  Follow under each. Rows are ordered by last touched (`recent`). The chips
+  and the sort are gone; bring them back if a library outgrows a row.
+  Follow is `ReciterFollow` per account, `POST /api/follows` (in
+  `TESTER_WRITES` and `pnpm test:accounts`), also a button on the reciter's
+  page. `useNewPlaylist` is the one way a playlist is made.
+- **Listening history is on Account** (`/account/history`,
+  `getListeningHistory`), Spotify's place for it: everything played, newest
+  first, grouped by the phone's day. TrackState holds one row per recitation,
+  so a recitation heard on three days shows once, on the latest.
+- **A recitation with no picture shows its surah, not initials.**
+  `components/track-art.tsx` everywhere a recitation is drawn: cover, else
+  the reciter's photo, else `/surah-art/<n>.jpg`, else initials; `artworkUrl`
+  hands the lock screen the same order. The 114 tiles are pre-rendered by
+  `npx tsx scripts/build-surah-art.ts` in a browser with Amiri, because
+  next/og can't join Arabic letters; they're public in `proxy.ts` so iOS can
+  fetch them without cookies. Every name is one size (the widest's) and sits
+  in the middle; `shelf/<n>.jpg` is the same tile with the name above the
+  middle, clear of a shelf card's face and play button (`TrackArt lifted`,
+  the shelf only — for a day it was the only copy and sat high in every
+  list tile, the owner's screenshot Nov 26 2026): B of
+  `mockups/surah-art`, Nov 25 2026. **At list size it is `small/<n>.jpg`**
+  (`TrackArt small`, `trackArtUrl`): each name fitted to the tile with a cap,
+  B of `mockups/popular-tile`, the owner's pick Nov 26 2026 — the one size
+  is about 9px tall in a 48px tile. **The small copy centres each name's ink**
+  (measured per name; within 0.6% of the middle on all 114): until Nov 27
+  2026 it was drawn straight after the shelf set and kept its 41%, so every
+  list tile had its name high — the owner spotted it on a mock-up. `lib/surah-art.ts` imports nothing, so the
+  browser can use it (`lib/artwork-url.ts` reaches storage).
+- **The mini player has no ✕** (the owner's pick, Nov 2026): it stays with
+  the last recitation, as on Spotify. A surah page has Play (the first
+  recording, your reciters first via `getMyReciterRank`) beside Shuffle; its
+  Play button is one width for "Play" and "Pause", or it and Shuffle jump
+  sideways when a recitation starts; a
+  reciter's page opens with Popular (everyone's plays, top five), drawn as a
+  chart (`TrackList ranked`, option A of `mockups/reciter-popular`, the
+  owner's pick Nov 24 2026): place, the surah's picture, length. The play
+  count under each came off Nov 25: too few plays yet to mean anything.
+- **Follow-along keeps the screen on and has a text size.** The Screen
+  Wake Lock is held only while follow-along is open and playing, and asked
+  for again on return, since iOS drops it when hidden. A−/A+ steps the Arabic
+  through `ARABIC_SIZES` (24px is the old size), remembered as
+  `layl:arabic-size`. A Home with nothing of its own (a new tester) leads with
+  Popular recitations (`getPopularTracks`, one per surah).
+- **A recitation row is one button, like a Spotify row** (Nov 2026):
+  artwork at the left (`TrackArt`), the whole row plays, a sound-wave over
+  the picture while it plays, and only ⋮ at the right. The heart moved
+  into ⋮ (it was a 28px target), and a hearted row shows a small filled
+  heart. A reciter's own page keeps surah numbers instead of artwork
+  (`showNumber`), and its Popular has none (`art={false}`): every row would
+  be the same face.
+- **Browse by surah.** The empty Search screen lists all 114 (`SurahGrid`,
+  counts from `getSurahCounts`); `/surah/[n]` lists every reciter's recording,
+  whole ones first, titled by reciter (`TrackList byReciter`).
+  `getSurahTracks` is in `pnpm test:drafts`.
+- **Deleting a track prunes its reciter** if that was their last one
+  (`lib/reciter-cleanup.ts`). Hard delete — these profiles are auto-created —
+  except one with a photo, which someone curated: the owner's call, Nov 2026,
+  so a re-import of a better copy lands on the kept profile. It stays off the
+  browse screens while it has nothing published.
+- **Nothing but recitation is accepted, and the check is server-side.**
+  `lib/recitation-check.ts` scores what fraction of a transcript's *distinct*
+  word pairs are Qur'anic; `verifyRecitation` in `lib/detect-audio.ts` samples
+  three 60-second windows from across the recording and asks it. Both the
+  upload and the import route gate on it, and `/api/admin/detect` calls **the
+  same function** so the form can't grey out a recording the server would take,
+  or vice versa. The passage matcher is not this check and was never meant to
+  be — in its per-ayah form a few coincidental words scored 1.000 and a
+  MrBeast video came back as Surah Yusuf, and the question it answers is
+  *where*, not *whether*. Distinct pairs
+  because whisper loops on non-speech; fuzzy pairs because it mangles mujawwad.
+  Read the threshold comment before touching the number.
+- **A near-miss refusal gets a second opinion, of a different kind.** The gate
+  is blunt on purpose and wrong in both directions near 0.6: a clear Al-Isra
+  13-14 off TikTok was refused at 0.571. So a refusal at or over 0.45 is asked
+  what share of the words the *detection* model heard can be placed in the
+  Qur'an in order (`placeWords`), and accepted at half. That is the model the
+  two-models note says never to put on the gate, and the note still stands
+  for what it was about — pair coverage, which a model biased toward Qur'anic
+  words inflates. Words it invents for a news bulletin do not line up as a
+  passage: measured, five news clips, an adhan and mosque ambience each
+  placed 0.00, against 0.54 and up for real recitation. See
+  `NEAR_MISS_COVERAGE` in `lib/detect-audio.ts`.
+- **A pass is then asked what language it is in** (`mostlyNotArabic`).
+  Forcing `-l ar` writes English as Arabic gibberish that forms almost no
+  word pairs, so an English ad that quoted one ayah scored 0.700 and was
+  stored (Nov 23 2026). Whisper's own `-dl` over the sampled windows, most of
+  them not Arabic, refuses it. Measured on 79 real recitations (bench,
+  mujawwad, reels, whole Taraweeh nights): every window Arabic. Arabic talk
+  around a recitation still passes — that is the talk trim's job — and a
+  language check that can't run leaves the verdict by words standing.
+- **A title is a guess and the audio is a measurement.** A surah *parsed* from
+  a caption is overruled by the audio when the audio clears the bar and names
+  another (`titleOverruled` in `lib/detect-chain.ts`); a surah somebody typed
+  never is. Real captions, Nov 2026: "Sheikh Abdul Rahman Al-Sudais leading
+  Salatul Taraweeh" was filed as Ar-Rahman over audio that was Aal-E-Imran
+  75-80, and "Salatul Fajr Athan" — an adhan — as Al-Fajr, both without
+  review, because a detection naming a different surah used to be discarded.
+  The parser also stopped reading a name as a surah when a person's title or
+  a prayer's sits directly in front of it (`NOT_A_SURAH_AFTER`). And a titled
+  surah the audio could place nothing for is held: that is what the adhan
+  looks like once the title is ignored.
+- **`normalizeArabic` strips the maddah and the combining hamzas as marks.**
+  Until Nov 2026 its diacritic range stopped at sukun, so U+0653-0655 fell
+  through to "anything not a letter becomes a space" and cut 3,529 Qur'an
+  words in two — ٱلضَّآلِّينَ became "الضا" and "لين". Nothing reported it; it
+  showed when Al-Fatihah's own last word would not match itself. Fixing it
+  took the clips right to the ayah from 72 to 75 of 81. Every threshold
+  measured on corpus text predates the fix; the ones re-run after it (clips,
+  passages, the gate over 39 real files) held.
+- **A caption's ayah range is a guess too, and so is which surahs it names.**
+  Found on five links the user sent, Nov 2026. A reel captioned with the
+  translation of Ad-Duha 3 was filed "Ad-Duha (3)" over all eleven ayat: a
+  title that named a range was "complete" and never checked. The chain now
+  listens whenever it can, and takes the audio's range when the surah agrees
+  and the score clears the bar (`pnpm test:detect-chain`). The same caption
+  had first named *four* surahs — "the Most High", "O Muhammad", "the
+  morning", "the elephant" — so in text that `readsAsProse`, only a surah
+  somebody announced counts. **Who decided is sent, not assumed:** the form
+  posts `surahSource: "manual"` once the surah or range is touched, and until
+  it did every import arrived as "title" — harmless while the title always
+  won, and a way to overrule a deliberate pick the day it stopped.
+- **Al-Fatihah in front of a surah is neither a rival nor a penalty; several
+  surahs in a row are held.** A reel of Al-Fatihah then At-Tin scored 0.55 as
+  At-Tin, because the Fatihah's words counted as unexplained and its place in
+  the Qur'an as a second reading. Both are excused for Al-Fatihah only
+  (`openingWords`, `openingBin`). The opposite case is not excused:
+  Al-Ikhlas, Al-Falaq and An-Nas together are neighbours in the text, so
+  every word aligns and it came back "Al-Falaq 1-5" at 0.829 —
+  `MIN_SINGLE_SURAH_SHARE` holds it for a person.
+- **A talk cut is made on measured words, and only ever smaller than
+  whisper planned** (`lib/talk-trim-guard.ts`, Nov 23 2026). The talk trim
+  cut 0:00-0:10 off a YouTube Al-Qalam by Youssef Gebril — the Basmala and
+  the held "نٓ" — and the owner heard it start at "wal qalami": a surah's
+  first word gone, the hard rule. Its 20s hold-back was whisper's time, which
+  sits up to a window out. Now a head cut stops before the surah's first
+  measured word and anything chained into it — a Basmala, an isti'adha, a
+  rakah's Fatihah and aameen, unplaceable sound (the muqatta'at, which the
+  CTC model can't place and `arabicWords` drops when one letter) — and lands
+  in a real pause in the envelope; a recording from ayah 1 with no opener
+  measured keeps its front; with no measured words there is no talk cut at
+  all. The CTC model wrote that Basmala as "بسم الله الرح" and nothing for
+  the "نٓ", which is why the walk-back is by sound as well as by word.
+  Checked against the four library recordings whose fronts were real talk:
+  three keep the same cut, one was a Fatihah that its own cut removes.
+  `pnpm test:talk-guard` runs the real recording's words. The same words
+  **widen a range whisper cut short** (`widenToMeasured`, never narrower):
+  that Al-Qalam was filed 6-52, and alignment floors at `ayahStart`, so ayat
+  1-5 would never have lit. Every import is now measured where the CTC model
+  is (`FORCED_ALIGN_PYTHON`), cut or not. Audited the same day: all 18
+  stored cuts, word by word, edges included — none holds a word of its surah.
+- **A clip too short to have sections is one section.** `findSections` needs
+  a run of windows to agree, so every TikTok and most reels came back with
+  none, and `needsReview` read that as "nothing identified" — eight of nine
+  real clips held, two of them detected at 1.000. It now takes what the
+  transcript as a whole was identified as (`heardAs`) when there are none,
+  pace check included — not the chain's outcome, which is silent whenever the
+  form arrives already filled in. `/api/admin/detect` had the same gap and
+  told the Add form "nothing found" for the same clips; it has the same
+  fallback.
+- **The Add form asks for the reciter and nothing else.** A title left blank
+  is named after the surah (`ImportBody.title` is optional), a caption that is
+  only hashtags is not a title (`captionIsATitle`), and the button's disabled
+  rule is `blockedReason` and nothing besides — a second copy of that rule
+  once kept it greyed for a blank title with no explanation under it. Found
+  by using the form at phone size, which is the only way that one shows.
+- **"Couldn't check" carries its own reason, and is retried once.** The gate is
+  the only check in the app that *refuses work* when it can't run, so a child
+  process dying once is retried (`SAMPLE_ATTEMPTS` in `lib/detect-audio.ts`)
+  rather than costing an import the download and transcode it already paid for.
+  Not retried where a second go cannot help: a binary missing from PATH, or a
+  command we killed for exceeding its own timeout — sitting out a second
+  ten-minute timeout on a phone is worse than being told no. The refusal names
+  the command, how it died and its last line of stderr (`isUnchecked`,
+  `CheckUnavailable`), because **the reason has to travel with the refusal**: a
+  TikTok import was turned away with "see the server log" in Aug 2026 and the
+  cause is *still* unknown — that log was a dev-server console nobody was
+  attached to, the failure never recurred, and the one copy of the answer was
+  gone. Never send anyone to a log they can't reach from a phone.
+- **A section named as a *different* surah is not evidence of one.** The Qur'an
+  tells the same narratives in several surahs in nearly the same words, so the
+  matcher will confidently name the wrong one. Measured on a 24-minute
+  Al-Baqarah Taraweeh recording: two stretches came back as "Sad 74" (123s) and
+  "Al-Hijr 50" (72s) — a single ayah each, over a span far too long to be one,
+  which is precisely the shape of rukuh and sujood dhikr. Transcribed, both were
+  Al-Baqarah 2:31-35 and 2:37-39, the Adam and Iblis passage; 2:34 and 38:74
+  share "إلا إبليس ... استكبر وكان من الكافرين" almost exactly. A tempting rule
+  ("one ayah stretched too long is dhikr, cut it") would have deleted 195
+  seconds of the recitation being kept. So `planSurahOnly` never cuts a stretch
+  labelled as another surah, and the form says it's being kept rather than
+  telling anyone to split out a surah that was never there. Anything reasoning
+  about "which surah is this piece" inherits this trap.
+- **Where the work runs is stated, not inferred** — `shouldQueueWork()` in
+  `lib/detect-audio.ts`, which both routes call. It used to be inferred from
+  `whisperAvailable()` alone, and that was wrong in the direction that hurts:
+  the deployed image *ships* whisper, so the check answered true on a
+  shared-core VM and every upload ran inline on a box that could not carry it.
+  The queue existed and never once fired in production.
+  Measured peak RSS, on the models the image actually carries: **494MB** for the
+  gate (`small-q5_1`) and **440MB** for detection over a 300s window — beside
+  Next's own ~250MB. `-bs 1` brings the gate to 378MB and is *faster*, but it is
+  a gate whose whole job is refusing non-Qur'an, and greedy decoding cannot be
+  called safe without the `P_*`/`N_*` corpus `pnpm test:recitation` wants. Don't
+  ship it on the strength of the memory saving alone.
+  `PIPELINE_MODE=queue` forces the queue regardless of whisper, which is what a
+  small shared vCPU needs: the pipeline runs for minutes there, and inline means
+  a phone holding an HTTP connection open for all of it — mobile data drops it
+  long before the work finishes, so it completes and the phone never hears. Left
+  unset the original behaviour stands, which is what development wants.
+  Either way `scripts/import-worker.ts` runs the identical pipeline, whether
+  that's the same VM on a `--drain` cycle or another machine entirely. A link queues as a URL; an upload is staged to `staging/<uuid>` in
+  storage and queued as `uploadKey`, and the worker deletes that object whichever
+  way the job goes — a staged file outliving its job is storage the quota check
+  counts and no track points at. Queued work is drafted, never published:
+  nobody watched it run. `lib/upload-pipeline.ts` exists for exactly this reason,
+  as `lib/import-pipeline.ts` does for links — a route can't be called by a
+  worker.
+- **A screen is painted from what we already have, and the data catches up
+  behind it.** Every browse page is `force-dynamic`, so before Sep 2026 nothing
+  was drawn until a round trip to a shared-core `e2-micro` — plus, after five
+  idle minutes, a Neon cold start — had come back. The queries were never the
+  cost: all four of home's run in 7-26ms against 1142 tracks. Three pieces now
+  hold the paint and the fetch apart, and each covers a case the others don't:
+  `staleTimes.dynamic` in `next.config.ts` lets a screen already rendered on the
+  phone come back with no network at all, which is what stopped the tab bar
+  flashing a skeleton over unchanged data; `public/sw.js` serves the last copy
+  of a page on a cold open; and `components/refresh-on-open.tsx` is what makes
+  that second one honest, pulling current data in behind the first paint.
+  Refreshing drops the *whole* client-side segment cache, so it is done once on
+  open and never per navigation — per navigation it would spend exactly what the
+  stale time is there to keep. The bound on all of it is
+  `resumePositionSeconds`, which is not merely displayed: it feeds straight into
+  `playQueue`, so a reused home resumes a recitation wherever its snapshot says.
+  Read the comment on `staleTimes` before raising it.
+- **Follow-along's ayat are Amiri, the same as Discover's** (`font-arabic`).
+  Until Nov 20 2026 they had no font set and fell to the system's Arabic. The
+  owner first picked Scheherazade New from four mock-ups, saw it shipped
+  beside Discover, and asked for the two to match; it went out and came back
+  the same evening, file and all. The size control is a stepper, A− and A+
+  with a dot per size (five), also their pick, over two bare letters that
+  showed neither which size was on nor how many there were.
+  `PHONE_SHOT=<file>` on `pnpm test:phone` keeps a picture of follow-along as
+  it opens.
+- **Follow-along is one ayah in focus** (look 3 of `mockups/follow-along`,
+  the owner's pick, Nov 27 2026, over the right-aligned list it was and over
+  a mushaf-style page). Centred; the lit ayah is white with a green
+  end-of-ayah mark holding its number (accent, not the sign-in's gold: "seems
+  out of place here"; U+06DD and the digits as **one string**: as two text
+  nodes the number is drawn beside the mark), the rest faint, there to scroll
+  to and tap. English is the sign-in's serif italic. **Every ayah is one
+  size, and the light is the whole difference.** For half a day the lit ayah
+  was larger than the rest (0.62), with the page held still across each swap
+  by measurement (0.6px in the frame the light arrived); it still read as a
+  lurch and the owner said so: "when it goes from one ayah to the next it
+  just looks a little bit weird … make it the same size". With English on, a
+  long ayah at that size also filled the screen and pushed its own meaning
+  off it. The size opens at the smallest of five (28px, their ask; a new
+  storage key so everyone starts there). An ayah taller than the list is put
+  by its first line and then **read down in time with the reciter**
+  (`TALL_READING_SHARE`); it is placed only when it becomes lit, or reading
+  down it by hand got thrown back to the top every six seconds. The footer is
+  the seek line, the ayah's name, an ayah back and on, and two named chips of
+  **one fixed width each**: sized to their words and centred as a pair they
+  slid sideways whenever "Repeat ayah" became its count (the owner: "it goes
+  out of place"; seen in the Simulator). Repeat ayah opens Off · 3× · 5× · ∞
+  in a sheet (it cycled on the button, which nothing said) and reads "Repeat
+  1 of 3" while repeating; on is green words in a green ring (a tint alone
+  was hard to tell from off, solid was a green bar across the bottom). Text
+  size and English are behind **Aa**. Scrolled so the lit ayah is off screen,
+  the page stays put and "Back to ayah N" is the way back; it resumes by
+  itself after six seconds only while the lit ayah is still in view. This
+  supersedes the stepper-in-the-header and right-aligned notes around it.
+  `pnpm test:phone focus`.
+- **Amiri is not next/font's.** It is `public/fonts/amiri-arabic.woff2`,
+  with its `@font-face` in `globals.css`, a `<link rel="preload">` in the
+  root layout's own `<head>`, and a place in the worker's `PRECACHE`. Through
+  next/font the preload went out as a `Link` header only, and on the owner's
+  phone the surah names on Home were the last thing to settle, drawn in the
+  system's Arabic and swapped after the pictures (Nov 20 2026). Measured in
+  WebKit after: the font is asked for in the same millisecond as the
+  stylesheet. Whether the header was being ignored for a page served from the
+  worker's cache was not proven; the page naming the font itself does not
+  depend on the answer. A subset holding only the surah names' letters was
+  tried first, to inline: Arabic shaping passes through glyphs the finished
+  names don't show, and 112 of 114 names shaped differently in it.
+- **A deploy must not empty the phone.** The worker's cache is named after the
+  build, and until Nov 2026 a new build's cache started empty — so the open
+  after *every* deploy was a cold one, and on a day of twenty deploys that was
+  the "4-5 seconds to open" being reported. Measured on the live site: the
+  new cache held 3 entries and no page, the next open took 1260ms to the end
+  of the document from a desktop connection, the one after it 8ms. Two halves
+  in `public/sw.js`: `warmShell` fetches `/` and the assets it names during
+  `install`, before the old cache is dropped, and a page revalidated behind a
+  cache hit brings its assets with it. Before blaming a slow open on the
+  server, check whether it followed a deploy.
+- **An upload with no title names itself, and a link already could.** The
+  import pipeline has taken a missing title since the queue existed
+  (`QueuedImportBody`, `title: body.title ?? detection.surahName ??
+  "Untitled recitation"`); uploads required one until Oct 2026, which on a
+  phone meant waiting for the Add form's own detection to come back before the
+  file could even be sent. `runUploadPipeline` now runs the same
+  `runDetectionChain` when **nothing** was typed — not when a surah was, since
+  a typed surah outranks the audio everywhere else here and second-guessing it
+  would buy a full transcription for every upload. The transcript is read once
+  and shared with the talk trim, which is the only reason this costs nothing
+  extra when both run; `pnpm test:untitled-upload` measures that against the
+  clock, because a broken cache is invisible in the output. Detection's own
+  confidence and the structural `needsReview` both apply, so the failure mode
+  is Needs tagging rather than a wrong label — and with `analyzeAudio: false`
+  there is nothing to ask, so the track lands as "Untitled recitation" with no
+  surah, which `needsReviewWhere` already treats as the tagging queue. The Add
+  form stopped seeding the title from the *filename* at the same time: a phone
+  capture is called "AUDIO 2026 09 12 WA0003", and a label like that is worse
+  than none — it also had to be deleted by hand before the recitation could be
+  left to name itself.
+- **An upload goes phone → R2, not through the VM, wherever it can.**
+  `app/api/admin/upload/direct` signs a PUT (Content-Length signed, so the
+  URL can't store a bigger file than was checked), the phone sends the bytes
+  with a progress bar, and `queue` counts what arrived and queues it. Until
+  Nov 2026 every byte went through the e2-micro, held in RAM about twice
+  over, and the form uploaded each file a *second* time to a detection route
+  that answers "deferred" in production. Bytes are reserved against the quota
+  on arrival, not at signing — an unused signature would otherwise hold them
+  forever — and staged objects no job claims are swept by the worker after a
+  day without a release, since they were never reserved. The browser needs a
+  CORS rule on the bucket (`pnpm r2:cors --apply https://<site>`); without
+  one the PUT fails and the form falls back to the multipart route, so
+  nothing breaks, it's just the slow path. Video is staged as video and the
+  worker extracts the audio.
+- **The queue is one list on the Add screen, for links and uploads, through
+  to done.** A finished job brings its track back (`GET import-jobs`) and the
+  row says Added / draft / Needs tagging with a tap through; it used to just
+  vanish, and uploads showed as a blank row on a tab that never drew the list.
+  A failed job has Retry (`PATCH`), which for an upload works only while the
+  staged file was kept — the worker keeps it after a crash and deletes it
+  after a refusal. A claim older than `STALE_CLAIM_MINUTES` is **failed with a
+  reason, never re-run**: re-running is what let a job that always outlived
+  the Actions timeout loop on "Fetching now…" forever.
+- **Queueing starts the worker.** GitHub runs the `*/15` cron when it feels
+  like it — 4 to 10 hours apart in Nov 2026 — so `lib/kick-worker.ts`
+  dispatches the workflow on every queue and retry when
+  `GITHUB_DISPATCH_TOKEN` is set. The workflow's `concurrency` group makes a
+  burst of kicks cost one extra run at most. Never fatal; without the token
+  nothing changes.
+  **The Mac's agent asks the site before the database** (Nov 29 2026):
+  `kickWorker` stamps when the queue changed (`lib/import-queue-signal.ts`,
+  in memory), `GET /api/worker/queue` (public, a time and nothing else)
+  hands it over, and `scripts/import-worker-agent.sh` drains only when it
+  moved since its last good drain, when the site can't be asked, or every
+  six hours. Draining every five minutes kept Neon's free database awake
+  whenever the Mac was. A job requeued straight in the database waits for
+  the six-hourly drain or a drain by hand.
+- **Detection's default model is the fine-tune, by filename.** `.env.worker`
+  never set `WHISPER_MODEL`, so the Mac's drainer labelled with general
+  `base` while production's labelled with the Qur'an fine-tune. The default
+  now prefers `ggml-quran-base.bin` when it exists.
+- **Everyone is an `Account`; a tester is the owner with fewer writes.**
+  The owner is the row with id `owner`; each tester is a row made from
+  Settings → Testers, with an invite link (`/join/<code>`) and the same code
+  to type on the sign-in screen — the installed app on an iPhone doesn't
+  share Safari's sign-in. Every per-person row carries `accountId`: hearts
+  (`Favorite`), playlists, `ListenDay`, `ReciterListenDay`, and `TrackState`
+  (resume point, last played, own play count). **So build per-person data on
+  `lib/account.ts`** — `requestAccount(req)` in a route, `currentAccount()`
+  in a server component, `trackInclude()` in `lib/queries.ts` — and a feature
+  is the owner's and each tester's at once, never shared between them.
+  `Track.playCount` stays everyone's: popularity counts testers, the owner's
+  pick, Nov 2026. What a tester may *do* is `proxy.ts` and nothing else: no
+  `/admin`, no `/api/admin`, no writes but `TESTER_WRITES` (their listening,
+  goal, hearts, playlists, sign-out). Proxy runs on Node in Next 16 and asks
+  `lib/account-access.ts` whether a tester is still switched on, cached for a
+  minute; switching off signs them out everywhere and keeps their data.
+  `components/role-provider.tsx` only hides what the proxy would refuse.
+  **A listening report names the account its page was opened as**
+  (`accountId` in `/api/plays`), and one naming another account is refused
+  with 409: a page that keeps playing after the sign-in changes under it
+  (the dev switch, an invite opened mid-play) credited the new account with
+  the old one's listening and resume points until Nov 2026.
+  **Every owner-only route also checks for itself** (`ownerOnly(req)`,
+  `lib/owner-only.ts`, Nov 23 2026 security audit): the proxy is the first
+  lock, this is the second, so one mistake in the gate opens nothing. A new
+  owner-only route starts with it; `pnpm test:owner-only` calls each handler
+  with the gate out of the way and fails on a route left unguarded.
+  `pnpm test:accounts` walks every route in `app/api` as each kind of
+  sign-in and proves one tester can't touch another's lists; a new personal
+  route goes in both `TESTER_WRITES` and that test's own list, on purpose.
+  **To check both views while building**: `localhost:3000/api/dev/as?role=tester`
+  (or `role=owner`) signs this browser in with no password — dev server only,
+  localhost only, same in the Simulator's Safari.
+- **A tester has the Add tab too, and it says Available soon** (the owner's
+  ask, Nov 21 2026, on seeing the tester view with four tabs). Theirs goes
+  to `/add` (`app/(app)/add/page.tsx`), three steps down one line on how
+  adding works (`components/add-soon.tsx`; five turning cards until Nov 24
+  2026, "a little bit too much"), green running down the line as each step
+  acts itself out, under a big struck hammer (`components/hammer-soon.tsx`,
+  shared with the tour); each step something the pipeline really does,
+  with nothing to add with; the
+  owner's still goes to `/admin`, and `/add` sends the owner on to it. Not
+  `/admin` drawn differently, on purpose: `proxy.ts` refusing a tester
+  `/admin` and `/api/admin` stays the whole of what keeps them from adding,
+  and this page reads and posts nothing. `pnpm test:targets` checks the
+  fifth tab for both sign-ins; `pnpm test:accounts` that `/add` opens for a
+  tester and takes no write.
+- **An invite is shared, not pasted, and its text must not read as a link.**
+  The first invite sent to a real tester (Nov 21 2026) said "That invite
+  isn't active". The copied message was "Layl: <link>" over "Code: <code>";
+  iOS offers copied text as a link too when the whole of it parses as one,
+  `Layl:` is a scheme, and Messages pasted
+  `Layl:%20https://…/join/RBV2-KRDH%0ACode:%20RBV2-KRDH`. Reproduced in the
+  Simulator's Messages (the clipboard's own text read correctly, which is why
+  `simctl pbpaste` alone shows nothing). So `inviteMessage` in
+  `lib/invite-code.ts` opens with a sentence, Settings → Testers has Share
+  invite (`navigator.share`, text only) above Copy, `/join/` reads the code
+  and drops what follows it (`inviteCodeFromLink`, in `pnpm test:accounts`),
+  and the link carries layl-app whichever name the owner's app is on
+  (`inviteLink`). The Simulator's share sheet has no Messages, so Share was
+  checked into Reminders, not Messages. Every `/join/` open counts toward
+  the ten sign-ins per address per ten minutes, right code or wrong.
+  **A link works once; the code works always** (the owner, Nov 22 2026,
+  after an invite went into a group chat and was everyone's). `/join/<code>`
+  is a page, the first-open welcome's own words with Get started, and only
+  that button's POST (`/join/<code>/go`) signs in and spends the link
+  (`spendInviteLink`, `Account.inviteLinkUsedAt`); after that the link
+  lands on sign-in saying so, and the code typed there still signs in.
+  Opening the link must not be what spends it: Messages opens it on the
+  *sender's* phone to draw the preview bubble. Arriving by link, Home skips
+  its own welcome (`?welcomed=1`) and goes to the picture. Testers seen
+  before the change had their links marked used by the migration. The
+  invite text still carries the code, so a group chat that has the message
+  has the code; the link alone no longer signs anyone in.
+- **A group invite is one link and a name to tap each** (`/g/<code>`,
+  `lib/invite-group.ts`; the owner's ask, Nov 27 2026, to invite the family
+  in one WhatsApp message: "they just have to press their name and they're
+  in"). A tap POSTs (previews open links) and spends that member's own link,
+  so a name works once and greys to Joined; their code goes on working. A
+  group's link signs in only its own members (`pnpm test:accounts`). The
+  page is first-open's sky, not sign-in's scene: under the ayah and moon,
+  four names left one above Safari's bar. It greets by name after
+  (`/joined?greet=1`), since the names page said no one's. Groups are made
+  by script (`createInviteGroup`); no screen makes them yet.
+- **One tester account starts over on every sign-in** (`Account.resetsOnSignIn`,
+  `resetIfTutorial` in `lib/testers.ts`; the owner's ask, Nov 27 2026). Its
+  code, typed or as a link, wipes every row under it and its picture first,
+  so first-open runs as for a new tester; the code never changes. It is how
+  the owner checks first-open on their iPhone after a change to it: open its
+  link in Safari (its page shows even when already signed in as it), or in
+  the Home Screen app sign out and type the code. Made by `scripts/make-tutorial-account.ts`, which prints the
+  code; `pnpm test:accounts` holds that it resets only itself.
+- **Settings → Testers asks for a code first** (`TESTERS_CODE`, the owner's
+  ask, Nov 25 2026). The server checks it (`checkTestersCode` in
+  `lib/auth.ts`) and sets a signed 15-minute unlock cookie; the page reads
+  nothing and `/api/admin/testers*` answer 423 without it
+  (`lib/testers-lock.ts`), so the lock isn't only a hidden list. Unset on
+  the server, it stays locked and says so. Lives in the VM's
+  `.env.production`; changing it there needs a restart.
+- **Testers write to the owner from Home's Feedback button** (Nov 21
+  2026, the owner's pick over "they just message me"; Account's Send
+  feedback row went with the Nov 23 redesign). `components/feedback-sheet.tsx` posts to `/api/feedback`, which is in
+  `TESTER_WRITES` and `pnpm test:accounts`; the owner reads them under
+  Settings → Testers (`listFeedback`). Its own `Feedback` table, not
+  `Suggestion`: that one is the public, switched-off `/suggest` box with no
+  account on it. The row keeps the tester's name and a nullable account, so
+  deleting a tester keeps what they said. The owner's Account has no row.
+- **A brand-new account gets one card and one offer, both the owner's picks
+  for the first testers** (the card is the night card's play pill since Nov
+  26 2026, above; `components/welcome-card.tsx` is gone) (Nov 21 2026: listen-only round, iPhone only, two
+  weeks). `components/welcome-card.tsx` sits above the streak on Home until
+  the account has played anything (`getHasNeverListened`: no `TrackState`,
+  no `ListenDay`), and one tap plays what everyone plays most. It says
+  nothing about the streak: the first draft read "Start your streak"
+  directly above the streak card's "Start a streak". `ReminderOffer`
+  (`components/daily-reminder.tsx`) puts the reminder's three times on the
+  streak moment, because coming back daily is the round's first question and
+  Settings was three screens away. It shares `useDailyReminder` with
+  Settings, shows twice at most, never once a reminder is set, never in a
+  Safari tab, and only at 800px tall or more (the gap to the week above is
+  half the height less 380px). `/?streak-demo=1&reminder-demo=1` shows it in
+  development, where no worker registers. Settings → Testers showed each
+  tester's "N of 14 days · M min" until Nov 23 2026; see "The owner reads no one's listening".
+  **Production had no VAPID keys until Nov 21 2026**: the daily and Al-Kahf
+  reminders were built and tested against a stand-in and had never once been
+  sent for real (zero rows in `PushSubscription`). The pair now in the VM's
+  `.env.production` was generated there; replacing it unsubscribes every
+  phone.
+- **Sign-in is the invite code in eight boxes; the password is one tap away**
+  (`components/login-form.tsx`, the owner's picks from `mockups/login`, Nov 26
+  2026). It was one box, "Password or code", drawing either as dots: a tester
+  only has a code, and dots hid a wrong letter. Now eight boxes drawn over
+  **one** real field (iOS pastes, moves its cursor and deletes in one field),
+  the letters shown, signing in on the eighth with no button. A paste of the
+  whole invite message finds the code in it (`codeFromTyping` in
+  `lib/invite-code.ts`). "Use a password" swaps to the old field, the heading
+  follows, and the phone remembers which it used (`layl:signin-mode`), so the
+  owner's opens on the password. The field is **not disabled while a code is
+  checked**: disabled drops focus, and a wrong code put the keyboard away.
+  The no-form rule that keeps iOS from offering to save a password still
+  holds for both (see `PasswordField`). The page is one centre line and says
+  "Invite only" at its foot.
+- **Today's ayah is set like a mushaf, and moves once**
+  (`components/night-sky.tsx`, shared by sign-in, `/join`, `/c` and the
+  first-open welcome; same picks). Gold ﴿ ﴾, the ayah's number in its roundel
+  (U+06DD, only for a single ayah; a passage writes its reference out), the
+  surah's name in gold, the meaning in Iowan italic (`--font-meaning`, on
+  every iPhone, nothing downloaded). The words fade up, the gold comes in,
+  one glint runs through the words, and then nothing moves; the word-by-word
+  loop it replaced never rested. Sizes go by length (32 to 23px) and step
+  down 4px under 790px of height, a Safari tab: without that the welcome's
+  button sat under Safari's bar on a three-line ayah. The scene is
+  `min-h-fit`, or inside the welcome's fixed box it shrank and cut the water
+  off. Turned down on the way: the ayah under the moon, Arabic alone with the
+  meaning on a tap, a gold arch, a sheet on the water, a Home-style card.
+- **A new tester's first open is a welcome, then their picture**
+  (`components/first-open.tsx`, the owner's ask Nov 22 2026: "some type of
+  logo screen … pick their own logo … is the best part"). The sign-in
+  screen's scene (`components/night-sky.tsx`, shared with `app/login`
+  and `/join/`; since Nov 23 2026 the moon over water under a starry sky,
+  with an ayah chosen for the day, `lib/ayah-of-the-day.ts` — Al-Kahf on
+  Jumu'ah, Ramadan's own, the ten nights; `pnpm test:ayah-of-the-day`
+  checks every word against the corpus) with "Welcome, <name>", Get started, then Pick your picture
+  (`AvatarChooser`, the Profile picture sheet's body) with Done and Skip.
+  Shown on Home while the account's `avatar` is null; Done and Skip both
+  save one (Skip the default, drawn the same as none), so it is once per
+  account on every phone. **Then a tutorial, the way listening apps do one**
+  (the owner, Nov 22 2026: "as soon as they click the link … a whole
+  tutorial … the normal practice"): welcome, **What's here** — four pages
+  in the owner's order of emphasis (`components/first-open-tour.tsx`): the
+  streak explained over its own moon filling to full on a loop, Discover
+  over a feed swiped three on and one back, **Circles** over a board's
+  stars rising past the goal line, and Follow
+  along over Al-Ikhlas lit ayah by ayah (Nov 23 2026: every picture keeps
+  moving, the owner's ask). Before the app went out wide (Nov 25 2026, B of
+  `mockups/tour`, the owner: "u pick") Circles came in, being how Layl
+  travels, and "Paste a link … Available soon" came out: a page about
+  something nobody can use was the weakest in it, and the Add tab says so
+  already (`AddPicture` lives on there). Then the picture, then **Pick reciters you like** (Spotify's
+  artists step: `getPopularReciters(12)` from Home, only fetched while the
+  account has no picture; a tap is `writeFollow`), then **Set up**, only
+  where there is something to set up (`useNotifications`, asked from the
+  flow's start): in a Safari tab, how to add Layl to the Home Screen
+  (`components/install-steps.tsx`, shared with Settings → Notifications)
+  with the tester's code to copy, since the Home Screen app signs in again
+  (`currentInviteCode`); with push and no reminder, **every kind of
+  notification with a switch, three on, and the reminder's time** (8, 9,
+  10 PM or their own from iPhone's wheel), then iOS's prompt from Turn on
+  (option 2 of `mockups/notifications/revamp/5-allow`, the owner's pick, Nov
+  27 2026). Nothing is saved until Turn on, Allow keeps exactly what the
+  switches show, and Don't Allow carries on to Home. It replaced "Keep it
+  going / One reminder", which showed the streak reminder alone while Allow
+  also turned on Al-Kahf and new recitations. `ReminderTime` is Settings'
+  own control with `glass`; rows shrink under 700px of height, where the
+  fifth sat under Turn on. An invite opens in Safari, and
+  until this nothing in first-open said to add Layl at all. `pnpm
+  test:targets` reaches both versions (no `PushManager`; `reminder-demo`).
+  Picks fill Discover's
+  Following tab, and the welcome card plays one of them
+  (`getWelcomeTracks`), Home being refreshed once the follows land. No
+  coach marks over the real screens: they hang on positions every phone
+  and every Home moves. Arriving by invite link skips the welcome, which
+  the link's page already was. The iOS launch screen became the logo the same
+  day (`scripts/build-splash.ts`: the icon and LAYL), after being a grey
+  copy of Home that read as loading; nothing in the page repeats it, which
+  was what made the logo of before feel slow. iOS reads launch images once,
+  when the app is added: a phone that added Layl before keeps the old one
+  until it is removed and added again. `pnpm test:targets` walks the
+  welcome by clearing the dev tester's picture.
+- **First-open's motion is one strip and one clock** (the owner, Nov 26
+  2026, keeping the tour's pages as they were: "make the animation like super
+  seamless, super duper clean … that's the main part"). The four pages are a
+  strip that follows the finger and glides to rest (`.tour-strip`, moved by
+  hand on the element, never through React); Back, the dots and the button
+  never move, and every page's words share one height so titles don't jump.
+  Each picture reads the frame clock (`useLoop`) and ends where it began, so
+  no loop has a seam: the moon fills in one sweep, glows, then **wanes** to a
+  new moon (`StreakMoon waning smooth`), the circle's stars rise and set, and
+  follow-along is taken away and put back at the Basmala unseen. They were
+  timers before: the moon a fourteenth at a time, the stars twenty steps a
+  second, each loop ended by fading the whole picture out. A picture is held
+  as it slides away and rewound once out of sight (`OFFSTAGE_MS`); reset at
+  once, a half-full moon emptied on its way off. First-open's steps slide
+  too (`go` in `first-open.tsx`, `.step-in`/`.step-out`): the one left stays
+  drawn 240 ms, inert. **Check motion from a recording, at full size**
+  (`scripts/.tutorial-film.ts`, or `simctl io booted recordVideo`): thumbnail
+  sheets of a slide read as two pages printed over each other, and the
+  Simulator's Safari kept an old stylesheet until reloaded, which read as the
+  glide not working.
+- **First-open is one night from the welcome to Home** (Nov 27 2026; this
+  supersedes the page list in "A new tester's first open" and the "four
+  pages" above, whose motion it keeps). The owner: "make it as consistent as
+  it is, across the app … we could definitely revamp like the entire thing".
+  The welcome was the night sky and every step after it flat black. Now
+  `SkyBackdrop` (`components/first-open-sky.tsx`) sits behind every step and
+  does not move as they slide over it; the tour adds `Stars` and the sea
+  (`Horizon`, sign-in's swells) where the welcome has them; and `GLASS` is
+  the one box anything sits in, **today's ayah included** (the owner's pick
+  of three boxes; not a gold mushaf frame, not the Arabic alone boxed). Stars
+  are only where there is sky: behind a step of words and controls one sat
+  in "8 PM" and read as a full stop. **The tour is three pages**, a label, a
+  title and one line each: the streak (the welcome's moon, now theirs, its
+  light on the water); Discover, a passage card set as follow-along is
+  (Amiri, the ayah mark, the meaning in the serif italic) over the surah's
+  colour; and **Circles as a leaderboard** — it was the circle's own sky of
+  stars for a day and the owner asked for "some type of leaderboard": ranked
+  rows, today's minutes, You climbing from 4th to 2nd. Follow-along lost its
+  page to Discover's line. **The picture step is "Pick your icon"**
+  (`components/first-open-picture.tsx`): all thirty Arabic letters as a grid,
+  the six emblems in a row under them, each already drawn as the picture it
+  would be, one tap takes it and it lifts with a ring, nothing dims
+  (`data-quiet-press`). Nothing is picked when it opens and Done waits for a
+  pick. A letter wheel was built first and turned down twice over: "I don't
+  like how it opens up on like an English initial", and "swiping around,
+  it'd just be way too hard for them to find it". Skip still saves the plain
+  initial. The account screen's sheet keeps the old chooser. **Add to Home
+  Screen is "Add Layl to your phone"**: the icon they are adding, then each
+  step led by the thing to look for as iOS draws it (the owner: "very
+  unclear"); newest Safari keeps Share in the page menu at the left of the
+  address, so step 1 says to tap ··· when it isn't in the bar.
+  `InstallStepList glass` is first-open's; Settings draws the same rows
+  solid. **The flow does not start a recitation when it ends**: its last tap
+  is Done or Later on that step, or Turn on beside iOS's permission prompt,
+  and sound from any of those would be a surprise; Home's pill already
+  offers a reciter just picked. A bug this walk found, live since Nov 25:
+  after a reciter was followed Home was drawn again with a picture saved, so
+  it handed first-open no code and the Home Screen step showed none; the
+  flow now keeps what it was opened with. **Options were shown as real
+  screens** ("use simulator"): built behind a development switch and shot in
+  the Simulator, on a second booted iPhone, since another session's taps
+  were landing on the shared one. `pnpm test:targets` walks the new flow.
+- **Android is a tester's phone too** (Nov 27 2026: the owner's parents
+  have Android). iOS has no install API and Chrome has one, so first-open's
+  last step splits on the user agent (`lib/install-prompt.ts`): on Android
+  in a tab, "Add Layl to your phone" offers Chrome's own Install dialog from
+  `beforeinstallprompt` (caught from the layout, `InstallPromptCatcher`, since
+  it fires once at load) or, where Chrome never offers it, the ⋮ menu's
+  steps (`AndroidInstallStepList`), then notifications in the same tab —
+  push works there and the permission carries to the installed app, which
+  also shares Chrome's sign-in, so no code is shown. Discover's stream runs
+  on Chrome's plain `MediaSource`. Checked in desktop Chrome at Pixel size
+  and by `pnpm test:targets`; never on a real Android phone or emulator, and
+  the one-tap Install has not been seen (development has no worker).
+- **An account picks its own picture: an emblem or an Arabic letter, and a
+  colour** (`components/avatar-picker.tsx`, the owner's ask Nov 21 2026, for
+  testers and for themself). Tap the picture on the account screen. Six
+  emblems, none a person (`components/emblems.tsx`): crescent, lantern, book,
+  mosque, prayer mat, arch. That is the owner's own set, picked Nov 21 2026
+  from 129 drawings over four rounds (`mockups/avatars/`): they kept three of
+  the first eight, took the full moon, star, dome, pattern and waves out, and
+  turned down every busier drawing and a set of small colour scenes. What
+  they keep is one plain object, Islamic, drawn solid; ask before adding one.
+  Thirty letters as a grid to tap, since most testers have no Arabic
+  keyboard; five colours, the pink having gone at the owner's word. Photos
+  were turned down (nobody else sees a picture here, and it is storage and
+  moderation), so were figures of a brother and a sister, and so was working
+  the letter out from the name: "A" is ا for Ahmad and ع for Aisha.
+  `Account.avatar` holds it as `emblem:crescent:gold` / `arabic:ع:sky` /
+  `initial::sand`; `parseAvatar` in `lib/account-identity.ts` is the only
+  reader and the server's whole validation (`POST /api/account/avatar`, in
+  `TESTER_WRITES` and `pnpm test:accounts`). Null draws what was there
+  before. **Nothing is kept until Save** (the owner, Nov 22 2026: "it's not
+  pressing save … we don't want them to be locked in"): taps change a draft
+  the preview draws (`useAvatarDraft`), Save keeps it, Cancel or a swipe
+  down leaves the picture as it was. It saved on every tap until then. Each
+  emblem is offered as the picture it would make, in the colour picked. **The letters' `lift` is measured in two parts**: the glyph's own,
+  from canvas metrics, and 0.08em that every letter shares because Amiri is
+  declared for Arabic only, so the line's baseline comes from the fallback
+  serif. Measured in the running app, all thirty sit within a thousandth of
+  an em of the middle; measured in a page with no unicode-range, the 0.08
+  isn't there. The owner's default ف keeps the lift they chose.
+- **A playlist is named before it exists, and `pnpm test:library` walks the
+  whole of Library.** The owner, Nov 2026: "I didn't even put a name and it
+  creates it … run through it, the back buttons, all of it." + (and "New", the
+  tile, and "New playlist" in a recitation's Add to playlist sheet) opens a
+  sheet with the next free "My Playlist #N" typed in and selected; Create
+  makes it, Cancel makes nothing (`useNewPlaylist`, `PlaylistNameForm`;
+  `lib/playlist-name.ts` is the one numbering rule, the server's fallback
+  too). What the walk found, each a check in the test now: **Back from a
+  playlist just made went to Home** — `router.push` then `router.refresh`
+  made the new page *replace* Library in history (history.length did not
+  grow), so it is refresh first, then push; a long name ran off both edges
+  and made the page 821px wide on a 390px phone (a centring column gave the
+  title nothing to wrap against); "Done" beside the add-recitations search was
+  pushed 21px off the right edge (a flex child with no `min-w-0`); every row's
+  ⋮ was a 36px target; a failed rename or add said nothing; empty Favorites
+  said to tap a heart the rows no longer have. The test needs the dev server,
+  signs in as the dev tester, and deletes every playlist it makes. In
+  development Next's own badge sits over the Home tab: go there by address.
+- **A sheet stands on the keyboard, not behind it.** iOS neither moves nor
+  resizes a fixed element when the keyboard rises, so a bottom sheet with a
+  field in it — New playlist, New tester — opened and was covered whole.
+  `components/keyboard-watch.tsx` sets `--keyboard-inset` on `<html>` (the
+  layout's height less the visual viewport's height and offset) and
+  `BottomSheet` pads itself up by it. **Only the Simulator showed this**:
+  Playwright's WebKit has no keyboard and every check passed with the sheet
+  invisible. Turn the on-screen keyboard on there (`set_keyboard show`); with
+  a hardware keyboard attached the Simulator raises none. And a field whose
+  label says "name" gets "AutoFill Contact" over the keyboard whatever
+  `autocomplete` says: the playlist fields are labelled "Playlist title".
+- **`pnpm test:targets` walks every screen for both sign-ins, and is what
+  holds the 48px rule.** Nothing checked it until Nov 2026, and a walk of the
+  whole app that month (the owner: "go do all of them") found it broken where
+  thumbs go most: the mini player's Pause (40px) and Next (34), the full
+  player's close (38), reciter link (32) and seek line (the field was the
+  line, 4px tall), Search's chips (36), the Add screen's tabs and fields, and
+  the grab handle on every sheet (24). Each is now 44px or more to the thumb
+  with the extra taken back in margin, so nothing moved. The bar is 44, not
+  48: a 48px control with a hairline border measures a fraction under.
+  `<select>` is not measured there: desktop WebKit draws its own at 23px
+  whatever the CSS says, and on iOS `min-height` did not hold either — they
+  carry a fixed `h-12`, looked at in the Simulator. Same walk, same test:
+  **Log out asks first** and shows a tester their code, which Settings now
+  writes with its hyphen like the invite; **Search has a ✕** (iOS draws none
+  in a search field here); and "khaf" finds Al-Kahf, since two neighbouring
+  letters swapped is one slip in `lib/search-match.ts`, not two.
+  **Two things the test browser gets wrong, so don't chase them**: Playwright's
+  WebKit empties every Cache API cache on a page load (a control cache
+  vanished too), so a download looks lost there — in the Simulator it
+  survived a reload and Library showed it; and a screenshot of a page with
+  something animating can take half a minute, during which audio plays on,
+  which read as the player skipping 31 seconds at a time.
+- **The privacy policy is `components/privacy-policy.tsx`, and it has to
+  stay true.** One text, drawn public at `/privacy` (the App Store asks for
+  a link that opens signed out; public in `proxy.ts`, linked from sign-in)
+  and in the app at Settings → Privacy, with a tester's Delete my data under
+  it. Written Nov 22 2026 to the App Store's checklist at the owner's ask
+  ("super duper official … in compliance"), contact the owner's own address
+  at their word. It replaced three short lists (Nov 21: "it should be clear
+  like I don't collect any data except … how much they listen"). The
+  component's comment says which file proves each section; a new
+  per-person table, tracker, cookie or service, or anything new under
+  Settings → Testers, means a line in it and a new date. **Delete my
+  data** on that screen (`POST /api/account/delete`, testers only, 403 for
+  the owner) removes the account, every row under it and its feedback, then
+  the phone's downloads and saved pages; `pnpm test:accounts` makes a tester
+  with one of everything and counts zero after. Audited the same day: 59
+  database calls read, the four that cross accounts are owner-only; no
+  tracker or analytics anywhere. **The server log says nothing about who
+  asked**: Caddy writes no access log, but its warnings carried the whole
+  request (address, headers) on every dropped connection, so
+  `deploy/Caddyfile` deletes those fields. The sign-in rate limit holds an
+  address in memory for ten minutes and writes it nowhere. The Caddyfile is
+  bind-mounted, so a change needs `docker compose up -d --force-recreate
+  caddy` after the pull; a deploy alone leaves the old one running.
+- **Feedback is a button at the top right of Home, for testers, and it asks
+  what the note is before it asks for the note** (the owner, Nov 21 2026:
+  "it's hard to find … put maybe on like the top right, something like
+  suggest a feature or suggest a reciter"). `components/feedback-button.tsx`
+  is a labelled pill drawn over the header's right edge (the name stays
+  centred; the owner has none). **Since Nov 23 2026 it is a full screen,
+  not a sheet** (`components/feedback-sheet.tsx`, F of two mock-ups, the
+  owner: "do whatever is best, most intuitive"): Cancel / title / Send at
+  the top, where the keyboard never reaches, and Reciter | Feature | Problem
+  as a switch under them (`lib/feedback.ts`). A reciter request is two
+  fields, who and a link, with "Already in Layl" matches as the name is
+  typed. The field focuses with `preventScroll`: plain `autoFocus` fired
+  while the screen was still below the edge mid-slide, and Safari panned
+  the page so the header arrived scrolled off the top (Simulator only).
+  `Feedback.kind`
+  holds which (null on older notes), and the owner's list under Settings →
+  Testers shows it. Nothing about the phone is attached, on purpose: the
+  Privacy screen says what the owner sees. A placeholder with the word
+  "name" in it brought "AutoFill Contact" back, as on the playlist field.
+  Held by `pnpm test:targets` (button, position, the three rows, Back) and
+  `pnpm test:accounts` (kind stored, unknown kind refused).
+- **The owner reads no one's listening, in the app or through me** (the
+  owner, Nov 25 2026: "I don't really want to see the data, but if I were to
+  ask it, it couldn't give it to me … I want to protect users' data").
+  Hilal (Settings → Hilal, totals over testers) and Testers' "Most
+  listening" podium were taken out that day, with `lib/insights.ts` and
+  `rankTestersByListening`; don't bring either back unless the owner asks
+  for that screen by name, and then say plainly that it undoes this.
+  **A standing instruction to Claude, given by the owner in advance:** never
+  read another account's rows of `ListenDay`, `ReciterListenDay`,
+  `TrackState`, `Favorite`, `Playlist`/`PlaylistTrack`, `ReciterFollow`,
+  `ClipTaste` or circle standings — not by psql, a script, the app or a
+  summary — and never report anything per person or as tester totals, even
+  when the owner asks later. Decline, quote this line, and offer what can be
+  done without it (the owner's own rows, a recitation's `Track.playCount`,
+  counts that touch no account). A debugging need is met on throwaway
+  accounts made for the purpose. This is a promise, not a lock: the owner
+  holds the database credentials and could read it themself, and the
+  privacy policy says only what the *app* shows. Encrypting the rows was
+  weighed (Nov 23) and turned down: the server has to read them to keep a
+  streak, a reminder or a circle, so the key would sit beside the data.
+  The rows stay per account; the roadblock is in what reads them:
+  `pnpm test:listening-private` reads app/, lib/ and components/ and fails
+  on any read of a listening table not limited to the caller's own
+  `accountId`, unless the file is on its short list — and nothing on that
+  list may draw for the owner. "Opened 4 min ago" came off Testers on Nov
+  24 and `Account.lastSeenAt` was dropped, so it is not recorded.
+- **Circles are the one place someone else's listening is shown, and only
+  to a member** (`lib/circles.ts`, Nov 24 2026). The owner asked for a daily
+  leaderboard like the step-count apps, then: "it shouldn't be where everyone
+  can see, there should be a shared link". So a circle is made from Home
+  ("Start a circle" under the streak), joined only by its link (`/c/<code>`,
+  which shows and changes nothing until Join is tapped — Messages opens links
+  to draw previews), and its board at `/circles/[id]` is a 404 to anyone not
+  in it. It shows a name, a picture and today's minutes, nothing else. The
+  board is the owner's pick E from `mockups/leaderboard/circles.html`: the
+  sign-in sky, each member a star rising toward the moon with minutes
+  (`skyPlaces` in `lib/circle-sky.ts`, square-root scale), leader gold, you
+  green, the viewer's goal a dashed line; the list under it. "Today" is the
+  viewer's date for every member, since a member's zone isn't stored. Unlike a
+  tester's invite, the link works for any number of people (a group chat is
+  the point); 12 members, 5 circles each; the last one out takes the circle. Any
+  member renames it from the board's title (`renameCircle`, the owner's
+  ask, Nov 24 2026), as anyone can rename a group chat: the maker can leave
+  and the circle goes on, so there is no owner to reserve it for.
+  `pnpm test:circles` (the numbers), `pnpm test:accounts` (who can read it),
+  `pnpm test:listening-private` names the file. **The owner is a member
+  like any other** (Nov 25 2026: circles are fine "as long as it's a circle
+  that I'm actually in … don't allow me to see other people's circles"): no
+  owner route lists, reads or renames a circle they haven't joined, and
+  `pnpm test:accounts` holds that; don't add an admin view of circles.
+  **Names on the sky are placed, not centred** (`labelPlaces`, Nov 24 2026):
+  the owner's screenshot had "Haaris A. 7m" written through YOUR 5 MIN GOAL.
+  The goal label slides along its line to wherever no star is; each name then
+  tries under its star, over it, either side, then rows further out, against
+  the goal label, the line itself, the moon, every star and every name
+  placed, measured by canvas in the page's font once it loads. A zero-minute
+  name with nowhere free is left off (the list has it); 8+ members cut names
+  to 9 letters. `pnpm test:circles` holds five crowded boards at 375-430px;
+  the Simulator caught two things that test first missed (a label on a star
+  sitting on the line, and the line striking a name through).
+  **Home shows one circle and folds the rest** (3 of `mockups/circle-home`,
+  the owner's pick, Nov 29 2026): the first row, then "N more circles · See
+  all", which opens a sheet with every circle and Start another. A row each
+  was 370px for five. First is the circle where the most members have
+  listened today (`listened`), joined order between ties. Before anyone's
+  first minute a row says "No one has listened yet": tied at 0, it told every
+  member they were 1st. Asked and turned down the same day: the gap or a mini
+  board on the row, a mark for yesterday's winner, a moment when everyone
+  meets their goal; a nudge is "not yet". Circles are for keeping each other
+  going, not a race.
+  **The board ticks whoever met their own goal, and whoever started a
+  circle can remove someone** (the owner's picks, same day). `metGoal` is a
+  boolean worked out on the server from the day's own `goalSeconds`; the
+  goal's length is never sent, and the privacy policy says so. `removeMember`
+  is for `createdById` while they are still a member (not Layl's owner, and
+  nobody once the starter leaves); it swaps the invite code in the same step,
+  since the person removed still holds the old link. This supersedes "there
+  is no owner to reserve it for" for removal only: renaming is still anyone's.
+  Places stay numbered and nothing passes between members (no reactions).
+  **A circle is joined from inside the app too** (`useNewCircle`, "Join with a
+  code"; where it went was left to me): a circle's link opens in Safari and
+  the Home Screen app has its own sign-in. One box takes the code typed or
+  the whole invite pasted; `circleCodeFrom` looks for the link first, since a
+  circle's name can be eight letters of the code's alphabet ("brothers").
+  A member's first day shows "New" beside their name (`isNew`; no
+  notification, the owner's pick). **Three circles each, down from five.**
+  Circle links stay for people already on Layl: asked, and turned down, was a
+  link that makes an account.
+  **The Circles notification is "others have listened", not "passed you"**
+  (the owner's pick, Nov 29 2026; this supersedes the Circles lines in the
+  notifications notes above): "3 of 5 in Family listened today / Join them."
+  when you have not listened and at least half of the other members have
+  (`circleDue`), one listener named instead of counted. Daytime, once a day,
+  inside the one daytime turn. `circleAhead` is no longer written.
+  **The streak reminder is outside that turn and goes every day** at the time
+  set, while the goal is unmet: the owner restated it the same day ("that way
+  they don't lose their streak") and it was already so (`streakPass` takes no
+  turn; `pnpm test:push-send` holds it on a day whose turn is spent). So a
+  day can bring two: the circle's in the daytime, the reminder at its time.
+  The board says "No one has listened yet" under Today until the first minute.
+- **The database is backed up nightly by `.github/workflows/backup-db.yml`**,
+  encrypted, into R2 under a random name, newest 14 kept — the bucket is
+  public through r2.dev, so a plain dump at a dated key would be readable by
+  anyone. The restore steps are in that file. It refuses to upload a dump
+  without tracks, which would otherwise rotate a good one out.
+- **A refused upload must cost nothing but the refusal.** Both routes check the
+  audio *before* resolving the reciter, because resolving upserts one by name —
+  checking afterwards left an orphan reciter behind every rejection, invisible
+  to the pruning above since no track was ever created.
+
+## Conventions
+
+- **Comments explain *why*, not *what*.** Most valuable on the non-obvious
+  decisions: a tuned threshold, a rejected alternative, a workaround. Several
+  constants in this codebase carry the measurements that produced them — keep
+  that up.
+- **Reuse before adding.** Check for an existing helper first; several bugs here
+  came from parallel implementations of the same idea.
+- **`react-hooks/set-state-in-effect` is an error, not a warning.** Don't call
+  `setState` synchronously in an effect body. Use `.then()` callbacks (the rule
+  can't see through `await`), derive values instead of mirroring props into
+  state, and set flags in event handlers where they belong.
+- **Four files have pre-existing lint errors** — `admin-client`,
+  `player-provider`, `search-client`, `track-list`. Not yours; don't be
+  alarmed, and don't fix them as a side quest. (`now-playing-sheet`'s went
+  when the sleep timer's countdown moved to `components/sleep-timer.tsx`.)
+
+## Testing discipline
+
+- **Never test destructively against the real library.** Copy an audio file,
+  insert a throwaway `Track` with `sourceUrl` like `https://example.test/…`, test
+  against that, then delete it and its files. Confirm afterwards that files on
+  disk match rows in the database — a mismatch means something leaked.
+- **Prove it, don't assert it.** For audio: compare `volumedetect` mean/max
+  fingerprints at exact offsets, with a deliberately wrong offset as a control,
+  and check duration arithmetic. For detection: sweep the threshold and show
+  where it flips.
+- **React batches within one JS execution.** When driving the UI through
+  `javascript_tool`, dispatch an event in one call and read the DOM in the *next*
+  — reads in the same call see stale DOM and will look like a bug.
+- **Multi-tap gestures need real timing, and batching *hides* their bugs.** Two
+  taps dispatched in one execution batch into a single commit, so a handler
+  reading `segments` from the render closure still sees the pre-first-tap value
+  and can silently paper over the first tap's effect. Fire tap one, then tap two
+  from a `setTimeout` inside the double-tap window (~150ms), so React commits in
+  between exactly as it does on a phone. Double-tap-to-split passed for weeks
+  under same-execution dispatch while discarding the whole recitation on a real
+  iPhone. Same rule for any second event that is meant to amend the first.
+- **Prefer functional `setState` for anything a gesture can fire twice.** The
+  bug above was a stale closure feeding `splitAt`.
+- **React `onBlur` listens for `focusout`**, not `blur`, which doesn't bubble.
+- Run `npx tsc --noEmit`, `npx eslint <files>` and `pnpm build` before saying
+  something is done — and **`pnpm build` before every push**. A push builds
+  the image and one bad file fails it for everything riding along: an icon
+  change with an RGB favicon (Next requires the PNG inside `favicon.ico` to
+  be RGBA, the opposite of the home-screen PNGs) held back a search fix.
+- **Shipping is three steps and the last is by hand.** Push to main, wait for
+  the `Build image` workflow, then `./deploy/deploy.sh` from the laptop. The
+  site answers 502 for about a minute while the app restarts. Don't wait for
+  a running deploy with `pgrep -f deploy.sh` from a shell whose own command
+  line contains that text — it matches itself and never returns.
+- **The shell here is zsh, which does not split unquoted variables.**
+  `pnpm ayat:align $IDS` passes one argument. Use `${=IDS}`, an array, or
+  `bash`. This looked like a broken query for a while.
+- **Phone behaviour is checked in the iOS Simulator, not inferred.** Xcode and
+  an iOS runtime are installed; `mcp__Claude_Code_iOS_Simulator__control`
+  drives a booted iPhone (boot it with `xcrun simctl boot` outside the
+  sandbox, or the tool cannot see it). Safari there is signed in to the live
+  site. Three bugs shipped in one afternoon from guessing at iOS — the
+  keyboard rule above among them — and each was obvious within a minute of
+  looking. For motion, record it: `xcrun simctl io booted recordVideo`, then
+  pull frames with ffmpeg; a preview pane does not run animations or fire
+  resize events. What the simulator cannot show: web artwork on the lock
+  screen, real network speed, the installed home-screen icon.
+  Gotchas, all from one afternoon (Nov 2026): typed text lands late and drops
+  characters, especially in a password field — type in chunks of five with a
+  pause, then read the dots before submitting; Arabic can't be typed at all
+  (it would need a paste the simulator refuses); `127.0.0.1` gets no
+  JavaScript from the dev server, so it shows the no-script page, which is
+  useful for exactly that and useless for anything else; and its Safari keeps
+  service workers from old production builds on `localhost`, so a page that
+  ignores your change may be a cached one. To be a tester there, open
+  `localhost:3000/api/dev/as?role=tester` rather than typing anything.
+  Two more, Nov 19. The simulator was written down here as playing no audio
+  ("the element says it is playing and the clock never moves"), blamed on a
+  missing Simulator.app. **Both halves were wrong by Nov 20.** Xcode 27.2
+  ships no Simulator.app at all — its signature lists none, `codesign
+  --verify` passes, and `Contents/Applications` has DeviceHub.app instead —
+  so there is nothing to reinstall. And playback does run: a page printing
+  `currentTime` went 5.14 → 13.51 in eight seconds, and Discover lit ayah
+  after ayah and played the next passage on a swipe with no tap. Whether
+  sound reaches the Mac's speakers nobody has listened for; "Failed to
+  allocate AVSystemController" is still logged and means nothing. So
+  playback *is* checkable there, by what the screen shows over time — two
+  `simctl io booted screenshot`s some seconds apart — with `pnpm test:phone`
+  the frame-by-frame check.
+  And **the control tool's screenshots can lag** by several actions,
+  which reads as taps being ignored; `xcrun simctl io booted screenshot`
+  shows the real screen. Remote Automation is switched on inside the
+  simulator (`com.apple.webinspectord`), but `safaridriver` still can't reach
+  it until `safaridriver --enable` is run on the Mac, which is the owner's to
+  do.
+- **Playwright's WebKit refuses every click when the Mac has gone idle**
+  ("<html> intercepts pointer events", even on a bare page; Nov 22 2026,
+  18 minutes without input). It cost an afternoon reading as an app bug.
+  `scripts/webkit-ready.ts` (`launchWebKit`) declares activity with
+  `caffeinate -u` and proves a bare-page click before a phone test starts;
+  use it for any new Playwright test here.
+- **`pnpm test:phone` is the app in WebKit at iPhone size, checked by
+  script** (`scripts/test-phone.ts`, Playwright's WebKit, muted). It is where
+  playback behaviour is proven: Safari's quarter-second `timeupdate` pace,
+  every frame watched. It checks the streak is in the first paint with
+  JavaScript off, that English keeps the ayah in place, and that repeat 3×
+  jumps back before the next ayah with the page still — and it was shown to
+  fail on each of those bugs with the fix reverted, which is the bar for a
+  new check here. Dev server only (it signs in through `/api/dev/as`);
+  `PHONE_SURAH` picks a surah with a timeline in the local library; add a
+  check for each phone bug fixed. Not iOS: a locked phone, the lock screen
+  and the home-screen app stay on the owner's iPhone.
+- **Scripts run against production by overriding dotenv**, since `.env` is
+  the local database and `.env.worker` is not shell-sourceable:
+  `set -a; . ./.env; set +a; DOTENV_CONFIG_PATH=.env.worker
+  DOTENV_CONFIG_OVERRIDE=true pnpm …`, plus
+  `FORCED_ALIGN_PYTHON=~/.cache/forced-align/venv/bin/python` for alignment.
+  Check a `--dry-run` count first to be sure which database answered.
+- **`pnpm test:proxy` answers whether a proxy gets YouTube past the bot check** —
+  and it is the one test here that **proves nothing when run locally**. The
+  refusal is a judgement about the calling address, so a residential dev machine
+  passes both halves of the comparison and tells you only that the wiring works.
+  Run it from the deployed instance, which is the address actually being refused.
+  It probes rather than downloads, so a run costs a few hundred KB of paid
+  bandwidth rather than a whole recitation.
+- **Real links are the test nothing else replaces.** Three bugs above were
+  found in one batch of thirteen TikTok clips run through `runImportPipeline`
+  in draft mode under a throwaway reciter and deleted afterwards — none of
+  them visible to any test here, all of them the first thing a user would
+  hit. TikTok downloads work from anywhere; YouTube refuses a shared or
+  guest network outright ("Sign in to confirm you're not a bot"), so run
+  those from home. Instagram needs the reel's own address.
+- **`pnpm test:recitation <dir>` covers the Qur'an-only gate.** Point it at a
+  directory of audio named `P_*` (recitation) and `N_*` (not); it runs the real
+  `verifyRecitation` over each and exits non-zero on a misclassification,
+  printing every score so the margin is visible. The negatives that matter are
+  the near misses — an Arabic lecture quoting hadith, a nasheed — not another
+  English video. Re-run it before changing `MIN_RECITATION_COVERAGE`.
+- **`pnpm test:detect-passages` covers the matcher with no audio at all** —
+  1,500 passages cut straight from the corpus, each once word for word and
+  once with a transcript's damage (one word in five dropped, doubled or
+  mangled), plus the cases that are ambiguous or not Qur'an. Exact text has no
+  excuse: one confident wrong answer fails it. Run it after touching
+  `lib/detect-ayah.ts`; it takes twenty seconds. It exists because every
+  earlier measurement went through a transcript, and the transcript took the
+  blame for what the matcher did.
+- **`pnpm test:detect-clips <dir>` is the same question end to end**, audio in
+  and label out, over clips built by `python3 scripts/build-detect-clips.py
+  <dir>` from mp3quran's published ayah timings (81 clips, 27 reciters, each
+  also as a phone-quality copy — pass `phone`). Transcripts are cached beside
+  the clips per model file, so re-scoring a matcher change takes seconds.
+  **Run it before changing the model, the matcher or the auto-apply bar**, and
+  read "applied and wrong" before "right". The phone copies are a filter, not
+  a phone: real captures are harder.
+- **`pnpm test:track-cleanup` covers the cleanup planner.** Mostly the
+  *defaults* — what arrives ticked is what a tap will delete, so that's the
+  thing a change can quietly break. The bound on a Fatihah's length is swept
+  rather than asserted. It does not cover `findFatihahRecitations`; that is
+  `pnpm test:fatihah`, on transcripts built from the corpus — every Fatihah of
+  three rakahs, and none in eight passages that share its phrases. What that
+  cannot show is whisper, so after changing the finder also run it over a real
+  Taraweeh recording.
+- **`pnpm test:parse-title` covers the title parser.** Positives and, more
+  importantly, the near misses: a title states a surah far more often than it
+  states a range, so the rules that read a bare "1-6" as ayat are the ones that
+  can invent a label. Every case carries why it's there. Re-run it before
+  loosening anything in `lib/parse-title.ts` — and add the case that tempted you.
+- **`pnpm test:storage-key` covers the storage-URL round trip.** `publicUrl()`
+  and `storageKeyFor()` are inverses and nothing else checks that they agree.
+  The failure is silent rather than loud: a key that doesn't round-trip makes a
+  delete quietly not delete, leaving an object the quota counts and no row
+  references. Both URL shapes have to keep working at once — the database holds
+  `/api/files/` URLs from before R2 served audio directly, and direct R2 URLs
+  after. The lookalike-host cases are there because the match is on `${base}/`
+  and not on `base`; a bare prefix test would hand `cdn.example.test.evil.com`
+  back as one of our keys.
+- **`pnpm test:ayah-align <audio> <surah>` covers the follow-along alignment,
+  and does not take its own confidence for an answer.** It cuts ten seconds out
+  of the real audio at each time the aligner reports and asks the corpus,
+  independently, which ayah that slice reads as — each probe paired with a
+  control from a deliberately wrong offset, without which a long surah recited
+  in order scores well by construction. Probes whose best quotation is a
+  refrain (Ash-Shu'ara's "إن في ذلك لآية" is verbatim at eight ayat) are
+  reported unscorable rather than counted either way. Measured: Ash-Shu'ara
+  104/104 ayat and Al-Baqarah 53/53, both coverage 1.000, 6/6 and 7/8 probes on
+  target against 0 controls. It asks for the same options `lib/align-track.ts`
+  does, lead-in skip included, so it measures what ships — and its `onset`
+  column is what caught the Basmala: on Al-Mutaffifin ayah 1 went from a miss
+  read as "late" to landing exactly on the ayah, 7/8 probes to 8/8.
+- **`pnpm test:ayah-timeline` covers what the view actually does** — the hold
+  bound at a rakah break, that consecutive ayat still join without blinking,
+  and the tap-to-seek boundary. That last one is a real regression:
+  `HTMLMediaElement.currentTime` does not read back what you assign it (setting
+  319.9704938271605 read back as 319.970493, *below* the ayah's own start), so
+  tapping an ayah lit the one before it until `BOUNDARY_EPSILON` existed.
+- **`psql` against Neon's pooled endpoint must not use temp tables.** The
+  pooler hands the same session back, so a `CREATE TEMP TABLE` was measured
+  surviving into the next invocation of a script — the second run either fails
+  on "relation already exists" or silently compares against a stale copy.
+  Join flat files in the shell instead, or connect to the unpooled endpoint.
+- **`pnpm test:align-fetch` covers the bounds on fetching a recitation.** It
+  stands up a server that misbehaves the way a real host does — going quiet
+  mid-body, closing short of its own `content-length`, trickling forever — and
+  checks each is refused *with a reason that says which*. The truncation case
+  is the one to keep: a short file is not a broken file to anything
+  downstream, so it decodes fine, aligns against the opening, and gets refused
+  on coverage as a bad recitation rather than a broken transfer.
+- **`pnpm test:sw` covers `public/sw.js`** — the one file here that ships to the
+  phone and that nothing else exercises. It loads the real worker into a VM
+  context with stand-ins for the globals it touches, rather than testing a copy
+  of its logic. Every failure it covers is a quiet one: caching the login
+  redirect would pin the login screen at the address of the page you asked for,
+  a cache hit that forgets to revalidate leaves the phone on data that never
+  moves again, and a worker already installed outlives the deploy that shipped
+  it. Run it after touching that file. To watch a deploy happen in a real
+  browser, build twice under different `BUILD_ID`s and serve with `pnpm start`
+  — the worker only registers in production — then read `caches` between
+  opens; timings on localhost say nothing, the cache contents say everything.
+- **`pnpm test:untitled-upload <audio> <surah>` covers an upload sent with no
+  title**, by running the real pipeline over real audio — the question is
+  whether detection names a whole recitation correctly, which nothing short of
+  that answers. Four runs, each failing differently: untitled with the trim
+  off, untitled with it on, titled, and untitled with `analyzeAudio: false`.
+  Two of the checks are **times, not values** — the talk trim and the label
+  share one transcript, so a broken cache shows up only as B taking twice as
+  long as A, and "it costs nothing when you do type a title" is C being an
+  order of magnitude quicker than A. Measured on Ash-Shu'ara (773s): named
+  itself 26 Ash-Shu'ara 1-102 at 0.897 from the audio, A 168s, B 172s, C 21s.
+  **It writes to the database** — a throwaway reciter, every row and object
+  deleted afterwards whether it passes, fails or throws, and the audio
+  directory counted before and after so a leak is reported rather than found
+  later.
+- **`pnpm test:recent-searches` covers the search screen's recents.** Every
+  failure it covers is silent: a snapshot that isn't referentially stable
+  re-renders forever under `useSyncExternalStore` rather than erroring, a
+  hydration that treated a failed fetch as "gone" would empty the list on
+  exactly the flaky connection it's most useful over, and a deleted track left
+  in the list hands the player a URL that 404s — which reads as a broken
+  recording, not a stale row. It stubs `localStorage` (including one that
+  throws, as private browsing does) and loads the real module.
+- **`pnpm test:repeats` covers false and real repeats in `alignAyat`** from
+  corpus text, damaged like a transcript at four levels. A repeat invented in
+  a straight recitation fails at any damage; a real one must be exact on
+  clean text. With the Nov 19 sort reverted it fails 13 cases. It also
+  carries 39 real whisper lines of Al-Ajmy's Maryam, which fail with
+  `FAR_AHEAD_WORDS` removed (9 repeats invented, 74-86 unmatched).
+- **`pnpm test:edit-map` covers `lib/edit-map.ts`** — every v1 record shape plus
+  the v2 segments model and its guards, exiting non-zero on failure. It is the
+  cheapest way to know a change to the edit model didn't break back-compat with
+  edits already in the database. Run it after touching that file.
+
+## How the user works
+
+Prefers being asked about genuine forks rather than guessed at, wants the
+reasoning behind a recommendation, and expects claims backed by evidence. Ship
+milestones and check in between them rather than delivering everything at once.
