@@ -241,7 +241,8 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
 - The next recitation starts **inside `ended`** (`startNow`), or a locked phone
   stops the queue (`pnpm test:phone next`).
 - Layl claims the "playback" audio session (`lib/audio-session.ts`); the audio
-  log is `/account/audio-log`.
+  log is `/account/audio-log`. A lock-screen press iOS held while the page
+  slept is dropped on thaw (`heldOverPlay`, `pnpm test:phone wake`).
 - Downloads live in the Cache API, served by the worker with Range
   (`lib/downloads.ts`). R2 needs `pnpm r2:cors --apply https://<site>`.
 - Lock-screen artwork: signed cookie-less `/api/artwork` (`lib/artwork-url.ts`).

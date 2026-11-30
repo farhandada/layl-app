@@ -99,12 +99,48 @@ function levelling(el: HTMLMediaElement): string {
   return `, levelled ${db > 0 ? "+" : ""}${db.toFixed(1)} dB`;
 }
 
+/**
+ * Whether a play is a lock-screen press iOS held while the page slept, let
+ * go the moment the app was opened. The owner's log, Nov 30 2026:
+ *
+ *   10:06:00.8  pause  player at 306.8s, app hidden
+ *   (nothing for nine minutes, though Play was pressed on the lock screen:
+ *    the button turned to Pause, no sound)
+ *   10:15:40.6  app shown
+ *   10:15:40.6  play   player at 306.9s, app on screen, no tap
+ *
+ * and again at 00:21 → 00:23, and the same thing heard as "I open Layl
+ * while Spotify plays and it starts on its own". A page paused in the
+ * background is frozen by iOS a little later, and a frozen page runs no
+ * lock-screen handler; the press is delivered when it thaws. By then it is
+ * stale: the listener has moved on (to Spotify, or to opening the app and
+ * tapping Play themselves), and sound starting unasked over another app is
+ * the one thing Spotify never does. So a play that no finger started,
+ * arriving within `WAKE_WINDOW_MS` of the app being shown after at least
+ * `ASLEEP_AFTER_MS` hidden, is put back to paused.
+ *
+ * Neither number is fine-tuned: a person can't open the app and press the
+ * lock screen's Play within 1.5s, and both seen cases were hidden for
+ * minutes. A lock-screen Play that works (page still awake) arrives while
+ * the app is hidden and is never touched.
+ */
+export const WAKE_WINDOW_MS = 1500;
+export const ASLEEP_AFTER_MS = 30_000;
+
+export function heldOverPlay(p: { tapped: boolean | undefined; hidden: boolean; now: number; shownAt: number | null; hiddenAt: number | null }): boolean {
+  // No userActivation (before iOS 16.4) is no evidence either way: leave it.
+  if (p.tapped !== false || p.hidden || p.shownAt === null || p.hiddenAt === null) return false;
+  return p.now - p.shownAt <= WAKE_WINDOW_MS && p.shownAt - p.hiddenAt >= ASLEEP_AFTER_MS;
+}
+
 /** Installs the session claim, the interruption pause and the log. */
 export function claimPlaybackSession(): () => void {
   const s = session();
   log("open", s ? `session ${s.type}/${s.state ?? "?"}` : "no audioSession API");
 
   let claimed = false;
+  let hiddenAt: number | null = document.hidden ? Date.now() : null;
+  let shownAt: number | null = null;
   // Media events don't bubble, but a capturing listener on the document
   // still hears every element's.
   const onPlay = (e: Event) => {
@@ -125,6 +161,12 @@ export function claimPlaybackSession(): () => void {
     const tapped = (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation?.isActive;
     const by = tapped === undefined ? "" : tapped ? ", after a tap" : ", no tap";
     log("play", `${describe(el)}${by}${s ? `, session ${s.type}/${s.state ?? "?"}` : ""}`);
+    // Discover's feed starts its own passages on open by design; only the
+    // player's recitation is a held-over press.
+    if (!el.hasAttribute("data-clip-audio") && heldOverPlay({ tapped, hidden: document.hidden, now: Date.now(), shownAt, hiddenAt })) {
+      log("held-over play stopped", `hidden ${Math.round(((shownAt ?? 0) - (hiddenAt ?? 0)) / 1000)}s`);
+      el.pause();
+    }
   };
   const onPause = (e: Event) => {
     const el = e.target as HTMLMediaElement;
@@ -137,7 +179,11 @@ export function claimPlaybackSession(): () => void {
     if (s.state !== "interrupted") return;
     for (const el of document.querySelectorAll("audio")) if (!el.paused) el.pause();
   };
-  const onVisible = () => log(document.hidden ? "app hidden" : "app shown");
+  const onVisible = () => {
+    if (document.hidden) hiddenAt = Date.now();
+    else shownAt = Date.now();
+    log(document.hidden ? "app hidden" : "app shown");
+  };
   /*
    * Whether a play turned into sound. The owner, Nov 30 2026: paused, left
    * for a while, Play from the lock screen, and the button turned to Pause

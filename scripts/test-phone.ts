@@ -1203,6 +1203,58 @@ async function checkNextOnEnd(browser: Browser) {
 }
 
 /**
+ * A lock-screen Play that iOS held while the page slept, let go when the app
+ * is opened, doesn't start the recitation (lib/audio-session.ts,
+ * `heldOverPlay`; the owner's log, Nov 30 2026). WebKit here never freezes
+ * the page, so the sleep is acted: the page is told it is hidden, the clock
+ * moved on a minute, then shown, and play() is called with no tap in the
+ * same instant — what iOS does on thawing. Playwright's evaluate counts as
+ * a tap (userActivation.isActive is true inside it), so "no tap" is acted
+ * too, as the phone's log reported it. The control is the same play
+ * after a hidden spell of a second, which must keep playing.
+ */
+async function checkHeldOverPlay(browser: Browser) {
+  const page = await signedInPage(browser);
+  await page.goto(`${BASE}/surah/112`);
+  await page.locator("button", { hasText: /^Play$/ }).first().tap();
+  await page.waitForFunction(() => {
+    const a = document.querySelector<HTMLAudioElement>("audio:not([data-clip-audio])");
+    return a && !a.paused && a.readyState >= 2;
+  }, null, { timeout: 30_000 });
+  const run = (hiddenMs: number) =>
+    page.evaluate(async (hiddenMs) => {
+      const a = document.querySelector<HTMLAudioElement>("audio:not([data-clip-audio])")!;
+      a.muted = true;
+      a.pause();
+      await new Promise((r) => setTimeout(r, 300));
+      const setHidden = (h: boolean) => {
+        Object.defineProperty(document, "hidden", { configurable: true, get: () => h });
+        Object.defineProperty(document, "visibilityState", { configurable: true, get: () => (h ? "hidden" : "visible") });
+        document.dispatchEvent(new Event("visibilitychange"));
+      };
+      const realNow = Date.now.bind(Date);
+      Object.defineProperty(navigator, "userActivation", { configurable: true, get: () => ({ isActive: false, hasBeenActive: true }) });
+      setHidden(true);
+      const shift = hiddenMs;
+      Date.now = () => realNow() + shift;
+      setHidden(false);
+      await a.play().catch(() => {});
+      await new Promise((r) => setTimeout(r, 800));
+      const playing = !a.paused;
+      Date.now = realNow;
+      return playing;
+    }, hiddenMs);
+  // A real second between this run and the last, so the wake window of one
+  // isn't the other's.
+  const slept = await run(60_000);
+  check("a play held over a sleep doesn't start it", !slept, slept ? "started playing" : "stayed paused");
+  await page.waitForTimeout(2000);
+  const awake = await run(1000);
+  check("a play after a short hide still plays", awake, awake ? "playing" : "was stopped");
+  await page.context().close();
+}
+
+/**
  * The feed meets the tab bar with nothing between them. Its bottom was the
  * bar's height rounded to a whole pixel, and in the Home Screen app the
  * home-indicator padding makes that height fractional: on the owner's
@@ -1284,6 +1336,7 @@ async function main() {
     if (want("breaks")) await checkBreaks(browser);
     if (want("from")) await checkPlayingFrom(browser);
     if (want("next")) await checkNextOnEnd(browser);
+    if (want("wake")) await checkHeldOverPlay(browser);
     if (want("discover") || want("gap")) await checkFeedMeetsBar(browser);
     if (want("discover")) await checkDiscover(browser);
     if (want("discover") || want("slow")) await checkDiscoverSlow(browser);

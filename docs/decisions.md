@@ -1373,6 +1373,24 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   phone; read a paste of it before changing this. `audioSession.state`
   reads undefined in the Simulator, so the interruption handler may be
   dead weight.
+- **A lock-screen Play held while the page slept is dropped when it thaws**
+  (`heldOverPlay`, `lib/audio-session.ts`, Nov 30 2026). The owner: paused,
+  left a while, Play on the lock screen turned the button to Pause with no
+  sound until the app was opened; and, separately, opening Layl while
+  Spotify played started the recitation unasked. Their audio log showed one
+  cause: `pause … app hidden` at 10:06:00, nothing for nine minutes, then
+  `app shown` and `play … no tap` in the same millisecond (again 00:21 →
+  00:23). iOS freezes a paused background page; a frozen page runs no
+  lock-screen handler, and the press is delivered on thaw, stale. A no-tap
+  play within 1.5s of showing after 30s+ hidden is paused back.
+  `pnpm test:phone wake` acts the thaw (hidden, clock +60s, shown, play with
+  no activation) and fails without it; a 1s hide is the control.
+  **Not fixed, and can't be from a web page:** the lock-screen Play itself
+  after the page is frozen. The only lever is keeping the page awake while
+  paused (looping silence), which holds the audio session against other
+  apps and costs battery; that is the owner's call. The log now also writes
+  `playing`/`waiting`/`stalled`/`error`, `ready <readyState>` on each line,
+  and `lock screen play`/`pause` when those handlers run.
 - **The next recitation is started inside `ended`, not by a render**
   (`startNow` in `components/player-provider.tsx`, Nov 27 2026). The owner:
   with the phone asleep the queue stopped between recitations. A locked
