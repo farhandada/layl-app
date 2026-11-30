@@ -1434,6 +1434,36 @@ async function checkKeyboardLift(browser: Browser) {
   await page.context().close();
 }
 
+/**
+ * A reciter's photo runs up behind the clock while their page is at its top.
+ * The layout's status-bar fade sat over it in the Home Screen app: the
+ * owner's screenshot (Nov 30 2026) had the picture starting under a dark
+ * strip, the reciter's forehead cut off. WebKit here has no top inset, so
+ * the strip is 0 tall; what this holds is that it is switched off at the top
+ * of the page, back on once the page moves, and back on for the next page.
+ * How it looks is checked in the Simulator's Home Screen app.
+ */
+async function checkBand(browser: Browser) {
+  const page = await signedInPage(browser);
+  const fade = () => page.evaluate(() => getComputedStyle(document.querySelector("div[data-top-fade]")!).opacity);
+  await page.goto(`${BASE}/reciters`);
+  const before = await fade();
+  await page.locator('a[href^="/reciter/"]').first().tap();
+  await page.waitForURL(/\/reciter\//);
+  await page.waitForFunction(() => document.documentElement.dataset.topFade === "off", null, { timeout: 5000 }).catch(() => null);
+  await page.waitForTimeout(300);
+  const atTop = await fade();
+  check("at the top of a reciter's page nothing covers the photo", atTop === "0", `status-bar fade opacity ${atTop} (other pages ${before})`);
+  await page.evaluate(() => window.scrollTo(0, 200));
+  await page.waitForTimeout(400);
+  const scrolled = await fade();
+  check("scrolled, the status-bar fade is back", scrolled === "1", `opacity ${scrolled}`);
+  await page.goto(`${BASE}/reciters`);
+  const after = await fade();
+  check("and it is back on the next page", after === "1", `opacity ${after}`);
+  await page.context().close();
+}
+
 async function main() {
   const browser = await launchWebKit({ headless: !headed });
   const want = (name: string) => only.length === 0 || only.includes(name);
@@ -1443,6 +1473,7 @@ async function main() {
     if (want("seeall")) await checkSeeAllLands(browser);
     if (want("fullheight")) await checkFullHeight(browser);
     if (want("keyboard")) await checkKeyboardLift(browser);
+    if (want("band")) await checkBand(browser);
     if (want("breaks")) await checkBreaks(browser);
     if (want("from")) await checkPlayingFrom(browser);
     if (want("next")) await checkNextOnEnd(browser);

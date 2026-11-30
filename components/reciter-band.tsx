@@ -1,4 +1,5 @@
 import { initials } from "@/lib/avatar";
+import TopFadeAtRest from "@/components/top-fade-at-rest";
 
 /**
  * The top of a reciter's page: their photo as a short band from edge to
@@ -26,6 +27,9 @@ export default function ReciterBand({ name, photoUrl }: { name: string; photoUrl
       aria-hidden
       className="pointer-events-none absolute inset-x-0 top-[calc(-1*env(safe-area-inset-top,0px))] h-[calc(15rem+env(safe-area-inset-top,0px))] overflow-hidden md:rounded-b-3xl"
     >
+      {/* Without this the layout's status-bar fade covers the top of the
+          picture in the Home Screen app. */}
+      <TopFadeAtRest />
       {photoUrl ? (
         <>
           {/* eslint-disable-next-line @next/next/no-img-element */}

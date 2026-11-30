@@ -127,6 +127,17 @@
   .mk.c3 em { position:absolute; left:50%; top:18px; width:164px; height:164px; margin-left:-82px; border-radius:50%; border:1.5px solid rgba(52,211,153,.2); background:rgba(52,211,153,.05); }
   .ctr .top { align-items:center; text-align:center; }
   .a1.tall .top { height:176px; }
+
+  /* The band, bigger (the owner, Nov 30: "too small… u can barely see them") */
+  .bd { position:absolute; inset:0 0 auto 0; z-index:0; overflow:hidden; }
+  .bd img { width:100%; height:100%; object-fit:cover; object-position:50% 22%; }
+  .bd::after { content:""; position:absolute; inset:0; }
+  .bd.b0 { height:288px; } .bd.b0::after { background:linear-gradient(rgba(8,13,19,.72), rgba(8,13,19,.42) 28%, rgba(8,13,19,.82) 66%, var(--bg) 97%); }
+  .bd.b1 { height:368px; } .bd.b1::after { background:linear-gradient(rgba(8,13,19,.55), rgba(8,13,19,.1) 22%, rgba(8,13,19,.1) 46%, rgba(8,13,19,.8) 76%, var(--bg) 98%); }
+  .bd.b2 { height:300px; } .bd.b2::after { background:linear-gradient(rgba(8,13,19,.5), rgba(8,13,19,0) 26%, rgba(8,13,19,0) 68%, var(--bg) 100%); }
+  .bd.b3 { height:452px; } .bd.b3 img { object-position:50% 30%; } .bd.b3::after { background:linear-gradient(rgba(8,13,19,.5), rgba(8,13,19,.05) 18%, rgba(8,13,19,.05) 52%, rgba(8,13,19,.78) 80%, var(--bg) 98%); }
+  .a1.t0 .top { height:152px; } .a1.t1 .top { height:236px; } .a1.t2 .top { height:auto; margin-top:214px; } .a1.t3 .top { height:320px; }
+  .a1.t3 .nm { font-size:34px; letter-spacing:-.9px; }
 </style>
 </head>
 <body>
@@ -162,6 +173,12 @@
   <h1 class="page">N3, centred</h1>
   <p class="page">Your pick on the left. The recitations are made up for the picture.</p>
   <div class="row-of" id="out5"></div>
+</section>
+
+<section class="sheet" id="band">
+  <h1 class="page">The reciter at the top, bigger</h1>
+  <p class="page">How it is now on the left. The buttons and the list are the same in all four.</p>
+  <div class="row-of" id="out6"></div>
 </section>
 
 <script>
@@ -231,6 +248,15 @@ document.getElementById("out5").innerHTML = [
   col("N3-1 · Initials centred", "The initials and the light move to the middle. The name stays at the left.", phone(nameC("") + acts3 + pop2, `<div class="mk c c1"><b>AA</b></div>`)),
   col("N3-2 · Everything centred", "Initials, title, name and count all centred.", phone(nameC("ctr") + acts3 + pop2, `<div class="mk c c2"><b>AA</b></div>`)),
   col("N3-3 · Centred in a ring", "The initials sit in a faint ring, like a large round photo. Name centred under it.", phone(nameC("ctr tall") + acts3 + pop2, `<div class="mk c c3" style="height:276px"><em></em><b>AA</b></div>`)),
+].join("");
+
+const nm = (t) => `<div class="a1 ${t}"><div class="top"><div class="hon">Sheikh</div><div class="nm">Maher Al Meaqli</div><div class="meta">Hafs ʿan ʿĀṣim · Murattal<br>${META}</div></div></div>`;
+const bd = (b) => `<div class="bd ${b}"><img src="maher.jpg"></div>`;
+document.getElementById("out6").innerHTML = [
+  col("Now", "A short band, darkened, with the name across his face.", phone(nm("t0") + acts3 + popular, bd("b0"))),
+  col("1 · Taller and lighter", "A third taller. The photo is left bright where his face is, and the name sits under it.", phone(nm("t1") + acts3 + popular, bd("b1"))),
+  col("2 · Photo clear, name below", "Nothing over the photo but the back arrow. The name starts where the photo ends.", phone(nm("t2") + acts3 + popular, bd("b2"))),
+  col("3 · Half the screen", "The photo as large as an artist's in Spotify, the name large at its foot. Four rows of the list fit.", phone(nm("t3") + acts3 + popular, bd("b3"))),
 ].join("");
 </script>
 </body>

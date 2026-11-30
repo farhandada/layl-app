@@ -328,6 +328,9 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   in `app/globals.css`): a Home Screen app lays an unscrollable page out 62pt
   short, and every fixed layer stops there. Check sheets in the Simulator's
   Home Screen app, not Safari (`pnpm test:phone fullheight`).
+- A picture that runs behind the clock (the reciter band) mounts
+  `TopFadeAtRest`, or the layout's status-bar fade covers its top in the Home
+  Screen app (`pnpm test:phone band`).
 - Sheets stand on the keyboard (`--keyboard-inset`, `keyboard-watch.tsx`),
   lifted **before** a field that focuses itself takes focus, lowered as it
   lets go; measure against `innerHeight`, never the root's `clientHeight`

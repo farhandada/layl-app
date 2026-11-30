@@ -459,6 +459,12 @@ html[data-keyboard] [data-bottom-stack] {
   padding-top: env(safe-area-inset-top, 0px);
 }
 
+/* A page at its top with its own picture behind the clock
+   (components/top-fade-at-rest.tsx). */
+html[data-top-fade="off"] [data-top-fade] {
+  opacity: 0;
+}
+
 /* Thin, unobtrusive scrollbars on desktop; iOS ignores these. */
 ::-webkit-scrollbar {
   width: 10px;

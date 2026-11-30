@@ -1556,6 +1556,16 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   neither had a place left. Photos are 512px at most (`PHOTO_SHORT_EDGE`),
   soft at this width; a wide picture per reciter is proposed, not built.
   Upscaling faces was ruled out: it invents detail.
+  Later the same day the owner said the reciter "is too small… u can barely
+  see them" and sent their phone's screen: the photo started under a dark
+  strip and the forehead was cut off. The layout's status-bar fade (1.6x the
+  top inset, solid for 60%) was drawn over the band's top 57pt in the Home
+  Screen app; Safari has no inset, so no check had shown it. Reproduced in
+  the Simulator's Home Screen app, then `components/top-fade-at-rest.tsx`
+  switches the fade off while the page is within 12px of its top
+  (`pnpm test:phone band`). Three bigger bands (`band.png`: taller and
+  lighter, name below the photo, half the screen) were drawn and not yet
+  picked; the fix came first to see whether a bigger one is still wanted.
 - **Pills spring under a press instead of dimming** (`[data-spring]` in
   `app/globals.css`, Nov 30 2026, the owner's "make all the buttons super
   fluid"): Play all, Shuffle, Follow, Add, Show all and the reciter page's

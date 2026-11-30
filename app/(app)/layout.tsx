@@ -65,7 +65,12 @@ export default async function AppLayout({
           where the status bar isn't drawn over the page. Below the sheets
           (z-50 and up), which cover the whole screen and bring their own.
         */}
-        <div className="pointer-events-none fixed inset-x-0 top-0 z-30 h-[calc(env(safe-area-inset-top)*1.6)] bg-gradient-to-b from-bg from-60% to-bg/0" />
+        {/* data-top-fade: a page whose picture runs behind the clock switches
+            this off while it is at its top (components/top-fade-at-rest.tsx). */}
+        <div
+          data-top-fade
+          className="pointer-events-none fixed inset-x-0 top-0 z-30 h-[calc(env(safe-area-inset-top)*1.6)] bg-gradient-to-b from-bg from-60% to-bg/0 transition-opacity duration-200"
+        />
 
         {/*
           The background belongs to this wrapper rather than to the two bars
