@@ -4,14 +4,12 @@ import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { Camera, Loader2, Trash2 } from "lucide-react";
 import BottomSheet, { SheetRow } from "@/components/bottom-sheet";
-import ReciterAvatar from "@/components/reciter-avatar";
 import ReciterPhotoCropper from "@/components/reciter-photo-cropper";
 
 /**
- * The reciter's avatar, doubling as its own upload control.
- *
- * With no photo this renders exactly the same generated initials avatar used
- * everywhere else, so the page looks no different until one is added.
+ * The owner's control for a reciter's photo: a camera button on the page's
+ * band (components/reciter-band.tsx). Until Nov 30 2026 it was the round
+ * avatar itself, which the band header no longer draws.
  */
 export default function ReciterPhotoUpload({
   reciterId,
@@ -72,27 +70,16 @@ export default function ReciterPhotoUpload({
 
   return (
     <div className="shrink-0">
-      <div className="group relative">
-        <ReciterAvatar
-          name={name}
-          src={photoUrl}
-          className="h-36 w-36 rounded-full shadow-2xl sm:h-44 sm:w-44"
-        />
-
+      <div className="relative">
+        {/* A camera at the top of the band: the photo is the page's
+            backdrop now, not a round picture that could be its own button. */}
         <button
           onClick={() => (photoUrl ? setChoosing(true) : inputRef.current?.click())}
           disabled={busy}
           aria-label={photoUrl ? "Replace photo" : "Add a photo"}
-          className="absolute inset-0 flex items-center justify-center rounded-full bg-black/60 opacity-0 transition group-hover:opacity-100 focus-visible:opacity-100 disabled:cursor-not-allowed"
+          className="flex h-12 w-12 items-center justify-center rounded-full text-text disabled:opacity-60"
         >
-          {busy ? (
-            <Loader2 size={22} className="animate-spin text-white" />
-          ) : (
-            <span className="flex flex-col items-center gap-1 text-white">
-              <Camera size={22} />
-              <span className="text-xs">{photoUrl ? "Replace" : "Add photo"}</span>
-            </span>
-          )}
+          {busy ? <Loader2 size={20} className="animate-spin" /> : <Camera size={20} />}
         </button>
 
         <input
@@ -162,7 +149,7 @@ export default function ReciterPhotoUpload({
       )}
 
       {error && (
-        <p role="status" className="mt-2 text-center text-xs text-red-400">
+        <p role="status" className="absolute right-0 top-12 w-40 text-right text-xs text-red-400">
           {error}
         </p>
       )}

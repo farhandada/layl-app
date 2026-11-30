@@ -7,9 +7,12 @@ import type { PlayerTrack } from "@/lib/types";
 export default function PlayAllButton({
   tracks,
   label = "Play all",
+  className = "",
 }: {
   tracks: PlayerTrack[];
   label?: string;
+  /** Layout only, e.g. "flex-1" where it fills a row (a reciter's page). */
+  className?: string;
 }) {
   const { playQueue, toggle, isPlaying, current } = usePlayer();
 
@@ -27,7 +30,7 @@ export default function PlayAllButton({
   // width also stops Shuffle and Add shifting sideways under a thumb.
   const face = (shown: boolean) =>
     // Crossfaded, not swapped: Play eases into Pause under the thumb.
-    `col-start-1 row-start-1 flex items-center justify-center gap-2 transition-[opacity,scale] duration-200 ${
+    `col-start-1 row-start-1 flex items-center justify-center gap-2 whitespace-nowrap transition-[opacity,scale] duration-200 ${
       shown ? "" : "pointer-events-none scale-75 opacity-0"
     }`;
 
@@ -36,7 +39,7 @@ export default function PlayAllButton({
       onClick={() => (playingThisList ? toggle() : playQueue(tracks, 0))}
       aria-label={playingThisList ? "Pause" : label}
       data-spring
-      className="grid min-h-12 items-center rounded-full bg-accent px-4 py-2.5 text-sm font-semibold text-black hover:scale-105 sm:px-5"
+      className={`grid min-h-12 items-center rounded-full bg-accent px-4 py-2.5 text-sm font-semibold text-black hover:scale-105 sm:px-5 ${className}`}
     >
       <span className={face(!playingThisList)} aria-hidden={playingThisList}>
         <Play size={16} fill="currentColor" />

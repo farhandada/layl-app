@@ -11,7 +11,16 @@ import { useFollowed, writeFollow } from "@/lib/follow-state";
  * and nothing else. Changed on the tap and put back if the server says no, so
  * it never waits on a slow connection to answer the thumb.
  */
-export default function FollowButton({ reciterId, initial }: { reciterId: string; initial: boolean }) {
+export default function FollowButton({
+  reciterId,
+  initial,
+  compact = false,
+}: {
+  reciterId: string;
+  initial: boolean;
+  /** Narrower padding, for a reciter page's one row of three buttons. */
+  compact?: boolean;
+}) {
   // A tap anywhere since the app opened outranks what this page was drawn
   // with, which may be a cached copy from before it (lib/follow-state.ts).
   const following = useFollowed(reciterId, initial);
@@ -38,7 +47,7 @@ export default function FollowButton({ reciterId, initial }: { reciterId: string
       // One Follow across the app (Library's cards, Discover, here): an
       // outlined pill to ask, a quiet ✓ Following once done (Nov 22 2026).
       data-spring
-      className={`flex min-h-12 items-center gap-1.5 rounded-full border px-5 text-sm font-semibold ${
+      className={`flex min-h-12 items-center gap-1.5 whitespace-nowrap rounded-full border text-sm font-semibold ${compact ? "px-4" : "px-5"} ${
         following ? "border-transparent text-muted" : "border-text/30 text-text"
       }`}
     >

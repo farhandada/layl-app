@@ -1,0 +1,237 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Layl — reciter page, whole-page directions</title>
+<style>
+  @font-face { font-family:"Amiri"; src:url(amiri-arabic.woff2) format("woff2"); }
+  @font-face { font-family:"Geist"; src:url(geist.woff2) format("woff2"); font-weight:100 900; }
+  :root { --bg:#080d13; --surface:#0f161e; --surface2:#161f2a; --border:#202b37; --text:#f4f4f5; --muted:#97a3b0; --dim:#5d6976; --accent:#34d399; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { background:#03060a; color:var(--text); font-family:"Geist",system-ui,sans-serif; }
+  .sheet { padding:40px 24px 56px; width:1800px; }
+  h1.page { font-size:15px; font-weight:600; color:var(--muted); letter-spacing:.08em; text-transform:uppercase; text-align:center; margin-bottom:6px; }
+  p.page { text-align:center; color:var(--dim); font-size:13px; margin-bottom:32px; }
+  .row-of { display:flex; gap:36px; justify-content:center; align-items:flex-start; }
+  .col { display:flex; flex-direction:column; align-items:center; gap:16px; width:390px; }
+  .label { font-size:13px; color:var(--muted); text-align:center; line-height:1.45; max-width:350px; height:68px; }
+  .label b { color:var(--text); font-size:17px; display:block; margin-bottom:4px; }
+  .phone { width:390px; height:844px; border-radius:48px; background:var(--bg); border:10px solid #1a1f26; overflow:hidden; box-shadow:0 30px 80px rgba(0,0,0,.6); position:relative; }
+  .status { height:48px; display:flex; align-items:flex-end; padding:0 28px 6px; font-size:15px; font-weight:600; position:relative; z-index:2; }
+  .screen { padding:0 16px; position:relative; z-index:1; }
+  .back { width:44px; height:44px; display:grid; place-items:center; margin-left:-10px; }
+  .back svg { width:24px; height:24px; }
+  .ar { font-family:"Amiri",serif; }
+  svg.i { width:16px; height:16px; flex:none; }
+
+  .tabs { position:absolute; left:0; right:0; bottom:0; height:78px; background:linear-gradient(rgba(8,13,19,0), var(--bg) 26%); border-top:0; display:flex; justify-content:space-around; align-items:flex-start; padding:22px 10px 0; z-index:3; }
+  .tabs div { display:flex; flex-direction:column; align-items:center; gap:4px; font-size:10.5px; color:var(--muted); }
+  .tabs svg { width:22px; height:22px; }
+
+  h2 { font-size:20px; font-weight:700; letter-spacing:-.3px; margin:0 0 2px 4px; }
+  .pr { display:flex; align-items:center; gap:12px; min-height:60px; border-bottom:1px solid rgba(32,43,55,.6); padding:0 4px; }
+  .pr .n { width:18px; text-align:center; color:var(--muted); font-weight:600; font-size:15px; flex:none; }
+  .pr img { width:48px; height:48px; border-radius:6px; object-fit:cover; flex:none; }
+  .pr .t { flex:1; min-width:0; }
+  .pr .a { font-size:15px; font-weight:600; }
+  .pr .b { font-size:12px; color:var(--muted); margin-top:1px; }
+  .fs { flex:none; font-size:10px; font-weight:700; letter-spacing:.14em; text-transform:uppercase; color:var(--accent); }
+  .dots { width:28px; height:48px; display:grid; place-items:center; color:var(--muted); font-size:20px; flex:none; margin-right:-6px; }
+
+  .pill { white-space:nowrap; height:48px; padding:0 18px; border-radius:24px; display:inline-flex; align-items:center; gap:8px; font-weight:600; font-size:14px; }
+  .pill.play { background:var(--accent); color:#04130d; }
+  .pill.ghost { border:1px solid var(--border); }
+  .pill.follow { border:1px solid rgba(244,244,245,.3); padding:0 20px; }
+  .round { width:56px; height:56px; border-radius:50%; background:var(--accent); color:#04130d; display:grid; place-items:center; flex:none; }
+  .round svg { width:22px; height:22px; }
+  .icon { width:48px; height:48px; display:grid; place-items:center; color:var(--text); flex:none; }
+  .icon svg { width:22px; height:22px; }
+  .hon { color:var(--accent); font-size:14px; font-weight:500; letter-spacing:.02em; }
+  .meta { color:var(--muted); font-size:14px; }
+
+  /* Now */
+  .now { text-align:center; }
+  .now img.av { width:144px; height:144px; border-radius:50%; object-fit:cover; box-shadow:0 20px 50px rgba(0,0,0,.6); margin:6px 0 20px; }
+  .now .nm { font-size:30px; font-weight:700; letter-spacing:-.6px; margin-top:2px; }
+  .now .meta { margin-top:8px; }
+  .now .follow { margin-top:16px; }
+  .now .acts { display:flex; gap:8px; margin:30px 0 20px; }
+
+  /* 1 */
+  .d1 { text-align:center; }
+  .d1 img.av { width:144px; height:144px; border-radius:50%; object-fit:cover; box-shadow:0 20px 50px rgba(0,0,0,.6); margin:6px 0 18px; }
+  .d1 .nm { font-size:30px; font-weight:700; letter-spacing:-.6px; margin-top:2px; }
+  .d1 .meta { margin-top:6px; }
+  .bar { display:flex; align-items:center; gap:6px; margin:18px 0 22px; }
+  .bar .sp { flex:1; }
+
+  /* 2 */
+  .glow { position:absolute; inset:0 0 auto 0; height:430px; z-index:0; overflow:hidden; }
+  .glow img { width:100%; height:100%; object-fit:cover; object-position:50% 20%; }
+  .glow::after { content:""; position:absolute; inset:0; background:linear-gradient(rgba(8,13,19,.78), rgba(8,13,19,.38) 24%, rgba(8,13,19,.7) 60%, var(--bg) 96%); }
+  .d2 .top { height:262px; display:flex; flex-direction:column; justify-content:flex-end; }
+  .d2 .nm { font-size:38px; font-weight:800; letter-spacing:-1px; line-height:1.05; margin-top:2px; }
+  .d2 .meta { margin-top:8px; color:#c3ccd6; }
+
+  /* 3 */
+  .d3 .hd { display:flex; align-items:center; gap:14px; margin:4px 0 16px; }
+  .d3 img.av { width:84px; height:84px; border-radius:50%; object-fit:cover; flex:none; }
+  .d3 .nm { font-size:24px; font-weight:700; letter-spacing:-.4px; line-height:1.15; }
+  .d3 .meta { font-size:13px; margin-top:4px; }
+  .d3 .hon { font-size:12.5px; }
+  .d3 .acts { display:flex; gap:8px; margin-bottom:22px; }
+  .d3 .acts .play { flex:1; justify-content:center; }
+
+  /* 3 with the photo "full", smaller */
+  .band { position:absolute; inset:0 0 auto 0; height:250px; z-index:0; overflow:hidden; }
+  .band img { width:100%; height:100%; object-fit:cover; object-position:50% 22%; }
+  .band::after { content:""; position:absolute; inset:0; background:linear-gradient(rgba(8,13,19,.7), rgba(8,13,19,.3) 30%, rgba(8,13,19,.72) 68%, var(--bg) 97%); }
+  .a1 .top { height:150px; display:flex; flex-direction:column; justify-content:flex-end; margin-bottom:16px; }
+  .a1 .nm { font-size:28px; font-weight:800; letter-spacing:-.6px; line-height:1.1; margin-top:1px; }
+  .a1 .meta { font-size:13px; margin-top:4px; color:#c3ccd6; }
+  .wash { position:absolute; inset:0 0 auto 0; height:330px; z-index:0; overflow:hidden; }
+  .wash img { width:100%; height:100%; object-fit:cover; filter:blur(38px) saturate(1.25); transform:scale(1.4); opacity:.55; }
+  .wash::after { content:""; position:absolute; inset:0; background:linear-gradient(rgba(8,13,19,.25), var(--bg) 92%); }
+  .side { position:absolute; top:0; right:0; width:250px; height:232px; z-index:0; overflow:hidden; }
+  .side img { width:100%; height:100%; object-fit:cover; object-position:60% 20%; }
+  .side::after { content:""; position:absolute; inset:0; background:linear-gradient(90deg, var(--bg) 2%, rgba(8,13,19,.35) 60%, rgba(8,13,19,.15)), linear-gradient(rgba(8,13,19,.55), rgba(8,13,19,0) 30%, rgba(8,13,19,0) 60%, var(--bg) 98%); }
+  .a3 .top { height:130px; display:flex; flex-direction:column; justify-content:center; margin-bottom:14px; max-width:200px; }
+  .a3 .nm { font-size:27px; font-weight:800; letter-spacing:-.6px; line-height:1.08; margin-top:2px; }
+  .a3 .meta { font-size:13px; margin-top:6px; }
+  .acts3 { display:flex; gap:8px; margin-bottom:22px; }
+  .acts3 .play { flex:1; justify-content:center; }
+
+  /* 3A with no photo */
+  .ini { width:84px; height:84px; border-radius:50%; background:var(--surface2); display:grid; place-items:center; color:var(--accent); font-weight:700; font-size:30px; flex:none; }
+  .sky { position:absolute; inset:0 0 auto 0; height:250px; z-index:0; overflow:hidden;
+    background:
+      radial-gradient(circle at 78% 34%, rgba(230,196,106,.16), rgba(230,196,106,0) 34%),
+      linear-gradient(#0e1a2b, #0a121c 60%, var(--bg)); }
+  .sky i { position:absolute; width:2px; height:2px; border-radius:50%; background:#dfe6ee; }
+  .moon { position:absolute; right:58px; top:58px; width:54px; height:54px; border-radius:50%; background:#f3e3b0; box-shadow:0 0 40px rgba(243,227,176,.35); }
+  .moon::after { content:""; position:absolute; left:-12px; top:-6px; width:54px; height:54px; border-radius:50%; background:#0e1a2b; }
+  .sky::after { content:""; position:absolute; inset:auto 0 0 0; height:90px; background:linear-gradient(rgba(8,13,19,0), var(--bg)); }
+  .mark { position:absolute; inset:0 0 auto 0; height:250px; z-index:0; overflow:hidden;
+    background:radial-gradient(ellipse at 80% 30%, rgba(52,211,153,.2), rgba(52,211,153,0) 62%), linear-gradient(#0d1a1c, var(--bg)); }
+  .mark b { position:absolute; right:22px; top:30px; font-size:136px; font-weight:800; letter-spacing:-4px; line-height:1; color:rgba(52,211,153,.13); }
+  .mark::after { content:""; position:absolute; inset:auto 0 0 0; height:90px; background:linear-gradient(rgba(8,13,19,0), var(--bg)); }
+
+  /* N3 centred */
+  .mk { position:absolute; inset:0 0 auto 0; height:250px; z-index:0; overflow:hidden; }
+  .mk::after { content:""; position:absolute; inset:auto 0 0 0; height:90px; background:linear-gradient(rgba(8,13,19,0), var(--bg)); }
+  .mk b { position:absolute; left:0; right:0; text-align:center; font-weight:800; line-height:1; color:rgba(52,211,153,.13); }
+  .mk.c { background:radial-gradient(ellipse at 50% 34%, rgba(52,211,153,.2), rgba(52,211,153,0) 62%), linear-gradient(#0d1a1c, var(--bg)); }
+  .mk.c1 b { top:34px; font-size:136px; letter-spacing:-4px; }
+  .mk.c2 b { top:22px; font-size:128px; letter-spacing:-4px; }
+  .mk.c3 b { top:58px; font-size:84px; letter-spacing:-2px; color:rgba(52,211,153,.22); }
+  .mk.c3 em { position:absolute; left:50%; top:18px; width:164px; height:164px; margin-left:-82px; border-radius:50%; border:1.5px solid rgba(52,211,153,.2); background:rgba(52,211,153,.05); }
+  .ctr .top { align-items:center; text-align:center; }
+  .a1.tall .top { height:176px; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="play" viewBox="0 0 24 24"><path fill="currentColor" d="M7 4.500v15a1 1 0 0 0 1.500.860l12.500-7.500a1 1 0 0 0 0-1.720L8.500 3.640A1 1 0 0 0 7 4.500z"/></symbol>
+  <symbol id="shuf" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M2 18h1.400c1.300 0 2.500-.600 3.300-1.700l6.100-8.600c.700-1.100 2-1.700 3.300-1.700H22m-4-4 4 4-4 4M2 6h1.900c1.500 0 2.900.900 3.600 2.200M22 18h-5.900c-1.300 0-2.600-.700-3.300-1.800l-.500-.800M18 14l4 4-4 4"/></symbol>
+  <symbol id="back" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round" d="M15 5l-7 7 7 7"/></symbol>
+  <symbol id="home" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.800" stroke-linejoin="round" d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z"/></symbol>
+  <symbol id="search" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.800" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.500-3.500"/></g></symbol>
+  <symbol id="disc" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.800" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M10 9l5 3-5 3z"/></g></symbol>
+  <symbol id="lib" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.800" stroke-linecap="round" d="M5 4v16M9.500 4v16M14 5l5 15"/></symbol>
+</svg>
+
+<section class="sheet" id="revamp">
+  <h1 class="page">The reciter page, as a whole</h1>
+  <p class="page">The first screen of Maher Al Meaqli's page, as a listener sees it. The list under it is the same in all four.</p>
+  <div class="row-of" id="out"></div>
+</section>
+
+<section class="sheet" id="revamp3">
+  <h1 class="page">Option 3, with the photo "full" but smaller</h1>
+  <p class="page">Your pick on the left. The buttons and the list are the same in all four.</p>
+  <div class="row-of" id="out3"></div>
+</section>
+
+<section class="sheet" id="nophoto">
+  <h1 class="page">3A, for a reciter with no photo</h1>
+  <p class="page">A reciter with a photo on the left, for comparison. The recitations on the others are made up for the picture.</p>
+  <div class="row-of" id="out4"></div>
+</section>
+
+<section class="sheet" id="n3">
+  <h1 class="page">N3, centred</h1>
+  <p class="page">Your pick on the left. The recitations are made up for the picture.</p>
+  <div class="row-of" id="out5"></div>
+</section>
+
+<script>
+const P = [["Al-Kahf","s18.jpg","23:13"],["Ash-Shu'ara","s26.jpg","24:26"],["Ar-Rahman","s55.jpg","7:20"],["Al-Baqarah","s2.jpg","1:47:59"],["Al-Fatihah","s1.jpg","0:38"]];
+const popular = `<h2>Popular</h2>` + P.map((p, i) => `<div class="pr"><span class="n">${i + 1}</span><img src="${p[1]}"><div class="t"><div class="a">${p[0]}</div><div class="b">${p[2]}</div></div><span class="fs">Full surah</span><div class="dots">⋮</div></div>`).join("") +
+  `<h2 style="margin-top:26px">All recitations</h2>` + [[1,"Al-Fatihah","الفاتحة","0:38"],[2,"Al-Baqarah","البقرة","1:47:59"],[3,"Aal-E-Imran","آل عمران","1:00:19"]].map((r) => `<div class="pr"><span class="n" style="font:12px ui-monospace,Menlo,monospace">${r[0]}</span><div class="t"><div class="a" style="font-weight:400">${r[1]} <span class="ar" style="color:var(--muted);font-size:17px;margin-left:6px">${r[2]}</span></div><div class="b">${r[3]}</div></div><span class="fs">Full surah</span><div class="dots">⋮</div></div>`).join("");
+const i = (id) => `<svg class="i"><use href="#${id}"/></svg>`;
+const tabs = `<div class="tabs">${[["home","Home"],["search","Search"],["disc","Discover"],["lib","Library"]].map(([s, t]) => `<div><svg><use href="#${s}"/></svg>${t}</div>`).join("")}</div>`;
+const statusBar = `<div class="status">9:41</div>`;
+const back = `<div class="back"><svg><use href="#back"/></svg></div>`;
+const phone = (inner, pre = "") => `<div class="phone">${pre}${statusBar}<div class="screen">${back}${inner}</div>${tabs}</div>`;
+const col = (name, note, body) => `<div class="col"><div class="label"><b>${name}</b>${note}</div>${body}</div>`;
+const META = "114 recitations";
+
+document.getElementById("out").innerHTML = [
+  col("Now", "Photo, name, Follow on its own line, then Play all and Shuffle. Two rows of the list fit.", phone(
+    `<div class="now"><img class="av" src="maher.jpg"><div class="hon">Sheikh</div><div class="nm">Maher Al Meaqli</div>
+     <div class="meta" style="margin-top:10px">Hafs ʿan ʿĀṣim · Murattal</div><div class="meta">${META}</div>
+     <div class="follow"><span class="pill follow">Follow</span></div>
+     <div class="acts"><span class="pill play">${i("play")}Play all</span><span class="pill ghost">${i("shuf")}Shuffle</span></div></div>${popular}`)),
+  col("1 · One row of controls", "The same header. Follow, Shuffle and a round Play share one line, so the list starts higher.", phone(
+    `<div class="d1"><img class="av" src="maher.jpg"><div class="hon">Sheikh</div><div class="nm">Maher Al Meaqli</div>
+     <div class="meta">Hafs ʿan ʿĀṣim · ${META}</div></div>
+     <div class="bar"><span class="pill follow">Follow</span><span class="sp"></span><span class="icon"><svg><use href="#shuf"/></svg></span><span class="round"><svg><use href="#play"/></svg></span></div>${popular}`)),
+  col("2 · Photo behind the name", "The photo fills the top and fades into the page. The name sits on it, large, at the left.", phone(
+    `<div class="d2"><div class="top"><div class="hon">Sheikh</div><div class="nm">Maher Al Meaqli</div><div class="meta">Hafs ʿan ʿĀṣim · ${META}</div></div></div>
+     <div class="bar"><span class="pill follow">Follow</span><span class="sp"></span><span class="icon"><svg><use href="#shuf"/></svg></span><span class="round"><svg><use href="#play"/></svg></span></div>${popular}`,
+    `<div class="glow"><img src="maher.jpg"></div>`)),
+  col("3 · Small header, more list", "Photo and name side by side. A wide Play, then the list: all five Popular fit on the first screen.", phone(
+    `<div class="d3"><div class="hd"><img class="av" src="maher.jpg"><div><div class="hon">Sheikh</div><div class="nm">Maher Al Meaqli</div><div class="meta">Hafs ʿan ʿĀṣim · ${META}</div></div></div>
+     <div class="acts"><span class="pill play">${i("play")}Play all</span><span class="pill ghost">${i("shuf")}Shuffle</span><span class="pill follow">Follow</span></div></div>${popular}`)),
+].join("");
+
+const acts3 = `<div class="acts3"><span class="pill play">${i("play")}Play all</span><span class="pill ghost">${i("shuf")}Shuffle</span><span class="pill follow">Follow</span></div>`;
+const hd3 = `<div class="d3"><div class="hd"><img class="av" src="maher.jpg"><div><div class="hon">Sheikh</div><div class="nm">Maher Al Meaqli</div><div class="meta">Hafs ʿan ʿĀṣim · ${META}</div></div></div></div>`;
+document.getElementById("out3").innerHTML = [
+  col("3 · Your pick", "Round photo beside the name.", phone(hd3 + acts3 + popular)),
+  col("3A · Photo band", "The photo runs edge to edge in a short band and fades into the page. The name sits on it. No round photo.", phone(
+    `<div class="a1"><div class="top"><div class="hon">Sheikh</div><div class="nm">Maher Al Meaqli</div><div class="meta">Hafs ʿan ʿĀṣim · ${META}</div></div></div>` + acts3 + popular,
+    `<div class="band"><img src="maher.jpg"></div>`)),
+  col("3B · Photo as a glow", "Your pick, with the photo blurred into a soft light behind the header.", phone(hd3 + acts3 + popular, `<div class="wash"><img src="maher.jpg"></div>`)),
+  col("3C · Photo at the side", "The name at the left, the photo filling the right and fading towards it.", phone(
+    `<div class="a3"><div class="top"><div class="hon">Sheikh</div><div class="nm">Maher Al Meaqli</div><div class="meta">Hafs ʿan ʿĀṣim<br>${META}</div></div></div>` + acts3 + popular,
+    `<div class="side"><img src="maher.jpg"></div>`)),
+].join("");
+
+const P2 = [["Ash-Shu'ara (1-104)","s26.jpg","12:53",0],["Al-Baqarah (1-53)","s2.jpg","23:49",0],["Al-Kahf","s18.jpg","28:05",1],["Ar-Rahman","s55.jpg","9:58",1],["Al-Fatihah","s1.jpg","0:48",1]];
+const pop2 = `<h2>Popular</h2>` + P2.map((p, n) => `<div class="pr"><span class="n">${n + 1}</span><img src="${p[1]}"><div class="t"><div class="a">${p[0]}</div><div class="b">${p[2]}</div></div>${p[3] ? `<span class="fs">Full surah</span>` : ""}<div class="dots">⋮</div></div>`).join("") +
+  `<h2 style="margin-top:26px">All recitations</h2>` + [[1,"Al-Fatihah","الفاتحة","0:48",1],[2,"Al-Baqarah (1-53)","البقرة","23:49",0]].map((r) => `<div class="pr"><span class="n" style="font:12px ui-monospace,Menlo,monospace">${r[0]}</span><div class="t"><div class="a" style="font-weight:400">${r[1]} <span class="ar" style="color:var(--muted);font-size:17px;margin-left:6px">${r[2]}</span></div><div class="b">${r[3]}</div></div>${r[4] ? `<span class="fs">Full surah</span>` : ""}<div class="dots">⋮</div></div>`).join("");
+const name2 = (cls) => `<div class="a1"><div class="top"><div class="hon">Qari</div><div class="nm">Abdullah Abualnaja</div><div class="meta"${cls}>36 recitations</div></div></div>`;
+const stars = [[8,14],[17,38],[26,9],[33,27],[41,52],[48,16],[55,36],[63,8],[69,47],[88,20],[93,44],[12,58],[37,66],[58,62],[84,64],[22,22],[73,24],[5,40]].map(([x, y], n) => `<i style="left:${x}%;top:${y}%;opacity:${0.35 + (n % 4) * 0.18}${n % 5 === 0 ? ";width:3px;height:3px" : ""}"></i>`).join("");
+document.getElementById("out4").innerHTML = [
+  col("3A · With a photo", "Your pick, for comparison.", phone(
+    `<div class="a1"><div class="top"><div class="hon">Sheikh</div><div class="nm">Maher Al Meaqli</div><div class="meta">Hafs ʿan ʿĀṣim · ${META}</div></div></div>` + acts3 + popular,
+    `<div class="band"><img src="maher.jpg"></div>`)),
+  col("N1 · Initials beside the name", "No band. The header is shorter and the list starts higher.", phone(
+    `<div class="d3"><div class="hd"><div class="ini">AA</div><div><div class="hon">Qari</div><div class="nm">Abdullah Abualnaja</div><div class="meta">36 recitations</div></div></div></div>` + acts3 + pop2)),
+  col("N2 · Night sky", "The band is Layl's own night: stars and the crescent. Every page keeps the same shape.", phone(
+    name2("") + acts3 + pop2, `<div class="sky">${stars}<div class="moon"></div></div>`)),
+  col("N3 · Initials in the light", "The band is a soft green light with the initials large and faint behind the name.", phone(
+    name2("") + acts3 + pop2, `<div class="mark"><b>AA</b></div>`)),
+].join("");
+
+const nameC = (extra) => `<div class="a1 ${extra}"><div class="top"><div class="hon">Qari</div><div class="nm">Abdullah Abualnaja</div><div class="meta">36 recitations</div></div></div>`;
+document.getElementById("out5").innerHTML = [
+  col("N3 · Your pick", "Initials at the right, name at the left.", phone(name2("") + acts3 + pop2, `<div class="mark"><b>AA</b></div>`)),
+  col("N3-1 · Initials centred", "The initials and the light move to the middle. The name stays at the left.", phone(nameC("") + acts3 + pop2, `<div class="mk c c1"><b>AA</b></div>`)),
+  col("N3-2 · Everything centred", "Initials, title, name and count all centred.", phone(nameC("ctr") + acts3 + pop2, `<div class="mk c c2"><b>AA</b></div>`)),
+  col("N3-3 · Centred in a ring", "The initials sit in a faint ring, like a large round photo. Name centred under it.", phone(nameC("ctr tall") + acts3 + pop2, `<div class="mk c c3" style="height:276px"><em></em><b>AA</b></div>`)),
+].join("");
+</script>
+</body>
+</html>

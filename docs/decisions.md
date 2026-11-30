@@ -1536,6 +1536,22 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   "full on top", because the list is in the Qur'an's order. Coverage was
   left as it is: a 114-square map, a one-line bar by ayat and a header line
   were all turned down the same day.
+- **A reciter's page opens on a band, not a round photo** (Nov 30 2026,
+  `components/reciter-band.tsx`, mock-ups in `mockups/reciter-page`:
+  `revamp.png`, `revamp3.png`, `nophoto.png`, `n3.png`). The owner asked for
+  a revamp, picked the small header (3) of three whole-page directions, then
+  "the full thing" of the big-photo one "but smaller": 3A, the photo edge to
+  edge in a 15rem band fading into the page, name on it at the left. With no
+  photo, N3-1: a green light with the initials large and faint, centred
+  (night sky and an initials circle were the others). Play all, Shuffle and
+  Follow share one row; Play all takes what is left. Measured at 393pt the
+  three fit with "Following" by 1px only after Follow lost 8px of padding
+  (`compact`); at 375pt they don't (349 of 343), so Shuffle drops to its
+  icon under a 22rem row (`collapsible`, a container query). The owner's
+  photo control became a camera at the top right, with Add beside it, since
+  neither had a place left. Photos are 512px at most (`PHOTO_SHORT_EDGE`),
+  soft at this width; a wide picture per reciter is proposed, not built.
+  Upscaling faces was ruled out: it invents detail.
 - **Pills spring under a press instead of dimming** (`[data-spring]` in
   `app/globals.css`, Nov 30 2026, the owner's "make all the buttons super
   fluid"): Play all, Shuffle, Follow, Add, Show all and the reciter page's

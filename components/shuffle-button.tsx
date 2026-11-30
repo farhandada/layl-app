@@ -23,9 +23,17 @@ import type { PlayerTrack } from "@/lib/types";
 export default function ShuffleButton({
   tracks,
   label = "Shuffle",
+  collapsible = false,
 }: {
   tracks: PlayerTrack[];
   label?: string;
+  /**
+   * Drops to the icon alone when its row (an `@container`) is under 22rem:
+   * a reciter's page puts Play all, Shuffle and Follow on one line, and on a
+   * 375pt phone the three don't fit once Follow reads "Following" (measured:
+   * 349px wanted of 343).
+   */
+  collapsible?: boolean;
 }) {
   const { shuffleQueue, toggleShuffle, shuffle, current } = usePlayer();
 
@@ -39,6 +47,8 @@ export default function ShuffleButton({
   // PlayAllButton does: the longer word used to push Add sideways on the tap.
   const face = (shown: boolean) =>
     `col-start-1 row-start-1 flex items-center gap-2 transition-opacity duration-200 ${shown ? "" : "opacity-0"}`;
+
+  const word = collapsible ? "hidden @[22rem]:inline" : "";
 
   return (
     <button
@@ -54,11 +64,11 @@ export default function ShuffleButton({
     >
       <span className={face(!active)} aria-hidden>
         <Shuffle size={16} />
-        {label}
+        <span className={word}>{label}</span>
       </span>
       <span className={face(active)} aria-hidden>
         <Shuffle size={16} />
-        Shuffling
+        <span className={word}>Shuffling</span>
       </span>
     </button>
   );
