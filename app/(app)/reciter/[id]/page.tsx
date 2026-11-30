@@ -63,7 +63,8 @@ export default async function ReciterPage({ params }: Props) {
           owner's picks, Nov 30 2026, mockups/reciter-page: 3A with a photo,
           N3-1 without): the picture runs edge to edge and fades into the
           page, the name sits on it at the left, and one row of buttons
-          follows, so Popular starts a screen-third higher. */}
+          follows. Taller and lighter since (option 1 of band.png): the
+          name sits under the face, and five Popular rows still fit. */}
       <ReciterBand name={reciter.name} photoUrl={reciter.photoUrl} />
 
       <div className="relative z-10 flex items-start justify-between">
@@ -91,7 +92,7 @@ export default async function ReciterPage({ params }: Props) {
         )}
       </div>
 
-      <header className="relative z-10 mb-4 flex min-h-[9.5rem] flex-col justify-end">
+      <header className="relative z-10 mb-4 flex min-h-[14.5rem] flex-col justify-end">
         {/* Above the name, never part of it. This page is the only place the
             title is shown: elsewhere a reciter's name is a subtitle to a
             track, where a title would crowd the line it shares with the

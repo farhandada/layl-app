@@ -1565,7 +1565,11 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   switches the fade off while the page is within 12px of its top
   (`pnpm test:phone band`). Three bigger bands (`band.png`: taller and
   lighter, name below the photo, half the screen) were drawn and not yet
-  picked; the fix came first to see whether a bigger one is still wanted.
+  picked; the fix came first. Then the owner: "option 1 was cool tho". Built:
+  the band is 20rem (was 15), the darkening 10% over the upper half where
+  the face is (was 42-82%), and the name sits under the face
+  (`min-h-[14.5rem]` on the header). The no-photo band grew with it, its
+  initials 3rem down. All five Popular rows still fit a 402x874 screen.
 - **Pills spring under a press instead of dimming** (`[data-spring]` in
   `app/globals.css`, Nov 30 2026, the owner's "make all the buttons super
   fluid"): Play all, Shuffle, Follow, Add, Show all and the reciter page's
