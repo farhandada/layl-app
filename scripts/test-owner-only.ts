@@ -78,8 +78,9 @@ type Handler = (req: Request, ctx: { params: Promise<Record<string, string>> }) 
   }
 
   // Every route file that writes, or reads owner-only data, must be on the list
-  // or be one of the routes a tester may use.
-  const testerRoutes = /^(account|auth|circles|clips|dev|favorites|feedback|files|follows|playlists|plays|push|search|streak|suggestions|artwork|tracks\/by-audio|tracks\/refresh|tracks\/\[id\]\/(ayat|map))/;
+  // or be one of the routes a tester may use (or, like worker/queue, anyone:
+  // a time from memory, no data).
+  const testerRoutes = /^(account|auth|circles|clips|dev|favorites|feedback|files|follows|playlists|plays|push|search|streak|suggestions|artwork|worker\/queue|tracks\/by-audio|tracks\/refresh|tracks\/\[id\]\/(ayat|map))/;
   const unguarded: string[] = [];
   const walk = (dir: string) => {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {

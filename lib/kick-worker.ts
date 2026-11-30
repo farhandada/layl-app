@@ -17,9 +17,14 @@
  * GITHUB_DISPATCH_TOKEN wants a fine-grained token scoped to this one
  * repository with "Actions: read and write" and nothing else.
  */
+import { noteQueueChanged } from "@/lib/import-queue-signal";
+
 const TIMEOUT_MS = 8_000;
 
 export async function kickWorker(): Promise<void> {
+  // Every queue and retry passes here, so this is where the Mac's agent
+  // learns there is work, with or without a GitHub token.
+  noteQueueChanged();
   const token = process.env.GITHUB_DISPATCH_TOKEN;
   if (!token) return;
   const repo = process.env.GITHUB_DISPATCH_REPO || "farhandada/quran-app";

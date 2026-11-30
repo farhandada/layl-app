@@ -1731,6 +1731,14 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   `GITHUB_DISPATCH_TOKEN` is set. The workflow's `concurrency` group makes a
   burst of kicks cost one extra run at most. Never fatal; without the token
   nothing changes.
+  **The Mac's agent asks the site before the database** (Nov 29 2026):
+  `kickWorker` stamps when the queue changed (`lib/import-queue-signal.ts`,
+  in memory), `GET /api/worker/queue` (public, a time and nothing else)
+  hands it over, and `scripts/import-worker-agent.sh` drains only when it
+  moved since its last good drain, when the site can't be asked, or every
+  six hours. Draining every five minutes kept Neon's free database awake
+  whenever the Mac was. A job requeued straight in the database waits for
+  the six-hourly drain or a drain by hand.
 - **Detection's default model is the fine-tune, by filename.** `.env.worker`
   never set `WHISPER_MODEL`, so the Mac's drainer labelled with general
   `base` while production's labelled with the Qur'an fine-tune. The default

@@ -113,7 +113,7 @@ const PERSONAL_WRITES: Record<string, string[]> = {
 };
 
 // What proxy.ts lets through before asking who you are.
-const PUBLIC = new Set(["/api/auth/login", "/api/artwork"]);
+const PUBLIC = new Set(["/api/auth/login", "/api/artwork", "/api/worker/queue"]);
 const HEAVY = /^\/api\/tracks\/[^/]+\/(sections|silences|peaks)$/;
 
 /** What a switched-on tester should get: through, or refused. */

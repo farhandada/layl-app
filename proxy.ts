@@ -34,6 +34,9 @@ const PUBLIC_PATHS = [
   // only for an address signed by lib/artwork-url.ts, which only a signed-in
   // page is given.
   "/api/artwork",
+  // When the import queue last changed, for the Mac's import agent, which has
+  // no session; a time and nothing else (app/api/worker/queue).
+  "/api/worker/queue",
   // The privacy policy: the App Store asks for a link anyone can open, and
   // it reads nothing of anyone's (app/privacy/page.tsx).
   "/privacy",

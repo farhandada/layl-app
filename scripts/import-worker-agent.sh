@@ -45,10 +45,37 @@ if [ ! -f "$REPO/.env.worker" ]; then
   exit 0
 fi
 
-echo "--- $(stamp) drain start" >> "$LOG"
+# Ask the site before the database. Every drain opens a connection to the
+# production database, and one every five minutes kept Neon's free database
+# awake for as long as this Mac was, ~180 CU-hours a month against the 100
+# it allows (Nov 29 2026; lib/import-queue-signal.ts). The site keeps when
+# the queue last changed in memory, so asking costs nothing. Drain when that
+# moved since the last good drain, when the site can't be asked (as before),
+# and every six hours regardless, for what reached the queue some other way
+# and for the staged uploads the worker sweeps.
+SITE_URL="${LAYL_SITE_URL:-https://layl-app.duckdns.org}"
+SEEN_FILE="$LOG_DIR/.queue-seen"
+DRAINED_FILE="$LOG_DIR/.last-drain"
+FULL_DRAIN_SECONDS=$((6 * 60 * 60))
+
+changed="$(curl -fsS --max-time 10 "$SITE_URL/api/worker/queue" 2>/dev/null | sed -n 's/.*"changedAt":\([0-9]*\).*/\1/p')"
+seen="$(cat "$SEEN_FILE" 2>/dev/null || true)"
+last_drain="$(cat "$DRAINED_FILE" 2>/dev/null || echo 0)"
+if [ -n "$changed" ] && [ "$changed" = "$seen" ] && [ $(( $(date +%s) - last_drain )) -lt "$FULL_DRAIN_SECONDS" ]; then
+  # Nothing new. Silent: this is most runs, and the log is for drains.
+  exit 0
+fi
+
+echo "--- $(stamp) drain start (queue changed ${changed:-?}, last seen ${seen:-none})" >> "$LOG"
 pnpm import:worker --drain >> "$LOG" 2>&1
 status=$?
 echo "--- $(stamp) exit $status" >> "$LOG"
+if [ "$status" -eq 0 ]; then
+  # The time read *before* draining: a job queued during the drain moves it
+  # again, so the next run picks that job up.
+  [ -n "$changed" ] && echo "$changed" > "$SEEN_FILE"
+  date +%s > "$DRAINED_FILE"
+fi
 
 # A non-zero exit is the worker failing to *run* — no network, production
 # unreachable, a missing binary. An import that was refused on its merits is
