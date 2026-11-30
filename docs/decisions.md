@@ -1533,9 +1533,13 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   8,235px tall, now 1,948), and a `#track-…` link opens it
   (`openOnPrefix`). Where a reciter has both kinds, chips All / Full surahs /
   Partial filter the list (`components/reciter-tracks.tsx`): a filter, not
-  "full on top", because the list is in the Qur'an's order. Coverage was
-  left as it is: a 114-square map, a one-line bar by ayat and a header line
-  were all turned down the same day.
+  "full on top", because the list is in the Qur'an's order. Coverage: a
+  114-square map, a one-line bar by ayat and a header line were all turned
+  down that morning; asked what it should say, the owner said "idk show me"
+  and picked option 2 of `coverage2.png`: no card and no heading, "10 of 114
+  surahs" and a 120px bar as the page's last line
+  (`components/reciter-coverage.tsx`). The tidied card and removing it were
+  not chosen. The untagged count and import history show to the owner only.
 - **A reciter's page opens on a band, not a round photo** (Nov 30 2026,
   `components/reciter-band.tsx`, mock-ups in `mockups/reciter-page`:
   `revamp.png`, `revamp3.png`, `nophoto.png`, `n3.png`). The owner asked for

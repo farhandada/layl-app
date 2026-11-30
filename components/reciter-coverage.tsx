@@ -1,4 +1,4 @@
-import { AlertCircle, BookOpen } from "lucide-react";
+import { AlertCircle } from "lucide-react";
 import { SURAH_NAMES } from "@/lib/surahs";
 import type { ReciterCoverage } from "@/lib/queries";
 
@@ -24,65 +24,67 @@ const DATE = new Intl.DateTimeFormat("en-GB", {
   year: "numeric",
 });
 
+/**
+ * How much of the Qur'an this reciter has here, as the page's last line.
+ *
+ * The owner's pick (Nov 30 2026, option 2 of mockups/reciter-page/
+ * coverage2.png): one quiet line and a short bar where the list ends, no card
+ * and no heading. It was a bordered card with a percent, "11 recitations ·
+ * 5 partial" and the import history; a 114-square map, a bar by ayat and a
+ * line in the header had all been turned down that morning. FULL SURAH on the
+ * rows and the filter chips already say what is whole, so the count is all
+ * that is left to say.
+ *
+ * The untagged warning and the import history are housekeeping, so only the
+ * owner gets them, under the line.
+ */
 export default function ReciterCoverageSection({
   coverage,
+  owner = false,
 }: {
   coverage: ReciterCoverage;
+  owner?: boolean;
 }) {
-  const { entries, surahsCovered, partialCount, untaggedCount } = coverage;
+  const { entries, surahsCovered, untaggedCount } = coverage;
   if (entries.length === 0) return null;
 
-  const percent = Math.round((surahsCovered / SURAH_NAMES.length) * 100);
+  const percent = (surahsCovered / SURAH_NAMES.length) * 100;
   // Newest first reads better, though the record itself is chronological.
   const timeline = [...entries].reverse();
 
   return (
-    <section className="mt-10">
-      <h2 className="mb-3 flex items-center gap-2 text-lg font-semibold">
-        <BookOpen size={18} className="text-muted" />
-        Coverage
-      </h2>
+    <section className="mt-6 text-center" aria-label="Coverage">
+      <p className="text-[13px] tabular-nums text-muted">
+        <span className="font-semibold text-text">{surahsCovered}</span> of{" "}
+        {SURAH_NAMES.length} surahs
+      </p>
+      <div
+        className="mx-auto mt-2.5 h-[3px] w-[120px] overflow-hidden rounded-full bg-surface-2"
+        role="progressbar"
+        aria-valuenow={surahsCovered}
+        aria-valuemin={0}
+        aria-valuemax={SURAH_NAMES.length}
+        aria-label="Surahs covered"
+      >
+        {/* One surah of 114 is under a pixel of 120: keep a sliver to see. */}
+        <div className="h-full min-w-[3px] rounded-full bg-accent" style={{ width: `${percent}%` }} />
+      </div>
 
-      <div className="rounded-xl border border-border bg-surface p-4">
-        <div className="flex items-baseline justify-between gap-3">
-          <p className="text-sm">
-            <span className="text-2xl font-semibold">{surahsCovered}</span>
-            <span className="text-muted"> / {SURAH_NAMES.length} surahs</span>
-          </p>
-          <p className="text-sm text-muted">{percent}%</p>
-        </div>
-
-        <div
-          className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-surface-2"
-          role="progressbar"
-          aria-valuenow={surahsCovered}
-          aria-valuemin={0}
-          aria-valuemax={SURAH_NAMES.length}
-          aria-label="Surahs covered"
-        >
-          <div className="h-full bg-accent" style={{ width: `${percent}%` }} />
-        </div>
-
-        <p className="mt-3 text-xs text-muted">
-          {entries.length} {entries.length === 1 ? "recitation" : "recitations"}
-          {partialCount > 0 && ` · ${partialCount} partial`}
+      {owner && untaggedCount > 0 && (
+        <p className="mt-4 inline-flex items-center gap-1.5 text-xs text-amber-400">
+          <AlertCircle size={13} className="shrink-0" />
+          {untaggedCount} untagged
         </p>
+      )}
 
-        {untaggedCount > 0 && (
-          <p className="mt-2 flex items-start gap-1.5 text-xs text-amber-400">
-            <AlertCircle size={13} className="mt-0.5 shrink-0" />
-            {untaggedCount} {untaggedCount === 1 ? "recitation has" : "recitations have"}{" "}
-            no surah tagged yet.
-          </p>
-        )}
-
-        <details className="group mt-3">
-          <summary className="cursor-pointer list-none text-sm text-muted transition hover:text-text">
-            <span className="group-open:hidden">Show import history →</span>
+      {owner && (
+        <details className="group mt-1">
+          <summary className="mx-auto flex h-12 w-fit cursor-pointer list-none items-center px-4 text-[13px] text-muted [&::-webkit-details-marker]:hidden">
+            <span className="group-open:hidden">Import history</span>
             <span className="hidden group-open:inline">Hide import history</span>
           </summary>
 
-          <ol className="mt-3 max-h-72 space-y-1.5 overflow-y-auto border-t border-border pt-3">
+          <ol className="max-h-72 space-y-1.5 overflow-y-auto border-t border-border pt-3 text-left">
             {timeline.map((entry) => (
               <li
                 key={entry.trackId}
@@ -99,7 +101,7 @@ export default function ReciterCoverageSection({
             ))}
           </ol>
         </details>
-      </div>
+      )}
     </section>
   );
 }

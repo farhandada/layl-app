@@ -166,7 +166,7 @@ export default async function ReciterPage({ params }: Props) {
       )}
       <ReciterTracks tracks={tracks} />
 
-      <ReciterCoverageSection coverage={coverage} />
+      <ReciterCoverageSection coverage={coverage} owner={canEdit} />
     </div>
   );
 }
