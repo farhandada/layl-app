@@ -47,7 +47,8 @@ export default function ReciterTracks({ tracks }: { tracks: PlayerTrack[] }) {
               type="button"
               aria-pressed={kind === k}
               onClick={() => setKind(k)}
-              className={`flex min-h-11 items-center rounded-full border px-4 text-sm font-semibold transition-colors ${
+              data-spring
+              className={`flex min-h-11 items-center rounded-full border px-4 text-sm font-semibold ${
                 kind === k
                   ? "border-transparent bg-text text-bg"
                   : "border-border text-muted"

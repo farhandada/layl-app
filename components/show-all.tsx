@@ -52,7 +52,8 @@ export default function ShowAll({
         <button
           type="button"
           onClick={() => setToggled(true)}
-          className="mt-3 h-11 rounded-full border border-text/25 px-5 text-sm font-semibold transition active:scale-95"
+          data-spring
+          className="mt-3 h-11 rounded-full border border-text/25 px-5 text-sm font-semibold"
         >
           Show all {count}
         </button>

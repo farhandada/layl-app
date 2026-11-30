@@ -35,18 +35,31 @@ export default function ShuffleButton({
   const active =
     shuffle && current !== null && tracks.some((t) => t.id === current.id);
 
+  // One width for "Shuffle" and "Shuffling", both laid out and one shown, as
+  // PlayAllButton does: the longer word used to push Add sideways on the tap.
+  const face = (shown: boolean) =>
+    `col-start-1 row-start-1 flex items-center gap-2 transition-opacity duration-200 ${shown ? "" : "opacity-0"}`;
+
   return (
     <button
       onClick={() => (active ? toggleShuffle() : shuffleQueue(tracks))}
       aria-pressed={active}
-      className={`flex min-h-12 items-center gap-2 rounded-full border px-4 py-2.5 text-sm font-semibold transition hover:scale-105 sm:px-5 ${
+      aria-label={active ? "Shuffling" : label}
+      data-spring
+      className={`grid min-h-12 items-center rounded-full border px-4 py-2.5 text-sm font-semibold hover:scale-105 sm:px-5 ${
         active
           ? "border-accent bg-accent/15 text-accent"
           : "border-border text-text hover:border-accent hover:text-accent"
       }`}
     >
-      <Shuffle size={16} />
-      {active ? "Shuffling" : label}
+      <span className={face(!active)} aria-hidden>
+        <Shuffle size={16} />
+        {label}
+      </span>
+      <span className={face(active)} aria-hidden>
+        <Shuffle size={16} />
+        Shuffling
+      </span>
     </button>
   );
 }

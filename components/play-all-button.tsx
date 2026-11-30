@@ -26,13 +26,17 @@ export default function PlayAllButton({
   // seam inside the pill where its narrower "Pause" edge had been. A constant
   // width also stops Shuffle and Add shifting sideways under a thumb.
   const face = (shown: boolean) =>
-    `col-start-1 row-start-1 flex items-center justify-center gap-2 ${shown ? "" : "invisible"}`;
+    // Crossfaded, not swapped: Play eases into Pause under the thumb.
+    `col-start-1 row-start-1 flex items-center justify-center gap-2 transition-[opacity,scale] duration-200 ${
+      shown ? "" : "pointer-events-none scale-75 opacity-0"
+    }`;
 
   return (
     <button
       onClick={() => (playingThisList ? toggle() : playQueue(tracks, 0))}
       aria-label={playingThisList ? "Pause" : label}
-      className="grid min-h-12 items-center rounded-full bg-accent px-4 py-2.5 text-sm font-semibold text-black transition-transform hover:scale-105 sm:px-5"
+      data-spring
+      className="grid min-h-12 items-center rounded-full bg-accent px-4 py-2.5 text-sm font-semibold text-black hover:scale-105 sm:px-5"
     >
       <span className={face(!playingThisList)} aria-hidden={playingThisList}>
         <Play size={16} fill="currentColor" />

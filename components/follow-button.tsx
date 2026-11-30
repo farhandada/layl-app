@@ -16,11 +16,15 @@ export default function FollowButton({ reciterId, initial }: { reciterId: string
   // with, which may be a cached copy from before it (lib/follow-state.ts).
   const following = useFollowed(reciterId, initial);
   const [busy, setBusy] = useState(false);
+  // The tick pops in on the tap that follows, not on every page that opens
+  // already followed.
+  const [tapped, setTapped] = useState(false);
   const toast = useToast();
 
   const toggle = () => {
     if (busy) return;
     setBusy(true);
+    setTapped(true);
     writeFollow(reciterId, !following, () =>
       toast("Couldn't update. Check your connection and try again."),
     ).finally(() => setBusy(false));
@@ -33,11 +37,12 @@ export default function FollowButton({ reciterId, initial }: { reciterId: string
       aria-pressed={following}
       // One Follow across the app (Library's cards, Discover, here): an
       // outlined pill to ask, a quiet ✓ Following once done (Nov 22 2026).
-      className={`flex min-h-12 items-center gap-1.5 rounded-full border px-5 text-sm font-semibold transition active:scale-95 ${
+      data-spring
+      className={`flex min-h-12 items-center gap-1.5 rounded-full border px-5 text-sm font-semibold ${
         following ? "border-transparent text-muted" : "border-text/30 text-text"
       }`}
     >
-      {following && <Check size={15} strokeWidth={3} />}
+      {following && <Check size={15} strokeWidth={3} className={tapped ? "tick-in" : undefined} />}
       {following ? "Following" : "Follow"}
     </button>
   );

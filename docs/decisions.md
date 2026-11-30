@@ -1536,6 +1536,15 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   "full on top", because the list is in the Qur'an's order. Coverage was
   left as it is: a 114-square map, a one-line bar by ayat and a header line
   were all turned down the same day.
+- **Pills spring under a press instead of dimming** (`[data-spring]` in
+  `app/globals.css`, Nov 30 2026, the owner's "make all the buttons super
+  fluid"): Play all, Shuffle, Follow, Add, Show all and the reciter page's
+  chips scale to 0.95 in 70ms and spring back over 380ms, at full opacity.
+  Measured on the reciter page in WebKit at iPhone size with a touch
+  pointerdown: `matrix(0.95…)`, opacity 1, back to none on release. Play
+  crossfades into Pause; Shuffle is one width for "Shuffle" and "Shuffling"
+  (119px both ways), as Play all already was; Follow's tick pops in only on
+  the tap that follows. Recitation rows still dim: not asked for.
 - **Browse by surah.** The empty Search screen lists all 114 (`SurahGrid`,
   counts from `getSurahCounts`); `/surah/[n]` lists every reciter's recording,
   whole ones first, titled by reciter (`TrackList byReciter`).

@@ -127,6 +127,38 @@ label,
     opacity: 1;
   }
 }
+/*
+ * A pill answers a press by giving a little and springing back, instead of
+ * dimming: Play all, Shuffle, Follow, Add, Show all and the full/partial
+ * chips (the owner, Nov 30 2026: "make all the buttons super fluid"). At 55%
+ * a filled green pill looked switched off for the length of the tap, and the
+ * page had three press looks at once (hover-grow that a phone never shows,
+ * Follow's shrink, the dim). Down in 70ms so it lands under the finger; back
+ * over 380ms on a curve that overshoots a touch. Measured on the real page
+ * at iPhone size: scale 0.95, opacity 1 while pressed.
+ */
+[data-spring] {
+  transition: transform 380ms cubic-bezier(0.34, 1.56, 0.64, 1), scale 200ms, background-color 160ms, border-color 160ms, color 160ms;
+}
+@media (hover: none) {
+  [data-spring]:active,
+  [data-spring][data-pressing] {
+    opacity: 1;
+    transform: scale(0.95);
+    transition-duration: 70ms;
+    transition-timing-function: ease-out;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-spring] { transition: none; }
+  [data-spring]:active,
+  [data-spring][data-pressing] { transform: none; opacity: 0.55; }
+}
+/* Follow's tick, on the tap that follows — not on a page that opens followed. */
+@keyframes tick-in { from { transform: scale(0) rotate(-20deg); opacity: 0; } }
+@media (prefers-reduced-motion: no-preference) {
+  .tick-in { animation: tick-in 320ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+}
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
 

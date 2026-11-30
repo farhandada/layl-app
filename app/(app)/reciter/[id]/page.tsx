@@ -153,7 +153,8 @@ export default async function ReciterPage({ params }: Props) {
         {canEdit && (
         <Link
           href={`/admin?reciter=${reciter.id}`}
-          className="flex min-h-12 items-center gap-2 rounded-full border border-border px-4 py-2.5 text-sm font-semibold text-text transition hover:scale-105 hover:border-accent hover:text-accent sm:px-5"
+          data-spring
+          className="flex min-h-12 items-center gap-2 rounded-full border border-border px-4 py-2.5 text-sm font-semibold text-text hover:scale-105 hover:border-accent hover:text-accent sm:px-5"
         >
           <Plus size={16} />
           {/* One element, so the flex gap doesn't open up between the words
