@@ -61,7 +61,7 @@ export default function TrackList({
   ranked = false,
   roomy = false,
   markFull = false,
-  numberOnce = false,
+  joinSurahs = false,
   ayatAtRight = false,
 }: {
   tracks: PlayerTrack[];
@@ -103,14 +103,15 @@ export default function TrackList({
    */
   markFull?: boolean;
   /**
-   * A surah in several recordings reads as one block: its number on the
-   * first row only and no line between its rows (lib/surah-groups.ts). With
-   * `ayatAtRight`, the owner's pick, look 3 of mockups/reciter-page/quiet.png
-   * (Nov 30 2026). A heading on the surah's art tile, picked from a drawing
-   * the same day, was "too loud" and "uneven" once built: here every row
-   * keeps its shape and nothing is added.
+   * A surah in several recordings reads as one block: no line between its
+   * rows (lib/surah-groups.ts). With `ayatAtRight`, the owner's pick, look 3
+   * of mockups/reciter-page/quiet.png (Nov 30 2026). That look also showed
+   * the surah's number on the first row only; live for an hour, then "just
+   * have the number there and not only for one", so every row has it again.
+   * A heading on the surah's art tile, picked from a drawing the same day,
+   * was "too loud" and "uneven" once built.
    */
-  numberOnce?: boolean;
+  joinSurahs?: boolean;
   /**
    * A passage's ayat at the right, in grey, where a whole surah's mark sits,
    * and the title the surah alone: the part that differs between a surah's
@@ -131,7 +132,7 @@ export default function TrackList({
       ),
     [],
   );
-  const runs = numberOnce ? surahRuns(tracks) : null;
+  const runs = joinSurahs ? surahRuns(tracks) : null;
   const isSaved = (url: string) =>
     typeof window !== "undefined" && downloads.saved.has(new URL(url, window.location.origin).href);
 
@@ -179,10 +180,9 @@ export default function TrackList({
 
   return (
     <>
-      <ul className={numberOnce ? undefined : "divide-y divide-border/60"}>
+      <ul className={joinSurahs ? undefined : "divide-y divide-border/60"}>
         {tracks.map((track, i) => {
           const run = runs?.get(i);
-          const later = !!run && i !== run.start;
           const lastOfRun = run ? i === run.start + run.size - 1 : true;
           const ayat =
             ayatAtRight && track.title === surahName(track.surahNumber) ? ayatOf(track, "–") : null;
@@ -201,7 +201,7 @@ export default function TrackList({
               // globals.css.
               id={`track-${track.id}`}
               className={`scroll-mt-24 rounded-lg target:ring-2 target:ring-accent ${
-                numberOnce && lastOfRun ? "border-b border-border/60" : ""
+                joinSurahs && lastOfRun ? "border-b border-border/60" : ""
               }`}
             >
               {/* Swipe right to add to the queue, Spotify's gesture, on every
@@ -238,7 +238,7 @@ export default function TrackList({
               {showNumber && (
                 <span
                   aria-hidden
-                  className={`w-5 shrink-0 text-right font-mono text-xs ${later ? "invisible" : ""} ${
+                  className={`w-5 shrink-0 text-right font-mono text-xs ${
                     isCurrent ? "text-accent" : "text-muted"
                   }`}
                 >

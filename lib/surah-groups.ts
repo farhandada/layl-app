@@ -1,7 +1,7 @@
 /**
  * Which rows of a reciter's list are one surah in several recordings, so they
- * read as one block: the number once, no line between them (TrackList's
- * `numberOnce`; the owner's pick, look 3 of mockups/reciter-page/quiet.png,
+ * read as one block: no line between them (TrackList's
+ * `joinSurahs`; the owner's pick, look 3 of mockups/reciter-page/quiet.png,
  * Nov 30 2026: "2 Al-Baqarah" three rows running was the thing in the way).
  *
  * A run is neighbours in the list, not every recording of the surah: the

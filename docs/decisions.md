@@ -2511,8 +2511,11 @@ the same surah repeating ("2 Al-Baqarah" three rows running). Three sheets:
   Built, shown on the real page, and turned down: "i lowkey dont like it
   anymore". Why: "too loud / too much" and "list looks uneven". Never deployed.
 - `quiet.png`, screenshots of the real page (number once / ayat at the right /
-  both): **picked 3, both.** `numberOnce` and `ayatAtRight` on `TrackList`,
+  both): **picked 3, both.** `joinSurahs` and `ayatAtRight` on `TrackList`,
   `lib/surah-groups.ts`, `pnpm test:surah-groups`.
+- An hour live: "still there has to be a better way… just have the number
+  there and not only for one". The number is on every row again; the missing
+  lines and the ayat at the right stay.
 Lessons: a pick from a drawn sheet is not a pick of the built thing, so show
 the real page before calling a look settled; and on this list, quiet and one
 row shape beat anything added. A row awaiting review is never joined to a

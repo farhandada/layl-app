@@ -63,7 +63,7 @@ export default function ReciterTracks({ tracks }: { tracks: PlayerTrack[] }) {
         <TrackList
           showNumber
           markFull
-          numberOnce
+          joinSurahs
           ayatAtRight
           tracks={shown}
           emptyMessage="No recitations for this reciter yet."
