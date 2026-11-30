@@ -323,6 +323,10 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   `lib/surah-aliases.ts`, `lib/reciter-aliases.ts`); `pnpm test:search`.
 - Surah art tiles are pre-rendered (`scripts/build-surah-art.ts`); `TrackArt`
   fallback order: cover, reciter photo, surah tile, initials.
+- **The page is never shorter than the screen** (`html { min-height: 100lvh }`
+  in `app/globals.css`): a Home Screen app lays an unscrollable page out 62pt
+  short, and every fixed layer stops there. Check sheets in the Simulator's
+  Home Screen app, not Safari (`pnpm test:phone fullheight`).
 - Sheets stand on the keyboard (`--keyboard-inset`, `keyboard-watch.tsx`); a
   field labelled "name" gets AutoFill Contact — avoid the word.
 - A recitation row is one button (whole row plays, only ⋮ at the right).

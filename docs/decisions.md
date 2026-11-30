@@ -2127,6 +2127,28 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   a hardware keyboard attached the Simulator raises none. And a field whose
   label says "name" gets "AutoFill Contact" over the keyboard whatever
   `autocomplete` says: the playlist fields are labelled "Playlist title".
+- **The page is never shorter than the screen.** The owner's screen
+  recording (Nov 30 2026, follow-along's Text sheet) showed every sheet
+  stopping about 60pt above the bottom edge over a strip of bare page, "on
+  other parts of the app" too. Reproduced only in the Simulator's **Home
+  Screen app** (iOS 27.2, iPhone 17); Safari with its toolbar and Playwright
+  never showed it. Cause, proven both ways: `lockScroll` pins the body
+  (`position: fixed`), the document is left with nothing to scroll, and the
+  Home Screen app then lays the page out 62pt short — `innerHeight` 812 of
+  874 — so every fixed layer, backdrop and sheet included, ended there.
+  Pin off: 874 and no strip; pin back: 812 and the strip; bottom pixels
+  #0f161e (sheet) vs #080d13 (bare page) sampled each time. The tutorial
+  (`first-open.tsx`, pinned too) was laid out in the short 812 as well: its
+  Done button stood 62pt high. Fix: `html { min-height: 100lvh }` in
+  `app/globals.css` (`lvh` is the unit that doesn't shrink with it); 874
+  with the body pinned. Walked after: row ⋮, player ⋮, queue, Repeat and
+  Text sheets, Feedback, New playlist on the keyboard (Cancel above the
+  ⌃ ⌄ ✓ bar), Discover, account. During that walk a hot-reloaded page kept a
+  stale 812 `clientHeight` and New playlist sat 62pt low; a fresh launch read
+  874 and sat right, so `keyboard-watch.tsx` was left as it is — **relaunch
+  the Home Screen app after a CSS change before judging the keyboard.**
+  `pnpm test:phone fullheight` holds the rule (0px without it); the strip
+  itself only shows in the Home Screen app.
 - **`pnpm test:targets` walks every screen for both sign-ins, and is what
   holds the 48px rule.** Nothing checked it until Nov 2026, and a walk of the
   whole app that month (the owner: "go do all of them") found it broken where

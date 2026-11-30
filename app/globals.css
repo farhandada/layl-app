@@ -47,6 +47,19 @@
 html {
   background: var(--color-bg);
   color-scheme: dark;
+  /* Never shorter than the screen. An iOS Home Screen app (iOS 26 and up)
+     lays the page out 62pt short of the bottom edge (812 of 874 on an
+     iPhone 17) whenever the document has nothing to scroll, and puts it back
+     to the full height once it does. Every fixed layer ends where that
+     layout ends, so a strip of bare page sat under it: under a sheet's
+     backdrop and sheet while lockScroll (lib/scroll-lock.ts) had pinned the
+     body, which leaves the document empty — seen on the owner's phone under
+     follow-along's Text sheet, Nov 30 2026 — and under anything pinned to
+     the bottom on a page too short to scroll. `lvh` is the one unit that
+     doesn't shrink with it: measured in the Simulator's Home Screen app,
+     innerHeight 812 pinned without this, 874 with it. `pnpm test:phone
+     fullheight`. */
+  min-height: 100lvh;
 }
 
 body {

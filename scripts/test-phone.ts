@@ -1246,6 +1246,33 @@ async function checkFeedMeetsBar(browser: Browser) {
   await page.context().close();
 }
 
+/**
+ * The page under a sheet is as tall as the screen. A sheet pins the body
+ * (lib/scroll-lock.ts), which leaves the document with nothing in it, and an
+ * iOS Home Screen app then lays the page out 62pt short of the bottom edge:
+ * every fixed layer, the sheet and its backdrop included, stopped there over
+ * a strip of bare page (owner's recording, follow-along's Text sheet, Nov 30
+ * 2026; measured in the Simulator's Home Screen app, innerHeight 812 of 874).
+ * WebKit here never shortens the page (its root is the full 659px either
+ * way), so the strip can't be seen from here; what this holds is the floor
+ * that stops it, `html { min-height: 100lvh }` in app/globals.css, still in
+ * force with the body pinned. Without the rule it reads 0px. The strip itself
+ * is checked in the Simulator's Home Screen app.
+ */
+async function checkFullHeight(browser: Browser) {
+  const page = await signedInPage(browser);
+  await page.goto(`${BASE}/`);
+  await page.locator('button[aria-label^="More options for"]').first().tap();
+  await page.locator('[role="dialog"]').first().waitFor();
+  const m = await page.evaluate(() => ({
+    pinned: getComputedStyle(document.body).position,
+    floor: parseFloat(getComputedStyle(document.documentElement).minHeight) || 0,
+    screen: window.innerHeight,
+  }));
+  check("with a sheet open the page is held to the screen", m.pinned === "fixed" && m.floor >= m.screen, `body ${m.pinned}, page floor ${m.floor}px of ${m.screen}px`);
+  await page.context().close();
+}
+
 async function main() {
   const browser = await launchWebKit({ headless: !headed });
   const want = (name: string) => only.length === 0 || only.includes(name);
@@ -1253,6 +1280,7 @@ async function main() {
     console.log(`WebKit ${browser.version()} as ${DEVICE.viewport.width}x${DEVICE.viewport.height}, ${BASE}, surah ${SURAH}\n`);
     if (want("streak")) await checkStreakFirstPaint(browser);
     if (want("seeall")) await checkSeeAllLands(browser);
+    if (want("fullheight")) await checkFullHeight(browser);
     if (want("breaks")) await checkBreaks(browser);
     if (want("from")) await checkPlayingFrom(browser);
     if (want("next")) await checkNextOnEnd(browser);
