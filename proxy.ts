@@ -84,7 +84,9 @@ function isPublic(pathname: string): boolean {
  */
 async function renew(res: NextResponse, token: string, session: Session): Promise<NextResponse> {
   const expiry = Number(token.split(".")[0]);
-  if (!Number.isFinite(expiry) || expiry - Date.now() > (SESSION_MAX_AGE * 1000) / 2) return res;
+  // A `stale` cookie (the owner's from before it was bound to the password,
+  // lib/auth.ts) is swapped on its first request, whatever its age.
+  if (!session.stale && (!Number.isFinite(expiry) || expiry - Date.now() > (SESSION_MAX_AGE * 1000) / 2)) return res;
   res.cookies.set(SESSION_COOKIE, await createSessionToken(session.role, session.accountId), {
     httpOnly: true,
     sameSite: "lax",

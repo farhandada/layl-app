@@ -93,7 +93,8 @@
     "test:clip-redirect": "tsx scripts/test-clip-redirect.ts",
     "test:sunset": "tsx scripts/test-sunset.ts",
     "test:circles": "tsx scripts/test-circles.ts",
-    "test:listening-guard": "tsx scripts/test-listening-guard.ts"
+    "test:listening-guard": "tsx scripts/test-listening-guard.ts",
+    "test:session": "tsx scripts/test-session-token.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1095.0",

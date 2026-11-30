@@ -67,3 +67,12 @@ export function countsAsPlay(accountId: string, trackId: string, now: number = D
   remember(lastCountedPlay, key, now);
   return true;
 }
+
+/**
+ * For test scripts only: they send a scenario's reports in the same instant,
+ * which is exactly what the bucket refuses, so each scenario starts full.
+ */
+export function resetListeningGuard() {
+  buckets.clear();
+  lastCountedPlay.clear();
+}

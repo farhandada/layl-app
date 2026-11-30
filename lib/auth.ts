@@ -6,8 +6,14 @@
  * do is enforced in `proxy.ts`, and components/role-provider.tsx only hides
  * what the server would refuse anyway.
  *
- * The owner's cookie is `<expiryMs>.<hmac>`, unchanged from when there was one
- * role, so every phone already signed in stays signed in. A tester's is
+ * The owner's cookie is `<expiryMs>.o.<hmac>`, the HMAC taken over the expiry
+ * *and ADMIN_PASSWORD* (never written into the cookie), so changing the
+ * password signs the owner out on every phone and browser. Until Nov 29 2026
+ * it was `<expiryMs>.<hmac>` over the expiry alone, and a copied owner cookie
+ * could only be cancelled by changing SESSION_SECRET, which signs out every
+ * tester too (audit). Those older cookies are still taken until
+ * LEGACY_OWNER_UNTIL, marked `stale` so proxy.ts swaps them for the new kind
+ * on their next request, so nobody was signed out by the change. A tester's is
  * `<expiryMs>.t.<accountId>.<hmac>` with the account inside what is signed, so
  * it can't be edited into another tester's or into the owner's shape. Whether
  * that tester is still switched on is the database's answer, asked in
@@ -65,8 +71,20 @@ export type Role = "admin" | "listener";
 /** The owner's Account id. Testers' are cuids. */
 export const OWNER_ACCOUNT_ID = "owner";
 
-/** Who a valid session cookie belongs to. */
-export type Session = { role: Role; accountId: string };
+/** Who a valid session cookie belongs to. `stale`: valid, but to be reissued. */
+export type Session = { role: Role; accountId: string; stale?: true };
+
+// After this the owner's pre-password cookies stop verifying. Any that was
+// used since the change has long been reissued; one that wasn't is a phone
+// that hasn't opened Layl in a month, and signs in again.
+const LEGACY_OWNER_UNTIL = Date.UTC(2026, 11, 31);
+
+/** What the owner's cookie is signed over: its expiry and the password. */
+function ownerPayload(expiry: string): string {
+  const password = process.env.ADMIN_PASSWORD;
+  if (!password) throw new Error("ADMIN_PASSWORD is not set. See .env.example.");
+  return `${expiry}.o.${password}`;
+}
 
 /** Account ids are cuids (or "owner"); nothing else is let into a payload. */
 const ACCOUNT_ID = /^[a-z0-9]{1,40}$/;
@@ -81,7 +99,7 @@ export async function createSessionToken(
     const payload = `${expiry}.t.${accountId}`;
     return `${payload}.${await hmac(payload)}`;
   }
-  return `${expiry}.${await hmac(expiry)}`;
+  return `${expiry}.o.${await hmac(ownerPayload(expiry))}`;
 }
 
 /** Who a session cookie belongs to, or null when it isn't a valid one. */
@@ -92,9 +110,15 @@ export async function sessionFrom(token: string | undefined | null): Promise<Ses
   if (!expiry || !/^\d+$/.test(expiry)) return null;
   if (Number(expiry) < Date.now()) return null;
 
-  if (parts.length === 2) {
-    return safeEqual(parts[1], await hmac(expiry))
+  if (parts.length === 3 && parts[1] === "o") {
+    return safeEqual(parts[2], await hmac(ownerPayload(expiry)))
       ? { role: "admin", accountId: OWNER_ACCOUNT_ID }
+      : null;
+  }
+  if (parts.length === 2) {
+    if (Date.now() >= LEGACY_OWNER_UNTIL) return null;
+    return safeEqual(parts[1], await hmac(expiry))
+      ? { role: "admin", accountId: OWNER_ACCOUNT_ID, stale: true }
       : null;
   }
   if (parts.length === 4 && parts[1] === "t" && ACCOUNT_ID.test(parts[2])) {

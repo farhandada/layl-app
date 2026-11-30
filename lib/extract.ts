@@ -612,13 +612,34 @@ export async function extractAudio(
 
 // probeDuration lives in lib/audio-trim.ts alongside the other ffmpeg helpers.
 
+/**
+ * Where a link's own thumbnail lives: YouTube's, TikTok's and Instagram's
+ * image networks, the only sites validateSourceUrl takes. The address comes
+ * back from the Add form with the import, so until Nov 29 2026 any URL in it
+ * was fetched — from the worker, which is the home Mac, so a LAN address too
+ * (audit). Too narrow costs a cover, never an import: a refused one is null.
+ */
+const THUMBNAIL_HOSTS =
+  /(^|\.)(ytimg\.com|ggpht\.com|googleusercontent\.com|tiktokcdn(-[a-z]+)?\.com|ibyteimg\.com|byteimg\.com|cdninstagram\.com|fbcdn\.net)$/i;
+
+function isThumbnailHost(raw: string): boolean {
+  try {
+    const url = new URL(raw);
+    return url.protocol === "https:" && THUMBNAIL_HOSTS.test(url.hostname);
+  } catch {
+    return false;
+  }
+}
+
 /** Downloads a remote thumbnail. Returns null rather than failing the import. */
 export async function fetchThumbnail(
   url: string,
 ): Promise<{ buffer: Buffer; contentType: string } | null> {
+  if (!isThumbnailHost(url)) return null;
   try {
     const res = await fetch(url, { signal: AbortSignal.timeout(20_000) });
-    if (!res.ok) return null;
+    // Where a redirect ended up must be one of them too.
+    if (!res.ok || !isThumbnailHost(res.url || url)) return null;
 
     const contentType = res.headers.get("content-type") ?? "image/jpeg";
     if (!contentType.startsWith("image/")) return null;

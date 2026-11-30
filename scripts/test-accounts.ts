@@ -28,6 +28,7 @@ import { NextRequest } from "next/server";
 import { proxy } from "../proxy";
 import { createSessionToken, SESSION_COOKIE } from "@/lib/auth";
 import { forgetTester } from "@/lib/account-access";
+import { resetListeningGuard } from "@/lib/listening-guard";
 import { prisma } from "@/lib/prisma";
 import { createTester } from "@/lib/testers";
 import { formatInviteCode } from "@/lib/invite-code";
@@ -345,6 +346,9 @@ async function main() {
       where: { accountId_trackId: { accountId: "owner", trackId: track.id } },
     });
     const today = "2099-01-01";
+    // Each scenario's reports go in the same instant, which lib/listening-guard
+    // refuses on purpose; this one starts with a full bucket.
+    resetListeningGuard();
     await plays.POST(req("/api/plays", "POST", ta, { trackId: track.id, event: "start", localDate: today }));
     await plays.POST(req("/api/plays", "POST", ta, {
       trackId: track.id, event: "progress", positionSeconds: 95, localDate: today, elapsedSeconds: 20,
