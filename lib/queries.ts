@@ -110,9 +110,17 @@ function toPlayerTrack(row: TrackRow): PlayerTrack {
   };
 }
 
-/** Surah order first, then title — the order you'd expect to listen in. */
+/**
+ * Surah order first, then where in the surah it starts — the order you'd
+ * expect to listen in. A whole surah has a null ayahStart, so nulls first
+ * puts it ahead of its excerpts. Title used to come straight after surah,
+ * which listed Al-Baqarah 255 before Al-Baqarah 1-5 whenever its title
+ * happened to sort first (owner, Nov 30 2026: earlier ayat come first).
+ */
 const TRACK_ORDER = [
   { surahNumber: "asc" },
+  { ayahStart: { sort: "asc", nulls: "first" } },
+  { ayahEnd: "asc" },
   { title: "asc" },
 ] as const;
 

@@ -2480,6 +2480,14 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   checking afterwards left an orphan reciter behind every rejection, invisible
   to the pruning above since no track was ever created.
 
+### Same surah, earlier ayat first
+Nov 30 2026, the owner: when a reciter has several pieces of one surah, the
+earlier ayat come first. `TRACK_ORDER` (`lib/queries.ts`, the reciter page and
+Favorites) went surah → title, so Al-Baqarah 255 could sit above 1-5. Now surah
+→ `ayahStart` (nulls first, so the whole surah leads) → `ayahEnd` → title.
+Checked on throwaway rows: old 255, 284, 1, whole; new whole, 1, 255, 284. The
+surah page already ordered excerpts by `ayahStart` (`getSurahTracks`).
+
 ## Conventions
 
 - **Comments explain *why*, not *what*.** Most valuable on the non-obvious
@@ -2733,3 +2741,4 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
 Prefers being asked about genuine forks rather than guessed at, wants the
 reasoning behind a recommendation, and expects claims backed by evidence. Ship
 milestones and check in between them rather than delivering everything at once.
+
