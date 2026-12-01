@@ -1,11 +1,11 @@
 import BackButton from "@/components/back-button";
-import { listenTime } from "@/lib/listen-time";
+import ListenCountUp from "@/components/listen-count-up";
 import { getRole } from "@/lib/session-role";
 import ScrollToHash from "@/components/scroll-to-hash";
-import ReciterBand from "@/components/reciter-band";
+import ReciterBand, { ReciterCover } from "@/components/reciter-band";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Headphones, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import ReciterCoverageSection from "@/components/reciter-coverage";
 import ReciterHonorific from "@/components/reciter-honorific";
 import ReciterMenu from "@/components/reciter-menu";
@@ -59,13 +59,12 @@ export default async function ReciterPage({ params }: Props) {
 
   return (
     <div data-page className="page-push relative mx-auto max-w-5xl px-4 pt-1 md:px-8 md:pt-10">
-      {/* The header is a band, not a round photo over a centred name (the
-          owner's picks, Nov 30 2026, mockups/reciter-page: 3A with a photo,
-          N3-1 without): the picture runs edge to edge and fades into the
-          page, the name sits on it at the left, and one row of buttons
-          follows. Taller and lighter since (option 1 of band.png): the
-          name sits under the face, and five Popular rows still fit. */}
-      <ReciterBand name={reciter.name} photoUrl={reciter.bandPhotoUrl ?? reciter.photoUrl} />
+      {/* The header: a blur of the photo behind, the photo itself as a sharp
+          square, the name under it at the left, and one row of buttons (the
+          owner's pick, B of mockups/reciter-profile/hero.png, Nov 30 2026;
+          components/reciter-band.tsx has what it replaced). With no photo
+          the header keeps its height, the initials faint behind the name. */}
+      <ReciterBand name={reciter.name} photoUrl={reciter.photoUrl} />
 
       <div className="relative z-10 flex items-start justify-between">
         <BackButton fallback="/reciters" />
@@ -92,22 +91,33 @@ export default async function ReciterPage({ params }: Props) {
         )}
       </div>
 
-      <header className="relative z-10 mb-4 flex min-h-[14.5rem] flex-col justify-end">
+      {/* Centred under the photo, which is centred itself (the owner, Nov 30
+          2026: "could we center it a little bit"; 1 of
+          mockups/reciter-profile/centered.png). */}
+      <header className={`relative z-10 mb-4 flex flex-col items-center justify-end text-center ${reciter.photoUrl ? "" : "min-h-[14.5rem]"}`}>
+        {reciter.photoUrl && <ReciterCover photoUrl={reciter.photoUrl} />}
         {/* Above the name, never part of it. This page is the only place the
             title is shown: elsewhere a reciter's name is a subtitle to a
             track, where a title would crowd the line it shares with the
             surah — and repeating "Sheikh" down a list of twelve turns a mark
-            of respect into wallpaper. */}
+            of respect into wallpaper.
+            In spaced capitals and gold, so it is seen: the owner wanted it
+            to "pop out a little bit more", picked the larger capitals (2 of
+            mockups/reciter-profile/title.png) with no lines either side,
+            then the gold of 3. Gold for every title alike: a colour per
+            title would rank the reciters. The left padding is the letter
+            spacing, which CSS adds after the last letter too, so the word
+            is centred on its letters. */}
         {canEdit ? (
-          <div className="-mb-2 -ml-2">
+          <div className="-mb-2">
             <ReciterHonorific reciterId={reciter.id} honorific={reciter.honorific} />
           </div>
         ) : (
           reciter.honorific && (
-            <p className="text-sm font-medium tracking-wide text-accent">{reciter.honorific}</p>
+            <p className="mb-1 pl-[0.28em] text-[13.5px] font-bold uppercase tracking-[0.28em] text-gold">{reciter.honorific}</p>
           )
         )}
-        <div className="mt-0.5 flex items-start gap-1">
+        <div className="mt-0.5 flex items-start justify-center gap-1">
           <h1 className="min-w-0 text-[1.75rem] font-extrabold leading-[1.1] tracking-tight sm:text-4xl">
             {reciter.name}
           </h1>
@@ -120,44 +130,49 @@ export default async function ReciterPage({ params }: Props) {
             />
           )}
         </div>
-        {/* text-text/80, not muted: over a photograph the grey went to mud.
-            Two lines, each whole: on one wrapping line the listening time
-            dropped to a second row and left a "·" hanging at the end of the
-            first (seen at 393pt). */}
-        <div className="mt-1 space-y-0.5 text-[13px] text-text/80">
-          {reciter.bio && <p>{readableBio(reciter.bio)}</p>}
-          <p className="flex items-center gap-x-1.5">
-            <span>
-              {tracks.length} {tracks.length === 1 ? "recitation" : "recitations"}
-            </span>
-            {minutesThisMonth > 0 && (
-              <>
-                <span aria-hidden>·</span>
-                <span className="inline-flex items-center gap-1">
-                  <Headphones size={13} />
-                  {listenTime(minutesThisMonth)} this month
-                </span>
-              </>
-            )}
-          </p>
-        </div>
+        {/* text-text/80, not muted: over the picture's blur the grey went
+            to mud. */}
+        {reciter.bio && <p className="mt-1 text-[13px] text-text/80">{readableBio(reciter.bio)}</p>}
+        {/* Two figures side by side, large: how much there is, and how much
+            of it you have heard this month, in green and counted up as the
+            page opens (the owner's pick, 3 of
+            mockups/reciter-profile/listened.png, Nov 30 2026; it was one
+            grey line, "114 recitations · 2 min this month"). The second
+            stays at 0: a header that changes shape on the first play of a
+            month would read as something missing before it. */}
+        <dl className="mt-3 flex justify-center gap-7">
+          <div>
+            <dd className="text-2xl font-extrabold leading-none tracking-tight tabular-nums">{tracks.length}</dd>
+            <dt className="mt-1.5 text-xs text-text/70">{tracks.length === 1 ? "recitation" : "recitations"}</dt>
+          </div>
+          <div>
+            <dd className="text-2xl font-extrabold leading-none tracking-tight tabular-nums text-accent">
+              <ListenCountUp minutes={minutesThisMonth} />
+            </dd>
+            <dt className="mt-1.5 text-xs text-text/70">listened this month</dt>
+          </div>
+        </dl>
       </header>
 
-      {/* One row: play, shuffle, follow. Play all takes the room that's left,
-          so the row is the page's width whatever Follow reads. */}
-      <div className="@container relative z-10 mb-5">
-        <div className="flex items-center gap-2">
-          <PlayAllButton tracks={tracks} className="min-w-0 flex-1 md:flex-none md:px-8" />
-          <ShuffleButton tracks={tracks} collapsible />
-          <FollowButton reciterId={reciter.id} initial={following} compact />
-        </div>
+      {/* Follow, shuffle, and one round play at the right, where the thumb
+          is: an artist's page in Spotify, the owner's pick (1 of
+          mockups/reciter-profile/buttons2.png, Nov 30 2026) once Follow was
+          to be seen first and Play all, which a tap on the first row also
+          does, no longer the row's widest thing. It was a wide green Play
+          all, then Shuffle and Follow outlined. */}
+      <div className="relative z-10 mb-5 flex items-center gap-1">
+        <FollowButton reciterId={reciter.id} initial={following} compact />
+        <ShuffleButton tracks={tracks} quiet />
+        <PlayAllButton tracks={tracks} round className="ml-auto" />
       </div>
 
       <ScrollToHash />
       {/* Popular, then everything, the way an artist's page opens in Spotify
           (the owner's pick, Nov 2026). Only where there's more than Popular
           would show: a reciter with three recitations would list them twice.
-          The five are everyone's plays, testers' included. */}
+          The five are everyone's plays, testers' included. Both lists are
+          the same row, the reciter's photo at the left; Popular adds its
+          place. */}
       {popular.length > 0 && tracks.length > popular.length && (
         <>
           <h2 className="mb-1 px-1 text-xl font-bold tracking-tight">Popular</h2>

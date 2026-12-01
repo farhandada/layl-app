@@ -8,11 +8,19 @@ export default function PlayAllButton({
   tracks,
   label = "Play all",
   className = "",
+  round = false,
 }: {
   tracks: PlayerTrack[];
   label?: string;
   /** Layout only, e.g. "flex-1" where it fills a row (a reciter's page). */
   className?: string;
+  /**
+   * A 56px green circle with the icon alone, at the right of a reciter's
+   * page as on an artist's in Spotify (the owner's pick, 1 of
+   * mockups/reciter-profile/buttons2.png, Nov 30 2026). Its name is still
+   * read out as `label`.
+   */
+  round?: boolean;
 }) {
   const { playQueue, toggle, isPlaying, current } = usePlayer();
 
@@ -39,15 +47,18 @@ export default function PlayAllButton({
       onClick={() => (playingThisList ? toggle() : playQueue(tracks, 0))}
       aria-label={playingThisList ? "Pause" : label}
       data-spring
-      className={`grid min-h-12 items-center rounded-full bg-accent px-4 py-2.5 text-sm font-semibold text-black hover:scale-105 sm:px-5 ${className}`}
+      className={`grid items-center rounded-full bg-accent text-sm font-semibold text-black hover:scale-105 ${
+        round ? "h-14 w-14 shrink-0" : "min-h-12 px-4 py-2.5 sm:px-5"
+      } ${className}`}
     >
       <span className={face(!playingThisList)} aria-hidden={playingThisList}>
-        <Play size={16} fill="currentColor" />
-        {label}
+        {/* A triangle's weight sits left of its box: 2px right centres it by eye. */}
+        <Play size={round ? 24 : 16} fill="currentColor" className={round ? "translate-x-0.5" : undefined} />
+        {!round && label}
       </span>
       <span className={face(playingThisList)} aria-hidden={!playingThisList}>
-        <Pause size={16} fill="currentColor" />
-        Pause
+        <Pause size={round ? 24 : 16} fill="currentColor" />
+        {!round && "Pause"}
       </span>
     </button>
   );

@@ -18,7 +18,7 @@ export default function FollowButton({
 }: {
   reciterId: string;
   initial: boolean;
-  /** Narrower padding, for a reciter page's one row of three buttons. */
+  /** Narrower and 44px tall, for a reciter page's row, where it sits at the left. */
   compact?: boolean;
 }) {
   // A tap anywhere since the app opened outranks what this page was drawn
@@ -47,7 +47,7 @@ export default function FollowButton({
       // One Follow across the app (Library's cards, Discover, here): an
       // outlined pill to ask, a quiet ✓ Following once done (Nov 22 2026).
       data-spring
-      className={`flex min-h-12 items-center gap-1.5 whitespace-nowrap rounded-full border text-sm font-semibold ${compact ? "px-4" : "px-5"} ${
+      className={`flex items-center gap-1.5 whitespace-nowrap rounded-full border text-sm font-semibold ${compact ? "min-h-11 px-4" : "min-h-12 px-5"} ${
         following ? "border-transparent text-muted" : "border-text/30 text-text"
       }`}
     >

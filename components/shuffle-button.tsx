@@ -23,17 +23,17 @@ import type { PlayerTrack } from "@/lib/types";
 export default function ShuffleButton({
   tracks,
   label = "Shuffle",
-  collapsible = false,
+  quiet = false,
 }: {
   tracks: PlayerTrack[];
   label?: string;
   /**
-   * Drops to the icon alone when its row (an `@container`) is under 22rem:
-   * a reciter's page puts Play all, Shuffle and Follow on one line, and on a
-   * 375pt phone the three don't fit once Follow reads "Following" (measured:
-   * 349px wanted of 343).
+   * No outline, grey until it is on: a reciter's page, where Follow is the
+   * one outlined button and play the one filled (1 of
+   * mockups/reciter-profile/buttons2.png, Nov 30 2026). The word stays, at
+   * the owner's asking: "if it could say shuffle… very slight, subtle".
    */
-  collapsible?: boolean;
+  quiet?: boolean;
 }) {
   const { shuffleQueue, toggleShuffle, shuffle, current } = usePlayer();
 
@@ -48,27 +48,29 @@ export default function ShuffleButton({
   const face = (shown: boolean) =>
     `col-start-1 row-start-1 flex items-center gap-2 transition-opacity duration-200 ${shown ? "" : "opacity-0"}`;
 
-  const word = collapsible ? "hidden @[22rem]:inline" : "";
-
   return (
     <button
       onClick={() => (active ? toggleShuffle() : shuffleQueue(tracks))}
       aria-pressed={active}
       aria-label={active ? "Shuffling" : label}
       data-spring
-      className={`grid min-h-12 items-center rounded-full border px-4 py-2.5 text-sm font-semibold hover:scale-105 sm:px-5 ${
-        active
-          ? "border-accent bg-accent/15 text-accent"
-          : "border-border text-text hover:border-accent hover:text-accent"
+      className={`grid min-h-12 items-center rounded-full text-sm font-semibold hover:scale-105 ${
+        quiet
+          ? `px-3 ${active ? "text-accent" : "text-muted hover:text-text"}`
+          : `border px-4 py-2.5 sm:px-5 ${
+              active
+                ? "border-accent bg-accent/15 text-accent"
+                : "border-border text-text hover:border-accent hover:text-accent"
+            }`
       }`}
     >
       <span className={face(!active)} aria-hidden>
         <Shuffle size={16} />
-        <span className={word}>{label}</span>
+        <span>{label}</span>
       </span>
       <span className={face(active)} aria-hidden>
         <Shuffle size={16} />
-        <span className={word}>Shuffling</span>
+        <span>Shuffling</span>
       </span>
     </button>
   );
