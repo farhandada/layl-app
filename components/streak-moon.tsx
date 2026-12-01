@@ -11,9 +11,18 @@ import { useId } from "react";
  * moment it is earned. `rings` is left from when the moon stayed full and
  * gained a ring per thirty days; nothing passes it now.
  *
- * The whole disc is always outlined. Without it the dark side was the sky's
+ * The disc is outlined while it fills. Without it the dark side was the sky's
  * own colour and a 3-day moon read as a "C", not as a moon three fourteenths
  * of the way to full — the owner didn't notice it filling at all (Nov 2026).
+ * A full moon has no dark side to show, and goes without, as the icon does.
+ *
+ * Its face is the app icon's (scripts/build-icon-svg.ts), since Dec 1 2026:
+ * soft seas and a few small craters, blurred, and a limb darkening to the
+ * edge, at the icon's own places scaled from its r33 moon to this r40 one.
+ * The owner asked for the streak's moon "better looking, more consistent";
+ * it had flat crater dots of its own while the icon and the mark had this
+ * face. Picked 1 of mockups/streak-moon (the icon's face as it is) over the
+ * seas made stronger, and stronger with the outline kept.
  */
 export default function StreakMoon({
   fraction,
@@ -80,7 +89,17 @@ export default function StreakMoon({
           <stop offset="0.5" stopColor="#d1fae5" stopOpacity={(0.12 + glow * 0.18) * halo} />
           <stop offset="1" stopColor="#d1fae5" stopOpacity="0" />
         </radialGradient>
+        <radialGradient id={`${id}-limb`} cx="38%" cy="34%" r="70%">
+          <stop offset="0.55" stopColor="#3d6b5c" stopOpacity="0" />
+          <stop offset="1" stopColor="#3d6b5c" stopOpacity="0.38" />
+        </radialGradient>
         <clipPath id={`${id}-lit-clip`}>{lit && <path d={lit} />}</clipPath>
+        <filter id={`${id}-soft`} x="-50%" y="-50%" width="200%" height="200%">
+          <feGaussianBlur stdDeviation="0.9" />
+        </filter>
+        <filter id={`${id}-softer`} x="-50%" y="-50%" width="200%" height="200%">
+          <feGaussianBlur stdDeviation="1.9" />
+        </filter>
       </defs>
       {f > 0 && <circle cx={c} cy={c} r={r + 18 + glow * 22} fill={`url(#${id}-glow)`} />}
       {Array.from({ length: Math.min(rings, 6) }, (_, i) => (
@@ -109,16 +128,25 @@ export default function StreakMoon({
           <path d={lit} fill={`url(#${id}-lit)`} />
         ))}
       {showCraters && (
-        <g clipPath={`url(#${id}-lit-clip)`} fill="#86b8a1" opacity={0.55}>
-          <circle cx={64} cy={36} r={6} />
-          <circle cx={72} cy={56} r={4} />
-          <circle cx={58} cy={66} r={3.5} />
-          <circle cx={42} cy={44} r={5} />
-          <circle cx={36} cy={62} r={3} />
-          <circle cx={52} cy={24} r={2.5} />
+        <g clipPath={`url(#${id}-lit-clip)`}>
+          <g transform="translate(50 50) scale(1.2121) translate(-50 -50)" fill="#86b8a1">
+            <g filter={`url(#${id}-softer)`}>
+              <ellipse cx={40} cy={38} rx={11} ry={9} opacity={0.34} />
+              <ellipse cx={57} cy={47} rx={9} ry={11} opacity={0.3} />
+              <ellipse cx={44} cy={62} rx={8} ry={6} opacity={0.26} />
+              <ellipse cx={64} cy={66} rx={6} ry={5} opacity={0.24} />
+            </g>
+            <g filter={`url(#${id}-soft)`}>
+              <circle cx={30} cy={54} r={3} opacity={0.3} />
+              <circle cx={56} cy={27} r={2.6} opacity={0.28} />
+              <circle cx={70} cy={40} r={2.2} opacity={0.26} />
+              <circle cx={52} cy={73} r={2.4} opacity={0.26} />
+            </g>
+          </g>
+          <circle cx={c} cy={c} r={r} fill={`url(#${id}-limb)`} opacity={0.8} />
         </g>
       )}
-      <circle cx={c} cy={c} r={r} fill="none" stroke="#d1fae5" strokeOpacity={0.28} strokeWidth={1.6} />
+      {f < 1 && <circle cx={c} cy={c} r={r} fill="none" stroke="#d1fae5" strokeOpacity={0.28} strokeWidth={1.6} />}
     </svg>
   );
 }

@@ -31,6 +31,14 @@ import { nowPlayingHeld } from "@/lib/now-playing";
  * Replaces the "3-day streak!" toast, Nov 2026.
  */
 
+/**
+ * Where the moon's centre stands once risen. 37dvh until Dec 1 2026, which
+ * left a band of bare sky between it and the water and pushed the count up
+ * under the clock; lowered so the moon sits over the sea it rose from
+ * (1 of mockups/streak-moon, the owner's pick).
+ */
+const MOON_AT = "43dvh";
+
 const PENDING_BASE = "layl:streak-pending";
 const SHOWN_BASE = "layl:streak-shown";
 
@@ -280,8 +288,16 @@ function Moment({ days, onClose }: { days: number; onClose: () => void }) {
         style={{ opacity: easeInOut(glowUp) * (1 - 0.45 * seg(t, IGNITE_AT, IGNITE_AT + 1500)) }}
       />
 
-      {/* The count, at the top of the sky: yesterday's in grey, rolled over to today's. */}
-      <div className="absolute inset-x-0 top-[calc(max(env(safe-area-inset-top),20px)+18px)] text-center">
+      {/* The count, in the sky between the clock and the moon: yesterday's in
+          grey, rolled over to today's. Centred in that gap (110px is the
+          count and its label; the island ends 11px above the safe area's
+          edge; the disc is 0.4 of the moon's box above its centre). It sat
+          18px under the island, and the owner found it "too high" (Dec 1
+          2026; 1 of mockups/streak-moon, with the moon lowered too). */}
+      <div
+        className="absolute inset-x-0 text-center"
+        style={{ top: `calc((max(env(safe-area-inset-top), 20px) - 11px + ${MOON_AT} - ${0.4 * size}px - 110px) / 2)` }}
+      >
         <div className="relative mx-auto h-[78px] overflow-hidden" aria-live="polite">
           <p
             aria-hidden={rolled}
@@ -300,7 +316,7 @@ function Moment({ days, onClose }: { days: number; onClose: () => void }) {
         <p className={`mt-1 text-xl font-bold transition-colors duration-300 ${rolled ? "text-text" : "text-[#4d5a66]"}`}>day streak</p>
       </div>
 
-      <div className="absolute top-[37dvh] left-1/2" style={{ width: 0, height: 0 }}>
+      <div className="absolute left-1/2" style={{ top: MOON_AT, width: 0, height: 0 }}>
         <div
           className="absolute"
           style={{
