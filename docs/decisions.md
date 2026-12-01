@@ -1540,6 +1540,56 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   surahs" and a 120px bar as the page's last line
   (`components/reciter-coverage.tsx`). The tidied card and removing it were
   not chosen. The untagged count and import history show to the owner only.
+- **A reciter's photo is a sharp square on a blur of itself, and every
+  recitation is one kind of row** (Nov 30 2026, late;
+  `components/reciter-band.tsx`, `components/reciter-tracks.tsx`, mock-ups
+  `mockups/reciter-profile/hero.png` and `rows.png`, built screens
+  `built-*.png`). The owner sent the page beside Spotify's Releases list: "pic
+  just isn't cooking. so i'm gonna pick them myself", and of the list "we
+  don't have to differentiate… let's get the arabic surah in there too". Abu
+  Bakr Al Shatri's stored photo is 500px square (9 KB), drawn 402pt wide with
+  the name and the dark fade on the lower half of the face. Of A (full width,
+  face clear, name under it), B (an 11.5rem square on a blurred copy) and C
+  (round, beside the name) the owner picked B: it is the one that is crisp
+  with a small photo. `Reciter.bandPhotoUrl` is no longer read by the page.
+  For the list, of 1 (surah tile, Arabic beside the title), 2 (Arabic under
+  it) and 3 (the reciter's photo as each row's picture, Arabic beside the
+  title) the owner picked 3, keeping FULL SURAH. It replaces the same day's
+  surah number at the left, the raised card for a surah in several recordings
+  (`joinSurahs`) and the ayat column (`ayatAtRight`): both props remain on
+  TrackList, unused. Popular kept its surah tiles for an hour, then the
+  owner: "shouldn't you also switch that as well" — it is the same photo row
+  now, with its place numbers. A
+  recitation with its own cover shows that; a reciter with no photo gets the
+  surah's tile (TrackArt's order). `pnpm test:phone band` now holds that the
+  photo is a whole square below the status bar. Then "Full surah" itself:
+  of seven marks (`fullsurah.png`: grey, green sentence case, serif italic,
+  two pills, on the second line, a bar for the share of the surah) the owner
+  picked 6, green on the second line beside the length, in Popular too, so
+  the right of a row is the menu alone. The surah's number, dropped with
+  style 3, came back at the owner's asking: of left of the photo, on the
+  second line ("Surah 2 · …") and in front of the title ("2. Al-Baqarah")
+  (`numbers.png`) the owner picked the first, in the column Popular's place
+  has. The header's "114 recitations · 2 min this month" became two
+  large figures, the listening one green and counted up on open
+  (`components/listen-count-up.tsx`; 3 of `listened.png`, over a green
+  number in the line, a chip, and a card with a bar per day). It shows at 0
+  now, where the line was left out. The buttons, last: the owner asked
+  whether a play button was needed at all and wanted Follow "a pretty good
+  focal point". Play all queues every recitation in the Qur'an's order,
+  Shuffle the same list at random with no cap, and a tap on a row plays it
+  and queues the rest of its list. Of Spotify's row, Follow as the wide
+  button, no play button, and Follow turning into "Continue"
+  (`buttons.png`, `buttons2.png`) the owner picked Spotify's: Follow at the
+  left (44px), Shuffle beside it with no outline but its word kept ("very
+  slight, subtle"), a 56px round play at the right. `tap-buttons.ts` in that
+  folder taps all three at 393pt. Then the header's text was centred
+  under the photo ("could we center it a little bit"), "you, this month"
+  became "listened this month", and the title went from small green text to
+  13.5px spaced capitals in gold (`centered.png`, `title.png`: the owner
+  picked capitals, asked for the lines either side to go, picked the larger
+  size and then "low key, I mess with the gold"). One colour for every
+  title.
 - **A reciter's page opens on a band, not a round photo** (Nov 30 2026,
   `components/reciter-band.tsx`, mock-ups in `mockups/reciter-page`:
   `revamp.png`, `revamp3.png`, `nophoto.png`, `n3.png`). The owner asked for
