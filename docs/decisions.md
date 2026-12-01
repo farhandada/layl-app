@@ -1519,18 +1519,30 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   - The sleep check runs before Skip breaks in `timeupdate`: run after, a
     pause's own `timeupdate` let the skip move the stopped player across a
     break (`pnpm test:phone sleep` caught it, at 390.7s for 374.5s).
-  - **The panel is unchanged, on purpose**: a shorter list and a "Last
-    ayah" label went out without mock-ups (live three minutes, Nov 30
+  - **The look is the owner's pick 2, "In surahs"** (Dec 1 2026,
+    `components/stop-after-sheet.tsx`). History: a shorter list and a "Last
+    ayah" label first went out without mock-ups (live three minutes, Nov 30
     22:33-22:36) and were put back (dd26ee2) after the owner's "u didnt
     show me any mockups tho". The owner then turned down the concept and
-    look entirely and picked concept 2, "In surahs" (stop after a
-    recitation in the queue, the clock time beside each, minutes under),
-    from `mockups/sleep-timer/concepts.png`; its other states are next.
-    Until then the label reads 0:00 while it plays on to a stop.
+    look entirely; from four concepts (`mockups/sleep-timer/concepts.png`)
+    they picked 2, and approved its eight states
+    (`mockups/sleep-timer/states.png`) as drawn. The moon opens a sheet,
+    "Stop after": what's playing and the two after it, each with the clock
+    time it ends (`sleepAfterId`, stopped in `ended` with nothing next
+    started), then 15 min, 30 min, 1 hour; Turn off once set. The button
+    reads **"Timer"** at rest, the owner's word after "Sleep timer",
+    "Stop after" ("redundant", "out of place") and the moon alone ("makes
+    no sense") were turned down; once set it shows what it will do in
+    green: "After As-Sajdah", a countdown, "Last section" while it plays on
+    to a stop. The sheet's title takes the app's small sheet heading, not
+    the centred bold one drawn.
   - `pnpm test:sleep-stop` holds the sections, the measurement and the
     rule; `pnpm test:phone sleep` runs the timer out 5s before a stored
-    stop and needs it to pause inside it (76.34s in 76.32-76.43s); on the
-    live player it never stopped. Unconfirmed on a locked iPhone.
+    stop and needs it to pause inside it (76.34s in 76.32-76.43s; on the
+    player before 68529bd it never stopped), reads the sheet and every
+    label, and picks "Now playing" with a next recitation queued: it must
+    stop at that one's end without loading the next (with the `ended`
+    branch disabled, "the next one loaded"). Unconfirmed on a locked iPhone.
 - **Listening time reads as hours past sixty minutes** (`lib/listen-time.ts`:
   "45 min", "5 h 26 min", "37 h" from ten hours; "5h 26m" on a circle's
   sky). The owner, Nov 27 2026, on "326 min" for their top reciter. Use it

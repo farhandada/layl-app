@@ -34,7 +34,8 @@ import Switch from "@/components/switch";
 import { queueSource } from "@/lib/play-queue";
 import { emitFavoriteChanged, onFavoriteChanged } from "@/lib/streak-event";
 import { scrollBehavior } from "@/lib/motion";
-import { SLEEP_OPTIONS, SleepLabel } from "@/components/sleep-timer";
+import { SleepLabel } from "@/components/sleep-timer";
+import StopAfterSheet from "@/components/stop-after-sheet";
 
 export default function NowPlayingSheet({
   open,
@@ -58,20 +59,19 @@ export default function NowPlayingSheet({
     repeat,
     shuffle,
     sleepEndsAt,
-    sleepAfterTrack,
+    sleepAfterId,
     toggle,
     next,
     prev,
     seek,
     cycleRepeat,
     toggleShuffle,
-    setSleepTimer,
-    setSleepAfterTrack,
   } = usePlayer();
 
   const skipGaps = useSkipGaps();
-  const [panel, setPanel] = useState<"none" | "sleep" | "breaks">("none");
+  const [panel, setPanel] = useState<"none" | "breaks">("none");
   const [queueOpen, setQueueOpen] = useState(false);
+  const [timerOpen, setTimerOpen] = useState(false);
   // The heart's own answer for the track it was pressed on, ahead of the
   // server: the queue holds a copy of each track made when it was queued, so
   // its isFavorite can be stale, and a press should show at once.
@@ -384,18 +384,23 @@ export default function NowPlayingSheet({
           </ModeButton>
         </div>
 
-        {/* Sleep timer at the left, the queue at the right — the queue is an
+        {/* The Timer at the left, the queue at the right — the queue is an
             icon of its own, bottom right, as Spotify places it. */}
         <div className="mx-auto mt-3 flex w-full max-w-sm items-center justify-between">
           <button
-            onClick={() => setPanel(panel === "sleep" ? "none" : "sleep")}
-            aria-label="Sleep timer"
-            className={`-ml-2 flex min-h-12 items-center gap-2 rounded-full px-2 text-[13px] whitespace-nowrap transition ${
-              sleepEndsAt !== null || sleepAfterTrack ? "text-accent" : "text-muted hover:text-text"
+            onClick={() => setTimerOpen(true)}
+            aria-label="Timer"
+            className={`-ml-2 flex min-h-12 min-w-0 items-center gap-2 rounded-full px-2 text-[13px] whitespace-nowrap transition ${
+              sleepEndsAt !== null || sleepAfterId !== null ? "text-accent" : "text-muted hover:text-text"
             }`}
           >
-            <Moon size={20} />
-            <SleepLabel endsAt={sleepEndsAt} afterTrack={sleepAfterTrack} />
+            <Moon size={20} className="shrink-0" />
+            <span className="truncate">
+              <SleepLabel
+                endsAt={sleepEndsAt}
+                afterTitle={sleepAfterId === null ? null : (queue.find((t) => t.id === sleepAfterId)?.title ?? null)}
+              />
+            </span>
           </button>
           {/* Skip breaks (lib/gap-skip.ts). Only on a recording that has
               breaks, and saying how many: it was a bare "Skip gaps" toggle on
@@ -426,45 +431,6 @@ export default function NowPlayingSheet({
             <ListMusic size={22} />
           </button>
         </div>
-
-        {panel === "sleep" && (
-          <Panel title="Stop playing after" ref={panelRef}>
-            {/* The minutes finish the ayah under way (lib/sleep-stop.ts). */}
-            {SLEEP_OPTIONS.map((minutes) => (
-              <PanelOption
-                key={minutes}
-                selected={false}
-                onClick={() => {
-                  setSleepTimer(minutes);
-                  setPanel("none");
-                }}
-              >
-                {minutes} minutes
-              </PanelOption>
-            ))}
-            <PanelOption
-              selected={sleepAfterTrack}
-              onClick={() => {
-                setSleepAfterTrack(true);
-                setPanel("none");
-              }}
-            >
-              End of this recitation
-            </PanelOption>
-            {(sleepEndsAt !== null || sleepAfterTrack) && (
-              <PanelOption
-                selected={false}
-                onClick={() => {
-                  setSleepTimer(null);
-                  setSleepAfterTrack(false);
-                  setPanel("none");
-                }}
-              >
-                Turn off
-              </PanelOption>
-            )}
-          </Panel>
-        )}
 
         {panel === "breaks" && breaks.length > 0 && (
           <Panel title={`${breaksLabel} · ${breakLength(breaksTotal)}`} ref={panelRef}>
@@ -515,6 +481,7 @@ export default function NowPlayingSheet({
       </div>
 
       {queueOpen && <QueueSheet onClose={() => setQueueOpen(false)} />}
+      {timerOpen && <StopAfterSheet onClose={() => setTimerOpen(false)} />}
 
       {timeline && (
         <FollowAlong
@@ -631,29 +598,6 @@ function Panel({
       </p>
       <ul className="pb-1">{children}</ul>
     </div>
-  );
-}
-
-function PanelOption({
-  selected,
-  onClick,
-  children,
-}: {
-  selected: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <li>
-      <button
-        onClick={onClick}
-        className={`w-full px-4 py-2.5 text-left text-sm transition hover:bg-surface-2 ${
-          selected ? "text-accent" : ""
-        }`}
-      >
-        {children}
-      </button>
-    </li>
   );
 }
 

@@ -108,8 +108,13 @@ type PlayerContextValue = {
   shuffle: boolean;
   /** Epoch ms when playback should stop, or null. */
   sleepEndsAt: number | null;
-  /** Stop when the current track finishes rather than at a fixed time. */
-  sleepAfterTrack: boolean;
+  /**
+   * Stop when this recitation in the queue finishes, rather than at a time
+   * (the Timer sheet's "Stop after" rows, components/stop-after-sheet.tsx).
+   */
+  sleepAfterId: string | null;
+  /** The minutes the running timer was set for, to show which was picked. */
+  sleepMinutes: number | null;
   /** `startAtSeconds` resumes partway in — used by "Continue listening". */
   playQueue: (
     tracks: PlayerTrack[],
@@ -144,7 +149,8 @@ type PlayerContextValue = {
   toggleShuffle: () => void;
   /** Minutes from now, or null to cancel. */
   setSleepTimer: (minutes: number | null) => void;
-  setSleepAfterTrack: (enabled: boolean) => void;
+  /** Stop after this recitation finishes, or null to cancel. */
+  setSleepAfter: (trackId: string | null) => void;
   /** Drops a track from the queue (e.g. after it's deleted). */
   removeFromQueue: (trackId: string) => void;
   /**
@@ -235,7 +241,8 @@ export default function PlayerProvider({
   useEffect(() => {
     sleepEndsAtRef.current = sleepEndsAt;
   }, [sleepEndsAt]);
-  const [sleepAfterTrack, setSleepAfterTrack] = useState(false);
+  const [sleepAfterId, setSleepAfterId] = useState<string | null>(null);
+  const [sleepMinutes, setSleepMinutes] = useState<number | null>(null);
   // Where what's playing may stop, fetched only while a sleep timer is set
   // (lib/sleep-stop.ts). A ref: the audio listeners read it, nothing renders
   // from it.
@@ -824,8 +831,9 @@ export default function PlayerProvider({
     const onEnded = () => {
       report(currentIdRef.current, "ended");
 
-      if (sleepAfterTrack) {
-        setSleepAfterTrack(false);
+      // "Stop after" this one: it has just finished, so nothing starts.
+      if (sleepAfterId !== null && currentIdRef.current === sleepAfterId) {
+        setSleepAfterId(null);
         setIsPlaying(false);
         return;
       }
@@ -892,7 +900,7 @@ export default function PlayerProvider({
       audio.removeEventListener("ended", onEnded);
       audio.removeEventListener("error", onError);
     };
-  }, [advance, sleepAfterTrack, sleepEndsAt, checkSleep, report, repeat, applyLoop, queue, index, startNow]);
+  }, [advance, sleepAfterId, sleepEndsAt, checkSleep, report, repeat, applyLoop, queue, index, startNow]);
 
   /**
    * How often `currentTime` is refreshed while playing and the tab is in the
@@ -1019,6 +1027,8 @@ export default function PlayerProvider({
       // Let the same track be counted again when explicitly restarted.
       countedStartRef.current = null;
       setOriginState(null);
+      // A "Stop after" pick that isn't in the new queue would never come.
+      setSleepAfterId((id) => (id && tracks.some((t) => t.id === id) ? id : null));
       const at = Math.min(Math.max(startIndex, 0), tracks.length - 1);
 
       // Nothing below reaches the element when the track asked for is the one
@@ -1244,7 +1254,8 @@ export default function PlayerProvider({
     setUnshuffled(null);
     setIsPlaying(false);
     setSleepEndsAt(null);
-    setSleepAfterTrack(false);
+    setSleepMinutes(null);
+    setSleepAfterId(null);
     try {
       window.localStorage.removeItem(STORAGE_KEY);
     } catch {
@@ -1298,13 +1309,15 @@ export default function PlayerProvider({
   }, [queue, index, shuffle, unshuffled]);
 
   const setSleepTimer = useCallback((minutes: number | null) => {
-    setSleepAfterTrack(false);
+    setSleepAfterId(null);
+    setSleepMinutes(minutes);
     setSleepEndsAt(minutes === null ? null : Date.now() + minutes * 60_000);
   }, []);
 
-  const setSleepAfterTrackMode = useCallback((enabled: boolean) => {
+  const setSleepAfter = useCallback((trackId: string | null) => {
     setSleepEndsAt(null);
-    setSleepAfterTrack(enabled);
+    setSleepMinutes(null);
+    setSleepAfterId(trackId);
   }, []);
 
   const removeFromQueue = useCallback((trackId: string) => {
@@ -1614,7 +1627,8 @@ export default function PlayerProvider({
       repeat,
       shuffle,
       sleepEndsAt,
-      sleepAfterTrack,
+      sleepAfterId,
+      sleepMinutes: sleepEndsAt === null ? null : sleepMinutes,
       playQueue,
       playTrack,
       origin: origin && origin.trackId === current?.id ? origin : null,
@@ -1631,7 +1645,7 @@ export default function PlayerProvider({
       cycleRepeat,
       toggleShuffle,
       setSleepTimer,
-      setSleepAfterTrack: setSleepAfterTrackMode,
+      setSleepAfter,
       removeFromQueue,
       continueAfter,
       addToQueue,
@@ -1654,7 +1668,8 @@ export default function PlayerProvider({
       repeat,
       shuffle,
       sleepEndsAt,
-      sleepAfterTrack,
+      sleepAfterId,
+      sleepMinutes,
       playQueue,
       playTrack,
       origin,
@@ -1670,7 +1685,7 @@ export default function PlayerProvider({
       cycleRepeat,
       toggleShuffle,
       setSleepTimer,
-      setSleepAfterTrackMode,
+      setSleepAfter,
       removeFromQueue,
       continueAfter,
       addToQueue,

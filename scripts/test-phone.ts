@@ -1121,7 +1121,7 @@ async function checkBreaks(browser: Browser) {
       const its: Ayah[] = theirs?.ayat ?? [];
       if (its.length === 0 || (theirs?.breaks ?? []).length > 0) continue;
       await page.locator('button[aria-label="Open now playing"]').tap();
-      await page.getByText("Sleep timer").waitFor({ timeout: 10_000 });
+      await page.getByRole("button", { name: "Timer" }).waitFor({ timeout: 10_000 });
       await page.waitForTimeout(2500);
       check(
         "breaks: no control on a recording without one",
@@ -1849,19 +1849,25 @@ async function checkSleepTimer(browser: Browser) {
   });
 
   await page.locator('button[aria-label="Open now playing"]').tap();
-  await page.getByRole("button", { name: "Sleep timer" }).tap();
-  const options = await page.locator("li button, [role=option]").allInnerTexts();
-  // The panel as it was; a new look waits for the owner's pick of the
-  // mock-ups (mockups/sleep-timer/), Nov 30 2026.
-  const wanted = ["5 minutes", "10 minutes", "15 minutes", "30 minutes", "45 minutes", "60 minutes", "End of this recitation"];
-  const seen = options.map((o) => o.trim()).filter((o) => wanted.includes(o) || /minutes|hour/.test(o));
-  check("sleep: the panel's options, unchanged", seen.join("|") === wanted.join("|"), seen.join(", "));
+  const timer = page.getByRole("button", { name: "Timer" });
+  check("sleep: the button reads Timer at rest", (await timer.innerText()).trim() === "Timer", `"${(await timer.innerText()).trim()}"`);
+  await timer.tap();
+  const sheet = page.getByRole("dialog", { name: "Stop after" });
+  await sheet.waitFor({ timeout: 5000 });
+  const rows = await sheet.locator("button").allInnerTexts();
+  const flat = rows.map((r) => r.replace(/\s+/g, " ").trim()).filter(Boolean);
+  check(
+    "sleep: the sheet lists what's playing with the time it ends, then the minutes",
+    /Now playing \d{1,2}:\d\d\s?(AM|PM)/i.test(flat[0] ?? "") && ["15 min", "30 min", "1 hour"].every((m) => flat.includes(m)),
+    flat.slice(0, 5).join(" | "),
+  );
+  check("sleep: no Turn off while nothing is set", !flat.includes("Turn off"), "");
 
   // The timer fetches the stops itself once it is set; let that land.
   const own = page
     .waitForResponse((r) => /\/api\/tracks\/[^/]+\/ayat/.test(r.url()), { timeout: 15_000 })
     .catch(() => null);
-  await page.getByRole("button", { name: "15 minutes" }).tap();
+  await sheet.getByRole("button", { name: "15 min" }).tap();
   const ownRes = await own;
   check("sleep: setting it fetches the stops", ownRes?.ok() === true, ownRes ? `${ownRes.status()}` : "no request");
   const stop = stops[0];
@@ -1879,6 +1885,8 @@ async function checkSleepTimer(browser: Browser) {
     const a = document.querySelector<HTMLAudioElement>("audio:not([data-clip-audio])")!;
     return { paused: a.paused, at: a.currentTime };
   });
+  const finishing = (await timer.innerText()).trim();
+  check("sleep: time up, it says Last section", finishing === "Last section", `"${finishing}"`);
   check(
     "sleep: time up before a stop plays on",
     !before.paused,
@@ -1901,7 +1909,54 @@ async function checkSleepTimer(browser: Browser) {
     stoppedAt >= stop.fromSeconds && stoppedAt <= stop.toSeconds,
     `paused at ${stoppedAt.toFixed(2)}s; stop ${stop.fromSeconds.toFixed(2)}–${stop.toSeconds.toFixed(2)}s`,
   );
+  const after = (await timer.innerText()).trim();
+  check("sleep: stopped, the button reads Timer again", after === "Timer", `"${after}"`);
+
   await page.context().close();
+
+  // "Stop after" this recitation: its end stops the queue, and the next one,
+  // which is there (the surah's first recitation, with the rest after it),
+  // doesn't start. Without the pick it would (`pnpm test:phone next`).
+  const page2 = await signedInPage(browser);
+  await page2.goto(`${BASE}/surah/${SURAH}`);
+  await page2.locator('button[aria-label^="Play "]').first().tap();
+  await page2.waitForFunction(() => {
+    const a = document.querySelector<HTMLAudioElement>("audio:not([data-clip-audio])");
+    return a && !a.paused && Number.isFinite(a.duration) && a.duration > 0;
+  }, null, { timeout: 30_000 });
+  await page2.evaluate(() => {
+    document.querySelector<HTMLAudioElement>("audio:not([data-clip-audio])")!.muted = true;
+  });
+  await page2.locator('button[aria-label="Open now playing"]').tap();
+  const timer2 = page2.getByRole("button", { name: "Timer" });
+  await timer2.tap();
+  const sheet2 = page2.getByRole("dialog", { name: "Stop after" });
+  await sheet2.waitFor({ timeout: 5000 });
+  const listed = (await sheet2.locator("button").allInnerTexts()).filter((t) => /Next/.test(t)).length;
+  check("sleep: the sheet lists the next recitation too", listed === 1, `${listed}`);
+  await sheet2.locator("button", { hasText: "Now playing" }).tap();
+  await page2.waitForTimeout(400);
+  const picked = (await timer2.innerText()).trim();
+  check("sleep: a recitation picked, it says After and its name", /^After \S/.test(picked), `"${picked}"`);
+  const ended = await page2.evaluate(
+    () =>
+      new Promise<{ before: string; after: string; playing: boolean }>((resolve) => {
+        const a = document.querySelector<HTMLAudioElement>("audio:not([data-clip-audio])")!;
+        const before = a.src;
+        a.addEventListener("ended", () => setTimeout(() => resolve({ before, after: a.src, playing: !a.paused }), 1500), { once: true });
+        a.currentTime = Math.max(0, a.duration - 0.6);
+        void a.play();
+        setTimeout(() => resolve({ before, after: "timeout", playing: !a.paused }), 10_000);
+      }),
+  );
+  check(
+    "sleep: it stops at that recitation's end, and the next doesn't start",
+    ended.after === ended.before && !ended.playing,
+    ended.after === "timeout" ? "never ended" : ended.after === ended.before ? (ended.playing ? "still playing" : "stopped") : "the next one loaded",
+  );
+  const reset = (await timer2.innerText()).trim();
+  check("sleep: and the button reads Timer again", reset === "Timer", `"${reset}"`);
+  await page2.context().close();
 }
 
 /**

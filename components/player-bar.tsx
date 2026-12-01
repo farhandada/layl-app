@@ -55,7 +55,7 @@ export default function PlayerBar() {
     duration,
     repeat,
     sleepEndsAt,
-    sleepAfterTrack,
+    sleepAfterId,
     toggle,
     next,
     prev,
@@ -100,7 +100,7 @@ export default function PlayerBar() {
 
   const max = duration > 0 ? duration : current.durationSeconds || 0;
   const progress = max > 0 ? (currentTime / max) * 100 : 0;
-  const sleeping = sleepEndsAt !== null || sleepAfterTrack;
+  const sleeping = sleepEndsAt !== null || sleepAfterId !== null;
 
   return (
     <>

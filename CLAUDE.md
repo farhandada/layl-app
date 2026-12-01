@@ -259,8 +259,9 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   (`lib/sleep-stops.ts`, stored as `sleepStops`; `lib/quran-sections.ts`):
   never on a guessed offset, never mid-ayah; no stop measured = play to the
   end. `pnpm sleep:stops` after timings are rewritten outside alignment.
-  Checked before Skip breaks in `timeupdate`. `pnpm test:sleep-stop`,
-  `pnpm test:phone sleep`.
+  Checked before Skip breaks in `timeupdate`. The button reads "Timer"
+  (the owner's word); its sheet is their pick (`stop-after-sheet.tsx`).
+  `pnpm test:sleep-stop`, `pnpm test:phone sleep`.
 - Layl claims the "playback" audio session (`lib/audio-session.ts`); the audio
   log is `/account/audio-log`. A lock-screen press iOS held while the page
   slept is dropped on thaw (`heldOverPlay`, `pnpm test:phone wake`).
