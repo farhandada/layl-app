@@ -72,7 +72,7 @@ const RECITERS = [
   { folder: "Alafasy_128kbps", name: "Alafasy" },
   { folder: "Husary_128kbps_Mujawwad", name: "Husary (mujawwad)" },
   { folder: "Abdul_Basit_Mujawwad_128kbps", name: "Abdul Basit (mujawwad)" },
-  { folder: "MaherAlMuaiqly128kbps", name: "Maher Al Meaqli" },
+  { folder: "MaherAlMuaiqly128kbps", name: "Maher Al-Muaiqly" },
   { folder: "Saood_ash-Shuraym_128kbps", name: "Al-Shuraim" },
   { folder: "ahmed_ibn_ali_al_ajamy_128kbps", name: "Al-Ajmy" },
 ];

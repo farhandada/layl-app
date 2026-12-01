@@ -22,7 +22,7 @@ function check(label: string, got: unknown, want: unknown) {
 }
 
 const RECITERS = [
-  "Maher Al Meaqli", "Mishary Alafasi", "Yasser Al-Dosari", "Abdulbasit Abdulsamad",
+  "Maher Al-Muaiqly", "Mishary Alafasi", "Yasser Al-Dosari", "Abdulbasit Abdulsamad",
   "Abu Bakr Al Shatri", "Ahmed Ali", "Mohammed Siddiq Al-Minshawi", "Saad Al-Ghamdi",
 ];
 
@@ -76,7 +76,7 @@ check('"rahman" is one surah', surahs("rahman"), ["Ar-Rahman"]);
 check('a word that is no surah finds none', surahs("xyzzy"), []);
 
 // Reciters.
-check('"maher"', reciters("maher"), ["Maher Al Meaqli"]);
+check('"maher"', reciters("maher"), ["Maher Al-Muaiqly"]);
 check('"mishari"', reciters("mishari"), ["Mishary Alafasi"]);
 check('"afasy"', reciters("afasy"), ["Mishary Alafasi"]);
 check('"abdul basit"', reciters("abdul basit"), ["Abdulbasit Abdulsamad"]);
@@ -85,9 +85,10 @@ check('"muhammad" finds Mohammed', reciters("muhammad"), ["Mohammed Siddiq Al-Mi
 check('"ali" is one reciter, not every Al-', reciters("ali"), ["Ahmed Ali"]);
 // Spellings and Arabic names from lib/reciter-aliases.ts; each found
 // nothing before it (Nov 22 2026). Production's names, as stored.
-check('"muaiqly" is Maher', reciters("muaiqly"), ["Maher Al Meaqli"]);
-check('"maher al muaiqly"', reciters("maher al muaiqly"), ["Maher Al Meaqli"]);
-check('"ماهر" is Maher', reciters("ماهر"), ["Maher Al Meaqli"]);
+check('"muaiqly" is Maher', reciters("muaiqly"), ["Maher Al-Muaiqly"]);
+check('"meaqli", the old spelling, is Maher', reciters("meaqli"), ["Maher Al-Muaiqly"]);
+check('"maher al muaiqly"', reciters("maher al muaiqly"), ["Maher Al-Muaiqly"]);
+check('"ماهر" is Maher', reciters("ماهر"), ["Maher Al-Muaiqly"]);
 check('"العفاسي" is Mishary', reciters("العفاسي"), ["Mishary Alafasi"]);
 check('"عبد الباسط" is Abdulbasit', reciters("عبد الباسط"), ["Abdulbasit Abdulsamad"]);
 check('"abdel basset" is Abdulbasit', reciters("abdel basset"), ["Abdulbasit Abdulsamad"]);
@@ -101,8 +102,8 @@ check('"dossari" is still Al-Dosari', reciters("dossari"), ["Yasser Al-Dosari"])
     surah: nameOf(surah), title: nameOf(surah), reciter: nameOf(reciter), surahNumber: n,
   });
   const q = queryTokens("maher kahf");
-  check('"maher kahf" is Maher\'s Al-Kahf', scoreTrack(q, track("Maher Al Meaqli", "Al-Kahf", 18)) > 0, true);
-  check("and not his Al-Baqarah", scoreTrack(q, track("Maher Al Meaqli", "Al-Baqarah", 2)), 0);
+  check('"maher kahf" is Maher\'s Al-Kahf', scoreTrack(q, track("Maher Al-Muaiqly", "Al-Kahf", 18)) > 0, true);
+  check("and not his Al-Baqarah", scoreTrack(q, track("Maher Al-Muaiqly", "Al-Baqarah", 2)), 0);
   check("nor anyone else's Al-Kahf", scoreTrack(q, track("Yasser Al-Dosari", "Al-Kahf", 18)), 0);
   check(
     "an exact name outranks a prefix of another",

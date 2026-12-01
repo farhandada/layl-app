@@ -14,7 +14,8 @@ const LIBRARY = [
   { id: "2", name: "Abu Bakr Al Shatri" },
   { id: "3", name: "Ahmad Al-Ajmy" },
   { id: "4", name: "Hani Arrifai" },
-  { id: "5", name: "Maher Al Meaqli" },
+  { id: "5", name: "Maher Al-Muaiqly" },
+  { id: "11", name: "Youssef Gebril" },
   { id: "6", name: "Mishary Alafasi" },
   { id: "7", name: "Mohammed Siddiq Al-Minshawi" },
   { id: "8", name: "Saad Al-Ghamdi" },
@@ -136,8 +137,19 @@ check(
     channel: "Chicago recitations",
     description: "Qari @maher_almeaqli \n#muslim #quran #mujawwad #islam",
   }),
-  // The handle runs "Al Meaqli" together; it is still him.
-  "Maher Al Meaqli · description · existing · confirm · +Qari",
+  // The handle runs "Al Meaqli" together, and in mp3quran's spelling, not the
+  // stored one (renamed Dec 1 2026): his alias still finds him.
+  "Maher Al-Muaiqly · description · existing · confirm · +Qari",
+);
+check(
+  "the stored spelling tagged finds him too",
+  run({ title: "Video by x", channel: "Quran Daily", description: "Sheikh @maher.almuaiqly #quran" }),
+  "Maher Al-Muaiqly · description · existing · confirm · +Sheikh",
+);
+check(
+  "a one-word alias cannot claim a stranger who shares it",
+  run({ title: "Video by x", channel: "Quran Daily", description: "Qari @jibril_hassan reciting #quran" }),
+  "(none)",
 );
 check(
   "a tag that is nobody in the library is not a reciter",

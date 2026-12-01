@@ -107,8 +107,8 @@ expect("one recitation", followedText([{ reciter: "Yasser Al-Dosari", titles: ["
   title: "New from Yasser Al-Dosari",
   body: "Ar-Rahman",
 });
-expect("several from one reciter", followedText([{ reciter: "Maher Al Meaqli", titles: ["Al-Mulk", "Ya-Sin", "Al-Kahf", "Maryam", "Ta-Ha"] }]), {
-  title: "5 new from Maher Al Meaqli",
+expect("several from one reciter", followedText([{ reciter: "Maher Al-Muaiqly", titles: ["Al-Mulk", "Ya-Sin", "Al-Kahf", "Maryam", "Ta-Ha"] }]), {
+  title: "5 new from Maher Al-Muaiqly",
   body: "Al-Mulk · Ya-Sin · Al-Kahf +2",
 });
 expect(

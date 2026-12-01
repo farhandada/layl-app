@@ -21,7 +21,7 @@ const API_URL = "https://mp3quran.net/api/v3/reciters?language=eng";
 const CURATED = [
   "Abdulbasit Abdulsamad",
   "Mishary Alafasi",
-  "Maher Al Meaqli",
+  "Maher Al-Muaiqly",
   "Saud Al-Shuraim",
   "Saad Al-Ghamdi",
   "Yasser Al-Dosari",

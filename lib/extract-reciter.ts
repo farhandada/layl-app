@@ -26,6 +26,7 @@
  */
 import { levenshtein } from "@/lib/arabic";
 import { canonicalHonorific, honorificInFrontOf } from "@/lib/honorifics";
+import { reciterAlsoKnownAs } from "@/lib/reciter-aliases";
 import { matchSurahName, readsAsProse } from "@/lib/surah-match";
 
 export type KnownReciter = { id: string; name: string };
@@ -274,12 +275,43 @@ function tokensMatch(a: string, b: string): boolean {
 }
 
 /**
+ * How strongly two normalized names are the same person, or null if they
+ * aren't. Requires every token of the shorter name to appear in the longer
+ * one, which keeps "Ahmad Ali" from matching "Ahmad Hassan".
+ */
+function nameOverlap(candidate: string[], existing: string[]): number | null {
+  if (existing.length === 0) return null;
+
+  const [shorter, longer] =
+    candidate.length <= existing.length
+      ? [candidate, existing]
+      : [existing, candidate];
+
+  // Token-wise: every part of the shorter name appears in the longer one.
+  const contained = shorter.every((token) =>
+    longer.some((other) => tokensMatch(token, other)),
+  );
+
+  // Spacing varies as much as spelling does — "Abdul Basit Abdul Samad" and
+  // "Abdulbasit Abdulsamad" are the same person written two ways, and token
+  // counts alone will never line them up. Comparing the names with the gaps
+  // removed catches that, and the tight tolerance keeps unrelated names apart.
+  const joinedA = candidate.join("");
+  const joinedB = existing.join("");
+  const joinedClose =
+    Math.abs(joinedA.length - joinedB.length) <= 3 &&
+    levenshtein(joinedA, joinedB) <= Math.max(2, Math.floor(joinedA.length / 8));
+
+  if (!contained && !joinedClose) return null;
+  return Math.max(shorter.length, joinedClose ? 2 : 0);
+}
+
+/**
  * Finds an existing reciter that plausibly *is* this person.
  *
  * Matching is on token overlap rather than string equality, so "Adeeb Bari"
  * resolves to a stored "Qari Adeeb Bari" instead of creating a near-duplicate.
- * Requires every token of the shorter name to appear in the longer one, which
- * keeps "Ahmad Ali" from matching "Ahmad Hassan".
+ * Each of a reciter's spellings is tried (`nameOverlap`).
  */
 export function matchExistingReciter(
   name: string,
@@ -291,32 +323,24 @@ export function matchExistingReciter(
   const hits: { reciter: KnownReciter; overlap: number }[] = [];
 
   for (const reciter of known) {
-    const existing = normalizeName(reciter.name);
-    if (existing.length === 0) continue;
-
-    const [shorter, longer] =
-      candidate.length <= existing.length
-        ? [candidate, existing]
-        : [existing, candidate];
-
-    // Token-wise: every part of the shorter name appears in the longer one.
-    const contained = shorter.every((token) =>
-      longer.some((other) => tokensMatch(token, other)),
-    );
-
-    // Spacing varies as much as spelling does — "Abdul Basit Abdul Samad" and
-    // "Abdulbasit Abdulsamad" are the same person written two ways, and token
-    // counts alone will never line them up. Comparing the names with the gaps
-    // removed catches that, and the tight tolerance keeps unrelated names apart.
-    const joinedA = candidate.join("");
-    const joinedB = existing.join("");
-    const joinedClose =
-      Math.abs(joinedA.length - joinedB.length) <= 3 &&
-      levenshtein(joinedA, joinedB) <= Math.max(2, Math.floor(joinedA.length / 8));
-
-    if (!contained && !joinedClose) continue;
-
-    hits.push({ reciter, overlap: Math.max(shorter.length, joinedClose ? 2 : 0) });
+    // The stored name and the other spellings in wide use for the same man
+    // (lib/reciter-aliases.ts). A rename to the correct spelling must not
+    // stop the old one resolving: Maher Al Meaqli became Maher Al-Muaiqly
+    // (Dec 1 2026), and a real reel tags him "@maher_almeaqli", which the
+    // new spelling alone sits three edits from. Only ever an existing reciter
+    // is matched this way, never a name taken from an alias. A one-word
+    // alias ("Jibril", "Muaiqli") is search's alone: as a name it would be
+    // contained in any "Jibril <surname>" and claim a stranger.
+    let best: number | null = null;
+    const spellings = [
+      normalizeName(reciter.name),
+      ...reciterAlsoKnownAs(reciter.name).map(normalizeName).filter((s) => s.length >= 2),
+    ];
+    for (const spelling of spellings) {
+      const overlap = nameOverlap(candidate, spelling);
+      if (overlap !== null && (best === null || overlap > best)) best = overlap;
+    }
+    if (best !== null) hits.push({ reciter, overlap: best });
   }
 
   if (hits.length === 0) return null;
