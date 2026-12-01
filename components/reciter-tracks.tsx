@@ -1,18 +1,12 @@
 "use client";
 
-import { useState } from "react";
 import ShowAll from "@/components/show-all";
 import TrackList from "@/components/track-list";
-import { shownAsWholeSurah } from "@/lib/surahs";
+import {
+  FullPartialChips,
+  useFullPartial,
+} from "@/components/full-partial-filter";
 import type { PlayerTrack } from "@/lib/types";
-
-type Kind = "all" | "full" | "partial";
-
-const LABELS: Record<Kind, string> = {
-  all: "All",
-  full: "Full surahs",
-  partial: "Partial",
-};
 
 /**
  * A reciter's recitations: the first ten, then Show all, with a choice of
@@ -39,36 +33,11 @@ const LABELS: Record<Kind, string> = {
  * that all show the same list are noise.
  */
 export default function ReciterTracks({ tracks }: { tracks: PlayerTrack[] }) {
-  const [kind, setKind] = useState<Kind>("all");
-
-  // As TrackList marks them: a guess or a draft is never listed as full.
-  const full = tracks.filter(shownAsWholeSurah);
-  const partial = tracks.filter((t) => !shownAsWholeSurah(t));
-  const both = full.length > 0 && partial.length > 0;
-  const shown = !both || kind === "all" ? tracks : kind === "full" ? full : partial;
+  const { kind, setKind, both, shown } = useFullPartial(tracks);
 
   return (
     <>
-      {both && (
-        <div className="mb-1 mt-2 flex gap-2 px-1">
-          {(["all", "full", "partial"] as const).map((k) => (
-            <button
-              key={k}
-              type="button"
-              aria-pressed={kind === k}
-              onClick={() => setKind(k)}
-              data-spring
-              className={`flex min-h-11 items-center rounded-full border px-4 text-sm font-semibold ${
-                kind === k
-                  ? "border-transparent bg-text text-bg"
-                  : "border-border text-muted"
-              }`}
-            >
-              {LABELS[k]}
-            </button>
-          ))}
-        </div>
-      )}
+      {both && <FullPartialChips kind={kind} setKind={setKind} />}
       <ShowAll count={shown.length} visible={10} openOnPrefix="track-">
         <TrackList
           showNumber

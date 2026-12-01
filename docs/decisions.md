@@ -1847,6 +1847,13 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
     times). On the phone it read as the opposite: the owner, Dec 1 2026,
     "some surahs dont mention how many recitations they have". Don't hide
     the usual count again.
+  - **Full and partial are told apart as on the reciter page**: the same
+    All · Full surahs · Partial chips (`components/full-partial-filter.tsx`,
+    one component for both pages) and the "Full surah" mark on whole rows.
+    Mock-ups of a page of its own (two sections, a switch, faces plus
+    passages by ayah, `mockups/surah-page/options.png`) were passed over:
+    the owner, Dec 1 2026, "why not similar to how we alr have it in the
+    reciter page?"
 - **Search's surahs turn round, 114 → 1** (the owner, Nov 30 2026, from
   numbered mock-ups in `mockups/search-order/`: "1. concept is cool", then
   "1 but u gotta make the transition hella seamless"). Turned down: two

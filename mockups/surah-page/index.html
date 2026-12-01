@@ -1,0 +1,117 @@
+<!doctype html><meta charset="utf-8">
+<!-- Surah page: full recitations apart from passages (Dec 1 2026).
+     Shoot: npx tsx mockups/surah-page/shoot.ts -->
+<style>
+@font-face{font-family:Geist;src:url(geist.woff2) format("woff2");font-weight:100 900}
+@font-face{font-family:Amiri;src:url(amiri-arabic.woff2) format("woff2")}
+:root{--bg:#080d13;--s:#0f161e;--s2:#161f2a;--b:#202b37;--t:#f4f4f5;--m:#97a3b0;--a:#34d399}
+*{box-sizing:border-box}
+body{margin:0;background:#03060a;color:var(--t);font-family:Geist,system-ui}
+#all{display:flex;gap:40px;padding:40px 40px 56px;width:max-content}
+.col{width:393px}
+.cap{text-align:center;margin-bottom:16px}.cap b{display:block;font-size:19px;margin-bottom:4px}.cap span{display:block;font-size:13.5px;color:var(--m);height:38px;line-height:1.4}
+.phone{width:393px;height:852px;border-radius:54px;background:var(--bg);position:relative;overflow:hidden;outline:9px solid #1a1f26}
+.island{position:absolute;top:11px;left:50%;transform:translateX(-50%);width:124px;height:36px;border-radius:20px;background:#000;z-index:9}
+.sb{position:absolute;top:0;left:0;right:0;height:54px;display:flex;justify-content:space-between;align-items:center;padding:6px 34px 0 44px;font-weight:600;font-size:16px;z-index:8}
+.sb i{font-style:normal;font-size:13px;letter-spacing:1px}
+.page{position:absolute;top:54px;left:0;right:0;bottom:0;padding:0 16px;overflow:hidden}
+.back{height:44px;display:flex;align-items:center;color:var(--t);font-size:24px;padding-left:4px}
+header{text-align:center;margin-top:-6px}
+.ar{font-family:Amiri;font-size:50px;color:var(--a);line-height:1.15}
+h1{margin:2px 0 4px;font-size:28px;letter-spacing:-.02em}
+.meta{font-size:13.5px;color:var(--m)}
+.btns{display:flex;justify-content:center;gap:12px;margin:16px 0 14px}
+.btn{height:48px;border-radius:999px;display:flex;align-items:center;gap:8px;padding:0 26px;font-weight:600;font-size:15px}
+.play{background:var(--a);color:#04120c}.shuf{border:1px solid var(--b)}
+.row{display:flex;align-items:center;gap:12px;min-height:62px;border-bottom:1px solid #202b3799}
+.row img,.ph{width:44px;height:44px;border-radius:8px;object-fit:cover;flex:none}
+.ph{background:var(--s2);display:flex;align-items:center;justify-content:center;font-size:13px;color:var(--m);font-weight:600}
+.row .n{flex:1;min-width:0}.row .n b{display:block;font-weight:500;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.row .n s{display:block;text-decoration:none;font-size:12.5px;color:var(--m);margin-top:2px}
+.dots{color:var(--m);font-size:18px;width:22px;text-align:center;letter-spacing:-1px}
+h2{font-size:18px;margin:18px 2px 4px;display:flex;justify-content:space-between;align-items:baseline;letter-spacing:-.01em}
+h2 em{font-style:normal;font-size:13px;color:var(--m);font-weight:400}
+/* where in the surah a passage sits */
+.track{height:3px;border-radius:2px;background:var(--s2);margin-top:7px;position:relative;width:150px}
+.track u{position:absolute;top:0;bottom:0;border-radius:2px;background:var(--a)}
+.seg{display:flex;background:var(--s);border-radius:999px;padding:4px;margin:0 0 6px}
+.seg div{flex:1;height:40px;border-radius:999px;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:600;color:var(--m)}
+.seg .on{background:var(--s2);color:var(--t)}
+.circles{display:flex;gap:14px;overflow:hidden;margin:0 -16px;padding:2px 16px 0}
+.circ{width:84px;flex:none;text-align:center}.circ img{width:84px;height:84px;border-radius:50%;object-fit:cover;display:block}
+.circ b{display:block;font-size:12.5px;font-weight:500;margin-top:7px;line-height:1.25;height:32px;overflow:hidden}.circ s{display:block;text-decoration:none;font-size:11.5px;color:var(--m)}
+.range{font-variant-numeric:tabular-nums}
+.pa{display:flex;align-items:center;gap:12px;min-height:66px;border-bottom:1px solid #202b3799}
+.pa .num{width:78px;flex:none;white-space:nowrap;font-size:15px;font-weight:600;font-variant-numeric:tabular-nums}
+.pa .num s{display:block;text-decoration:none;font-weight:400;color:var(--m);font-size:11.5px;margin-top:2px}
+.fade{position:absolute;left:0;right:0;bottom:83px;height:40px;background:linear-gradient(transparent,var(--bg))}
+.tabs{position:absolute;left:0;right:0;bottom:0;height:83px;background:#0b1118;border-top:1px solid var(--b);display:flex;justify-content:space-around;padding-top:9px;font-size:10.5px;color:var(--m);z-index:5}
+.tabs div{text-align:center;width:60px}.tabs div:before{content:"";display:block;width:22px;height:22px;margin:0 auto 4px;border-radius:6px;border:2px solid currentColor;opacity:.8}
+.tabs .on{color:var(--a)}
+.home{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);width:134px;height:5px;border-radius:3px;background:#fff;z-index:9}
+</style>
+<div id="all"></div>
+<script>
+const P = (f) => f;
+const full = [
+  ["Hani Arrifai","fd91fb7c-8485-4935-83f5-4e23ebd4a1b6.jpg","1:59:00"],
+  ["Abdulbasit Abdulsamad","6119f3f7-7155-441b-a31d-16bf97fc8e81.jpg","2:41:31"],
+  ["Abu Bakr Al Shatri","bbfaf04c-1955-47ce-bbb9-d59e300cb744.jpeg","1:58:05"],
+  ["Ahmad Al-Ajmy","52b1305a-fd53-4fe0-b891-a2181de3eaa9.jpg","1:51:45"],
+  ["Maher Al-Muaiqly","b4b16601-4d9b-4c0a-b6b6-3c7d2ef68949.jpg","1:47:59"],
+  ["Mishary Alafasi","0d06cff9-d9e4-4f1e-8ee4-b9b65bd13e6d.jpg","2:05:40"],
+  ["Saad Al-Ghamdi","a2c6ce49-2d11-4cc2-a9db-79a92a0b374c.jpg","1:57:36"],
+  ["Saud Al-Shuraim","a6efcb0b-1c4c-4b35-9b96-6c57fc687e34.jpg","1:27:02"],
+  ["Yasser Al-Dosari","2542881a-149b-45bd-be03-9f77ee77a4f4.jpg","2:00:47"],
+];
+// Illustrative passages (ranges made up for the picture; one is real).
+const parts = [
+  ["Abdullah Abualnaja","abualnaja.jpg",1,53,"23:49"],
+  ["Ahmed Ali",null,153,157,"3:12"],
+  ["Moaz Abied",null,255,257,"2:41"],
+  ["Ahmed Ali",null,255,257,"2:58"],
+  ["Muhammad Gebril",null,284,286,"2:20"],
+];
+const AY = 286;
+const ini = (n) => n.split(" ").map(w=>w[0]).slice(0,2).join("");
+const art = (img,name) => img ? `<img src="${img}">` : `<div class="ph">${ini(name)}</div>`;
+const bar = (a,b) => `<div class="track"><u style="left:${(a-1)/AY*100}%;width:${Math.max(3,(b-a+1)/AY*100)}%"></u></div>`;
+const fullRow = ([n,i,d]) => `<div class="row">${art(i,n)}<div class="n"><b>${n}</b><s>${d}</s></div><div class="dots">⋮</div></div>`;
+const head = (meta) => `<div class="back">‹</div><header><div class="ar">البقرة</div><h1>Al-Baqarah</h1><div class="meta">${meta}</div></header>
+<div class="btns"><div class="btn play"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M6 4l15 8-15 8z"/></svg>Play</div><div class="btn shuf"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>Shuffle</div></div>`;
+const shell = (body) => `<div class="phone"><div class="island"></div><div style="position:absolute;top:0;left:0;right:0;height:70px;background:linear-gradient(var(--bg) 60%,transparent);z-index:7"></div><div class="sb">9:41<i>●●● ᯤ ▮</i></div><div class="page">${body}</div><div class="fade"></div>
+<div class="tabs"><div>Home</div><div class="on">Search</div><div>Discover</div><div>Library</div><div>Add</div></div><div class="home"></div></div>`;
+
+const looks = {
+  now: ["Now (scrolled down)", "Live: full recordings first, then passages under them with nothing to tell them apart.",
+    `<div style="margin-top:-250px">` + head("Surah 2 · 286 ayat · 13 reciters") + full.map(fullRow).join("") +
+    parts.map(([n,i,a,b,d]) => `<div class="row">${art(i,n)}<div class="n"><b>${n}</b><s>Ayat ${a}-${b} · ${d}</s></div><div class="dots">⋮</div></div>`).join("") + `</div>`],
+
+  one: ["1 · Two sections", "Full surah, then Passages under their own heading, each with a line showing where in the surah it sits.",
+    head("Surah 2 · 286 ayat · 13 reciters") +
+    `<h2>Full surah <em>9</em></h2>` + full.slice(0,4).map(fullRow).join("") +
+    `<div class="row" style="border:0;min-height:44px;color:var(--m);font-size:14px;justify-content:center">See all 9</div>` +
+    `<h2>Passages <em>5</em></h2>` +
+    parts.map(([n,i,a,b,d]) => `<div class="row">${art(i,n)}<div class="n"><b>${n}</b><s class="range">Ayat ${a}–${b} · ${d}</s>${bar(a,b)}</div><div class="dots">⋮</div></div>`).join("")],
+
+  two: ["2 · Switch", "A switch under Play: Full surah or Passages, one list at a time. Play plays the side that's on.",
+    head("Surah 2 · 286 ayat · 13 reciters") +
+    `<div class="seg"><div class="on">Full surah · 9</div><div>Passages · 5</div></div>` + full.map(fullRow).join("")],
+
+  two_b: ["2 · Switch, on Passages", "The same page with Passages on, in the order of the surah.",
+    head("Surah 2 · 286 ayat · 13 reciters") +
+    `<div class="seg"><div>Full surah · 9</div><div class="on">Passages · 5</div></div>` +
+    parts.map(([n,i,a,b,d]) => `<div class="row">${art(i,n)}<div class="n"><b>${n}</b><s class="range">Ayat ${a}–${b} · ${d}</s>${bar(a,b)}</div><div class="dots">⋮</div></div>`).join("")],
+
+  three: ["3 · Reciters, then passages by ayah", "Full surah as a row of reciters (tap a face to play). Passages listed by where they start in the surah.",
+    head("Surah 2 · 286 ayat · 13 reciters") +
+    `<h2 style="margin-top:6px">Full surah <em>9</em></h2><div class="circles">` +
+    full.map(([n,i,d]) => `<div class="circ"><img src="${i}"><b>${n}</b><s>${d}</s></div>`).join("") + `</div>` +
+    `<h2 style="margin-top:22px">Passages <em>5</em></h2>` +
+    parts.map(([n,i,a,b,d]) => `<div class="pa"><div class="num">${a}–${b}<s>ayat</s></div><div class="n" style="flex:1;min-width:0"><b style="font-weight:500;font-size:15px">${n}</b><s style="display:block;text-decoration:none;font-size:12.5px;color:var(--m);margin-top:2px">${d}</s></div>${bar(a,b).replace('class="track"','class="track" style="width:80px;margin:0"')}<div class="dots">⋮</div></div>`).join("")],
+};
+const pick = (location.hash.slice(1) || "now,one,two,two_b,three").split(",");
+document.getElementById("all").innerHTML = pick.map(k => {
+  const [t,c,b] = looks[k];
+  return `<div class="col"><div class="cap"><b>${t}</b><span>${c}</span></div>${shell(b)}</div>`;
+}).join("");
+</script>
