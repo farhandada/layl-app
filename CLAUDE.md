@@ -391,6 +391,9 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   add a check per phone bug. Use `launchWebKit` (`scripts/webkit-ready.ts`) or
   an idle Mac refuses clicks. Playwright's WebKit empties Cache API on load and
   has no keyboard — don't chase those.
+- **`pnpm test:motion`** presses every button on every screen and in the
+  player and fails if anything appears or vanishes in one frame; run it
+  after touching a sheet, overlay or anything that opens one.
 - **`pnpm test:targets`** walks every screen for both sign-ins and holds the
   touch-target rule.
 - **Scripts against production** override dotenv:

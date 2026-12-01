@@ -2731,6 +2731,39 @@ taps, a failed save (answered 500 by the test, nothing written) keeping the
 cropper open with its reason, and the photo opening its sheet; on the old
 code it stops at the photo, which was no button.
 
+### Nothing appears or vanishes in one frame (`pnpm test:motion`)
+
+Nov 30 2026, the owner, on the player's queue button: "when i exit out of
+it the animation isnt smooth like spotify and not suited for an app … do a
+deep dive to find other buttons … can we figure out how to do it automated
+without me having to press it." The queue rose on `sheet-rise` and was
+unmounted outright by its chevron, so it was on screen one frame and gone
+the next — though the sheet-motion entry above, the same day, listed the
+queue among the sheets that leave on the 420ms curve. It now uses
+`useSwipeToClose` like the player: the chevron and Escape slide it away,
+and a pull down from its header or the top of its list follows the finger
+(the reorder grips are `data-no-swipe`). Seen in the iPhone 17 Simulator:
+it slides off over about five frames, uncovering the player.
+
+`scripts/test-motion.ts` presses every button on every screen and inside
+the full player, in WebKit at the Home Screen app's 393x852 (Safari's
+height left Sleep and Queue below the fold). A sampler records, every
+animation frame, how much of each dialog, sheet, dim layer and large
+painted element added to the page is on the screen. A change over 0.5
+between two frames is a **cut** (fails); over a frame longer than 40ms it
+is a **stall** (reported as "slow", not failed: this Mac's dev-mode
+WebKit drops frames the phone may not). Buttons that sound like they
+change data are skipped. On the old queue it fails with "Queue vanished in
+one frame (1.00 at 33ms)"; fixed, 0 cuts in 44 openings and closings
+across Home, Search, Library, Reciters, a reciter, a surah, Account,
+Settings, Discover and the player. Two false positives taught it: a
+sheet's transparent full-screen positioner counted as appearing (only
+painted elements count now), and Safari's viewport height. Stalls seen:
+opening the full player on the reciter and account pages (70-130ms frames
+mid-rise), and a different one or two others each run — leads for the
+Simulator, not verdicts. Not covered: links (page pushes), inline panels
+under 8% of the screen, second-level buttons inside a sheet.
+
 ## Conventions
 
 - **Comments explain *why*, not *what*.** Most valuable on the non-obvious

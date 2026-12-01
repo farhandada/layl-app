@@ -1,12 +1,13 @@
 "use client";
 
 import TrackArt from "@/components/track-art";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { ChevronDown, GripVertical, Repeat, Repeat1, Shuffle, Trash2 } from "lucide-react";
 import { usePlayer } from "@/components/player-provider";
 import SurahArabic from "@/components/surah-arabic";
 import SwipeRow from "@/components/swipe-row";
+import { useSwipeToClose } from "@/components/use-swipe-to-close";
 import { useDragReorder } from "@/components/use-drag-reorder";
 import { queuedCount, queueSource, type QueueEntry } from "@/lib/play-queue";
 import { formatTime, trackDisplayTitle } from "@/lib/types";
@@ -38,13 +39,23 @@ export default function QueueSheet({ onClose }: { onClose: () => void }) {
     origin,
   } = usePlayer();
 
+  // It rose on `sheet-rise` and left in one frame: the chevron unmounted it
+  // outright, so closing was a cut where opening was a slide (the owner,
+  // Nov 30 2026: "when i exit out of it the animation isnt smooth like
+  // spotify"). Now it leaves the way the player's own sheet does — the same
+  // slide down on the same curve, and a pull down from the header or the
+  // top of the list follows the finger and throws it away.
+  const scroller = useRef<HTMLDivElement>(null);
+  const header = useRef<HTMLElement>(null);
+  const { ref, dismiss } = useSwipeToClose({ enabled: true, onClose, scroller, handle: header });
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") dismiss();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, [dismiss]);
 
   const now = queue[index];
   const added = queuedCount(queue, index);
@@ -57,14 +68,15 @@ export default function QueueSheet({ onClose }: { onClose: () => void }) {
 
   return createPortal(
     <div
+      ref={ref}
       role="dialog"
       aria-modal="true"
       aria-label="Queue"
       className="sheet-rise fixed inset-0 z-[60] flex flex-col bg-bg pt-safe"
     >
-      <header className="flex items-center gap-2 px-4 py-3">
+      <header ref={header} className="flex items-center gap-2 px-4 py-3">
         <button
-          onClick={onClose}
+          onClick={dismiss}
           aria-label="Close queue"
           className="-ml-1 flex h-12 w-12 items-center justify-center rounded-full text-muted transition hover:text-text"
         >
@@ -74,7 +86,7 @@ export default function QueueSheet({ onClose }: { onClose: () => void }) {
         <span aria-hidden className="h-12 w-12" />
       </header>
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-6">
+      <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto px-4 pb-6">
         {now && (
           <>
             {/* Said the way the player's header says it. A play from a
@@ -228,6 +240,8 @@ function Section({
                     tabIndex={-1}
                     // No scrolling or swiping from the handle: it is the one
                     // place a vertical drag means "move this".
+                    // `data-no-swipe`: nor does pulling it down close the queue.
+                    data-no-swipe
                     className="flex h-12 w-12 shrink-0 cursor-grab touch-none items-center justify-center text-muted"
                     {...handleProps(i)}
                   >

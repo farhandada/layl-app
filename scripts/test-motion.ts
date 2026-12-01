@@ -1,0 +1,443 @@
+/**
+ * Does anything appear or vanish in one frame when a button is pressed?
+ *
+ *   pnpm test:motion                 (the dev server must be running on :3000)
+ *   pnpm test:motion player          (just the full player and what it opens)
+ *   MOTION_HEADED=1 pnpm test:motion (watch it)
+ *
+ * The owner, Nov 30 2026: the queue rose smoothly from the player's queue
+ * button and then, on closing, "the animation isnt smooth like spotify and
+ * not suited for an app" — it was unmounted outright, there one frame and
+ * gone the next. Opening and closing had both been called "smooth" in
+ * decisions.md the same day; only the opening was. Nobody can press every
+ * button on the phone after every change, so this does it.
+ *
+ * How: a sampler in the page records, on every animation frame, how much of
+ * each sheet, dialog, menu, dim layer and any large element added to the page
+ * is on the screen (on-screen share of its box x the product of its and its
+ * ancestors' opacity). Then every button on every screen — and every button
+ * inside the full player — is pressed. Whatever opened is closed again the
+ * way a thumb would: its close/cancel/done control, else a tap on the dark
+ * behind it, else Escape. A **cut** is an element whose visibility changed by
+ * more than CUT_STEP between two frames: shown to gone, or gone to shown,
+ * with no frames in between. A 420ms slide on the sheets' curve moves at most
+ * about a tenth per frame, so half is unmistakable.
+ *
+ * Buttons whose label sounds like it changes data (remove, delete, follow,
+ * save, send…) are left alone; it is the owner account on the local DB.
+ * A page that navigates is reported as navigation and not judged.
+ */
+import "dotenv/config";
+import { devices, type Browser, type Page } from "playwright";
+import { launchWebKit } from "./webkit-ready";
+
+const BASE = process.env.PHONE_BASE_URL ?? "http://localhost:3000";
+const CUT_STEP = 0.5;
+/**
+ * A jump across a frame longer than this is the page stalling mid-motion
+ * (rendering), not motion missing. Reported as "slow", not failed: this
+ * Mac's headless WebKit is not the phone's, so stalls here are leads to
+ * check in the Simulator, not verdicts.
+ */
+const STALL_MS = 40;
+/** Long enough for the slowest motion here (480ms rise) and a render after. */
+const SETTLE_MS = 900;
+const MAX_BUTTONS_PER_SCREEN = 30;
+
+const SKIP =
+  /remove|delete|clear|sign ?out|log ?out|unfollow|follow|favou?rite|\blike|heart|download|submit|send|save|leave|reset|invite|report|upload|replace|share|copy|install|allow|notif|apply|discard|approve|reject|merge|import|refresh|retry|end chat|give feedback|request/i;
+
+/** `gap`: ms since the frame before. Two frames' worth or less is a cut; more is a stall. */
+type Cut = { label: string; step: number; at: number; dir: "in" | "out"; gap: number };
+type Sample = { frames: number; ms: number; cuts: Cut[]; opened: string[] };
+
+/** Installed before any page script. Plain JS: it runs in the page. */
+const SAMPLER = `(() => {
+  const SEL = '[role=dialog],[role=alertdialog],[role=menu],.sheet-rise,[data-sheet-dim]';
+  const M = (window.__motion = { on: false, frames: [], tracked: new Set(), pending: [], seq: 0 });
+  const id = (el) => el.__mid || (el.__mid = ++M.seq);
+  const name = (el) =>
+    (el.getAttribute('aria-label') ||
+      (el.matches('[data-sheet-dim]') ? 'dim' : '') ||
+      (typeof el.className === 'string' ? el.className.split(/\\s+/).slice(0, 4).join('.') : '') ||
+      el.tagName).slice(0, 48);
+  const vis = (el) => {
+    if (!el.isConnected) return 0;
+    const r = el.getBoundingClientRect();
+    const area = r.width * r.height;
+    if (area < 1) return 0;
+    const ix = Math.max(0, Math.min(r.right, innerWidth) - Math.max(r.left, 0));
+    const iy = Math.max(0, Math.min(r.bottom, innerHeight) - Math.max(r.top, 0));
+    let op = 1;
+    for (let n = el; n && n.nodeType === 1; n = n.parentElement) {
+      const cs = getComputedStyle(n);
+      if (cs.display === 'none' || cs.visibility === 'hidden') return 0;
+      op *= +cs.opacity;
+    }
+    return ((ix * iy) / area) * op;
+  };
+  const painted = (el) => {
+    if (/^(IMG|CANVAS|VIDEO|svg|P|H1|H2|H3|UL|OL)$/.test(el.tagName)) return true;
+    const cs = getComputedStyle(el);
+    if (cs.backgroundImage !== 'none') return true;
+    const m = cs.backgroundColor.match(/rgba?\(([^)]+)\)/);
+    return !!m && (m[1].split(',')[3] === undefined || parseFloat(m[1].split(',')[3]) > 0.05);
+  };
+  new MutationObserver((recs) => {
+    if (!M.on) return;
+    for (const r of recs) for (const n of r.addedNodes) if (n.nodeType === 1) M.pending.push(n);
+  }).observe(document, { childList: true, subtree: true });
+  const tick = (t) => {
+    if (M.on) {
+      for (const el of document.querySelectorAll(SEL)) M.tracked.add(el);
+      const queue = M.pending.splice(0).map((el) => [el, 0]);
+      while (queue.length) {
+        const [el, depth] = queue.shift();
+        if (!el.isConnected || M.tracked.has(el)) continue;
+        const r = el.getBoundingClientRect();
+        if (r.width * r.height < 0.08 * innerWidth * innerHeight) continue;
+        // A wrapper that paints nothing (a sheet's full-screen positioner)
+        // is not something seen: judge what it holds instead.
+        if (!painted(el)) {
+          if (depth < 4) for (const c of el.children) queue.push([c, depth + 1]);
+          continue;
+        }
+        let inside = false;
+        for (const t of M.tracked) if (t !== el && t.isConnected && t.contains(el)) inside = true;
+        if (!inside) M.tracked.add(el);
+      }
+      const f = { t, v: {} };
+      for (const el of M.tracked) f.v[id(el)] = [vis(el), name(el)];
+      M.frames.push(f);
+    }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+  M.start = () => {
+    M.frames = [];
+    M.pending = [];
+    M.tracked = new Set(document.querySelectorAll(SEL));
+    M.on = true;
+  };
+  M.stop = () => {
+    M.on = false;
+    return M.frames;
+  };
+})();`;
+
+type Frame = { t: number; v: Record<string, [number, string]> };
+
+function analyse(frames: Frame[]): Sample {
+  const ids = new Set<string>();
+  for (const f of frames) for (const k of Object.keys(f.v)) ids.add(k);
+  const cuts: Cut[] = [];
+  const opened: string[] = [];
+  for (const k of ids) {
+    let prev: number | null = null;
+    let prevT = frames[0]?.t ?? 0;
+    let label = "";
+    let worst: Cut | null = null;
+    let first: number | null = null;
+    let last = 0;
+    for (const f of frames) {
+      const s = f.v[k];
+      // Not yet seen: it wasn't there, so it was invisible. Seen and gone
+      // from the record can't happen (tracked is only added to).
+      const v = s ? s[0] : 0;
+      if (s) label = s[1];
+      if (first === null && s) first = v;
+      if (prev !== null) {
+        const step = v - prev;
+        if (Math.abs(step) > CUT_STEP && (!worst || Math.abs(step) > worst.step)) {
+          worst = {
+            label,
+            step: Math.abs(step),
+            at: Math.round(f.t - frames[0].t),
+            dir: step > 0 ? "in" : "out",
+            gap: Math.round(f.t - prevT),
+          };
+        }
+      }
+      prev = v;
+      prevT = f.t;
+      last = v;
+    }
+    if (worst) cuts.push({ ...worst, label });
+    if ((first ?? 0) < 0.5 && last > 0.5) opened.push(label);
+  }
+  return {
+    frames: frames.length,
+    ms: frames.length ? Math.round(frames[frames.length - 1].t - frames[0].t) : 0,
+    cuts,
+    opened,
+  };
+}
+
+async function sample(page: Page, act: () => Promise<unknown>): Promise<Sample> {
+  await page.evaluate(() => (window as unknown as { __motion: { start(): void } }).__motion.start());
+  await act();
+  await page.waitForTimeout(SETTLE_MS);
+  const frames = (await page.evaluate(() =>
+    (window as unknown as { __motion: { stop(): unknown } }).__motion.stop(),
+  )) as Frame[];
+  return analyse(frames);
+}
+
+/** What is open on top of the page right now: the topmost overlay's selector key, or null. */
+async function overlayCount(page: Page, scope: string | null) {
+  return page.evaluate((scope) => {
+    const all = [...document.querySelectorAll<HTMLElement>('[role=dialog],[role=alertdialog],[role=menu],.sheet-rise')];
+    return all.filter((el) => {
+      if (scope && el.matches(scope)) return false;
+      const r = el.getBoundingClientRect();
+      return r.width > 1 && r.height > 1 && getComputedStyle(el).visibility !== "hidden";
+    }).length;
+  }, scope);
+}
+
+/** Tags the buttons a thumb could press on this screen and returns their labels. */
+async function tagButtons(page: Page, scope: string | null): Promise<string[]> {
+  return page.evaluate(
+    ([scope, max]) => {
+      document.querySelectorAll("[data-motion-idx]").forEach((el) => el.removeAttribute("data-motion-idx"));
+      const root: ParentNode = scope ? (document.querySelector(scope) ?? document) : document;
+      const out: string[] = [];
+      const seen = new Set<string>();
+      for (const el of root.querySelectorAll<HTMLElement>('button, [role="button"]')) {
+        if (el.closest(".sr-only") || (el as HTMLButtonElement).disabled) continue;
+        if (!scope && el.closest('[role=dialog],[role=alertdialog],.sheet-rise')) continue;
+        const r = el.getBoundingClientRect();
+        if (r.width < 8 || r.height < 8 || r.bottom < 0 || r.top > innerHeight) continue;
+        const cs = getComputedStyle(el);
+        if (cs.visibility === "hidden" || cs.pointerEvents === "none") continue;
+        const label = (el.getAttribute("aria-label") || el.innerText || "").trim().replace(/\s+/g, " ").slice(0, 40);
+        // Rows repeat ("Play …", "More options"): the first of each kind.
+        const kind = label.replace(/^(Play|More options for|Options for|Pause) .*/, "$1 …").replace(/\d+/g, "#");
+        if (!label || seen.has(kind)) continue;
+        seen.add(kind);
+        el.setAttribute("data-motion-idx", String(out.length));
+        out.push(label);
+        if (out.length >= (max as number)) break;
+      }
+      return out;
+    },
+    [scope, MAX_BUTTONS_PER_SCREEN] as const,
+  );
+}
+
+/** Closes whatever is on top, the way a thumb would. Returns how. */
+async function closeTop(page: Page, scope: string | null): Promise<string> {
+  const how = await page.evaluate((scope) => {
+    const all = [...document.querySelectorAll<HTMLElement>('[role=dialog],[role=alertdialog],[role=menu],.sheet-rise')].filter(
+      (el) => !(scope && el.matches(scope)) && el.getBoundingClientRect().height > 1,
+    );
+    const top = all[all.length - 1];
+    if (!top) return "none";
+    const buttons = [...top.querySelectorAll<HTMLElement>("button")];
+    const close =
+      buttons.find((b) => /^(close|back|hide)/i.test(b.getAttribute("aria-label") ?? "")) ??
+      buttons.find((b) => /^(cancel|done|close|not now|keep)$/i.test(b.innerText.trim()));
+    if (close) {
+      close.setAttribute("data-motion-close", "");
+      return `"${(close.getAttribute("aria-label") || close.innerText).trim()}"`;
+    }
+    const backdrop = top.closest('[role="presentation"]') ?? top.parentElement?.closest('[role="presentation"]');
+    if (backdrop) return "backdrop";
+    return "escape";
+  }, scope);
+  if (how === "none") return how;
+  if (how === "backdrop") await page.mouse.click(20, 40);
+  else if (how === "escape") await page.keyboard.press("Escape");
+  else await page.locator("[data-motion-close]").first().click({ timeout: 3000 });
+  await page.evaluate(() => document.querySelectorAll("[data-motion-close]").forEach((e) => e.removeAttribute("data-motion-close")));
+  return how;
+}
+
+type Result = { screen: string; button: string; phase: "open" | "close"; how?: string; s: Sample };
+const results: Result[] = [];
+const notes: string[] = [];
+
+async function sweep(page: Page, screen: string, reset: () => Promise<void>, scope: string | null) {
+  await reset();
+  const labels = await tagButtons(page, scope);
+  console.log(`\n${screen}: ${labels.length} buttons`);
+  let dirty = false;
+  for (let i = 0; i < labels.length; i++) {
+    const label = labels[i];
+    if (SKIP.test(label)) {
+      if (process.env.MOTION_VERBOSE) console.log(`  ${label}: skipped (changes data)`);
+      continue;
+    }
+    if (dirty) {
+      await reset();
+      const again = await tagButtons(page, scope);
+      if (again[i] !== label) {
+        notes.push(`${screen}: "${label}" moved after a reset; skipped`);
+        continue;
+      }
+      dirty = false;
+    }
+    const url = page.url();
+    const before = await overlayCount(page, scope);
+    let open: Sample;
+    try {
+      open = await sample(page, () => page.locator(`[data-motion-idx="${i}"]`).click({ timeout: 3000 }));
+    } catch (e) {
+      notes.push(`${screen}: "${label}" couldn't be pressed (${String(e).split("\n")[0].slice(0, 160)})`);
+      dirty = true;
+      continue;
+    }
+    if (page.url() !== url || (scope && !(await page.locator(scope).count()))) {
+      if (process.env.MOTION_VERBOSE) console.log(`  ${label}: ${page.url() !== url ? "navigated" : "closed the screen"}`);
+      dirty = true;
+      continue;
+    }
+    const after = await overlayCount(page, scope);
+    if (process.env.MOTION_VERBOSE) console.log(`  ${label}: overlays ${before} → ${after}, cuts ${open.cuts.length}, opened ${open.opened.join("|")}`);
+    if (after <= before) {
+      if (open.cuts.length) results.push({ screen, button: label, phase: "open", s: open });
+      // Toggles and in-place changes can leave state behind; start clean.
+      dirty = open.cuts.length > 0 || open.opened.length > 0;
+      continue;
+    }
+    results.push({ screen, button: label, phase: "open", s: open });
+    let how = "";
+    const close = await sample(page, async () => {
+      how = await closeTop(page, scope);
+    });
+    results.push({ screen, button: label, phase: "close", how, s: close });
+    const left = await overlayCount(page, scope);
+    if (left > before) {
+      notes.push(`${screen}: "${label}" opened something that ${how} didn't close`);
+      dirty = true;
+    }
+    if (page.url() !== url) dirty = true;
+  }
+}
+
+async function playAndOpenPlayer(page: Page) {
+  await page.goto(`${BASE}/surah/112`);
+  await page.locator('button[aria-label^="Play "]').first().click();
+  await page.waitForFunction(
+    () => {
+      const a = document.querySelector<HTMLAudioElement>("audio:not([data-clip-audio])");
+      return a && !a.paused && a.currentTime > 0.1;
+    },
+    null,
+    { timeout: 30_000 },
+  );
+  await page.evaluate(() => {
+    document.querySelector<HTMLAudioElement>("audio:not([data-clip-audio])")!.muted = true;
+  });
+}
+
+async function main() {
+  const only = process.argv[2];
+  const browser: Browser = await launchWebKit({ headless: !process.env.MOTION_HEADED });
+  // The Home Screen app's height, not Safari's: with Safari's bars the
+  // player's Sleep and Queue were below the fold and never pressed.
+  const context = await browser.newContext({
+    ...devices["iPhone 15"],
+    viewport: { width: 393, height: 852 },
+    reducedMotion: "no-preference",
+  });
+  await context.addInitScript("window.__name = (f) => f");
+  await context.addInitScript(SAMPLER);
+  const page = await context.newPage();
+  const res = await page.request.get(`${BASE}/api/dev/as?role=owner`, { maxRedirects: 0 });
+  if (res.status() >= 400) throw new Error(`Couldn't sign in through /api/dev/as (${res.status()})`);
+
+  if (!only || only === "player") {
+    // The full player itself, from the mini player.
+    await playAndOpenPlayer(page);
+    const open = await sample(page, () => page.locator('button[aria-label="Open now playing"]').click());
+    results.push({ screen: "mini player", button: "Open now playing", phase: "open", s: open });
+    const close = await sample(page, () => page.locator('button[aria-label^="Close"]').first().click());
+    results.push({ screen: "mini player", button: "Open now playing", phase: "close", how: "chevron", s: close });
+
+    const PLAYER = ".sheet-rise:has(button[aria-label='Queue'])";
+    await sweep(
+      page,
+      "full player",
+      async () => {
+        if (!(await page.locator(PLAYER).count())) {
+          if (!(await page.locator('button[aria-label="Open now playing"]').count())) await playAndOpenPlayer(page);
+          await page.locator('button[aria-label="Open now playing"]').click();
+          await page.waitForTimeout(SETTLE_MS);
+        }
+      },
+      PLAYER,
+    );
+    await page.goto(`${BASE}/`);
+  }
+
+  if (!only || only === "screens") {
+    const reciter = await page.evaluate(async () => {
+      const r = await fetch("/api/reciters").then((r) => (r.ok ? r.json() : null)).catch(() => null);
+      const list = Array.isArray(r) ? r : (r?.reciters ?? []);
+      return (list[0]?.slug ?? list[0]?.id ?? null) as string | null;
+    });
+    const routes = [
+      "/",
+      "/search",
+      "/library",
+      "/reciters",
+      ...(reciter ? [`/reciter/${reciter}`] : []),
+      "/surah/18",
+      "/account",
+      "/account/settings",
+      "/discover",
+    ];
+    for (const route of routes) {
+      await sweep(
+        page,
+        route,
+        async () => {
+          // A press can leave a navigation in flight that races this one.
+          for (let tries = 0; ; tries++) {
+            try {
+              await page.goto(BASE + route);
+              break;
+            } catch (e) {
+              if (tries >= 2) throw e;
+              await page.waitForTimeout(1000);
+            }
+          }
+          await page.waitForTimeout(1500);
+        },
+        null,
+      );
+    }
+  }
+
+  await browser.close();
+
+  console.log("\n— Results —");
+  let bad = 0;
+  let slow = 0;
+  for (const r of results) {
+    const cut = r.s.cuts.filter((c) => c.gap <= STALL_MS);
+    const stall = r.s.cuts.filter((c) => c.gap > STALL_MS);
+    const tag = cut.length ? "CUT " : stall.length ? "slow" : "ok  ";
+    if (cut.length) bad++;
+    if (!cut.length && stall.length) slow++;
+    const what = r.s.cuts.length
+      ? r.s.cuts
+          .map((c) =>
+            c.gap <= STALL_MS
+              ? `${c.label} ${c.dir === "in" ? "appeared" : "vanished"} in one frame (${c.step.toFixed(2)} at ${c.at}ms)`
+              : `${c.label} jumped ${c.step.toFixed(2)} over a ${c.gap}ms frame at ${c.at}ms`,
+          )
+          .join("; ")
+      : `${r.s.frames} frames over ${r.s.ms}ms`;
+    console.log(`${tag} ${r.screen} › ${r.button} › ${r.phase}${r.how ? ` (${r.how})` : ""} — ${what}`);
+  }
+  for (const n of notes) console.log(`note  ${n}`);
+  console.log(`\n${bad} cut${bad === 1 ? "" : "s"} and ${slow} stalled in ${results.length} openings and closings`);
+  process.exit(bad ? 1 : 0);
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});
