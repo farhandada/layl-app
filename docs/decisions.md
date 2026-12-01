@@ -322,7 +322,15 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   joins; all fixed by hand that night, backups in ~/.cache/layl-cuts/backups.
   The sound check alone is too eager (a hall's reverb sits 15-19 dB under
   the voice), which is why hearing decides it. `pnpm test:cut-check` holds
-  the real cases, stored and fixed.
+  the real cases, stored and fixed. The second run (Nov 30, 385 cuts) left
+  43 joins unheard-ok; 35 settled by reading against the corpus, 8 sent as
+  clips. The owner's verdicts (Dec 1): Abualnaja's Yusuf 302.04 cut off
+  "tasifun" of 12:18 (a CTC token "tasifun+bismi" ran 300.78-307.40, the
+  word's madd to 305.4) and kept an aameen before 12:19; moved to
+  306.3-355.9. His Al-Anfal kept an aameen and 4s of quiet before 8:15;
+  ended at 446.5. Both cuts predate the gate, whose hearing flags both.
+  Applied through the edit route; backups in
+  ~/.cache/layl-cuts/backups/editmap-join12-*.txt.
 - **A rakah's rukuh and sujood go with its Fatihah on import**
   (`lib/rukuh-cuts.ts`, Nov 30 2026, the owner's "Yes, cut them" and their
   verdicts on real joins). Each Fatihah cut is extended back to just after
