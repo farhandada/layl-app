@@ -328,7 +328,14 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   "tasifun" of 12:18 (a CTC token "tasifun+bismi" ran 300.78-307.40, the
   word's madd to 305.4) and kept an aameen before 12:19; moved to
   306.3-355.9. His Al-Anfal kept an aameen and 4s of quiet before 8:15;
-  ended at 446.5. Both cuts predate the gate, whose hearing flags both.
+  ended at 446.5. Gebril's An-Nahl opening kept an aameen and 5s of quiet
+  (ended at 44.5). Ahmed Ali's An-Nisa cut at 335 kept everything after
+  4:6 (takbir, rukuh, sujood, taslim, two minutes of coughs; the owner
+  heard "just coughing"); started at 182.0. Abualnaja's Al-Baqarah tail
+  started inside 2:74's held "ta'malun" (moved 1048.8 → 1050.9). Three of
+  the owner's catches (12:18, 2:74, 109:6) were a held final madd or
+  ghunnah at an edge read as quiet. All predate the gate, whose hearing
+  flags them.
   Applied through the edit route; backups in
   ~/.cache/layl-cuts/backups/editmap-join12-*.txt.
 - **A rakah's rukuh and sujood go with its Fatihah on import**
