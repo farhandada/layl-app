@@ -1812,26 +1812,33 @@ async function checkSurahOrder(browser: Browser) {
 }
 
 /**
- * The sleep timer stops between two ayat, not on the clock
- * (lib/sleep-stop.ts, Nov 30 2026). Set from the full player, its time is
- * made to run out mid-ayah by moving the page's clock on: the recitation
- * must play on and pause after that ayah's measured end and
- * before the next one starts. Before the revamp it paused the moment the
- * clock passed, which is the first check failing.
+ * The sleep timer stops in the measured quiet after a section's last ayah
+ * (lib/sleep-stops.ts measures it, lib/sleep-stop.ts stops there; the
+ * owner, Nov 30 2026: only "at an ayah that's permissible to finish at").
+ * Set from the full player, its time is made to run out a few seconds
+ * before a stored stop by moving the page's clock on: the recitation must
+ * play on, then pause inside that stop's quiet and stay there. Before the
+ * revamp it paused the moment the clock passed. Needs a recording with
+ * stops measured (`pnpm sleep:stops`).
  */
 async function checkSleepTimer(browser: Browser) {
   const page = await signedInPage(browser);
   await page.goto(`${BASE}/surah/${SURAH}`);
-  // A recitation with a timeline: tried in turn, as openFollowAlong does.
+  // A recitation with a measured stop: tried in turn, as openFollowAlong does.
   const buttons = page.locator('button[aria-label^="Play "]');
-  let ayat: Ayah[] = [];
-  for (let i = 0; i < (await buttons.count()) && ayat.length < 10; i++) {
+  let stops: { fromSeconds: number; toSeconds: number }[] = [];
+  for (let i = 0; i < (await buttons.count()) && stops.length === 0; i++) {
     const res = page
       .waitForResponse((r) => /\/api\/tracks\/[^/]+\/ayat/.test(r.url()), { timeout: 15_000 })
       .catch(() => null);
     await buttons.nth(i).tap();
     const r = await res;
-    ayat = (r?.ok() ? (await r.json().catch(() => null))?.ayat : null) ?? [];
+    stops = (r?.ok() ? (await r.json().catch(() => null))?.sleepStops : null) ?? [];
+  }
+  if (stops.length === 0) {
+    check("sleep: a recording with a measured stop", false, `none in surah ${SURAH}; run pnpm sleep:stops or set PHONE_SURAH`);
+    await page.context().close();
+    return;
   }
   await page.waitForFunction(() => {
     const a = document.querySelector<HTMLAudioElement>("audio:not([data-clip-audio])");
@@ -1850,58 +1857,49 @@ async function checkSleepTimer(browser: Browser) {
   const seen = options.map((o) => o.trim()).filter((o) => wanted.includes(o) || /minutes|hour/.test(o));
   check("sleep: the panel's options, unchanged", seen.join("|") === wanted.join("|"), seen.join(", "));
 
-  // The timer fetches the ayat itself once it is set; let that land.
+  // The timer fetches the stops itself once it is set; let that land.
   const own = page
     .waitForResponse((r) => /\/api\/tracks\/[^/]+\/ayat/.test(r.url()), { timeout: 15_000 })
     .catch(() => null);
   await page.getByRole("button", { name: "15 minutes" }).tap();
   const ownRes = await own;
-  check("sleep: setting it fetches the ayat", ownRes?.ok() === true, ownRes ? `${ownRes.status()}` : "no request");
-
-  const sorted = [...ayat].sort((x, y) => x.startSeconds - y.startSeconds);
-  const pick = sorted
-    .slice(0, -1)
-    .map((x, k) => ({ x, next: sorted[k + 1] }))
-    .find(({ x, next }) => x.endSeconds - x.startSeconds > 3.5 && next.startSeconds - x.endSeconds > 0.5);
-  if (!pick) {
-    check("sleep: a recitation with ayat to stop between", false, `${ayat.length} ayat; set PHONE_SURAH`);
-    await page.context().close();
-    return;
-  }
-  const { x, next } = pick;
+  check("sleep: setting it fetches the stops", ownRes?.ok() === true, ownRes ? `${ownRes.status()}` : "no request");
+  const stop = stops[0];
   await page.waitForTimeout(500);
 
-  // Into the ayah, then the clock past the timer's end.
+  // Five seconds before the stop, then the clock past the timer's end.
   await page.evaluate((t) => {
     const a = document.querySelector<HTMLAudioElement>("audio:not([data-clip-audio])")!;
     a.currentTime = t;
     const real = Date.now.bind(Date);
     Date.now = () => real() + 16 * 60_000;
-  }, x.startSeconds + 1);
+  }, stop.fromSeconds - 5);
   await page.waitForTimeout(2000);
-  const mid = await page.evaluate(() => {
+  const before = await page.evaluate(() => {
     const a = document.querySelector<HTMLAudioElement>("audio:not([data-clip-audio])")!;
     return { paused: a.paused, at: a.currentTime };
   });
-  check("sleep: time up mid-ayah plays on", !mid.paused, `${mid.paused ? "paused" : "playing"} at ${mid.at.toFixed(1)}s, ayah ${x.ayah} ends ${x.endSeconds.toFixed(1)}s`);
+  check(
+    "sleep: time up before a stop plays on",
+    !before.paused,
+    `${before.paused ? "paused" : "playing"} at ${before.at.toFixed(1)}s; stop ${stop.fromSeconds.toFixed(2)}–${stop.toSeconds.toFixed(2)}s`,
+  );
 
-  // To just before its end, and listen for where it stops.
+  // Where it stops, read a moment after the pause: what happens to a stopped
+  // player matters too (Skip breaks once moved it on to the next ayah).
   const stoppedAt = await page.evaluate(
-    (t) =>
+    () =>
       new Promise<number>((resolve) => {
         const a = document.querySelector<HTMLAudioElement>("audio:not([data-clip-audio])")!;
-        // Read a moment after the pause: what happens to a stopped player
-        // matters too (Skip breaks once moved it on to the next ayah).
+        if (a.paused) return resolve(a.currentTime);
         a.addEventListener("pause", () => setTimeout(() => resolve(a.currentTime), 1500), { once: true });
-        a.currentTime = t;
-        setTimeout(() => resolve(-1), 8000);
+        setTimeout(() => resolve(-1), 10_000);
       }),
-    x.endSeconds - 1.5,
   );
   check(
-    "sleep: stops in the pause after the ayah",
-    stoppedAt >= x.endSeconds && stoppedAt <= x.endSeconds + 1 && stoppedAt < next.startSeconds,
-    `paused at ${stoppedAt.toFixed(2)}s; ayah ${x.ayah} ends ${x.endSeconds.toFixed(2)}s, ${next.ayah} starts ${next.startSeconds.toFixed(2)}s`,
+    "sleep: stops inside the measured quiet",
+    stoppedAt >= stop.fromSeconds && stoppedAt <= stop.toSeconds,
+    `paused at ${stoppedAt.toFixed(2)}s; stop ${stop.fromSeconds.toFixed(2)}–${stop.toSeconds.toFixed(2)}s`,
   );
   await page.context().close();
 }

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getRole } from "@/lib/session-role";
 import { followAlongOffered, parseAyahTimeline } from "@/lib/ayah-timeline";
 import { prisma } from "@/lib/prisma";
-import { timedAyat, timedBreaks } from "@/lib/track-ayat";
+import { timedAyat, timedBreaks, timedSleepStops } from "@/lib/track-ayat";
 
 export const runtime = "nodejs";
 
@@ -81,5 +81,8 @@ export async function GET(_req: Request, ctx: Ctx) {
     // What Skip breaks may jump: only what was measured and confirmed
     // (lib/break-check.ts). Empty for a timeline nobody has checked.
     breaks: timedBreaks(timeline, track, ayat),
+    // Where the sleep timer may stop: measured quiet after a section's last
+    // ayah (lib/sleep-stops.ts). Empty for a timeline nobody has measured.
+    sleepStops: timedSleepStops(timeline, track),
   });
 }

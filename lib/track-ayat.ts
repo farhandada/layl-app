@@ -118,6 +118,24 @@ export function timedBreaks(
   return clearOfAyat(moved, ayat);
 }
 
+/**
+ * The sleep timer's stops (lib/sleep-stops.ts) in edited time. A stop whose
+ * quiet doesn't sit wholly inside one kept stretch is dropped: across a cut,
+ * the quiet in the original isn't the quiet that plays.
+ */
+export function timedSleepStops(
+  timeline: AyahTimeline,
+  track: { editMap: unknown; durationSeconds: number },
+): { fromSeconds: number; toSeconds: number }[] {
+  if (!timeline.sleepStops?.length) return [];
+  const map = parseEditMap(track.editMap);
+  if (isNoOp(map)) return timeline.sleepStops;
+  const ranges = keepRanges(map, map.sourceDurationSeconds ?? track.durationSeconds);
+  return timeline.sleepStops
+    .filter((s) => ranges.some((r) => s.fromSeconds >= r.start && s.toSeconds <= r.end))
+    .map((s) => ({ fromSeconds: toEditedTime(ranges, s.fromSeconds), toSeconds: toEditedTime(ranges, s.toSeconds) }));
+}
+
 /** How much earlier an aligner-made start is served. See its call site. */
 const ONSET_LEAD_SECONDS = 0.12;
 

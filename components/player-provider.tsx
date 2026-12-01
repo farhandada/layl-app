@@ -17,7 +17,7 @@ import { emitStreakEarned, type StreakEarned } from "@/lib/streak-event";
 import { shuffled, shuffledFrom } from "@/lib/shuffle";
 import { trackDisplayTitle, type PlayerTrack } from "@/lib/types";
 import { loopStep, msUntilLoopJump, type AyahLoop } from "@/lib/ayah-loop";
-import { sleepStop, type SleepAyah } from "@/lib/sleep-stop";
+import { sleepStop, type SleepStopStretch } from "@/lib/sleep-stop";
 import { gapSkipTarget } from "@/lib/gap-skip";
 import {
   BREAK_SKIPPED_EVENT,
@@ -231,10 +231,10 @@ export default function PlayerProvider({
   const [unshuffled, setUnshuffled] = useState<QueueEntry[] | null>(null);
   const [sleepEndsAt, setSleepEndsAt] = useState<number | null>(null);
   const [sleepAfterTrack, setSleepAfterTrack] = useState(false);
-  // The ayat of what's playing, fetched only while a sleep timer is set, so
-  // the timer can stop between two ayat (lib/sleep-stop.ts). A ref: the
-  // audio listeners read it, nothing renders from it.
-  const sleepAyatRef = useRef<{ trackId: string; ayat: SleepAyah[] | null } | null>(null);
+  // Where what's playing may stop, fetched only while a sleep timer is set
+  // (lib/sleep-stop.ts). A ref: the audio listeners read it, nothing renders
+  // from it.
+  const sleepStopsRef = useRef<{ trackId: string; stops: SleepStopStretch[] } | null>(null);
   const sleepStopTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   // Repeat-ayah, mirrored in a ref so the audio listeners read it without
   // being re-registered on every change of count. See lib/ayah-loop.ts.
@@ -617,8 +617,8 @@ export default function PlayerProvider({
   }, []);
 
   /**
-   * The sleep timer, once its time is up: stops in the pause after the ayah
-   * under way, not mid-ayah (lib/sleep-stop.ts). Run every second and on each
+   * The sleep timer, once its time is up: stops in the measured quiet after
+   * the section under way, never mid-ayah (lib/sleep-stop.ts). Run every second and on each
    * timeupdate; a timer set for the exact moment when it is near, since
    * Safari's timeupdate (a quarter second, slower locked) is too coarse to
    * land in a half-second pause on its own.
@@ -639,11 +639,12 @@ export default function PlayerProvider({
         return true;
       }
       const id = currentIdRef.current;
-      const known = sleepAyatRef.current;
-      const stop = sleepStop(known && known.trackId === id ? known.ayat : null, audio.currentTime);
-      // The rest is untimed: the element's own `ended` stops it.
-      if (stop?.kind === "end") return false;
-      if (stop?.kind === "at") {
+      const known = sleepStopsRef.current;
+      const stop = sleepStop(known && known.trackId === id ? known.stops : null, audio.currentTime);
+      // Nothing it can stop on safely before then: the element's own
+      // `ended` stops it.
+      if (stop.kind === "end") return false;
+      if (stop.kind === "at") {
         const ms = ((stop.seconds - audio.currentTime) / (audio.playbackRate || 1)) * 1000;
         if (ms > 0) {
           if (ms < 1500) sleepStopTimerRef.current = setTimeout(run, ms);
@@ -948,21 +949,21 @@ export default function PlayerProvider({
     };
   }, [sleepEndsAt, checkSleep]);
 
-  // The ayat to stop between, for whatever is playing while a timer is set.
-  // Fetched when the timer is set (the app on screen) and again as the queue
-  // moves on; without them the timer stops on the clock, as it always did.
+  // The measured stops of whatever is playing while a timer is set. Fetched
+  // when the timer is set (the app on screen) and again as the queue moves
+  // on; without them the recitation plays to its end.
   const sleepOn = sleepEndsAt !== null;
   const sleepTrackId = current?.id ?? null;
   const sleepTrackAudio = current?.audioUrl ?? null;
   useEffect(() => {
-    sleepAyatRef.current = null;
+    sleepStopsRef.current = null;
     if (!sleepOn || !sleepTrackId) return;
     let cancelled = false;
     fetch(`/api/tracks/${sleepTrackId}/ayat`)
       .then((res) => (res.ok ? res.json() : null))
-      .then((data: { ayat?: SleepAyah[] } | null) => {
+      .then((data: { sleepStops?: SleepStopStretch[] } | null) => {
         if (cancelled) return;
-        sleepAyatRef.current = { trackId: sleepTrackId, ayat: data?.ayat?.length ? data.ayat : null };
+        sleepStopsRef.current = { trackId: sleepTrackId, stops: data?.sleepStops ?? [] };
       })
       .catch(() => {});
     return () => {

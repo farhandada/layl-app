@@ -1448,36 +1448,66 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   next` reads the element's address inside the `ended` dispatch and fails
   with the start moved back into the effect. Lock-screen Next does the
   same. Whether it fixes the owner's phone is theirs to say.
-- **The sleep timer stops between two ayat, not on the clock**
-  (`lib/sleep-stop.ts`, `checkSleep` in `components/player-provider.tsx`,
-  Nov 30 2026). Asked whether to delete it or revamp it, the owner chose
-  the revamp. Before, "30 minutes" paused at 30:00 wherever the reciter
-  was, usually mid-ayah. Now, once the time is up, the ayah under way
-  finishes and playback stops in the pause after it (at most 0.4s past the
-  measured end, half the pause if it is shorter). Ayat said in one breath (under 0.15s apart) finish
-  together. An untimed stretch is treated as recitation, because Skip
-  breaks found the gaps in timelines were more often an ayah said again
-  than silence: a stop lands only within 0.9s of a timed end, and deeper
-  in a gap it waits for the next one (or for the recitation to end). The
-  ayat are fetched from `/ayat` only while a timer is set. **With no
-  timeline it still stops on the clock**: the only silence data
-  (`/silences`, `/peaks`) is decoded on the VM per request and is
-  owner-only, too heavy for a fallback. The sleep check runs before Skip
-  breaks in `timeupdate`. Run after, it lost to the skip, and a pause's own
-  `timeupdate` moved the stopped player across the break to the next
-  ayah's start (`pnpm test:phone sleep` caught it: it paused at 390.7s for
-  an ayah ending at 374.5s). **The panel is unchanged, on purpose**: a
-  shorter list (End of this recitation first, 15/30 min, 1 hour) and a
-  "Last ayah" label were built and pushed without mock-ups, and the owner
-  said so ("u didnt show me any mockups tho"). They were put back the same
-  hour, and three panels wait for a pick
-  (`mockups/sleep-timer/`: 1 now, 2 shorter, 3 now with End first). Home's sleep pill
-  (`SleepTimerButton`) was deleted: nothing had rendered it since the
-  "Before sleep" shelf went on Nov 20. `pnpm test:sleep-stop` is the rule;
-  `pnpm test:phone sleep` moves the page's clock past the timer mid-ayah
-  and failed four ways on the old code (it paused at once, mid-ayah 48 of
-  Ash-Shu'ara). It is unconfirmed on a locked iPhone, which the exact-moment
-  `setTimeout` is there for, as with repeat-ayah.
+- **The sleep timer stops only at a section's end, in quiet that was
+  measured** (`lib/sleep-stops.ts` measures, `lib/sleep-stop.ts` stops,
+  `lib/quran-sections.ts` says where sections end; Nov 30-Dec 1 2026).
+  Before, "30 minutes" paused at 30:00 wherever the reciter was, usually
+  mid-ayah. Asked whether to delete it, the owner chose a revamp.
+  - *First version (4406225, live Nov 30):* stop in the pause after the
+    ayah under way. The owner raised the bar: it must finish "at an ayah
+    that's permissible to finish at". Two ways were put to them: any ayah end
+    except a list where stopping changes the meaning (107:4 "woe to those
+    who pray"), which needs a scholarly list this project doesn't have, or
+    the end of a ruku' section, a published division that is always a
+    sound stop, at the cost of playing on longer. **They chose sections.**
+    `data/quran-sections.txt` is Tanzil's metadata (CC BY 3.0, credited in
+    its header): 556 sections, every surah's count matching Tanzil's own,
+    a median of 10 ayat each, 53 at most.
+  - *Where a section ends in the audio can't be read off the timings.*
+    Most timings are published (mp3quran) and contiguous: each ayah "ends"
+    where the next starts, so the pause sits somewhere inside the ayah
+    before. On 72 section boundaries in nine published Al-Ahzab recordings,
+    the share quiet (15 dB under speech) at a fixed offset from the next
+    published start was 18% at 0.25s before, 42% at it, 62% at 0.2s after,
+    43% at 0.6s after. A fixed offset would stop in a voice four times in
+    ten, so none was used. The first version had treated those contiguous
+    ends as "said in one breath" and on such recordings never stopped early.
+  - *So each stop is measured, once, at home* (`pnpm sleep:stops`, and in
+    `lib/align-track.ts` when a timeline is written): the longest quiet
+    15 dB under the speech of the two ayat either side, at least 0.25s,
+    reaching within a second of the boundary, with sound on both sides
+    before either ayah's middle; held 0.05s off the tail and 0.1s off the
+    next breath. Stored as `sleepStops` beside `sleepStopsCheck`, like the
+    breaks; `/ayat` serves them in edited time, dropping any that straddle
+    a cut. The phone stops inside the next stretch once the time is up
+    (an exact-moment `setTimeout`, timeupdate too coarse); **no stop ahead,
+    or none measured, plays the recitation to its end**: never cut early.
+  - *Proof, on the local copy (14 recordings, 96 section ends).* 55 got a
+    stop (57%). The rest are not under 15 dB: Ajmy, Maher's forced
+    timelines and echoing recordings bottom out 4-10 dB down, where a held
+    ghunnah could pass for quiet, so the bar stays and those boundaries are
+    played through. Every stop's mean level against the same span 2s
+    earlier: median 18.6 dB under, the closest 9.1 dB under (Alafasi 33:40,
+    0.22s). Six clips ending where playback ends, the three closest and
+    three typical, transcribed by the Qur'an model and checked word by word
+    against the corpus: all six end on the section's last ayah's last two
+    words, none hears the next ayah. Cut 2s earlier, all six fail
+    ("bikulli shay'", "kana latifan"). Clips in `mockups/sleep-timer/clips/`.
+  - The sleep check runs before Skip breaks in `timeupdate`: run after, a
+    pause's own `timeupdate` let the skip move the stopped player across a
+    break (`pnpm test:phone sleep` caught it, at 390.7s for 374.5s).
+  - **The panel is unchanged, on purpose**: a shorter list and a "Last
+    ayah" label went out without mock-ups (live three minutes, Nov 30
+    22:33-22:36) and were put back (dd26ee2) after the owner's "u didnt
+    show me any mockups tho". The owner then turned down the concept and
+    look entirely and picked concept 2, "In surahs" (stop after a
+    recitation in the queue, the clock time beside each, minutes under),
+    from `mockups/sleep-timer/concepts.png`; its other states are next.
+    Until then the label reads 0:00 while it plays on to a stop.
+  - `pnpm test:sleep-stop` holds the sections, the measurement and the
+    rule; `pnpm test:phone sleep` runs the timer out 5s before a stored
+    stop and needs it to pause inside it (76.34s in 76.32-76.43s); on the
+    live player it never stopped. Unconfirmed on a locked iPhone.
 - **Listening time reads as hours past sixty minutes** (`lib/listen-time.ts`:
   "45 min", "5 h 26 min", "37 h" from ten hours; "5h 26m" on a circle's
   sky). The owner, Nov 27 2026, on "326 min" for their top reciter. Use it

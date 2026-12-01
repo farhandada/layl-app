@@ -122,6 +122,13 @@ export type AyahTimeline = {
    * timeline is served (lib/track-ayat.ts, `withPasses`).
    */
   passes: AyahTiming[] | null;
+  /**
+   * Where the sleep timer may stop: the measured quiet after each section's
+   * last ayah (lib/sleep-stops.ts), original offsets. **Null where nobody has
+   * measured** — the timer then plays to the end. Believed only beside
+   * `sleepStopsCheck`, the measurer's version, like the breaks.
+   */
+  sleepStops: { fromSeconds: number; toSeconds: number }[] | null;
 };
 
 /**
@@ -221,6 +228,13 @@ export function parseAyahTimeline(value: unknown): AyahTimeline | null {
               confidence: 1,
             }))
             .filter((p) => p.ayah >= 1 && p.startSeconds >= 0 && p.endSeconds > p.startSeconds)
+        : null,
+    sleepStops:
+      typeof raw.sleepStopsCheck === "number" && Array.isArray(raw.sleepStops)
+        ? (raw.sleepStops as Record<string, unknown>[])
+            .map((p) => ({ fromSeconds: finite(p?.fromSeconds) ?? -1, toSeconds: finite(p?.toSeconds) ?? -1 }))
+            .filter((p) => p.fromSeconds >= 0 && p.toSeconds > p.fromSeconds)
+            .sort((a, b) => a.fromSeconds - b.fromSeconds)
         : null,
   };
 }

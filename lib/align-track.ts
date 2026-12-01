@@ -32,6 +32,7 @@ import { forcedAlign, forcedAlignAvailable } from "@/lib/forced-align";
 import { ayahOwnText, basmalaText, loadBySurah } from "@/lib/quran-corpus";
 import { arabicWords } from "@/lib/arabic";
 import { BREAK_CHECK_VERSION, breakCheckAvailable, checkBreaks } from "@/lib/break-check";
+import { SLEEP_STOPS_VERSION, sleepStopsFor } from "@/lib/sleep-stops";
 import { findSilences } from "@/lib/audio-trim";
 import { loudnessEnvelope, snapStartsToVoice, startAtOnset } from "@/lib/audio-onset";
 import {
@@ -629,6 +630,11 @@ export async function alignTrack(
       ? await checkBreaks(copy.filePath, timings, located.surahNumber).catch(() => null)
       : null;
 
+    // Where the sleep timer may stop (lib/sleep-stops.ts), measured now for
+    // the same reason. Best effort: none measured means the timer plays the
+    // recitation to its end, and `pnpm sleep:stops` picks it up.
+    const stops = await sleepStopsFor(copy.filePath, timings, located.surahNumber).catch(() => null);
+
     await withRetry("storing the timings", () =>
       prisma.track.update({
         where: { id: trackId },
@@ -649,6 +655,7 @@ export async function alignTrack(
                   passes: checked.passes,
                 }
               : {}),
+            ...(stops ? { sleepStops: stops, sleepStopsCheck: SLEEP_STOPS_VERSION } : {}),
           },
         },
       }),

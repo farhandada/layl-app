@@ -67,6 +67,7 @@
     "ayat:align": "tsx scripts/align-ayat.ts",
     "timings:snap": "tsx scripts/snap-onsets.ts",
     "breaks:check": "tsx scripts/breaks-check.ts",
+    "sleep:stops": "tsx scripts/sleep-stops.ts",
     "ayat:published": "tsx scripts/published-timings.ts",
     "timings:feedback": "tsx scripts/timing-feedback.ts",
     "timings:flag": "tsx --conditions=react-server scripts/timing-flag.ts",
