@@ -4,7 +4,8 @@
  *   npx tsx scripts/build-icons.ts
  *
  * `public/icons/icon.svg` is the master, written by scripts/build-icon-svg.ts:
- * since Nov 25 2026, لَيْل in a pale moon on the night-blue sky. Before that it
+ * since Nov 30 2026, a pale full moon alone on the night sky (Nov 25 to 30 it
+ * had لَيْل written in it). Before that it
  * was a pale, cratered moon setting into three swells of water on near-black
  * (flat green until Nov 2026, and taken for a sun). That one replaced
  * the outlined mihrab in Nov 2026, which was drawn here pixel by pixel with no

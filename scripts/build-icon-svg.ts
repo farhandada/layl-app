@@ -4,7 +4,20 @@
  *
  *   npx tsx scripts/build-icon-svg.ts && npx tsx scripts/build-icons.ts && npx tsx scripts/build-splash.ts
  *
- * Since Nov 25 2026 the icon is لَيْل written in the moon (D of
+ * **Since Nov 30 2026 the icon is the moon alone**, full, with a face: the same
+ * moon, sky and glow as below, the word gone and soft seas and craters where it
+ * was. The owner asked for "just a moon and no layl in arabic" and picked 2 of
+ * mockups/app-icon/moononly.ts over the word lifted off (an empty middle: a
+ * mint dot at Home Screen size), a moon a few nights short of full, and a
+ * crescent. Two rounds followed: every phase with its dark side showing was
+ * turned down in a word (moononly2.ts), and of five close relatives of 2 —
+ * darker, the real seas, calmer, craters with depth, brighter — they kept 2 as
+ * it was (moononly3.ts). The craters that stood at the rim to clear the word
+ * are gone with it; nothing here needs WebKit any more, so the master is pure
+ * vector. components/mark.tsx, the one-colour mark beside the app's name, still
+ * cuts the word out of a moon: that one is the owner's to change.
+ *
+ * What it was, Nov 25 to Nov 30 2026: the icon was لَيْل written in the moon (D of
  * mockups/app-icon, the owner's pick over eleven others in three rounds; they
  * weighed a plain crescent against it for non-Arabic readers and chose this:
  * it reads as a moon to anyone, and as the name to those who read it). It was
@@ -40,28 +53,14 @@
  * Maskable: the moon is r33 x SCALE = r37 at the centre, inside the 40 a mask
  * keeps.
  */
-import { webkit } from "playwright";
-import { readFileSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const root = join(__dirname, "..");
-const AMIRI = readFileSync(join(root, "public", "fonts", "amiri-arabic.woff2")).toString("base64");
 const SCALE = 1.12;
 const GROW = `translate(50 50) scale(${SCALE}) translate(-50 -50)`;
-const WORD = `<text x="50" y="62" text-anchor="middle" font-family="Amiri" font-size="34" fill="#080d13">لَيْل</text>`;
 
-(async () => {
-  const b = await webkit.launch();
-  const p = await b.newPage({ viewport: { width: 1024, height: 1024 } });
-  await p.setContent(`<html><head><style>@font-face{font-family:Amiri;src:url(data:font/woff2;base64,${AMIRI}) format('woff2')}html,body{margin:0;background:transparent}</style></head><body><svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 100 100"><g transform="${GROW}">${WORD}</g></svg></body></html>`);
-  await p.evaluate(() => document.fonts.ready);
-  await p.waitForTimeout(200);
-  const ok = await p.evaluate(() => document.fonts.check("34px Amiri", "لَيْل"));
-  if (!ok) throw new Error("Amiri did not load; the word would be drawn in a fallback font");
-  const word = (await p.screenshot({ omitBackground: true })).toString("base64");
-  await b.close();
-
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="512" height="512" viewBox="0 0 100 100">
+const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 100 100">
   <!-- Written by scripts/build-icon-svg.ts; edit that, not this. -->
   <defs>
     <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#080d13"/><stop offset="1" stop-color="#0f1e31"/></linearGradient>
@@ -71,18 +70,20 @@ const WORD = `<text x="50" y="62" text-anchor="middle" font-family="Amiri" font-
     <radialGradient id="phase" gradientUnits="userSpaceOnUse" cx="34" cy="50" r="52"><stop offset=".66" stop-color="#0a1422" stop-opacity="0"/><stop offset=".86" stop-color="#0a1422" stop-opacity=".5"/><stop offset="1" stop-color="#0a1422" stop-opacity=".62"/></radialGradient>
     <clipPath id="disc"><circle cx="50" cy="50" r="33"/></clipPath>
     <filter id="soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation=".8"/></filter>
+    <filter id="softer" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="1.6"/></filter>
   </defs>
   <rect width="100" height="100" fill="url(#sky)"/>
   <circle cx="50" cy="50" r="50" fill="url(#glow)"/>
   <g transform="${GROW}">
   <circle cx="50" cy="50" r="33" fill="url(#moon)"/>
-  <g clip-path="url(#disc)" fill="#86b8a1" filter="url(#soft)"><circle cx="33" cy="33" r="6" opacity=".38"/><circle cx="45" cy="25" r="3.2" opacity=".3"/><circle cx="70" cy="70" r="5" opacity=".32"/><circle cx="26" cy="56" r="3.6" opacity=".28"/><circle cx="74" cy="36" r="2.8" opacity=".26"/></g>
+  <g clip-path="url(#disc)" fill="#86b8a1">
+    <g filter="url(#softer)"><ellipse cx="40" cy="38" rx="11" ry="9" opacity=".34"/><ellipse cx="57" cy="47" rx="9" ry="11" opacity=".3"/><ellipse cx="44" cy="62" rx="8" ry="6" opacity=".26"/><ellipse cx="64" cy="66" rx="6" ry="5" opacity=".24"/></g>
+    <g filter="url(#soft)"><circle cx="30" cy="54" r="3" opacity=".3"/><circle cx="56" cy="27" r="2.6" opacity=".28"/><circle cx="70" cy="40" r="2.2" opacity=".26"/><circle cx="52" cy="73" r="2.4" opacity=".26"/></g>
+  </g>
   <circle cx="50" cy="50" r="33" fill="url(#limb)" opacity=".8"/>
   <circle cx="50" cy="50" r="33" fill="url(#phase)" opacity=".75"/>
   </g>
-  <image x="0" y="0" width="100" height="100" xlink:href="data:image/png;base64,${word}" href="data:image/png;base64,${word}"/>
 </svg>
 `;
-  writeFileSync(join(root, "public", "icons", "icon.svg"), svg);
-  console.log(`wrote public/icons/icon.svg (${Math.round(svg.length / 1024)} KB)`);
-})();
+writeFileSync(join(root, "public", "icons", "icon.svg"), svg);
+console.log(`wrote public/icons/icon.svg (${Math.round(svg.length / 1024)} KB)`);

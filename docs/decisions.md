@@ -2628,6 +2628,28 @@ now-playing sheets already did; a sheet open during hydration stays inline
 and checks `elementFromPoint` at every row's centre is that row; with the
 fix reverted it fails on "Remove photo" and "Delete reciter".
 
+### The icon is the moon alone (Nov 30 2026)
+
+The owner: "lets just have a moon and no layl in arabic". Three rounds, sheets
+in `mockups/app-icon/moononly*.ts`, each beside Now on the Simulator's home
+screen:
+- Round one: 1 the word lifted off (the craters had stood at the rim to clear
+  the word, so the middle was empty: a mint dot at Home Screen size), 2 a full
+  moon with a face (soft seas and craters where the word was), 3 a few nights
+  short of full, 4 a crescent. "i like 3's concept."
+- Round two took 3 further: a true terminator, lit from the right as Home's
+  moon grows, the app's crisp edge and rim, tilted, more shadow, the dark side
+  kept as a faint disc. **"terrible. ok lets do 2."**
+- Round three, five close relatives of 2 (darker, the real seas, calmer,
+  craters with depth, brighter, no shadow). **Picked 2, unchanged.**
+What holds: a whole full moon, the shipped sky, glow, limb and soft right
+shadow, a face drawn softly. No phase that shows its dark side. The master
+(`scripts/build-icon-svg.ts`) is pure vector now; icons, favicon and launch
+screens are rebuilt from it. `components/mark.tsx` (the one-colour mark beside
+the name on wide screens) still has the word cut out of it: not changed
+unasked. A phone that already added Layl keeps the old Home Screen icon and
+launch screen until it is removed and added again.
+
 ## Conventions
 
 - **Comments explain *why*, not *what*.** Most valuable on the non-obvious
