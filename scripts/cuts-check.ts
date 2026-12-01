@@ -54,7 +54,10 @@ function hear(mp3: string, from: number, seconds: number): string {
 (async () => {
   await fs.mkdir(DIR, { recursive: true });
   const tracks = await prisma.track.findMany({
-    where: { publishedAt: { not: null }, originalAudioUrl: { not: null }, ...(ids.length ? { id: { in: ids } } : {}) },
+    // Named ids are checked whether published or not: a draft's cuts are the
+    // ones that most need asking before it goes out (Dec 1 2026, Majid
+    // Rahman's TikTok drafts came back "0 tracks" when named).
+    where: { originalAudioUrl: { not: null }, ...(ids.length ? { id: { in: ids } } : { publishedAt: { not: null } }) },
     select: { id: true, title: true, surahNumber: true, editMap: true, originalAudioUrl: true, durationSeconds: true, reciter: { select: { name: true } } },
     orderBy: { createdAt: "asc" },
   });
