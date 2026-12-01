@@ -2088,6 +2088,7 @@ async function main() {
     if (want("discover") || want("slow")) await checkDiscoverSlow(browser);
     if (want("card")) await checkFollowCard(browser);
     if (want("pushtop")) await checkPushStartsAtTop(browser);
+    if (want("popularnum")) await checkPopularNumbers(browser);
     if (want("fit")) await checkFitSize(browser);
     if (want("english") || want("repeat") || want("focus")) {
       const page = await signedInPage(browser);
@@ -2109,6 +2110,48 @@ main().catch((err) => {
   console.error(err);
   process.exit(1);
 });
+/**
+ * A reciter page's Popular shows each surah's number, as All recitations under
+ * it does, in the same column. It showed its place, 1 to 5, until Dec 1 2026,
+ * and "1 · Ash-Shu'ara" over "1 · Al-Fatihah" read as surah 1 (the owner).
+ * Each Popular row must carry the number its recitation has in the full list.
+ */
+async function checkPopularNumbers(browser: Browser) {
+  const page = await signedInPage(browser);
+  await page.goto(`${BASE}/reciters`);
+  const ids = await page.locator('a[href^="/reciter/"]').evaluateAll((as) => as.map((a) => a.getAttribute("href")!));
+  let checked = 0;
+  for (const href of ids) {
+    await page.goto(`${BASE}${href}`);
+    const rows = await page.evaluate(() => {
+      const heads = [...document.querySelectorAll("h2")];
+      const pop = heads.find((h) => h.textContent?.trim() === "Popular");
+      if (!pop) return null;
+      const read = (from: Element) => {
+        const out: { n: string; title: string }[] = [];
+        for (let el = from.nextElementSibling; el && el.tagName !== "H2"; el = el.nextElementSibling) {
+          for (const b of el.querySelectorAll<HTMLButtonElement>('button[aria-label^="Play "]')) {
+            const n = b.previousElementSibling?.getAttribute("aria-hidden") ? b.previousElementSibling.textContent!.trim() : "";
+            out.push({ n, title: b.getAttribute("aria-label")! });
+          }
+        }
+        return out;
+      };
+      const allHead = heads.find((h) => h.textContent?.trim() === "All recitations");
+      return { popular: read(pop), all: allHead ? read(allHead) : [] };
+    });
+    if (!rows || rows.popular.length === 0) continue;
+    const inAll = new Map(rows.all.map((r) => [r.title, r.n]));
+    const wrong = rows.popular.filter((r) => inAll.has(r.title) && inAll.get(r.title) !== r.n);
+    const asPlaces = rows.popular.every((r, i) => r.n === String(i + 1));
+    check(`Popular shows surah numbers on ${href}`, wrong.length === 0 && !asPlaces,
+      `${rows.popular.map((r) => r.n || "–").join(", ")}${wrong.length ? `; differs from the full list: ${wrong.map((r) => r.title).join(", ")}` : ""}`);
+    if (++checked === 3) break;
+  }
+  if (checked === 0) check("a reciter with a Popular list to check", false, "none found");
+  await page.context().close();
+}
+
 /**
  * A screen opened from another starts at its top. Next.js scrolls only when
  * the new page's top edge is off screen, and in the Home Screen app every

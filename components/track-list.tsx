@@ -58,7 +58,6 @@ export default function TrackList({
    */
   byReciter = false,
   art = true,
-  ranked = false,
   roomy = false,
   markFull = false,
   joinSurahs = false,
@@ -78,17 +77,6 @@ export default function TrackList({
    * the same face.
    */
   art?: boolean;
-  /**
-   * A chart, as a reciter page's Popular is (option A of
-   * mockups/reciter-popular, the owner's pick, Nov 24 2026): the place at the
-   * left, then the same row as the list under it — the recitation's picture,
-   * which on a reciter's page is their photo, and the Arabic name beside the
-   * title. Until Nov 30 2026 the picture was the surah's tile and the Arabic
-   * was left out as a repeat of it; the owner, once All recitations carried
-   * the photo: "shouldn't you also switch that as well". No play count (the
-   * owner, Nov 25 2026: too few plays yet for the number to mean much).
-   */
-  ranked?: boolean;
   /**
    * A bigger picture and bigger text, for a short list with room to give:
    * Home's Recently added (the owner's pick, Nov 26 2026, over these rows on
@@ -235,17 +223,6 @@ export default function TrackList({
                   isCurrent ? "bg-surface-2/60" : `hover:bg-surface-2/40 ${run ? "bg-surface" : ""}`
                 }`}
               >
-              {ranked && (
-                <span
-                  aria-hidden
-                  className={`flex w-6 shrink-0 justify-center text-[15px] font-semibold tabular-nums ${
-                    isCurrent ? "text-accent" : "text-muted"
-                  }`}
-                >
-                  {isCurrent && isPlaying ? <AudioLines size={16} /> : i + 1}
-                </span>
-              )}
-
               {showNumber && (
                 <span
                   aria-hidden
@@ -253,7 +230,9 @@ export default function TrackList({
                     isCurrent ? "text-accent" : "text-muted"
                   }`}
                 >
-                  {track.surahNumber ?? i + 1}
+                  {/* Blank for a recording with no surah: its place in the
+                      list here would read as a surah's number. */}
+                  {track.surahNumber ?? ""}
                 </span>
               )}
 
@@ -261,10 +240,12 @@ export default function TrackList({
                   (Nov 2026). It was a round play button at the left with the
                   text beside it; now the picture is there. On a reciter's
                   own page the surah's number stands in front of it
-                  (showNumber), in the column Popular's place has, so the two
-                  lists line up: the owner's pick, 1 of
-                  mockups/reciter-profile/numbers.png, Nov 30 2026. w-6 for
-                  both: "114" is 26px wide at this size. */}
+                  (showNumber), in Popular and All recitations alike: the
+                  owner's pick, 1 of mockups/reciter-profile/numbers.png,
+                  Nov 30 2026. Popular had its place 1-5 in that column until
+                  Dec 1 2026, and "1 · Ash-Shu'ara" read as surah 1 (pick 1
+                  of mockups/reciter-profile/popular-rank.png). w-6: "114"
+                  is 26px wide at this size. */}
               <button
                 onClick={play}
                 aria-label={
@@ -272,10 +253,9 @@ export default function TrackList({
                     ? "Pause"
                     : `Play ${byReciter ? `${track.reciterName}, ${trackDisplayTitle(track)}` : trackDisplayTitle(track)}`
                 }
-                className={`flex min-w-0 flex-1 items-center text-left ${ranked || roomy ? "min-h-14 gap-3.5" : "min-h-12 gap-3"}`}
+                className={`flex min-w-0 flex-1 items-center text-left ${roomy ? "min-h-14 gap-3.5" : "min-h-12 gap-3"}`}
               >
-              {ranked && <TrackArt track={track} small className="h-[52px] w-[52px] shrink-0 rounded-lg" />}
-              {art && !ranked && (
+                            {art && (
                 <span className="relative shrink-0">
                   <TrackArt track={track} small className={roomy ? "h-[52px] w-[52px] rounded-lg" : "h-11 w-11 rounded-md"} />
                   {isCurrent && isPlaying && (
@@ -287,7 +267,7 @@ export default function TrackList({
               )}
               <span className="min-w-0 flex-1">
                 <p
-                  className={`flex items-baseline gap-2 ${ranked || roomy ? "text-[15.5px] font-medium" : "text-sm"} ${
+                  className={`flex items-baseline gap-2 ${roomy ? "text-[15.5px] font-medium" : "text-sm"} ${
                     isCurrent ? "font-medium text-accent" : "text-text"
                   }`}
                 >
@@ -296,7 +276,7 @@ export default function TrackList({
                   ) : (
                     <>
                       <span className="truncate">{ayat ? track.title : trackDisplayTitle(track)}</span>
-                      <SurahArabic number={track.surahNumber} className={`${ranked || roomy ? "text-[17px]" : "text-base"} font-normal text-muted`} />
+                      <SurahArabic number={track.surahNumber} className={`${roomy ? "text-[17px]" : "text-base"} font-normal text-muted`} />
                     </>
                   )}
                 </p>
@@ -308,7 +288,7 @@ export default function TrackList({
                     length shows before you commit to playing it; an unknown
                     one is left out rather than shown as 0:00, which would read
                     as a broken recording. */}
-                <p className={`truncate ${ranked || roomy ? "mt-0.5 text-[13px]" : "text-xs"} text-muted tabular-nums`}>
+                <p className={`truncate ${roomy ? "mt-0.5 text-[13px]" : "text-xs"} text-muted tabular-nums`}>
                   {[
                     byReciter ? ayatOf(track) : null,
                     showReciter && !byReciter ? track.reciterName : null,

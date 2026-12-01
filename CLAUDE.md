@@ -359,6 +359,8 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   (`components/scroll-top-on-push.tsx`): Next skips its own scroll when the
   new page's top is on screen, and under the clock a list scrolled <62pt
   passed its offset on. Back keeps its place (`pnpm test:phone pushtop`).
+- A reciter page's Popular shows each surah's number, never its place: the
+  column is the surah's number on the whole page (`pnpm test:phone popularnum`).
   `TopFadeAtRest`, or the layout's status-bar fade covers its top in the Home
   Screen app (`pnpm test:phone band`).
 - **Sheets and overlays portal to `document.body`** (`BottomSheet`, the

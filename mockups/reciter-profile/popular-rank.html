@@ -1,0 +1,67 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Layl — Popular's place vs the surah's number</title>
+<style>
+  @font-face { font-family:"Amiri"; src:url(amiri-arabic.woff2) format("woff2"); }
+  @font-face { font-family:"Geist"; src:url(geist.woff2) format("woff2"); font-weight:100 900; }
+  :root { --bg:#080d13; --surface:#0f161e; --border:#202b37; --text:#f4f4f5; --muted:#97a3b0; --accent:#34d399; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { background:#03060a; color:var(--text); font-family:"Geist",system-ui,sans-serif; }
+  #sheet { padding:40px 24px 56px; width:1800px; display:flex; gap:36px; justify-content:center; }
+  .col { width:390px; }
+  .label { font-size:13px; color:var(--muted); text-align:center; line-height:1.45; height:66px; margin-bottom:12px; }
+  .label b { color:var(--text); font-size:17px; display:block; margin-bottom:4px; }
+  .phone { width:390px; height:800px; border-radius:40px; background:var(--bg); border:10px solid #1a1f26; overflow:hidden; padding:22px 14px 0; }
+  h2 { font-size:20px; font-weight:700; letter-spacing:-.4px; margin:0 0 4px 4px; }
+  h2.next { margin-top:26px; }
+  .r { display:flex; align-items:center; gap:12px; min-height:68px; border-bottom:1px solid rgba(32,43,55,.7); padding-left:4px; }
+  .r img { width:52px; height:52px; border-radius:8px; object-fit:cover; flex:none; }
+  .n { width:24px; text-align:center; color:var(--muted); font-size:14px; font-weight:600; flex:none; font-variant-numeric:tabular-nums; }
+  .t { flex:1; min-width:0; }
+  .a { font-size:15.5px; font-weight:500; display:flex; align-items:baseline; gap:8px; }
+  .a span:first-child { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .ar { font-family:"Amiri",serif; font-size:17px; color:var(--muted); flex:none; }
+  .b { font-size:13px; color:var(--muted); margin-top:3px; white-space:nowrap; }
+  .b em { font-style:normal; color:var(--accent); font-weight:600; }
+  .dots { width:28px; color:var(--muted); font-size:18px; flex:none; text-align:center; }
+  /* Tiles */
+  .tiles { display:flex; gap:12px; overflow:hidden; margin:6px -14px 0 0; padding:0 0 4px 4px; }
+  .tile { width:138px; flex:none; }
+  .tile img { width:138px; height:138px; border-radius:10px; object-fit:cover; display:block; }
+  .tile .a { margin-top:8px; font-size:14.5px; gap:6px; }
+  .tile .ar { font-size:16px; }
+  .tile .b { font-size:12.5px; }
+</style>
+</head>
+<body>
+<div id="sheet"></div>
+<script>
+// What a reciter's page shows today: Popular's place 1-3, then every
+// recitation with its surah's number in the same column (pick 1 of
+// numbers.png, Nov 30 2026).
+const POP = [[26,"Ash-Shu'ara","الشعراء","26:24",1],[18,"Al-Kahf","الكهف","24:40",1],[2,"Al-Baqarah","البقرة","1:58:05",1]];
+const ALL = [[1,"Al-Fatihah","الفاتحة","1:03",1],[2,"Al-Baqarah","البقرة","1:58:05",1],[3,"Aal-E-Imran","آل عمران","1:09:49",1],[18,"Al-Kahf","الكهف","24:40",1],[26,"Ash-Shu'ara","الشعراء","26:24",1],[55,"Ar-Rahman","الرحمن","8:21",1]];
+const under = (d, w) => `${d}${w ? ` · <em>Full surah</em>` : ""}`;
+const name = (n, ar) => `<span>${n}</span><span class="ar">${ar}</span>`;
+const row = (left, [s, n, ar, d, w]) => `<div class="r">${left}<img src="shatri.jpeg"><div class="t"><div class="a">${name(n, ar)}</div><div class="b">${under(d, w)}</div></div><div class="dots">⋮</div></div>`;
+const num = (x) => `<div class="n">${x}</div>`;
+const all = `<h2 class="next">All recitations</h2>` + ALL.map((r) => row(num(r[0]), r)).join("");
+const tiles = `<div class="tiles">` + POP.map(([s, n, ar, d, w]) => `<div class="tile"><img src="shatri.jpeg"><div class="a">${name(n, ar)}</div><div class="b">${under(d, w)}</div></div>`).join("") + `</div>`;
+
+const V = [
+  ["Now", "Popular's place, 1 to 3, in the column where the list under it has the surah's number. \"1 · Ash-Shu'ara\" reads as surah 1.",
+    POP.map((r, i) => row(num(i + 1), r)).join("")],
+  ["1 · The surah's number in Popular too", "The column means one thing on the whole page. Popular's order still says what's played most.",
+    POP.map((r) => row(num(r[0]), r)).join("")],
+  ["2 · No number in Popular", "The photo starts at the edge. Popular's rows sit a column left of the list under them.",
+    POP.map((r) => row("", r)).join("")],
+  ["3 · Popular as tiles", "A row of large pictures, scrolled sideways, as Spotify shows an artist's releases. No number to read.",
+    tiles],
+];
+document.getElementById("sheet").innerHTML = V.map(([b, p, pop]) =>
+  `<div class="col"><div class="label"><b>${b}</b>${p}</div><div class="phone"><h2>Popular</h2>${pop}${all}</div></div>`).join("");
+</script>
+</body>
+</html>

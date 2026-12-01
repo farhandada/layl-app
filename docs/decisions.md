@@ -2660,6 +2660,22 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   back at its 25pt, checked in the Simulator), not for a `#` address
   (`scroll-to-hash.tsx`), not into or out of Discover (drawn over the page).
   `pnpm test:phone pushtop` (fails with the scroll removed).
+- **A reciter page's Popular shows each surah's number, not its place.** The
+  owner, Dec 1 2026: Popular "shows number on the side. thats misleading now
+  that we use numbers for the surahs number". The surah's number had gone
+  into the column where Popular kept its place (pick 1 of
+  `mockups/reciter-profile/numbers.png`, Nov 30), so "1 · Ash-Shu'ara" sat
+  above "1 · Al-Fatihah" and read as surah 1. Shown
+  `mockups/reciter-profile/popular-rank.png`: Now / 1 the surah's number in
+  Popular too / 2 no number in Popular / 3 Popular as sideways tiles. I
+  recommended 1 (one meaning per column, rows still line up, Popular's order
+  still says what is played most); **picked 1**. Popular is now the same
+  `TrackList` as All recitations (`showNumber roomy markFull`); the `ranked`
+  prop is gone. A row with no surah leaves the column blank rather than
+  falling back to its place (`?? i + 1` did, the same misreading).
+  Simulator (iPhone 17, Safari): Hani Arrifai's Popular 18, 26, 67, 2, 112
+  over All's 1, 2… (`popular-rank-built.png`). `pnpm test:phone popularnum`
+  (old code: 1, 2, 3, 4, 5 on all three reciters checked).
 - **`pnpm test:targets` walks every screen for both sign-ins, and is what
   holds the 48px rule.** Nothing checked it until Nov 2026, and a walk of the
   whole app that month (the owner: "go do all of them") found it broken where

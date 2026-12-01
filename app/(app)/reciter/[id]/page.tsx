@@ -184,12 +184,14 @@ export default async function ReciterPage({ params }: Props) {
           (the owner's pick, Nov 2026). Only where there's more than Popular
           would show: a reciter with three recitations would list them twice.
           The five are everyone's plays, testers' included. Both lists are
-          the same row, the reciter's photo at the left; Popular adds its
-          place. */}
+          the same row: the surah's number, then the reciter's photo. Popular
+          showed its place, 1-5, in that column until Dec 1 2026, where it
+          read as the surah's number (pick 1 of
+          mockups/reciter-profile/popular-rank.png). */}
       {popular.length > 0 && tracks.length > popular.length && (
         <>
           <h2 className="mb-1 px-1 text-xl font-bold tracking-tight">Popular</h2>
-          <TrackList tracks={popular} ranked markFull />
+          <TrackList tracks={popular} showNumber roomy markFull />
           <h2 className="mt-7 mb-1 px-1 text-xl font-bold tracking-tight">All recitations</h2>
         </>
       )}
