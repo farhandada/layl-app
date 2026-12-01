@@ -471,8 +471,8 @@ export type ExtractedAudio = {
  * seeks exactly, and is what every mp3quran file already is. The owner
  * re-checked Al-Isra 10 on a CBR copy and the highlight landed on the "wa";
  * the eleven files stored before this were converted by
- * scripts/cbr-convert.ts. 160k: the highest per-recording average the VBR
- * level below produced (163kbps), so stereo recordings lose nothing to it.
+ * scripts/cbr-convert.ts. It was 160k stereo, the highest per-recording
+ * average the VBR level below produced (163kbps); now 96k mono, below.
  *
  * What follows is the history of the VBR level this replaced — level 2, LAME's
  * "transparent" preset:
@@ -490,18 +490,21 @@ export type ExtractedAudio = {
  * original beside its render. Audio lives on R2's free 10GB, so this is the
  * difference between roughly 230 and 300 half-hour recordings.
  *
- * Deliberately not downmixed to mono, though one voice suggests it and it
- * would halve the first row again (93kbps): that recording's side channel
- * sits only 14dB under its middle — a mosque's own reverberation — and
- * throwing that away is a choice about how the recitation sounds, not about
- * how it is stored. Where the two channels are identical, joint stereo
- * already costs almost nothing, which is the second row.
+ * Mono at 96k since Dec 1 2026, the owner's call by ear. This paragraph used
+ * to keep stereo on purpose: a mosque recording's side channel (its own
+ * reverberation) sat only 14dB under the middle, and dropping it was "a
+ * choice about how the recitation sounds". The owner made that choice on the
+ * same 45s of Ahmed Ali's As-Saffat at 160k stereo and at 96k mono — "i cant
+ * tell a difference" — with R2's free 10GB the constraint. 40% less per import,
+ * per listener's data and per download. Playback reads each file's own
+ * bitrate (mp3quran is 64k mono beside these), and detection hears 16k mono.
  *
  * New imports only. Nothing already stored is touched: re-encoding an mp3 to
  * a smaller mp3 is a second lossy generation, which the `-c copy` rule in
  * CLAUDE.md exists to prevent.
  */
-const STORED_MP3_BITRATE = "160k";
+const STORED_MP3_BITRATE = "96k";
+const STORED_MP3_CHANNELS = "1";
 
 /**
  * Downloads the best audio stream, transcodes it to mp3 ourselves, and
@@ -542,6 +545,8 @@ export async function extractAudio(
           "libmp3lame",
           "-b:a",
           STORED_MP3_BITRATE,
+          "-ac",
+          STORED_MP3_CHANNELS,
           filePath,
         ],
         { timeout: DOWNLOAD_TIMEOUT_MS, maxBuffer: 32 * 1024 * 1024 },

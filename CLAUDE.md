@@ -95,7 +95,7 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   `public/sw.js` repeats them inline. Change both together (`pnpm test:sw`).
 - **All audio cuts use `-c copy`; never re-encode.** One exception, OK'd by the
   owner: stored files are **CBR MP3** (iOS seeks VBR inaccurately). Imports encode
-  160k CBR (`lib/extract.ts`); a new stored file's header must say `Info`, not
+  96k mono CBR (`lib/extract.ts`); a new stored file's header must say `Info`, not
   `Xing`. `scripts/cbr-convert.ts` converts, proving 0 ms offset first.
 - **A stored length is measured** (`pnpm lengths:check`, `lib/mp3-length.ts`),
   never read off the head.

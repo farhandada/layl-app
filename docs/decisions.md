@@ -3102,6 +3102,14 @@ Same day, the owner's rule: once a reciter has a full mushaf, no coverage
 hunt for excerpts; only standouts (live whole surahs, full nights, a style
 the mushaf lacks).
 
+### Link imports are stored 96k mono (Dec 1 2026)
+
+`lib/extract.ts` encoded 160k stereo CBR and kept stereo on purpose (a
+mosque's reverberation in the side channel). With R2's free 10GB the limit,
+the owner heard the same 45s of Ahmed Ali's As-Saffat at 160k stereo and at
+96k mono: "i cant tell a difference". New link imports are 96k mono CBR
+(Info header checked); stored files are not re-encoded, and uploads keep
+their own audio. Playback already mixed 64k mono (mp3quran) with 160k stereo.
 
 ## Conventions
 
