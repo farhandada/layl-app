@@ -223,6 +223,9 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   light is the only difference; U+06DD and digits as one string; fixed-width
   footer chips; Amiri (`public/fonts/amiri-arabic.woff2`, not next/font).
   `pnpm test:phone focus`.
+- The player's card (`components/follow-card.tsx`): before, heard + meaning,
+  next, one size; rolled by reading the layout each frame, never a fixed
+  CSS transform (`pnpm test:phone card`).
 
 ### Playback, levelling, Skip breaks
 - **Nothing may route `<audio>` through Web Audio** (iOS silences it in the

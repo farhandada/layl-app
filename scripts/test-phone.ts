@@ -108,20 +108,48 @@ async function checkSeeAllLands(browser: Browser) {
  * published or measured timings), and those draw no Follow along card.
  */
 async function openFollowAlong(page: Page): Promise<{ trackId: string; ayat: Ayah[] }> {
+  const found = await playWithTimeline(page);
+  await page.getByText("Follow along", { exact: true }).tap();
+  await page.locator("[data-ayah]").first().waitFor();
+  // PHONE_SHOT=<file.png> keeps a picture of follow-along as it opened,
+  // for looking at a change to its type or its header.
+  if (process.env.PHONE_SHOT) {
+    await page.evaluate(() => document.fonts.ready);
+    await page.waitForTimeout(1200);
+    await page.screenshot({ path: process.env.PHONE_SHOT });
+  }
+  return found;
+}
+
+/** A recitation of SURAH with a timeline, playing muted, the full player open. */
+async function playWithTimeline(page: Page): Promise<{ trackId: string; ayat: Ayah[] }> {
   await page.goto(`${BASE}/surah/${SURAH}`);
-  const buttons = page.locator('button[aria-label^="Play "]');
-  const count = await buttons.count();
-  for (let i = 0; i < count; i++) {
-    const ayatResponse = page
-      .waitForResponse((r) => /\/api\/tracks\/[^/]+\/ayat/.test(r.url()), { timeout: 15_000 })
-      .catch(() => null);
-    await buttons.nth(i).tap();
-    const res = await ayatResponse;
-    if (!res || !res.ok()) continue;
+  // By name, read once: a row that starts playing is renamed "Pause …", which
+  // shifts every index after it.
+  const labels = await page.locator('button[aria-label^="Play "]').evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")!));
+  // The player asks for a track's ayat more than once (bar, sheet), so a
+  // late answer for the track tapped before can arrive after the next tap:
+  // judge only the newest track asked about.
+  const asked: string[] = [];
+  page.on("request", (r) => {
+    const m = r.url().match(/\/api\/tracks\/([^/]+)\/ayat/);
+    if (m) asked.push(m[1]);
+  });
+  for (const label of labels) {
+    const from = asked.length;
+    const button = page.locator(`button[aria-label="${label}"]`);
+    if ((await button.count()) !== 1) continue;
+    await button.tap();
+    const deadline = Date.now() + 15_000;
+    while (asked.length === from && Date.now() < deadline) await page.waitForTimeout(200);
+    if (asked.length === from) continue;
+    const id = asked[asked.length - 1];
+    const res = await page.request.get(`${BASE}/api/tracks/${id}/ayat`);
+    if (!res.ok()) continue;
     const body = await res.json().catch(() => null);
     const ayat: Ayah[] = (body?.ayat ?? body?.timeline?.ayat ?? []).filter((a: Ayah) => a.ayah > 0);
     if (ayat.length < 10) continue;
-    const trackId = res.url().match(/\/api\/tracks\/([^/]+)\/ayat/)![1];
+    const trackId = id;
     await page.waitForFunction(() => {
       const a = document.querySelector("audio");
       return a && !a.paused && a.currentTime > 0.2;
@@ -130,15 +158,7 @@ async function openFollowAlong(page: Page): Promise<{ trackId: string; ayat: Aya
       document.querySelector("audio")!.muted = true;
     });
     await page.locator('button[aria-label="Open now playing"]').tap();
-    await page.getByText("Follow along", { exact: true }).tap();
-    await page.locator("[data-ayah]").first().waitFor();
-    // PHONE_SHOT=<file.png> keeps a picture of follow-along as it opened,
-    // for looking at a change to its type or its header.
-    if (process.env.PHONE_SHOT) {
-      await page.evaluate(() => document.fonts.ready);
-      await page.waitForTimeout(1200);
-      await page.screenshot({ path: process.env.PHONE_SHOT });
-    }
+    await page.locator("[data-card-focus]").waitFor();
     return { trackId, ayat };
   }
   throw new Error(`No recitation of surah ${SURAH} in this library has a timeline; set PHONE_SURAH.`);
@@ -1761,6 +1781,88 @@ async function checkSleepTimer(browser: Browser) {
   await page.context().close();
 }
 
+/**
+ * The Follow along card on the full player (components/follow-card.tsx, the
+ * owner's pick 1, Nov 30 2026): the ayah being heard rests at the same place
+ * in the card, and when the next one comes the lines roll to it — every frame
+ * a small step, never the whole distance at once, ending exactly in place
+ * even though the meaning opening under the new ayah moves the lines while
+ * they roll. A tap opens follow-along.
+ */
+async function checkFollowCard(browser: Browser) {
+  const page = await signedInPage(browser);
+  const { ayat } = await playWithTimeline(page);
+  console.log(`      card: ${ayat.length} ayat`);
+  // Two ayat that follow on, past the first few, the first short.
+  const at = ayat.findIndex((a, i) => i > 3 && ayat[i + 1]?.ayah === a.ayah + 1 && a.endSeconds - a.startSeconds <= 12);
+  const first = ayat[at];
+  const next = ayat[at + 1];
+  const audio = 'audio:not([data-clip-audio])';
+  // Moved on the moment the sheet is open, while the card's first settling
+  // is still running: that roll once kept the ayah it started with, and the
+  // card stayed on the Basmala.
+  await page.evaluate(([sel, t]) => { document.querySelector<HTMLAudioElement>(sel as string)!.currentTime = t as number; }, [audio, (first.startSeconds + first.endSeconds) / 2]);
+  await page.locator("[data-card-window]").scrollIntoViewIfNeeded();
+  await page.waitForTimeout(1500);
+
+  const resting = () =>
+    page.evaluate(() => {
+      const win = document.querySelector<HTMLElement>("[data-card-window]")!.getBoundingClientRect();
+      const row = document.querySelector<HTMLElement>("[data-card-focus]")!;
+      return {
+        top: Math.round(row.getBoundingClientRect().top - win.top),
+        lit: row.hasAttribute("data-card-lit"),
+        text: row.innerText.split("\n")[0].trim(),
+      };
+    });
+  const want = (first as Ayah & { text?: string }).text?.trim();
+  const before = await resting();
+  check("card: the ayah heard is the one in focus, lit", before.lit && (!want || before.text === want), `${before.lit ? "lit" : "unlit"}: ${before.text.slice(0, 30)}`);
+  check("card: and rests in its place", Math.abs(before.top - 46) <= 2, `${before.top}px from the window's top, wanted 46`);
+
+  // Every frame across the change, the row of the ayah that comes next.
+  await page.evaluate((n) => {
+    const w = window as unknown as { __card: [number, number][]; __stop: boolean };
+    const win = document.querySelector<HTMLElement>("[data-card-window]")!;
+    const all = [...document.querySelectorAll<HTMLElement>("[data-card-ayah]")];
+    const el = all[n];
+    w.__card = [];
+    w.__stop = false;
+    const tick = () => {
+      w.__card.push([performance.now(), el.getBoundingClientRect().top - win.getBoundingClientRect().top]);
+      if (!w.__stop) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }, await page.evaluate(() => [...document.querySelectorAll<HTMLElement>("[data-card-ayah]")].findIndex((e) => e.hasAttribute("data-card-focus")) + 1));
+  await page.evaluate(([sel, t]) => { document.querySelector<HTMLAudioElement>(sel as string)!.currentTime = t as number; }, [audio, next.startSeconds - 0.6]);
+  await page.waitForTimeout(2600);
+  const frames = await page.evaluate(() => {
+    const w = window as unknown as { __card: [number, number][]; __stop: boolean };
+    w.__stop = true;
+    return w.__card;
+  });
+  const tops = frames.map((f) => f[1]);
+  const travel = Math.abs(tops[tops.length - 1] - tops[0]);
+  // Per 60Hz frame's worth of time: headless WebKit drops frames, and after a
+  // long one the ease rightly takes a longer step. A jump is a large share of
+  // the way covered in about one frame's time, whatever the frame rate.
+  let worst = 0;
+  for (let k = 1; k < frames.length; k++) {
+    const frames60 = Math.max(1, (frames[k][0] - frames[k - 1][0]) / (1000 / 60));
+    worst = Math.max(worst, Math.abs(tops[k] - tops[k - 1]) / frames60);
+  }
+  const moving = tops.filter((t, k) => k > 0 && Math.abs(t - tops[k - 1]) > 0.5).length;
+  check("card: the next ayah rolls up to its place", travel > 30, `${travel.toFixed(0)}px over ${tops.length} frames`);
+  check("card: in small steps, never one jump", worst <= travel * 0.2, `largest ${worst.toFixed(1)}px per 60Hz frame of ${travel.toFixed(0)}, ${moving} frames moving`);
+  const after = await resting();
+  check("card: and comes to rest exactly in place", Math.abs(after.top - 46) <= 1 && after.lit, `${after.top}px, ${after.lit ? "lit" : "unlit"}`);
+
+  await page.locator("[data-card-window]").tap();
+  const opened = await page.locator("[data-ayah]").first().waitFor({ timeout: 3000 }).then(() => true, () => false);
+  check("card: a tap opens follow-along", opened, opened ? "open" : "nothing opened");
+  await page.context().close();
+}
+
 async function main() {
   const browser = await launchWebKit({ headless: !headed });
   const want = (name: string) => only.length === 0 || only.includes(name);
@@ -1782,6 +1884,7 @@ async function main() {
     if (want("discover") || want("gap")) await checkFeedMeetsBar(browser);
     if (want("discover")) await checkDiscover(browser);
     if (want("discover") || want("slow")) await checkDiscoverSlow(browser);
+    if (want("card")) await checkFollowCard(browser);
     if (want("english") || want("repeat") || want("focus")) {
       const page = await signedInPage(browser);
       const { trackId, ayat } = await openFollowAlong(page);

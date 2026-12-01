@@ -6,7 +6,6 @@ import { createPortal } from "react-dom";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  BookOpenText,
   ChevronDown,
   ChevronsRight,
   Heart,
@@ -21,6 +20,7 @@ import {
   SkipForward,
 } from "lucide-react";
 import FollowAlong, { useAyahTimeline } from "@/components/follow-along";
+import FollowCard from "@/components/follow-card";
 import { useSwipeToClose } from "@/components/use-swipe-to-close";
 import { usePlayer } from "@/components/player-provider";
 import QueueSheet from "@/components/queue-sheet";
@@ -203,14 +203,17 @@ export default function NowPlayingSheet({
   }
 
   // The card's ayah: the one being recited, or — between ayat, where nothing
-  // is lit — the one that comes next, shown unlit.
+  // is lit — the one that comes next, shown unlit; after the last, the last.
   const litIndex = timeline ? activeAyahIndex(timeline.ayat, currentTime) : -1;
   const cardLit = litIndex !== -1;
-  const cardAyah = timeline
-    ? cardLit
-      ? timeline.ayat[litIndex]
-      : (timeline.ayat.find((a) => a.startSeconds > currentTime) ?? null)
-    : null;
+  const cardFocus = !timeline
+    ? -1
+    : cardLit
+      ? litIndex
+      : (() => {
+          const next = timeline.ayat.findIndex((a) => a.startSeconds > currentTime);
+          return next !== -1 ? next : timeline.ayat.length - 1;
+        })();
 
   // Rendered into <body> rather than where it sits in the tree. The player bar
   // this sheet opens from lives inside the fixed bottom stack, and that wrapper
@@ -255,7 +258,7 @@ export default function NowPlayingSheet({
 
       <div
         ref={scrollerRef}
-        className="flex min-h-0 flex-1 flex-col overflow-y-auto px-6 pb-6"
+        className="flex min-h-0 flex-1 flex-col overflow-y-auto px-6 pb-[calc(env(safe-area-inset-bottom)+32px)]"
       >
         {/* ---- artwork ---- */}
         <div className="mx-auto w-full max-w-sm shrink-0">
@@ -497,38 +500,17 @@ export default function NowPlayingSheet({
         )}
 
         {/* ---- follow along ---- */}
-        {/* A card under the controls with the ayah being recited, the way
-            Spotify shows the line being sung, rather than a button naming a
-            range. It lights an ayah only while that ayah is heard: through
-            dhikr or a pause it shows the next one, unlit (MAX_HOLD_SECONDS). */}
-        {timeline && (
-          <button
-            onClick={() => setFollowAlongFor(current.id)}
-            className="mx-auto mt-6 w-full max-w-sm shrink-0 rounded-2xl border border-border bg-surface px-4 pt-3.5 pb-4 text-left transition active:scale-[0.99]"
-          >
-            <span className="flex items-center gap-2 text-sm font-semibold">
-              <BookOpenText size={16} className="text-accent" />
-              <span className="flex-1">Follow along</span>
-              <span className="text-xs font-normal text-muted">
-                {cardAyah
-                  ? cardAyah.ayah === 0
-                    ? "Basmala"
-                    : `${timeline.surahName ?? "Ayah"} ${cardAyah.ayah}`
-                  : ""}
-              </span>
-            </span>
-            {cardAyah && (
-              <span
-                dir="rtl"
-                lang="ar"
-                className={`mt-2 line-clamp-2 text-right font-arabic text-[22px] leading-[1.9] transition-colors ${
-                  cardLit ? "text-text" : "text-muted/70"
-                }`}
-              >
-                {cardAyah.text}
-              </span>
-            )}
-          </button>
+        {/* The ayah being recited, with the one before and the next, as
+            Spotify shows the line being sung (components/follow-card.tsx). It
+            lights an ayah only while that ayah is heard: through dhikr or a
+            pause it shows the next one, unlit (MAX_HOLD_SECONDS). */}
+        {timeline && cardFocus !== -1 && (
+          <FollowCard
+            timeline={timeline}
+            focus={cardFocus}
+            lit={cardLit}
+            onOpen={() => setFollowAlongFor(current.id)}
+          />
         )}
       </div>
 
