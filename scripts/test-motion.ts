@@ -28,6 +28,7 @@
  * A page that navigates is reported as navigation and not judged.
  */
 import "dotenv/config";
+import { watch } from "node:fs";
 import { devices, type Browser, type Page } from "playwright";
 import { launchWebKit } from "./webkit-ready";
 
@@ -49,7 +50,16 @@ const SKIP =
 
 /** `gap`: ms since the frame before. Two frames' worth or less is a cut; more is a stall. */
 type Cut = { label: string; step: number; at: number; dir: "in" | "out"; gap: number };
-type Sample = { frames: number; ms: number; cuts: Cut[]; opened: string[] };
+type Sample = { frames: number; ms: number; cuts: Cut[]; opened: string[]; reloaded?: boolean };
+
+/**
+ * Hot reloads seen so far. Other sessions edit files while this runs, and
+ * Fast Refresh re-creates what is open: a streak sheet vanished and came
+ * back mid-rise as player-provider.tsx was saved (Nov 30 2026), and nine
+ * openings in a row with nothing saved were smooth. A press that saw one
+ * is reported as "reload", not failed.
+ */
+let reloads = 0;
 
 /** Installed before any page script. Plain JS: it runs in the page. */
 const SAMPLER = `(() => {
@@ -174,13 +184,14 @@ function analyse(frames: Frame[]): Sample {
 }
 
 async function sample(page: Page, act: () => Promise<unknown>): Promise<Sample> {
+  const before = reloads;
   await page.evaluate(() => (window as unknown as { __motion: { start(): void } }).__motion.start());
   await act();
   await page.waitForTimeout(SETTLE_MS);
   const frames = (await page.evaluate(() =>
     (window as unknown as { __motion: { stop(): unknown } }).__motion.stop(),
   )) as Frame[];
-  return analyse(frames);
+  return { ...analyse(frames), reloaded: reloads !== before };
 }
 
 /** What is open on top of the page right now: the topmost overlay's selector key, or null. */
@@ -344,6 +355,13 @@ async function main() {
   await context.addInitScript("window.__name = (f) => f");
   await context.addInitScript(SAMPLER);
   const page = await context.newPage();
+  // Next 16 logs nothing in the page on a hot reload, so the source is
+  // watched instead: a save anywhere the app is built from counts.
+  for (const dir of ["app", "components", "lib"]) {
+    watch(dir, { recursive: true }, () => {
+      reloads++;
+    }).unref();
+  }
   const res = await page.request.get(`${BASE}/api/dev/as?role=owner`, { maxRedirects: 0 });
   if (res.status() >= 400) throw new Error(`Couldn't sign in through /api/dev/as (${res.status()})`);
 
@@ -416,9 +434,9 @@ async function main() {
   let bad = 0;
   let slow = 0;
   for (const r of results) {
-    const cut = r.s.cuts.filter((c) => c.gap <= STALL_MS);
+    const cut = r.s.reloaded ? [] : r.s.cuts.filter((c) => c.gap <= STALL_MS);
     const stall = r.s.cuts.filter((c) => c.gap > STALL_MS);
-    const tag = cut.length ? "CUT " : stall.length ? "slow" : "ok  ";
+    const tag = r.s.reloaded && r.s.cuts.length ? "reload" : cut.length ? "CUT " : stall.length ? "slow" : "ok  ";
     if (cut.length) bad++;
     if (!cut.length && stall.length) slow++;
     const what = r.s.cuts.length

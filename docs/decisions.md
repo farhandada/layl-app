@@ -2829,6 +2829,23 @@ mid-rise), and a different one or two others each run — leads for the
 Simulator, not verdicts. Not covered: links (page pushes), inline panels
 under 8% of the screen, second-level buttons inside a sheet.
 
+The reciter-page stall was real (Nov 30 2026, second pass): five openings
+of the player from a reciter's page each froze one or two 73-142ms frames
+in its first 200ms; five from a surah page, none. Taken apart by turning
+things off on the page: both large blurs (the band's 64px, `reciter-band`,
+and the player's blurred art fill, `cover-art`, drawn when a cover isn't
+square) off, or both hidden, left nothing over 36ms; either one alone
+did not. Each is now `will-change-transform`, a layer of its own drawn
+once: worst frame 35ms, and the band pixel-identical in a screenshot diff.
+Only the large cover-art fill, not the `small` one in rows (a layer each).
+A one-off cut on the streak sheet in the same run, never seen in nine
+openings after, came while another session saved `player-provider.tsx`:
+Fast Refresh re-creates what is open. The sweep now watches app/,
+components/ and lib/ and reports a press during a save as "reload", not
+a cut (Next 16 logs nothing in the page for a hot reload). Still slow
+now and then: Discover's Continue full surah opening the player (one
+76-88ms frame), unconfirmed as repeatable.
+
 ## Conventions
 
 - **Comments explain *why*, not *what*.** Most valuable on the non-obvious
