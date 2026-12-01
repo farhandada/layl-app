@@ -1275,6 +1275,93 @@ async function checkHeldOverPlay(browser: Browser) {
 }
 
 /**
+ * A deploy or a dropped connection doesn't reload the page under a playing
+ * recitation (lib/hold-reload.ts). The owner's audio log, Nov 30 2026: taps
+ * on Circles while another session deployed reloaded the app three times in
+ * 26 seconds and the recitation went with it — Next turns a navigation whose
+ * fetch fails into a full page load. The deploy's 502 is put on every
+ * request here; a circle is the screen that showed it, since its board is
+ * fetched on every tap. Then: tapped again while still down (Next's router
+ * must not be left stuck), the server back (everything opens, same page),
+ * and paused (the reload may go ahead — nothing to lose).
+ */
+async function checkHoldReload(browser: Browser) {
+  type Seen = { same: boolean; playing: boolean; path: string };
+  // A page playing on Home with a circle row to tap, or null with no circle.
+  const playingOnHome = async () => {
+    const page = await signedInPage(browser);
+    const loads = { n: 0 };
+    page.on("load", () => loads.n++);
+    await page.goto(`${BASE}/surah/112`);
+    // The dev server's issue badge sits over the tab bar and takes the taps;
+    // it is dev-only and says nothing about this.
+    await page.addStyleTag({ content: "nextjs-portal{display:none!important}" });
+    await page.locator("button", { hasText: /^Play$/ }).first().tap();
+    await page.waitForFunction(() => {
+      const a = document.querySelector<HTMLAudioElement>("audio:not([data-clip-audio])");
+      return a && !a.paused && a.currentTime > 0.2;
+    }, null, { timeout: 30_000 });
+    await page.evaluate(() => {
+      document.querySelector("audio")!.muted = true;
+      (window as unknown as { __samePage: boolean }).__samePage = true;
+    });
+    await page.locator('nav a[href="/"]').first().tap();
+    const row = page.locator('a[href^="/circles/"]').first();
+    try {
+      await row.waitFor({ timeout: 30_000 });
+    } catch {
+      check("a deploy doesn't reload under the recitation", false, `no circle row on ${page.url()}; the owner needs a circle locally`);
+      await page.context().close();
+      return null;
+    }
+    const state = async (path?: RegExp): Promise<Seen> => {
+      if (path) await page.waitForURL(path, { timeout: 15_000 }).catch(() => {});
+      await page.waitForTimeout(1500);
+      return page.evaluate(() => {
+        const a = document.querySelector<HTMLAudioElement>("audio:not([data-clip-audio])");
+        return { same: Boolean((window as unknown as { __samePage?: boolean }).__samePage), playing: Boolean(a && !a.paused), path: location.pathname };
+      });
+    };
+    const said = (s: Seen) => `${s.same ? "same page" : "page reloaded"}, ${s.playing ? "playing" : "silent"}, ${s.path}, ${loads.n} load(s)`;
+    // Caddy's answer for the minute a deploy takes, on every request.
+    const down = () => page.route("**/*", (r) => r.fulfill({ status: 502, body: "" }));
+    return { page, row, loads, state, said, down };
+  };
+
+  const a = await playingOnHome();
+  if (!a) return;
+  await a.down();
+  await a.row.tap();
+  const held = await a.state();
+  check("a tap during a deploy keeps the recitation", held.same && held.playing, a.said(held));
+  await a.page.waitForTimeout(3000);
+  await a.row.tap();
+  const again = await a.state();
+  check("and a second tap there is held too", again.same && again.playing, a.said(again));
+  await a.page.evaluate(() => document.querySelector("audio")!.pause());
+  const before = a.loads.n;
+  await a.row.tap();
+  await a.page.waitForTimeout(2500);
+  check("paused, the load is left to happen", a.loads.n > before, `${a.loads.n - before} load(s) after the pause`);
+  await a.page.context().close();
+
+  const b = await playingOnHome();
+  if (!b) return;
+  await b.down();
+  await b.row.tap();
+  await b.state();
+  await b.page.unroute("**/*");
+  await b.page.locator('nav a[href="/library"]').first().tap();
+  const tab = await b.state(/\/library/);
+  check("the app still navigates after a hold", tab.same && tab.playing && tab.path === "/library", b.said(tab));
+  await b.page.locator('nav a[href="/"]').first().tap();
+  await b.page.locator('a[href^="/circles/"]').first().tap();
+  const back = await b.state(/\/circles\//);
+  check("with the server back the circle opens", back.same && back.playing && back.path.startsWith("/circles/"), b.said(back));
+  await b.page.context().close();
+}
+
+/**
  * A lock-screen Play while hidden resumes a levelled stream from the
  * recitation's own address, at the same place (lib/stuck-resume.ts: on the
  * owner's phone the worker's stream stalled in the background). The lock
@@ -1996,6 +2083,7 @@ async function main() {
     if (want("next")) await checkNextOnEnd(browser);
     if (want("sleep")) await checkSleepTimer(browser);
     if (want("wake")) await checkHeldOverPlay(browser);
+    if (want("reload")) await checkHoldReload(browser);
     if (want("lock")) await checkLockResume(browser);
     if (want("discover") || want("gap")) await checkFeedMeetsBar(browser);
     if (want("discover")) await checkDiscover(browser);

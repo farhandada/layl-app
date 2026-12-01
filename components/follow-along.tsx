@@ -591,8 +591,11 @@ export default function FollowAlong({
         <p className="pointer-events-none min-w-0 flex-1 truncate px-2 text-center text-[15px] font-semibold">
           {timeline.surahName ?? "Follow along"}
         </p>
-        {/* The text's size and English, behind one button: both are set once,
-            and the stepper that sat here took a third of the bar (Nov 2026). */}
+        {/* The text's size, behind one button: it is set once, and the
+            stepper that sat here took a third of the bar (Nov 2026). English
+            is the footer's chip only: it was a switch in this sheet too, left
+            behind when the footer got named buttons (Nov 27), and the owner
+            asked why there were two (Nov 30 2026). */}
         <button
           onClick={() => setSheet("text")}
           aria-label="Text size"
@@ -824,14 +827,19 @@ export default function FollowAlong({
       {sheet === "text" && (
         <BottomSheet title="Text" onClose={() => setSheet("none")}>
           {preview && (
-            <p
-              dir="rtl"
-              lang="ar"
-              className="line-clamp-2 px-5 pb-3 text-center font-arabic leading-[1.85]"
-              style={{ fontSize: arabicPx }}
-            >
-              {preview.text}
-            </p>
+            // The padding outside the clamp: inside it, the clipped box
+            // reached into the padding and a third line's marks showed under
+            // the ellipsis (seen at 24px on Al-Ahzab 22, Nov 30 2026).
+            <div className="px-5 pb-3">
+              <p
+                dir="rtl"
+                lang="ar"
+                className="line-clamp-2 text-center font-arabic leading-[1.85]"
+                style={{ fontSize: arabicPx }}
+              >
+                {preview.text}
+              </p>
+            </div>
           )}
           <div className="flex min-h-14 items-center border-t border-border/60 px-5">
             <span className="flex-1">Arabic size</span>
@@ -877,22 +885,6 @@ export default function FollowAlong({
               <span
                 className={`absolute top-[3px] left-[3px] h-6 w-6 rounded-full bg-white transition-transform ${
                   chosenStep === null ? "translate-x-5" : ""
-                }`}
-              />
-            </span>
-          </button>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={showMeaning}
-            onClick={toggleMeaning}
-            className="flex min-h-14 w-full items-center border-t border-border/60 px-5 text-left"
-          >
-            <span className="flex-1">English</span>
-            <span className={`relative h-[30px] w-[50px] rounded-full transition-colors ${showMeaning ? "bg-accent" : "bg-surface-2"}`}>
-              <span
-                className={`absolute top-[3px] left-[3px] h-6 w-6 rounded-full bg-white transition-transform ${
-                  showMeaning ? "translate-x-5" : ""
                 }`}
               />
             </span>
