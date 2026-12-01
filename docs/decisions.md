@@ -2842,9 +2842,12 @@ A one-off cut on the streak sheet in the same run, never seen in nine
 openings after, came while another session saved `player-provider.tsx`:
 Fast Refresh re-creates what is open. The sweep now watches app/,
 components/ and lib/ and reports a press during a save as "reload", not
-a cut (Next 16 logs nothing in the page for a hot reload). Still slow
-now and then: Discover's Continue full surah opening the player (one
-76-88ms frame), unconfirmed as repeatable.
+a cut (Next 16 logs nothing in the page for a hot reload). Discover's
+Continue full surah opening the player showed one 76-88ms frame in two
+sweeps; five openings in a row after, the worst was 58ms: not
+repeatable, nothing to fix. Its two `/api/plays` posts per opening are
+two events (`start` from the player, `clip` from the feed), not a play
+counted twice.
 
 ## Conventions
 
