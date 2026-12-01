@@ -24,7 +24,7 @@
  *
  * Pure; `lib/trim-partial-ayat.ts` measures, gates and saves.
  */
-import { similarity } from "@/lib/arabic";
+import { arabicWords, similarity } from "@/lib/arabic";
 import type { CheckWord } from "@/lib/cut-check";
 import { ENVELOPE_RATE } from "@/lib/audio-onset";
 import { BASMALA_WORDS, hasPrependedBasmala, loadBySurah } from "@/lib/quran-corpus";
@@ -325,4 +325,33 @@ function voicedSeconds(env: ArrayLike<number>, from: number, to: number): number
   let n = 0;
   for (let k = a; k < b; k++) if (env[k] > voice - 20) n++;
   return n / ENVELOPE_RATE;
+}
+
+/**
+ * Whether a transcript of the audio a cut would take holds all of `ayah` — in
+ * which case the ayah was recited whole and the measured words missed some
+ * of it. The first library dry-run (Dec 1 2026) would have cut the whole of
+ * 13:7, which the CTC model gave only nine of fifteen words, and a whole
+ * 109:1 it heard as "ايها الكافرو"; whisper heard both whole. Read as the
+ * best-matching stretch of the transcript against the ayah's own text, as
+ * one string: whisper splits and joins words its own way ("يا ايها" for
+ * "ياايها").
+ */
+export const WHOLE_HEARD_SIMILARITY = 0.75;
+
+export function heardWhole(transcript: string, surah: number, ayah: number): { whole: boolean; similarity: number } {
+  const want = ayahWords(surah, ayah).join("");
+  const heard = arabicWords(transcript);
+  let best = 0;
+  if (want.length) {
+    for (let i = 0; i < heard.length; i++) {
+      let joined = "";
+      for (let j = i; j < heard.length; j++) {
+        joined += heard[j];
+        if (joined.length > want.length * 1.3) break;
+        if (joined.length >= want.length * 0.7) best = Math.max(best, similarity(joined, want));
+      }
+    }
+  }
+  return { whole: best >= WHOLE_HEARD_SIMILARITY, similarity: best };
 }

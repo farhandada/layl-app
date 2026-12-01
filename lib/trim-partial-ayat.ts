@@ -34,11 +34,16 @@ import {
   type Segment,
 } from "@/lib/edit-map";
 import { measureWords, measuredWordsAvailable } from "@/lib/measured-words";
-import { findPartialAyat, type PartialAyat, type PartialEdge } from "@/lib/partial-ayat";
+import { findPartialAyat, heardWhole, type PartialAyat, type PartialEdge } from "@/lib/partial-ayat";
+import { DETECTION_MODEL, transcribeClip } from "@/lib/detect-audio";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { prisma } from "@/lib/prisma";
 import { loadBySurah } from "@/lib/quran-corpus";
 import { clearResumePoints } from "@/lib/resume-points";
 import { deleteObject, putObject, storageKeyFor } from "@/lib/storage";
+
+const execFileAsync = promisify(execFile);
 
 export type TrimOutcome =
   | { kind: "whole"; note?: string }
@@ -137,6 +142,29 @@ export async function trimPartialAyat(
       planned.some((c) => c.edge === edge && gated.cuts.some((g) => g.startSeconds === c.startSeconds && g.endSeconds === c.endSeconds));
     if (head && !passed("head")) head = null;
     if (tail && !passed("tail")) tail = null;
+    // Heard last: whisper's Qur'an model over what each cut would take. If
+    // that is the whole ayah, it was recited whole and is not cut. Hearing
+    // that fails refuses, as at the gate.
+    for (const c of planned) {
+      const edge = c.edge === "head" ? head : tail;
+      if (!edge) continue;
+      let verdict: { whole: boolean; similarity: number } | null = null;
+      try {
+        const wav = path.join(workDir, `${c.edge}.wav`);
+        await execFileAsync(process.env.FFMPEG_PATH || "ffmpeg", [
+          "-y", "-loglevel", "error", "-ss", String(c.startSeconds), "-t", String(Math.min(c.endSeconds, sourceDuration) - c.startSeconds),
+          "-i", copy.filePath, "-ar", "16000", "-ac", "1", wav,
+        ], { timeout: 120_000 });
+        verdict = heardWhole(await transcribeClip(wav, DETECTION_MODEL), surah, edge.ayah);
+      } catch (err) {
+        refused.push(`${c.edge}: couldn't hear the cut (${String(err).slice(0, 120)})`);
+      }
+      if (!verdict || verdict.whole) {
+        if (verdict) refused.push(`${c.edge}: the cut holds all of ${surah}:${edge.ayah} as heard (${verdict.similarity.toFixed(2)})`);
+        if (c.edge === "head") head = null;
+        else tail = null;
+      }
+    }
     if (!head && !tail) return { kind: "whole", note: refused.join("; ") };
 
     const count = loadBySurah().get(surah)?.length ?? null;

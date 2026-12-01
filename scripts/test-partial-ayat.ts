@@ -14,7 +14,7 @@ import path from "node:path";
 import { alignAyat } from "../lib/ayah-align";
 import { wordsForCheck } from "../lib/cut-check";
 import type { CtcWord } from "../lib/measured-words";
-import { findPartialAyat, type PartialAyat } from "../lib/partial-ayat";
+import { findPartialAyat, heardWhole, type PartialAyat } from "../lib/partial-ayat";
 import { loadBySurah } from "../lib/quran-corpus";
 
 let fail = 0;
@@ -110,6 +110,21 @@ check(
   show(run(said([{ text: ["الحكيم"] }, { text: ayah(31, 10) }, { text: ayah(31, 11) }]), 31)),
   "no head, no tail",
 );
+
+// 9. Heard last: whisper over what each cut would take, from the library's
+// first dry-run (Dec 1 2026). Whole = not cut.
+for (const [label, text, surah, a, want] of [
+  ["13:7, nine words measured, heard whole", "وَيَضُولُ الَّذِينَ كَفَرُوا لَوْلَا أُنْزِلَ عَلَيْهِ آيَةٌ مِنْ رَبِّهِ إِنَّمَا أَنْتَ مُنْذِرُونَوَلِكُلِّ قَوْمٍ هَادٍ", 13, 7, true],
+  ["109:1 after a takbir and Basmala, heard whole", "اللَّهُ أَكْثَرُ بِسْمِ اللَّهِ الرَّحْمَنِ الرَّحِيمِ قُلْ يَا أَيُّهَا الْكَافِرُونَ", 109, 1, true],
+  ["39:73 without its first word: whole enough to keep", "الَّذِينَ اتَّقَوْا رَبَّهُمْ إِذَا الْجَنَّةُ مَرَى حَتَّى إِذَا جَاءُوهَا وَفُتِحَتْ أَبْوَابُهَا وَقَالَ لَهُمْ خَزَنَتُهَا سَلَامٌ عَلَيْكُمْ وَقَالَ لَهُمْ خَزَنُونَ وَقَالُوا الْحَمْسُ لِلَّهِ", 39, 73, true],
+  ["6:159's second half is not whole", "إِنَّمَا أَمْرُهُمْ إِلَى اللَّهِ ثُمَّ يُنَبِّئُهُمْ بِمَا كَانُوا يَفْعَلُونَ", 6, 159, false],
+  ["30:24's second half is not whole", "وَيُنَزِّلُ مِنَ السَّمَاءِ مَاءً فَيُحْيِي بِهِ الْأَرْضَ بَعْدَ مَوْتِهَا إِنَّ فِي ذَلِكَ لَآيَاتٍ لِقَوْمٍ يَعْقِلُونَ", 30, 24, false],
+  ["19:52's last words are not whole", "قُلْ لِلْأَيْمَنِ وَقَرَّبَنَا أَوْ نَجِيًّا", 19, 52, false],
+  ["16:120's first five words are not whole", "إِنَّ إِبْرَاهِيمَ كَانَ أُمَّةً قَانِتًا", 16, 120, false],
+] as const) {
+  const h = heardWhole(text, surah, a);
+  check(`heard: ${label}`, `${h.whole}`, `${want}`);
+}
 
 // ---- ayah-align: an excerpt opening inside an ayah never lights it.
 const lines = (words: string[][], from = 0) => {
