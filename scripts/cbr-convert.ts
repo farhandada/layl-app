@@ -20,6 +20,7 @@
  *
  *   pnpm tsx scripts/cbr-convert.ts <trackId> [--apply]
  *   pnpm tsx scripts/cbr-convert.ts <trackId> --adopt [--apply]
+ *   pnpm tsx scripts/cbr-convert.ts <trackId> --mono [--apply]   (see MONO)
  *
  * `--adopt` is for a recitation this app only streams, whose file is not
  * what its head says. One exists (Nov 2026): Maher Al Meaqli's Al-Insan on
@@ -47,11 +48,36 @@ import { decodedDuration } from "@/lib/audio-trim";
 import { surveyLength } from "@/lib/mp3-length";
 import { prisma } from "@/lib/prisma";
 import { putObject, storageKeyFor } from "@/lib/storage";
+import { measureLoudness } from "@/lib/audio-loudness";
 
 const exec = promisify(execFile);
 const FFMPEG = process.env.FFMPEG_PATH || "ffmpeg";
 /** At or above what the VBR files averaged (Al-Isra: 250 kbps), so nothing audible is given up. */
 const BITRATE = "256k";
+
+/**
+ * `--mono`: the stored library down to what link imports are now stored at,
+ * 96k mono CBR (lib/extract.ts). The owner heard the same 45s at 160k stereo
+ * and 96k mono and couldn't tell them apart, and approved converting what is
+ * already stored to save R2's free 10GB (Dec 1 2026). Only files at 128k or
+ * more: anything smaller is left alone, since a re-encode there saves little
+ * for a second lossy generation. The loudness is measured again on the new
+ * file and written with it, since a downmix moves it a little and a stale
+ * reading would level the track wrong.
+ */
+const MONO = process.argv.includes("--mono");
+const MONO_BITRATE = "96k";
+
+async function probeAudio(file: string): Promise<{ codec: string; channels: number; kbps: number } | null> {
+  try {
+    const { stdout } = await exec("ffprobe", ["-v", "error", "-select_streams", "a:0", "-show_entries",
+      "stream=codec_name,channels,bit_rate", "-of", "json", file]);
+    const st = JSON.parse(stdout).streams?.[0];
+    return st ? { codec: st.codec_name, channels: Number(st.channels), kbps: Number(st.bit_rate) / 1000 } : null;
+  } catch {
+    return null;
+  }
+}
 
 async function fetchTo(url: string, file: string) {
   const res = await fetch(url);
@@ -73,7 +99,11 @@ async function isVbr(file: string): Promise<boolean> {
  * rate than the body is re-encoded at the body's, since that is what the
  * recitation was made at and more would add size and nothing else.
  */
-async function conversionFor(file: string): Promise<string | null> {
+async function conversionFor(file: string, mono = false): Promise<string | null> {
+  if (mono) {
+    const a = await probeAudio(file);
+    return a && a.codec === "mp3" && a.kbps >= 128 ? MONO_BITRATE : null;
+  }
   if (await isVbr(file)) return BITRATE;
   const all = new Uint8Array(await fs.readFile(file));
   const survey = await surveyLength(async (from, to) => ({ bytes: all.subarray(from, to + 1), size: all.length }));
@@ -81,11 +111,11 @@ async function conversionFor(file: string): Promise<string | null> {
   return survey.measured.kind === "head-differs" ? `${survey.measured.bitrate / 1000}k` : BITRATE;
 }
 
-async function toCbr(src: string, dest: string, bitrate: string) {
+async function toCbr(src: string, dest: string, bitrate: string, mono = false) {
   // -vn: a cover picture embedded in the source is a second stream, and an
   // MP3 that carries one puts it in a tag in front of the audio.
   await exec(FFMPEG, ["-hide_banner", "-loglevel", "error", "-y", "-i", src, "-vn", "-map_metadata", "0",
-    "-c:a", "libmp3lame", "-b:a", bitrate, dest], { timeout: 600_000 });
+    "-c:a", "libmp3lame", "-b:a", bitrate, ...(mono ? ["-ac", "1"] : []), dest], { timeout: 600_000 });
 }
 
 /** 10 ms RMS envelope in dB, from a mono 16 kHz decode. */
@@ -120,17 +150,19 @@ function bestLag(a: Float64Array, b: Float64Array, maxLag = 30): number {
 
 /** The decoded length of each file converted this run, by the address it came from. */
 const converted = new Map<string, number>();
+/** Where each converted file sits on disk this run, by the address it came from. */
+const convertedFile = new Map<string, string>();
 
 async function convert(url: string, dir: string, apply: boolean): Promise<string> {
   const src = path.join(dir, `src-${randomUUID()}.mp3`);
   const dest = path.join(dir, `cbr-${randomUUID()}.mp3`);
   await fetchTo(url, src);
-  const bitrate = await conversionFor(src);
+  const bitrate = await conversionFor(src, MONO);
   if (!bitrate) {
-    console.log(`  already constant bitrate: ${url}`);
+    console.log(MONO ? `  under 128k or not mp3, left as it is: ${url}` : `  already constant bitrate: ${url}`);
     return url;
   }
-  await toCbr(src, dest, bitrate);
+  await toCbr(src, dest, bitrate, MONO);
   const [a, b] = await Promise.all([envelope(src), envelope(dest)]);
   const lagMs = bestLag(a, b) * 10;
   const lengthMs = Math.abs(a.length - b.length) * 10;
@@ -141,6 +173,7 @@ async function convert(url: string, dir: string, apply: boolean): Promise<string
   // And the copy has to be what the source was not: the same all the way through.
   if (await conversionFor(dest)) throw new Error("the re-encode is not constant bitrate either; nothing written");
   converted.set(url, await decodedDuration(dest));
+  convertedFile.set(url, dest);
   if (!apply) return url;
   const key = `audio/${randomUUID()}.mp3`;
   return putObject(key, await fs.readFile(dest), "audio/mpeg");
@@ -153,7 +186,7 @@ async function main() {
   if (!trackId) throw new Error("usage: tsx scripts/cbr-convert.ts <trackId> [--adopt] [--apply]");
   const track = await prisma.track.findUniqueOrThrow({
     where: { id: trackId },
-    select: { title: true, audioUrl: true, originalAudioUrl: true, durationSeconds: true },
+    select: { title: true, audioUrl: true, originalAudioUrl: true, durationSeconds: true, loudnessLufs: true },
   });
   const streamed = !storageKeyFor(track.audioUrl);
   if (streamed && !adopt) {
@@ -179,12 +212,18 @@ async function main() {
     if (length !== undefined) {
       console.log(`    length ${length.toFixed(1)}s (stored as ${track.durationSeconds}s)`);
     }
+    // What plays changed, so what levels it is measured again, on the new file.
+    const played = MONO ? convertedFile.get(track.audioUrl) : undefined;
+    const loudness = played ? await measureLoudness(played) : null;
+    if (played) console.log(`    loudness ${track.loudnessLufs} -> ${loudness?.lufs ?? "unmeasured"} LUFS`);
+    if (played && !loudness) throw new Error("the new file's loudness could not be measured; nothing written");
     if (!apply || audioUrl === track.audioUrl) return;
     await prisma.track.update({
       where: { id: trackId },
       data: {
         audioUrl,
         originalAudioUrl,
+        ...(loudness ? { loudnessLufs: loudness.lufs, truePeakDb: loudness.truePeakDb } : {}),
         ...(length !== undefined ? { durationSeconds: Math.round(length) } : {}),
       },
     });
