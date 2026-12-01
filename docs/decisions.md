@@ -1426,8 +1426,7 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   the revamp. Before, "30 minutes" paused at 30:00 wherever the reciter
   was, usually mid-ayah. Now, once the time is up, the ayah under way
   finishes and playback stops in the pause after it (at most 0.4s past the
-  measured end, half the pause if it is shorter); the button reads "Last
-  ayah" meanwhile. Ayat said in one breath (under 0.15s apart) finish
+  measured end, half the pause if it is shorter). Ayat said in one breath (under 0.15s apart) finish
   together. An untimed stretch is treated as recitation, because Skip
   breaks found the gaps in timelines were more often an ayah said again
   than silence: a stop lands only within 0.9s of a timed end, and deeper
@@ -1439,13 +1438,16 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   breaks in `timeupdate`. Run after, it lost to the skip, and a pause's own
   `timeupdate` moved the stopped player across the break to the next
   ayah's start (`pnpm test:phone sleep` caught it: it paused at 390.7s for
-  an ayah ending at 374.5s). The options are now End of this recitation
-  first, then 15 and 30 minutes and 1 hour; 5, 10 and 45 went, being
-  shorter than most surahs or in between. Home's sleep pill
+  an ayah ending at 374.5s). **The panel is unchanged, on purpose**: a
+  shorter list (End of this recitation first, 15/30 min, 1 hour) and a
+  "Last ayah" label were built and pushed without mock-ups, and the owner
+  said so ("u didnt show me any mockups tho"). They were put back the same
+  hour, and three panels wait for a pick
+  (`mockups/sleep-timer/`: 1 now, 2 shorter, 3 now with End first). Home's sleep pill
   (`SleepTimerButton`) was deleted: nothing had rendered it since the
   "Before sleep" shelf went on Nov 20. `pnpm test:sleep-stop` is the rule;
   `pnpm test:phone sleep` moves the page's clock past the timer mid-ayah
-  and fails four ways on the old code (it paused at once, mid-ayah 48 of
+  and failed four ways on the old code (it paused at once, mid-ayah 48 of
   Ash-Shu'ara). It is unconfirmed on a locked iPhone, which the exact-moment
   `setTimeout` is there for, as with repeat-ayah.
 - **Listening time reads as hours past sixty minutes** (`lib/listen-time.ts`:

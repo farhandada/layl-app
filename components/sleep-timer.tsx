@@ -3,12 +3,8 @@
 import { useEffect, useState } from "react";
 import { formatTime } from "@/lib/types";
 
-/**
- * The minutes the sleep timer offers, after "End of this recitation". Six
- * choices down to three, Nov 30 2026: a recitation is not a playlist of
- * three-minute songs, and 5 or 10 minutes is less than most surahs.
- */
-export const SLEEP_OPTIONS = [15, 30, 60] as const;
+/** The minutes the sleep timer offers in the full player. */
+export const SLEEP_OPTIONS = [5, 10, 15, 30, 45, 60] as const;
 
 /** Ticks down once a second so the remaining time stays honest. */
 export function SleepLabel({
@@ -41,7 +37,5 @@ export function SleepLabel({
 
   if (now === null) return <span>Sleep timer</span>;
   const remaining = Math.max(0, Math.round((endsAt - now) / 1000));
-  // Time is up and the ayah under way is being finished (lib/sleep-stop.ts).
-  if (remaining === 0) return <span>Last ayah</span>;
   return <span>{formatTime(remaining)}</span>;
 }

@@ -1619,7 +1619,7 @@ async function checkSurahOrder(browser: Browser) {
  * The sleep timer stops between two ayat, not on the clock
  * (lib/sleep-stop.ts, Nov 30 2026). Set from the full player, its time is
  * made to run out mid-ayah by moving the page's clock on: the recitation
- * must play on, say "Last ayah", and pause after that ayah's measured end and
+ * must play on and pause after that ayah's measured end and
  * before the next one starts. Before the revamp it paused the moment the
  * clock passed, which is the first check failing.
  */
@@ -1648,9 +1648,11 @@ async function checkSleepTimer(browser: Browser) {
   await page.locator('button[aria-label="Open now playing"]').tap();
   await page.getByRole("button", { name: "Sleep timer" }).tap();
   const options = await page.locator("li button, [role=option]").allInnerTexts();
-  const wanted = ["End of this recitation", "15 minutes", "30 minutes", "1 hour"];
+  // The panel as it was; a new look waits for the owner's pick of the
+  // mock-ups (mockups/sleep-timer/), Nov 30 2026.
+  const wanted = ["5 minutes", "10 minutes", "15 minutes", "30 minutes", "45 minutes", "60 minutes", "End of this recitation"];
   const seen = options.map((o) => o.trim()).filter((o) => wanted.includes(o) || /minutes|hour/.test(o));
-  check("sleep: End of this recitation first, then 15, 30, 1 hour", seen.join("|") === wanted.join("|"), seen.join(", "));
+  check("sleep: the panel's options, unchanged", seen.join("|") === wanted.join("|"), seen.join(", "));
 
   // The timer fetches the ayat itself once it is set; let that land.
   const own = page
@@ -1685,9 +1687,7 @@ async function checkSleepTimer(browser: Browser) {
     const a = document.querySelector<HTMLAudioElement>("audio:not([data-clip-audio])")!;
     return { paused: a.paused, at: a.currentTime };
   });
-  const label = (await page.getByRole("button", { name: "Sleep timer" }).innerText()).trim();
   check("sleep: time up mid-ayah plays on", !mid.paused, `${mid.paused ? "paused" : "playing"} at ${mid.at.toFixed(1)}s, ayah ${x.ayah} ends ${x.endSeconds.toFixed(1)}s`);
-  check("sleep: and says Last ayah", label === "Last ayah", `"${label}"`);
 
   // To just before its end, and listen for where it stops.
   const stoppedAt = await page.evaluate(
