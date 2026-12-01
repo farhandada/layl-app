@@ -96,13 +96,13 @@ export default async function ReciterPage({ params }: Props) {
           mockups/reciter-profile/centered.png). */}
       <header className={`relative z-10 mb-4 flex flex-col items-center justify-end text-center ${reciter.photoUrl ? "" : "min-h-[14.5rem]"}`}>
         {/* The owner's photo is a button too: a tap opens Replace and
-            Remove, as the camera above does. */}
-        {reciter.photoUrl &&
-          (canEdit ? (
-            <ReciterPhotoUpload reciterId={reciter.id} name={reciter.name} photoUrl={reciter.photoUrl} cover />
-          ) : (
-            <ReciterCover photoUrl={reciter.photoUrl} />
-          ))}
+            Remove, as the camera above does; with no photo, a tap on the
+            initials picks one. */}
+        {canEdit ? (
+          <ReciterPhotoUpload reciterId={reciter.id} name={reciter.name} photoUrl={reciter.photoUrl} cover />
+        ) : (
+          reciter.photoUrl && <ReciterCover photoUrl={reciter.photoUrl} />
+        )}
         {/* Above the name, never part of it. This page is the only place the
             title is shown: elsewhere a reciter's name is a subtitle to a
             track, where a title would crowd the line it shares with the

@@ -2769,10 +2769,15 @@ circle, hiding the four corners the page then showed. Now:
   ignores).
 - The owner's photo on the page is itself a button opening Replace and
   Remove; the camera stays for a reciter with no photo.
+- With no photo, the faint initials are a button for the owner that picks
+  one, as the camera does (the owner: "do wats best", Nov 30 2026). Unseen,
+  so the page looks as before; it lights only on press, and it covers
+  neither the title's pencil nor the ⋮.
 `pnpm test:phone sheets` holds the square frame, Save and Cancel taking
 taps, a failed save (answered 500 by the test, nothing written) keeping the
-cropper open with its reason, and the photo opening its sheet; on the old
-code it stops at the photo, which was no button.
+cropper open with its reason, the photo opening its sheet, and the initials taking the
+tap; on the old code it stops at the photo, which was no button, and the
+initials check fails with nothing to tap.
 
 ### Nothing appears or vanishes in one frame (`pnpm test:motion`)
 

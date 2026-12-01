@@ -39,7 +39,7 @@ export default function ReciterBand({ name, photoUrl }: { name: string; photoUrl
       ) : (
         <>
           <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_34%,rgb(52_211_153/0.2),rgb(52_211_153/0)_62%),linear-gradient(#0d1a1c,var(--color-bg))]" />
-          <span className="absolute inset-x-0 top-[calc(3rem+env(safe-area-inset-top,0px))] text-center text-[7rem] font-extrabold leading-none tracking-[-0.04em] text-accent/[0.13]">
+          <span data-band-initials className="absolute inset-x-0 top-[calc(3rem+env(safe-area-inset-top,0px))] text-center text-[7rem] font-extrabold leading-none tracking-[-0.04em] text-accent/[0.13]">
             {initials(name)}
           </span>
           <div className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-b from-bg/0 to-bg" />

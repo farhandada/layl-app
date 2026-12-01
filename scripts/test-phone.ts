@@ -1598,6 +1598,44 @@ async function checkHeaderSheets(browser: Browser) {
     await page.locator('[aria-label="Crop photo"] button', { hasText: "Cancel" }).tap();
     await page.waitForSelector('[role="dialog"][aria-label="Crop photo"]', { state: "detached" });
   }
+
+  // With no photo, the faint initials take the tap that picks one, and the
+  // tap area covers neither the title's pencil nor the ⋮ (Nov 30 2026).
+  let bare = false;
+  for (const href of [...new Set(hrefs)].slice(0, 60)) {
+    await page.goto(`${BASE}${href}`);
+    if (await page.locator("[data-band-initials]").count()) { bare = true; break; }
+  }
+  if (!bare) {
+    console.log("      (every reciter has a photo: the initials check had nothing to open)");
+  } else {
+    const where = await page.evaluate(() => {
+      const button = document.querySelector<HTMLElement>("button[data-initials-photo]");
+      if (!button) return null;
+      const b = button.getBoundingClientRect();
+      const initials = document.querySelector("[data-band-initials]")!.getBoundingClientRect();
+      const takes = (el: Element | null) => {
+        if (!el) return true;
+        const r = el.getBoundingClientRect();
+        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        return !!hit && el.contains(hit);
+      };
+      const mid = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+      return {
+        over: b.top < initials.bottom && b.bottom > initials.top,
+        own: !!mid && button.contains(mid),
+        pencil: takes(document.querySelector('button[aria-label^="Honorific:"]')),
+        menu: takes(document.querySelector('button[aria-label^="More options for"]')),
+      };
+    });
+    check(
+      "with no photo, a tap on the initials picks one",
+      !!where && where.over && where.own && where.pencil && where.menu,
+      where
+        ? `over the initials ${where.over}, takes the tap ${where.own}, pencil free ${where.pencil}, ⋮ free ${where.menu}`
+        : "nothing to tap over the initials",
+    );
+  }
   await page.context().close();
 }
 

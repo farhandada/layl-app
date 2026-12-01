@@ -24,7 +24,8 @@ export default function ReciterPhotoUpload({
   reciterId: string;
   name: string;
   photoUrl: string | null;
-  /** Drawn as the page's photo (ReciterCover) instead of the camera. */
+  /** Drawn as the page's photo (ReciterCover), or over the initials where
+   * there is none, instead of the camera. */
   cover?: boolean;
 }) {
   const router = useRouter();
@@ -90,6 +91,20 @@ export default function ReciterPhotoUpload({
               <Loader2 size={26} className="animate-spin text-white" />
             </span>
           )}
+        </button>
+      ) : cover ? (
+        // No photo: the faint initials the band draws are where a photo
+        // goes, so a tap there picks one, as the camera does. Unseen, so
+        // the page looks as a listener's does; it only lights on press.
+        <button
+          type="button"
+          onClick={open}
+          disabled={busy}
+          aria-label="Add a photo"
+          data-initials-photo
+          className="absolute left-1/2 top-0 flex h-24 w-64 -translate-x-1/2 items-center justify-center rounded-2xl transition active:bg-white/[0.06]"
+        >
+          {busy && <Loader2 size={24} className="animate-spin text-text/70" />}
         </button>
       ) : (
         <button
