@@ -1660,7 +1660,15 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   count under each came off Nov 25: too few plays yet to mean anything.
 - **Follow-along keeps the screen on and has a text size.** The Screen
   Wake Lock is held only while follow-along is open and playing, and asked
-  for again on return, since iOS drops it when hidden. A−/A+ steps the Arabic
+  for again on return, since iOS drops it when hidden. Dec 1 2026 a tester
+  wrote "my phone keeps going to sleep on it"; the owner couldn't say which
+  screen. The full player's card shows the ayah and its meaning too, so the
+  lock moved up to the player sheet (`lib/screen-awake.ts`): held while the
+  full player (and follow-along inside it) is open and playing, never for the
+  mini player or another screen. `pnpm test:phone awake` (fails with the lock
+  in follow-along only). Unconfirmed that this was the tester's bug; if the
+  recitation itself stops on lock, that is a different one (ask for the audio
+  log). Home Screen apps get Wake Lock only from iOS 18.4. A−/A+ steps the Arabic
   through `ARABIC_SIZES` (24px is the old size), remembered as
   `layl:arabic-size`. A Home with nothing of its own (a new tester) leads with
   Popular recitations (`getPopularTracks`, one per surah).

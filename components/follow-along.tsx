@@ -170,7 +170,6 @@ export default function FollowAlong({
   const fittedPx = useSyncExternalStore(fit.subscribe, fit.get, fit.get);
   const arabicPx = chosenStep !== null ? ARABIC_SIZES[chosenStep] : (fittedPx ?? FIT_BEFORE_MEASURED);
   const sizeStep = Math.max(0, ARABIC_SIZES.findLastIndex((size) => size <= arabicPx));
-  useScreenAwake(open && isPlaying);
   const [following, setFollowing] = useState(true);
   // Where the lit ayah is once you have scrolled it off the screen: the way
   // back is then a pill to tap, not the page moving by itself.
@@ -1021,34 +1020,3 @@ function subscribeSize(callback: () => void) {
   return () => window.removeEventListener(SIZE_KEY, callback);
 }
 
-/**
- * Keeps the screen on while `on` (the owner's pick, Nov 2026): reading along,
- * the phone dimmed and locked mid-surah. Only while follow-along is open and
- * playing; paused or closed, the phone sleeps as it always does. The Screen
- * Wake Lock API — iOS releases the lock whenever the app is hidden, so it is
- * asked for again on coming back. Where the API is missing, nothing happens.
- */
-function useScreenAwake(on: boolean) {
-  useEffect(() => {
-    if (!on || !("wakeLock" in navigator)) return;
-    let lock: WakeLockSentinel | null = null;
-    let cancelled = false;
-    const request = () => {
-      if (document.visibilityState !== "visible") return;
-      navigator.wakeLock
-        .request("screen")
-        .then((l) => {
-          if (cancelled) void l.release();
-          else lock = l;
-        })
-        .catch(() => {});
-    };
-    request();
-    document.addEventListener("visibilitychange", request);
-    return () => {
-      cancelled = true;
-      document.removeEventListener("visibilitychange", request);
-      void lock?.release().catch(() => {});
-    };
-  }, [on]);
-}

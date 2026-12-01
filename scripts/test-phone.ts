@@ -2119,6 +2119,55 @@ async function checkFitSize(browser: Browser) {
   }
 }
 
+/**
+ * The screen stays on while the full player is open and playing, and only
+ * then. A tester wrote "my phone keeps going to sleep on it" (Dec 1 2026):
+ * the lock was held only inside follow-along, but the player's card shows the
+ * ayah and its meaning and is read too. WebKit here can't lock a screen, so a
+ * stand-in `navigator.wakeLock` counts what is held. Fails with the lock back
+ * in follow-along only (lib/screen-awake.ts).
+ */
+async function checkScreenAwake(browser: Browser) {
+  const page = await signedInPage(browser);
+  await page.addInitScript({
+    content: `(() => {
+      const w = { held: 0, asked: 0 };
+      window.__wake = w;
+      Object.defineProperty(navigator, "wakeLock", { configurable: true, value: {
+        request() {
+          w.asked++; w.held++;
+          let done = false;
+          return Promise.resolve({ release() { if (!done) { done = true; w.held--; } return Promise.resolve(); } });
+        },
+      } });
+    })();`,
+  });
+  const held = () => page.evaluate(() => (window as unknown as { __wake: { held: number } }).__wake.held);
+  const audio = "audio:not([data-clip-audio])";
+  await page.goto(`${BASE}/surah/${SURAH}`);
+  await page.locator("button", { hasText: /^Play$/ }).first().tap();
+  await page.waitForFunction((sel) => {
+    const a = document.querySelector<HTMLAudioElement>(sel);
+    return a && !a.paused;
+  }, audio, { timeout: 30_000 });
+  await page.evaluate((sel) => { document.querySelector<HTMLAudioElement>(sel)!.muted = true; }, audio);
+  await page.waitForTimeout(400);
+  check("mini player playing: the phone may sleep", (await held()) === 0, `held ${await held()}`);
+  await page.locator('button[aria-label="Open now playing"]').tap();
+  await page.waitForTimeout(600);
+  check("full player playing: the screen is kept on", (await held()) === 1, `held ${await held()}`);
+  await page.locator('button[aria-label="Pause"]').last().tap();
+  await page.waitForTimeout(600);
+  check("paused: let go", (await held()) === 0, `held ${await held()}`);
+  await page.locator('button[aria-label="Play"]').last().tap();
+  await page.waitForTimeout(600);
+  check("playing again: kept on again", (await held()) === 1, `held ${await held()}`);
+  await page.locator('button[aria-label="Close now playing"]').tap();
+  await page.waitForTimeout(800);
+  check("player closed: let go", (await held()) === 0, `held ${await held()}`);
+  await page.context().close();
+}
+
 async function main() {
   const browser = await launchWebKit({ headless: !headed });
   const want = (name: string) => only.length === 0 || only.includes(name);
@@ -2136,6 +2185,7 @@ async function main() {
     if (want("next")) await checkNextOnEnd(browser);
     if (want("sleep")) await checkSleepTimer(browser);
     if (want("wake")) await checkHeldOverPlay(browser);
+    if (want("awake")) await checkScreenAwake(browser);
     if (want("reload")) await checkHoldReload(browser);
     if (want("lock")) await checkLockResume(browser);
     if (want("discover") || want("gap")) await checkFeedMeetsBar(browser);

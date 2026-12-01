@@ -38,6 +38,7 @@ import { emitFavoriteChanged, onFavoriteChanged } from "@/lib/streak-event";
 import { scrollBehavior } from "@/lib/motion";
 import { SleepLabel } from "@/components/sleep-timer";
 import StopAfterSheet from "@/components/stop-after-sheet";
+import { useScreenAwake } from "@/lib/screen-awake";
 
 export default function NowPlayingSheet({
   open,
@@ -164,6 +165,9 @@ export default function NowPlayingSheet({
     scroller: scrollerRef,
     handle: headerRef,
   });
+  // The screen stays on while the player is open and playing: its card (and
+  // follow-along, drawn inside this sheet) is read along (lib/screen-awake.ts).
+  useScreenAwake(open && !!current && isPlaying);
 
   if (!open || !current) return null;
 
