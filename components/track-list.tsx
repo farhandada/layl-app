@@ -75,16 +75,18 @@ export default function TrackList({
   /**
    * The picture at the left. Off for a list that's all one reciter with no
    * covers of its own (a reciter page's Popular), where every row would show
-   * the same face; showNumber turns it off too.
+   * the same face.
    */
   art?: boolean;
   /**
    * A chart, as a reciter page's Popular is (option A of
    * mockups/reciter-popular, the owner's pick, Nov 24 2026): the place at the
-   * left, the surah's own picture — never the reciter's face, which every
-   * row would repeat. No play count (the owner, Nov 25 2026: too few plays
-   * yet for the number to mean much). The Arabic name goes, since the
-   * picture is that name.
+   * left, then the same row as the list under it — the recitation's picture,
+   * which on a reciter's page is their photo, and the Arabic name beside the
+   * title. Until Nov 30 2026 the picture was the surah's tile and the Arabic
+   * was left out as a repeat of it; the owner, once All recitations carried
+   * the photo: "shouldn't you also switch that as well". No play count (the
+   * owner, Nov 25 2026: too few plays yet for the number to mean much).
    */
   ranked?: boolean;
   /**
@@ -192,6 +194,9 @@ export default function TrackList({
           const ayat =
             ayatAtRight && track.title === surahName(track.surahNumber) ? ayatOf(track, "–") : null;
           const isCurrent = current?.id === track.id;
+          // Never on a draft or a guess: its surah isn't settled yet.
+          const whole =
+            markFull && !track.needsReview && !track.isDraft && isWholeSurah(track.surahNumber, track.ayahStart, track.ayahEnd);
           const isFavorite = favorites[track.id] ?? false;
           const play = () => {
             onPlay?.(track);
@@ -234,7 +239,7 @@ export default function TrackList({
               {ranked && (
                 <span
                   aria-hidden
-                  className={`flex w-5 shrink-0 justify-center text-[15px] font-semibold tabular-nums ${
+                  className={`flex w-6 shrink-0 justify-center text-[15px] font-semibold tabular-nums ${
                     isCurrent ? "text-accent" : "text-muted"
                   }`}
                 >
@@ -245,7 +250,7 @@ export default function TrackList({
               {showNumber && (
                 <span
                   aria-hidden
-                  className={`w-5 shrink-0 text-right font-mono text-xs ${
+                  className={`flex w-6 shrink-0 justify-center text-sm font-semibold tabular-nums ${
                     isCurrent ? "text-accent" : "text-muted"
                   }`}
                 >
@@ -255,10 +260,12 @@ export default function TrackList({
 
               {/* The whole row plays, artwork and all, as a Spotify row does
                   (Nov 2026). It was a round play button at the left with the
-                  text beside it; now the picture is there, except on a
-                  reciter's own page (showNumber), where every row would show
-                  the same face and the surah number says more, as on an
-                  album's track list. */}
+                  text beside it; now the picture is there. On a reciter's
+                  own page the surah's number stands in front of it
+                  (showNumber), in the column Popular's place has, so the two
+                  lists line up: the owner's pick, 1 of
+                  mockups/reciter-profile/numbers.png, Nov 30 2026. w-6 for
+                  both: "114" is 26px wide at this size. */}
               <button
                 onClick={play}
                 aria-label={
@@ -266,12 +273,10 @@ export default function TrackList({
                     ? "Pause"
                     : `Play ${byReciter ? `${track.reciterName}, ${trackDisplayTitle(track)}` : trackDisplayTitle(track)}`
                 }
-                className={`flex min-w-0 flex-1 items-center text-left ${roomy ? "min-h-14 gap-3.5" : "min-h-12 gap-3"}`}
+                className={`flex min-w-0 flex-1 items-center text-left ${ranked || roomy ? "min-h-14 gap-3.5" : "min-h-12 gap-3"}`}
               >
-              {ranked && (
-                <TrackArt track={{ ...track, reciterPhotoUrl: null }} small className="h-12 w-12 shrink-0 rounded-md" />
-              )}
-              {art && !showNumber && !ranked && (
+              {ranked && <TrackArt track={track} small className="h-[52px] w-[52px] shrink-0 rounded-lg" />}
+              {art && !ranked && (
                 <span className="relative shrink-0">
                   <TrackArt track={track} small className={roomy ? "h-[52px] w-[52px] rounded-lg" : "h-11 w-11 rounded-md"} />
                   {isCurrent && isPlaying && (
@@ -283,7 +288,7 @@ export default function TrackList({
               )}
               <span className="min-w-0 flex-1">
                 <p
-                  className={`flex items-baseline gap-2 ${ranked ? "text-[15px] font-semibold" : roomy ? "text-[15.5px] font-medium" : "text-sm"} ${
+                  className={`flex items-baseline gap-2 ${ranked || roomy ? "text-[15.5px] font-medium" : "text-sm"} ${
                     isCurrent ? "font-medium text-accent" : "text-text"
                   }`}
                 >
@@ -292,7 +297,7 @@ export default function TrackList({
                   ) : (
                     <>
                       <span className="truncate">{ayat ? track.title : trackDisplayTitle(track)}</span>
-                      {!ranked && <SurahArabic number={track.surahNumber} className={`${roomy ? "text-[17px]" : "text-base"} font-normal text-muted`} />}
+                      <SurahArabic number={track.surahNumber} className={`${ranked || roomy ? "text-[17px]" : "text-base"} font-normal text-muted`} />
                     </>
                   )}
                 </p>
@@ -304,7 +309,7 @@ export default function TrackList({
                     length shows before you commit to playing it; an unknown
                     one is left out rather than shown as 0:00, which would read
                     as a broken recording. */}
-                <p className={`truncate ${roomy ? "mt-0.5 text-[13px]" : "text-xs"} text-muted tabular-nums`}>
+                <p className={`truncate ${ranked || roomy ? "mt-0.5 text-[13px]" : "text-xs"} text-muted tabular-nums`}>
                   {[
                     byReciter ? ayatOf(track) : null,
                     showReciter && !byReciter ? track.reciterName : null,
@@ -315,7 +320,17 @@ export default function TrackList({
                     track.durationSeconds > 0 ? formatTime(track.durationSeconds) : null,
                   ]
                     .filter(Boolean)
-                    .join(" · ") || " "}
+                    .join(" · ") || (whole ? "" : " ")}
+                  {/* On this line, beside the length, not at the right in
+                      capitals: with a picture and the Arabic on every row the
+                      right is the menu's alone (the owner's pick, 6 of
+                      mockups/reciter-profile/fullsurah.png, Nov 30 2026). */}
+                  {whole && (
+                    <>
+                      {track.durationSeconds > 0 || (showReciter && !byReciter) ? " · " : ""}
+                      <span className="font-semibold text-accent">Full surah</span>
+                    </>
+                  )}
                 </p>
 
                 {/* Show what detection guessed, so review is an informed choice. */}
@@ -360,12 +375,6 @@ export default function TrackList({
 
               {/* Never on a draft: its surah is still a guess. */}
               {ayat && <span className="shrink-0 whitespace-nowrap text-xs tabular-nums text-muted">{ayat}</span>}
-
-              {markFull && !track.needsReview && !track.isDraft && isWholeSurah(track.surahNumber, track.ayahStart, track.ayahEnd) && (
-                <span className="shrink-0 whitespace-nowrap text-[10px] font-bold uppercase tracking-[0.14em] text-accent">
-                  Full surah
-                </span>
-              )}
 
               {/* The menu is everyone's now that it holds Add to queue; the
                   rows in it that write to the library stay the owner's
