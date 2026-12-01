@@ -1820,80 +1820,107 @@ async function checkSleepTimer(browser: Browser) {
 }
 
 /**
- * The Follow along card on the full player (components/follow-card.tsx, the
- * owner's pick 1, Nov 30 2026): the ayah being heard rests at the same place
- * in the card, and when the next one comes the lines roll to it — every frame
- * a small step, never the whole distance at once, ending exactly in place
- * even though the meaning opening under the new ayah moves the lines while
- * they roll. A tap opens follow-along.
+ * The Follow along card on the full player (components/follow-card.tsx): one
+ * ayah at a time, the owner's pick 2 (Nov 30 2026) over a rolling card whose
+ * ayat sat "so close" they read as overlapping. Across the change to the next
+ * ayah, every frame: the two are never both readable at once (the overlap
+ * again, for a moment), the gap between them is short, the card's height
+ * eases to the new ayah's rather than jumping, and the leaving ayah is gone
+ * after. A tap opens follow-along.
  */
 async function checkFollowCard(browser: Browser) {
   const page = await signedInPage(browser);
   const { ayat } = await playWithTimeline(page);
   console.log(`      card: ${ayat.length} ayat`);
-  // Two ayat that follow on, past the first few, the first short.
-  const at = ayat.findIndex((a, i) => i > 3 && ayat[i + 1]?.ayah === a.ayah + 1 && a.endSeconds - a.startSeconds <= 12);
+  // Two ayat that follow on, past the first few, the first short; of
+  // different lengths, so the card's height has somewhere to go.
+  const fits = (a: Ayah, i: number) =>
+    i > 3 && ayat[i + 1]?.ayah === a.ayah + 1 && a.endSeconds - a.startSeconds <= 12;
+  const textOf = (a: Ayah) => ((a as Ayah & { text?: string }).text ?? "").trim();
+  const at = Math.max(
+    ayat.findIndex((a, i) => fits(a, i) && Math.abs(textOf(ayat[i + 1]).length - textOf(a).length) > 25),
+    ayat.findIndex(fits),
+  );
   const first = ayat[at];
   const next = ayat[at + 1];
   const audio = 'audio:not([data-clip-audio])';
-  // Moved on the moment the sheet is open, while the card's first settling
-  // is still running: that roll once kept the ayah it started with, and the
-  // card stayed on the Basmala.
   await page.evaluate(([sel, t]) => { document.querySelector<HTMLAudioElement>(sel as string)!.currentTime = t as number; }, [audio, (first.startSeconds + first.endSeconds) / 2]);
   await page.locator("[data-card-window]").scrollIntoViewIfNeeded();
   await page.waitForTimeout(1500);
 
-  const resting = () =>
+  const shown = () =>
     page.evaluate(() => {
-      const win = document.querySelector<HTMLElement>("[data-card-window]")!.getBoundingClientRect();
       const row = document.querySelector<HTMLElement>("[data-card-focus]")!;
-      return {
-        top: Math.round(row.getBoundingClientRect().top - win.top),
-        lit: row.hasAttribute("data-card-lit"),
-        text: row.innerText.split("\n")[0].trim(),
-      };
+      return { lit: row.hasAttribute("data-card-lit"), text: row.innerText.split("\n")[0].trim(), layers: document.querySelector("[data-card-window]")!.children.length };
     });
-  const want = (first as Ayah & { text?: string }).text?.trim();
-  const before = await resting();
-  check("card: the ayah heard is the one in focus, lit", before.lit && (!want || before.text === want), `${before.lit ? "lit" : "unlit"}: ${before.text.slice(0, 30)}`);
-  check("card: and rests in its place", Math.abs(before.top - 46) <= 2, `${before.top}px from the window's top, wanted 46`);
+  const before = await shown();
+  check("card: the ayah heard is shown, lit", before.lit && (!textOf(first) || before.text === textOf(first)), `${before.lit ? "lit" : "unlit"}: ${before.text.slice(0, 30)}`);
+  check("card: and only that ayah", before.layers === 1, `${before.layers} in the card`);
 
-  // Every frame across the change, the row of the ayah that comes next.
-  await page.evaluate((n) => {
-    const w = window as unknown as { __card: [number, number][]; __stop: boolean };
-    const win = document.querySelector<HTMLElement>("[data-card-window]")!;
-    const all = [...document.querySelectorAll<HTMLElement>("[data-card-ayah]")];
-    const el = all[n];
+  // Every frame across the change: how visible the leaving and the arriving
+  // ayah are, and the card's height.
+  await page.evaluate(() => {
+    const w = window as unknown as { __card: { t: number; out: number; in: number; h: number }[]; __stop: boolean; __leftAs: string | null };
+    const box = document.querySelector<HTMLElement>("[data-card-window]")!;
+    const first = box.querySelector("[data-card-focus]");
     w.__card = [];
+    w.__leftAs = null;
     w.__stop = false;
     const tick = () => {
-      w.__card.push([performance.now(), el.getBoundingClientRect().top - win.getBoundingClientRect().top]);
+      let out = 0;
+      let inn = 0;
+      for (const el of Array.from(box.children) as HTMLElement[]) {
+        const o = Number(getComputedStyle(el).opacity);
+        if (el === first || !el.hasAttribute("data-card-focus")) {
+          out = Math.max(out, o);
+          // The leaving ayah's Arabic, the first frame it is the leaving one.
+          if (el !== first && w.__leftAs === null) w.__leftAs = getComputedStyle(el.querySelector('[lang="ar"]')!).color;
+        } else inn = o;
+      }
+      w.__card.push({ t: performance.now(), out, in: inn, h: box.getBoundingClientRect().height });
       if (!w.__stop) requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
-  }, await page.evaluate(() => [...document.querySelectorAll<HTMLElement>("[data-card-ayah]")].findIndex((e) => e.hasAttribute("data-card-focus")) + 1));
-  await page.evaluate(([sel, t]) => { document.querySelector<HTMLAudioElement>(sel as string)!.currentTime = t as number; }, [audio, next.startSeconds - 0.6]);
-  await page.waitForTimeout(2600);
+  });
+  await page.evaluate(([sel, t]) => { document.querySelector<HTMLAudioElement>(sel as string)!.currentTime = t as number; }, [audio, next.startSeconds + 0.3]);
+  await page.waitForTimeout(1800);
   const frames = await page.evaluate(() => {
-    const w = window as unknown as { __card: [number, number][]; __stop: boolean };
+    const w = window as unknown as { __card: { t: number; out: number; in: number; h: number }[]; __stop: boolean };
     w.__stop = true;
     return w.__card;
   });
-  const tops = frames.map((f) => f[1]);
-  const travel = Math.abs(tops[tops.length - 1] - tops[0]);
-  // Per 60Hz frame's worth of time: headless WebKit drops frames, and after a
-  // long one the ease rightly takes a longer step. A jump is a large share of
-  // the way covered in about one frame's time, whatever the frame rate.
+  const begin = frames.findIndex((f) => f.in > 0 || f.out < 1);
+  const change = frames.slice(Math.max(0, begin));
+  const both = change.filter((f) => f.out > 0.2 && f.in > 0.2).length;
+  // The stretch with neither readable, from the first frame the old one is
+  // below 0.2 to the first the new one is above it.
+  const gone = change.find((f) => f.out <= 0.2);
+  const come = change.find((f) => f.in > 0.2);
+  const blank = gone && come ? Math.max(0, come.t - gone.t) : NaN;
+  // From the first frame recorded, before the change: a height that jumps
+  // lands in the very frame the change begins.
+  const h0 = frames[0]?.h ?? 0;
+  const h1 = frames.at(-1)?.h ?? 0;
   let worst = 0;
   for (let k = 1; k < frames.length; k++) {
-    const frames60 = Math.max(1, (frames[k][0] - frames[k - 1][0]) / (1000 / 60));
-    worst = Math.max(worst, Math.abs(tops[k] - tops[k - 1]) / frames60);
+    const per60 = Math.max(1, (frames[k].t - frames[k - 1].t) / (1000 / 60));
+    worst = Math.max(worst, Math.abs(frames[k].h - frames[k - 1].h) / per60);
   }
-  const moving = tops.filter((t, k) => k > 0 && Math.abs(t - tops[k - 1]) > 0.5).length;
-  check("card: the next ayah rolls up to its place", travel > 30, `${travel.toFixed(0)}px over ${tops.length} frames`);
-  check("card: in small steps, never one jump", worst <= travel * 0.2, `largest ${worst.toFixed(1)}px per 60Hz frame of ${travel.toFixed(0)}, ${moving} frames moving`);
-  const after = await resting();
-  check("card: and comes to rest exactly in place", Math.abs(after.top - 46) <= 1 && after.lit, `${after.top}px, ${after.lit ? "lit" : "unlit"}`);
+  const after = await shown();
+  const leftAs = await page.evaluate(() => (window as unknown as { __leftAs: string | null }).__leftAs);
+  console.log(`      ayah ${first.ayah} to ${next.ayah}: height ${h0.toFixed(0)} to ${h1.toFixed(0)}px over ${change.length} frames`);
+  check("card: the next ayah is shown, lit", after.lit && (!textOf(next) || after.text === textOf(next)), `${after.lit ? "lit" : "unlit"}: ${after.text.slice(0, 30)}`);
+  // Lit, it leaves white (rgb, no alpha): drawn unlit it dropped to dim in
+  // one frame before it began to fade.
+  check("card: the ayah leaving keeps its light", leftAs !== null && /^rgb\(/.test(leftAs), leftAs ?? "never seen leaving");
+  check("card: the two are never both readable", begin >= 0 && both === 0, `${both} frames with both over 0.2`);
+  check("card: and the gap between them is short", blank <= 160, `${Math.round(blank)}ms with neither readable`);
+  check(
+    "card: its height eases to the new ayah's",
+    Math.abs(h1 - h0) < 4 || worst <= Math.abs(h1 - h0) * 0.25,
+    `largest ${worst.toFixed(1)}px per 60Hz frame of ${Math.abs(h1 - h0).toFixed(0)}`,
+  );
+  check("card: and the old ayah is gone after", after.layers === 1, `${after.layers} in the card`);
 
   await page.locator("[data-card-window]").tap();
   const opened = await page.locator("[data-ayah]").first().waitFor({ timeout: 3000 }).then(() => true, () => false);

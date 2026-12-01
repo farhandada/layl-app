@@ -281,6 +281,24 @@ html[data-keyboard] [data-bottom-stack] {
 @media (prefers-reduced-motion: reduce) {
   .tour-strip { transition: none; }
 }
+/* The player's Follow along card (components/follow-card.tsx), one ayah at
+   a time: the one being left lifts a little and is gone in 110ms, and the
+   next rises into its place on the sheet curve, starting 100ms in, so the
+   two are never read through each other (the owner, Nov 30 2026, of the
+   card that showed three at once: the ayat "so close", "overlapping").
+   Without motion the next is simply there. */
+@keyframes ayah-in {
+  from { opacity: 0; transform: translateY(14px); }
+}
+@keyframes ayah-out {
+  to { opacity: 0; transform: translateY(-10px); }
+}
+.ayah-out { opacity: 0; pointer-events: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .ayah-in { animation: ayah-in 520ms cubic-bezier(0.32, 0.72, 0, 1) 100ms backwards; }
+  .ayah-out { opacity: 1; animation: ayah-out 110ms ease-in forwards; }
+  .ayah-height { transition: height 520ms cubic-bezier(0.32, 0.72, 0, 1); }
+}
 /* The fingertip of a swipe: lands low, drags up and lifts off (or the other
    way for a swipe back), in step with the card's glide. */
 @keyframes tour-finger-up {

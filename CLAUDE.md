@@ -228,9 +228,10 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   light** (`placeAyahIndex`, `data-place`): between ayat nothing is lit, and
   keyed on the light the pill vanished and the page snapped back
   (`pnpm test:back-to-ayah`, on a forced timeline).
-- The player's card (`components/follow-card.tsx`): before, heard + meaning,
-  next, one size; rolled by reading the layout each frame, never a fixed
-  CSS transform (`pnpm test:phone card`).
+- The player's card (`components/follow-card.tsx`): one ayah and its
+  meaning, nothing around it. The next rises in only once the old is nearly
+  gone (never both readable), the old leaves with the light it had, and the
+  height eases (`ayah-in`/`ayah-out`, `pnpm test:phone card`).
 
 ### Playback, levelling, Skip breaks
 - **Nothing may route `<audio>` through Web Audio** (iOS silences it in the

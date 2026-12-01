@@ -1582,6 +1582,28 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   `safe-area + 32px` below it so the card's foot can be scrolled into view
   (with `pb-6` it stopped under the home indicator). Long ayat run on under
   the bottom fade; the full view is a tap away. `pnpm test:phone card`.
+- **The player's card is one ayah at a time** (Nov 30 2026, superseding
+  the lyrics card above the same evening). The owner: "i don't like how its
+  overlapping ayahs … the text are so close … try a diff approach"; the
+  ayah before, the lit one, its meaning and the next sat at 24px/1.75 with
+  no space between and read as one block. Pick 2 of
+  `mockups/follow-card-spacing/options.png` (1 the same roll with room, 2
+  one ayah, 3 one ayah and a "Next" line), "but make the transition really
+  good". The ayah and its meaning alone, 25px at 2.05. **The change:** the
+  old ayah lifts 10px and is gone in 110ms (ease-in), the next rises 14px
+  into place over 520ms on the sheet curve **starting 100ms in**, so the two
+  are never read through each other: an even crossfade is the overlap again
+  for a moment (first open's steps learned it), and at a 90ms start one
+  frame in the Simulator still showed both, faint. The leaving ayah keeps
+  the light it had: drawn unlit, it dropped from white to dim in one frame
+  before fading (seen frame by frame in a Simulator recording). The 100ms
+  is not a late light: starts are served 0.12s early, and between ayat the
+  card has already moved to the next one, unlit, so the light lands on the
+  voice at once. The card's height eases to the new ayah's on the same
+  curve. `pnpm test:phone card` holds it per frame: never both over 0.2
+  opacity (8 frames with an even 400ms crossfade), under 160ms with neither,
+  height steps under a quarter of the change (31.5px of 51 in one frame
+  without the transition), the leaving ayah lit (fails at 0.55 alpha).
 - **A recitation row is one button, like a Spotify row** (Nov 2026):
   artwork at the left (`TrackArt`), the whole row plays, a sound-wave over
   the picture while it plays, and only ⋮ at the right. The heart moved

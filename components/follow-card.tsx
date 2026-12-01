@@ -1,46 +1,38 @@
 "use client";
 
-import { memo, useEffect, useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Maximize2 } from "lucide-react";
 import type { AyahTimelineData } from "@/components/follow-along";
 
 /**
- * The Follow along card under the full player's controls: the ayah before
- * (dim), the one being recited with its meaning, and the next (dim), rolling
- * on as the recitation goes — the way Spotify's lyrics card shows the line
- * being sung. The owner's pick 1 of four (Nov 30 2026,
- * mockups/follow-card/options.png); it replaced a flat grey card with one
- * Arabic line that read as a settings row.
+ * The Follow along card under the full player's controls: the ayah being
+ * recited and its meaning, and nothing else.
  *
- * Every ayah is one size and light is the only difference, as in the
- * follow-along view (decisions.md, "Follow-along UI"): a lit line that grew
- * would rewrap and shove its neighbours on every change.
+ * One ayah, the owner's pick 2 of three (Nov 30 2026,
+ * mockups/follow-card-spacing/options.png). The card before it showed the
+ * ayah before and the next as well, rolling on like Spotify's lyrics card
+ * (pick 1 of mockups/follow-card, the same day); at 24px and no space
+ * between them the three read as one block — the owner: "i don't like how
+ * its overlapping ayahs … the text are so close". The full view is a tap
+ * away for reading around it.
  *
- * The roll is not a CSS transition. The meaning opening under the new ayah
- * and closing under the old one moves the lines while the roll runs, so a
- * transform worked out once, at the start, lands in the wrong place and then
- * jumps. Instead each frame reads where the ayah in focus actually is and
- * eases toward it (`followFrame`), so the roll and the opening meaning finish
- * together with nothing to correct at the end.
+ * The change from one ayah to the next ("make the transition really good"):
+ * the old one lifts a little and is gone in 110ms, the next rises into its
+ * place on the sheet curve starting 100ms in (`ayah-out`, `ayah-in` in
+ * globals.css), so the two are never read through each other — crossed
+ * evenly they were, as first open's steps once were; at 90ms one frame still
+ * showed both, faint (Simulator, frame by frame). The 100ms is not a
+ * late light: the ayat route serves every start 0.12s early, and between
+ * ayat the card has already moved to the next one, unlit, so on a timeline
+ * with pauses the change happens in the pause and only the light lands on
+ * the voice, at once. The card's height eases to the new ayah's on the same
+ * curve, so a long ayah after a short one opens the card rather than
+ * jumping it.
  */
-
-/** Where the top of the ayah in focus rests, in px from the top of the window:
- * one 24px line at 1.75 (42px) of the ayah before shows above it. */
-export const ANCHOR_PX = 46;
-/** The window's height. One line before, the ayah in focus with two lines of
- * meaning, and the start of the next all fit; a long ayah runs on under the
- * bottom fade, and the full view is a tap away. */
-const WINDOW_PX = 196;
-/** Easing time constant. 120ms reaches 98% in about half a second, the length
- * of the sheet curve's rise (480ms), so the card moves like the sheets do. */
-const EASE_MS = 120;
-/** Keep reading the layout this long after a change: the meaning's open and
- * close (420ms below) has to finish under the roll. */
-const FOLLOW_MS = 700;
 
 type Props = {
   timeline: AyahTimelineData;
-  /** Index into `timeline.ayat` of the ayah to centre on. */
+  /** Index into `timeline.ayat` of the ayah to show. */
   focus: number;
   /** Whether that ayah is heard now; between ayat it is the next one, unlit. */
   lit: boolean;
@@ -48,87 +40,51 @@ type Props = {
 };
 
 export default function FollowCard({ timeline, focus, lit, onOpen }: Props) {
-  const columnRef = useRef<HTMLDivElement>(null);
-  // Outside React: written every frame, and a re-render must not reset it.
-  // `focus` lives here too: a roll already under way when the ayah changes
-  // carries on toward the new one, so it must not keep the old one it was
-  // started with (it did, and the card stayed on the Basmala).
-  const roll = useRef({ y: 0, placed: false, raf: 0, last: 0, until: 0, focus });
+  // The ayah shown and the one leaving, kept as state so the leaving one can
+  // finish its way out. Moved on during render when `focus` changes (React's
+  // pattern for state derived from a prop), so the new ayah is in the very
+  // first frame that knows about it.
+  //
+  // The leaving ayah keeps the light it had: drawn unlit, it dropped from
+  // white to dim in one frame before it began to fade (seen frame by frame
+  // in the Simulator).
+  const [shown, setShown] = useState<{ focus: number; lit: boolean; leaving: number | null; leavingLit: boolean; turn: number }>({
+    focus,
+    lit,
+    leaving: null,
+    leavingLit: false,
+    turn: 0,
+  });
+  if (shown.focus !== focus) {
+    setShown({ focus, lit, leaving: shown.focus, leavingLit: shown.lit, turn: shown.turn + 1 });
+  } else if (shown.lit !== lit) {
+    setShown({ ...shown, lit });
+  }
+
+  const boxRef = useRef<HTMLSpanElement>(null);
+  const currentRef = useRef<HTMLSpanElement>(null);
+  // The box takes the height of the ayah shown, set here rather than left to
+  // layout: the leaving ayah sits over it out of flow, and a height in px is
+  // what a transition can run between. Unset until first measured, and auto
+  // to px is no transition, so the card opens at its size.
+  useLayoutEffect(() => {
+    const box = boxRef.current;
+    const current = currentRef.current;
+    if (!box || !current) return;
+    const fit = () => {
+      box.style.height = `${current.offsetHeight}px`;
+    };
+    fit();
+    // Amiri swapping in after the first paint, and the width settling, both
+    // rewrap the ayah.
+    const observer = new ResizeObserver(fit);
+    observer.observe(current);
+    return () => observer.disconnect();
+  }, [shown.turn]);
 
   const ayah = timeline.ayat[focus];
   const label = ayah ? (ayah.ayah === 0 ? "Basmala" : `${timeline.surahName ?? "Ayah"} ${ayah.ayah}`) : "";
-
-  // Before paint, so the card's first frame is already on its ayah rather
-  // than showing the top of the surah and rolling down to it.
-  useLayoutEffect(() => {
-    const column = columnRef.current;
-    if (!column) return;
-    const state = roll.current;
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    state.focus = focus;
-
-    const targetOf = () => {
-      const el = column.querySelector<HTMLElement>(`[data-card-ayah="${state.focus}"]`);
-      return el ? ANCHOR_PX - el.offsetTop : state.y;
-    };
-    const place = (y: number) => {
-      state.y = y;
-      column.style.transform = `translate3d(0, ${y.toFixed(2)}px, 0)`;
-    };
-
-    const target = targetOf();
-    // A first placing, a seek more than a window away, or reduced motion:
-    // there, not a long scroll through ayat nobody asked to see.
-    if (!state.placed || reduce || Math.abs(target - state.y) > WINDOW_PX * 2) {
-      state.placed = true;
-      place(target);
-      if (reduce) return;
-    }
-
-    const followFrame = (now: number) => {
-      const dt = state.last ? Math.min(64, now - state.last) : 16;
-      state.last = now;
-      const to = targetOf();
-      const gap = to - state.y;
-      place(Math.abs(gap) < 0.3 ? to : state.y + gap * (1 - Math.exp(-dt / EASE_MS)));
-      if (now < state.until || Math.abs(to - state.y) >= 0.3) {
-        state.raf = requestAnimationFrame(followFrame);
-      } else {
-        state.raf = 0;
-        state.last = 0;
-      }
-    };
-    state.until = performance.now() + FOLLOW_MS;
-    if (!state.raf) {
-      state.last = 0;
-      state.raf = requestAnimationFrame(followFrame);
-    }
-  }, [focus]);
-
-  // Fonts arriving (Amiri swaps in after first paint) and the card's width
-  // settling both rewrap the lines; land on the ayah again without a roll.
-  useEffect(() => {
-    const column = columnRef.current;
-    if (!column) return;
-    const state = roll.current;
-    const observer = new ResizeObserver(() => {
-      if (state.raf) return;
-      const el = column.querySelector<HTMLElement>(`[data-card-ayah="${focus}"]`);
-      if (!el) return;
-      state.y = ANCHOR_PX - el.offsetTop;
-      column.style.transform = `translate3d(0, ${state.y.toFixed(2)}px, 0)`;
-    });
-    observer.observe(column);
-    return () => observer.disconnect();
-  }, [focus]);
-
-  useEffect(() => {
-    const state = roll.current;
-    return () => {
-      if (state.raf) cancelAnimationFrame(state.raf);
-      state.raf = 0;
-    };
-  }, []);
+  const leaving = shown.leaving === null ? null : timeline.ayat[shown.leaving];
 
   return (
     <button
@@ -142,64 +98,59 @@ export default function FollowCard({ timeline, focus, lit, onOpen }: Props) {
           <Maximize2 size={14} strokeWidth={2.4} />
         </span>
       </span>
-      <span
-        aria-hidden
-        data-card-window
-        className="relative mt-1 block overflow-hidden"
-        style={{
-          height: WINDOW_PX,
-          maskImage: "linear-gradient(transparent 0, #000 22%, #000 74%, transparent 100%)",
-          WebkitMaskImage: "linear-gradient(transparent 0, #000 22%, #000 74%, transparent 100%)",
-        }}
-      >
-        <span ref={columnRef} data-card-column className="block will-change-transform">
-          <Lines timeline={timeline} focus={focus} lit={lit} />
-        </span>
+      <span ref={boxRef} aria-hidden data-card-window className="ayah-height relative mt-2 block">
+        {leaving && (
+          <span
+            key={`out-${shown.turn}`}
+            className="ayah-out absolute inset-x-0 top-0 block"
+            onAnimationEnd={() => setShown((s) => (s.turn === shown.turn ? { ...s, leaving: null } : s))}
+          >
+            <Ayah text={leaving.text} translation={leaving.translation} lit={shown.leavingLit} />
+          </span>
+        )}
+        {ayah && (
+          <span
+            key={`in-${shown.turn}`}
+            ref={currentRef}
+            data-card-focus
+            data-card-lit={lit || undefined}
+            // The first ayah the card opens on is just there; only a change rises in.
+            className={`block ${shown.turn > 0 ? "ayah-in" : ""}`}
+          >
+            <Ayah text={ayah.text} translation={ayah.translation} lit={lit} />
+          </span>
+        )}
       </span>
     </button>
   );
 }
 
-/** The lines, re-rendered only when the ayah in focus or its light changes —
- * not on each of the four `timeupdate`s a second. */
-const Lines = memo(function Lines({ timeline, focus, lit }: Omit<Props, "onOpen">) {
+/**
+ * One ayah and its meaning. The light comes on at once and goes off with a
+ * fade, as in the follow-along view: a fade-in is a delay the eye reads as
+ * the light arriving late. Unlit is the next ayah waiting through a pause.
+ */
+function Ayah({ text, translation, lit }: { text: string; translation?: string | null; lit: boolean }) {
   return (
     <>
-      {timeline.ayat.map((a, i) => {
-        const here = i === focus;
-        const tone = here ? (lit ? "text-text" : "text-text/55") : i < focus ? "text-text/28" : "text-text/38";
-        return (
-          <span
-            key={`${i}-${a.ayah}`}
-            data-card-ayah={i}
-            data-card-focus={here || undefined}
-            data-card-lit={(here && lit) || undefined}
-            className="block text-center"
-          >
-            <span
-              dir="rtl"
-              lang="ar"
-              className={`block font-arabic text-[24px] leading-[1.75] transition-colors duration-500 ${tone}`}
-            >
-              {a.text}
-            </span>
-            {a.translation && (
-              // Opens under the ayah in focus by animating the row from 0fr to
-              // 1fr: its height, which no plain CSS transition can reach.
-              <span
-                className="grid transition-[grid-template-rows,opacity] duration-[420ms] ease-[cubic-bezier(0.32,0.72,0,1)]"
-                style={{ gridTemplateRows: here ? "1fr" : "0fr", opacity: here ? (lit ? 0.72 : 0.45) : 0 }}
-              >
-                <span className="min-h-0 overflow-hidden">
-                  <span className="block px-1 pb-2.5 font-meaning text-[15px] italic leading-snug text-text">
-                    {a.translation}
-                  </span>
-                </span>
-              </span>
-            )}
-          </span>
-        );
-      })}
+      <span
+        dir="rtl"
+        lang="ar"
+        className={`block pt-1.5 text-center font-arabic text-[25px] leading-[2.05] ${
+          lit ? "text-text" : "text-text/55 transition-colors duration-500"
+        }`}
+      >
+        {text}
+      </span>
+      {translation && (
+        <span
+          className={`block px-1.5 pt-2 pb-1.5 text-center font-meaning text-[15px] leading-snug italic ${
+            lit ? "text-text/72" : "text-text/45 transition-colors duration-500"
+          }`}
+        >
+          {translation}
+        </span>
+      )}
     </>
   );
-});
+}
