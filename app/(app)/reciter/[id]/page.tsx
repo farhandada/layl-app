@@ -1,6 +1,6 @@
 import BackButton from "@/components/back-button";
-import ListenCountUp from "@/components/listen-count-up";
 import { getRole } from "@/lib/session-role";
+import { listenTime } from "@/lib/listen-time";
 import ScrollToHash from "@/components/scroll-to-hash";
 import ReciterBand, { ReciterCover } from "@/components/reciter-band";
 import Link from "next/link";
@@ -134,12 +134,13 @@ export default async function ReciterPage({ params }: Props) {
             to mud. */}
         {reciter.bio && <p className="mt-1 text-[13px] text-text/80">{readableBio(reciter.bio)}</p>}
         {/* Two figures side by side, large: how much there is, and how much
-            of it you have heard this month, in green and counted up as the
-            page opens (the owner's pick, 3 of
+            of it you have heard this month, in green (the owner's pick, 3 of
             mockups/reciter-profile/listened.png, Nov 30 2026; it was one
-            grey line, "114 recitations · 2 min this month"). The second
-            stays at 0: a header that changes shape on the first play of a
-            month would read as something missing before it. */}
+            grey line, "114 recitations · 2 min this month"). It was counted
+            up on open too; the owner turned that down the same day, so it
+            stands still. The second stays at 0: a header that changes shape
+            on the first play of a month would read as something missing
+            before it. */}
         <dl className="mt-3 flex justify-center gap-7">
           <div>
             <dd className="text-2xl font-extrabold leading-none tracking-tight tabular-nums">{tracks.length}</dd>
@@ -147,7 +148,7 @@ export default async function ReciterPage({ params }: Props) {
           </div>
           <div>
             <dd className="text-2xl font-extrabold leading-none tracking-tight tabular-nums text-accent">
-              <ListenCountUp minutes={minutesThisMonth} />
+              {listenTime(minutesThisMonth)}
             </dd>
             <dt className="mt-1.5 text-xs text-text/70">listened this month</dt>
           </div>

@@ -1571,10 +1571,11 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   second line ("Surah 2 · …") and in front of the title ("2. Al-Baqarah")
   (`numbers.png`) the owner picked the first, in the column Popular's place
   has. The header's "114 recitations · 2 min this month" became two
-  large figures, the listening one green and counted up on open
-  (`components/listen-count-up.tsx`; 3 of `listened.png`, over a green
+  large figures, the listening one green (3 of `listened.png`, over a green
   number in the line, a chip, and a card with a bar per day). It shows at 0
-  now, where the line was left out. The buttons, last: the owner asked
+  now, where the line was left out. It was counted up from 0 on open as
+  well (700ms, eased); the owner didn't like that animation (same day), so
+  the figure is written once and stands still. Don't animate it back. The buttons, last: the owner asked
   whether a play button was needed at all and wanted Follow "a pretty good
   focal point". Play all queues every recitation in the Qur'an's order,
   Shuffle the same list at random with no cap, and a tap on a row plays it
