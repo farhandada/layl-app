@@ -141,6 +141,12 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   rakah's last word, plus the tail. Not cut where voiced >45%, 4s of full voice,
   or whisper hears the surah. Every cut through the gate; refused falls back to
   the Fatihah alone, gated again. `pnpm test:rukuh-cuts`.
+- **An ayah only partly recited at a clip's edge is trimmed off**
+  (`lib/partial-ayat.ts`, `lib/trim-partial-ayat.ts`; the owner's pick, Dec 1
+  2026): through the gate, range refiled; no whole ayah left = out of the
+  library into Needs tagging. Worker runs it before alignment;
+  `pnpm partial-ayat --screen|--dry-run`. `alignAyat` never lights an
+  excerpt's edge ayah heard only in part. `pnpm test:partial-ayat`.
 - **A talk cut is made on measured words, only smaller than whisper planned**
   (`lib/talk-trim-guard.ts`, `widenToMeasured`). No measured words, no talk cut
   (`pnpm test:talk-guard`).

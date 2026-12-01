@@ -339,6 +339,29 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   nights (`scripts/.rukuh-compare.ts`): 162 of 183 cuts within 0.5s of the
   stored ones, the rest either cleaner (sami'a taken that was left in) or
   refused (the 5:95 break). `pnpm test:rukuh-cuts`.
+- **An ayah only partly recited at a clip's edge is trimmed off**
+  (`lib/partial-ayat.ts`, `lib/trim-partial-ayat.ts`, Dec 1 2026). The owner,
+  on Abdullah Abualnaja's reel filed Al-Baqarah 26-27: "the follow along on
+  this is so bad. also we can't accept recitations that start in the middle
+  of the ayah". It opened on the last 5 of 2:26's 39 words; alignment lit all
+  of 2:26 for 18s over them and 2:27 came in late. Of three options (trim it,
+  refuse the clip, fix only the follow-along) the owner picked **trim**: keep
+  the whole ayat, refile the range, and refuse a clip with no whole ayah
+  (taken out of the library into Needs tagging, never deleted unseen). Found
+  on measured words: a placed word not its ayah's first with under 40% of the
+  missing letters heard before it (85% or more = said, unplaced; between =
+  left alone), or unplaced tokens before an ayah's opening reading ≥0.7 like
+  the previous ayah's tail (the reel's "وما يضل به الا الفاسطين", 0.95); the
+  mirror at the end. The cut goes through the gate allowed to take only that
+  ayah's words (`taking`); the reel's join is fused (no pause into
+  "alladhina") and passed on hearing; the render's first 6s transcribe as
+  "الذين ينقضون عهد الله", a control 0.66s earlier as "…صيبين الذين".
+  The worker runs it before alignment; `pnpm partial-ayat --screen` then
+  `--dry-run` over the library. And `alignAyat` leaves an excerpt's edge ayah
+  dark when ≥3 words and ≥40% of it went unheard: over 50 cached transcripts
+  it changed only an An-Nisa clip that does open mid 4:157; on whole surahs it
+  unlit Maryam 4 and At-Talaq 12, so it asks excerpts only.
+  `pnpm test:partial-ayat`.
 - **The trim editor's timeline is collapsed, the data is not.** `toEditedTime`
   and `toOriginalTime` map between the two. Everything stored, played or cut
   stays in original offsets; only the drawing is in edited ones. `WaveLayout`'s
