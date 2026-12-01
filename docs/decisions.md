@@ -3083,6 +3083,26 @@ failing on the old code by a WebKit probe or a test before it was kept.
   1-286 sorts ahead of 1-5 (`ayahEnd desc nulls first`); Feedback dates are
   drawn in the phone's zone (`tz` cookie) on both sides.
 
+### Full mushafs stream from archive.org (Dec 1 2026)
+
+Majid Rahman's 2013 murattal mushaf (archive.org/details/AbdulMajidRahman,
+114 files, 80k CBR, the owner heard it beside his own TikTok: "yeah thats
+him") was first copied into R2 (0.7GB, remuxed `-c copy` to get an Info
+header). The owner then chose streaming: "isnt that fine we have way more
+reciters? we need to be keen on storage". An archive.org outage (weeks in
+2024) silences those tracks only. archive.org answers `/download/` with a
+302 to a storage node that sends `Access-Control-Allow-Origin: *` and 206 for
+Range, which levelling and downloads need. The mp3quran-only host checks in
+the level and offline routes, the worker and the track menu became one list,
+`lib/streamed-audio.ts`; `pnpm test:sw` "archive.org is levelled" fails on
+the old worker. The stored tracks keep the archive's own address (not the
+storage node, which can move), so their timings are measured on the original
+file: 529 samples (12ms) later than the remux, no other difference.
+Same day, the owner's rule: once a reciter has a full mushaf, no coverage
+hunt for excerpts; only standouts (live whole surahs, full nights, a style
+the mushaf lacks).
+
+
 ## Conventions
 
 - **Comments explain *why*, not *what*.** Most valuable on the non-obvious

@@ -634,6 +634,9 @@ async function main() {
     check("a page load of an audio address is left to the server", lastFetched.some((f) => f.includes("mp3quran.net/a/001")), false);
     check("mp3quran is still levelled", audioAsk(`https://app.test/level-audio?u=${u("https://server8.mp3quran.net/a/001.mp3")}&g=2`), true);
     check("the bucket is still levelled", audioAsk(`https://app.test/level-audio?u=${u("https://pub-abc.r2.dev/audio/x.mp3")}&g=0`), true);
+    // A mushaf streamed from archive.org (lib/streamed-audio.ts, Dec 1 2026).
+    check("archive.org is levelled", audioAsk(`https://app.test/level-audio?u=${u("https://archive.org/download/AbdulMajidRahman/067Al-mulk.mp3")}&g=2`), true);
+    check("an archive.org lookalike is refused", audioAsk(`https://app.test/level-audio?u=${u("https://archive.org.evil.example/a.mp3")}&g=0`), false);
     check("this site's own files still play offline", audioAsk(`https://app.test/offline-audio?u=${u("https://app.test/api/files/audio/x.mp3")}`), true);
   }
 

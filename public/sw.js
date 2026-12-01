@@ -415,10 +415,12 @@ self.addEventListener("fetch", (event) => {
     if (!/^https?:$/.test(target.protocol)) return null;
     const ours = target.origin === self.location.origin && target.pathname.startsWith("/api/files/");
     const bucket = /\.r2\.dev$/i.test(target.hostname);
-    const mp3quran = /(^|\.)mp3quran\.net$/i.test(target.hostname);
+    // The hosts recitations stream from without a copy in R2; the same two as
+    // lib/streamed-audio.ts, which this file can't import.
+    const streamed = target.protocol === "https:" && /(^|\.)(mp3quran\.net|archive\.org)$/i.test(target.hostname);
     // The address as given, not as URL re-spells it: a download is saved
     // under exactly the string it was fetched with (lib/downloads.ts).
-    return ours || bucket || mp3quran ? raw : null;
+    return ours || bucket || streamed ? raw : null;
   };
 
   // A downloaded recitation, ranges included — the one audio request this

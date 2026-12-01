@@ -11,6 +11,7 @@ import BottomSheet, { SheetRow } from "@/components/bottom-sheet";
 import { usePlayer } from "@/components/player-provider";
 import { useToast } from "@/components/toast-provider";
 import type { PlayerTrack } from "@/lib/types";
+import { isStreamedAudio } from "@/lib/streamed-audio";
 
 /**
  * The four panels this menu opens, split out of the startup bundle.
@@ -95,8 +96,7 @@ export default function TrackMenu({
   // and R2 addresses in production. Checking for "/api/files/" only (until
   // Nov 2026) hid Review, Cut by hand and Split for every recording in
   // production, all eleven of which are served straight from R2.
-  const canEditAudio =
-    !/mp3quran\.net/i.test(track.audioUrl) && track.durationSeconds > 0;
+  const canEditAudio = !isStreamedAudio(track.audioUrl) && track.durationSeconds > 0;
 
   const [panel, setPanel] = useState<Panel>(null);
   const [busy, setBusy] = useState(false);

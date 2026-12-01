@@ -18,7 +18,7 @@
  * .github/workflows/backup-db.yml; "no access logs" is deploy/Caddyfile. A
  * new per-person table, tracker or service means a line here first.
  */
-export const POLICY_UPDATED = "29 November 2026";
+export const POLICY_UPDATED = "1 December 2026";
 export const POLICY_CONTACT = "farhanmdada@gmail.com";
 
 const SUMMARY = [
@@ -32,6 +32,7 @@ const SERVICES: [string, string][] = [
   ["Neon", "Stores the database"],
   ["Cloudflare", "Stores and delivers audio and images; keeps encrypted backups"],
   ["mp3quran.net", "Streams many recitations straight to your phone"],
+  ["archive.org", "Streams some full recitations straight to your phone"],
   ["Apple", "Delivers notifications, if you turn them on"],
 ];
 
@@ -145,7 +146,7 @@ export default function PrivacyPolicy() {
           ))}
         </dl>
         <p className="mt-4">
-          When your phone loads audio from Cloudflare or mp3quran.net, those services see your device’s network
+          When your phone loads audio from Cloudflare, mp3quran.net or archive.org, those services see your device’s network
           (IP) address, as any website you visit does. Each is covered by its own privacy policy.
         </p>
       </Section>

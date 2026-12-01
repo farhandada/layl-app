@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isStreamedHost } from "@/lib/streamed-audio";
 
 export const runtime = "nodejs";
 
@@ -10,7 +11,8 @@ export const runtime = "nodejs";
  * public/sw.js answers this path from the phone's saved copy.
  *
  * Only to where recitations actually live, so this can't be used to send
- * anyone elsewhere: this site's own files, the R2 bucket, mp3quran.
+ * anyone elsewhere: this site's own files, the R2 bucket, the hosts in
+ * lib/streamed-audio.ts.
  */
 export function GET(req: Request) {
   const raw = new URL(req.url).searchParams.get("u") ?? "";
@@ -25,7 +27,7 @@ export function GET(req: Request) {
   const allowed =
     (target.host === self.host && target.pathname.startsWith("/api/files/")) ||
     (r2 !== null && target.host === r2.host) ||
-    /(^|\.)mp3quran\.net$/i.test(target.hostname);
+    (target.protocol === "https:" && isStreamedHost(target.hostname));
   if (!allowed || !/^https?:$/.test(target.protocol)) {
     return NextResponse.json({ error: "Not a recitation address" }, { status: 400 });
   }
