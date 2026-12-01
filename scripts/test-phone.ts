@@ -2141,11 +2141,26 @@ async function checkPushStartsAtTop(browser: Browser) {
   await page.waitForTimeout(400);
   const y = await page.evaluate(() => window.scrollY);
   check("a reciter opened from a scrolled list starts at its top", y === 0, `list at ${listY}px, reciter page at ${y}px`);
+  // Back is the browser's own restore, which this WebKit does unreliably
+  // (0-5px of 25 in half the runs with or without the fix; the Simulator's
+  // Home Screen app came back at 25pt). What is held here is that nothing of
+  // ours moves the page on the way back. It can't show the popstate guard in
+  // scroll-top-on-push.tsx failing: this WebKit restores after the guard's
+  // moment, at 0 either way, so removing the guard still passes.
+  await page.evaluate(() => {
+    const w = window as unknown as { __pushTops: number };
+    w.__pushTops = 0;
+    const scrollTo = window.scrollTo.bind(window);
+    window.scrollTo = ((...a: unknown[]) => {
+      w.__pushTops++;
+      return (scrollTo as (...x: unknown[]) => void)(...a);
+    }) as typeof window.scrollTo;
+  });
   await page.goBack();
   await page.waitForURL(/\/reciters$/);
   await page.waitForTimeout(400);
-  const back = await page.evaluate(() => window.scrollY);
-  check("back to the list keeps its place", Math.abs(back - listY) <= 2, `list back at ${back}px (left at ${listY}px)`);
+  const moved = await page.evaluate(() => (window as unknown as { __pushTops: number }).__pushTops);
+  check("back to the list is left to the browser's restore", moved === 0, `${moved} scroll${moved === 1 ? "" : "s"} of ours on the way back`);
   await page.context().close();
 }
 
