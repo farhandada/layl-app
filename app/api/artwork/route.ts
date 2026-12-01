@@ -58,7 +58,14 @@ export async function GET(req: NextRequest) {
       }
       // A cover is drawn whole, as the player draws it (components/cover-art.tsx);
       // a reciter's portrait and initials are cropped square, as there.
-      const square = key?.startsWith("covers/") ? await wholeCoverArtwork(input, ext) : await squareArtwork(input, ext);
+      // Cropped if drawing it whole fails: the whole cover was shipped
+      // without a run of the server's ffmpeg 5.1 behind it, and a crop beats
+      // the grey placeholder.
+      let square = key?.startsWith("covers/") ? await wholeCoverArtwork(input, ext) : null;
+      if (!square?.ok) {
+        if (square) console.error(`whole cover artwork failed for ${key}: ${square.reason}`);
+        square = await squareArtwork(input, ext);
+      }
       if (!square.ok) {
         return new Response(`Couldn't draw the artwork: ${square.reason}`, { status: 500 });
       }
