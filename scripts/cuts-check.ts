@@ -31,7 +31,8 @@ type EditMap = { segments?: Seg[]; sourceDurationSeconds?: number } | null;
 const args = process.argv.slice(2);
 const clipsAt = args.indexOf("--clips");
 const CLIPS = clipsAt >= 0 ? args[clipsAt + 1] : null;
-const ids = args.filter((a, i) => !a.startsWith("--") && i !== clipsAt + 1);
+// Without --clips, clipsAt + 1 is 0: the first id must not be taken for its value.
+const ids = args.filter((a, i) => !a.startsWith("--") && (clipsAt < 0 || i !== clipsAt + 1));
 const HEAR = args.includes("--hear");
 const DIR = process.env.CUTS_CACHE ?? path.join(os.homedir(), ".cache/layl-cuts");
 
