@@ -1590,7 +1590,14 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   13.5px spaced capitals in gold (`centered.png`, `title.png`: the owner
   picked capitals, asked for the lines either side to go, picked the larger
   size and then "low key, I mess with the gold"). One colour for every
-  title.
+  title. Later the same day the gold went ("I don't like the gold anymore…
+  it doesn't fit"): of gold, green, white and a quiet grey
+  (`header-v2.png`, shot from the real page) the owner picked the grey
+  (white at 55%). Green stays for the listening figure and the play button
+  alone. Same sheet: the labels under the two figures went from 12px grey
+  to 13px medium at 80% (4 of four: plain grey, serif italic, spaced
+  capitals, larger and brighter). I had recommended the italic and the grey;
+  the owner chose larger-brighter.
 - **A reciter's page opens on a band, not a round photo** (Nov 30 2026,
   `components/reciter-band.tsx`, mock-ups in `mockups/reciter-page`:
   `revamp.png`, `revamp3.png`, `nophoto.png`, `n3.png`). The owner asked for

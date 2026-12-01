@@ -104,8 +104,11 @@ export default async function ReciterPage({ params }: Props) {
             In spaced capitals and gold, so it is seen: the owner wanted it
             to "pop out a little bit more", picked the larger capitals (2 of
             mockups/reciter-profile/title.png) with no lines either side,
-            then the gold of 3. Gold for every title alike: a colour per
-            title would rank the reciters. The left padding is the letter
+            then the gold of 3. The gold went the same day ("doesn't fit"):
+            of gold, green, white and grey (mockups/reciter-profile/
+            header-v2.png) the owner picked the quiet grey, leaving green to
+            the listening figure and the play button. One colour for every
+            title alike: a colour per title would rank the reciters. The left padding is the letter
             spacing, which CSS adds after the last letter too, so the word
             is centred on its letters. */}
         {canEdit ? (
@@ -114,7 +117,7 @@ export default async function ReciterPage({ params }: Props) {
           </div>
         ) : (
           reciter.honorific && (
-            <p className="mb-1 pl-[0.28em] text-[13.5px] font-bold uppercase tracking-[0.28em] text-gold">{reciter.honorific}</p>
+            <p className="mb-1 pl-[0.28em] text-[13.5px] font-bold uppercase tracking-[0.28em] text-text/55">{reciter.honorific}</p>
           )
         )}
         <div className="mt-0.5 flex items-start justify-center gap-1">
@@ -136,7 +139,9 @@ export default async function ReciterPage({ params }: Props) {
         {/* Two figures side by side, large: how much there is, and how much
             of it you have heard this month, in green (the owner's pick, 3 of
             mockups/reciter-profile/listened.png, Nov 30 2026; it was one
-            grey line, "114 recitations · 2 min this month"). It was counted
+            grey line, "114 recitations · 2 min this month"). The labels
+            are 13px, medium, brighter than the old 12px grey (4 of
+            header-v2.png, Nov 30). It was counted
             up on open too; the owner turned that down the same day, so it
             stands still. The second stays at 0: a header that changes shape
             on the first play of a month would read as something missing
@@ -144,13 +149,13 @@ export default async function ReciterPage({ params }: Props) {
         <dl className="mt-3 flex justify-center gap-7">
           <div>
             <dd className="text-2xl font-extrabold leading-none tracking-tight tabular-nums">{tracks.length}</dd>
-            <dt className="mt-1.5 text-xs text-text/70">{tracks.length === 1 ? "recitation" : "recitations"}</dt>
+            <dt className="mt-1.5 text-[13px] font-medium text-text/80">{tracks.length === 1 ? "recitation" : "recitations"}</dt>
           </div>
           <div>
             <dd className="text-2xl font-extrabold leading-none tracking-tight tabular-nums text-accent">
               {listenTime(minutesThisMonth)}
             </dd>
-            <dt className="mt-1.5 text-xs text-text/70">listened this month</dt>
+            <dt className="mt-1.5 text-[13px] font-medium text-text/80">listened this month</dt>
           </div>
         </dl>
       </header>

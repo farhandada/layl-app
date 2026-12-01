@@ -76,7 +76,7 @@ export default function ReciterHonorific({
         type="button"
         onClick={() => setEditing(true)}
         aria-label={`Honorific: ${honorific}. Change it.`}
-        className="group inline-flex min-h-11 items-center gap-1.5 px-2 pl-[calc(0.5rem+0.28em)] text-[13.5px] font-bold uppercase tracking-[0.28em] text-gold transition hover:text-gold/80"
+        className="group inline-flex min-h-11 items-center gap-1.5 px-2 pl-[calc(0.5rem+0.28em)] text-[13.5px] font-bold uppercase tracking-[0.28em] text-text/55 transition hover:text-text/45"
       >
         {honorific}
         <Pencil size={11} className="opacity-60" />
