@@ -1543,6 +1543,23 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   through `ARABIC_SIZES` (24px is the old size), remembered as
   `layl:arabic-size`. A Home with nothing of its own (a new tester) leads with
   Popular recitations (`getPopularTracks`, one per surah).
+- **Follow-along opens at the size that fits the recitation** (Nov 30 2026,
+  `lib/arabic-fit.ts`). The owner: "some ayahs are super big so the default
+  should match"; pick 2 of `mockups/follow-sizes/options.png` (1: 24px
+  everywhere, to match the card; 3: shrink only the long ayat, which breaks
+  one size per view). Measured over all 6,236 ayat in the real view at iPhone
+  17 width: at the fixed 28px, 79 ayat in 22 surahs were too tall to read in
+  place (over 60% of the list, `TALL_READING_SHARE`) and 8 taller than the
+  screen (2:282 is 21 lines); at 24, 27 and 1; most ayat are two lines. Now
+  the view measures the recitation's six longest ayat (by letters) in a copy
+  of a real line, before the first paint and again when Amiri arrives, and
+  opens at the largest of 36/32/28/24/22 at which all fit; none fits → 24 and
+  the existing read-down of a tall ayah. Capped at 36: at 41 most ayat are
+  three lines. One size for the whole recitation, never per ayah. A−/A+ still
+  choose and turn "Fit to recitation" off; on again goes back. A new key
+  (`layl:arabic-size-4`), so every phone starts on fit. On the iPhone 15
+  Safari viewport the room is 250px: Ar-Rahman opens at 32, Al-Ahzab at 24.
+  `pnpm test:phone fit` (fails on the fixed 28 for both).
 - **The player's Follow along card is a lyrics card** (Nov 30 2026,
   `components/follow-card.tsx`). The owner's pick 1 of four
   (`mockups/follow-card/options.png`: Now, 1 lyrics card, 2 a peek tab over

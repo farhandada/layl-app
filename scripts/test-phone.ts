@@ -122,8 +122,8 @@ async function openFollowAlong(page: Page): Promise<{ trackId: string; ayat: Aya
 }
 
 /** A recitation of SURAH with a timeline, playing muted, the full player open. */
-async function playWithTimeline(page: Page): Promise<{ trackId: string; ayat: Ayah[] }> {
-  await page.goto(`${BASE}/surah/${SURAH}`);
+async function playWithTimeline(page: Page, surah = SURAH): Promise<{ trackId: string; ayat: Ayah[] }> {
+  await page.goto(`${BASE}/surah/${surah}`);
   // By name, read once: a row that starts playing is renamed "Pause …", which
   // shifts every index after it.
   const labels = await page.locator('button[aria-label^="Play "]').evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")!));
@@ -1901,6 +1901,57 @@ async function checkFollowCard(browser: Browser) {
   await page.context().close();
 }
 
+/**
+ * Follow-along opens at the size that fits the recitation (lib/arabic-fit.ts,
+ * the owner's pick 2, Nov 30 2026): the largest of 36/32/28/24/22 at which
+ * its tallest ayah's Arabic fits the reading room (60% of the list), or 24
+ * when none does. Measured off the page for a surah of short ayat and one of
+ * long ones; the next size up must not have fitted, or it was not the largest.
+ */
+async function checkFitSize(browser: Browser) {
+  for (const surah of [PLAIN_SURAH, Number(process.env.PHONE_LONG_SURAH ?? 33)]) {
+    const page = await signedInPage(browser);
+    try {
+      await playWithTimeline(page, surah);
+    } catch {
+      check(`fit: a recitation of surah ${surah} with a timeline`, false, "none here; set PHONE_LONG_SURAH");
+      await page.context().close();
+      continue;
+    }
+    await page.getByText("Follow along", { exact: true }).tap();
+    await page.locator("[data-ayah]").first().waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    await page.waitForTimeout(600);
+    const m = await page.evaluate(() => {
+      const list = document.querySelector("[data-ayah]")!.closest<HTMLElement>(".overflow-y-auto")!;
+      const sheet = list.closest<HTMLElement>("[style*='--ar']")!;
+      const px = parseFloat(sheet.style.getPropertyValue("--ar"));
+      const room = list.clientHeight * 0.6;
+      const tallestAt = (size: number) => {
+        sheet.style.setProperty("--ar", `${size}px`);
+        const h = Math.max(...[...list.querySelectorAll<HTMLElement>('[data-ayah] [lang="ar"]')].map((e) => e.offsetHeight));
+        return h;
+      };
+      const ups: Record<number, number> = { 22: 24, 24: 28, 28: 32, 32: 36 };
+      const at = tallestAt(px);
+      const up = ups[px] ? tallestAt(ups[px]) : null;
+      const at22 = tallestAt(22);
+      sheet.style.setProperty("--ar", `${px}px`);
+      return { px, room: Math.round(room), at, up, at22 };
+    });
+    const fits = m.at <= m.room;
+    const ok =
+      (fits && (m.px === 36 || (m.up !== null && m.up > m.room))) ||
+      (m.px === 24 && m.at22 > m.room);
+    check(
+      `fit: surah ${surah} opens at the largest size that fits`,
+      ok,
+      `${m.px}px: tallest ${m.at}px of ${m.room}px room${m.up !== null ? `; one up ${m.up}px` : ""}${m.px === 24 ? `; at 22 ${m.at22}px` : ""}`,
+    );
+    await page.context().close();
+  }
+}
+
 async function main() {
   const browser = await launchWebKit({ headless: !headed });
   const want = (name: string) => only.length === 0 || only.includes(name);
@@ -1923,6 +1974,7 @@ async function main() {
     if (want("discover")) await checkDiscover(browser);
     if (want("discover") || want("slow")) await checkDiscoverSlow(browser);
     if (want("card")) await checkFollowCard(browser);
+    if (want("fit")) await checkFitSize(browser);
     if (want("english") || want("repeat") || want("focus")) {
       const page = await signedInPage(browser);
       const { trackId, ayat } = await openFollowAlong(page);

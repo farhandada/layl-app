@@ -222,7 +222,8 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
 - **Follow-along UI**: one ayah in focus, every ayah one size (28px default),
   light is the only difference; U+06DD and digits as one string; fixed-width
   footer chips; Amiri (`public/fonts/amiri-arabic.woff2`, not next/font).
-  `pnpm test:phone focus`.
+  It opens at the size that fits the recitation (`lib/arabic-fit.ts`), one
+  size per recitation, never per ayah. `pnpm test:phone focus fit`.
 - **The page and "Back to ayah N" follow where the recitation is, not the
   light** (`placeAyahIndex`, `data-place`): between ayat nothing is lit, and
   keyed on the light the pill vanished and the page snapped back

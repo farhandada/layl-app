@@ -7,6 +7,7 @@ import { usePlayer } from "@/components/player-provider";
 import { LOOP_CHOICES, loopHolds } from "@/lib/ayah-loop";
 import { activeAyahIndex, placeAyahIndex } from "@/lib/ayah-timeline";
 import { scrollBehavior } from "@/lib/motion";
+import { chooseFitSize, longestTexts } from "@/lib/arabic-fit";
 import { formatTime } from "@/lib/types";
 import { useSwipeToClose } from "@/components/use-swipe-to-close";
 
@@ -160,7 +161,15 @@ export default function FollowAlong({
   const headerRef = useRef<HTMLElement>(null);
   const { current, ayahLoop, setAyahLoop, readTime, seek, duration } = usePlayer();
   const [showMeaning, setShowMeaning] = useMeaningPreference();
-  const [sizeStep, setSizeStep] = useArabicSizePreference();
+  // A size chosen with A−/A+ (a step), or null: fit the recitation, the
+  // largest size at which its longest ayah can be read in place
+  // (lib/arabic-fit.ts). Measured on the page, so it lives in a store the
+  // layout effect below writes and the render reads before the first paint.
+  const [chosenStep, setChosenStep] = useArabicSizePreference();
+  const [fit] = useState(createFitStore);
+  const fittedPx = useSyncExternalStore(fit.subscribe, fit.get, fit.get);
+  const arabicPx = chosenStep !== null ? ARABIC_SIZES[chosenStep] : (fittedPx ?? FIT_BEFORE_MEASURED);
+  const sizeStep = Math.max(0, ARABIC_SIZES.findLastIndex((size) => size <= arabicPx));
   useScreenAwake(open && isPlaying);
   const [following, setFollowing] = useState(true);
   // Where the lit ayah is once you have scrolled it off the screen: the way
@@ -419,6 +428,46 @@ export default function FollowAlong({
   // from one ayah to the next it just looks a little bit weird … make it the
   // same size". A layout effect, so the first placing on opening is never
   // seen from the top of the surah.
+  // The fitted size, measured before the first paint of an opening and again
+  // when Amiri arrives or the screen changes size. Declared ahead of the
+  // placing below, which must measure the ayat at the size they will have.
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    if (!open || !list) return;
+    const texts = longestTexts(timeline.ayat.map((a) => a.text));
+    const measure = () => {
+      const sample = list.querySelector<HTMLElement>('[data-ayah] [lang="ar"]');
+      if (!sample || texts.length === 0) return;
+      // A copy of a real line — its font, line height and balancing — at the
+      // real line's width, with an end mark of three digits on every text.
+      const probe = sample.cloneNode(false) as HTMLElement;
+      probe.style.cssText = `position:absolute;visibility:hidden;left:0;top:0;width:${sample.clientWidth}px`;
+      list.appendChild(probe);
+      const tallestAt = (size: number) => {
+        probe.style.fontSize = `${size}px`;
+        let tallest = 0;
+        for (const text of texts) {
+          probe.textContent = `${text} ${END_OF_AYAH}${arabicDigits(286)}`;
+          tallest = Math.max(tallest, probe.offsetHeight);
+        }
+        return tallest;
+      };
+      fit.set(chooseFitSize(tallestAt, list.clientHeight * TALL_READING_SHARE));
+      probe.remove();
+    };
+    measure();
+    let live = true;
+    document.fonts?.ready.then(() => {
+      if (live) measure();
+    });
+    const resized = new ResizeObserver(measure);
+    resized.observe(list);
+    return () => {
+      live = false;
+      resized.disconnect();
+    };
+  }, [open, timeline.ayat, fit]);
+
   const opened = useRef(false);
   const placed = useRef<number | null>(null);
   const recentered = useRef(0);
@@ -524,7 +573,7 @@ export default function FollowAlong({
     <div
       ref={sheetRef}
       className="sheet-rise fixed inset-0 z-60 flex flex-col bg-bg pt-safe pb-safe"
-      style={{ "--ar": `${ARABIC_SIZES[sizeStep]}px` } as React.CSSProperties}
+      style={{ "--ar": `${arabicPx}px` } as React.CSSProperties}
     >
       {/* The night card's blue, faintly, behind the ayah being read. */}
       <div
@@ -779,7 +828,7 @@ export default function FollowAlong({
               dir="rtl"
               lang="ar"
               className="line-clamp-2 px-5 pb-3 text-center font-arabic leading-[1.85]"
-              style={{ fontSize: ARABIC_SIZES[sizeStep] }}
+              style={{ fontSize: arabicPx }}
             >
               {preview.text}
             </p>
@@ -790,9 +839,9 @@ export default function FollowAlong({
                 lit: the owner's pick from mock-ups (Nov 2026) over two bare
                 letters, which said neither which size was on nor how many
                 there were. */}
-            <div className="flex items-center gap-3" data-size-step={sizeStep}>
+            <div className="flex items-center gap-3" data-size-step={sizeStep} data-size-px={arabicPx}>
               <button
-                onClick={() => setSizeStep(sizeStep - 1)}
+                onClick={() => setChosenStep(sizeStep - 1)}
                 disabled={sizeStep === 0}
                 aria-label="Smaller text"
                 className="flex h-12 w-12 items-center justify-center rounded-full bg-surface-2 text-[13px] font-semibold transition active:scale-95 disabled:opacity-30"
@@ -805,7 +854,7 @@ export default function FollowAlong({
                 ))}
               </span>
               <button
-                onClick={() => setSizeStep(sizeStep + 1)}
+                onClick={() => setChosenStep(sizeStep + 1)}
                 disabled={sizeStep === ARABIC_SIZES.length - 1}
                 aria-label="Larger text"
                 className="flex h-12 w-12 items-center justify-center rounded-full bg-surface-2 text-[17px] font-semibold transition active:scale-95 disabled:opacity-30"
@@ -814,6 +863,24 @@ export default function FollowAlong({
               </button>
             </div>
           </div>
+          {/* On until A−/A+ is pressed; on again goes back to the size that
+              fits each recitation. */}
+          <button
+            type="button"
+            role="switch"
+            aria-checked={chosenStep === null}
+            onClick={() => setChosenStep(chosenStep === null ? sizeStep : null)}
+            className="flex min-h-14 w-full items-center border-t border-border/60 px-5 text-left"
+          >
+            <span className="flex-1">Fit to recitation</span>
+            <span className={`relative h-[30px] w-[50px] rounded-full transition-colors ${chosenStep === null ? "bg-accent" : "bg-surface-2"}`}>
+              <span
+                className={`absolute top-[3px] left-[3px] h-6 w-6 rounded-full bg-white transition-transform ${
+                  chosenStep === null ? "translate-x-5" : ""
+                }`}
+              />
+            </span>
+          </button>
           <button
             type="button"
             role="switch"
@@ -877,13 +944,14 @@ function subscribeMeaning(callback: () => void) {
 }
 
 /**
- * The Arabic's size in px, smallest first. It opens at 28 (the owner, Nov 27
- * 2026: "the smallest one should be the default"); on Nov 30 they asked for
- * one smaller still while keeping 28 as the default, so 24 sits below it and
- * is reached only by pressing A−. A little apart, so each press of the
- * stepper is a change you can see. Every ayah is drawn at it, lit or not.
+ * The Arabic's sizes in px, smallest first: the steps A−/A+ walk. Every ayah
+ * is drawn at one of them, lit or not. 28 was the fixed default until Nov 30
+ * 2026; now a recitation opens at the size that fits it (lib/arabic-fit.ts),
+ * which can be 22, so 22 is a step too.
  */
-const ARABIC_SIZES = [24, 28, 32, 36, 41, 46] as const;
+const ARABIC_SIZES = [22, 24, 28, 32, 36, 41, 46] as const;
+/** Before the first measuring, which happens before the first paint. */
+const FIT_BEFORE_MEASURED = 28;
 /** An ayah over this share of the list's height is placed by its top, not its middle. */
 const TALL_AYAH_SHARE = 0.74;
 /** Where its top goes, as a share of the list's height: clear of the fade at the top edge. */
@@ -894,40 +962,54 @@ const TALL_READING_SHARE = 0.6;
 const TALL_GLIDE_AFTER_MS = 700;
 /** Back restarts the ayah being recited once it is this far in; before that it goes to the one before. */
 const BACK_RESTARTS_AFTER_SECONDS = 2;
-/** 28px, one up from the smallest. */
-const DEFAULT_SIZE_STEP = 1;
-// A step is an index into ARABIC_SIZES, so adding 24 in front moved every
-// size up one step: a new key, and a step kept under the last one is read
-// one higher so a phone keeps the size it had.
-const SIZE_KEY = "layl:arabic-size-3";
-const PREVIOUS_SIZE_KEY = "layl:arabic-size-2";
+// Fitting the recitation became the default (the owner's pick, Nov 30 2026),
+// so a new key: a size chosen under the old fixed default goes back to fit.
+const SIZE_KEY = "layl:arabic-size-4";
 
-/** The Arabic's size, remembered on this phone; the same pattern as English. */
-function useArabicSizePreference(): [number, (step: number) => void] {
+/** The Arabic size chosen on this phone as a step, or null to fit each
+ * recitation; the same pattern as English. */
+function useArabicSizePreference(): [number | null, (step: number | null) => void] {
   const step = useSyncExternalStore(
     subscribeSize,
     () => {
       try {
         const kept = window.localStorage.getItem(SIZE_KEY);
-        const previous = window.localStorage.getItem(PREVIOUS_SIZE_KEY);
-        const n = kept !== null ? Number(kept) : previous !== null ? Number(previous) + 1 : DEFAULT_SIZE_STEP;
-        return Number.isInteger(n) && n >= 0 && n < ARABIC_SIZES.length ? n : DEFAULT_SIZE_STEP;
+        const n = kept === null ? NaN : Number(kept);
+        return Number.isInteger(n) && n >= 0 && n < ARABIC_SIZES.length ? n : null;
       } catch {
-        return DEFAULT_SIZE_STEP;
+        return null;
       }
     },
-    () => DEFAULT_SIZE_STEP,
+    () => null,
   );
-  const set = (value: number) => {
-    const clamped = Math.max(0, Math.min(ARABIC_SIZES.length - 1, value));
+  const set = (value: number | null) => {
     try {
-      window.localStorage.setItem(SIZE_KEY, String(clamped));
+      if (value === null) window.localStorage.removeItem(SIZE_KEY);
+      else window.localStorage.setItem(SIZE_KEY, String(Math.max(0, Math.min(ARABIC_SIZES.length - 1, value))));
     } catch {
       /* private browsing: it just won't be remembered */
     }
     window.dispatchEvent(new Event(SIZE_KEY));
   };
   return [step, set];
+}
+
+/** The fitted size of one open view: written by its measuring, read by its render. */
+function createFitStore() {
+  let px: number | null = null;
+  const listeners = new Set<() => void>();
+  return {
+    get: () => px,
+    set(next: number) {
+      if (next === px) return;
+      px = next;
+      listeners.forEach((l) => l());
+    },
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
 }
 
 function subscribeSize(callback: () => void) {

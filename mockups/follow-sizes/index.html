@@ -1,0 +1,25 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+@font-face { font-family:"Geist"; src:url(geist.woff2) format("woff2"); font-weight:100 900; }
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#03060a;color:#f4f4f5;font-family:"Geist",system-ui,sans-serif}
+#board{padding:32px 28px 40px;width:1900px}
+.row{display:flex;gap:40px;justify-content:center;align-items:flex-start}
+.row+.row{margin-top:30px}
+.col{display:flex;flex-direction:column;align-items:center;gap:14px}
+.label{font-size:22px;font-weight:700;text-align:center;height:52px}
+.label span{display:block;color:#97a3b0;font-weight:500;font-size:15px;margin-top:4px}
+.rowname{font-size:15px;color:#97a3b0;font-weight:600;letter-spacing:.08em;text-transform:uppercase;text-align:center;margin:0 0 14px}
+.phone{width:422px;height:894px;border-radius:58px;border:10px solid #1a1f26;background:#080d13;overflow:hidden;position:relative;box-shadow:0 30px 80px rgba(0,0,0,.6)}
+.island{position:absolute;top:11px;left:50%;transform:translateX(-50%);width:124px;height:36px;border-radius:20px;background:#000;z-index:3}
+.status{position:absolute;top:0;left:0;right:0;height:54px;display:flex;justify-content:space-between;align-items:center;padding:4px 34px 0 46px;font-size:16px;font-weight:600;z-index:2}
+.shot{position:absolute;top:54px;left:0;width:402px;height:786px}
+.home{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);width:136px;height:5px;border-radius:3px;background:#f4f4f5}
+.size{position:absolute;top:118px;right:14px;background:#34d399;color:#04130d;font-weight:700;font-size:13px;padding:4px 9px;border-radius:12px;z-index:4}
+</style></head><body><div id="board">
+<script>
+const cols=[["Now","28px, everywhere","now",["28px","28px"]],["1 · Match the card","24px, everywhere","1",["24px","24px"]],["2 · Fit the recitation","largest size its longest ayah fits","2",["22px","36px"]],["3 · Shrink only the long ones","28px; an ayah too tall gets smaller","3",["22px for this one","28px"]]];
+const rows=[["Al-Ahzab 53, a long ayah","long"],["Ar-Rahman 52, short ayat","short"]];
+let h="";
+rows.forEach(([name,key],ri)=>{h+=`<div class="rowname">${name}</div><div class="row">`;cols.forEach(([t,sub,f,sz])=>{h+=`<div class="col">${ri===0?`<div class="label">${t}<span>${sub}</span></div>`:""}<div class="phone"><div class="island"></div><div class="status"><span>10:15</span><span></span></div><img class="shot" src="${key}-${f}.png"><div class="size">${sz[ri]}</div><div class="home"></div></div></div>`});h+="</div>"});
+document.getElementById("board").innerHTML=h;
+</script></div></body></html>
