@@ -1995,3 +1995,42 @@ main().catch((err) => {
   console.error(err);
   process.exit(1);
 });
+/**
+ * A screen opened from another starts at its top. Next.js scrolls only when
+ * the new page's top edge is off screen, and in the Home Screen app every
+ * page starts ~62pt down, under the clock: a list scrolled less than that
+ * opened the next page by the same offset (the owner's phone, Nov 30 2026,
+ * Reciters to a reciter; the Simulator's Home Screen app, 25pt in, 25pt
+ * down). This WebKit has no top inset, so the page is given one the size of
+ * the phone's. components/scroll-top-on-push.tsx. Back keeps the list's place.
+ */
+async function checkPushStartsAtTop(browser: Browser) {
+  const page = await signedInPage(browser);
+  await page.addInitScript(() => {
+    document.addEventListener("DOMContentLoaded", () => {
+      const s = document.createElement("style");
+      s.textContent = "main { padding-top: 62px !important; }";
+      document.head.append(s);
+    });
+  });
+  await page.goto(`${BASE}/reciters`);
+  const row = page.locator('a[href^="/reciter/"]').first();
+  await row.waitFor();
+  await page.evaluate(() => window.scrollTo({ top: 25, behavior: "instant" }));
+  await page.waitForTimeout(200);
+  const listY = await page.evaluate(() => window.scrollY);
+  await row.tap();
+  await page.waitForURL(/\/reciter\//);
+  await page.locator("h1").first().waitFor();
+  await page.waitForTimeout(400);
+  const y = await page.evaluate(() => window.scrollY);
+  check("a reciter opened from a scrolled list starts at its top", y === 0, `list at ${listY}px, reciter page at ${y}px`);
+  await page.goBack();
+  await page.waitForURL(/\/reciters$/);
+  await page.waitForTimeout(400);
+  const back = await page.evaluate(() => window.scrollY);
+  check("back to the list keeps its place", Math.abs(back - listY) <= 2, `list back at ${back}px (left at ${listY}px)`);
+  await page.context().close();
+}
+
+    if (want("pushtop")) await checkPushStartsAtTop(browser);

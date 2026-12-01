@@ -2558,6 +2558,22 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   with one of everything and counts zero after. Audited the same day: 59
   database calls read, the four that cross accounts are owner-only; no
   tracker or analytics anywhere. **The server log says nothing about who
+- **A screen opened from another starts at its top.** The owner, Nov 30
+  2026: a reciter opened from Reciters "doesn't open the page at the top…
+  you have to scroll up a little". Cause, from Next's layout router: after
+  a navigation it scrolls to the top only if the new page's first element
+  is *above* the screen; if its top edge is anywhere on screen it leaves the
+  scroll alone. In the Home Screen app every page starts under the clock
+  (`pt-safe`, ~62pt), so a list scrolled by less than that hands its offset
+  to the next page. Simulator Home Screen app (iPhone 17, iOS 27.2): list
+  unscrolled or scrolled far, the page opened at its top; list scrolled
+  25pt, Abdulbasit's page opened 25pt down, back arrow under the clock
+  fade. Playwright with no inset never showed it; with a 62px inset it reads
+  25px → 25px. Fix: `components/scroll-top-on-push.tsx` in the app layout
+  puts a pushed screen at 0 before paint; not on back/forward (Reciters came
+  back at its 25pt, checked in the Simulator), not for a `#` address
+  (`scroll-to-hash.tsx`), not into or out of Discover (drawn over the page).
+  `pnpm test:phone pushtop` (fails with the scroll removed).
   asked**: Caddy writes no access log, but its warnings carried the whole
   request (address, headers) on every dropped connection, so
   `deploy/Caddyfile` deletes those fields. The sign-in rate limit holds an

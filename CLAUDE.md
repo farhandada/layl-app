@@ -341,6 +341,10 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   short, and every fixed layer stops there. Check sheets in the Simulator's
   Home Screen app, not Safari (`pnpm test:phone fullheight`).
 - A picture that runs behind the clock (the reciter band) mounts
+- **A screen opened from another starts at its top**
+  (`components/scroll-top-on-push.tsx`): Next skips its own scroll when the
+  new page's top is on screen, and under the clock a list scrolled <62pt
+  passed its offset on. Back keeps its place (`pnpm test:phone pushtop`).
   `TopFadeAtRest`, or the layout's status-bar fade covers its top in the Home
   Screen app (`pnpm test:phone band`).
 - **Sheets and overlays portal to `document.body`** (`BottomSheet`, the
