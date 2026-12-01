@@ -5,8 +5,12 @@ import { Loader2, X } from "lucide-react";
 
 /** CSS px of the on-screen crop circle. */
 const VIEWPORT_SIZE = 288;
-/** Stored square size — headroom over the largest on-screen avatar (44 * 4 = 176 @ 4x). */
-const OUTPUT_SIZE = 512;
+/**
+ * Stored square size: PHOTO_SHORT_EDGE (lib/image-shrink.ts). The reciter
+ * page draws the photo 402pt wide, ~1206px on a 3x phone; it was 512 when the
+ * largest use was a 44pt avatar.
+ */
+const OUTPUT_SIZE = 1200;
 const MAX_ZOOM_MULTIPLIER = 3;
 const DOUBLE_TAP_ZOOM_MULTIPLIER = 2;
 /** Matches the double-tap window already established in track-trim-sheet.tsx. */
@@ -23,7 +27,11 @@ const MOMENTUM_MIN_VELOCITY = 0.5;
  * ~190MB of bitmap — near what iOS Safari allows all canvases together — and
  * was repainted from on every frame of a pan.
  */
-const DECODE_SHORT_EDGE = OUTPUT_SIZE * MAX_ZOOM_MULTIPLIER;
+// Capped at 2400 rather than OUTPUT_SIZE * MAX_ZOOM_MULTIPLIER (3600) since
+// OUTPUT_SIZE went to 1200: a 3:4 photo at 3600 is ~69MB of bitmap, at 2400
+// ~31MB. Zoomed past 2x the saved square is upscaled slightly, which a crop
+// that tight on a phone photo already was.
+const DECODE_SHORT_EDGE = Math.min(OUTPUT_SIZE * MAX_ZOOM_MULTIPLIER, 2400);
 
 /** Cap the backing store at 3x — beyond that the memory cost buys nothing visible. */
 const MAX_PIXEL_RATIO = 3;

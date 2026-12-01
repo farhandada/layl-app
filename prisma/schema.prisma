@@ -38,6 +38,13 @@ model Reciter {
   honorific String   @default("Qari")
   bio       String?
   photoUrl  String?
+  /// A wide shot for the top of the reciter's page only (components/
+  /// reciter-band.tsx): the face about a quarter of the width and high in the
+  /// frame, where the band's gradient is clear. photoUrl stays a face crop,
+  /// because a wide shot in a 44pt circle is a speck. Null falls back to
+  /// photoUrl. Cleared whenever photoUrl is replaced, so the two never show
+  /// different pictures (the owner's Nov 30 2026 photo swap).
+  bandPhotoUrl String?
   createdAt DateTime @default(now())
 
   tracks            Track[]

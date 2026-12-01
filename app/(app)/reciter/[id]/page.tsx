@@ -65,7 +65,7 @@ export default async function ReciterPage({ params }: Props) {
           page, the name sits on it at the left, and one row of buttons
           follows. Taller and lighter since (option 1 of band.png): the
           name sits under the face, and five Popular rows still fit. */}
-      <ReciterBand name={reciter.name} photoUrl={reciter.photoUrl} />
+      <ReciterBand name={reciter.name} photoUrl={reciter.bandPhotoUrl ?? reciter.photoUrl} />
 
       <div className="relative z-10 flex items-start justify-between">
         <BackButton fallback="/reciters" />

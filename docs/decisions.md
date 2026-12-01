@@ -1582,6 +1582,23 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   strip behind the clock. Band height unchanged; Safari (no inset) shows the
   photo from the top as before. `pnpm test:phone band` checks the photo's
   offset equals the inset and its position is top.
+- **A reciter has two pictures: a face crop everywhere, a wide shot on their
+  page** (`Reciter.bandPhotoUrl`, Nov 30 2026). The owner asked for sharper
+  photos. My first sheet (`mockups/reciter-photos/picks.png`, studio
+  portraits cut square around the face) was "terrible… u cant even see their
+  face": a tight crop puts the face in the band's lower half, where the
+  gradient goes dark under the name. Measured on the photos that work, the
+  face is about a quarter of the width with its centre a quarter of the way
+  down. Second sheet (`picks-2.png`): wide news and broadcast shots, each face
+  checked against the old photo by eye (7 of 20 finds were the wrong man, one
+  "Maher" was Shuraim). The owner: "why not all": Saad 1, Shuraim 1, Maher 1,
+  Yasser 1, Mishary 1. But a wide shot in a 44pt circle or a track tile is a
+  speck (seen in the Simulator on Search and Home), so `photoUrl` stays a face
+  crop from the same source and the band reads `bandPhotoUrl ?? photoUrl`. An
+  upload clears it. `PHOTO_SHORT_EDGE` and the cropper went 512 to 1200 (the
+  band is ~1206px on a 3x phone; 49-81KB a photo). Set by
+  `scripts/set-reciter-photo.ts`; the old files are left as the backup, their
+  URLs in that run's output.
 - **Pills spring under a press instead of dimming** (`[data-spring]` in
   `app/globals.css`, Nov 30 2026, the owner's "make all the buttons super
   fluid"): Play all, Shuffle, Follow, Add, Show all and the reciter page's

@@ -45,8 +45,14 @@ const FFPROBE = process.env.FFPROBE_PATH || "ffprobe";
 /**
  * Reciter photos. Matches OUTPUT_SIZE in the cropper, so a photo that skipped
  * the cropper ends up the size one that went through it would have been.
+ *
+ * 1200, not 512, since Nov 30 2026: the reciter page draws the photo edge to
+ * edge (components/reciter-band.tsx), 402pt across, which a 3x phone fills
+ * with ~1206px. At 512 every photo there was soft however good its source.
+ * Measured on the five photos replaced that day, 1200px at JPEG_QUALITY is
+ * 49-81KB each.
  */
-export const PHOTO_SHORT_EDGE = 512;
+export const PHOTO_SHORT_EDGE = 1200;
 
 /**
  * Cover art. Higher than a photo because a cover is the one image here with a

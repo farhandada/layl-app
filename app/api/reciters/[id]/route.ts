@@ -121,6 +121,7 @@ export async function DELETE(req: Request, ctx: Ctx) {
     select: {
       name: true,
       photoUrl: true,
+      bandPhotoUrl: true,
       tracks: {
         select: { id: true, audioUrl: true, originalAudioUrl: true, coverUrl: true },
       },
@@ -138,6 +139,7 @@ export async function DELETE(req: Request, ctx: Ctx) {
   const keys = [
     ...reciter.tracks.flatMap((t) => [t.audioUrl, t.originalAudioUrl, t.coverUrl]),
     reciter.photoUrl,
+    reciter.bandPhotoUrl,
   ]
     .map(storageKeyFor)
     .filter((key): key is string => key !== null);

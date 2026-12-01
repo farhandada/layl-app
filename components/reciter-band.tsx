@@ -23,9 +23,11 @@ import TopFadeAtRest from "@/components/top-fade-at-rest";
  * the face instead of across it. It was 42-82% dark with the name on the
  * face: "too small… u can barely see them".
  *
- * Photos are stored at 512px at most (PHOTO_SHORT_EDGE), so one stretched
- * across a phone is soft, and with less darkening it shows. A wider picture
- * per reciter is the fix, and not built.
+ * Photos are stored at up to 1200px (PHOTO_SHORT_EDGE) since Nov 30 2026;
+ * before that 512, soft across a phone. A photo that works here is a wide
+ * shot: the face about a quarter of the width, its centre a quarter of the
+ * way down, so it sits in the clear part of the gradient. Tight headshots put
+ * the face in the dark lower half ("u cant even see their face").
  */
 export default function ReciterBand({ name, photoUrl }: { name: string; photoUrl: string | null }) {
   return (

@@ -34,7 +34,7 @@ export async function POST(req: Request, ctx: Ctx) {
 
   const reciter = await prisma.reciter.findUnique({
     where: { id },
-    select: { id: true, photoUrl: true },
+    select: { id: true, photoUrl: true, bandPhotoUrl: true },
   });
   if (!reciter) {
     return NextResponse.json({ error: "Reciter not found" }, { status: 404 });
@@ -93,13 +93,15 @@ export async function POST(req: Request, ctx: Ctx) {
 
   const updated = await prisma.reciter.update({
     where: { id },
-    data: { photoUrl },
+    // A new photo replaces the band's wide shot too (Reciter.bandPhotoUrl),
+    // or the page's top would go on showing the picture just replaced.
+    data: { photoUrl, bandPhotoUrl: null },
   });
 
   // Drop the previous upload only after the row points at the new one, so a
   // failure here leaves a stray file rather than a broken image.
-  const previous = storageKeyFor(reciter.photoUrl);
-  if (previous) {
+  for (const previous of [reciter.photoUrl, reciter.bandPhotoUrl].map(storageKeyFor)) {
+    if (!previous) continue;
     await deleteObject(previous).catch((err) => {
       console.error(`failed to delete old reciter photo ${previous}`, err);
     });
@@ -116,16 +118,16 @@ export async function DELETE(req: Request, ctx: Ctx) {
 
   const reciter = await prisma.reciter.findUnique({
     where: { id },
-    select: { id: true, photoUrl: true },
+    select: { id: true, photoUrl: true, bandPhotoUrl: true },
   });
   if (!reciter) {
     return NextResponse.json({ error: "Reciter not found" }, { status: 404 });
   }
 
-  await prisma.reciter.update({ where: { id }, data: { photoUrl: null } });
+  await prisma.reciter.update({ where: { id }, data: { photoUrl: null, bandPhotoUrl: null } });
 
-  const key = storageKeyFor(reciter.photoUrl);
-  if (key) {
+  for (const key of [reciter.photoUrl, reciter.bandPhotoUrl].map(storageKeyFor)) {
+    if (!key) continue;
     await deleteObject(key).catch((err) => {
       console.error(`failed to delete reciter photo ${key}`, err);
     });
