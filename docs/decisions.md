@@ -3152,6 +3152,22 @@ the owner heard the same 45s of Ahmed Ali's As-Saffat at 160k stereo and at
 (Info header checked); stored files are not re-encoded, and uploads keep
 their own audio. Playback already mixed 64k mono (mp3quran) with 160k stereo.
 
+### The stored library is 96k mono too (Dec 1 2026)
+
+With the owner's yes ("alr do whats worth it"), `scripts/cbr-convert.ts
+--mono` converted every R2 recording at 128k or more (414 tracks, the
+originals of cut tracks included) to 96k mono CBR: each new file decoded and
+lined up against the old, all at 0 ms offset and the same length, written to
+a new key with its loudness measured again, the old file deleted only after
+the new one played and sought in the iOS Simulator. Two checks were wrong on
+the way and were fixed before the files they had refused were redone: the
+offset search matched digital silence in short clips (b0ca2c7), and the
+sampled survey took a false header for a 160k frame (a93f07a; the same
+survey backs `pnpm lengths:check`, not yet looked at). With Majid Rahman's
+mushaf streaming from archive.org and 7 unreferenced files deleted, R2 went
+from 6.03GB to 3.27GB. A downloaded recitation on a phone points at the old
+address and has to be downloaded again.
+
 ## Conventions
 
 - **Comments explain *why*, not *what*.** Most valuable on the non-obvious
