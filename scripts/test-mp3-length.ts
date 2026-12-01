@@ -20,7 +20,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { decodedDuration } from "../lib/audio-trim";
-import { surveyLength, type RangeReader } from "../lib/mp3-length";
+import { frameAt, findFrame } from "../lib/clip-bytes";
+import { SAMPLE_POINTS, SAMPLE_BYTES, sampleAt, surveyLength, type RangeReader } from "../lib/mp3-length";
 
 let failures = 0;
 function check(name: string, ok: boolean, detail: string) {
@@ -59,6 +60,34 @@ function id3(size: number): Buffer {
   return h;
 }
 
+/**
+ * Ar-Rum's re-encode (Dec 1 2026), made again: four bytes of audio data that
+ * read as a 160 kbps header, 209 bytes before a sample's first real frame, so
+ * the 522 bytes a 160 kbps frame would take end exactly on the next real
+ * frame. \`findFrame\`'s check — a header, and another a frame's length on —
+ * passes it. The real file had \`ff fb a1 9a\` at 55 bytes into the 0.66
+ * sample and ffprobe read all 67,751 frames as 313/314 bytes.
+ *
+ * Written into the first sample point where a real frame starts far enough
+ * in for the false one to fit in front of it.
+ */
+let falseSyncAt: number | null = null;
+function falseSync(file: Buffer): Buffer {
+  const out = Buffer.from(file);
+  for (const share of SAMPLE_POINTS) {
+    const from = Math.floor(out.length * share);
+    const r0 = from + findFrame(out.subarray(from, from + SAMPLE_BYTES));
+    const r1 = r0 + frameAt(out, r0)!.length;
+    // MPEG-1 Layer III, no CRC; 160 kbps, 44.1 kHz, no padding: 522 bytes.
+    const p = r1 - 522;
+    if (p < from) continue;
+    out.set([0xff, 0xfb, 0xa0, 0xc4], p);
+    falseSyncAt = share;
+    return out;
+  }
+  throw new Error("no sample point had room for a false header in front of its first frame");
+}
+
 async function main() {
   const untagged = ["-write_xing", "0", "-id3v2_version", "0"];
   const cbr128 = make("cbr128.mp3", 40, ["-c:a", "libmp3lame", "-b:a", "128k", "-ar", "44100"]);
@@ -69,6 +98,8 @@ async function main() {
   // the real file: 1% of it.
   const long192 = make("long192.mp3", 240, ["-c:a", "libmp3lame", "-b:a", "192k", "-ar", "44100", ...untagged]);
   const mono64 = make("mono64.mp3", 40, ["-c:a", "libmp3lame", "-b:a", "64k", "-ar", "22050", "-ac", "1"]);
+  // What every stored recording has been since Dec 1 2026 (lib/extract.ts).
+  const mono96 = make("mono96.mp3", 240, ["-c:a", "libmp3lame", "-b:a", "96k", "-ar", "44100", "-ac", "1"]);
   const vbr = make("vbr.mp3", 40, ["-c:a", "libmp3lame", "-q:a", "5", "-ar", "44100"]);
 
   const bytes = (p: string) => fs.readFileSync(p);
@@ -102,6 +133,11 @@ async function main() {
       headLies: true,
     },
     { name: "variable bitrate, Xing tag", path: vbr, want: "variable" },
+    {
+      name: "96k mono with a false header in a sample (Ar-Rum's)",
+      path: write("false-sync.mp3", [falseSync(bytes(mono96))]),
+      want: "constant",
+    },
   ];
 
   for (const c of cases) {
@@ -132,6 +168,19 @@ async function main() {
     } else if (m.kind === "constant") {
       check("  …and the head agrees", Math.abs(survey.claimed - truth) < 0.5, `head claims ${survey.claimed.toFixed(2)}s`);
     }
+  }
+
+  // The same in one sample, read the way the survey reads it: the walk
+  // starts at the false header, which must not be counted.
+  {
+    const patched = new Uint8Array(falseSync(bytes(mono96)));
+    const from = Math.floor(patched.length * falseSyncAt!);
+    const seen = sampleAt(patched.subarray(from, from + SAMPLE_BYTES));
+    check(
+      "  …a sample starting on it counts 96 kbps frames only",
+      seen.length === 1 && seen[0].bitrate === 96_000,
+      seen.map((k) => `${k.frames} at ${k.bitrate / 1000}`).join(", "),
+    );
   }
 
   // A sample that lands in the wrong place must not pass for agreement.

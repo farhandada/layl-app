@@ -97,17 +97,31 @@ export type Sampled = { bitrate: number; sampleRate: number; frames: number };
  * frame is found the way a cut is (`findFrame`: a header with another of the
  * same kind a frame's length on), and the walk stops at the first position
  * that isn't one.
+ *
+ * **The frame the scan lands on is walked past, not counted.** It is the one
+ * frame that can be a false sync: four bytes of audio data that read as a
+ * header, whose length happens to end on a real frame, so the check above
+ * passes it. Every frame after it is reached from the one before. Ar-Rum's
+ * 96k mono re-encode (Dec 1 2026) had `ff fb a1 9a` — 160 kbps, 522 bytes —
+ * 208 bytes before its 0.66 sample's first real frame, landing on the next:
+ * the survey said "frames at 96, 160 kbps" of a file ffprobe read as 67,751
+ * frames of 313/314 bytes. A stretch holds at least two frames even at
+ * 320 kbps (`SAMPLE_BYTES`), so one fewer still leaves something to count.
  */
 export function sampleAt(b: Uint8Array): Sampled[] {
   const kinds = new Map<string, Sampled>();
   let i = findFrame(b);
+  let entry = true;
   while (i >= 0) {
     const f = frameAt(b, i);
     if (!f || i + f.length > b.length) break;
-    const key = `${f.bitrate}/${f.sampleRate}`;
-    const seen = kinds.get(key) ?? { bitrate: f.bitrate, sampleRate: f.sampleRate, frames: 0 };
-    seen.frames++;
-    kinds.set(key, seen);
+    if (!entry) {
+      const key = `${f.bitrate}/${f.sampleRate}`;
+      const seen = kinds.get(key) ?? { bitrate: f.bitrate, sampleRate: f.sampleRate, frames: 0 };
+      seen.frames++;
+      kinds.set(key, seen);
+    }
+    entry = false;
     i += f.length;
   }
   return [...kinds.values()];
