@@ -37,7 +37,13 @@ export default function CoverArt({
         aria-hidden
         loading={loading}
         decoding="async"
-        className={`absolute inset-0 h-full w-full scale-125 object-cover opacity-70 saturate-150 ${small ? "blur-md" : "blur-2xl"}`}
+        // The large one on a layer of its own (will-change), so the blur is
+        // drawn once, not again on each frame a sheet moves near it: with
+        // the reciter band's blur under the rising player, WebKit froze
+        // 75-140ms frames on every opening (`pnpm test:motion`, Nov 30
+        // 2026), none with this. Not the small ones: a list of rows would
+        // be a layer each.
+        className={`absolute inset-0 h-full w-full scale-125 object-cover opacity-70 saturate-150 ${small ? "blur-md" : "blur-2xl will-change-transform"}`}
       />
       <img
         src={src}

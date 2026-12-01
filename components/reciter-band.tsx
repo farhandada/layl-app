@@ -32,8 +32,12 @@ export default function ReciterBand({ name, photoUrl }: { name: string; photoUrl
       <TopFadeAtRest />
       {photoUrl ? (
         <>
+          {/* On a layer of its own (will-change) so its 64px blur is drawn
+              once: redrawn under the rising player it froze 75-140ms frames
+              on every opening from this page (cover-art.tsx, the other
+              half; `pnpm test:motion`). */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={photoUrl} alt="" decoding="async" className="absolute inset-0 h-full w-full scale-125 object-cover opacity-55 blur-3xl saturate-125" />
+          <img src={photoUrl} alt="" decoding="async" className="absolute inset-0 h-full w-full scale-125 object-cover opacity-55 blur-3xl saturate-125 will-change-transform" />
           <div className="absolute inset-0 bg-[linear-gradient(rgb(8_13_19/0.15),var(--color-bg)_88%)]" />
         </>
       ) : (
