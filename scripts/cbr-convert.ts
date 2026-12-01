@@ -136,8 +136,24 @@ async function envelope(file: string): Promise<Float64Array> {
   return out;
 }
 
-/** The lag, in 10 ms frames, at which `b` best matches `a`. */
-function bestLag(a: Float64Array, b: Float64Array, maxLag = 30): number {
+/**
+ * The lag, in 10 ms frames, at which `b` best matches `a`.
+ *
+ * Each envelope is floored at -60 dB and centred first. Raw, a recording with
+ * runs of digital silence (-100 dB, the log's own floor) was matched on those
+ * runs rather than the voice, since a re-encode lays faint noise over them:
+ * Quraysh (41s, 3.3s of digital zero) read -300 ms, the search's limit, for a
+ * copy that lines up exactly, and the same against a copy delayed 120 ms. It
+ * refused 14 short surahs on the Dec 1 2026 --mono run. Floored and centred,
+ * both clips read 0 ms and the delayed copies +120 ms, short and long alike.
+ */
+function bestLag(rawA: Float64Array, rawB: Float64Array, maxLag = 30): number {
+  const prep = (x: Float64Array) => {
+    const y = x.map((v) => Math.max(v, -60));
+    const mean = y.reduce((s, v) => s + v, 0) / (y.length || 1);
+    return y.map((v) => v - mean);
+  };
+  const a = prep(rawA), b = prep(rawB);
   const n = Math.min(a.length, b.length) - maxLag;
   let best = 0, bestScore = -Infinity;
   for (let lag = -maxLag; lag <= maxLag; lag++) {
