@@ -17,6 +17,7 @@ import { emitStreakEarned, type StreakEarned } from "@/lib/streak-event";
 import { shuffled, shuffledFrom } from "@/lib/shuffle";
 import { trackDisplayTitle, type PlayerTrack } from "@/lib/types";
 import { loopStep, msUntilLoopJump, type AyahLoop } from "@/lib/ayah-loop";
+import { sleepStop, type SleepAyah } from "@/lib/sleep-stop";
 import { gapSkipTarget } from "@/lib/gap-skip";
 import {
   BREAK_SKIPPED_EVENT,
@@ -230,6 +231,11 @@ export default function PlayerProvider({
   const [unshuffled, setUnshuffled] = useState<QueueEntry[] | null>(null);
   const [sleepEndsAt, setSleepEndsAt] = useState<number | null>(null);
   const [sleepAfterTrack, setSleepAfterTrack] = useState(false);
+  // The ayat of what's playing, fetched only while a sleep timer is set, so
+  // the timer can stop between two ayat (lib/sleep-stop.ts). A ref: the
+  // audio listeners read it, nothing renders from it.
+  const sleepAyatRef = useRef<{ trackId: string; ayat: SleepAyah[] | null } | null>(null);
+  const sleepStopTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   // Repeat-ayah, mirrored in a ref so the audio listeners read it without
   // being re-registered on every change of count. See lib/ayah-loop.ts.
   const [ayahLoopState, setAyahLoopState] = useState<AyahLoop | null>(null);
@@ -610,6 +616,47 @@ export default function PlayerProvider({
     audio.play().catch(() => setIsPlaying(false));
   }, []);
 
+  /**
+   * The sleep timer, once its time is up: stops in the pause after the ayah
+   * under way, not mid-ayah (lib/sleep-stop.ts). Run every second and on each
+   * timeupdate; a timer set for the exact moment when it is near, since
+   * Safari's timeupdate (a quarter second, slower locked) is too coarse to
+   * land in a half-second pause on its own.
+   */
+  const checkSleep = useCallback(() => {
+    /** True when it stopped playback. */
+    const run = (): boolean => {
+      const audio = audioRef.current;
+      if (!audio || sleepEndsAt === null || Date.now() < sleepEndsAt) return false;
+      clearTimeout(sleepStopTimerRef.current);
+      // Paused by hand while it waited, or by this a moment ago (a pause
+      // fires its own timeupdate before the state catches up): the timer
+      // ends. True, so that timeupdate doesn't go on to Skip breaks and
+      // move a stopped recitation past the pause it stopped in — it did,
+      // to the next ayah's start, until the phone check caught it.
+      if (audio.paused) {
+        setSleepEndsAt(null);
+        return true;
+      }
+      const id = currentIdRef.current;
+      const known = sleepAyatRef.current;
+      const stop = sleepStop(known && known.trackId === id ? known.ayat : null, audio.currentTime);
+      // The rest is untimed: the element's own `ended` stops it.
+      if (stop?.kind === "end") return false;
+      if (stop?.kind === "at") {
+        const ms = ((stop.seconds - audio.currentTime) / (audio.playbackRate || 1)) * 1000;
+        if (ms > 0) {
+          if (ms < 1500) sleepStopTimerRef.current = setTimeout(run, ms);
+          return false;
+        }
+      }
+      audio.pause();
+      setSleepEndsAt(null);
+      return true;
+    };
+    return run();
+  }, [sleepEndsAt]);
+
   // ---- advance / repeat --------------------------------------------------
   const advance = useCallback(() => {
     const audio = audioRef.current;
@@ -675,6 +722,12 @@ export default function PlayerProvider({
         if (ms < 400) loopTimerRef.current = setTimeout(applyLoop, ms);
       }
 
+      // The sleep timer, checked here as well as on a timer: background tabs
+      // throttle intervals, but timeupdate keeps firing while audio actually
+      // plays. Before Skip breaks, so a timer that has run out stops in the
+      // pause after an ayah rather than being jumped past it.
+      if (checkSleep()) return;
+
       // Skip breaks (lib/gap-skip.ts): over a rakah break, by the measured
       // ayah timeline. Here, in timeupdate, for the reason the sleep
       // timer below is — it keeps firing with the phone locked. A repeat
@@ -704,12 +757,6 @@ export default function PlayerProvider({
         }
       }
 
-      // Checked here as well as on a timer: background tabs throttle intervals,
-      // but timeupdate keeps firing while audio actually plays.
-      if (sleepEndsAt !== null && Date.now() >= sleepEndsAt) {
-        audio.pause();
-        setSleepEndsAt(null);
-      }
     };
 
     const onLoadedMetadata = () => {
@@ -764,6 +811,14 @@ export default function PlayerProvider({
 
       if (sleepAfterTrack) {
         setSleepAfterTrack(false);
+        setIsPlaying(false);
+        return;
+      }
+      // A timer that ran out while the recitation finished its last ayat
+      // (sleepStop's "end"): this is where it stops, not the next one.
+      if (sleepEndsAt !== null && Date.now() >= sleepEndsAt) {
+        clearTimeout(sleepStopTimerRef.current);
+        setSleepEndsAt(null);
         setIsPlaying(false);
         return;
       }
@@ -822,7 +877,7 @@ export default function PlayerProvider({
       audio.removeEventListener("ended", onEnded);
       audio.removeEventListener("error", onError);
     };
-  }, [advance, sleepAfterTrack, sleepEndsAt, report, repeat, applyLoop, queue, index, startNow]);
+  }, [advance, sleepAfterTrack, sleepEndsAt, checkSleep, report, repeat, applyLoop, queue, index, startNow]);
 
   /**
    * How often `currentTime` is refreshed while playing and the tab is in the
@@ -886,16 +941,34 @@ export default function PlayerProvider({
   // ---- sleep timer -------------------------------------------------------
   useEffect(() => {
     if (sleepEndsAt === null) return;
+    const id = setInterval(checkSleep, 1000);
+    return () => {
+      clearInterval(id);
+      clearTimeout(sleepStopTimerRef.current);
+    };
+  }, [sleepEndsAt, checkSleep]);
 
-    const id = setInterval(() => {
-      if (Date.now() >= sleepEndsAt) {
-        audioRef.current?.pause();
-        setSleepEndsAt(null);
-      }
-    }, 1000);
-
-    return () => clearInterval(id);
-  }, [sleepEndsAt]);
+  // The ayat to stop between, for whatever is playing while a timer is set.
+  // Fetched when the timer is set (the app on screen) and again as the queue
+  // moves on; without them the timer stops on the clock, as it always did.
+  const sleepOn = sleepEndsAt !== null;
+  const sleepTrackId = current?.id ?? null;
+  const sleepTrackAudio = current?.audioUrl ?? null;
+  useEffect(() => {
+    sleepAyatRef.current = null;
+    if (!sleepOn || !sleepTrackId) return;
+    let cancelled = false;
+    fetch(`/api/tracks/${sleepTrackId}/ayat`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { ayat?: SleepAyah[] } | null) => {
+        if (cancelled) return;
+        sleepAyatRef.current = { trackId: sleepTrackId, ayat: data?.ayat?.length ? data.ayat : null };
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [sleepOn, sleepTrackId, sleepTrackAudio]);
 
   /**
    * Starts the element for a track that is already loaded.

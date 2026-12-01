@@ -426,18 +426,8 @@ export default function NowPlayingSheet({
 
         {panel === "sleep" && (
           <Panel title="Stop playing after" ref={panelRef}>
-            {SLEEP_OPTIONS.map((minutes) => (
-              <PanelOption
-                key={minutes}
-                selected={false}
-                onClick={() => {
-                  setSleepTimer(minutes);
-                  setPanel("none");
-                }}
-              >
-                {minutes} minutes
-              </PanelOption>
-            ))}
+            {/* First: the natural end of a recitation is the surah's. The
+                minutes finish the ayah under way (lib/sleep-stop.ts). */}
             <PanelOption
               selected={sleepAfterTrack}
               onClick={() => {
@@ -447,6 +437,18 @@ export default function NowPlayingSheet({
             >
               End of this recitation
             </PanelOption>
+            {SLEEP_OPTIONS.map((minutes) => (
+              <PanelOption
+                key={minutes}
+                selected={false}
+                onClick={() => {
+                  setSleepTimer(minutes);
+                  setPanel("none");
+                }}
+              >
+                {minutes === 60 ? "1 hour" : `${minutes} minutes`}
+              </PanelOption>
+            ))}
             {(sleepEndsAt !== null || sleepAfterTrack) && (
               <PanelOption
                 selected={false}

@@ -240,6 +240,10 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   `pnpm test:phone breaks`.
 - The next recitation starts **inside `ended`** (`startNow`), or a locked phone
   stops the queue (`pnpm test:phone next`).
+- **The sleep timer stops between ayat** (`lib/sleep-stop.ts`): time up, the
+  ayah under way finishes; untimed stretches count as recitation; no
+  timeline = stop on the clock. Checked before Skip breaks in `timeupdate`.
+  `pnpm test:sleep-stop`, `pnpm test:phone sleep`.
 - Layl claims the "playback" audio session (`lib/audio-session.ts`); the audio
   log is `/account/audio-log`. A lock-screen press iOS held while the page
   slept is dropped on thaw (`heldOverPlay`, `pnpm test:phone wake`).
