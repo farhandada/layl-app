@@ -2612,6 +2612,22 @@ not a pick of the built thing, so show the real page; ask what a vague "better
 way" means before drawing. A row awaiting review is never put on a surah's
 card (its surah is a guess).
 
+### Sheets and overlays portal to `document.body`
+
+Nov 30 2026, the owner: "it doesnt let me edit the picture". On the reciter
+page the camera and Add sit in a `relative z-10` row and the title, ⋮ menu
+and figures in a `relative z-10` header (so they paint over the band's
+blur). A `fixed z-[70]` sheet rendered inside either is held in that
+layer, under the tab bar (`z-40`): in the iPhone 17 Simulator the photo's
+sheet showed Replace photo half under the tab bar and Remove photo not at
+all, and the cropper's Save sat behind it too. The ⋮ menu's Delete reciter
+was covered the same way. `BottomSheet` and `ReciterPhotoCropper` now
+`createPortal` into `document.body`, as the queue, review, feedback and
+now-playing sheets already did; a sheet open during hydration stays inline
+(no body on the server). `pnpm test:phone sheets` taps the camera and ⋮
+and checks `elementFromPoint` at every row's centre is that row; with the
+fix reverted it fails on "Remove photo" and "Delete reciter".
+
 ## Conventions
 
 - **Comments explain *why*, not *what*.** Most valuable on the non-obvious

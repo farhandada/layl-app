@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import { useSwipeToClose } from "@/components/use-swipe-to-close";
 import { lockScroll } from "@/lib/scroll-lock";
 
@@ -16,6 +17,8 @@ import { lockScroll } from "@/lib/scroll-lock";
  */
 /** The sheet's rise when it comes with the keyboard; `sheet-rise`'s length. */
 const KEYBOARD_RISE_MS = 480;
+
+const noSubscribe = () => () => {};
 
 export default function BottomSheet({
   title,
@@ -124,7 +127,17 @@ export default function BottomSheet({
     };
   }, [ref]);
 
-  return (
+  // Drawn at the top of the page, not where it was opened. A sheet opened
+  // from inside a positioned layer with a z-index is held in that layer: the
+  // reciter page's camera sits in a `relative z-10` row, and its sheet (z-70)
+  // came up under the tab bar (z-40) with Replace photo half covered and
+  // Remove photo not on the screen (iPhone 17 Simulator, Nov 30 2026). The
+  // queue, review and feedback sheets were already drawn this way. A sheet
+  // that is open as the page hydrates stays where it is: there is no body to
+  // draw into on the server, and a sheet opened by a tap is never that one.
+  const onClient = useSyncExternalStore(noSubscribe, () => true, () => false);
+
+  const sheet = (
     <div
       // Padded up by the keyboard's height while it is raised
       // (components/keyboard-watch.tsx sets --keyboard-inset), so a sheet
@@ -181,6 +194,7 @@ export default function BottomSheet({
       </div>
     </div>
   );
+  return onClient ? createPortal(sheet, document.body) : sheet;
 }
 
 /**

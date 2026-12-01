@@ -1484,6 +1484,52 @@ async function checkBand(browser: Browser) {
   await page.context().close();
 }
 
+/**
+ * Every row of a sheet opened from the reciter page's header is on top and
+ * takes the tap. The camera and ⋮ sit in `relative z-10` layers, and a sheet
+ * drawn inside one came up under the tab bar (z-40): Replace photo half
+ * covered and Remove photo off the screen, so the photo couldn't be edited
+ * (the owner, Nov 30 2026). BottomSheet draws into document.body since.
+ */
+async function checkHeaderSheets(browser: Browser) {
+  const page = await signedInPage(browser);
+  await page.goto(`${BASE}/reciters`);
+  const hrefs = await page.locator('a[href^="/reciter/"]').evaluateAll((as) => as.map((a) => a.getAttribute("href")!));
+  // A reciter with a photo, so the camera opens its sheet (with none it goes
+  // straight to the file picker).
+  let found = false;
+  for (const href of [...new Set(hrefs)].slice(0, 15)) {
+    await page.goto(`${BASE}${href}`);
+    if (await page.locator('button[aria-label="Replace photo"]').count()) { found = true; break; }
+  }
+  check("a reciter with a photo to open the sheets on", found, found ? page.url().replace(BASE, "") : "none in the first 15");
+  const opener = [
+    ['button[aria-label="Replace photo"]', "the photo's sheet"],
+    ['button[aria-label^="More options for"]', "the reciter's ⋮ sheet"],
+  ] as const;
+  for (const [selector, label] of opener) {
+    if (!(await page.locator(selector).count())) continue;
+    await page.locator(selector).first().tap();
+    await page.waitForSelector('[role="dialog"]');
+    await page.waitForTimeout(600);
+    const rows = await page.evaluate(() => {
+      const dialog = document.querySelector('[role="dialog"]')!;
+      return [...dialog.querySelectorAll("button")]
+        .filter((b) => b.getAttribute("aria-label") !== "Close")
+        .map((b) => {
+          const r = b.getBoundingClientRect();
+          const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+          return { text: b.textContent?.trim() ?? "", ok: !!hit && b.contains(hit) };
+        });
+    });
+    const covered = rows.filter((r) => !r.ok).map((r) => r.text);
+    check(`every row of ${label} takes a tap`, rows.length > 0 && covered.length === 0, covered.length ? `covered: ${covered.join(", ")}` : `${rows.length} rows`);
+    await page.keyboard.press("Escape");
+    await page.waitForSelector('[role="dialog"]', { state: "detached" });
+  }
+  await page.context().close();
+}
+
 async function main() {
   const browser = await launchWebKit({ headless: !headed });
   const want = (name: string) => only.length === 0 || only.includes(name);
@@ -1494,6 +1540,7 @@ async function main() {
     if (want("fullheight")) await checkFullHeight(browser);
     if (want("keyboard")) await checkKeyboardLift(browser);
     if (want("band")) await checkBand(browser);
+    if (want("sheets")) await checkHeaderSheets(browser);
     if (want("breaks")) await checkBreaks(browser);
     if (want("from")) await checkPlayingFrom(browser);
     if (want("next")) await checkNextOnEnd(browser);

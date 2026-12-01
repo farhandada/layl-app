@@ -331,6 +331,9 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
 - A picture that runs behind the clock (the reciter band) mounts
   `TopFadeAtRest`, or the layout's status-bar fade covers its top in the Home
   Screen app (`pnpm test:phone band`).
+- **Sheets and overlays portal to `document.body`** (`BottomSheet`, the
+  cropper): drawn inside a `relative z-10` layer they sit under the tab bar
+  (`pnpm test:phone sheets`).
 - Sheets stand on the keyboard (`--keyboard-inset`, `keyboard-watch.tsx`),
   lifted **before** a field that focuses itself takes focus, lowered as it
   lets go; measure against `innerHeight`, never the root's `clientHeight`

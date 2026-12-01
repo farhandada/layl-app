@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Loader2, X } from "lucide-react";
 
 /** CSS px of the on-screen crop circle. */
@@ -380,7 +381,11 @@ export default function ReciterPhotoCropper({
     );
   }
 
-  return (
+  // At the top of the page, as BottomSheet is: opened from the reciter
+  // page's `relative z-10` row it was held under the tab bar (z-40), which
+  // covered its buttons. Only ever opened by picking a file, so never on the
+  // server.
+  return createPortal(
     <div
       className="fixed inset-0 z-[60] flex items-end justify-center bg-black/60 p-0 backdrop-blur-sm sm:items-center sm:p-6"
       onClick={onCancel}
@@ -465,6 +470,7 @@ export default function ReciterPhotoCropper({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
