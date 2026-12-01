@@ -709,13 +709,16 @@ function TuneSheet({
   const hearingJoin = audio.playing && audio.id === "join";
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-end bg-black/60" onClick={onClose} role="presentation">
+    <div className="fixed inset-0 z-[70] flex items-end" onClick={onClose} role="presentation">
+      {/* Its own layer, fading in under the panel as it rises, like every
+          other sheet (bottom-sheet.tsx): this dialog arrived in one frame. */}
+      <div aria-hidden className="sheet-dim-in absolute inset-0 bg-black/60" />
       <div
         role="dialog"
         aria-modal="true"
         aria-label="Adjust the cut"
         onClick={(e) => e.stopPropagation()}
-        className="w-full rounded-t-3xl bg-surface px-4 pt-2 pb-[calc(1.25rem+env(safe-area-inset-bottom))]"
+        className="sheet-rise relative w-full rounded-t-3xl bg-surface px-4 pt-2 pb-[calc(1.25rem+env(safe-area-inset-bottom))]"
       >
         <button onClick={onClose} aria-label="Close" className="flex w-full justify-center pt-1 pb-3">
           <span className="h-1.5 w-10 rounded-full bg-border" />

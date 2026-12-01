@@ -4,6 +4,7 @@ import { holdNowPlaying, releaseNowPlaying } from "@/lib/now-playing";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Bookmark, Check, Heart, Play } from "lucide-react";
+import IconSwap from "@/components/icon-swap";
 import PrefetchLink from "@/components/prefetch-link";
 import ReciterAvatar from "@/components/reciter-avatar";
 import SurahArabic from "@/components/surah-arabic";
@@ -1244,6 +1245,10 @@ function Slide({
   onSave: () => void;
   onContinue: () => void;
 }) {
+  // Bumped by a tap that hearts: one beat and a ring on that tap only.
+  const [heartBeat, setHeartBeat] = useState(0);
+  // Same for Follow's tick: popped in on the tap, not on a slide that opens followed.
+  const [followTap, setFollowTap] = useState(false);
   const { track } = clip;
   const range = clip.ayahFrom === clip.ayahTo ? `${clip.ayahFrom}` : `${clip.ayahFrom}–${clip.ayahTo}`;
   // Before anything is lit, the passage's first ayah: the screen is never
@@ -1340,12 +1345,22 @@ function Slide({
       <div className="absolute right-2 bottom-10 flex w-12 flex-col items-center gap-3">
         <button
           type="button"
-          onClick={onHeart}
+          onClick={() => {
+            if (!hearted) setHeartBeat((n) => n + 1);
+            onHeart();
+          }}
           aria-pressed={hearted}
           aria-label={hearted ? "Remove from Favorites" : "Add to Favorites"}
-          className="flex h-12 w-12 items-center justify-center active:scale-90"
+          className="relative flex h-12 w-12 items-center justify-center active:scale-90"
         >
-          <Heart size={30} className={hearted ? "text-accent" : "text-white"} fill={hearted ? "currentColor" : "none"} />
+          <span key={heartBeat} className={`flex ${heartBeat ? "success-pulse" : ""}`}>
+            <IconSwap
+              on={hearted}
+              onIcon={<Heart size={30} className="text-accent" fill="currentColor" />}
+              offIcon={<Heart size={30} className="text-white" fill="none" />}
+            />
+          </span>
+          {heartBeat > 0 && hearted ? <span key={`ring-${heartBeat}`} className="success-ring m-1.5 text-accent" aria-hidden /> : null}
         </button>
         <button
           type="button"
@@ -1377,7 +1392,10 @@ function Slide({
           {/* A 32px pill inside a 48px target. */}
           <button
             type="button"
-            onClick={onFollow}
+            onClick={() => {
+              if (!following) setFollowTap(true);
+              onFollow();
+            }}
             aria-pressed={following}
             className="pointer-events-auto flex h-12 shrink-0 items-center active:scale-95"
           >
@@ -1386,7 +1404,7 @@ function Slide({
                 following ? "border-transparent text-white/70" : "border-white/70 text-white"
               }`}
             >
-              {following && <Check size={13} strokeWidth={3} />}
+              {following && <Check size={13} strokeWidth={3} className={followTap ? "tick-in" : undefined} />}
               {following ? "Following" : "Follow"}
             </span>
           </button>

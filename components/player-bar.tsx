@@ -1,5 +1,7 @@
 "use client";
 
+import IconSwap from "@/components/icon-swap";
+import WaitRing from "@/components/wait-ring";
 import TrackArt from "@/components/track-art";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { ChevronUp, Moon, Pause, Play, Repeat1, SkipBack, SkipForward } from "lucide-react";
@@ -51,6 +53,7 @@ export default function PlayerBar() {
   const {
     current,
     isPlaying,
+    buffering,
     currentTime,
     duration,
     repeat,
@@ -160,12 +163,13 @@ export default function PlayerBar() {
               // often reached for with the phone in one hand.
               className="group -mx-1 flex h-12 w-12 shrink-0 items-center justify-center rounded-full"
             >
-              <span className="flex h-10 w-10 items-center justify-center rounded-full bg-text text-bg transition group-hover:scale-105">
-                {isPlaying ? (
-                  <Pause size={18} fill="currentColor" />
-                ) : (
-                  <Play size={18} fill="currentColor" className="ml-0.5" />
-                )}
+              <span className="relative flex h-10 w-10 items-center justify-center rounded-full bg-text text-bg transition group-hover:scale-105">
+                <IconSwap
+                  on={isPlaying}
+                  onIcon={<Pause size={18} fill="currentColor" />}
+                  offIcon={<Play size={18} fill="currentColor" className="ml-0.5" />}
+                />
+                {buffering ? <WaitRing className="text-text" /> : null}
               </span>
             </button>
 

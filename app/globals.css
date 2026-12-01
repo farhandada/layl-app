@@ -159,6 +159,54 @@ label,
 @media (prefers-reduced-motion: no-preference) {
   .tick-in { animation: tick-in 320ms cubic-bezier(0.34, 1.56, 0.64, 1); }
 }
+/*
+ * Icon state swaps morph instead of cutting (components/icon-swap.tsx): the
+ * old icon shrinks and blurs out as the new one sharpens in. 160ms, short,
+ * because play/pause and the heart are tapped constantly — the more often a
+ * thing is used, the less it should animate (the owner's design reel, Dec 1
+ * 2026). Both glyphs stay mounted, so nothing appears in one frame.
+ */
+.icon-swap { display: inline-grid; place-items: center; }
+.icon-swap > * {
+  grid-area: 1 / 1;
+  transition: opacity 160ms ease, transform 160ms ease, filter 160ms ease;
+}
+.icon-swap > [data-shown="false"] { opacity: 0; transform: scale(0.6); filter: blur(3px); }
+@media (prefers-reduced-motion: reduce) {
+  .icon-swap > * { transition: opacity 120ms linear; }
+  .icon-swap > [data-shown="false"] { transform: none; filter: none; }
+}
+/* A heart (or a tick) turned on by a tap: one beat, then a ring out from it. */
+@keyframes success-pulse {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.28); }
+  100% { transform: scale(1); }
+}
+@keyframes success-ring {
+  0% { opacity: 0.55; transform: scale(0.6); }
+  100% { opacity: 0; transform: scale(1.6); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .success-pulse { animation: success-pulse 340ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+  .success-ring {
+    position: absolute; inset: 0; border-radius: 9999px; pointer-events: none;
+    border: 2px solid currentColor; animation: success-ring 520ms ease-out forwards;
+  }
+}
+@media (prefers-reduced-motion: reduce) { .success-ring { display: none; } }
+/*
+ * The play button's ring while a recitation loads (components/wait-ring.tsx).
+ * Fades in only after 350ms, so a start that sounds at once never shows it.
+ */
+@keyframes wait-spin { to { transform: rotate(360deg); } }
+@keyframes wait-show { from { opacity: 0; } to { opacity: 1; } }
+.wait-ring {
+  position: absolute; inset: -4px; pointer-events: none;
+  animation: wait-show 200ms ease 350ms both, wait-spin 900ms linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .wait-ring { animation: wait-show 200ms ease 350ms both; }
+}
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
 

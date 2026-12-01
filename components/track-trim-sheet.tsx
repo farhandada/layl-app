@@ -486,17 +486,20 @@ export default function TrackTrimSheet({
 
   return (
     <div
-      className="fixed inset-0 z-[60] flex items-end justify-center bg-black/70 backdrop-blur-sm sm:items-center sm:p-6"
+      className="fixed inset-0 z-[60] flex items-end justify-center sm:items-center sm:p-6"
       // An outside tap with cuts made asks first — see DiscardPrompt.
       onClick={() => (changed && !busy ? setAskDiscard(true) : onClose(false))}
       role="presentation"
     >
+      {/* Its own layer, fading in under the panel as it rises, like every
+          other sheet (bottom-sheet.tsx): this dialog arrived in one frame. */}
+      <div aria-hidden className="sheet-dim-in absolute inset-0 bg-black/70 backdrop-blur-sm" />
       <div
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
         aria-label={`Edit ${track.title}`}
-        className="w-full max-w-3xl rounded-t-2xl border border-border bg-surface pb-safe sm:rounded-2xl"
+        className="sheet-rise relative w-full max-w-3xl rounded-t-2xl border border-border bg-surface pb-safe sm:rounded-2xl"
       >
         {askDiscard && (
           <DiscardPrompt flush onKeep={() => setAskDiscard(false)} onDiscard={() => onClose(false)} />

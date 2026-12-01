@@ -98,18 +98,21 @@ export default function TrackEditDialog({
 
   return (
     <div
-      className="fixed inset-0 z-[60] flex items-end justify-center bg-black/60 p-0 backdrop-blur-sm sm:items-center sm:p-6"
+      className="fixed inset-0 z-[60] flex items-end justify-center sm:items-center sm:p-6"
       // Clicking the backdrop dismisses — unless something was changed, see
       // DiscardPrompt. Clicks inside must not bubble to it.
       onClick={() => (dirty && !busy ? setAskDiscard(true) : onClose(false))}
       role="presentation"
     >
+      {/* Its own layer, fading in under the panel as it rises, like every
+          other sheet (bottom-sheet.tsx): this dialog arrived in one frame. */}
+      <div aria-hidden className="sheet-dim-in absolute inset-0 bg-black/60 backdrop-blur-sm" />
       <div
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
         aria-label={`Edit ${track.title}`}
-        className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-t-2xl border border-border bg-surface p-5 pb-safe sm:rounded-2xl"
+        className="sheet-rise relative max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-t-2xl border border-border bg-surface p-5 pb-safe sm:rounded-2xl"
       >
         {askDiscard && (
           <DiscardPrompt onKeep={() => setAskDiscard(false)} onDiscard={() => onClose(false)} />

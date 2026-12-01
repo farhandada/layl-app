@@ -477,16 +477,19 @@ export default function ReciterPhotoCropper({
   // server.
   return createPortal(
     <div
-      className="fixed inset-0 z-[60] flex items-end justify-center bg-black/60 p-0 backdrop-blur-sm sm:items-center sm:p-6"
+      className="fixed inset-0 z-[60] flex items-end justify-center sm:items-center sm:p-6"
       onClick={cancel}
       role="presentation"
     >
+      {/* Its own layer, fading in under the panel as it rises, like every
+          other sheet (bottom-sheet.tsx): this dialog arrived in one frame. */}
+      <div aria-hidden className="sheet-dim-in absolute inset-0 bg-black/60 backdrop-blur-sm" />
       <div
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
         aria-label="Crop photo"
-        className="sheet-rise w-full max-w-md rounded-t-2xl border-t border-border bg-surface px-5 pt-4 pb-safe sm:rounded-2xl sm:border"
+        className="sheet-rise relative w-full max-w-md rounded-t-2xl border-t border-border bg-surface px-5 pt-4 pb-safe sm:rounded-2xl sm:border"
       >
         {/* Cancel and Save across the top, as Photos' own crop has them,
             where the frame below leaves the thumb free to pan. */}

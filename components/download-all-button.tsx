@@ -16,6 +16,7 @@ export default function DownloadAllButton({ tracks }: { tracks: PlayerTrack[] })
   const toast = useToast();
   const { saved } = useDownloads();
   const [running, setRunning] = useState<{ done: number; of: number } | null>(null);
+  const [justSaved, setJustSaved] = useState(false);
 
   if (tracks.length === 0) return null;
   const savedCount =
@@ -35,6 +36,7 @@ export default function DownloadAllButton({ tracks }: { tracks: PlayerTrack[] })
       setRunning({ done: i + 1, of: todo.length });
     }
     setRunning(null);
+    if (!failed) setJustSaved(true);
     toast(failed ? `Saved ${todo.length - failed} of ${todo.length}. Try again for the rest.` : "Playlist saved for offline");
   }
 
@@ -46,7 +48,9 @@ export default function DownloadAllButton({ tracks }: { tracks: PlayerTrack[] })
         allSaved ? "border-accent bg-accent/15 text-accent" : "border-border text-text hover:border-accent hover:text-accent"
       } disabled:cursor-default`}
     >
-      {allSaved ? <CircleCheck size={16} /> : <ArrowDownToLine size={16} />}
+      {/* The tick pops in when this tap finished the set, not on a playlist
+          that opens downloaded (the follow button's tick-in). */}
+      {allSaved ? <CircleCheck size={16} className={justSaved ? "tick-in" : undefined} /> : <ArrowDownToLine size={16} />}
       {running
         ? `Saving ${running.done + 1} of ${running.of}…`
         : allSaved

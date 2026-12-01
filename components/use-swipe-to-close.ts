@@ -41,6 +41,18 @@ const RETURN_MS = 380;
  */
 const EASE_START_SLOPE = 2.25;
 const THROWN_MIN_MS = 180;
+/**
+ * Pulled up past open, a sheet gives a little and springs back, as iOS's own
+ * sheets do, rather than stopping dead under the finger (the owner's design
+ * reel, Dec 1 2026: "hard stop feels broken, resistance feels real"). The
+ * curve UIScrollView uses: 100px of pull moves it 37px, and it never passes
+ * `STRETCH_LIMIT_PX`.
+ */
+const STRETCH_C = 0.55;
+const STRETCH_LIMIT_PX = 120;
+export function stretched(pull: number): number {
+  return (1 - 1 / ((pull * STRETCH_C) / STRETCH_LIMIT_PX + 1)) * STRETCH_LIMIT_PX;
+}
 
 /**
  * Lets a full-screen sheet be pulled down and thrown away, the way every
@@ -79,12 +91,19 @@ export function useSwipeToClose({
   scroller,
   handle,
   bodyDrag = true,
+  stretch = false,
 }: {
   enabled: boolean;
   onClose: () => void;
   scroller?: RefObject<HTMLElement | null>;
   handle?: RefObject<HTMLElement | null>;
   bodyDrag?: boolean;
+  /**
+   * Give a little when pulled up past open (`stretched`). Bottom sheets only:
+   * their colour runs on below them (bottom-sheet.tsx), where a full-screen
+   * cover pulled up would show the page under its foot.
+   */
+  stretch?: boolean;
 }): { ref: RefObject<HTMLDivElement | null>; dismiss: () => void } {
   const sheet = useRef<HTMLDivElement>(null);
   // Set by the effect below, so the chevron can ask for the same slide a
@@ -107,6 +126,9 @@ export function useSwipeToClose({
     let lastAt = 0;
     let velocity = 0;
     let state: "idle" | "undecided" | "dragging" | "ignored" = "idle";
+    // Whether an upward pull may start a drag: from the handle, or where the
+    // content has nothing to scroll. Anywhere else, up means scroll.
+    let mayStretch = false;
 
     // The dark behind a bottom sheet (bottom-sheet.tsx), where there is one:
     // it thins as the sheet is pulled away, as the system's does, so the
@@ -128,6 +150,8 @@ export function useSwipeToClose({
         return;
       }
 
+      const box = scroller?.current;
+      mayStretch = stretch && (onHandle || !box || box.scrollHeight <= box.clientHeight);
       const t = e.touches[0];
       startX = t.clientX;
       startY = lastY = t.clientY;
@@ -144,7 +168,7 @@ export function useSwipeToClose({
 
       if (state === "undecided") {
         if (Math.abs(dx) < SLOP_PX && Math.abs(dy) < SLOP_PX) return;
-        if (dy <= 0 || Math.abs(dx) > Math.abs(dy)) {
+        if ((dy <= 0 && !(mayStretch && dy < 0)) || Math.abs(dx) > Math.abs(dy)) {
           state = "ignored";
           return;
         }
@@ -158,7 +182,7 @@ export function useSwipeToClose({
       if (dt > 0) velocity = (t.clientY - lastY) / dt;
       lastY = t.clientY;
       lastAt = e.timeStamp;
-      el.style.transform = `translateY(${Math.max(0, dy)}px)`;
+      el.style.transform = `translateY(${dy >= 0 ? dy : stretch ? -stretched(-dy) : 0}px)`;
       const behind = dim();
       if (behind) {
         behind.style.transition = "none";
@@ -236,7 +260,7 @@ export function useSwipeToClose({
       el.removeEventListener("touchend", onEnd);
       el.removeEventListener("touchcancel", onCancel);
     };
-  }, [enabled, scroller, handle, bodyDrag]);
+  }, [enabled, scroller, handle, bodyDrag, stretch]);
 
   return {
     ref: sheet,

@@ -51,10 +51,18 @@ export default function AddToPlaylistSheet({
   const count = trackIds.length;
   const noun = count === 1 ? "recitation" : `${count} recitations`;
 
+  /**
+   * Says "Added" and closes at once, then adds (Doherty threshold, the
+   * owner's design reel, Dec 1 2026): it used to sit on a spinner for a
+   * round trip per recitation before anything answered the tap. A failure
+   * still says so, after the sheet has gone.
+   */
   async function addTo(playlist: PlaylistOption) {
     if (busyId) return;
     setBusyId(playlist.id);
     setError(null);
+    toast(`Added to ${playlist.name}`);
+    onClose();
 
     // Sequential rather than parallel: position is assigned per insert, so
     // firing these at once would race for the same slot.
@@ -66,15 +74,10 @@ export default function AddToPlaylistSheet({
       }).catch(() => null);
 
       if (!res?.ok) {
-        setBusyId(null);
-        setError(`Couldn't add to ${playlist.name}.`);
+        toast(`Couldn't add to ${playlist.name}. Try again.`, { failed: true });
         return;
       }
     }
-
-    setBusyId(null);
-    toast(`Added to ${playlist.name}`);
-    onClose();
     router.refresh();
   }
 

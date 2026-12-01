@@ -31,6 +31,8 @@ import { activeAyahIndex } from "@/lib/ayah-timeline";
 import { breakLength, type ConfirmedBreak } from "@/lib/gap-skip";
 import { hearBreak, setSkipGaps, useSkipGaps } from "@/lib/gap-skip-state";
 import Switch from "@/components/switch";
+import IconSwap from "@/components/icon-swap";
+import WaitRing from "@/components/wait-ring";
 import { queueSource } from "@/lib/play-queue";
 import { emitFavoriteChanged, onFavoriteChanged } from "@/lib/streak-event";
 import { scrollBehavior } from "@/lib/motion";
@@ -54,6 +56,7 @@ export default function NowPlayingSheet({
     index,
     current,
     isPlaying,
+    buffering,
     currentTime,
     duration,
     repeat,
@@ -76,6 +79,9 @@ export default function NowPlayingSheet({
   // server: the queue holds a copy of each track made when it was queued, so
   // its isFavorite can be stale, and a press should show at once.
   const [favorite, setFavorite] = useState<{ id: string; value: boolean } | null>(null);
+  // Bumped by a tap that hearts: the heart's one beat and ring play on that
+  // tap only, never on a player that opens on a hearted recitation.
+  const [heartBeat, setHeartBeat] = useState(0);
   // A heart set in a list while the player is open shows here too.
   useEffect(
     () => onFavoriteChanged(({ trackId, favorite: value }) => setFavorite({ id: trackId, value })),
@@ -184,6 +190,7 @@ export default function NowPlayingSheet({
     const id = current.id;
     const value = !isFavorite;
     setFavorite({ id, value });
+    if (value) setHeartBeat((n) => n + 1);
     emitFavoriteChanged(id, value);
     fetch("/api/favorites", {
       method: "POST",
@@ -291,13 +298,16 @@ export default function NowPlayingSheet({
               onClick={toggleFavorite}
               aria-label={isFavorite ? "Remove from favorites" : "Add to favorites"}
               aria-pressed={isFavorite}
-              className="-mr-2 flex h-12 w-12 shrink-0 items-center justify-center rounded-full transition active:scale-90"
+              className="relative -mr-2 flex h-12 w-12 shrink-0 items-center justify-center rounded-full transition active:scale-90"
             >
-              <Heart
-                size={24}
-                className={isFavorite ? "text-accent" : "text-muted"}
-                fill={isFavorite ? "currentColor" : "none"}
-              />
+              <span key={heartBeat} className={`relative flex ${heartBeat ? "success-pulse" : ""}`}>
+                <IconSwap
+                  on={isFavorite}
+                  onIcon={<Heart size={24} className="text-accent" fill="currentColor" />}
+                  offIcon={<Heart size={24} className="text-muted" fill="none" />}
+                />
+              </span>
+              {heartBeat > 0 && isFavorite ? <span key={`ring-${heartBeat}`} className="success-ring m-2.5 text-accent" aria-hidden /> : null}
             </button>
         </div>
 
@@ -357,13 +367,14 @@ export default function NowPlayingSheet({
           <button
             onClick={toggle}
             aria-label={isPlaying ? "Pause" : "Play"}
-            className="flex h-16 w-16 items-center justify-center rounded-full bg-text text-bg transition active:scale-95"
+            className="relative flex h-16 w-16 items-center justify-center rounded-full bg-text text-bg transition active:scale-95"
           >
-            {isPlaying ? (
-              <Pause size={26} fill="currentColor" />
-            ) : (
-              <Play size={26} fill="currentColor" className="ml-1" />
-            )}
+            <IconSwap
+              on={isPlaying}
+              onIcon={<Pause size={26} fill="currentColor" />}
+              offIcon={<Play size={26} fill="currentColor" className="ml-1" />}
+            />
+            {buffering ? <WaitRing className="text-text" /> : null}
           </button>
 
           <button
@@ -380,7 +391,7 @@ export default function NowPlayingSheet({
             onClick={cycleRepeat}
             label={repeat === "one" ? "Repeat one" : repeat === "all" ? "Repeat all" : "Repeat off"}
           >
-            {repeat === "one" ? <Repeat1 size={22} /> : <Repeat size={22} />}
+            <IconSwap on={repeat === "one"} onIcon={<Repeat1 size={22} />} offIcon={<Repeat size={22} />} />
           </ModeButton>
         </div>
 

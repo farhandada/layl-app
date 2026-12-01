@@ -45,7 +45,7 @@ export default function BottomSheet({
   // with the dark behind it thinning in step (use-swipe-to-close.ts).
   const scroller = useRef<HTMLDivElement>(null);
   const handle = useRef<HTMLButtonElement>(null);
-  const { ref, dismiss } = useSwipeToClose({ enabled: !busy, onClose, scroller, handle });
+  const { ref, dismiss } = useSwipeToClose({ enabled: !busy, onClose, scroller, handle, stretch: true });
   const close = useCallback(() => {
     if (busy) return;
     // The keyboard leaves with the sheet, not after it: its field lets go

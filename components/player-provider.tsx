@@ -102,6 +102,12 @@ type PlayerContextValue = {
   index: number;
   current: PlayerTrack | null;
   isPlaying: boolean;
+  /**
+   * Asked to play, not yet sounding: loading a recitation or refilling its
+   * buffer. The play button draws a ring for it (Doherty, Dec 1 2026): a tap
+   * on 5G could sit silent for seconds with nothing on screen saying why.
+   */
+  buffering: boolean;
   currentTime: number;
   duration: number;
   repeat: RepeatMode;
@@ -223,6 +229,7 @@ export default function PlayerProvider({
   }, [role]);
   const [index, setIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [buffering, setBuffering] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [repeat, setRepeat] = useState<RepeatMode>("off");
@@ -807,6 +814,8 @@ export default function PlayerProvider({
       pausedSinceReportRef.current = false;
       lastReportAtRef.current = Date.now();
       setIsPlaying(true);
+      // HAVE_FUTURE_DATA (3) or more: it will sound now, no ring.
+      setBuffering(audio.readyState < 3);
       // Count a play once per track load, not on every resume from pause.
       const id = currentIdRef.current;
       if (id && countedStartRef.current !== id) {
@@ -824,6 +833,7 @@ export default function PlayerProvider({
         return;
       }
       setIsPlaying(false);
+      setBuffering(false);
       report(currentIdRef.current, "progress", audio.currentTime);
       pausedSinceReportRef.current = true;
     };
@@ -890,6 +900,16 @@ export default function PlayerProvider({
       advance();
     };
     audio.addEventListener("error", onError);
+    // Sounding, or waiting to: what the ring follows. "waiting" only counts
+    // while it plays; "playing" is the first frame heard.
+    const onWaiting = () => {
+      if (!audio.paused && !primingRef.current) setBuffering(true);
+    };
+    const onSounding = () => setBuffering(false);
+    audio.addEventListener("waiting", onWaiting);
+    audio.addEventListener("playing", onSounding);
+    audio.addEventListener("error", onSounding);
+    audio.addEventListener("ended", onSounding);
 
     return () => {
       audio.removeEventListener("timeupdate", onTime);
@@ -898,6 +918,10 @@ export default function PlayerProvider({
       audio.removeEventListener("play", onPlay);
       audio.removeEventListener("pause", onPause);
       audio.removeEventListener("ended", onEnded);
+      audio.removeEventListener("waiting", onWaiting);
+      audio.removeEventListener("playing", onSounding);
+      audio.removeEventListener("error", onSounding);
+      audio.removeEventListener("ended", onSounding);
       audio.removeEventListener("error", onError);
     };
   }, [advance, sleepAfterId, sleepEndsAt, checkSleep, report, repeat, applyLoop, queue, index, startNow]);
@@ -1622,6 +1646,7 @@ export default function PlayerProvider({
       index,
       current,
       isPlaying,
+      buffering: isPlaying && buffering,
       currentTime,
       duration,
       repeat,
@@ -1663,6 +1688,7 @@ export default function PlayerProvider({
       index,
       current,
       isPlaying,
+      buffering,
       currentTime,
       duration,
       repeat,
