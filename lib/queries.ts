@@ -117,10 +117,15 @@ function toPlayerTrack(row: TrackRow): PlayerTrack {
  * which listed Al-Baqarah 255 before Al-Baqarah 1-5 whenever its title
  * happened to sort first (owner, Nov 30 2026: earlier ayat come first).
  */
+//
+// From the same ayah, the longer first: a whole surah typed out as 1–286 is
+// whole (isWholeSurah) and goes ahead of a 1–5 from the same reciter. It
+// sorted after it on `ayahEnd: "asc"`, whose nulls Postgres also puts last
+// (bug dive, Dec 1 2026). A blank end is the surah's end, so nulls first.
 const TRACK_ORDER = [
   { surahNumber: "asc" },
   { ayahStart: { sort: "asc", nulls: "first" } },
-  { ayahEnd: "asc" },
+  { ayahEnd: { sort: "desc", nulls: "first" } },
   { title: "asc" },
 ] as const;
 

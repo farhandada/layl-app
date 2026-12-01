@@ -177,6 +177,23 @@ export function isWholeSurah(
   return (ayahStart ?? 1) <= 1 && (ayahEnd == null || ayahEnd >= total);
 }
 
+/**
+ * A recitation the app may call a full surah: whole, and its surah settled —
+ * never a draft or a guess still waiting for review ("a wrong label is worse
+ * than no label"). The one test for the Full surah mark and the reciter
+ * page's Full surahs filter, which used isWholeSurah alone and listed a guess
+ * under it (bug dive, Dec 1 2026).
+ */
+export function shownAsWholeSurah(track: {
+  surahNumber: number | null | undefined;
+  ayahStart: number | null;
+  ayahEnd: number | null;
+  needsReview?: boolean | null;
+  isDraft?: boolean | null;
+}): boolean {
+  return !track.needsReview && !track.isDraft && isWholeSurah(track.surahNumber, track.ayahStart, track.ayahEnd);
+}
+
 export function ayahCount(surah: number | null | undefined): number | null {
   if (!surah || surah < 1 || surah > SURAH_AYAH_COUNTS.length) return null;
   return SURAH_AYAH_COUNTS[surah - 1];

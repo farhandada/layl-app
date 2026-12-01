@@ -326,7 +326,7 @@ export default function CircleBoard({
       {renaming && <RenameSheet id={id} name={name} onClose={() => setRenaming(false)} />}
       {inviting && <InviteSheet name={name} code={code} onClose={closeInvite} />}
       {removing && (
-        <BottomSheet title={`Remove ${removing.name}?`} onClose={() => !busy && setRemoving(null)}>
+        <BottomSheet title={`Remove ${removing.name}?`} busy={busy} onClose={() => setRemoving(null)}>
           <div className="space-y-3 px-5 pb-3">
             <p className="text-[14px] text-muted">The invite link changes, so the old one stops working.</p>
             <button
@@ -349,7 +349,7 @@ export default function CircleBoard({
         </BottomSheet>
       )}
       {leaving && (
-        <BottomSheet title={`Leave ${name}?`} onClose={() => !busy && setLeaving(false)}>
+        <BottomSheet title={`Leave ${name}?`} busy={busy} onClose={() => setLeaving(false)}>
           <div className="space-y-3 px-5 pb-3">
             <p className="text-[14px] text-muted">
               {alone ? "You're the last one in it, so the circle goes too." : "You can join again with the invite link."}

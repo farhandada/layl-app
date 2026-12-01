@@ -38,6 +38,12 @@ check("let go well before the start", String(loopHolds(base, 9)), "false");
 check("×3 means three passes in all", String(passes(base)), "3");
 check("×5 means five", String(passes({ ...base, left: 5, times: 5 })), "5");
 check("the last pass carries on", loopStep({ ...base, left: 1 }, 20.2).action, "done");
+// Sleep timer up: the pass under way finishes and playback stops at the jump,
+// instead of an "until stopped" repeat outrunning the timer forever.
+check("timer up, mid-pass: carries on", loopStep({ ...base, left: null, times: null }, 15, true).action, "none");
+check("timer up, until stopped: stops at the jump", loopStep({ ...base, left: null, times: null }, 20 - LOOP_EARLY_SECONDS, true).action, "stop");
+check("timer up, plays left: stops, no rewind", loopStep(base, 20, true).action, "stop");
+check("timer up, last pass: stops too", loopStep({ ...base, left: 1 }, 20.2, true).action, "stop");
 check("until stopped keeps going (hits the guard)", String(passes({ ...base, left: null, times: null })), "51");
 console.log(fail ? `\n${fail} failed` : "\nall passed");
 process.exit(fail ? 1 : 0);

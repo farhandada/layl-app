@@ -471,13 +471,25 @@ export default function FollowAlong({
   const opened = useRef(false);
   const placed = useRef<number | null>(null);
   const recentered = useRef(0);
+  const placedAt = useRef<number | null>(null);
   useLayoutEffect(() => {
     const list = listRef.current;
     if (!open || !list) {
       opened.current = false;
       placed.current = null;
+      placedAt.current = null;
       return;
     }
+    // The size the ayat are drawn at changed under the last placing: the
+    // first opening of a recitation places at the default size, and the fit
+    // above only lands in the render after (React applies its store's new
+    // value once this commit's layout effects have all run). Placed again as
+    // if opening — straight there, a tall ayah included — or Ya-Sin, fitted
+    // at 36, glided from a 28px offset and Al-Baqarah 282 was left off the
+    // screen (bug dive, Dec 1 2026).
+    const resized = placedAt.current !== null && placedAt.current !== sizeStep;
+    placedAt.current = sizeStep;
+    if (resized) opened.current = false;
     const want = placeAyah === null ? null : list.querySelector<HTMLElement>(`[data-ayah="${placeAyah}"]`);
     const changed = placed.current !== placeAyah || recentered.current !== recenter;
     placed.current = placeAyah;

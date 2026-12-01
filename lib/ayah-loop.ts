@@ -57,13 +57,25 @@ export const LOOP_CHOICES: (number | null)[] = [3, 5, null];
 
 /**
  * What to do at `time`: carry on, go back to the start (with the loop's
- * count taken down), or let it go on into the next ayah because it's done.
+ * count taken down), let it go on into the next ayah because it's done, or
+ * stop there because the sleep timer's time is up (`sleepUp`).
+ *
+ * Stopping is the repeat's own business: the sleep timer waits for the
+ * measured quiet after a section (lib/sleep-stop.ts), and a repeat jumps
+ * back before ever reaching it — "until stopped" with a timer played on all
+ * night (bug dive, Dec 1 2026: at 260s, 270s and 277.9s into a 255–278s
+ * repeat the timer still asked to wait for 278.4s, which the jump at
+ * 277.94s never let come). The jump point is a stop the listener already
+ * hears end the ayah on every pass, inside the lead before the next ayah's
+ * sound, so nothing of the ayah is cut.
  */
 export function loopStep(
   loop: AyahLoop,
   time: number,
-): { action: "none" } | { action: "rewind"; loop: AyahLoop } | { action: "done" } {
+  sleepUp = false,
+): { action: "none" } | { action: "rewind"; loop: AyahLoop } | { action: "done" } | { action: "stop" } {
   if (time < loop.end - LOOP_EARLY_SECONDS) return { action: "none" };
+  if (sleepUp) return { action: "stop" };
   if (loop.left === null) return { action: "rewind", loop };
   if (loop.left > 1) return { action: "rewind", loop: { ...loop, left: loop.left - 1 } };
   return { action: "done" };

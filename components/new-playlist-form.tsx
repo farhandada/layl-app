@@ -135,7 +135,7 @@ export function useNewPlaylist(names: readonly string[]): {
   }
 
   const sheet = open ? (
-    <BottomSheet title="New playlist" onClose={() => !busy && setOpen(false)}>
+    <BottomSheet title="New playlist" busy={busy} onClose={() => setOpen(false)}>
       <PlaylistNameForm
         suggested={nextPlaylistName(names)}
         busy={busy}

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import ShowAll from "@/components/show-all";
 import TrackList from "@/components/track-list";
-import { isWholeSurah } from "@/lib/surahs";
+import { shownAsWholeSurah } from "@/lib/surahs";
 import type { PlayerTrack } from "@/lib/types";
 
 type Kind = "all" | "full" | "partial";
@@ -41,8 +41,9 @@ const LABELS: Record<Kind, string> = {
 export default function ReciterTracks({ tracks }: { tracks: PlayerTrack[] }) {
   const [kind, setKind] = useState<Kind>("all");
 
-  const full = tracks.filter((t) => isWholeSurah(t.surahNumber, t.ayahStart, t.ayahEnd));
-  const partial = tracks.filter((t) => !isWholeSurah(t.surahNumber, t.ayahStart, t.ayahEnd));
+  // As TrackList marks them: a guess or a draft is never listed as full.
+  const full = tracks.filter(shownAsWholeSurah);
+  const partial = tracks.filter((t) => !shownAsWholeSurah(t));
   const both = full.length > 0 && partial.length > 0;
   const shown = !both || kind === "all" ? tracks : kind === "full" ? full : partial;
 

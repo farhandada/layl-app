@@ -230,6 +230,11 @@ export default function PlayerProvider({
    */
   const [unshuffled, setUnshuffled] = useState<QueueEntry[] | null>(null);
   const [sleepEndsAt, setSleepEndsAt] = useState<number | null>(null);
+  // Mirrored for applyLoop, which the frame loop and timers hold on to.
+  const sleepEndsAtRef = useRef<number | null>(null);
+  useEffect(() => {
+    sleepEndsAtRef.current = sleepEndsAt;
+  }, [sleepEndsAt]);
   const [sleepAfterTrack, setSleepAfterTrack] = useState(false);
   // Where what's playing may stop, fetched only while a sleep timer is set
   // (lib/sleep-stop.ts). A ref: the audio listeners read it, nothing renders
@@ -265,8 +270,17 @@ export default function PlayerProvider({
     const audio = audioRef.current;
     const loop = ayahLoopRef.current;
     if (!audio || !loop || loop.trackId !== currentIdRef.current) return;
-    const step = loopStep(loop, audio.currentTime);
-    if (step.action === "rewind") {
+    // The sleep timer's time is up: the pass under way is the last
+    // (lib/ayah-loop.ts says why the repeat stops itself).
+    const ends = sleepEndsAtRef.current;
+    const step = loopStep(loop, audio.currentTime, ends !== null && Date.now() >= ends);
+    if (step.action === "stop") {
+      audio.pause();
+      ayahLoopRef.current = null;
+      setAyahLoopState(null);
+      sleepEndsAtRef.current = null;
+      setSleepEndsAt(null);
+    } else if (step.action === "rewind") {
       audio.currentTime = loop.start;
       setCurrentTime(loop.start);
       ayahLoopRef.current = step.loop;

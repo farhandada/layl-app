@@ -87,7 +87,8 @@ export function useNewCircle(): { ask: () => void; sheet: React.ReactNode } {
   const sheet = open ? (
     <BottomSheet
       title={joining ? "Join a circle" : "New circle"}
-      onClose={() => !busy && setOpen(false)}
+      busy={busy}
+      onClose={() => setOpen(false)}
     >
       <form
         onSubmit={(e) => {
@@ -270,7 +271,7 @@ export function RenameSheet({
   }
 
   return (
-    <BottomSheet title="Rename circle" onClose={() => !busy && onClose()}>
+    <BottomSheet title="Rename circle" busy={busy} onClose={onClose}>
       <form
         onSubmit={(e) => {
           e.preventDefault();

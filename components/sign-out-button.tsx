@@ -46,7 +46,7 @@ export default function SignOutButton({
         {label}
       </button>
       {asking && (
-        <BottomSheet title={`${label}?`} onClose={() => !pending && setAsking(false)}>
+        <BottomSheet title={`${label}?`} busy={pending} onClose={() => setAsking(false)}>
           <SheetRow
             icon={<LogOut size={18} />}
             label={pending ? "Signing out…" : label}

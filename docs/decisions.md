@@ -2967,6 +2967,36 @@ repeatable, nothing to fix. Its two `/api/plays` posts per opening are
 two events (`start` from the player, `clip` from the feed), not a play
 counted twice.
 
+### Bug dive, Dec 1 2026: what was found and how each was shown
+
+A read of everything committed Nov 28-30, at the owner's ask ("do a bug deep
+dive, then ask me how to fix"), then "fix all 1-9". Each fix was shown
+failing on the old code by a WebKit probe or a test before it was kept.
+
+- **Sleep timer ran past its time** (stopped only at the recitation's end:
+  1,048 of 1,056 local ayah gaps were under its 0.15s run-on bar). Fixed the
+  same night by the measured section stops (68529bd), not here.
+- **Repeat "until stopped" with a sleep timer never stopped**: the repeat
+  jumps back at `end - 0.06`, before any stop the timer waits for. Now
+  `loopStep(…, sleepUp)` stops the repeat at that jump once time is up
+  (`pnpm test:ayah-loop`, 3 checks fail without it).
+- **A sheet tapped away while saving stayed open off the screen**, page
+  locked, its error shown to no one: eight sheets refused in `onClose`, after
+  `use-swipe-to-close` had already slid them to `translateY(110%)`. Now
+  `BottomSheet busy` holds the sheet still. Probe: New playlist with the save
+  held 2.5s, the dim tapped — old 110%, new in place with its error.
+- **A back that only changed the `#` latched "traversing"** in
+  `scroll-top-on-push.tsx`, so the next push kept the old scroll: probe
+  (reciter page, `#` push, back, 25px, Library tab) old 25px, new 0. A pop
+  now counts only for the page it went to, and a tap clears it.
+- **Follow-along's first open per recitation placed at 28px**, the fitted
+  size landing a render later: Ar-Rahman (32px) glided through 14 scroll
+  positions, now 1. Placed again as opening whenever `sizeStep` changes.
+- The Full surahs filter now uses the Full surah mark's own test
+  (`shownAsWholeSurah`: no drafts, no guesses); a whole surah typed as
+  1-286 sorts ahead of 1-5 (`ayahEnd desc nulls first`); Feedback dates are
+  drawn in the phone's zone (`tz` cookie) on both sides.
+
 ## Conventions
 
 - **Comments explain *why*, not *what*.** Most valuable on the non-obvious

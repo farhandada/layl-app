@@ -54,7 +54,7 @@ export default function DeletePlaylistButton({
       </button>
 
       {confirming && (
-        <BottomSheet title={`Delete “${name}”?`} onClose={() => !busy && setConfirming(false)}>
+        <BottomSheet title={`Delete “${name}”?`} busy={busy} onClose={() => setConfirming(false)}>
           <SheetRow
             icon={busy ? <Loader2 size={18} className="animate-spin" /> : <Trash2 size={18} />}
             label={busy ? "Deleting…" : "Delete playlist"}

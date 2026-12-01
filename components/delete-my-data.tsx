@@ -58,7 +58,7 @@ export default function DeleteMyData({
         <span className="flex-1">{label}</span>
       </button>
       {asking && (
-        <BottomSheet title="Delete your data?" onClose={() => !busy && setAsking(false)}>
+        <BottomSheet title="Delete your data?" busy={busy} onClose={() => setAsking(false)}>
           <SheetRow
             icon={busy ? <Loader2 size={18} className="animate-spin" /> : <Trash2 size={18} />}
             label={busy ? "Deleting…" : "Delete everything"}

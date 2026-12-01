@@ -23,7 +23,7 @@ const FILTERS: { kind: FeedbackKind | null; label: string }[] = [
  * filtered by what the tester said the note was. A note sent before the
  * sheet asked has no kind and shows under All only.
  */
-export default function FeedbackList({ notes }: { notes: FeedbackRow[] }) {
+export default function FeedbackList({ notes, timeZone }: { notes: FeedbackRow[]; timeZone: string }) {
   const [kind, setKind] = useState<FeedbackKind | null>(null);
   const shown = kind ? notes.filter((n) => n.kind === kind) : notes;
 
@@ -59,7 +59,7 @@ export default function FeedbackList({ notes }: { notes: FeedbackRow[] }) {
               <p className="flex items-center gap-2 text-xs text-muted">
                 {n.isNew && <span aria-label="New" className="size-2 shrink-0 rounded-full bg-accent" />}
                 <span className="min-w-0 truncate">
-                  {n.fromName} · {formatWhen(n.createdAt)}
+                  {n.fromName} · {formatWhen(n.createdAt, timeZone)}
                 </span>
                 {n.kind && (
                   <span className="shrink-0 rounded-full border border-border px-2 py-px text-[11px] text-text">
@@ -76,6 +76,6 @@ export default function FeedbackList({ notes }: { notes: FeedbackRow[] }) {
   );
 }
 
-function formatWhen(iso: string): string {
-  return new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+function formatWhen(iso: string, timeZone: string): string {
+  return new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone });
 }

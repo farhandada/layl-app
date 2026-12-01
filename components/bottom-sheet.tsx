@@ -23,11 +23,20 @@ const noSubscribe = () => () => {};
 export default function BottomSheet({
   title,
   onClose,
+  busy = false,
   children,
 }: {
   /** Read out to assistive tech, and shown as a heading when given. */
   title: string;
   onClose: () => void;
+  /**
+   * Saving: the sheet stays put — the dim, Escape and the handle do
+   * nothing and it can't be dragged. Said here, not by an `onClose` that
+   * refuses: the sheet slides away first and asks after, so one that
+   * refused was left open off the screen, the page under it locked and
+   * its error shown to no one (bug dive, Dec 1 2026).
+   */
+  busy?: boolean;
   children: React.ReactNode;
 }) {
   // It used to appear and vanish in a single frame, and the grab handle
@@ -36,15 +45,16 @@ export default function BottomSheet({
   // with the dark behind it thinning in step (use-swipe-to-close.ts).
   const scroller = useRef<HTMLDivElement>(null);
   const handle = useRef<HTMLButtonElement>(null);
-  const { ref, dismiss } = useSwipeToClose({ enabled: true, onClose, scroller, handle });
+  const { ref, dismiss } = useSwipeToClose({ enabled: !busy, onClose, scroller, handle });
   const close = useCallback(() => {
+    if (busy) return;
     // The keyboard leaves with the sheet, not after it: its field lets go
     // now, which starts the keyboard down and the sheet's lift with it, and
     // the two go together.
     const focused = document.activeElement;
     if (focused instanceof HTMLElement && ref.current?.contains(focused)) focused.blur();
     dismiss();
-  }, [dismiss, ref]);
+  }, [busy, dismiss, ref]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

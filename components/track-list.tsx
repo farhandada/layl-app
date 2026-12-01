@@ -7,7 +7,7 @@ import { AudioLines, Heart, ListPlus } from "lucide-react";
 import TrackArt from "@/components/track-art";
 import { usePlayer } from "@/components/player-provider";
 import { formatTime, trackDisplayTitle, type PlayerTrack } from "@/lib/types";
-import { ayahCount, isWholeSurah, surahName } from "@/lib/surahs";
+import { ayahCount, shownAsWholeSurah, surahName } from "@/lib/surahs";
 import { surahRuns } from "@/lib/surah-groups";
 import TrackMenu from "@/components/track-menu";
 import SwipeRow from "@/components/swipe-row";
@@ -195,8 +195,7 @@ export default function TrackList({
             ayatAtRight && track.title === surahName(track.surahNumber) ? ayatOf(track, "–") : null;
           const isCurrent = current?.id === track.id;
           // Never on a draft or a guess: its surah isn't settled yet.
-          const whole =
-            markFull && !track.needsReview && !track.isDraft && isWholeSurah(track.surahNumber, track.ayahStart, track.ayahEnd);
+          const whole = markFull && shownAsWholeSurah(track);
           const isFavorite = favorites[track.id] ?? false;
           const play = () => {
             onPlay?.(track);

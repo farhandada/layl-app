@@ -25,23 +25,38 @@ import { DISCOVER_PATH } from "@/components/discover-host";
 export default function ScrollTopOnPush() {
   const pathname = usePathname();
   const last = useRef(pathname);
-  const traversing = useRef(false);
+  // Where the last back/forward went, until the next tap. A plain flag,
+  // cleared only when the pathname changed, stayed set after a back that
+  // only changed the `#` (⋮ → Go to reciter on that reciter's own page, then
+  // back): the next screen opened was taken for a back and kept the old
+  // scroll (bug dive, Dec 1 2026). Now a pop counts only for the page it
+  // went to, and a tap — which starts every push, and comes before the pop
+  // of a tapped back button — clears it.
+  const poppedTo = useRef<string | null>(null);
 
   useEffect(() => {
-    // Fires before the router renders the page it is going back to.
+    // Fires before the router renders the page it is going back to; the
+    // address already reads as that page.
     const onPop = () => {
-      traversing.current = true;
+      poppedTo.current = window.location.pathname;
+    };
+    const onTap = () => {
+      poppedTo.current = null;
     };
     window.addEventListener("popstate", onPop);
-    return () => window.removeEventListener("popstate", onPop);
+    window.addEventListener("pointerdown", onTap, true);
+    return () => {
+      window.removeEventListener("popstate", onPop);
+      window.removeEventListener("pointerdown", onTap, true);
+    };
   }, []);
 
   // Before paint, so the new screen is never drawn at the old offset.
   useLayoutEffect(() => {
     const from = last.current;
     last.current = pathname;
-    const traversed = traversing.current;
-    traversing.current = false;
+    const traversed = poppedTo.current === pathname;
+    poppedTo.current = null;
     if (from === pathname || traversed) return;
     if (from === DISCOVER_PATH || pathname === DISCOVER_PATH) return;
     if (window.location.hash) return;
