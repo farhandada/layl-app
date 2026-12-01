@@ -17,7 +17,7 @@ const TABS: Record<FeedbackKind, string> = { reciter: "Reciter", feature: "Featu
 const SLIDE_MS = 420;
 
 /**
- * A tester's note to the owner, who reads it under Settings → Testers with
+ * A tester's note to the owner, who reads it under Settings → Feedback with
  * their name and its kind on it. Opened by Home's Request a reciter and
  * Feedback buttons (components/feedback-button.tsx) and by Account → Send
  * feedback.

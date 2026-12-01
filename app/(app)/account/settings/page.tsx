@@ -4,6 +4,7 @@ import {
   ChevronRight,
   Download,
   FastForward,
+  Inbox,
   KeyRound,
   LifeBuoy,
   ScrollText,
@@ -54,7 +55,8 @@ export default async function SettingsPage() {
     : 0;
   // Testers' notes from the last week, on the row that leads to them: the
   // owner asked where suggestions go, having seen none (Nov 22 2026). There
-  // were none, and nothing anywhere said when one arrived.
+  // were none, and nothing anywhere said when one arrived. On Testers' row
+  // until Nov 30 2026, when Feedback became a row of its own.
   const recentNotes = isOwner ? await countRecentFeedback() : 0;
 
   // Which sign-in this is and when it runs out, folded into the card at the
@@ -93,14 +95,21 @@ export default async function SettingsPage() {
 
       {isOwner ? (
         <SettingsGroup title="Owner">
+          {/* Above Testers and not behind its code (app/(app)/account/feedback):
+              the owner's pick, 1 of three mock-ups, Nov 30 2026. */}
+          <PrefetchLink href="/account/feedback" className={row}>
+            <SettingsIcon icon={Inbox} tint="#0f8f6a" />
+            <span className="flex-1 text-base">Feedback</span>
+            {recentNotes > 0 && (
+              <span className="rounded-full bg-accent px-2 py-0.5 text-xs font-semibold text-black">
+                {recentNotes} new
+              </span>
+            )}
+            <ChevronRight size={18} className="text-muted" />
+          </PrefetchLink>
           <PrefetchLink href="/account/testers" className={row}>
             <SettingsIcon icon={Users} tint="#2f6fe0" />
             <span className="flex-1 text-base">Testers</span>
-            {recentNotes > 0 && (
-              <span className="rounded-full bg-accent px-2 py-0.5 text-xs font-semibold text-black">
-                {recentNotes} new {recentNotes === 1 ? "note" : "notes"}
-              </span>
-            )}
             <span className="text-base text-muted">{testerCount === 0 ? "None" : testerCount}</span>
             <ChevronRight size={18} className="text-muted" />
           </PrefetchLink>

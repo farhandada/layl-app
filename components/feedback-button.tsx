@@ -23,7 +23,7 @@ import type { FeedbackKind } from "@/lib/feedback";
  * owner found it unclear ("make the recital button a little more
  * intuitive"), so it says what it does and the name gave way on a tester's
  * Home. Home renders this for a tester only; the owner's notes arrive under
- * Settings → Testers. 32px pills inside 48px targets.
+ * Settings → Feedback. 32px pills inside 48px targets.
  *
  * Outlined since Nov 22 2026 (the owner's pick, B of three mock-ups): filled
  * green they were the loudest thing on Home, above the streak and the

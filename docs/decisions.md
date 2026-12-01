@@ -2238,10 +2238,27 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   2026, the owner's pick over "they just message me"; Account's Send
   feedback row went with the Nov 23 redesign). `components/feedback-sheet.tsx` posts to `/api/feedback`, which is in
   `TESTER_WRITES` and `pnpm test:accounts`; the owner reads them under
-  Settings → Testers (`listFeedback`). Its own `Feedback` table, not
+  Settings → Feedback (`listFeedback`, below). Its own `Feedback` table, not
   `Suggestion`: that one is the public, switched-off `/suggest` box with no
   account on it. The row keeps the tester's name and a nullable account, so
   deleting a tester keeps what they said. The owner's Account has no row.
+- **Feedback is a row of its own in Settings, not inside Testers** (the
+  owner, Nov 30 2026: "isolate the feedbck to somewhere else not in the
+  testers section"; 1 of three mock-ups in `mockups/feedback-home/`, over an
+  inbox at Home's top right and a card on Home when a note arrives; my pick,
+  because Home is a picked layout and a handful of notes doesn't earn room
+  on it). `/account/feedback`, Owner group above Testers, with "N new" for
+  the last `RECENT_FEEDBACK_DAYS` (7) and a dot on those notes; All /
+  Reciters / Features / Problems chips (`components/feedback-list.tsx`).
+  **Not behind the Testers code**: that guards the people and their invites;
+  a note is what they chose to send. Owner-only by `notFound()`, as Testers.
+  A note shows the tester's name as it is now (`Feedback.account`), falling
+  back to `fromName` once the account is gone, so a rename reaches old notes.
+- **The owner can rename a tester** (same day, the owner's ask): Rename in
+  the tester's sheet gives way to a field in the same sheet, the way New
+  playlist does in Add to playlist, and PATCHes `name` on
+  `/api/admin/testers/[id]` (it already took one). The invite code stays.
+  The field is labelled "Tester", never "name" (AutoFill Contact).
 - **A brand-new account gets one card and one offer, both the owner's picks
   for the first testers** (the card is the night card's play pill since Nov
   26 2026, above; `components/welcome-card.tsx` is gone) (Nov 21 2026: listen-only round, iPhone only, two
@@ -2569,6 +2586,22 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   the Home Screen app after a CSS change before judging the keyboard.**
   `pnpm test:phone fullheight` holds the rule (0px without it); the strip
   itself only shows in the Home Screen app.
+- **A screen opened from another starts at its top.** The owner, Nov 30
+  2026: a reciter opened from Reciters "doesn't open the page at the top…
+  you have to scroll up a little". Cause, from Next's layout router: after
+  a navigation it scrolls to the top only if the new page's first element
+  is *above* the screen; if its top edge is anywhere on screen it leaves the
+  scroll alone. In the Home Screen app every page starts under the clock
+  (`pt-safe`, ~62pt), so a list scrolled by less than that hands its offset
+  to the next page. Simulator Home Screen app (iPhone 17, iOS 27.2): list
+  unscrolled or scrolled far, the page opened at its top; list scrolled
+  25pt, Abdulbasit's page opened 25pt down, back arrow under the clock
+  fade. Playwright with no inset never showed it; with a 62px inset it reads
+  25px → 25px. Fix: `components/scroll-top-on-push.tsx` in the app layout
+  puts a pushed screen at 0 before paint; not on back/forward (Reciters came
+  back at its 25pt, checked in the Simulator), not for a `#` address
+  (`scroll-to-hash.tsx`), not into or out of Discover (drawn over the page).
+  `pnpm test:phone pushtop` (fails with the scroll removed).
 - **`pnpm test:targets` walks every screen for both sign-ins, and is what
   holds the 48px rule.** Nothing checked it until Nov 2026, and a walk of the
   whole app that month (the owner: "go do all of them") found it broken where
@@ -2608,22 +2641,6 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   with one of everything and counts zero after. Audited the same day: 59
   database calls read, the four that cross accounts are owner-only; no
   tracker or analytics anywhere. **The server log says nothing about who
-- **A screen opened from another starts at its top.** The owner, Nov 30
-  2026: a reciter opened from Reciters "doesn't open the page at the top…
-  you have to scroll up a little". Cause, from Next's layout router: after
-  a navigation it scrolls to the top only if the new page's first element
-  is *above* the screen; if its top edge is anywhere on screen it leaves the
-  scroll alone. In the Home Screen app every page starts under the clock
-  (`pt-safe`, ~62pt), so a list scrolled by less than that hands its offset
-  to the next page. Simulator Home Screen app (iPhone 17, iOS 27.2): list
-  unscrolled or scrolled far, the page opened at its top; list scrolled
-  25pt, Abdulbasit's page opened 25pt down, back arrow under the clock
-  fade. Playwright with no inset never showed it; with a 62px inset it reads
-  25px → 25px. Fix: `components/scroll-top-on-push.tsx` in the app layout
-  puts a pushed screen at 0 before paint; not on back/forward (Reciters came
-  back at its 25pt, checked in the Simulator), not for a `#` address
-  (`scroll-to-hash.tsx`), not into or out of Discover (drawn over the page).
-  `pnpm test:phone pushtop` (fails with the scroll removed).
   asked**: Caddy writes no access log, but its warnings carried the whole
   request (address, headers) on every dropped connection, so
   `deploy/Caddyfile` deletes those fields. The sign-in rate limit holds an

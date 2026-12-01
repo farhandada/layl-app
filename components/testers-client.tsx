@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Switch from "@/components/switch";
 import { useRouter } from "next/navigation";
-import { Copy, Plus, Share, Trash2 } from "lucide-react";
+import { Copy, Loader2, Pencil, Plus, Share, Trash2 } from "lucide-react";
 import BottomSheet, { SheetRow } from "@/components/bottom-sheet";
 import { useToast } from "@/components/toast-provider";
 import { formatInviteCode, inviteLink, inviteMessage } from "@/lib/invite-code";
@@ -107,6 +107,13 @@ export default function TestersClient({ testers }: { testers: TesterRow[] }) {
         <TesterSheet
           tester={open}
           onClose={() => setOpen(null)}
+          onRename={(name) =>
+            call(`/api/admin/testers/${open.id}`, { method: "PATCH", body: JSON.stringify({ name }) }).then(() => {
+              setOpen(null);
+              toast(`Renamed ${name}`);
+              router.refresh();
+            })
+          }
           onDelete={() =>
             call(`/api/admin/testers/${open.id}`, { method: "DELETE" })
               .then(() => {
@@ -187,19 +194,60 @@ function NewTesterSheet({
   );
 }
 
+/**
+ * One tester: their invite, Rename and Delete. Rename asks in this sheet, as
+ * "New playlist" does in Add to playlist (components/add-to-playlist-sheet.tsx):
+ * the sheet stays and its rows give way to the field, which focuses itself so
+ * the sheet rises onto the keyboard (bottom-sheet.tsx). The owner's ask, Nov
+ * 30 2026. The new name reaches what they wrote before (lib/testers.ts,
+ * `listFeedback`) and their own Account screen; their invite code is kept.
+ */
 function TesterSheet({
   tester,
   onClose,
+  onRename,
   onDelete,
 }: {
   tester: TesterRow;
   onClose: () => void;
+  onRename: (name: string) => Promise<void>;
   onDelete: () => void;
 }) {
   const [confirm, setConfirm] = useState(false);
+  const [renaming, setRenaming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  if (renaming) {
+    return (
+      <BottomSheet title="Rename" onClose={onClose}>
+        <RenameForm
+          current={tester.name}
+          busy={busy}
+          error={error}
+          onSubmit={(name) => {
+            if (name === tester.name) return onClose();
+            setBusy(true);
+            setError(null);
+            onRename(name).catch((err: Error) => {
+              setBusy(false);
+              setError(err.message);
+            });
+          }}
+          onCancel={() => {
+            setError(null);
+            setRenaming(false);
+          }}
+        />
+      </BottomSheet>
+    );
+  }
+
   return (
     <BottomSheet title={tester.name} onClose={onClose}>
       <Invite tester={tester} />
+      <div className="my-1 h-px bg-border/60" />
+      <SheetRow icon={<Pencil size={18} />} label="Rename" onClick={() => setRenaming(true)} />
       <div className="my-1 h-px bg-border/60" />
       <SheetRow
         icon={<Trash2 size={18} />}
@@ -209,6 +257,70 @@ function TesterSheet({
         onClick={() => (confirm ? onDelete() : setConfirm(true))}
       />
     </BottomSheet>
+  );
+}
+
+/** The field Rename gives way to, with the tester's name in it, selected. */
+function RenameForm({
+  current,
+  busy,
+  error,
+  onSubmit,
+  onCancel,
+}: {
+  current: string;
+  busy: boolean;
+  error: string | null;
+  onSubmit: (name: string) => void;
+  onCancel: () => void;
+}) {
+  const [value, setValue] = useState(current);
+  const trimmed = value.trim();
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!busy && trimmed) onSubmit(trimmed);
+      }}
+      className="space-y-3 px-5 pb-3"
+    >
+      <input
+        autoFocus
+        // Selected on arrival, so typing replaces it; a tap puts the caret in.
+        onFocus={(e) => e.currentTarget.select()}
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        // Never the word "name": iOS reads it and offers AutoFill Contact
+        // over the keyboard (lib/feedback.ts, the playlist field).
+        aria-label="Tester"
+        maxLength={40}
+        autoComplete="off"
+        autoCapitalize="words"
+        enterKeyHint="done"
+        className="h-12 w-full rounded-xl border border-border bg-surface-2 px-4 text-[16px] focus:border-accent focus:outline-none"
+      />
+      {error && (
+        <p role="status" className="text-sm text-red-400">
+          {error}
+        </p>
+      )}
+      <button
+        type="submit"
+        disabled={busy || !trimmed}
+        className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-accent text-sm font-semibold text-black transition active:scale-[0.98] disabled:opacity-50"
+      >
+        {busy && <Loader2 size={16} className="animate-spin" />}
+        Save
+      </button>
+      <button
+        type="button"
+        onClick={onCancel}
+        disabled={busy}
+        className="flex min-h-12 w-full items-center justify-center rounded-full text-sm font-medium text-muted disabled:opacity-50"
+      >
+        Cancel
+      </button>
+    </form>
   );
 }
 

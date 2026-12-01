@@ -291,7 +291,7 @@ async function sweep(page: Page, who: "tester" | "owner") {
     "/account",
     "/account/history",
     "/account/settings",
-    ...(who === "owner" ? ["/account/testers", "/account/timings", "/admin"] : ["/add"]),
+    ...(who === "owner" ? ["/account/feedback", "/account/testers", "/account/timings", "/admin"] : ["/add"]),
     "/discover",
   ];
   for (const route of routes) {
