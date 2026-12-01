@@ -10,10 +10,10 @@ import { SURAH_NAMES, SURAH_NAMES_ARABIC } from "@/lib/surahs";
  * reads as the Qur'an rather than as gaps in the library.
  */
 export default function SurahGrid({ counts }: { counts: number[] }) {
-  // The count most surahs share (the ten full-Qur'an reciters, today) is
-  // left off: "10 recitations" on 104 tiles said nothing 104 times (design
-  // review, Nov 2026). A tile says its count only when it differs.
-  const usual = mostCommon(counts);
+  // Every tile says its count. A design review (Nov 2026) left off the count
+  // most surahs share ("10 recitations" on 104 tiles), but on the phone that
+  // read as surahs missing their number, not as "the usual" — the owner,
+  // Dec 1 2026: "some surahs dont mention how many recitations".
   return (
     <section>
       <div className="mb-3 flex items-center justify-between gap-3 px-1">
@@ -45,11 +45,9 @@ export default function SurahGrid({ counts }: { counts: number[] }) {
                   </span>
                 </span>
                 <span className="truncate text-sm font-semibold">{name}</span>
-                {count !== usual && (
-                  <span className="text-xs text-muted tabular-nums">
-                    {count === 0 ? "None yet" : count === 1 ? "1 recitation" : `${count} recitations`}
-                  </span>
-                )}
+                <span className="text-xs text-muted tabular-nums">
+                  {count === 0 ? "None yet" : count === 1 ? "1 recitation" : `${count} recitations`}
+                </span>
               </PrefetchLink>
             </li>
           );
@@ -58,13 +56,3 @@ export default function SurahGrid({ counts }: { counts: number[] }) {
     </section>
   );
 }
-
-function mostCommon(values: number[]): number | null {
-  const tally = new Map<number, number>();
-  for (const v of values) tally.set(v, (tally.get(v) ?? 0) + 1);
-  let best: number | null = null;
-  let bestN = 0;
-  for (const [v, n] of tally) if (n > bestN) [best, bestN] = [v, n];
-  return best;
-}
-

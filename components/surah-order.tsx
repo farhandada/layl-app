@@ -107,7 +107,7 @@ export default function SurahOrderFlip() {
     setOrder(next);
     const tiles = onScreen(list);
     // Rows by where they stand on screen: DOM order is no longer the order
-    // seen, and a tile with a count line is taller than one without.
+    // seen.
     const rows = [...new Set(tiles.map((el) => Math.round(el.getBoundingClientRect().top)))].sort((x, y) => x - y);
     const rowOf = (el: Element) => Math.max(0, rows.indexOf(Math.round(el.getBoundingClientRect().top)));
     const ins = tiles.flatMap((el) => {

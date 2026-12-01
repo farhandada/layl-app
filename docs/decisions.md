@@ -1819,6 +1819,11 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   counts from `getSurahCounts`); `/surah/[n]` lists every reciter's recording,
   whole ones first, titled by reciter (`TrackList byReciter`).
   `getSurahTracks` is in `pnpm test:drafts`.
+  - **Every tile says its count.** A design review (Nov 2026) left off the
+    count most surahs share ("10 recitations" on 104 tiles said nothing 104
+    times). On the phone it read as the opposite: the owner, Dec 1 2026,
+    "some surahs dont mention how many recitations they have". Don't hide
+    the usual count again.
 - **Search's surahs turn round, 114 → 1** (the owner, Nov 30 2026, from
   numbered mock-ups in `mockups/search-order/`: "1. concept is cool", then
   "1 but u gotta make the transition hella seamless"). Turned down: two
