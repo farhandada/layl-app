@@ -256,6 +256,11 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
 - Layl claims the "playback" audio session (`lib/audio-session.ts`); the audio
   log is `/account/audio-log`. A lock-screen press iOS held while the page
   slept is dropped on thaw (`heldOverPlay`, `pnpm test:phone wake`).
+- **Nothing reloads the page under a playing recitation**
+  (`lib/hold-reload.ts`): while audio sounds, a full load Next asks for (a
+  deploy's 502, a newer build) is cancelled and the router put back; it
+  reloads unseen once hidden and silent. A full load on purpose goes through
+  `leaveTo`. `pnpm test:phone reload`.
 - Downloads live in the Cache API, served by the worker with Range
   (`lib/downloads.ts`). R2 needs `pnpm r2:cors --apply https://<site>`.
 - Lock-screen artwork: signed cookie-less `/api/artwork` (`lib/artwork-url.ts`).

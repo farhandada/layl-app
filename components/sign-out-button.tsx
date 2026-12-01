@@ -1,5 +1,6 @@
 "use client";
 
+import { leaveTo } from "@/lib/hold-reload";
 import { useState } from "react";
 import { LogOut } from "lucide-react";
 import BottomSheet, { SheetRow } from "@/components/bottom-sheet";
@@ -36,7 +37,7 @@ export default function SignOutButton({
     setPending(true);
     await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
     await forgetLastPerson();
-    window.location.replace("/login");
+    leaveTo("/login");
   }
 
   return (

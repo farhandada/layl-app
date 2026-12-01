@@ -1,5 +1,6 @@
 "use client";
 
+import { leaveTo } from "@/lib/hold-reload";
 import { useState } from "react";
 import { Loader2, Trash2 } from "lucide-react";
 import BottomSheet, { SheetRow } from "@/components/bottom-sheet";
@@ -40,7 +41,7 @@ export default function DeleteMyData({
     }
     await removeAllDownloads().catch(() => {});
     await forgetLastPerson();
-    window.location.replace("/login");
+    leaveTo("/login");
   }
 
   return (

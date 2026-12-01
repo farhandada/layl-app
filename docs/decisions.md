@@ -1391,6 +1391,34 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   apps and costs battery; that is the owner's call. The log now also writes
   `playing`/`waiting`/`stalled`/`error`, `ready <readyState>` on each line,
   and `lock screen play`/`pause` when those handlers run.
+- **Nothing reloads the page under a playing recitation**
+  (`lib/hold-reload.ts`, Nov 30 2026). The owner: "the audio is tripping
+  with some actions when I press on the circles". Their audio log had no
+  pause at all, only `app hidden` then `open session auto/?` under a second
+  later (a new document) at 22:55:55, three times between 23:00:19 and
+  23:00:45, and at 23:08:37, on an evening of about ten deploys from other
+  sessions. Next turns an in-app navigation into a full page load when the
+  fetch fails or isn't its payload (a deploy's 502) and when the server is
+  a newer build (`doMpaNavigation`, fetch-server-response.js); every failure
+  path in that file ends there. Circles showed it because a circle's board is
+  fetched on every tap; the tabs are warmed into the router cache. In WebKit
+  a 502 on the tap to a circle reloaded the page and the recitation stopped
+  (2 loads, silent); dev without a 502 never reloaded. The fix cancels that
+  load through the Navigation API's `navigate` event while any `<audio>`
+  sounds (not a finger's own load, not same-document, not `leaveTo`).
+  **Cancelling alone left Next stuck**: it marks the load under way
+  (`pendingMpaPath`) and suspends the router, so a second tap on the same
+  screen did nothing and later taps went nowhere. Next's own recovery for a
+  load that didn't happen is the bfcache `pageshow` (clears the mark,
+  restores the router), so the hold dispatches one a tick later. Toast
+  "Couldn't open. Try again."; the page reloads itself the next time it is
+  hidden with nothing playing, to pick up the new build. A service-worker
+  retry of the 502 was considered and not built: after the minute the new
+  build answers and the build check reloads anyway. `pnpm test:phone reload`
+  (hold, second hold, navigates after, circle opens with the server back,
+  paused lets the load go) fails on the first check without the fix.
+  Not covered: the newer-build case itself (no way to serve a second build
+  locally); it goes through the same `doMpaNavigation`.
 - **A lock-screen Play while hidden resumes a levelled stream direct**
   (`directAddress`, `followForSound`, `lib/stuck-resume.ts`, Nov 30 2026).
   The owner's log, short pauses: paused in the app, locked, Play pressed —

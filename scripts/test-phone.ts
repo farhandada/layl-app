@@ -2001,6 +2001,7 @@ async function main() {
     if (want("discover")) await checkDiscover(browser);
     if (want("discover") || want("slow")) await checkDiscoverSlow(browser);
     if (want("card")) await checkFollowCard(browser);
+    if (want("pushtop")) await checkPushStartsAtTop(browser);
     if (want("fit")) await checkFitSize(browser);
     if (want("english") || want("repeat") || want("focus")) {
       const page = await signedInPage(browser);
@@ -2060,4 +2061,3 @@ async function checkPushStartsAtTop(browser: Browser) {
   await page.context().close();
 }
 
-    if (want("pushtop")) await checkPushStartsAtTop(browser);
