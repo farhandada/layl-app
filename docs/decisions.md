@@ -370,6 +370,19 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   it changed only an An-Nisa clip that does open mid 4:157; on whole surahs it
   unlit Maryam 4 and At-Talaq 12, so it asks excerpts only.
   `pnpm test:partial-ayat`.
+  The first library run (372 stored recitations; screen of each end's 90s,
+  then full dry-runs of 48) found two faults before anything was cut. The
+  corpus writes the Basmala into ayah 1, so openings on the formula read as
+  inside ayah 1 (As-Saffat's 37:1 would have gone): ayah 1 is now its own
+  words (`ownWord`). And CTC missing words made whole ayat look partial —
+  13:7 measured as 9 of 15 words, 109:1 as "ايها الكافرو" — so every trim is
+  **heard last** (`heardWhole`, whisper's Qur'an model over the cut, 0.75):
+  13:7 read 0.93, 109:1 1.00, kept. 39:73 and 18:5, each missing only an
+  opening word or two, read 0.77-0.78 and are kept too (left to the owner's
+  ear). The five true fragments read 0.00: each is under 70% of its ayah's
+  length and is never compared (fa16b43's message says 0.3-0.6; that was not
+  measured, and is wrong). Every candidate was checked by transcribing the
+  cut from 0:00 and the kept edge.
 - **The trim editor's timeline is collapsed, the data is not.** `toEditedTime`
   and `toOriginalTime` map between the two. Everything stored, played or cut
   stays in original offsets; only the drawing is in edited ones. `WaveLayout`'s
