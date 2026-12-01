@@ -834,3 +834,19 @@ html[data-surah-order="desc"] .surah-flip-arrows { transform: rotate(180deg); }
 @media (prefers-reduced-motion: reduce) {
   .surah-flip-label > span, .surah-flip-arrows { transition: none; }
 }
+
+/* "Start here" over Safari's own ≡ (components/install-walk.tsx): Safari 26+
+   keeps that button 115pt from the screen's left on every iPhone, under the
+   page, so the arrow is placed from the screen's edge, not the column's. */
+.install-start-here {
+  left: calc(115px - (100vw - min(100vw, 28rem)) / 2);
+  bottom: calc(env(safe-area-inset-bottom) + 0.5rem);
+  translate: -50% 0;
+  animation: start-here-bob 1.3s ease-in-out infinite;
+}
+@keyframes start-here-bob {
+  50% { transform: translateY(5px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .install-start-here { animation: none; }
+}

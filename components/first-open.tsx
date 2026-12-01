@@ -9,6 +9,7 @@ import { PictureChoices } from "@/components/first-open-picture";
 import { GLASS, SkyBackdrop } from "@/components/first-open-sky";
 import FirstOpenTour, { StepBack } from "@/components/first-open-tour";
 import InstallStepList, { AndroidInstallStepList } from "@/components/install-steps";
+import InstallWalk, { StartHere } from "@/components/install-walk";
 import { ReminderTime } from "@/components/notifications-settings";
 import Switch from "@/components/switch";
 import { useToast } from "@/components/toast-provider";
@@ -20,6 +21,7 @@ import { followPending, forget } from "@/lib/clip-audio";
 import { writeFollow } from "@/lib/follow-state";
 import { REMIND_AT_PRESETS } from "@/lib/push-rules";
 import { canPromptInstall, isAndroid, isStandalone, promptInstall, subscribeInstall } from "@/lib/install-prompt";
+import { safariLikeRecording } from "@/lib/install-walk";
 import { lockScroll } from "@/lib/scroll-lock";
 import type { ReciterSuggestion } from "@/lib/types";
 
@@ -533,6 +535,46 @@ function SetupStep({
     );
   }
 
+  const copyCode = (compact: boolean) =>
+    code && (
+      <button
+        type="button"
+        onClick={() =>
+          navigator.clipboard
+            .writeText(code)
+            .then(() => toast("Code copied"))
+            .catch(() => toast("Couldn't copy", { failed: true }))
+        }
+        className={`flex w-full items-center gap-3 rounded-2xl border border-dashed border-white/20 px-4 text-left transition active:scale-[0.98] ${compact ? "mt-4 min-h-12" : "mt-3 min-h-14"}`}
+      >
+        <span className="min-w-0 flex-1">
+          <span className={`block text-muted ${compact ? "text-[12px]" : "text-[13px]"}`}>It asks for your code once. Tap to copy.</span>
+          <span className={`block font-mono tracking-[0.12em] ${compact ? "text-[16px]" : "text-lg"}`}>{code}</span>
+        </span>
+        <Copy size={18} className="text-muted" />
+      </button>
+    );
+
+  // Safari 26+ on an iPhone: Safari's own recording, played (the owner's
+  // pick, Dec 1 2026). Anywhere its buttons sit elsewhere, the written steps.
+  if (state.kind === "install" && typeof navigator !== "undefined" && safariLikeRecording(navigator.userAgent)) {
+    return (
+      <StepFrame
+        title="Add Layl to your Home Screen"
+        onBack={onBack}
+        footer={
+          <>
+            <Footer done="Done" onDone={onDone} onSkip={onDone} skip="Later" />
+            <StartHere />
+          </>
+        }
+      >
+        <InstallWalk />
+        {copyCode(true)}
+      </StepFrame>
+    );
+  }
+
   if (state.kind === "install") {
     return (
       <StepFrame
@@ -550,24 +592,7 @@ function SetupStep({
           <span className="text-[12px] font-medium">Layl</span>
         </div>
         <InstallStepList glass />
-        {code && (
-          <button
-            type="button"
-            onClick={() =>
-              navigator.clipboard
-                .writeText(code)
-                .then(() => toast("Code copied"))
-                .catch(() => toast("Couldn't copy", { failed: true }))
-            }
-            className="mt-3 flex min-h-14 w-full items-center gap-3 rounded-2xl border border-dashed border-white/20 px-4 text-left transition active:scale-[0.98]"
-          >
-            <span className="min-w-0 flex-1">
-              <span className="block text-[13px] text-muted">It asks for your code once. Tap to copy.</span>
-              <span className="block font-mono text-lg tracking-[0.12em]">{code}</span>
-            </span>
-            <Copy size={18} className="text-muted" />
-          </button>
-        )}
+        {copyCode(false)}
       </StepFrame>
     );
   }

@@ -1,0 +1,40 @@
+<!doctype html><html><head><meta charset="utf-8">
+<style>
+  html, body { margin: 0; background: #000; }
+  .ph { width: 402px; height: 874px; position: relative; overflow: hidden; background: #000; color: #fff; font-family: -apple-system, "SF Pro Text", system-ui, sans-serif; }
+  .status { height: 54px; display: flex; align-items: center; justify-content: space-between; padding: 6px 40px 0 52px; font-size: 17px; font-weight: 600; position: relative; }
+  .status::after { content: ""; position: absolute; left: 50%; top: 11px; width: 124px; height: 36px; margin-left: -62px; border-radius: 20px; background: #111; }
+  .status i { display: inline-block; width: 18px; height: 11px; border-radius: 3px; background: #fff; margin-left: 4px; } .status i:last-child { width: 25px; }
+  .head { display: flex; flex-direction: column; align-items: center; padding: 4px 0 10px; border-bottom: .5px solid #222; background: #0d0d0d; }
+  .head .av { width: 54px; height: 54px; border-radius: 27px; background: linear-gradient(#a3a9b3, #6b7280); display: grid; place-items: center; font-size: 22px; font-weight: 600; }
+  .head small { margin-top: 5px; font-size: 12px; color: #ddd; }
+  .back { position: absolute; left: 14px; top: 74px; color: #0a84ff; font-size: 30px; }
+  .msgs { position: absolute; left: 0; right: 0; top: 150px; bottom: 90px; display: flex; flex-direction: column; justify-content: flex-end; padding: 0 12px 10px; gap: 3px; }
+  .time { text-align: center; font-size: 11.5px; color: #8e8e93; margin: 6px 0 8px; } .time b { font-weight: 600; }
+  .me { align-self: flex-end; max-width: 270px; background: #0a84ff; padding: 8px 13px; border-radius: 19px; font-size: 17px; line-height: 1.3; }
+  .them { align-self: flex-start; max-width: 270px; background: #262628; padding: 8px 13px; border-radius: 19px; font-size: 17px; line-height: 1.3; }
+  .media { align-self: flex-end; width: 260px; border-radius: 18px; overflow: hidden; margin: 2px 0; }
+  .media img { display: block; width: 100%; }
+  .deliv { align-self: flex-end; font-size: 11px; color: #8e8e93; margin: 1px 4px 6px; }
+  .bar { position: absolute; left: 0; right: 0; bottom: 0; height: 90px; display: flex; gap: 8px; padding: 8px 12px 0; align-items: flex-start; }
+  .bar .plus { width: 36px; height: 36px; border-radius: 18px; background: #262628; display: grid; place-items: center; color: #aaa; font-size: 24px; }
+  .bar .in { flex: 1; height: 36px; border-radius: 18px; border: 1px solid #3a3a3c; color: #6b6b70; font-size: 16px; line-height: 36px; padding-left: 14px; }
+</style></head><body>
+<div class="ph">
+  <div class="status"><span>9:41</span><span><i></i><i></i><i></i></span></div>
+  <span class="back">‹</span>
+  <div class="head"><div class="av">Y</div><small>Yusuf ›</small></div>
+  <div class="msgs">
+    <div class="time"><b>Today</b> 9:41 PM</div>
+    <div class="them">Got the invite! How do I put it on my phone?</div>
+    <div class="me" style="margin-top:8px">Open it in Safari, then this 👇</div>
+    <div class="media"><img id="m"></div>
+    <div class="deliv">Delivered</div>
+  </div>
+  <div class="bar"><span class="plus">+</span><span class="in">iMessage</span></div>
+</div>
+<script>
+  const kind = new URLSearchParams(location.search).get("k");
+  document.getElementById("m").src = kind === "gif" ? "layl-add-to-home-screen.gif" : "layl-add-to-home-screen.png";
+</script>
+</body></html>

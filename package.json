@@ -98,6 +98,7 @@
     "test:clip-bytes": "tsx scripts/test-clip-bytes.ts",
     "test:clip-redirect": "tsx scripts/test-clip-redirect.ts",
     "test:sunset": "tsx scripts/test-sunset.ts",
+    "test:install-walk": "tsx scripts/test-install-walk.ts",
     "test:full-surah": "tsx scripts/test-full-surah.ts",
     "test:circles": "tsx scripts/test-circles.ts",
     "test:listening-guard": "tsx scripts/test-listening-guard.ts",

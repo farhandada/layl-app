@@ -2528,6 +2528,47 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   screens** ("use simulator"): built behind a development switch and shot in
   the Simulator, on a second booted iPhone, since another session's taps
   were landing on the shared one. `pnpm test:targets` walks the new flow.
+- **Add to Home Screen is Safari's own screens, opening from each tap**
+  (Dec 1 2026; the owner: "make it a focal point in the tutorial … easily
+  understandable for someone who's never done that"). Three mock-ups were
+  shown (now, 1 a drawn phone playing the taps, 2 the rows lit in turn); the
+  owner picked 1 ("the middle is fire") and asked for it "super accurate …
+  look like the actual thing". The drawn Safari was wrong where it mattered:
+  iOS 27.2's ≡ menu has Share over Add to Bookmarks, Find on Page, Page Zoom,
+  Notify Me and more, the share sheet keeps View More as a round button
+  beside Copy, and Add to Home Screen opens a sheet with the keyboard up. So
+  the live site was walked through in the Simulator's Safari (dark
+  appearance, 9:41) and each screen kept: `public/install/step-1.jpg` …
+  `step-6.jpg`. For a day the walk was the screen recording itself; the
+  owner: "don't make it look like a screen recording". Of three designed
+  transitions over the same screens (a deck of cards, the next screen
+  opening in a circle from the tap, a spotlight), the owner picked the
+  circle (`mockups/home-screen/transitions/`, option 2). One clock draws it
+  all (`lib/install-walk.ts`, `components/install-walk.tsx`): a fingertip
+  comes in from below-right, a green ring marks the button, the press, the
+  next screen opens from the tap, the step's words change halfway through
+  the opening, then the view glides to the next button. **Taps are on the
+  icons** (Share, Add to Home Screen), so the ring never covers the words.
+  **The view glides** (the owner: "make it more fluid … the way the screen
+  bounces"): easing the focus point and clamping to the screen's edges
+  afterwards started and stopped the slide mid-curve (15px a frame of sudden
+  change); each rest is now clamped first and a cubic glide runs between
+  them (at most 2px), and it never moves while a screen opens or the finger
+  presses. The finger lifts after each press: travelling from button to
+  button, it once rested on Print, a row that had just appeared, and read
+  as the next tap. The loop's seam is under black. "Start here ↓" points at
+  Safari's own ≡ under the page, 115pt from the left on every iPhone.
+  Pictures, not a video: nothing for Low Power Mode to refuse to autoplay.
+  Only Safari 26+ on an iPhone gets it (`safariLikeRecording`); older
+  Safari, Chrome and in-app browsers keep the written steps, whose buttons
+  are elsewhere. **Re-capture when Safari moves a button**, and re-measure
+  the taps. `pnpm test:install-walk`; `pnpm test:targets` walks it under a
+  Safari 27 user agent.
+  **For iMessage, a still** (`mockups/home-screen/imessage/`, 1080 x 1350):
+  the six steps as close crops of the same screens, each ringed, and
+  nothing else (a line about the invite code came off at the owner's word).
+  The tall guide image sent as a thin strip; an autoplaying GIF was turned
+  down ("if they don't do one step they have to wait until it plays again").
 - **Android is a tester's phone too** (Nov 27 2026: the owner's parents
   have Android). iOS has no install API and Chrome has one, so first-open's
   last step splits on the user agent (`lib/install-prompt.ts`): on Android

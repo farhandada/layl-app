@@ -222,6 +222,31 @@ async function firstOpen(page: Page) {
     await safari.close();
   }
   {
+    // Safari 26+ on an iPhone (Dec 1 2026): Safari's own screens play
+    // instead of the written steps, with the arrow at Safari's ≡ (components/install-walk.tsx). The dev tester
+    // has no invite code, so no code box shows here.
+    const ios = await page.context().newPage();
+    await ios.addInitScript(() => {
+      delete (window as { PushManager?: unknown }).PushManager;
+      Object.defineProperty(navigator, "userAgent", {
+        get: () => "Mozilla/5.0 (iPhone; CPU iPhone OS 27_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Mobile/15E148 Safari/604.1",
+      });
+    });
+    const setup = await toSetup(ios, `${BASE}/?welcomed=1`);
+    const walk = [
+      await setup.getByRole("heading", { name: "Add Layl to your Home Screen" }).count(),
+      await setup.locator('img[src="/install/step-1.jpg"]').count(),
+      await setup.locator(".install-start-here").count(),
+      await setup.getByText("Tap Share").count(),
+    ];
+    check("tester: Safari 27 walks through Safari's own screens", walk.join() === "1,1,1,0", `heading, Safari's screens, arrow, written steps: ${walk.join()}`);
+    await screen(ios, "tester", "set up: Safari walk", '[role="dialog"]');
+    await setup.getByRole("button", { name: "Done", exact: true }).click();
+    await ios.waitForTimeout(800);
+    check("tester: Safari 27, Done leaves for Home", (await ios.locator('[role="dialog"]').count()) === 0);
+    await ios.close();
+  }
+  {
     // Android in Chrome (Nov 27 2026, the owner's parents): push works in a
     // tab, so only a user agent marks it, and it must get Chrome's ⋮ steps,
     // not Safari's Share, and no code (the installed app shares Chrome's

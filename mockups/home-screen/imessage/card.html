@@ -1,0 +1,99 @@
+<!doctype html><html><head><meta charset="utf-8">
+<style>
+  html, body { margin: 0; background: #000; }
+  body { font-family: -apple-system, "SF Pro Text", system-ui, sans-serif; color: #f4f4f5; }
+  .card { width: 400px; height: 500px; position: relative; overflow: hidden;
+    background: radial-gradient(100% 50% at 50% 0%, #17324d, transparent 72%), linear-gradient(#0b1626, #080d13 60%); }
+  .kicker { position: absolute; top: 20px; left: 0; right: 0; display: flex; justify-content: center; align-items: center; gap: 7px; font: 800 11px/1 system-ui; letter-spacing: .22em; color: #34d399; }
+  .kicker img { width: 18px; height: 18px; border-radius: 5px; }
+  /* GIF card */
+  .cap { position: absolute; top: 44px; left: 18px; right: 18px; height: 72px; display: flex; align-items: center; justify-content: center; gap: 10px; text-align: left; }
+  .n { flex: none; width: 34px; height: 34px; border-radius: 17px; background: #34d399; color: #04120c; font: 800 19px/34px system-ui; text-align: center; }
+  .cap p { margin: 0; font-size: 25px; line-height: 1.1; font-weight: 800; letter-spacing: -.02em; }
+  .cap p svg { vertical-align: -5px; color: #34d399; }
+  .win { position: absolute; left: 28px; right: 28px; top: 124px; height: 350px; border-radius: 26px; overflow: hidden; background: #000; box-shadow: 0 0 0 3px #1c2530, 0 0 0 4px #2c3846; }
+  .scr { position: absolute; left: 0; top: 0; width: 402px; height: 874px; transform-origin: 0 0; }
+  .scr img.v { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .o { position: absolute; left: 0; top: 0; }
+  .halo span { position: absolute; left: -30px; top: -30px; width: 60px; height: 60px; border-radius: 30px; border: 3px solid #34d399; box-shadow: 0 0 24px rgba(52,211,153,.55); box-sizing: border-box; }
+  .rip span { position: absolute; left: -26px; top: -26px; width: 52px; height: 52px; border-radius: 26px; border: 3px solid #34d399; box-sizing: border-box; }
+  .fin span { position: absolute; left: -24px; top: -24px; width: 48px; height: 48px; border-radius: 24px; background: rgba(255,255,255,.45); box-shadow: 0 0 0 2px rgba(255,255,255,.8), 0 6px 18px rgba(0,0,0,.4); }
+  .dots { position: absolute; bottom: 11px; left: 0; right: 0; display: flex; gap: 5px; justify-content: center; }
+  .dots i { width: 5px; height: 5px; border-radius: 3px; background: rgba(255,255,255,.22); }
+  .dots i.on { width: 15px; background: #34d399; }
+  /* Still card */
+  .still .top { position: absolute; top: 18px; left: 16px; right: 16px; display: flex; gap: 10px; align-items: center; }
+  .still .top img { width: 40px; height: 40px; border-radius: 10px; box-shadow: 0 4px 14px rgba(0,0,0,.4); }
+  .still .top span { display: flex; flex-direction: column; gap: 2px; }
+  .still .top b { font-size: 21px; font-weight: 900; letter-spacing: -.03em; line-height: 1.05; }
+  .still .top small { font-size: 13px; color: #c0c9d3; }
+  .grid { position: absolute; top: 78px; left: 14px; right: 14px; display: grid; grid-template-columns: 1fr 1fr; gap: 13px 12px; }
+  .cell .shot { height: 99px; border-radius: 14px; overflow: hidden; position: relative; background: #000; box-shadow: 0 0 0 1px rgba(255,255,255,.14); }
+  .cell .shot img { position: absolute; max-width: none; }
+  .cell .ring { position: absolute; width: 38px; height: 38px; margin: -19px 0 0 -19px; border-radius: 19px; border: 3px solid #34d399; box-shadow: 0 0 14px rgba(52,211,153,.75); box-sizing: border-box; }
+  .cell .lab { display: flex; gap: 6px; align-items: center; margin-top: 5px; height: 23px; }
+  .cell .lab b { flex: none; width: 21px; height: 21px; border-radius: 11px; background: #34d399; color: #04120c; font: 800 12.5px/21px system-ui; text-align: center; }
+  .cell .lab span { font-size: 15.5px; font-weight: 750; white-space: nowrap; letter-spacing: -.01em; }
+  .cell .lab svg { vertical-align: -4px; color: #34d399; }
+  .foot { position: absolute; bottom: 12px; left: 0; right: 0; margin: 0; text-align: center; font-size: 13px; color: #97a3b0; }
+</style></head><body>
+<div id="root"></div>
+<script>
+  const MENU = (s) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>`;
+  const CAPS = [`Tap ${MENU(26)} next to the address`, "Tap Share", "Tap View More", "Tap Add to Home Screen", "Tap Add", "Open Layl from your Home Screen"];
+  const TAPS = [[115, 816], [129, 351], [332, 785], [51, 637], [353, 100], [339, 223]];
+  const kicker = `<div class="kicker"><img src="../../../public/icons/icon-192.png">ADD LAYL TO YOUR HOME SCREEN</div>`;
+  const root = document.getElementById("root");
+
+  // The moving card: one frame of the walk, `f` from lib/install-walk.ts.
+  window.gif = () => {
+    root.innerHTML = `<div class="card">${kicker}
+      <div class="cap"><span class="n" id="n"></span><p id="c"></p></div>
+      <div class="win" id="win"><div class="scr" id="scr"><img class="v" id="v">
+        <div class="o halo" id="halo"><span></span></div><div class="o rip" id="rip"><span></span></div><div class="o fin" id="fin"><span></span></div></div></div>
+      <div class="dots">${CAPS.map(() => "<i></i>").join("")}</div></div>`;
+  };
+  window.draw = (src, f) => new Promise((res) => {
+    const v = document.getElementById("v");
+    v.onload = () => res();
+    v.src = src;
+    document.getElementById("n").textContent = f.step + 1;
+    document.getElementById("c").innerHTML = CAPS[f.step];
+    document.querySelectorAll(".dots i").forEach((d, i) => d.classList.toggle("on", i === f.step));
+    const W = 344, H = 350, k = W / 402;
+    const ty = Math.max(H - 874 * k, Math.min(0, H / 2 - f.focusY * k));
+    document.getElementById("scr").style.transform = `translate(0px, ${ty}px) scale(${k})`;
+    const fin = document.getElementById("fin"), rip = document.getElementById("rip"), halo = document.getElementById("halo");
+    fin.style.transform = `translate(${f.x}px, ${f.y}px) scale(${1 - 0.28 * f.press})`;
+    fin.style.opacity = f.opacity;
+    rip.style.opacity = f.ripple < 0 ? 0 : 1 - f.ripple;
+    rip.style.transform = `translate(${f.x}px, ${f.y}px) scale(${1 + 1.2 * Math.max(0, f.ripple)})`;
+    const t = TAPS[f.step];
+    halo.style.opacity = f.halo;
+    halo.style.transform = `translate(${t[0]}px, ${t[1]}px)`;
+  });
+
+  // The still card: six close crops of Safari's own screens, each zoomed on
+  // the one button it is about, read at iMessage's bubble size without a tap.
+  window.still = () => {
+    const CW = 280, CH = 155; // the crop, in phone points
+    const cells = [
+      ["s-page.png", 20, 719, `Tap ${MENU(19)}`, [115, 816]],
+      ["s-menu.png", 90, 300, "Tap Share", [129, 351]],
+      ["s-share.png", 122, 719, "Tap View More", [332, 785]],
+      ["s-more.png", 0, 560, "Add to Home Screen", [51, 637]],
+      ["s-add.png", 120, 18, "Tap Add", [353, 100]],
+      ["s-home.png", 122, 150, "Open Layl", [339, 223]],
+    ];
+    const cw = (400 - 28 - 12) / 2, k = cw / CW;
+    root.innerHTML = `<div class="card still">
+      <div class="top"><img src="../../../public/icons/icon-192.png"><span><b>Add Layl to your Home Screen</b><small>Open the link in Safari, then</small></span></div>
+      <div class="grid">${cells
+        .map(([img, x0, y0, lab, [tx, ty]], i) => `<div class="cell"><div class="shot">
+          <img src="${img}" style="width:${402 * k}px;left:${-x0 * k}px;top:${-y0 * k}px">
+          <span class="ring" style="left:${(tx - x0) * k}px;top:${(ty - y0) * k}px"></span></div>
+          <div class="lab"><b>${i + 1}</b><span>${lab}</span></div></div>`)
+        .join("")}</div></div>`;
+  };
+</script>
+</body></html>
