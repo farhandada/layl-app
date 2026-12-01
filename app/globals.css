@@ -791,3 +791,28 @@ html:has([data-scrub]) [data-stack-fade] {
 @media (prefers-reduced-motion: no-preference) {
   .streak-ring-in { animation: streak-ring-in 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) 0.2s both; }
 }
+
+/*
+ * Search's surah grid, 1 → 114 or 114 → 1 (components/surah-order.tsx). The
+ * order is an attribute on <html>, set before first paint from localStorage,
+ * so the grid is drawn the right way round from the first frame; the tiles
+ * are moved by `order`, never re-rendered. The label's two orders sit in one
+ * cell and trade places, a short roll on the sheets' curve; the arrows turn
+ * half a turn with them.
+ */
+.surah-grid > li { order: var(--asc); }
+html[data-surah-order="desc"] .surah-grid > li { order: var(--desc); }
+.surah-flip-label { display: inline-grid; overflow: hidden; }
+.surah-flip-label > span {
+  grid-area: 1 / 1;
+  text-align: right;
+  transition: transform 340ms cubic-bezier(0.32, 0.72, 0, 1), opacity 220ms;
+}
+.surah-flip-desc { transform: translateY(100%); opacity: 0; }
+html[data-surah-order="desc"] .surah-flip-asc { transform: translateY(-100%); opacity: 0; }
+html[data-surah-order="desc"] .surah-flip-desc { transform: none; opacity: 1; }
+.surah-flip-arrows { transition: transform 420ms cubic-bezier(0.32, 0.72, 0, 1); }
+html[data-surah-order="desc"] .surah-flip-arrows { transform: rotate(180deg); }
+@media (prefers-reduced-motion: reduce) {
+  .surah-flip-label > span, .surah-flip-arrows { transition: none; }
+}

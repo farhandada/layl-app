@@ -1670,6 +1670,30 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   counts from `getSurahCounts`); `/surah/[n]` lists every reciter's recording,
   whole ones first, titled by reciter (`TrackList byReciter`).
   `getSurahTracks` is in `pnpm test:drafts`.
+- **Search's surahs turn round, 114 → 1** (the owner, Nov 30 2026, from
+  numbered mock-ups in `mockups/search-order/`: "1. concept is cool", then
+  "1 but u gotta make the transition hella seamless"). Turned down: two
+  pills under the heading, a sort sheet; variations 1A-1D (arrows only, a
+  pill, "An-Nas first", the order under the heading). The flip sits where
+  See all sits on Reciters and says the order that is on; the phone
+  remembers it (Juz 'Amma is learnt from An-Nas upward).
+  - **The order is `<html data-surah-order>`, set by the root layout's
+    first-paint script from localStorage**, so a phone keeping 114 first
+    never paints 1 first and jumps, a service-worker shell included. The
+    tiles stay in the server's DOM order; CSS `order` lays them out, so a
+    flip remounts nothing (`components/surah-order.tsx`, `lib/surah-order.ts`).
+  - **The transition is a roll of the words, boxes standing still.** On
+    the phone the two orders pair the same surahs on each row, swapped, so
+    the boxes never need to move. First build faded whole tiles out, then
+    in: the Simulator recording showed a frame with no tiles at all and the
+    label rolling after the grid. A crossfade of whole copies wrote
+    "An-Nas" over "Al-Fatihah" for a tenth of a second (stepped frame by
+    frame in WebKit, the Simulator's recorder caught too few frames).
+    Kept: copies of the on-screen tiles' words lift out in 100ms, the new
+    words rise in from 80ms, each row 24ms after the one above; label and
+    arrows turn on the same tap. Measured: boxes at full strength
+    throughout, no readable name for 16ms at most, heading still to 0px.
+    `pnpm test:phone surahs` (box and blink checks fail on the old builds).
 - **Deleting a track prunes its reciter** if that was their last one
   (`lib/reciter-cleanup.ts`). Hard delete — these profiles are auto-created —
   except one with a photo, which someone curated: the owner's call, Nov 2026,

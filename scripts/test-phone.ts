@@ -1530,6 +1530,91 @@ async function checkHeaderSheets(browser: Browser) {
   await page.context().close();
 }
 
+/**
+ * Search's surah flip (components/surah-order.tsx, Nov 30 2026): one tap turns
+ * the grid to 114 first and back, the heading never moves while it does, and
+ * the phone keeps the order — on a reload it is in place before React runs
+ * (the root layout's first-paint script), so 114-first never paints 1 first.
+ */
+async function checkSurahOrder(browser: Browser) {
+  const page = await signedInPage(browser);
+  await page.goto(`${BASE}/search`);
+  await page.evaluate(() => localStorage.removeItem("layl.surahOrder"));
+  await page.reload();
+  const flip = page.locator("button.surah-flip");
+  await flip.waitFor();
+  const firstTile = () =>
+    page.evaluate(() => {
+      const tiles = [...document.querySelectorAll<HTMLElement>(".surah-grid > li")];
+      const top = tiles.reduce((a, b) => {
+        const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
+        return rb.top < ra.top - 1 || (Math.abs(rb.top - ra.top) <= 1 && rb.left < ra.left) ? b : a;
+      });
+      return top.querySelector("a")!.getAttribute("href");
+    });
+  check("surahs open 1 first", (await firstTile()) === "/surah/1", (await firstTile()) ?? "");
+  await flip.scrollIntoViewIfNeeded();
+  await page.evaluate(() => window.scrollBy(0, 120));
+  // Every frame of the flip: where the heading is, and where the page is.
+  const watch = page.evaluate(
+    () =>
+      new Promise<{ moved: number; scrolled: number; frames: number; boxes: number; blankMs: number }>((resolve) => {
+        const h = document.querySelector(".surah-flip")!.closest("div")!;
+        const y0 = h.getBoundingClientRect().top, s0 = scrollY;
+        let moved = 0, scrolled = 0, frames = 0, boxes = 1, blankMs = 0, blankFrom: number | null = null;
+        const onScreen = (sel: string) =>
+          [...document.querySelectorAll<HTMLElement>(sel)].filter((el) => {
+            const r = el.getBoundingClientRect();
+            return r.bottom > 0 && r.top < innerHeight;
+          });
+        // A surah name as seen: its opacity times its ancestors'.
+        const seen = (el: Element | null): number =>
+          el ? Number(getComputedStyle(el).opacity) * seen(el.parentElement) : 1;
+        const t0 = performance.now();
+        const tick = () => {
+          const now = performance.now();
+          frames++;
+          moved = Math.max(moved, Math.abs(h.getBoundingClientRect().top - y0));
+          scrolled = Math.max(scrolled, Math.abs(scrollY - s0));
+          // The tiles' boxes never fade; only the words roll.
+          boxes = Math.min(boxes, ...onScreen(".surah-grid > li").map((el) => seen(el)));
+          // How long no surah's words, old or new, can be read.
+          const strongest = Math.max(0, ...onScreen(".surah-grid > li a > span, body > li a > span").map(seen));
+          if (strongest < 0.25) blankFrom ??= now;
+          else if (blankFrom !== null) { blankMs = Math.max(blankMs, now - blankFrom); blankFrom = null; }
+          if (now - t0 < 900) requestAnimationFrame(tick);
+          else resolve({ moved, scrolled, frames, boxes, blankMs });
+        };
+        requestAnimationFrame(tick);
+      }),
+  );
+  await flip.tap();
+  const w = await watch;
+  check("one tap puts 114 first", (await firstTile()) === "/surah/114", (await firstTile()) ?? "");
+  check("the heading holds still through the flip", w.moved < 1 && w.scrolled < 1, `heading ${w.moved.toFixed(1)}px, page ${w.scrolled}px over ${w.frames} frames`);
+  check("the tiles' boxes never fade in the flip", w.boxes > 0.99, `faintest box ${w.boxes.toFixed(2)}`);
+  check("the words are never gone for more than a blink", w.blankMs <= 70, `${Math.round(w.blankMs)}ms without a readable name`);
+  const label = await flip.getAttribute("aria-label");
+  check("the flip says 114 to 1", label === "Surahs from 114 to 1", label ?? "");
+  // Reloaded: in place at DOMContentLoaded, before hydration can have run.
+  await page.reload({ waitUntil: "commit" });
+  const early = await page.evaluate(
+    () =>
+      new Promise<string | undefined>((resolve) => {
+        const read = () => resolve(document.documentElement.dataset.surahOrder);
+        if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", read, { once: true });
+        else read();
+      }),
+  );
+  check("a reload is 114-first before any script but the first", early === "desc", String(early));
+  await page.waitForLoadState("load");
+  check("…and stays so once the page runs", (await firstTile()) === "/surah/114", (await firstTile()) ?? "");
+  await page.locator("button.surah-flip").tap();
+  await page.waitForTimeout(700);
+  check("a second tap puts 1 back first", (await firstTile()) === "/surah/1", (await firstTile()) ?? "");
+  await page.context().close();
+}
+
 async function main() {
   const browser = await launchWebKit({ headless: !headed });
   const want = (name: string) => only.length === 0 || only.includes(name);
@@ -1541,6 +1626,7 @@ async function main() {
     if (want("keyboard")) await checkKeyboardLift(browser);
     if (want("band")) await checkBand(browser);
     if (want("sheets")) await checkHeaderSheets(browser);
+    if (want("surahs")) await checkSurahOrder(browser);
     if (want("breaks")) await checkBreaks(browser);
     if (want("from")) await checkPlayingFrom(browser);
     if (want("next")) await checkNextOnEnd(browser);

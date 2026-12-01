@@ -3,6 +3,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import RegisterSW from "@/components/register-sw";
 import PressFeedback from "@/components/press-feedback";
 import "./globals.css";
+import { SURAH_ORDER_KEY } from "@/lib/surah-order";
 import { SPLASH_SIZES, splashName } from "@/lib/splash";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
@@ -81,8 +82,19 @@ export default function RootLayout({
       // the app (recorded in the iOS Simulator). colorScheme makes the
       // browser's own canvas dark too.
       style={{ background: "#080d13", colorScheme: "dark" }}
+      // The first-paint script below adds data-surah-order before React
+      // hydrates; that attribute is the script's, not a mismatch.
+      suppressHydrationWarning
     >
       <head>
+        {/* Before anything paints: Search's surahs the way round this phone
+            keeps them (components/surah-order.tsx), so 114-first never
+            draws 1 first and jumps. */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `try{if(localStorage.getItem(${JSON.stringify(SURAH_ORDER_KEY)})==="desc")document.documentElement.dataset.surahOrder="desc"}catch(e){}`,
+          }}
+        />
         <link rel="preload" href={AMIRI} as="font" type="font/woff2" crossOrigin="anonymous" />
       </head>
       <body className="min-h-full bg-bg text-text" style={{ background: "#080d13" }}>

@@ -1,4 +1,5 @@
 import PrefetchLink from "@/components/prefetch-link";
+import SurahOrderFlip from "@/components/surah-order";
 import { SURAH_NAMES, SURAH_NAMES_ARABIC } from "@/lib/surahs";
 
 /**
@@ -15,15 +16,18 @@ export default function SurahGrid({ counts }: { counts: number[] }) {
   const usual = mostCommon(counts);
   return (
     <section>
-      <h2 className="mb-3 px-1 text-lg font-bold tracking-tight">
-        Surahs
-      </h2>
-      <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+      <div className="mb-3 flex items-center justify-between gap-3 px-1">
+        <h2 className="text-lg font-bold tracking-tight">Surahs</h2>
+        <SurahOrderFlip />
+      </div>
+      {/* Laid out in either order by CSS `order` off <html data-surah-order>
+          (globals.css, components/surah-order.tsx): the DOM stays 1 to 114. */}
+      <ul className="surah-grid grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
         {SURAH_NAMES.map((name, i) => {
           const n = i + 1;
           const count = counts[i] ?? 0;
           return (
-            <li key={n}>
+            <li key={n} style={{ "--asc": n, "--desc": SURAH_NAMES.length + 1 - n } as React.CSSProperties}>
               <PrefetchLink
                 href={`/surah/${n}`}
                 prefetch={false}
