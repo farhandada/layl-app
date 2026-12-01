@@ -14,8 +14,8 @@
  * darker, the real seas, calmer, craters with depth, brighter — they kept 2 as
  * it was (moononly3.ts). The craters that stood at the rim to clear the word
  * are gone with it; nothing here needs WebKit any more, so the master is pure
- * vector. components/mark.tsx, the one-colour mark beside the app's name, still
- * cuts the word out of a moon: that one is the owner's to change.
+ * vector. components/mark.tsx, the one-colour mark beside the app's name, has
+ * the same face since the same night.
  *
  * What it was, Nov 25 to Nov 30 2026: the icon was لَيْل written in the moon (D of
  * mockups/app-icon, the owner's pick over eleven others in three rounds; they

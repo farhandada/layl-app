@@ -2646,8 +2646,8 @@ What holds: a whole full moon, the shipped sky, glow, limb and soft right
 shadow, a face drawn softly. No phase that shows its dark side. The master
 (`scripts/build-icon-svg.ts`) is pure vector now; icons, favicon and launch
 screens are rebuilt from it. `components/mark.tsx` (the one-colour mark beside
-the name on wide screens) still has the word cut out of it: not changed
-unasked. A phone that already added Layl keeps the old Home Screen icon and
+the name on wide screens) followed the same night, when the owner, asked, said
+"up to u": the icon's seas thinned to 0.45, not cut through (full holes read as a biscuit at 20px). A phone that already added Layl keeps the old Home Screen icon and
 launch screen until it is removed and added again.
 
 ## Conventions
