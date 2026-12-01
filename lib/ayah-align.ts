@@ -909,6 +909,20 @@ export function alignAyat(
     return first;
   };
 
+  // An ayah heard only in part at the very start or end of the recording is
+  // not lit: the clip begins or ends inside it, and lighting the whole ayah
+  // over its last (or first) few words is a wrong label. The owner's reel of
+  // Al-Baqarah 26-27 (Dec 1 2026) opens on the last five words of 2:26; the
+  // timeline lit all 39 of its words for 18 seconds, and 2:27 came in late.
+  // Such clips are trimmed before alignment now (lib/trim-partial-ayat.ts);
+  // this is for the ones that can't be, where dark beats wrong. Asked only
+  // where a neighbouring ayah was heard, so a clip is never left with none,
+  // and only of an excerpt (tagged from an ayah past the first): over 50
+  // cached transcripts it unlit two ayat of whole surahs — Maryam's 4, after
+  // muqatta'at whisper never writes, and At-Talaq's 12 — and nothing else.
+  const excerpt = !!options.startAyah && options.startAyah > 1 && ayahStartIndex.has(options.startAyah);
+  if (excerpt) dropPartialEdgeAyat(passes[0], passes[passes.length - 1], corpus, ayahStartIndex);
+
   const allAyat = [...new Set(corpus.map((c) => c.ayah))].sort((a, b) => a - b);
   const heardEver = new Set<number>();
   const timings: AyahTiming[] = [];
@@ -956,6 +970,52 @@ export function alignAyat(
     lastAyah,
     coverage: heard.length / ayat.length,
   };
+}
+
+/**
+ * Words of an ayah unheard at a recording's edge that make it a partial
+ * recitation: at least this many, and at least this share of the ayah. Whisper
+ * drops a word or two at a line's edge as a matter of course; it does not drop
+ * two fifths of an ayah while catching its last words.
+ */
+const PARTIAL_EDGE_MIN_WORDS = 3;
+const PARTIAL_EDGE_MIN_SHARE = 0.4;
+
+/** Takes an edge ayah heard only in part out of its pass (see the call site). */
+function dropPartialEdgeAyat(
+  firstPass: { seen: Map<number, { offset: number; at: number }[]>; last: Map<number, number> },
+  lastPass: { seen: Map<number, { offset: number; at: number }[]>; last: Map<number, number> },
+  corpus: { ayah: number }[],
+  ayahStartIndex: Map<number, number>,
+): void {
+  const lengthOf = (ayah: number) => {
+    const from = ayahStartIndex.get(ayah);
+    if (from === undefined) return 0;
+    const next = ayahStartIndex.get(ayah + 1);
+    return (next ?? corpus.length) - from;
+  };
+  const partial = (unheard: number, length: number) =>
+    unheard >= PARTIAL_EDGE_MIN_WORDS && unheard >= length * PARTIAL_EDGE_MIN_SHARE;
+
+  const headAyat = [...firstPass.seen.keys()].sort((a, b) => a - b);
+  if (headAyat.length >= 2) {
+    const ayah = headAyat[0];
+    const offsets = firstPass.seen.get(ayah)!.map((p) => p.offset);
+    if (partial(Math.min(...offsets), lengthOf(ayah))) {
+      firstPass.seen.delete(ayah);
+      firstPass.last.delete(ayah);
+    }
+  }
+  const tailAyat = [...lastPass.seen.keys()].sort((a, b) => a - b);
+  if (tailAyat.length >= 2) {
+    const ayah = tailAyat[tailAyat.length - 1];
+    const length = lengthOf(ayah);
+    const offsets = lastPass.seen.get(ayah)!.map((p) => p.offset);
+    if (partial(length - 1 - Math.max(...offsets), length)) {
+      lastPass.seen.delete(ayah);
+      lastPass.last.delete(ayah);
+    }
+  }
 }
 
 /** A pass that was never confirmed, given back to the one it broke away from. */

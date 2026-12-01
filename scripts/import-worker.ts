@@ -38,6 +38,7 @@ import {
 import { parseTitle } from "@/lib/parse-title";
 import { runUploadPipeline, type UploadBody } from "@/lib/upload-pipeline";
 import { alignTrack } from "@/lib/align-track";
+import { trimPartialAyat } from "@/lib/trim-partial-ayat";
 import { deleteObject, getObject, sweepUnaccountedStaging } from "@/lib/storage";
 import { AudioExtractionError, extractAudioTrack } from "@/lib/video-audio";
 import { probe } from "@/lib/extract";
@@ -155,6 +156,24 @@ function isExpected(err: unknown): err is ImportRejectedError | ExtractError | S
  * `pnpm ayat:align <trackId>`.
  */
 async function alignImported(trackId: string, title: string) {
+  // An ayah only partly recited at either end comes off first, so the
+  // timeline is measured on the ayat that stay (lib/trim-partial-ayat.ts).
+  try {
+    const trimmed = await trimPartialAyat(trackId);
+    if (trimmed.kind === "trimmed") {
+      console.log(
+        `[partial-ayat] "${title}" — now ${trimmed.range.ayahStart}-${trimmed.range.ayahEnd}` +
+          (trimmed.head ? `; head: ${trimmed.head.detail}` : "") +
+          (trimmed.tail ? `; tail: ${trimmed.tail.detail}` : ""),
+      );
+    } else if (trimmed.kind === "noWholeAyah") {
+      console.log(`[partial-ayat] "${title}" — no whole ayah, held in Needs tagging: ${trimmed.found.unsure.join("; ")}`);
+    } else if (trimmed.kind === "whole" && trimmed.note) {
+      console.log(`[partial-ayat] "${title}" — left as is: ${trimmed.note}`);
+    }
+  } catch (err) {
+    console.error(`[partial-ayat] "${title}" — errored`, err);
+  }
   try {
     const result = await alignTrack(trackId);
     if (result.ok) {

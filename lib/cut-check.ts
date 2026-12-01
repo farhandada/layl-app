@@ -150,6 +150,11 @@ export function checkCut(
   env: ArrayLike<number> | null,
   kept: (t: number) => boolean,
   durationSeconds: number,
+  /**
+   * Ayat this cut is meant to take, only partly recited at a clip's edge
+   * (lib/partial-ayat.ts): their words inside it are the point, not a loss.
+   */
+  taking: readonly { surah: number; ayah: number }[] = [],
 ): CutIssue[] {
   const issues: CutIssue[] = [];
   const hasStart = cut.start > 0.05;
@@ -175,7 +180,8 @@ export function checkCut(
 
   // The surah's words inside: a run of them is recitation; one alone among
   // dhikr is more often the matcher giving "sami'a" an ayah (2:181).
-  const inside = words.filter((w) => inSurah(w.placed, surah) && w.startSeconds >= cut.start && w.endSeconds <= cut.end);
+  const taken = (p: PlacedWord) => taking.some((t) => t.surah === p.surah && t.ayah === p.ayah);
+  const inside = words.filter((w) => inSurah(w.placed, surah) && !taken(w.placed) && w.startSeconds >= cut.start && w.endSeconds <= cut.end);
   if (inside.length) {
     const run = inside.some((w, i) => i > 0 && w.startSeconds - inside[i - 1].endSeconds < RUN_GAP_SECONDS &&
       Math.abs(w.placed!.ayah - inside[i - 1].placed!.ayah) <= 1);

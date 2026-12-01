@@ -41,6 +41,7 @@
     "test:search": "tsx scripts/test-search-match.ts",
     "test:parse-title": "tsx scripts/test-parse-title.ts",
     "test:ayah-span": "tsx scripts/test-ayah-span.ts",
+    "test:partial-ayat": "tsx --conditions=react-server scripts/test-partial-ayat.ts",
     "test:ayah-align": "tsx --conditions=react-server scripts/test-ayah-align.ts",
     "test:forced-align": "tsx scripts/test-forced-align.ts",
     "test:ayah-timeline": "tsx --conditions=react-server scripts/test-ayah-timeline.ts",
@@ -102,6 +103,7 @@
     "test:listening-guard": "tsx scripts/test-listening-guard.ts",
     "test:session": "tsx scripts/test-session-token.ts",
     "cuts:check": "tsx scripts/cuts-check.ts",
+    "partial-ayat": "tsx scripts/partial-ayat.ts",
     "test:cut-check": "tsx scripts/test-cut-check.ts",
     "test:rukuh-cuts": "tsx scripts/test-rukuh-cuts.ts",
     "test:stuck-resume": "tsx scripts/test-stuck-resume.ts"

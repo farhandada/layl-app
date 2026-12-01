@@ -1,0 +1,305 @@
+/**
+ * An ayah only partly recited at the start or end of a clip, and the cut that
+ * takes it off.
+ *
+ * The owner, Dec 1 2026, on an Instagram reel of Abdullah Abualnaja filed as
+ * Al-Baqarah 26-27: "the follow along on this is so bad. also we can't
+ * accept recitations that start in the middle of the ayah". The reel opens on
+ * the last five words of 2:26 ("wa ma yudillu bihi illa al-fasiqin") and then
+ * recites 2:27 whole. Alignment assumed it opened on 2:26, so all of that
+ * ayah was lit for 18 seconds over five of its words, and 2:27 came in late.
+ * Asked how to handle it, the owner picked: trim the partial ayah off, keep
+ * the whole ones, and refuse a clip with no whole ayah left.
+ *
+ * Read from measured words (CTC, `wordsForCheck`), never whisper's: what is
+ * cut must be where it was said. Two shapes, both met on that reel's family:
+ *  - the partial ayah's words are **placed** (the matcher found "word 9 of
+ *    2:26" first): its ayah is the partial one;
+ *  - they are **unplaced** ahead of an ayah's first word, because the matcher
+ *    starts a run on an ayah's opening: they must then read as the *tail* of
+ *    the ayah before (or, at the end, the *head* of the ayah after) — the
+ *    reel's "وما يضل به الا الفاسطين" against 2:26's last five words.
+ * Anything else ahead of the recitation (an isti'adha, a Basmala, talk) reads
+ * as neither and is left alone.
+ *
+ * Pure; `lib/trim-partial-ayat.ts` measures, gates and saves.
+ */
+import { similarity } from "@/lib/arabic";
+import type { CheckWord } from "@/lib/cut-check";
+import { ENVELOPE_RATE } from "@/lib/audio-onset";
+import { loadBySurah } from "@/lib/quran-corpus";
+
+/** What makes a placed word the recitation, not a stray: this many of its surah's words within this long (cut-check's bar). */
+const RUN_WORDS = 3;
+const RUN_SECONDS = 10;
+/**
+ * How alike unplaced tokens must read to the words they stand for. The reel's
+ * fragment reads 0.95 against 2:26's tail ("الفاسطين" for "الفاسقين"); 0.7 is
+ * the bar the cut gate already holds a heard join to (`HEARD_SIMILARITY`).
+ */
+const SPELLED_SIMILARITY = 0.7;
+/** At least this many letters before a fragment is read at all: two letters spell anything. */
+const MIN_FRAGMENT_LETTERS = 6;
+/**
+ * Unplaced tokens belong to one stretch of recitation while the gaps between
+ * them stay under this. The reel's fragment has a 2.1s breath inside it
+ * ("bihi … illa"); a reciter's pause between ayat is rarely longer than this.
+ */
+const FRAGMENT_GAP_SECONDS = 3;
+/**
+ * A placed word that isn't its ayah's first may still open a whole ayah
+ * whose first words the measurer missed (`cut-check`'s `grade` met the same).
+ * Voice before it worth this share of the missing letters says they were
+ * said; under the lower share they weren't. Between is left alone.
+ */
+const SAID_SHARE = 0.85;
+const NOT_SAID_SHARE = 0.4;
+
+export type PartialEdge = {
+  /** The ayah only partly recited. */
+  ayah: number;
+  /** The cut, in original seconds. */
+  startSeconds: number;
+  endSeconds: number;
+  /** The first (head) or last (tail) whole ayah kept. */
+  keptAyah: number;
+  /** For the log and the audit: what was read where. */
+  detail: string;
+};
+
+export type PartialAyat = {
+  surah: number;
+  head: PartialEdge | null;
+  tail: PartialEdge | null;
+  /** Where the words couldn't settle it: nothing is cut there. */
+  unsure: string[];
+  /** A partial ayah with no whole one beside it: the clip holds no whole ayah. */
+  noWholeAyah: boolean;
+};
+
+function ayahWords(surah: number, ayah: number): string[] {
+  return loadBySurah().get(surah)?.[ayah - 1]?.words ?? [];
+}
+
+function ayahCount(surah: number): number {
+  return loadBySurah().get(surah)?.length ?? 0;
+}
+
+const letters = (ws: string[]) => ws.reduce((n, w) => n + w.length, 0);
+
+/**
+ * The quietest moment between two times, for a cut's edge: the low point of
+ * the envelope, or the middle where there is none to read. A reciter running
+ * one ayah into the next leaves no pause, and the low point is then the
+ * nearest thing to the seam.
+ */
+export function quietestBetween(env: ArrayLike<number> | null, from: number, to: number): number {
+  if (to <= from) return (from + to) / 2;
+  if (!env) return (from + to) / 2;
+  const a = Math.max(0, Math.floor(from * ENVELOPE_RATE));
+  const b = Math.min(env.length - 1, Math.ceil(to * ENVELOPE_RATE));
+  if (b <= a) return (from + to) / 2;
+  let best = a;
+  for (let k = a; k <= b; k++) if (env[k] < env[best]) best = k;
+  return best / ENVELOPE_RATE;
+}
+
+/**
+ * The longest run of `want` (consecutive corpus words) that `tokens` spell,
+ * read as one string; 0 when none reach the bar. `fromEnd`: runs ending on
+ * `want`'s last word (an ayah's tail), else starting on its first (a head).
+ */
+function spelledRun(tokens: string[], want: string[], fromEnd: boolean): number {
+  const got = tokens.join("");
+  if (got.length < MIN_FRAGMENT_LETTERS) return 0;
+  let best = 0;
+  let bestSim = 0;
+  for (let k = 1; k <= want.length; k++) {
+    const run = fromEnd ? want.slice(want.length - k) : want.slice(0, k);
+    const s = similarity(got, run.join(""));
+    if (s >= SPELLED_SIMILARITY && s > bestSim) {
+      best = k;
+      bestSim = s;
+    }
+  }
+  return best;
+}
+
+/** Seconds of voice per letter over the placed words: the median, so held notes don't set it. */
+function pace(words: CheckWord[]): number | null {
+  const xs = words
+    .filter((w) => w.placed && w.text.length >= 3 && w.endSeconds > w.startSeconds)
+    .map((w) => (w.endSeconds - w.startSeconds) / w.text.length)
+    .sort((a, b) => a - b);
+  return xs.length >= 5 ? xs[Math.floor(xs.length / 2)] : null;
+}
+
+/**
+ * The partial ayat at either end of a clip filed under `surah`. `words` is
+ * the whole recording measured and placed, in original seconds; `kept(t)`
+ * says whether `t` is heard now (an existing edit); `env` is its loudness.
+ */
+export function findPartialAyat(
+  words: CheckWord[],
+  surah: number,
+  env: ArrayLike<number> | null,
+  kept: (t: number) => boolean,
+): PartialAyat {
+  const out: PartialAyat = { surah, head: null, tail: null, unsure: [], noWholeAyah: false };
+  const live = words.filter((w) => kept(w.startSeconds));
+  const ours = (w: CheckWord) => !!w.placed && w.placed.surah === surah;
+  const times = live.filter(ours).map((w) => w.startSeconds);
+  const inRun = (w: CheckWord) =>
+    times.filter((t) => Math.abs(t - w.startSeconds) <= RUN_SECONDS).length >= RUN_WORDS;
+  const firstI = live.findIndex((w) => ours(w) && inRun(w));
+  let lastI = -1;
+  for (let i = live.length - 1; i >= 0; i--) if (ours(live[i]) && inRun(live[i])) { lastI = i; break; }
+  if (firstI < 0 || lastI < 0) return out;
+  const secPerLetter = pace(live);
+
+  // ---- The head.
+  const F = live[firstI];
+  const fp = F.placed!;
+  const before = live.slice(0, firstI);
+  // Unplaced tokens running up to the first placed word, back to a long gap.
+  const fragment: CheckWord[] = [];
+  for (let i = before.length - 1, at = F.startSeconds; i >= 0; i--) {
+    const w = before[i];
+    if (w.placed || at - w.endSeconds > FRAGMENT_GAP_SECONDS) break;
+    fragment.unshift(w);
+    at = w.startSeconds;
+  }
+
+  if (fp.firstOfAyah) {
+    // A whole ayah opens the recitation. Unplaced words before it are a
+    // problem only if they are the end of the ayah before.
+    if (fp.ayah > 1 && fragment.length) {
+      const prev = ayahWords(surah, fp.ayah - 1);
+      const k = spelledRun(fragment.map((w) => w.text), prev, true);
+      if (k > 0 && k < prev.length) {
+        const from = fragment[fragment.length - 1].endSeconds;
+        out.head = {
+          ayah: fp.ayah - 1,
+          startSeconds: 0,
+          endSeconds: quietestBetween(env, Math.min(from, F.startSeconds), F.startSeconds),
+          keptAyah: fp.ayah,
+          detail: `opens on the last ${k} of ${prev.length} words of ${surah}:${fp.ayah - 1} (unplaced "${fragment.map((w) => w.text).join(" ")}")`,
+        };
+      } else if (k === prev.length) {
+        out.unsure.push(`opens on what reads as all of ${surah}:${fp.ayah - 1}, unplaced`);
+      }
+    }
+  } else {
+    // The recitation opens inside an ayah — or the measurer missed its first
+    // words. Letters heard before it, as unplaced tokens or as voice, say which.
+    const all = ayahWords(surah, fp.ayah);
+    const missing = all.slice(0, fp.wordOfAyah);
+    const need = letters(missing);
+    const spelled = spelledRun(fragment.map((w) => w.text), missing, true);
+    const voiced = secPerLetter && env
+      ? voicedSeconds(env, Math.max(0, F.startSeconds - need * secPerLetter * 2), F.startSeconds) / secPerLetter
+      : 0;
+    const heard = spelled === missing.length ? need : Math.max(letters(fragment.map((w) => w.text)), voiced);
+    if (heard >= need * SAID_SHARE) {
+      // Said, just not placed: a whole ayah.
+    } else if (heard >= need * NOT_SAID_SHARE) {
+      out.unsure.push(`opens at ${surah}:${fp.ayah} word ${fp.wordOfAyah + 1}, ${Math.round((heard / need) * 100)}% of the words before it heard`);
+    } else {
+      // Cut to the first word that opens the next ayah, in the recitation.
+      const next = live.slice(firstI + 1).find((w) => ours(w) && w.placed!.firstOfAyah && w.placed!.ayah === fp.ayah + 1);
+      if (!next) {
+        out.unsure.push(`opens at ${surah}:${fp.ayah} word ${fp.wordOfAyah + 1} and no whole ayah follows`);
+        out.noWholeAyah = true;
+      } else {
+        const ni = live.indexOf(next);
+        const prevEnd = live[ni - 1]?.endSeconds ?? next.startSeconds;
+        out.head = {
+          ayah: fp.ayah,
+          startSeconds: 0,
+          endSeconds: quietestBetween(env, Math.min(prevEnd, next.startSeconds), next.startSeconds),
+          keptAyah: fp.ayah + 1,
+          detail: `opens at ${surah}:${fp.ayah} word ${fp.wordOfAyah + 1} of ${all.length}`,
+        };
+      }
+    }
+  }
+
+  // ---- The tail, the head's mirror.
+  const L = live[lastI];
+  const lp = L.placed!;
+  const after = live.slice(lastI + 1);
+  const trailing: CheckWord[] = [];
+  for (let i = 0, at = L.endSeconds; i < after.length; i++) {
+    const w = after[i];
+    if (w.placed || w.startSeconds - at > FRAGMENT_GAP_SECONDS) break;
+    trailing.push(w);
+    at = w.endSeconds;
+  }
+  const end = live[live.length - 1].endSeconds;
+
+  if (lp.lastOfAyah) {
+    if (lp.ayah < ayahCount(surah) && trailing.length) {
+      const nextWs = ayahWords(surah, lp.ayah + 1);
+      const k = spelledRun(trailing.map((w) => w.text), nextWs, false);
+      if (k > 0 && k < nextWs.length) {
+        out.tail = {
+          ayah: lp.ayah + 1,
+          startSeconds: quietestBetween(env, L.endSeconds, Math.max(L.endSeconds, trailing[0].startSeconds)),
+          endSeconds: Infinity,
+          keptAyah: lp.ayah,
+          detail: `ends on the first ${k} of ${nextWs.length} words of ${surah}:${lp.ayah + 1} (unplaced "${trailing.map((w) => w.text).join(" ")}")`,
+        };
+      } else if (k === nextWs.length) {
+        out.unsure.push(`ends on what reads as all of ${surah}:${lp.ayah + 1}, unplaced`);
+      }
+    }
+  } else {
+    const all = ayahWords(surah, lp.ayah);
+    const missing = all.slice(lp.wordOfAyah + 1);
+    const need = letters(missing);
+    const spelled = spelledRun(trailing.map((w) => w.text), missing, false);
+    const voiced = secPerLetter && env
+      ? voicedSeconds(env, L.endSeconds, Math.min(L.endSeconds + need * secPerLetter * 2, env.length / ENVELOPE_RATE)) / secPerLetter
+      : 0;
+    const heard = spelled === missing.length ? need : Math.max(letters(trailing.map((w) => w.text)), voiced);
+    if (heard >= need * SAID_SHARE) {
+      // Said, not placed.
+    } else if (heard >= need * NOT_SAID_SHARE) {
+      out.unsure.push(`ends at ${surah}:${lp.ayah} word ${lp.wordOfAyah + 1}, ${Math.round((heard / need) * 100)}% of the words after it heard`);
+    } else {
+      let prevI = -1;
+      for (let i = lastI - 1; i >= 0; i--) {
+        const w = live[i];
+        if (ours(w) && w.placed!.lastOfAyah && w.placed!.ayah === lp.ayah - 1) { prevI = i; break; }
+      }
+      if (prevI < 0) {
+        out.unsure.push(`ends at ${surah}:${lp.ayah} word ${lp.wordOfAyah + 1} and no whole ayah precedes it`);
+        out.noWholeAyah = true;
+      } else {
+        const P = live[prevI];
+        const nextStart = live[prevI + 1]?.startSeconds ?? end;
+        out.tail = {
+          ayah: lp.ayah,
+          startSeconds: quietestBetween(env, P.endSeconds, Math.max(P.endSeconds, nextStart)),
+          endSeconds: Infinity,
+          keptAyah: lp.ayah - 1,
+          detail: `ends at ${surah}:${lp.ayah} word ${lp.wordOfAyah + 1} of ${all.length}`,
+        };
+      }
+    }
+  }
+  if (out.head && out.tail && out.head.keptAyah > out.tail.keptAyah) out.noWholeAyah = true;
+  return out;
+}
+
+/** Seconds within a stretch where the voice is up: within 20 dB of the loudest tenth. */
+function voicedSeconds(env: ArrayLike<number>, from: number, to: number): number {
+  const a = Math.max(0, Math.floor(from * ENVELOPE_RATE));
+  const b = Math.min(env.length, Math.ceil(to * ENVELOPE_RATE));
+  if (b <= a) return 0;
+  const all = Array.from({ length: env.length }, (_, k) => env[k]).sort((x, y) => x - y);
+  const voice = all[Math.floor(all.length * 0.9)] ?? -100;
+  let n = 0;
+  for (let k = a; k < b; k++) if (env[k] > voice - 20) n++;
+  return n / ENVELOPE_RATE;
+}

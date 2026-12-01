@@ -16,6 +16,7 @@ import {
 } from "@/lib/edit-map";
 import { probeDuration } from "@/lib/audio-trim";
 import { prisma } from "@/lib/prisma";
+import { clearResumePoints } from "@/lib/resume-points";
 import {
   deleteObject,
   downloadToFile,
@@ -268,12 +269,4 @@ export async function DELETE(req: Request, ctx: Ctx) {
   }
 
   return NextResponse.json({ ok: true, track: updated });
-}
-
-/** Every account's place in this recitation: an edit moves the audio under it. */
-async function clearResumePoints(trackId: string) {
-  await prisma.trackState.updateMany({
-    where: { trackId },
-    data: { resumePositionSeconds: null },
-  });
 }

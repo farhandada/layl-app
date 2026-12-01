@@ -96,6 +96,8 @@ export async function cutsThatKeepAyatWhole(
   env: ArrayLike<number>,
   surah: number | null,
   durationSeconds: number,
+  /** Ayat the cuts are meant to take (`checkCut`'s `taking`): a partial one at a clip's edge. */
+  taking: readonly { surah: number; ayah: number }[] = [],
 ): Promise<GatedCuts> {
   if (!cuts.length) return { cuts: [], refused: [] };
   const words = wordsForCheckFromLines(lines);
@@ -104,7 +106,7 @@ export async function cutsThatKeepAyatWhole(
   const out: GatedCuts = { cuts: [], refused: [] };
   for (let i = 0; i < cuts.length; i++) {
     const c = asCuts[i];
-    const issues = checkCut(c, words, surah, env, kept, durationSeconds);
+    const issues = checkCut(c, words, surah, env, kept, durationSeconds, taking);
     const outright = issues.find(blocksOutright);
     if (outright) {
       out.refused.push({ cut: cuts[i], why: `${outright.kind}: ${outright.detail}` });
