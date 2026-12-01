@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { squareArtwork } from "@/lib/image-shrink";
+import { squareArtwork, wholeCoverArtwork } from "@/lib/image-shrink";
 import { verifiedArtworkInitials, verifiedArtworkKey } from "@/lib/artwork-url";
 import { initialsArtworkPng } from "@/lib/artwork-initials";
 import { artworkSquareKey, getObject, objectSize, putObject } from "@/lib/storage";
@@ -20,6 +20,9 @@ export const dynamic = "force-dynamic";
  * The player used to hand iOS the photograph itself, in whatever shape and
  * format it was stored — tall, wide, 200px, AVIF — and iOS drew the Now
  * Playing tile to match. See `squareArtwork` for what is made of it instead.
+ *
+ * A cover (`covers/`) is drawn whole over a blurred copy of itself, as the
+ * player shows it; anything else is cropped square (lib/image-shrink.ts).
  *
  * Made once per picture and kept: the square is stored beside the original
  * under a key derived from the original's, so the second request for it is a
@@ -53,7 +56,9 @@ export async function GET(req: NextRequest) {
         input = Buffer.from(await new Response(original.stream).arrayBuffer());
         ext = key!.split(".").pop();
       }
-      const square = await squareArtwork(input, ext);
+      // A cover is drawn whole, as the player draws it (components/cover-art.tsx);
+      // a reciter's portrait and initials are cropped square, as there.
+      const square = key?.startsWith("covers/") ? await wholeCoverArtwork(input, ext) : await squareArtwork(input, ext);
       if (!square.ok) {
         return new Response(`Couldn't draw the artwork: ${square.reason}`, { status: 500 });
       }

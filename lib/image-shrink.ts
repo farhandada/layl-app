@@ -272,3 +272,91 @@ export async function squareArtwork(
     await rm(dir, { recursive: true, force: true }).catch(() => {});
   }
 }
+
+/** The player's card colour (`--color-surface-2`), under the blurred copy as in `CoverArt`. */
+const COVER_GROUND = "0x161f2a";
+/**
+ * CoverArt's blurred copy, at the square's size: `blur-2xl` (40px) on a
+ * full-screen cover about 343pt wide, scaled to 512 — and drawn 125% large,
+ * at 70% over the card colour, saturation 150%.
+ */
+const COVER_BLUR_SIGMA = 60;
+
+/**
+ * A cover for the lock screen, drawn whole the way the player draws it
+ * (components/cover-art.tsx): the entire picture, fitted into the square,
+ * over a blurred copy of itself filling it.
+ *
+ * The owner, Dec 1 2026, with the lock screen beside the player: Ahmed Ali's
+ * "Al-Maidah 82 - Al-Anaam 18" cover was cropped to "aidah 82 - / naam 18 /
+ * ED ALI" and half his face, while the player showed it whole. Covers are
+ * mostly a video's 16:9 thumbnail; `squareArtwork`'s crop is right for a
+ * reciter's portrait and wrong for these, which is why CoverArt exists.
+ *
+ * Plain numbers and no commas inside any one filter's expressions, for the
+ * reason `squareArtwork` gives: the server's ffmpeg 5.1 reads them as
+ * separators.
+ */
+export async function wholeCoverArtwork(
+  input: Buffer,
+  ext = "jpg",
+): Promise<{ ok: true; buffer: Buffer } | { ok: false; reason: string }> {
+  const dir = await mkdtemp(path.join(tmpdir(), "layl-cover-"));
+  const inPath = path.join(dir, `in.${ext.replace(/[^a-z0-9]/gi, "") || "jpg"}`);
+  const outPath = path.join(dir, "out.jpg");
+  try {
+    await writeFile(inPath, input);
+    const e = ARTWORK_EDGE;
+    const probe = await execFileAsync(
+      FFPROBE,
+      ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0", inPath],
+      { timeout: 15_000 },
+    );
+    const [iw, ih] = probe.stdout.trim().split(/[,\n]/).map(Number);
+    if (!(iw > 0 && ih > 0)) return { ok: false, reason: `unreadable image (${probe.stdout.trim()})` };
+
+    // The fill: short edge to 125% of the square, cropped to its centre.
+    const big = Math.ceil(e * 1.25);
+    const fillScale = big / Math.min(iw, ih);
+    const fw = Math.max(e, Math.ceil(iw * fillScale));
+    const fh = Math.max(e, Math.ceil(ih * fillScale));
+    // The picture itself: long edge to the square, even sides for yuv.
+    const fitScale = e / Math.max(iw, ih);
+    const pw = Math.min(e, 2 * Math.round((iw * fitScale) / 2));
+    const ph = Math.min(e, 2 * Math.round((ih * fitScale) / 2));
+    const px = Math.floor((e - pw) / 2);
+    const py = Math.floor((e - ph) / 2);
+
+    const graph = [
+      `[0:v]split=2[a][b]`,
+      `[a]scale=${fw}:${fh},crop=${e}:${e}:${Math.floor((fw - e) / 2)}:${Math.floor((fh - e) / 2)},gblur=sigma=${COVER_BLUR_SIGMA},eq=saturation=1.5,format=gbrp[blur]`,
+      `color=c=${COVER_GROUND}:s=${e}x${e},format=gbrp[ground]`,
+      `[ground][blur]blend=all_expr=A*0.3+B*0.7[fill]`,
+      `[b]scale=${pw}:${ph},format=gbrp[pic]`,
+      `[fill][pic]overlay=${px}:${py}:shortest=1,format=yuvj420p[out]`,
+    ].join(";");
+
+    await execFileAsync(
+      FFMPEG,
+      [
+        "-hide_banner", "-loglevel", "error", "-y",
+        "-i", inPath,
+        "-filter_complex", graph,
+        "-map", "[out]",
+        "-strict", "unofficial",
+        "-q:v", "3",
+        "-frames:v", "1",
+        "-update", "1",
+        outPath,
+      ],
+      { timeout: 30_000, maxBuffer: 1024 * 1024 },
+    );
+    return { ok: true, buffer: await readFile(outPath) };
+  } catch (err) {
+    const stderr = (err as { stderr?: string }).stderr ?? String(err);
+    const tail = stderr.trim().split("\n").filter(Boolean).slice(-4).join(" | ");
+    return { ok: false, reason: (tail || "ffmpeg failed").slice(0, 600) };
+  } finally {
+    await rm(dir, { recursive: true, force: true }).catch(() => {});
+  }
+}

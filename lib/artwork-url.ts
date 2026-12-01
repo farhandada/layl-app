@@ -37,7 +37,11 @@ export function artworkUrlFor(pictureUrl: string | null | undefined): string | n
   const key = storageKeyFor(pictureUrl);
   if (!key || !SIGNABLE.test(key)) return null;
   const sig = sign(key);
-  return sig ? `/api/artwork?k=${encodeURIComponent(key)}&s=${sig}` : null;
+  // `w=1` on a cover: the square became the whole cover (Dec 1 2026), and
+  // the cropped one is cached immutably on every phone at the old address.
+  // The route ignores it; it only has to make the address new.
+  const whole = key.startsWith("covers/") ? "&w=1" : "";
+  return sig ? `/api/artwork?k=${encodeURIComponent(key)}&s=${sig}${whole}` : null;
 }
 
 /** The storage key an address names, if its signature is ours. */

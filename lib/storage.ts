@@ -340,7 +340,10 @@ export async function putObject(
  * Here so the route and deleteObject derive it one way.
  */
 export function artworkSquareKey(pictureKey: string): string {
-  return `artwork/${createHash("sha1").update(pictureKey).digest("hex")}.jpg`;
+  // A cover's square is drawn whole (`wholeCoverArtwork`, Dec 1 2026) and
+  // keyed apart from the cropped squares made before, so none is reused.
+  const style = pictureKey.startsWith("covers/") ? "whole:" : "";
+  return `artwork/${createHash("sha1").update(style + pictureKey).digest("hex")}.jpg`;
 }
 
 export async function deleteObject(key: string): Promise<void> {
