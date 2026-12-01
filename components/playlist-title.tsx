@@ -58,7 +58,7 @@ export default function PlaylistTitle({
       // Back to the name it still has, and said: it used to snap back with
       // nothing to say why.
       setPending(null);
-      toast("Couldn't rename it. Check your connection and try again.");
+      toast("Couldn't rename it. Check your connection and try again.", { failed: true });
       return;
     }
     router.refresh();

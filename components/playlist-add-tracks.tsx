@@ -83,7 +83,7 @@ export default function PlaylistAddTracks({
 
     setBusyId(null);
     if (!res?.ok) {
-      toast("Couldn't add it. Check your connection and try again.");
+      toast("Couldn't add it. Check your connection and try again.", { failed: true });
       return;
     }
 

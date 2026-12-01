@@ -137,7 +137,7 @@ export function useAvatarDraft() {
       })
       .catch(() => {
         setAvatar(before);
-        toast("Couldn't save your picture. Try again.");
+        toast("Couldn't save your picture. Try again.", { failed: true });
         return false;
       });
   }

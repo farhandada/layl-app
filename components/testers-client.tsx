@@ -340,7 +340,7 @@ function Invite({ tester }: { tester: TesterRow }) {
     navigator.clipboard
       .writeText(message)
       .then(() => toast("Invite copied"))
-      .catch(() => toast("Couldn't copy"));
+      .catch(() => toast("Couldn't copy", { failed: true }));
   }
 
   function share() {

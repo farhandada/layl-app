@@ -114,7 +114,7 @@ export default function CircleBoard({
     const res = await fetch(`/api/circles/${id}/leave`, { method: "POST" }).catch(() => null);
     setBusy(false);
     if (!res?.ok) {
-      toast("Couldn't leave. Try again.");
+      toast("Couldn't leave. Try again.", { failed: true });
       return;
     }
     toast(`Left ${name}`);
@@ -131,7 +131,7 @@ export default function CircleBoard({
     }).catch(() => null);
     setBusy(false);
     if (!res?.ok) {
-      toast("Couldn't remove. Try again.");
+      toast("Couldn't remove. Try again.", { failed: true });
       return;
     }
     setRemoving(null);

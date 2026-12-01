@@ -156,7 +156,7 @@ export function useNotifications() {
         return true;
       } catch {
         setState({ ...state, prefs: before });
-        toast("Couldn't change notifications. Try again.");
+        toast("Couldn't change notifications. Try again.", { failed: true });
         return false;
       } finally {
         setSaving(false);
@@ -190,7 +190,7 @@ export function useNotifications() {
       return true;
     } catch {
       setState({ ...state, prefs: before });
-      toast("Couldn't change notifications. Try again.");
+      toast("Couldn't change notifications. Try again.", { failed: true });
       return false;
     } finally {
       setSaving(false);

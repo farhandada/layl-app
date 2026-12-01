@@ -82,7 +82,7 @@ export function DailyGoalPicker({ className }: { className: string }) {
       })
       .catch(() => {
         setGoal(previous);
-        toast("Couldn't change the goal. Try again.");
+        toast("Couldn't change the goal. Try again.", { failed: true });
       });
   }
 

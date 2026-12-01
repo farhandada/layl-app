@@ -557,7 +557,7 @@ function SetupStep({
               navigator.clipboard
                 .writeText(code)
                 .then(() => toast("Code copied"))
-                .catch(() => toast("Couldn't copy"))
+                .catch(() => toast("Couldn't copy", { failed: true }))
             }
             className="mt-3 flex min-h-14 w-full items-center gap-3 rounded-2xl border border-dashed border-white/20 px-4 text-left transition active:scale-[0.98]"
           >

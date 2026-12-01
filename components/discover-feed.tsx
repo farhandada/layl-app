@@ -869,7 +869,7 @@ function Feed({ mode }: { mode: FeedMode }) {
       })
       .catch(() => {
         setHearts((h) => ({ ...h, [t.id]: !next }));
-        toast("Couldn't update. Check your connection and try again.");
+        toast("Couldn't update. Check your connection and try again.", { failed: true });
       });
   };
   const setFollow = (c: FeedClip) => {
@@ -888,7 +888,7 @@ function Feed({ mode }: { mode: FeedMode }) {
       .catch(() => {
         setFollows((f) => ({ ...f, [id]: !next }));
         setFollowed(id, !next);
-        toast("Couldn't update. Check your connection and try again.");
+        toast("Couldn't update. Check your connection and try again.", { failed: true });
       });
   };
 

@@ -226,7 +226,7 @@ function ReciterCard({
   const followed = useFollowed(id, following);
   const toast = useToast();
   const toggle = () =>
-    void writeFollow(id, !followed, () => toast("Couldn't update. Check your connection and try again."));
+    void writeFollow(id, !followed, () => toast("Couldn't update. Check your connection and try again.", { failed: true }));
 
   return (
     <div className="flex w-32 flex-col items-center rounded-2xl border border-border/70 bg-surface px-2.5 pt-3.5 pb-1 text-center">

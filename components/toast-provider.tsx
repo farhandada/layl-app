@@ -25,9 +25,15 @@ const VISIBLE_MS = 2400;
 /** How long it takes to fade out once its time is up. */
 const LEAVE_MS = 200;
 
-type Toast = { id: number; message: string; leaving: boolean };
+type Toast = { id: number; message: string; failed: boolean; leaving: boolean };
 
-type ShowToast = (message: string) => void;
+/**
+ * `failed` for a toast saying something didn't happen ("Couldn't copy"): it
+ * goes without the green tick. Every toast had the tick, so a failure read as
+ * a success and a failure at once (the owner's screenshot of "Couldn't open.
+ * Try again.", Dec 1 2026).
+ */
+type ShowToast = (message: string, opts?: { failed?: boolean }) => void;
 
 const ToastContext = createContext<ShowToast | null>(null);
 
@@ -47,8 +53,8 @@ export default function ToastProvider({
 }) {
   const [toast, setToast] = useState<Toast | null>(null);
 
-  const show = useCallback<ShowToast>((message) => {
-    setToast({ id: Date.now() + Math.random(), message, leaving: false });
+  const show = useCallback<ShowToast>((message, opts) => {
+    setToast({ id: Date.now() + Math.random(), message, failed: Boolean(opts?.failed), leaving: false });
   }, []);
 
   // Restarted by every new toast, so the one on screen always gets its full
@@ -90,7 +96,7 @@ export default function ToastProvider({
               toast.leaving ? "toast-out" : "toast-in"
             }`}
           >
-            <Check size={14} strokeWidth={3} className="shrink-0 text-accent" />
+            {!toast.failed && <Check size={14} strokeWidth={3} className="shrink-0 text-accent" />}
             <span className="truncate">{toast.message}</span>
           </div>
         )}

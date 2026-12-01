@@ -29,7 +29,7 @@ export default function YourCodeRow({
         navigator.clipboard
           .writeText(code)
           .then(() => toast("Code copied"))
-          .catch(() => toast("Couldn't copy"))
+          .catch(() => toast("Couldn't copy", { failed: true }))
       }
       className={className}
     >

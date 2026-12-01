@@ -35,7 +35,7 @@ export default function FollowButton({
     setBusy(true);
     setTapped(true);
     writeFollow(reciterId, !following, () =>
-      toast("Couldn't update. Check your connection and try again."),
+      toast("Couldn't update. Check your connection and try again.", { failed: true }),
     ).finally(() => setBusy(false));
   };
 

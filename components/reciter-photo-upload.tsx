@@ -70,7 +70,7 @@ export default function ReciterPhotoUpload({
     }).catch(() => null);
     setRemoving(false);
     if (res?.ok) startRefresh(() => router.refresh());
-    else toast("Couldn’t remove the photo");
+    else toast("Couldn’t remove the photo", { failed: true });
   }
 
   const open = () => (photoUrl ? setChoosing(true) : inputRef.current?.click());
