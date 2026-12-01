@@ -111,6 +111,15 @@ async function conversionFor(file: string, mono = false): Promise<string | null>
   return survey.measured.kind === "head-differs" ? `${survey.measured.bitrate / 1000}k` : BITRATE;
 }
 
+/** Every frame the size one bitrate gives, padding byte aside: what CBR means. */
+async function everyFrameSameSize(file: string): Promise<boolean> {
+  const { stdout } = await exec("ffprobe", ["-v", "error", "-select_streams", "a:0", "-show_entries",
+    "frame=pkt_size", "-of", "csv=p=0", file], { maxBuffer: 1 << 28 });
+  const sizes = new Set(stdout.split("\n").filter(Boolean).map(Number));
+  const min = Math.min(...sizes);
+  return sizes.size > 0 && [...sizes].every((s) => s === min || s === min + 1);
+}
+
 async function toCbr(src: string, dest: string, bitrate: string, mono = false) {
   // -vn: a cover picture embedded in the source is a second stream, and an
   // MP3 that carries one puts it in a tag in front of the audio.
@@ -187,7 +196,13 @@ async function convert(url: string, dir: string, apply: boolean): Promise<string
     `${(srcSize.size / 1e6).toFixed(2)} MB -> ${(destSize.size / 1e6).toFixed(2)} MB`);
   if (Math.abs(lagMs) > 10 || lengthMs > 50) throw new Error("re-encode does not line up; nothing written");
   // And the copy has to be what the source was not: the same all the way through.
-  if (await conversionFor(dest)) throw new Error("the re-encode is not constant bitrate either; nothing written");
+  // Under --mono, by every frame ffprobe reads rather than the sampled survey:
+  // the survey took a false frame header inside Ar-Rum's 96k copy for a 160k
+  // frame ("frames at 96, 160 kbps") though all 67,751 frames were 313/314
+  // bytes, the count its Info tag gives (Dec 1 2026).
+  if (MONO ? !(await everyFrameSameSize(dest)) : await conversionFor(dest)) {
+    throw new Error("the re-encode is not constant bitrate either; nothing written");
+  }
   converted.set(url, await decodedDuration(dest));
   convertedFile.set(url, dest);
   if (!apply) return url;
