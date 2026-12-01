@@ -53,7 +53,7 @@ export default function ReciterBand({ name, photoUrl }: { name: string; photoUrl
  * The reciter's photo, sharp, in the page's flow above their name. Square
  * because the stored photo is the square face crop (Reciter.photoUrl).
  */
-export function ReciterCover({ photoUrl }: { photoUrl: string }) {
+export function ReciterCover({ photoUrl, className = "mx-auto mb-5 mt-1" }: { photoUrl: string; className?: string }) {
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img
@@ -61,7 +61,7 @@ export function ReciterCover({ photoUrl }: { photoUrl: string }) {
       alt=""
       decoding="async"
       data-band-photo
-      className="mx-auto mb-5 mt-1 h-[11.5rem] w-[11.5rem] rounded-[14px] object-cover shadow-[0_18px_44px_rgb(0_0_0/0.55)]"
+      className={`block h-[11.5rem] w-[11.5rem] rounded-[14px] object-cover shadow-[0_18px_44px_rgb(0_0_0/0.55)] ${className}`}
     />
   );
 }

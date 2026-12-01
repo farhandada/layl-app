@@ -1527,6 +1527,57 @@ async function checkHeaderSheets(browser: Browser) {
     await page.keyboard.press("Escape");
     await page.waitForSelector('[role="dialog"]', { state: "detached" });
   }
+
+  // The photo itself opens the same sheet (Nov 30 2026, "as intuitive as
+  // possible").
+  if (found) {
+    await page.locator('button[aria-label="Edit photo"]').tap();
+    const sheet = await page.waitForSelector('[role="dialog"]', { timeout: 3000 }).catch(() => null);
+    const title = sheet ? await sheet.getAttribute("aria-label") : null;
+    check("a tap on the photo opens Replace and Remove", !!title?.endsWith("photo"), title ?? "nothing opened");
+    await page.keyboard.press("Escape");
+    await page.waitForSelector('[role="dialog"]', { state: "detached" });
+
+    // The cropper: a square, as the page draws the photo, with Cancel and
+    // Save on top and taking taps. The save is answered with a failure here
+    // (nothing is written): the cropper must stay, say why, and keep the
+    // crop to try again — it used to close on Save and lose it.
+    await page.route("**/api/reciters/*/photo", (route) =>
+      route.request().method() === "POST"
+        ? route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "Test failure" }) })
+        : route.continue(),
+    );
+    await page.locator('input[type="file"]').first().setInputFiles("public/icons/icon-512.png");
+    await page.waitForSelector('[role="dialog"][aria-label="Crop photo"]');
+    await page.waitForTimeout(800);
+    const frame = await page.evaluate(() => {
+      const el = document.querySelector<HTMLElement>("[data-crop-frame]")!;
+      const r = el.getBoundingClientRect();
+      const radius = parseFloat(getComputedStyle(el).borderTopLeftRadius);
+      const onTop = (label: string) => {
+        const b = [...document.querySelectorAll<HTMLButtonElement>('[aria-label="Crop photo"] button')].find((x) => x.textContent?.trim() === label);
+        if (!b) return false;
+        const br = b.getBoundingClientRect();
+        const hit = document.elementFromPoint(br.left + br.width / 2, br.top + br.height / 2);
+        return !!hit && b.contains(hit);
+      };
+      return { w: r.width, h: r.height, radius, save: onTop("Save"), cancel: onTop("Cancel") };
+    });
+    check(
+      "the crop frame is a square with the page's corners",
+      Math.abs(frame.w - frame.h) < 1 && frame.radius > 0 && frame.radius < frame.w / 4,
+      `${frame.w}x${frame.h}, corner ${frame.radius}px`,
+    );
+    check("the cropper's Save and Cancel take taps", frame.save && frame.cancel, `save ${frame.save}, cancel ${frame.cancel}`);
+    await page.locator('[aria-label="Crop photo"] button', { hasText: "Save" }).tap();
+    const said = await page
+      .waitForFunction(() => document.querySelector('[aria-label="Crop photo"] [role="status"]')?.textContent?.includes("Test failure"), null, { timeout: 5000 })
+      .then(() => true, () => false);
+    const stillOpen = await page.locator('[role="dialog"][aria-label="Crop photo"]').count();
+    check("a failed save keeps the cropper open and says why", said && stillOpen === 1, `message ${said}, open ${stillOpen === 1}`);
+    await page.locator('[aria-label="Crop photo"] button', { hasText: "Cancel" }).tap();
+    await page.waitForSelector('[role="dialog"][aria-label="Crop photo"]', { state: "detached" });
+  }
   await page.context().close();
 }
 

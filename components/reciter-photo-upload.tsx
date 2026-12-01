@@ -1,115 +1,125 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useRef, useState, useTransition } from "react";
 import { Camera, Loader2, Trash2 } from "lucide-react";
 import BottomSheet, { SheetRow } from "@/components/bottom-sheet";
 import ReciterPhotoCropper from "@/components/reciter-photo-cropper";
+import { ReciterCover } from "@/components/reciter-band";
+import { useToast } from "@/components/toast-provider";
 
 /**
- * The owner's control for a reciter's photo: a camera button on the page's
- * band (components/reciter-band.tsx). Until Nov 30 2026 it was the round
- * avatar itself, which the band header no longer draws.
+ * The owner's control for a reciter's photo, in two places on the page: a
+ * camera in the top row, always there, and the photo itself (`cover`), which
+ * is what a thumb tries first (the owner, Nov 30 2026: "make as intuitive as
+ * possible"). Both open the same sheet; with no photo, the camera goes
+ * straight to picking one.
  */
 export default function ReciterPhotoUpload({
   reciterId,
   name,
   photoUrl,
+  cover = false,
 }: {
   reciterId: string;
   name: string;
   photoUrl: string | null;
+  /** Drawn as the page's photo (ReciterCover) instead of the camera. */
+  cover?: boolean;
 }) {
   const router = useRouter();
+  const toast = useToast();
   const inputRef = useRef<HTMLInputElement | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [removing, setRemoving] = useState(false);
+  // The page's refresh after a save or a removal: until it lands, the old
+  // photo is still drawn, so the camera keeps spinning through it.
+  const [refreshing, startRefresh] = useTransition();
+  const busy = removing || refreshing;
   const [pickedFile, setPickedFile] = useState<File | null>(null);
   const [confirmingRemove, setConfirmingRemove] = useState(false);
-  // Replace and Remove behind a tap on the photo, rather than a "Remove
-  // photo" link under it on a page meant for listening (design review,
-  // Nov 2026). With no photo there's nothing to choose between, so a tap
-  // still goes straight to picking one.
+  // Replace and Remove behind a tap, rather than a "Remove photo" link on a
+  // page meant for listening (design review, Nov 2026).
   const [choosing, setChoosing] = useState(false);
 
-  async function upload(file: File) {
-    setBusy(true);
-    setError(null);
-
+  /** The upload, awaited by the cropper: an error to show there, or null. */
+  async function upload(blob: Blob): Promise<string | null> {
     const form = new FormData();
-    form.set("file", file);
+    form.set("file", new File([blob], "cropped.jpg", { type: "image/jpeg" }));
 
     const res = await fetch(`/api/reciters/${reciterId}/photo`, {
       method: "POST",
       body: form,
     }).catch(() => null);
 
-    setBusy(false);
-
-    if (!res?.ok) {
-      const data = await res?.json().catch(() => ({}));
-      setError(data?.error ?? "Upload failed.");
-      return;
+    if (!res) return "No connection. Try again.";
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      return data?.error ?? "Couldn’t save the photo.";
     }
-    router.refresh();
+    setPickedFile(null);
+    startRefresh(() => router.refresh());
+    return null;
   }
 
   async function remove() {
     setConfirmingRemove(false);
-    setBusy(true);
-    setError(null);
-
+    setRemoving(true);
     const res = await fetch(`/api/reciters/${reciterId}/photo`, {
       method: "DELETE",
     }).catch(() => null);
-
-    setBusy(false);
-    if (res?.ok) router.refresh();
-    else setError("Could not remove the photo.");
+    setRemoving(false);
+    if (res?.ok) startRefresh(() => router.refresh());
+    else toast("Couldn’t remove the photo");
   }
 
+  const open = () => (photoUrl ? setChoosing(true) : inputRef.current?.click());
+
   return (
-    <div className="shrink-0">
-      <div className="relative">
-        {/* A camera at the top of the band: the photo is the page's
-            backdrop now, not a round picture that could be its own button. */}
+    <>
+      {cover && photoUrl ? (
         <button
-          onClick={() => (photoUrl ? setChoosing(true) : inputRef.current?.click())}
+          type="button"
+          onClick={open}
+          disabled={busy}
+          aria-label="Edit photo"
+          className="relative mx-auto mb-5 mt-1 block rounded-[14px] transition active:scale-[0.98]"
+        >
+          <ReciterCover photoUrl={photoUrl} className="" />
+          {busy && (
+            <span className="absolute inset-0 flex items-center justify-center rounded-[14px] bg-black/40">
+              <Loader2 size={26} className="animate-spin text-white" />
+            </span>
+          )}
+        </button>
+      ) : (
+        <button
+          type="button"
+          onClick={open}
           disabled={busy}
           aria-label={photoUrl ? "Replace photo" : "Add a photo"}
-          className="flex h-12 w-12 items-center justify-center rounded-full text-text disabled:opacity-60"
+          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-text disabled:opacity-60"
         >
           {busy ? <Loader2 size={20} className="animate-spin" /> : <Camera size={20} />}
         </button>
-
-        <input
-          ref={inputRef}
-          type="file"
-          accept="image/*"
-          className="hidden"
-          onChange={(e) => {
-            const picked = e.target.files?.[0];
-            if (picked) setPickedFile(picked);
-            // Clear it so picking the same file again still fires onChange.
-            e.target.value = "";
-          }}
-        />
-      </div>
-
-      {pickedFile && (
-        <ReciterPhotoCropper
-          file={pickedFile}
-          onCancel={() => setPickedFile(null)}
-          onConfirm={(blob) => {
-            setPickedFile(null);
-            upload(new File([blob], "cropped.jpg", { type: "image/jpeg" }));
-          }}
-        />
       )}
 
-      {/* Asked first: the photo was picked and cropped by hand, the delete
-          takes the file with it, and this sits right under the avatar a thumb
-          taps to replace it. 48px tall, where it was a 16px line of text. */}
+      <input
+        ref={inputRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={(e) => {
+          const picked = e.target.files?.[0];
+          if (picked) setPickedFile(picked);
+          // Clear it so picking the same file again still fires onChange.
+          e.target.value = "";
+        }}
+      />
+
+      {pickedFile && (
+        <ReciterPhotoCropper file={pickedFile} onCancel={() => setPickedFile(null)} onConfirm={upload} />
+      )}
+
       {choosing && (
         <BottomSheet title={`${name}’s photo`} onClose={() => setChoosing(false)}>
           <SheetRow
@@ -132,27 +142,14 @@ export default function ReciterPhotoUpload({
         </BottomSheet>
       )}
 
+      {/* Asked first: the photo was picked and cropped by hand, and the
+          delete takes the file with it. */}
       {confirmingRemove && (
-        <BottomSheet
-          title={`Remove ${name}’s photo?`}
-          onClose={() => setConfirmingRemove(false)}
-        >
-          <SheetRow
-            icon={<Trash2 size={18} />}
-            label="Remove photo"
-            
-            danger
-            onClick={remove}
-          />
+        <BottomSheet title={`Remove ${name}’s photo?`} onClose={() => setConfirmingRemove(false)}>
+          <SheetRow icon={<Trash2 size={18} />} label="Remove photo" danger onClick={remove} />
           <SheetRow label="Cancel" onClick={() => setConfirmingRemove(false)} />
         </BottomSheet>
       )}
-
-      {error && (
-        <p role="status" className="absolute right-0 top-12 w-40 text-right text-xs text-red-400">
-          {error}
-        </p>
-      )}
-    </div>
+    </>
   );
 }

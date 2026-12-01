@@ -2,9 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Loader2, X } from "lucide-react";
+import { Loader2, ZoomIn, ZoomOut } from "lucide-react";
+import { lockScroll } from "@/lib/scroll-lock";
 
-/** CSS px of the on-screen crop circle. */
+/** CSS px of the on-screen crop frame, a square. */
 const VIEWPORT_SIZE = 288;
 /**
  * Stored square size: PHOTO_SHORT_EDGE (lib/image-shrink.ts). The reciter
@@ -47,7 +48,7 @@ function clampOffset(offset: number, contentSize: number, viewportSize: number) 
 }
 
 /**
- * The smallest scale that still covers the circle — the floor for every zoom.
+ * The smallest scale that still covers the frame — the floor for every zoom.
  *
  * `clampOffset` can only hold the invariant "no empty space" while the content
  * is at least as large as the viewport; below that its bounds invert and it
@@ -76,7 +77,7 @@ function anchoredZoom(
   };
 }
 
-/** Paints the pan/zoom state into the circle. Shared by the preview and the baked crop. */
+/** Paints the pan/zoom state into the frame. Shared by the preview and the baked crop. */
 function paint(
   ctx: CanvasRenderingContext2D,
   bitmap: ImageBitmap,
@@ -97,14 +98,23 @@ function paint(
 }
 
 /**
- * Drag-to-pan, slider-to-zoom crop, baked into a square JPEG before upload.
+ * Drag to pan, pinch, double-tap or slide to zoom, baked into a square JPEG.
  *
- * Uses Pointer Events (unifies mouse and touch) plus a zoom slider rather than
- * a pinch gesture — this codebase has a documented history of subtle
- * multi-touch timing bugs, and a slider sidesteps that class of bug entirely
- * while staying just as usable one-handed. Double-tap-to-zoom and momentum on
- * release are both single-pointer, so neither reopens that risk; double-tap
- * reuses the tap-timing pattern already proven in track-trim-sheet.tsx.
+ * Square, with the page's corners scaled up, because the reciter page draws
+ * the photo as a square (ReciterCover): it was a circle until Nov 30 2026,
+ * when the page's photo became a square and the circle hid the four corners
+ * that the page then showed (the owner: "make the cropper square to match
+ * the page").
+ *
+ * Pinch came the same day ("make as intuitive as possible"): it is what a
+ * thumb on an iPhone tries first, and with only a slider the picture sat
+ * still under two fingers. It is two Pointer Events tracked by id, not
+ * gesture events, so one model covers drag, pinch and the hand-over between
+ * them: the content point under the fingers' midpoint at the pinch's start
+ * stays under the midpoint, so a pinch pans as well as zooms, as Photos does.
+ * A finger lifted mid-pinch carries on as a drag from where the picture is.
+ * The slider stays for one hand; double-tap reuses the tap timing of
+ * track-trim-sheet.tsx.
  *
  * The photo is decoded to an `ImageBitmap` and painted onto a canvas rather
  * than shown in an `<img>` laid out at its natural size. An `<img>` leaves the
@@ -113,10 +123,16 @@ function paint(
  * they carry an EXIF rotation that browsers disagree about applying to the
  * reported natural size, to the laid-out box, and to `drawImage`. When those
  * disagree the picture is letterboxed inside the box the maths believes in, and
- * the circle shows a crescent of empty space that no amount of panning closes.
+ * the frame shows a crescent of empty space that no amount of panning closes.
  * Decoding once, with the orientation resolved (`from-image`), gives one set of
  * dimensions that the preview, the pan bounds and the baked JPEG all share, so
- * what is in the circle is what gets saved.
+ * what is in the frame is what gets saved.
+ *
+ * `onConfirm` is the upload, and the cropper stays up until it settles: it
+ * used to close on Save and leave a spinner on the 20px camera, with a failure
+ * as a line of red text and the crop gone. Now Save reads "Saving…", the
+ * frame holds still, and a failure is said here with the crop kept to try
+ * again.
  */
 export default function ReciterPhotoCropper({
   file,
@@ -125,15 +141,30 @@ export default function ReciterPhotoCropper({
 }: {
   file: File;
   onCancel: () => void;
-  onConfirm: (blob: Blob) => void;
+  /** Resolves to an error to show, or null once the photo is saved. */
+  onConfirm: (blob: Blob) => Promise<string | null>;
 }) {
   const [bitmap, setBitmap] = useState<ImageBitmap | null>(null);
-  const [scale, setScale] = useState(1);
-  const [offset, setOffset] = useState<Offset>({ x: 0, y: 0 });
+  const [scale, setScaleState] = useState(1);
+  const [offset, setOffsetState] = useState<Offset>({ x: 0, y: 0 });
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  /** The thirds grid shows while a finger is on the picture, as in Photos. */
+  const [touching, setTouching] = useState(false);
+
+  // The latest view, for handlers that run between renders (a pinch's
+  // pointermoves, momentum frames, the hand-over from pinch to drag).
+  const view = useRef({ offset: { x: 0, y: 0 } as Offset, scale: 1 });
+  function setView(nextOffset: Offset, nextScale = view.current.scale) {
+    view.current = { offset: nextOffset, scale: nextScale };
+    setOffsetState(nextOffset);
+    setScaleState(nextScale);
+  }
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  /** Every finger on the picture, by pointer id, where it is now. */
+  const pointers = useRef(new Map<number, { x: number; y: number }>());
   const dragRef = useRef<{
     pointerId: number;
     startX: number;
@@ -144,6 +175,13 @@ export default function ReciterPhotoCropper({
     lastY: number;
     vx: number;
     vy: number;
+  } | null>(null);
+  const pinchRef = useRef<{
+    distance: number;
+    scale: number;
+    /** The content point (in bitmap px) under the midpoint at the start. */
+    contentX: number;
+    contentY: number;
   } | null>(null);
   /** Double-tap bookkeeping, same shape as track-trim-sheet.tsx's tapRef. */
   const tapRef = useRef({ at: 0 });
@@ -197,11 +235,13 @@ export default function ReciterPhotoCropper({
             naturalHeight: next.height,
           });
           setBitmap(next);
-          setScale(initialScale);
-          setOffset({
-            x: (VIEWPORT_SIZE - next.width * initialScale) / 2,
-            y: (VIEWPORT_SIZE - next.height * initialScale) / 2,
-          });
+          setView(
+            {
+              x: (VIEWPORT_SIZE - next.width * initialScale) / 2,
+              y: (VIEWPORT_SIZE - next.height * initialScale) / 2,
+            },
+            initialScale,
+          );
         },
         () => {
           if (!cancelled) setFailed(true);
@@ -214,25 +254,33 @@ export default function ReciterPhotoCropper({
     };
   }, [file]);
 
+  // While saving, nothing closes it: the upload is under way, and closing
+  // would leave it finishing behind a page that looks as if it was cancelled.
+  const cancel = () => {
+    if (!busy) onCancel();
+  };
+  const cancelRef = useRef(cancel);
+  useEffect(() => {
+    cancelRef.current = cancel;
+  });
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onCancel();
+      if (e.key === "Escape") cancelRef.current();
     };
     document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
 
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.body.style.overflow = previous;
-    };
-  }, [onCancel]);
+  // The page holds still behind it, on iOS too: `overflow: hidden` on the
+  // body, which this used, iOS ignores (lib/scroll-lock.ts).
+  useEffect(() => lockScroll(), []);
 
   const metrics: Metrics | null = bitmap
     ? { naturalWidth: bitmap.width, naturalHeight: bitmap.height }
     : null;
   const baseScale = metrics ? coverScaleFor(metrics) : 1;
+  const maxScale = baseScale * MAX_ZOOM_MULTIPLIER;
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -247,27 +295,71 @@ export default function ReciterPhotoCropper({
     if (ctx) paint(ctx, bitmap, offset, scale, size);
   }, [bitmap, offset, scale]);
 
-  function onPointerDown(e: React.PointerEvent<HTMLDivElement>) {
-    if (!metrics) return;
-    stopMomentum();
-    e.currentTarget.setPointerCapture(e.pointerId);
+  /** A point in the frame's own px. */
+  function local(el: HTMLElement, x: number, y: number) {
+    const rect = el.getBoundingClientRect();
+    return { x: x - rect.left, y: y - rect.top };
+  }
+
+  function startDrag(pointerId: number, x: number, y: number) {
     dragRef.current = {
-      pointerId: e.pointerId,
-      startX: e.clientX,
-      startY: e.clientY,
-      originX: offset.x,
-      originY: offset.y,
-      lastX: e.clientX,
-      lastY: e.clientY,
+      pointerId,
+      startX: x,
+      startY: y,
+      originX: view.current.offset.x,
+      originY: view.current.offset.y,
+      lastX: x,
+      lastY: y,
       vx: 0,
       vy: 0,
     };
   }
 
-  function onPointerMove(e: React.PointerEvent<HTMLDivElement>) {
-    const drag = dragRef.current;
-    if (!drag || drag.pointerId !== e.pointerId || !metrics) return;
+  function startPinch(el: HTMLElement) {
+    const [a, b] = [...pointers.current.values()];
+    const mid = local(el, (a.x + b.x) / 2, (a.y + b.y) / 2);
+    const { offset: o, scale: s } = view.current;
+    pinchRef.current = {
+      distance: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)),
+      scale: s,
+      contentX: (mid.x - o.x) / s,
+      contentY: (mid.y - o.y) / s,
+    };
+    dragRef.current = null;
+  }
 
+  function onPointerDown(e: React.PointerEvent<HTMLDivElement>) {
+    if (!metrics || busy) return;
+    stopMomentum();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    setTouching(true);
+    if (pointers.current.size === 2) startPinch(e.currentTarget);
+    else if (pointers.current.size === 1) startDrag(e.pointerId, e.clientX, e.clientY);
+  }
+
+  function onPointerMove(e: React.PointerEvent<HTMLDivElement>) {
+    if (!metrics || !pointers.current.has(e.pointerId)) return;
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    const pinch = pinchRef.current;
+    if (pinch && pointers.current.size >= 2) {
+      const [a, b] = [...pointers.current.values()];
+      const distance = Math.hypot(a.x - b.x, a.y - b.y);
+      const nextScale = Math.min(maxScale, Math.max(baseScale, pinch.scale * (distance / pinch.distance)));
+      const mid = local(e.currentTarget, (a.x + b.x) / 2, (a.y + b.y) / 2);
+      setView(
+        {
+          x: clampOffset(mid.x - pinch.contentX * nextScale, metrics.naturalWidth * nextScale, VIEWPORT_SIZE),
+          y: clampOffset(mid.y - pinch.contentY * nextScale, metrics.naturalHeight * nextScale, VIEWPORT_SIZE),
+        },
+        nextScale,
+      );
+      return;
+    }
+
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
     // Velocity as px moved since the last event — pointermove fires at
     // roughly display refresh rate during a drag, so this doubles as a
     // px/frame estimate without needing a timestamp-based physics model.
@@ -276,31 +368,38 @@ export default function ReciterPhotoCropper({
     drag.lastX = e.clientX;
     drag.lastY = e.clientY;
 
-    const contentWidth = metrics.naturalWidth * scale;
-    const contentHeight = metrics.naturalHeight * scale;
-    setOffset({
-      x: clampOffset(drag.originX + (e.clientX - drag.startX), contentWidth, VIEWPORT_SIZE),
-      y: clampOffset(drag.originY + (e.clientY - drag.startY), contentHeight, VIEWPORT_SIZE),
+    const s = view.current.scale;
+    setView({
+      x: clampOffset(drag.originX + (e.clientX - drag.startX), metrics.naturalWidth * s, VIEWPORT_SIZE),
+      y: clampOffset(drag.originY + (e.clientY - drag.startY), metrics.naturalHeight * s, VIEWPORT_SIZE),
     });
   }
 
   function onPointerUp(e: React.PointerEvent<HTMLDivElement>) {
-    const drag = dragRef.current;
-    if (!drag || drag.pointerId !== e.pointerId) return;
-    dragRef.current = null;
-    if (metrics) startMomentum(offset, scale, drag.vx, drag.vy);
+    if (!pointers.current.delete(e.pointerId)) return;
+    if (pinchRef.current) {
+      // One finger left of a pinch carries on as a drag from here; none, and
+      // it simply stops (no glide after a pinch, which would read as a slip).
+      pinchRef.current = null;
+      const [rest] = [...pointers.current.entries()];
+      if (rest) startDrag(rest[0], rest[1].x, rest[1].y);
+    } else {
+      const drag = dragRef.current;
+      dragRef.current = null;
+      if (drag && drag.pointerId === e.pointerId) startMomentum(drag.vx, drag.vy);
+    }
+    if (pointers.current.size === 0) setTouching(false);
   }
 
   /** Post-release glide, so panning doesn't stop dead the instant a finger lifts. */
-  function startMomentum(initialOffset: Offset, atScale: number, vx0: number, vy0: number) {
+  function startMomentum(vx0: number, vy0: number) {
     if (!metrics) return;
-    const speed = Math.hypot(vx0, vy0);
-    if (speed < MOMENTUM_MIN_VELOCITY) return;
+    if (Math.hypot(vx0, vy0) < MOMENTUM_MIN_VELOCITY) return;
 
+    const atScale = view.current.scale;
     const contentWidth = metrics.naturalWidth * atScale;
     const contentHeight = metrics.naturalHeight * atScale;
-    let x = initialOffset.x;
-    let y = initialOffset.y;
+    let { x, y } = view.current.offset;
     let vx = vx0;
     let vy = vy0;
 
@@ -315,7 +414,7 @@ export default function ReciterPhotoCropper({
       if (x !== rawX) vx = 0;
       if (y !== rawY) vy = 0;
 
-      setOffset({ x, y });
+      setView({ x, y });
 
       momentumRef.current =
         Math.hypot(vx, vy) > MOMENTUM_MIN_VELOCITY ? requestAnimationFrame(step) : null;
@@ -324,61 +423,52 @@ export default function ReciterPhotoCropper({
     momentumRef.current = requestAnimationFrame(step);
   }
 
-  function onZoomChange(e: React.ChangeEvent<HTMLInputElement>) {
+  function zoomTo(nextScale: number, anchorX = VIEWPORT_SIZE / 2, anchorY = VIEWPORT_SIZE / 2) {
     if (!metrics) return;
     stopMomentum();
-    // Floored rather than trusted: the slider's own `min` is the same number,
-    // but a value read back off a DOM element is the one input here that isn't
-    // ours, and under-covering is the one state the circle must never reach.
-    const nextScale = Math.max(baseScale, Number(e.target.value));
-    setOffset(anchoredZoom(nextScale, VIEWPORT_SIZE / 2, VIEWPORT_SIZE / 2, scale, offset, metrics));
-    setScale(nextScale);
+    // Floored and capped here, whoever asks: under-covering is the one state
+    // the frame must never reach, and a value read back off the slider is the
+    // one input that isn't ours.
+    const s = Math.min(maxScale, Math.max(baseScale, nextScale));
+    const { offset: o, scale: current } = view.current;
+    setView(anchoredZoom(s, anchorX, anchorY, current, o, metrics), s);
   }
 
   /** Double-tap zooms in on the tapped point, or back out if already zoomed — same feel as iOS's own photo crop. */
   function onContainerClick(e: React.MouseEvent<HTMLDivElement>) {
-    if (!metrics) return;
+    if (!metrics || busy) return;
     const now = Date.now();
     const isDoubleTap = now - tapRef.current.at < DOUBLE_TAP_WINDOW_MS;
     tapRef.current.at = isDoubleTap ? 0 : now;
     if (!isDoubleTap) return;
 
-    stopMomentum();
-    const rect = e.currentTarget.getBoundingClientRect();
-    const anchorX = e.clientX - rect.left;
-    const anchorY = e.clientY - rect.top;
-    const target =
-      scale > baseScale * 1.5 ? baseScale : Math.min(baseScale * DOUBLE_TAP_ZOOM_MULTIPLIER, baseScale * MAX_ZOOM_MULTIPLIER);
-
-    setOffset(anchoredZoom(target, anchorX, anchorY, scale, offset, metrics));
-    setScale(target);
+    const at = local(e.currentTarget, e.clientX, e.clientY);
+    zoomTo(view.current.scale > baseScale * 1.5 ? baseScale : baseScale * DOUBLE_TAP_ZOOM_MULTIPLIER, at.x, at.y);
   }
 
-  function onSave() {
+  async function onSave() {
     if (!bitmap || busy) return;
+    stopMomentum();
     setBusy(true);
+    setError(null);
 
     const canvas = document.createElement("canvas");
     canvas.width = OUTPUT_SIZE;
     canvas.height = OUTPUT_SIZE;
     const ctx = canvas.getContext("2d");
-    if (!ctx) {
-      setBusy(false);
-      return;
-    }
-
     // The same paint as the preview, only at output resolution — so the saved
-    // square is the circle's bounding box exactly as it was on screen.
-    paint(ctx, bitmap, offset, scale, OUTPUT_SIZE);
+    // square is the frame exactly as it was on screen.
+    if (ctx) paint(ctx, bitmap, view.current.offset, view.current.scale, OUTPUT_SIZE);
+    const blob = ctx
+      ? await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.9))
+      : null;
 
-    canvas.toBlob(
-      (blob) => {
-        setBusy(false);
-        if (blob) onConfirm(blob);
-      },
-      "image/jpeg",
-      0.9,
-    );
+    const problem = blob ? await onConfirm(blob) : "Couldn’t save the crop.";
+    // On success the owner closes it; only a failure needs this one back.
+    if (problem) {
+      setError(problem);
+      setBusy(false);
+    }
   }
 
   // At the top of the page, as BottomSheet is: opened from the reciter
@@ -388,7 +478,7 @@ export default function ReciterPhotoCropper({
   return createPortal(
     <div
       className="fixed inset-0 z-[60] flex items-end justify-center bg-black/60 p-0 backdrop-blur-sm sm:items-center sm:p-6"
-      onClick={onCancel}
+      onClick={cancel}
       role="presentation"
     >
       <div
@@ -396,26 +486,42 @@ export default function ReciterPhotoCropper({
         role="dialog"
         aria-modal="true"
         aria-label="Crop photo"
-        className="w-full max-w-md rounded-t-2xl border border-border bg-surface p-5 pb-safe sm:rounded-2xl"
+        className="sheet-rise w-full max-w-md rounded-t-2xl border-t border-border bg-surface px-5 pt-4 pb-safe sm:rounded-2xl sm:border"
       >
-        <div className="mb-4 flex items-center justify-between gap-3">
-          <h2 className="text-lg font-semibold">Crop photo</h2>
+        {/* Cancel and Save across the top, as Photos' own crop has them,
+            where the frame below leaves the thumb free to pan. */}
+        <div className="mb-3 flex items-center justify-between">
           <button
-            onClick={onCancel}
-            aria-label="Cancel"
-            className="rounded-full p-1.5 text-muted transition hover:text-text"
+            type="button"
+            onClick={cancel}
+            disabled={busy}
+            className="-ml-3 min-h-12 px-3 text-[15px] text-muted transition hover:text-text disabled:opacity-40"
           >
-            <X size={18} />
+            Cancel
+          </button>
+          <h2 className="text-[15px] font-semibold">Crop photo</h2>
+          <button
+            type="button"
+            onClick={onSave}
+            disabled={!metrics || busy}
+            className="-mr-3 flex min-h-12 items-center gap-1.5 px-3 text-[15px] font-semibold text-accent transition disabled:opacity-40"
+          >
+            {busy && <Loader2 size={15} className="animate-spin" />}
+            {busy ? "Saving…" : "Save"}
           </button>
         </div>
 
-        <div className="flex flex-col items-center gap-4">
+        <div className="flex flex-col items-center">
           <div
-            // Ringed rather than bordered: a border would sit inside the 288px box and
-            // leave a 286px content area, so the visible circle would disagree with the
-            // VIEWPORT_SIZE the crop math and the baked output are both derived from.
-            className="relative touch-none overflow-hidden rounded-full bg-surface-2 ring-1 ring-border"
+            // Ringed rather than bordered: a border would sit inside the 288px
+            // box and leave a 286px content area, so the visible frame would
+            // disagree with the VIEWPORT_SIZE the crop math and the baked
+            // output are both derived from. The corners are the page's 14px
+            // on its 184px square, scaled to this one (22px), so the frame is
+            // the photo as the page will show it.
+            className={`relative touch-none select-none overflow-hidden rounded-[22px] bg-surface-2 ring-1 ring-border transition-opacity ${busy ? "opacity-60" : ""}`}
             style={{ width: VIEWPORT_SIZE, height: VIEWPORT_SIZE }}
+            data-crop-frame
             onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}
             onPointerUp={onPointerUp}
@@ -427,47 +533,61 @@ export default function ReciterPhotoCropper({
               // The backing store is devicePixelRatio-sized; these are CSS px, so
               // the element and the crop viewport stay the same 288px box.
               style={{ width: VIEWPORT_SIZE, height: VIEWPORT_SIZE }}
-              className="pointer-events-none block select-none"
+              className="pointer-events-none block"
             />
+            <div
+              aria-hidden
+              className={`pointer-events-none absolute inset-0 transition-opacity duration-200 ${touching ? "opacity-100" : "opacity-0"} bg-[linear-gradient(90deg,transparent_calc(33.333%-0.5px),rgb(255_255_255/0.45)_calc(33.333%-0.5px),rgb(255_255_255/0.45)_calc(33.333%+0.5px),transparent_calc(33.333%+0.5px),transparent_calc(66.667%-0.5px),rgb(255_255_255/0.45)_calc(66.667%-0.5px),rgb(255_255_255/0.45)_calc(66.667%+0.5px),transparent_calc(66.667%+0.5px)),linear-gradient(transparent_calc(33.333%-0.5px),rgb(255_255_255/0.45)_calc(33.333%-0.5px),rgb(255_255_255/0.45)_calc(33.333%+0.5px),transparent_calc(33.333%+0.5px),transparent_calc(66.667%-0.5px),rgb(255_255_255/0.45)_calc(66.667%-0.5px),rgb(255_255_255/0.45)_calc(66.667%+0.5px),transparent_calc(66.667%+0.5px))]`}
+            />
+            {!metrics && !failed && (
+              <div className="absolute inset-0 flex items-center justify-center text-muted">
+                <Loader2 size={22} className="animate-spin" />
+              </div>
+            )}
             {failed && (
-              <p className="absolute inset-0 flex items-center justify-center px-8 text-center text-xs text-muted">
-                That image couldn&apos;t be opened. Try a JPEG or PNG.
+              <p className="absolute inset-0 flex items-center justify-center px-8 text-center text-sm text-muted">
+                Couldn’t open this image
               </p>
             )}
           </div>
 
-          <p className="text-xs text-muted">Drag to reposition · double-tap to zoom</p>
+          {/* The slider for one hand, between the two magnifiers that say
+              which way is in; each magnifier is a step of a third. */}
+          <div className="mt-3 flex w-full max-w-[18rem] items-center">
+            <button
+              type="button"
+              aria-label="Zoom out"
+              onClick={() => zoomTo(view.current.scale - (maxScale - baseScale) / 3)}
+              disabled={!metrics || busy}
+              className="-ml-3 flex h-12 w-12 shrink-0 items-center justify-center text-muted disabled:opacity-40"
+            >
+              <ZoomOut size={18} />
+            </button>
+            <input
+              type="range"
+              aria-label="Zoom"
+              min={baseScale}
+              max={maxScale}
+              step={baseScale / 100}
+              value={scale}
+              onChange={(e) => zoomTo(Number(e.target.value))}
+              disabled={!metrics || busy}
+              className="h-12 min-w-0 flex-1 accent-accent disabled:opacity-40"
+            />
+            <button
+              type="button"
+              aria-label="Zoom in"
+              onClick={() => zoomTo(view.current.scale + (maxScale - baseScale) / 3)}
+              disabled={!metrics || busy}
+              className="-mr-3 flex h-12 w-12 shrink-0 items-center justify-center text-muted disabled:opacity-40"
+            >
+              <ZoomIn size={18} />
+            </button>
+          </div>
 
-          <input
-            type="range"
-            aria-label="Zoom"
-            min={baseScale}
-            max={baseScale * MAX_ZOOM_MULTIPLIER}
-            step={baseScale / 100}
-            value={scale}
-            onChange={onZoomChange}
-            disabled={!metrics}
-            className="w-full max-w-72 accent-accent disabled:opacity-40"
-          />
-        </div>
-
-        <div className="mt-5 flex gap-2">
-          <button
-            type="button"
-            onClick={onSave}
-            disabled={!metrics || busy}
-            className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-accent px-4 py-3 text-sm font-semibold text-black transition hover:brightness-110 disabled:opacity-40"
-          >
-            {busy && <Loader2 size={16} className="animate-spin" />}
-            {busy ? "Saving…" : "Save"}
-          </button>
-          <button
-            type="button"
-            onClick={onCancel}
-            className="rounded-xl px-4 py-3 text-sm text-muted transition hover:text-text"
-          >
-            Cancel
-          </button>
+          <p role="status" className={`min-h-5 pb-3 text-center text-[13px] ${error ? "text-red-400" : "text-muted"}`}>
+            {error ?? "Drag to move · pinch to zoom"}
+          </p>
         </div>
       </div>
     </div>,

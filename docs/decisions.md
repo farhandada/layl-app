@@ -2704,6 +2704,33 @@ the name on wide screens) followed the same night, when the owner, asked, said
 "up to u": the icon's seas thinned to 0.45, not cut through (full holes read as a biscuit at 20px). A phone that already added Layl keeps the old Home Screen icon and
 launch screen until it is removed and added again.
 
+### The photo cropper is the page's square, and stays up until the save lands
+
+Nov 30 2026, the owner: "make the cropper square to match the page … make
+as intuitive as possible". The reciter page draws the photo as a 184px
+square with 14px corners (ReciterCover), and the cropper still cut a
+circle, hiding the four corners the page then showed. Now:
+- The frame is a 288px square with 22px corners (14 × 288/184), so what is
+  framed is what the page draws; the saved file is the same 1200px square
+  as before (checked: 1200×1200 stored, and the page showed exactly the
+  framed crop, iPhone 17 Simulator, on a throwaway reciter).
+- Pinch zooms, with the content under the fingers' midpoint held there, so
+  it pans too; a finger lifted mid-pinch carries on as a drag. The slider
+  has magnifier buttons either side (a third of the range each) and a
+  thirds grid shows while a finger is down. Double-tap stays.
+- Cancel and Save are across the top, as in Photos' crop.
+- Save keeps it open ("Saving…") until the upload answers; a failure is
+  said in the cropper with the crop kept. It used to close at once, leave a
+  spinner on the 20px camera, and lose the crop to a line of red text.
+- It holds the page with `lockScroll` (it had `overflow: hidden`, which iOS
+  ignores).
+- The owner's photo on the page is itself a button opening Replace and
+  Remove; the camera stays for a reciter with no photo.
+`pnpm test:phone sheets` holds the square frame, Save and Cancel taking
+taps, a failed save (answered 500 by the test, nothing written) keeping the
+cropper open with its reason, and the photo opening its sheet; on the old
+code it stops at the photo, which was no button.
+
 ## Conventions
 
 - **Comments explain *why*, not *what*.** Most valuable on the non-obvious
