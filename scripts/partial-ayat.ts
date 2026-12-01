@@ -89,20 +89,31 @@ async function screen() {
   }
   let flagged = 0;
   for (const { t, parts, duration } of plan) {
-    const raw = parts.flatMap((p) =>
-      existsSync(p.out)
-        ? (JSON.parse(readFileSync(p.out, "utf8")) as { text: string; start: number; end: number }[])
-            .map((w) => ({ ...w, start: w.start + p.offset, end: w.end + p.offset }))
-        : [],
-    );
     const map = parseEditMap(t.editMap);
     const ranges = keepRanges({ ...map, segments: map.segments.length ? map.segments : wholeTrack(duration) }, duration);
-    const r = findPartialAyat(wordsForCheck(raw), t.surahNumber!, null, (x) => ranges.some((g) => x >= g.start && x < g.end));
-    if (!r.head && !r.tail && !r.noWholeAyah && !r.unsure.length) continue;
+    const kept = (x: number) => ranges.some((g) => x >= g.start && x < g.end);
+    // Each window judges only its own end: with nothing placed in a long
+    // recording's last 90 seconds, the first screen read its end off the
+    // opening window instead.
+    const judge = (p: (typeof parts)[number]) => {
+      if (!existsSync(p.out)) return null;
+      const raw = (JSON.parse(readFileSync(p.out, "utf8")) as { text: string; start: number; end: number }[])
+        .map((w) => ({ ...w, start: w.start + p.offset, end: w.end + p.offset }));
+      return findPartialAyat(wordsForCheck(raw), t.surahNumber!, null, kept);
+    };
+    const one = parts.length === 1;
+    const h = judge(parts[0]);
+    const tl = one ? h : judge(parts[1]);
+    const head = h?.head ?? null;
+    const tail = tl?.tail ?? null;
+    const none = one && !!h?.noWholeAyah;
+    const unsure = [...(h?.unsure.filter((u) => u.startsWith("opens")) ?? []), ...(tl?.unsure.filter((u) => u.startsWith("ends")) ?? [])]
+      .filter((u) => one || !u.includes("no whole ayah"));
+    if (!head && !tail && !none && !unsure.length) continue;
     flagged++;
     console.log(`${t.id} ${t.surahNumber}:${t.ayahStart ?? "–"}-${t.ayahEnd ?? "–"} ${t.title}` +
-      (r.head ? `\n    head: ${r.head.detail}` : "") + (r.tail ? `\n    tail: ${r.tail.detail}` : "") +
-      (r.noWholeAyah ? "\n    NO WHOLE AYAH" : "") + (r.unsure.length ? `\n    unsure: ${r.unsure.join("; ")}` : ""));
+      (head ? `\n    head: ${head.detail}` : "") + (tail ? `\n    tail: ${tail.detail}` : "") +
+      (none ? "\n    NO WHOLE AYAH" : "") + (unsure.length ? `\n    unsure: ${unsure.join("; ")}` : ""));
   }
   console.log(`${flagged} of ${plan.length} nominated`);
 }

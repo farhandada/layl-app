@@ -27,7 +27,7 @@
 import { similarity } from "@/lib/arabic";
 import type { CheckWord } from "@/lib/cut-check";
 import { ENVELOPE_RATE } from "@/lib/audio-onset";
-import { loadBySurah } from "@/lib/quran-corpus";
+import { BASMALA_WORDS, hasPrependedBasmala, loadBySurah } from "@/lib/quran-corpus";
 
 /** What makes a placed word the recitation, not a stray: this many of its surah's words within this long (cut-check's bar). */
 const RUN_WORDS = 3;
@@ -38,8 +38,12 @@ const RUN_SECONDS = 10;
  * the bar the cut gate already holds a heard join to (`HEARD_SIMILARITY`).
  */
 const SPELLED_SIMILARITY = 0.7;
-/** At least this many letters before a fragment is read at all: two letters spell anything. */
-const MIN_FRAGMENT_LETTERS = 6;
+/**
+ * A fragment is read only from two words and ten letters: the first screen
+ * read a lone "الحكيم" as the end of 31:9, and two letters spell anything.
+ */
+const MIN_FRAGMENT_LETTERS = 10;
+const MIN_FRAGMENT_WORDS = 2;
 /**
  * Unplaced tokens belong to one stretch of recitation while the gaps between
  * them stay under this. The reel's fragment has a 2.1s breath inside it
@@ -77,8 +81,27 @@ export type PartialAyat = {
   noWholeAyah: boolean;
 };
 
+/**
+ * The ayah's own words. This edition writes the Basmala into ayah 1 of every
+ * surah but Al-Fatihah and At-Tawbah, so the first library screen (Dec 1 2026)
+ * read "bismillah… qul ya ayyuhal-kafirun" as the last words of 109:1 and an
+ * As-Saffat opening on the formula as starting inside 37:1 — which would have
+ * cut 37:1 away. The formula is its own utterance, never part of an ayah here.
+ */
 function ayahWords(surah: number, ayah: number): string[] {
-  return loadBySurah().get(surah)?.[ayah - 1]?.words ?? [];
+  const words = loadBySurah().get(surah)?.[ayah - 1]?.words ?? [];
+  return ayah === 1 && hasPrependedBasmala(surah) ? words.slice(BASMALA_WORDS) : words;
+}
+
+type OwnWord = CheckWord & { formula: boolean };
+
+/** A placed word as a word of its ayah's own text; one placed in a prepended Basmala is the formula. */
+function ownWord(w: CheckWord): OwnWord {
+  const p = w.placed;
+  if (!p || p.ayah !== 1 || !hasPrependedBasmala(p.surah)) return { ...w, formula: false };
+  const own = p.wordOfAyah - BASMALA_WORDS;
+  if (own < 0) return { ...w, placed: null, formula: true };
+  return { ...w, formula: false, placed: { ...p, wordOfAyah: own, firstOfAyah: own === 0 } };
 }
 
 function ayahCount(surah: number): number {
@@ -111,7 +134,7 @@ export function quietestBetween(env: ArrayLike<number> | null, from: number, to:
  */
 function spelledRun(tokens: string[], want: string[], fromEnd: boolean): number {
   const got = tokens.join("");
-  if (got.length < MIN_FRAGMENT_LETTERS) return 0;
+  if (got.length < MIN_FRAGMENT_LETTERS || tokens.length < MIN_FRAGMENT_WORDS) return 0;
   let best = 0;
   let bestSim = 0;
   for (let k = 1; k <= want.length; k++) {
@@ -146,7 +169,7 @@ export function findPartialAyat(
   kept: (t: number) => boolean,
 ): PartialAyat {
   const out: PartialAyat = { surah, head: null, tail: null, unsure: [], noWholeAyah: false };
-  const live = words.filter((w) => kept(w.startSeconds));
+  const live = words.filter((w) => kept(w.startSeconds)).map(ownWord);
   const ours = (w: CheckWord) => !!w.placed && w.placed.surah === surah;
   const times = live.filter(ours).map((w) => w.startSeconds);
   const inRun = (w: CheckWord) =>
@@ -165,7 +188,7 @@ export function findPartialAyat(
   const fragment: CheckWord[] = [];
   for (let i = before.length - 1, at = F.startSeconds; i >= 0; i--) {
     const w = before[i];
-    if (w.placed || at - w.endSeconds > FRAGMENT_GAP_SECONDS) break;
+    if (w.placed || w.formula || at - w.endSeconds > FRAGMENT_GAP_SECONDS) break;
     fragment.unshift(w);
     at = w.startSeconds;
   }
@@ -231,7 +254,7 @@ export function findPartialAyat(
   const trailing: CheckWord[] = [];
   for (let i = 0, at = L.endSeconds; i < after.length; i++) {
     const w = after[i];
-    if (w.placed || w.startSeconds - at > FRAGMENT_GAP_SECONDS) break;
+    if (w.placed || w.formula || w.startSeconds - at > FRAGMENT_GAP_SECONDS) break;
     trailing.push(w);
     at = w.endSeconds;
   }

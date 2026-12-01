@@ -85,6 +85,32 @@ check(
   "no head, no tail, no whole ayah, unsure",
 );
 
+// 7. The Basmala is not part of ayah 1 here, though the corpus writes it in.
+const own1 = (s: number) => ayah(s, 1).slice(4);
+check(
+  "Bismillah then all of 109:1 is whole",
+  show(run(said([{ text: ["بسم", "الله", "الرحمن", "الرحيم"] }, { text: own1(109) }, { text: ayah(109, 2) }, { text: ayah(109, 3) }]), 109)),
+  "no head, no tail",
+);
+check(
+  "a Basmala whose first word went unheard is not a partial 37:1",
+  show(run(said([{ text: ["الله", "الرحمن", "الرحيم"] }, { text: own1(37) }, { text: ayah(37, 2) }, { text: ayah(37, 3) }, { text: ayah(37, 4) }]), 37)),
+  "no head, no tail",
+);
+// The library's own openings (90s measured, Dec 1 2026), each read as a
+// partial ayah 1 before the Basmala was taken out of it: As-Saffat would have
+// lost 37:1 whole.
+for (const [file, surah] of [["saffat", 37], ["kafirun", 109], ["mulk", 67]] as const) {
+  const raw = JSON.parse(readFileSync(path.join(__dirname, "fixtures", `partial-ayat-${file}-basmala-head.json`), "utf8")) as CtcWord[];
+  check(`${file}: a real opening on the Basmala is whole`, show(run(raw, surah)).replace(/, no tail$/, "").replace(/^no head.*/, "no head"), "no head");
+}
+// 8. One word is not a fragment.
+check(
+  "a lone word before an ayah's opening is left alone",
+  show(run(said([{ text: ["الحكيم"] }, { text: ayah(31, 10) }, { text: ayah(31, 11) }]), 31)),
+  "no head, no tail",
+);
+
 // ---- ayah-align: an excerpt opening inside an ayah never lights it.
 const lines = (words: string[][], from = 0) => {
   let t = from;
