@@ -5,7 +5,7 @@ import { ArrowDown, ArrowUp, ChevronDown, Languages, Pause, Play, Repeat1, SkipB
 import BottomSheet from "@/components/bottom-sheet";
 import { usePlayer } from "@/components/player-provider";
 import { LOOP_CHOICES, loopHolds } from "@/lib/ayah-loop";
-import { activeAyahIndex } from "@/lib/ayah-timeline";
+import { activeAyahIndex, placeAyahIndex } from "@/lib/ayah-timeline";
 import { scrollBehavior } from "@/lib/motion";
 import { formatTime } from "@/lib/types";
 import { useSwipeToClose } from "@/components/use-swipe-to-close";
@@ -103,9 +103,12 @@ const RESUME_AFTER_MS = 6000;
  */
 const AWAY_EDGE_PX = 48;
 
-/** Where the lit ayah is when it isn't on screen, or null when it is (or none is lit). */
-function whereIsLit(list: HTMLElement): "up" | "down" | null {
-  const lit = list.querySelector<HTMLElement>("[data-lit]");
+/**
+ * Where the recitation's ayah (`data-place`: the lit one, or between ayat the
+ * one last recited) is when it isn't on screen, or null when it is.
+ */
+function whereIsPlace(list: HTMLElement): "up" | "down" | null {
+  const lit = list.querySelector<HTMLElement>("[data-place]");
   if (!lit) return null;
   const view = list.getBoundingClientRect();
   const r = lit.getBoundingClientRect();
@@ -206,6 +209,11 @@ export default function FollowAlong({
       : -1;
   const active = looped >= 0 ? looped : heard;
   const activeAyah = active >= 0 ? timeline.ayat[active].ayah : null;
+  // Where the page is kept: the lit ayah, or between ayat the one last
+  // recited (placeAyahIndex). The way back points here, so a pause between
+  // ayat neither hides it nor counts as having come back.
+  const place = active >= 0 ? active : placeAyahIndex(timeline.ayat, isPlaying ? readTime() : currentTime);
+  const placeAyah = place >= 0 ? timeline.ayat[place].ayah : null;
   // Each ayah once, at its first recitation. A reciter who goes back over
   // ayat has them in the timeline once per recitation (lib/ayah-align.ts,
   // passes); the page still shows the surah's text once, and the highlight
@@ -278,7 +286,7 @@ export default function FollowAlong({
       clearTimeout(resumeTimer.current);
       resumeTimer.current = setTimeout(() => {
         resumeTimer.current = undefined;
-        const where = whereIsLit(list);
+        const where = whereIsPlace(list);
         setAway(where);
         if (!where) setFollowing(true);
       }, RESUME_AFTER_MS);
@@ -289,7 +297,7 @@ export default function FollowAlong({
       if (frame) return;
       frame = requestAnimationFrame(() => {
         frame = 0;
-        setAway(whereIsLit(list));
+        setAway(whereIsPlace(list));
       });
     };
 
@@ -322,11 +330,19 @@ export default function FollowAlong({
   // over from scrolling there — otherwise reading ahead and tapping what you
   // found seeks the audio and leaves the page parked for the rest of the six
   // seconds.
+  //
+  // `recenter` makes the placing below happen even when the ayah hasn't
+  // changed: an ayah taller than the list is otherwise placed only as it
+  // lights, so "Back to ayah N" on one hid the pill and left the page where
+  // it was, paused, or jumped it there 0.7s later, playing (Al-Baqarah 22 at
+  // the largest size, Nov 30 2026).
+  const [recenter, setRecenter] = useState(0);
   const follow = () => {
     clearTimeout(resumeTimer.current);
     resumeTimer.current = undefined;
     setFollowing(true);
     setAway(null);
+    setRecenter((n) => n + 1);
   };
   const seekTo = (seconds: number) => {
     follow();
@@ -405,6 +421,7 @@ export default function FollowAlong({
   // seen from the top of the surah.
   const opened = useRef(false);
   const placed = useRef<number | null>(null);
+  const recentered = useRef(0);
   useLayoutEffect(() => {
     const list = listRef.current;
     if (!open || !list) {
@@ -412,9 +429,10 @@ export default function FollowAlong({
       placed.current = null;
       return;
     }
-    const want = activeAyah === null ? null : list.querySelector<HTMLElement>(`[data-ayah="${activeAyah}"]`);
-    const changed = placed.current !== activeAyah;
-    placed.current = activeAyah;
+    const want = placeAyah === null ? null : list.querySelector<HTMLElement>(`[data-ayah="${placeAyah}"]`);
+    const changed = placed.current !== placeAyah || recentered.current !== recenter;
+    placed.current = placeAyah;
+    recentered.current = recenter;
     // Straight there on opening; a glide from the top of a long surah is a
     // second of blur before the first ayah can be read.
     //
@@ -437,12 +455,12 @@ export default function FollowAlong({
     // The lit ayah can walk on or off the screen with nobody scrolling.
     // Parked with it back in view and no resume pending, follow again.
     const id = requestAnimationFrame(() => {
-      const where = whereIsLit(list);
+      const where = whereIsPlace(list);
       setAway(where);
       if (!where && !resumeTimer.current) setFollowing(true);
     });
     return () => cancelAnimationFrame(id);
-  }, [open, following, activeAyah, timeline.ayat, sizeStep]);
+  }, [open, following, placeAyah, recenter, timeline.ayat, sizeStep]);
 
   // An ayah taller than the list is read down in time with the reciter: its
   // Arabic moves up the screen at the pace the ayah is recited, so the words
@@ -560,6 +578,7 @@ export default function FollowAlong({
                 key={ayah.ayah}
                 data-ayah={ayah.ayah}
                 data-lit={ayah.ayah === activeAyah ? "" : undefined}
+                data-place={ayah.ayah === placeAyah ? "" : undefined}
                 className="group"
               >
                 <button
@@ -614,14 +633,14 @@ export default function FollowAlong({
             ))}
           </ul>
         </div>
-        {!following && away && activeAyah !== null && (
+        {!following && away && placeAyah !== null && (
           <button
             type="button"
             onClick={follow}
             className="absolute bottom-3 left-1/2 flex h-11 -translate-x-1/2 items-center gap-1.5 rounded-full bg-accent pr-4 pl-3.5 text-sm font-semibold whitespace-nowrap text-black shadow-lg shadow-black/50 transition active:scale-95"
           >
             {away === "up" ? <ArrowUp size={17} strokeWidth={2.4} /> : <ArrowDown size={17} strokeWidth={2.4} />}
-            Back to {ayahName(activeAyah).toLowerCase().replace("basmala", "the Basmala")}
+            Back to {ayahName(placeAyah).toLowerCase().replace("basmala", "the Basmala")}
           </button>
         )}
       </div>

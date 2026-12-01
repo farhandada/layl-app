@@ -223,6 +223,10 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   light is the only difference; U+06DD and digits as one string; fixed-width
   footer chips; Amiri (`public/fonts/amiri-arabic.woff2`, not next/font).
   `pnpm test:phone focus`.
+- **The page and "Back to ayah N" follow where the recitation is, not the
+  light** (`placeAyahIndex`, `data-place`): between ayat nothing is lit, and
+  keyed on the light the pill vanished and the page snapped back
+  (`pnpm test:back-to-ayah`, on a forced timeline).
 - The player's card (`components/follow-card.tsx`): before, heard + meaning,
   next, one size; rolled by reading the layout each frame, never a fixed
   CSS transform (`pnpm test:phone card`).

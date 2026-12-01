@@ -1964,6 +1964,27 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   itself after six seconds only while the lit ayah is still in view. This
   supersedes the stepper-in-the-header and right-aligned notes around it.
   `pnpm test:phone focus`.
+- **"Back to ayah N" points at where the recitation is, lit or not**
+  (`placeAyahIndex`, `data-place`; Nov 30 2026, the owner: "the back to the
+  ayah feature isn't working properly"). The pill and the page were keyed on
+  the *lit* ayah, and between ayat nothing is lit (`activeAyahIndex` -1). On
+  a forced timeline that is a pause after most ayat, so reading ahead on
+  Abualnaja's Al-Baqarah the pill vanished the moment ayah 10 ended, the
+  six-second resume then saw "nothing off screen" and followed again, and
+  when ayah 11 lit the page was taken back by itself (3000px → 1626px), the
+  very thing the pill exists to stop. Paused in a pause there was no way
+  back at all. Now the page and the pill hold the ayah last begun. Second
+  cause: tapping the pill on an ayah taller than the list hid it and moved
+  nothing while paused (the ayah 2,445px away) and jumped there 0.7s later
+  while playing, because a tall ayah is placed only when it lights; the pill
+  now forces a placing (`recenter`). Published timelines (no gaps) and
+  ordinary ayat were already right, which is why `test:phone focus` passed.
+  In the Simulator with a finger: a fling ahead stays put for 13s across two
+  ayat with the pill following, and the pill brings the ayah back, also when
+  tapped mid-coast. A tap that lands after the coast has brought the lit
+  ayah to the screen's edge finds no pill and only stops the scroll; the
+  view follows again six seconds later. `pnpm test:back-to-ayah` (Al-Baqarah,
+  forced): 13 checks, 5 of them fail on the old code.
 - **Amiri is not next/font's.** It is `public/fonts/amiri-arabic.woff2`,
   with its `@font-face` in `globals.css`, a `<link rel="preload">` in the
   root layout's own `<head>`, and a place in the worker's `PRECACHE`. Through

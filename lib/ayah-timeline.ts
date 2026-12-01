@@ -274,3 +274,31 @@ export function activeAyahIndex(timings: AyahTiming[], seconds: number): number 
   if (found < 0) return -1;
   return seconds < timings[found].endSeconds ? found : -1;
 }
+
+/**
+ * Where in the timeline the recitation has got to, lit or not: the entry
+ * last begun at `seconds`, or the first before any has. Never -1 on a
+ * timeline with entries.
+ *
+ * Follow-along keeps its page on this, not on the lit ayah alone. Between
+ * ayat nothing is lit (activeAyahIndex above), and with only the lit ayah to
+ * go by the view lost track of where it was in every pause: "Back to ayah N"
+ * vanished the moment N ended, and the page, scrolled away to read ahead,
+ * was taken back by itself when the next ayah lit — on a forced timeline
+ * that is a pause after nearly every ayah (Al-Baqarah, Nov 30 2026).
+ */
+export function placeAyahIndex(timings: AyahTiming[], seconds: number): number {
+  if (timings.length === 0) return -1;
+  let lo = 0;
+  let hi = timings.length - 1;
+  let found = 0;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (timings[mid].startSeconds - BOUNDARY_EPSILON > seconds) hi = mid - 1;
+    else {
+      found = mid;
+      lo = mid + 1;
+    }
+  }
+  return found;
+}
