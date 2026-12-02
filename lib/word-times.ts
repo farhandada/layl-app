@@ -21,10 +21,12 @@ const PYTHON = process.env.FORCED_ALIGN_PYTHON || "";
 const MIN_TIMEOUT_MS = 10 * 60_000;
 /**
  * Measured Dec 1 2026 on the Mac's CPU: an eighth of real time for the
- * reading and the checks together (four recordings, 66 minutes, 9.5 minutes).
- * Twice that, plus the model's load, before giving up.
+ * reading and the checks together (four recordings, 66 minutes, 9.5 minutes)
+ * on a quiet Mac. A quarter of real time was the first budget and a busy Mac
+ * (tests, a render, the Simulator) overran it on six full surahs, killing all
+ * six; so over half, before giving up.
  */
-const TIMEOUT_PER_SECOND_MS = 250;
+const TIMEOUT_PER_SECOND_MS = 600;
 
 export type WordTimesJob = {
   audioPath: string;

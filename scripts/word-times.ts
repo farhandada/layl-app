@@ -17,8 +17,9 @@
  * is written only if its timings are still the ones measured, onto the row as
  * it is then; the rows as they were go to ~/.cache/forced-align/backups.
  *
- * Throughput, Dec 1 2026, the Mac's CPU: an eighth of real time. Recordings
- * are fetched a chunk at a time while the model holds one batch.
+ * Throughput, Dec 1 2026: an eighth of real time on the Mac's CPU, about a
+ * fifteenth on its GPU (scripts/word_times.py picks it). Recordings are
+ * fetched a chunk at a time while the model holds one batch.
  */
 import "dotenv/config";
 import { createHash } from "node:crypto";
@@ -96,7 +97,7 @@ async function main() {
   const hours = due.reduce((s, d) => s + d.seconds, 0) / 3600;
   console.log(
     `${tracks.length} timeline(s), ${due.length} to measure (${hours.toFixed(1)}h of recitation, ` +
-      `~${(hours / 8).toFixed(1)}h at an eighth of real time)${dryRun ? " — dry run, nothing measured or written" : ""}`,
+      `~${(hours / 15).toFixed(1)}h on the Mac's GPU)${dryRun ? " — dry run, nothing measured or written" : ""}`,
   );
   if (dryRun) return;
 

@@ -45,12 +45,18 @@ found while building it (55:31, 55:33, 19:67, 19:69) are refused;
 refused ones light whole, as before. Starts only: a word's *end* is its last letter's first
 frame, not a held note's end, and nothing should run on it.
 """
-import json, re, subprocess, sys
+import json, os, re, subprocess, sys
 from difflib import SequenceMatcher
 import torch, torchaudio
 from transformers import AutoModelForCTC, AutoProcessor
 
 MODEL = "rabah2026/wav2vec2-large-xlsr-53-arabic-quran-v_final"
+# The Mac's GPU where there is one, as scripts/ctc_words.py runs; forced
+# alignment itself is CPU-only in torchaudio, so the frames come back.
+# Measured on Maher's Ar-Rahman (Dec 1 2026): 39s against 66s on the CPU,
+# the same 70 ayat passing and every start the same to the millisecond.
+# WORDS_DEVICE=cpu to compare.
+DEVICE = os.environ.get("WORDS_DEVICE") or ("mps" if torch.backends.mps.is_available() else "cpu")
 SR = 16000
 # Same value and reason as forced_align.py: the cost of a frame that is no
 # letter of the text (a breath, a held note's tail, an aameen).
@@ -112,6 +118,11 @@ def agree(text_words, forced_starts, free):
     return max(matched, default=9.0) <= AGREE_SECONDS
 
 
+def run(model, seg):
+    """The model's frames over `seg`, back on the CPU for alignment."""
+    return model(seg.unsqueeze(0).to(DEVICE)).logits.float().cpu()
+
+
 def held_holds_another(proc, model, wave, words, starts, next_start):
     """Rule 3: where one word would stay lit a long time, is it only that word?
 
@@ -131,7 +142,7 @@ def held_holds_another(proc, model, wave, words, starts, next_start):
             continue
         seg = wave[int(a * SR):int(b * SR)]
         with torch.inference_mode():
-            logits = model(seg.unsqueeze(0)).logits
+            logits = run(model, seg)
         heard = proc.decode(logits[0].argmax(-1), output_word_offsets=True).word_offsets
         for h in heard:
             w = h["word"]
@@ -150,7 +161,7 @@ def main():
     if not jobs:
         return
     proc = AutoProcessor.from_pretrained(MODEL)
-    model = AutoModelForCTC.from_pretrained(MODEL).eval()
+    model = AutoModelForCTC.from_pretrained(MODEL).eval().to(DEVICE)
     corpus = {}
     for line in open(jobs[0]["corpus"], encoding="utf8"):
         p = line.strip().split("|", 2)
@@ -203,7 +214,7 @@ def measure(proc, model, corpus, job):
         if seg.numel() < SR // 2 or end - start > 300:
             continue
         with torch.inference_mode():
-            logits = model(seg.unsqueeze(0)).logits
+            logits = run(model, seg)
         ratio = seg.numel() / logits.shape[1] / SR
 
         # The free reading: the same frames, greedily, told nothing.
