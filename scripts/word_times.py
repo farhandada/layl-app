@@ -56,6 +56,7 @@ MODEL = "rabah2026/wav2vec2-large-xlsr-53-arabic-quran-v_final"
 # Measured on Maher's Ar-Rahman (Dec 1 2026): 39s against 66s on the CPU,
 # the same 70 ayat passing and every start the same to the millisecond.
 # WORDS_DEVICE=cpu to compare.
+GPU_MAX_SECONDS = 60
 DEVICE = os.environ.get("WORDS_DEVICE") or ("mps" if torch.backends.mps.is_available() else "cpu")
 SR = 16000
 # Same value and reason as forced_align.py: the cost of a frame that is no
@@ -119,8 +120,35 @@ def agree(text_words, forced_starts, free):
 
 
 def run(model, seg):
-    """The model's frames over `seg`, back on the CPU for alignment."""
-    return model(seg.unsqueeze(0).to(DEVICE)).logits.float().cpu()
+    """The model's frames over `seg`, back on the CPU for alignment.
+
+    A long window can outgrow the GPU's memory (the first library round,
+    Dec 2 2026: "Insufficient Memory" on the M4, which killed the whole
+    batch of six). That window alone goes to the CPU, which gives the same
+    frames; the model is moved back after.
+    """
+    # Metal can also abort the process outright rather than raise, so a
+    # window this long never goes to the GPU at all.
+    if DEVICE == "cpu" or seg.numel() > GPU_MAX_SECONDS * SR:
+        on_cpu = DEVICE == "cpu"
+        if not on_cpu:
+            model.to("cpu")
+        try:
+            return model(seg.unsqueeze(0)).logits.float()
+        finally:
+            if not on_cpu:
+                model.to(DEVICE)
+    try:
+        return model(seg.unsqueeze(0).to(DEVICE)).logits.float().cpu()
+    except RuntimeError as e:
+        if "memory" not in str(e).lower() and "MPS" not in str(e):
+            raise
+        torch.mps.empty_cache()
+        model.to("cpu")
+        try:
+            return model(seg.unsqueeze(0)).logits.float()
+        finally:
+            model.to(DEVICE)
 
 
 def held_holds_another(proc, model, wave, words, starts, next_start):

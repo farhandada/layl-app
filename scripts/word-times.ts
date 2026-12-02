@@ -115,7 +115,16 @@ async function main() {
 
   for (let i = 0; i < todo.length; i += chunk) {
     const group = todo.slice(i, i + chunk);
-    const copies: LocalCopy[] = await Promise.all(group.map((d) => localCopy(d.t.originalAudioUrl ?? d.t.audioUrl)));
+    // One recording's failed download is that recording's: a dropped
+    // connection (ECONNRESET) once threw out of here and ended the run
+    // before its write pass.
+    const copies: LocalCopy[] = await Promise.all(
+      group.map((d) =>
+        localCopy(d.t.originalAudioUrl ?? d.t.audioUrl).catch(
+          (err): LocalCopy => ({ reason: err instanceof Error ? err.message : String(err) }),
+        ),
+      ),
+    );
     const ready = group.flatMap((d, k) => {
       const c = copies[k];
       if ("reason" in c) {
