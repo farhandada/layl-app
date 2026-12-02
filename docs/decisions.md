@@ -263,6 +263,20 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   token ends on the Fatihah word due, or is over 6s right before a Fatihah
   whose opening nothing measured, the cut starts at the first real pause
   after half a second of the surah's word, earlier than the bar allowed.
+  **And where the token opens on its ayah's last word and the surah resumes
+  after the Fatihah at the next ayah's first word** (`ayahEndsInToken`, Dec
+  1 2026, the owner's report on Youssef Gebril's Al-Muzzammil, TikTok):
+  "sabila" (73:19), the takbir and the Basmala were one 17s token, then
+  "الحمض الرب العالمين" unplaced, and the cut began at "ar-rahman" with 17s
+  of takbir, Basmala and Fatihah 2 left in. Nothing of the surah can be past
+  the pause after that word, so the cut starts there (257.10, was 273.64),
+  but only if the time to the Fatihah's first placed word is no more than
+  the takbir and the Fatihah words due take at the reciter's own pace
+  (16.9s vs 19.1s allowed): unbounded, it took Night Fourteen's whole rukuh
+  (50s), which is `rukuhCuts`' to judge. Over the 149 measured recordings
+  the only other change is Abualnaja's Al-Baqarah 802.4, now made as stored
+  instead of refused. About 1.7s of "Allahu" stays after "sabila": the room
+  never falls 15 dB under his voice there, so no pause can be shown.
   **A takbir fused onto the opening goes too** (`takbirOpening`, Nov 29
   2026): Ahmed Ali's Night Eight wrote "اكبرالحمد" unplaced four times and
   the cuts began on "lillahi". Read back from the Fatihah's first placed

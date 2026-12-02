@@ -753,6 +753,8 @@ const DALLIN_ONSET_SECONDS = 1;
  * between two of its words.
  */
 const MIN_FUSED_TAIL_SECONDS = 0.5;
+/** "Allahu akbar", in words, for `ayahEndsInToken`'s allowance. */
+const TAKBIR_WORDS = 2;
 /** How close the takbir's "Allahu" sits to its "akbar" to be taken with it (0.12-0.14s measured). */
 const TAKBIR_JOIN_SECONDS = 0.5;
 /** How much voice the opening word fused onto the end of an "ad-dallin" may hold. */
@@ -1118,6 +1120,66 @@ function fusedFatihahOpening(
 }
 
 /**
+ * Whether everything after `at` (the first real pause after the surah's last
+ * placed word, `p`) up to the Fatihah is not the surah, when the token after
+ * that word holds the rest of its ayah and more: the token opens on the
+ * ayah's *last* word, so the ayah is finished by the pause, and the surah
+ * resumes after the Fatihah at the first word of the very next ayah, so no
+ * ayah is unaccounted for between. Then whatever the token and the unplaced
+ * words after it hold — a takbir, the Basmala, an opening the model garbled —
+ * is the rakah's break and the Fatihah's, however long and however written.
+ *
+ * Youssef Gebril's Al-Muzzammil (TikTok, owner's report Dec 1 2026): the
+ * model wrote 73:19's "sabila", the takbir and the Basmala as one 17s token,
+ * 251.35-268.38, then "الحمض الرب العالمين" unplaced; the token being over
+ * MAX_EDGE_WORD_SECONDS, the cut began at "ar-rahman" (273.64) and left
+ * "Allahu akbar, bismillah, al-hamdu lillahi rabbil 'alamin" in. He resumes
+ * at 73:20's first word after it. Half a second of the token's voice must
+ * come before the pause (MIN_FUSED_TAIL_SECONDS), so the pause is after the
+ * word, not between two of its syllables.
+ *
+ * And no more time between the pause and the Fatihah's first placed word than
+ * a takbir and the Fatihah words due before it take at this reciter's own
+ * pace through the rest of it (TAKBIR_WORDS): a rakah's rukuh and sujood are
+ * `rukuhCuts`' to judge, with its own checks. Al-Muzzammil: 16.9s, against
+ * 10 words at 1.91s (19.1s). Ahmed Ali's Night Fourteen Al-Isra, whose token
+ * opening on 17:66's last word held the whole rukuh: 50.5s against 6 words.
+ */
+function ayahEndsInToken(
+  env: ArrayLike<number>,
+  words: TimedWord[],
+  placed: (PlacedWord | null)[],
+  p: number,
+  first: number,
+  last: number,
+  before: PlacedWord,
+  after: PlacedWord | null,
+  at: number,
+): boolean {
+  if (!after || !after.firstOfAyah || after.surah !== before.surah || after.ayah !== before.ayah + 1) return false;
+  const opening = placed[first];
+  const closing = placed[last];
+  if (opening?.surah !== FATIHAH_SURAH_NUMBER || closing?.surah !== FATIHAH_SURAH_NUMBER) return false;
+  const due = fatihahWordIndex(opening);
+  const span = fatihahWordIndex(closing) - due + 1;
+  if (span < MIN_FATIHAH_WORDS) return false;
+  const pace = ((words[last].endSeconds ?? words[last].startSeconds) - words[first].startSeconds) / span;
+  if (words[first].startSeconds - at > (due + TAKBIR_WORDS) * pace) return false;
+  const ayah = loadBySurah().get(before.surah)?.[before.ayah - 1]?.words ?? [];
+  if (ayah.length === 0 || before.wordOfAyah !== ayah.length - 2) return false;
+  const rate = ENVELOPE_RATE;
+  const from = Math.max(0, Math.floor(words[p].startSeconds * rate));
+  const to = Math.min(env.length - 1, Math.ceil((words[p].endSeconds ?? words[p].startSeconds) * rate));
+  let voice = -Infinity;
+  for (let f = from; f <= to; f++) voice = Math.max(voice, env[f]);
+  let voiced = 0;
+  for (let f = Math.round((words[p].endSeconds ?? words[p].startSeconds) * rate); f < Math.round(at * rate) && f < env.length; f++) {
+    if (env[f] >= voice - PAUSE_DEPTH_DB) voiced++;
+  }
+  return voiced / rate >= MIN_FUSED_TAIL_SECONDS;
+}
+
+/**
  * Where a cut before an excerpt's opening ends: at the reciter's last real
  * pause before its first word. For a word fused onto the aameen, the pause is
  * looked for inside that token, back from the next word, and taken only if
@@ -1431,7 +1493,9 @@ export function findFatihahRecitations(
         // 395.9-397.9. Only when the token ends on the Fatihah word due, the
         // surah's word has voice before the pause (not a pause between two of
         // its words), and no more than a word's voice follows it.
-        startSeconds = fusedFatihahOpening(env, words, placed, p, first, at) ?? Math.max(startSeconds, at);
+        startSeconds =
+          fusedFatihahOpening(env, words, placed, p, first, at) ??
+          (ayahEndsInToken(env, words, placed, p, first, last, before, after, at) ? at : Math.max(startSeconds, at));
       }
       // The surah's last word placed and ending its ayah, but its token far
       // longer than a word, right before a Fatihah whose opening nothing

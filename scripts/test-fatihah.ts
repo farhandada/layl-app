@@ -39,6 +39,7 @@ import mulkBasmala from "./fixtures/fatihah-basmala-mulk-1.json";
 import mujadilaBasmala from "./fixtures/fatihah-basmala-mujadila-1.json";
 import israBasmala from "./fixtures/fatihah-basmala-isra-1.json";
 import zukhrufOpening from "./fixtures/fatihah-zukhruf-1-unmeasured-ha-mim.json";
+import muzzammilSabila from "./fixtures/fatihah-muzzammil-19-sabila-takbir-basmala.json";
 
 const bySurah = loadBySurah();
 const text = (surah: number, from: number, to: number) =>
@@ -418,6 +419,18 @@ check("an empty transcript has none", findFatihahRecitations([]).length === 0);
     const cut = findFatihahRecitations(lines, env).find((r) => r.startSeconds > 2260 && r.startSeconds < 2300);
     check("…read back over 'lillahi rabbil 'alamin' to the takbir",
       !!cut && cut.startSeconds > 2265 && cut.startSeconds <= 2280.9, cut ? show([cut]) : "none");
+  }
+  // Youssef Gebril's Al-Muzzammil (TikTok, the owner's report Dec 1 2026):
+  // 73:19's last word "sabila", the takbir and the Basmala written as one
+  // 17s token, 251.35-268.38, then "الحمض الرب العالمين" unplaced; the cut
+  // began at "ar-rahman", 273.64, with all of that left in. "Sabila" is
+  // voiced to 254.0, the takbir 254.9-256.7, a splice of digital silence
+  // 256.75-257.6, the Basmala from 264; 73:20 resumes whole at 316.01.
+  {
+    const { lines, env } = load(muzzammilSabila);
+    const cut = findFatihahRecitations(lines, env).find((r) => r.startSeconds > 240 && r.startSeconds < 280);
+    check("a token finishing the ayah before a Fatihah, the surah resuming at the next ayah: the cut starts in the pause after it",
+      !!cut && cut.startSeconds >= 254.0 && cut.startSeconds <= 264.0 && cut.endSeconds <= 316.01, cut ? show([cut]) : "none");
   }
   // Night Fourteen's Al-Isra: "ad-dallin" and the aameen ran together to
   // 47.2, quiet to 52.4, the Basmala 53.0-57.0, "subhana" at 59.28. The
