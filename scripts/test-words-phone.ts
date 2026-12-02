@@ -1,0 +1,245 @@
+/**
+ * Word by word in Follow along, in Playwright's WebKit at iPhone size: the
+ * patch sits on the word being recited, glides to the next one along a line,
+ * the Words switch turns it off and on and is remembered, and the chip row
+ * doesn't move when it does (lib/word-patch.ts, components/follow-along.tsx).
+ *
+ *   pnpm test:words-phone            (dev server running; WORDS_RECITER's
+ *                                     WORDS_SURAH with word times stored)
+ *
+ * Plays muted at a quarter speed so a frame-by-frame look at the glide is
+ * possible; times are read off the element, never assumed.
+ */
+import { devices, type Page } from "playwright";
+import { launchWebKit } from "./webkit-ready";
+import { wordIndexAt } from "../lib/word-light";
+
+const BASE = process.env.PHONE_BASE_URL ?? "http://localhost:3000";
+const SURAH = Number(process.env.WORDS_SURAH ?? 55);
+/** Whose recitation of it: one with word times stored. */
+const RECITER = (process.env.WORDS_RECITER ?? "Maher").toLowerCase();
+
+let failed = 0;
+function check(label: string, ok: boolean, detail = "") {
+  if (!ok) failed++;
+  console.log(`${ok ? "ok  " : "FAIL"}  ${label.padEnd(60)} ${detail}`);
+}
+
+type Ayah = { ayah: number; startSeconds: number; wordStarts?: number[] };
+
+async function open(page: Page): Promise<Ayah[]> {
+  await page.request.get(`${BASE}/api/dev/as?role=owner`, { maxRedirects: 0 });
+  await page.goto(`${BASE}/surah/${SURAH}`);
+  // By reciter, once each: the page's own Play carries the first row's
+  // label, and a row that starts playing is renamed "Pause …".
+  const labels = [
+    ...new Set(
+      await page.locator('button[aria-label^="Play "]').evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")!)),
+    ),
+  ].filter((l) => l.toLowerCase().includes(RECITER));
+  for (const label of labels) {
+    const asked: string[] = [];
+    const listen = (r: { url(): string }) => {
+      const m = r.url().match(/\/api\/tracks\/([^/]+)\/ayat/);
+      if (m) asked.push(m[1]);
+    };
+    page.on("request", listen);
+    await page.locator(`button[aria-label="${label}"]`).first().tap();
+    const deadline = Date.now() + 15_000;
+    while (!asked.length && Date.now() < deadline) await page.waitForTimeout(200);
+    page.off("request", listen);
+    if (!asked.length) continue;
+    const body = await (await page.request.get(`${BASE}/api/tracks/${asked[asked.length - 1]}/ayat`)).json().catch(() => null);
+    const ayat: Ayah[] = body?.ayat ?? [];
+    if (!ayat.some((a) => a.wordStarts)) continue;
+    await page.waitForFunction(() => {
+      const a = document.querySelector("audio");
+      return a && !a.paused && a.currentTime > 0.2;
+    }, null, { timeout: 30_000 });
+    await page.evaluate(() => { document.querySelector("audio")!.muted = true; });
+    await page.locator('button[aria-label="Open now playing"]').tap();
+    await page.locator("[data-card-focus]").waitFor();
+    await page.getByText("Follow along", { exact: true }).tap();
+    await page.locator("[data-ayah]").first().waitFor();
+    return ayat;
+  }
+  throw new Error(`No recitation of surah ${SURAH} has word times stored here; run pnpm words:measure first.`);
+}
+
+/** The lit word and the visible patch, measured in the page. */
+const state = (page: Page) =>
+  page.evaluate(() => {
+    const a = document.querySelector("audio")!;
+    const word = document.querySelector<HTMLElement>("li[data-lit] [data-now]");
+    const pills = Array.from(document.querySelectorAll<HTMLElement>("li[role=presentation] > div"));
+    const shown = pills.filter((p) => Number(getComputedStyle(p).opacity) > 0.5);
+    const box = (el: Element) => {
+      const r = el.getBoundingClientRect();
+      return { l: r.left, r: r.right, t: r.top, b: r.bottom, cx: (r.left + r.right) / 2, cy: (r.top + r.bottom) / 2 };
+    };
+    return {
+      t: a.currentTime,
+      ayah: Number(document.querySelector<HTMLElement>("li[data-lit]")?.dataset.ayah ?? -1),
+      index: word ? Number(word.dataset.word) : -1,
+      word: word ? box(word) : null,
+      pills: shown.map(box),
+      pillIndex: shown.length === 1 ? pills.indexOf(shown[0]) : -1,
+    };
+  });
+
+async function seekPlaying(page: Page, t: number, rate: number) {
+  await page.evaluate(
+    async ([to, r]) => {
+      const a = document.querySelector("audio")!;
+      a.currentTime = to;
+      await new Promise((res) => a.addEventListener("seeked", res, { once: true }));
+      a.playbackRate = r;
+      if (a.paused) await a.play();
+    },
+    [t, rate] as const,
+  );
+}
+
+async function main() {
+  const browser = await launchWebKit();
+  const context = await browser.newContext({ ...devices["iPhone 15"] });
+  // The phone's time zone, as components/time-zone-cookie.tsx sets it.
+  await context.addCookies([{ name: "tz", value: encodeURIComponent("America/Chicago"), url: BASE }]);
+  await context.addInitScript({ content: "window.__name = (f) => f;" });
+  const page = await context.newPage();
+  const ayat = await open(page);
+
+  // An ayah of four or more words whose second and third share a line.
+  const lit = ayat.filter((a) => (a.wordStarts?.length ?? 0) >= 4);
+  let target: Ayah | null = null;
+  for (const a of lit) {
+    await seekPlaying(page, a.wordStarts![1] + 0.05, 0.25);
+    await page.waitForTimeout(250);
+    const s = await state(page);
+    if (s.ayah !== a.ayah || !s.word) continue;
+    const next = await page.evaluate((n) => {
+      const el = document.querySelector<HTMLElement>(`li[data-ayah="${n}"] [data-word="2"]`)!.getBoundingClientRect();
+      return el.top;
+    }, a.ayah);
+    if (Math.abs(next - s.word.t) < 4) {
+      target = a;
+      break;
+    }
+  }
+  if (!target) throw new Error("no ayah with words two and three on one line");
+  const starts = target.wordStarts!;
+
+  console.log(`=== ${SURAH}:${target.ayah}, ${starts.length} words ===`);
+  // 1. The word lit is the one whose start has passed, and the patch is on it.
+  let agree = 0;
+  let onIt = 0;
+  const samples = 8;
+  const misses: string[] = [];
+  // Inside this ayah only: past its last word the next one may light.
+  const next = ayat.find((a) => a.startSeconds > target!.startSeconds);
+  const until = Math.min(starts[starts.length - 1] + 0.3, (next?.startSeconds ?? Infinity) - 0.1);
+  for (let k = 0; k < samples; k++) {
+    const t = starts[0] + ((until - starts[0]) * (k + 0.5)) / samples;
+    // Paused there: playing on, a word starting during the wait would be
+    // caught mid-glide, which is right but not what this measures.
+    await seekPlaying(page, t, 0.25);
+    await page.evaluate(() => document.querySelector("audio")!.pause());
+    await page.waitForTimeout(400);
+    const s = await state(page);
+    if (s.index === wordIndexAt(starts, s.t)) agree++;
+    const p = s.pills[0];
+    if (s.word && s.pills.length === 1 && Math.abs(p.cx - s.word.cx) < 3 && Math.abs(p.cy - s.word.cy) < 3) onIt++;
+    else misses.push(`t=${s.t.toFixed(2)} ayah ${s.ayah} word ${s.index} (want ${wordIndexAt(starts, s.t)}) patches ${s.pills.map((x) => Math.round(x.cx)).join("/")} word at ${Math.round(s.word?.cx ?? -1)}`);
+  }
+  check("the word lit is the one being recited", agree === samples, `${agree}/${samples}`);
+  check("one patch, centred on that word", onIt === samples, `${onIt}/${samples} ${misses.join("; ")}`);
+
+  // 2. Second word to third, same line: the same patch travels, through
+  // places between the two (a blink would jump straight there).
+  await seekPlaying(page, starts[2] - 0.15, 0.25);
+  await page.waitForFunction((at) => document.querySelector("audio")!.currentTime >= at - 0.02, starts[2] - 0.08, { polling: 5 });
+  const before = await state(page);
+  // Every frame for a second, in the page: a round trip per sample is too
+  // slow to see a 200ms glide on a busy Mac.
+  const frames = await page.evaluate(
+    () =>
+      new Promise<{ cx: number; pill: number }[]>((done) => {
+        const out: { cx: number; pill: number }[] = [];
+        const pills = Array.from(document.querySelectorAll<HTMLElement>("li[role=presentation] > div"));
+        const t0 = performance.now();
+        const tick = () => {
+          const shown = pills.filter((p) => Number(getComputedStyle(p).opacity) > 0.5);
+          if (shown.length === 1) {
+            const r = shown[0].getBoundingClientRect();
+            out.push({ cx: Math.round((r.left + r.right) / 2), pill: pills.indexOf(shown[0]) });
+          }
+          if (performance.now() - t0 < 1000) requestAnimationFrame(tick);
+          else done(out);
+        };
+        requestAnimationFrame(tick);
+      }),
+  );
+  const path = frames.map((f) => f.cx);
+  const pills = frames.map((f) => f.pill);
+  const after = await state(page);
+  const from = before.word?.cx ?? 0;
+  const to = after.word?.cx ?? 0;
+  const between = path.filter((x) => (x - from) * (x - to) < 0 && Math.abs(x - from) > 2 && Math.abs(x - to) > 2);
+  check("the patch glides to the next word along a line", between.length >= 2, `${Math.round(from)} → ${Math.round(to)} through ${between.join(",")}`);
+  check("…as the same patch, not a second one", new Set(pills).size === 1, `patches ${[...new Set(pills)].join(",")}`);
+
+  // 3. The switch: off hides it, on brings it back, and it is remembered.
+  const chips = () =>
+    page.evaluate(() =>
+      Array.from(document.querySelectorAll<HTMLElement>("footer .grid > button")).map((b) => {
+        const r = b.getBoundingClientRect();
+        return `${Math.round(r.left)}:${Math.round(r.width)}`;
+      }),
+    );
+  const placed = await chips();
+  // Three chips share the row now: each still a thumb's size, and no label
+  // cut short ("Repeat ayah" came out "Repeat …" before it was shortened).
+  const row = await page.evaluate(() =>
+    Array.from(document.querySelectorAll<HTMLElement>("footer .grid > button")).map((b) => {
+      const label = b.querySelector<HTMLElement>("span") ?? b;
+      return { h: b.getBoundingClientRect().height, w: b.getBoundingClientRect().width, cut: label.scrollWidth > label.clientWidth + 1, text: b.textContent?.trim() };
+    }),
+  );
+  check("three chips, none under 44pt", row.length === 3 && row.every((c) => c.h >= 44 && c.w >= 44), row.map((c) => `${c.text} ${Math.round(c.w)}×${Math.round(c.h)}`).join(", "));
+  check("…and no label cut short", row.every((c) => !c.cut), row.filter((c) => c.cut).map((c) => c.text).join(", "));
+  await page.locator('button[aria-label="Stop lighting each word"]').tap();
+  await page.waitForTimeout(400);
+  const off = await state(page);
+  check("Words off: no patch", off.pills.length === 0, `${off.pills.length} shown`);
+  check("…and the chips don't move", JSON.stringify(await chips()) === JSON.stringify(placed), JSON.stringify(placed));
+  const kept = await page.evaluate(() => localStorage.getItem("layl:word-light"));
+  check("…remembered on this phone", kept === "0", String(kept));
+  // Back inside a word before switching on, so there is a word to light.
+  await seekPlaying(page, starts[1] + 0.05, 0.25);
+  await page.waitForTimeout(300);
+  await page.locator('button[aria-label="Light each word"]').tap();
+  await page.waitForTimeout(400);
+  const on = await state(page);
+  check("Words on: the patch is back on the word", on.pills.length === 1 && on.index >= 0, `t=${on.t.toFixed(2)} ayah ${on.ayah}, ${on.pills.length} shown, word ${on.index}`);
+
+  // 4. Nothing lit word by word where the ayah has no words.
+  const whole = ayat.find((a) => !a.wordStarts && a.ayah > 0);
+  if (whole) {
+    await seekPlaying(page, whole.startSeconds + 0.5, 0.25);
+    await page.waitForTimeout(400);
+    const s = await state(page);
+    check("an ayah without word times lights whole", s.ayah === whole.ayah && s.pills.length === 0 && s.index === -1, `ayah ${s.ayah}, ${s.pills.length} patch(es)`);
+  }
+
+  await browser.close();
+  if (failed) {
+    console.log(`\n${failed} failed`);
+    process.exit(1);
+  }
+  console.log("\nall passed");
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

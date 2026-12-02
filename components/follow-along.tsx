@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import { ArrowDown, ArrowUp, ChevronDown, Languages, Pause, Play, Repeat1, SkipBack, SkipForward } from "lucide-react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { ArrowDown, ArrowUp, ChevronDown, Languages, Pause, Play, Repeat1, SkipBack, SkipForward, WholeWord } from "lucide-react";
 import BottomSheet from "@/components/bottom-sheet";
 import { usePlayer } from "@/components/player-provider";
 import { LOOP_CHOICES, loopHolds } from "@/lib/ayah-loop";
@@ -9,6 +9,8 @@ import { activeAyahIndex, placeAyahIndex } from "@/lib/ayah-timeline";
 import { scrollBehavior } from "@/lib/motion";
 import { chooseFitSize, longestTexts } from "@/lib/arabic-fit";
 import { formatTime } from "@/lib/types";
+import { wordIndexAt } from "@/lib/word-light";
+import { WordPatch } from "@/lib/word-patch";
 import { useSwipeToClose } from "@/components/use-swipe-to-close";
 
 export type TimedAyah = {
@@ -19,6 +21,12 @@ export type TimedAyah = {
   startSeconds: number;
   endSeconds: number;
   confidence: number;
+  /**
+   * When each word starts, one per word of `text` split on whitespace, in
+   * the same time as the ayah. Only where the words measured cleanly
+   * (lib/word-light.ts); absent, the ayah lights whole.
+   */
+  wordStarts?: number[];
 };
 
 export type AyahTimelineData = {
@@ -222,6 +230,76 @@ export default function FollowAlong({
   // ayat neither hides it nor counts as having come back.
   const place = active >= 0 ? active : placeAyahIndex(timeline.ayat, isPlaying ? readTime() : currentTime);
   const placeAyah = place >= 0 ? timeline.ayat[place].ayah : null;
+
+  // Word by word (lib/word-light.ts, lib/word-patch.ts): a patch behind the
+  // word being recited, in an ayah whose words measured cleanly. Per frame,
+  // straight on the DOM like the ayah tick above, and only when the word
+  // does. A glide only from the word before while playing; a seek, a new
+  // ayah or a pause places it. Paused, once, on the element's own time.
+  const [wordsOn, setWordsOn] = useWordLightPreference();
+  const hasWords = timeline.ayat.some((a) => a.wordStarts);
+  const activeEntry = active >= 0 ? timeline.ayat[active] : null;
+  const wordStarts = wordsOn ? activeEntry?.wordStarts : undefined;
+  const pausedAt = isPlaying ? null : currentTime;
+  const patchLayerRef = useRef<HTMLLIElement>(null);
+  const patchRef = useRef<WordPatch | null>(null);
+  // Which word was lit, across runs of the effect below: a new run for the
+  // same ayah carries on from it (and may glide); a new ayah never does.
+  const litWordRef = useRef<{ entry: TimedAyah; index: number } | null>(null);
+  // Set when the switch turns the light on, so it arrives with a fade.
+  const fadeInRef = useRef(false);
+  useEffect(() => {
+    const layer = patchLayerRef.current;
+    if (!open || !layer) return;
+    const patch = (patchRef.current ??= new WordPatch(layer));
+    if (!wordStarts || !activeEntry || activeAyah === null) {
+      patch.hide();
+      litWordRef.current = null;
+      return;
+    }
+    const li = listRef.current?.querySelector(`li[data-ayah="${activeAyah}"]`);
+    const spans = li ? Array.from(li.querySelectorAll<HTMLElement>("[data-word]")) : [];
+    if (spans.length !== wordStarts.length) {
+      patch.hide();
+      return;
+    }
+    let raf = 0;
+    // The first frame of every run marks its word: the cleanup of the run
+    // before cleared the marks, even when the word itself carries on (a
+    // pause re-runs this with the same word lit).
+    let first = true;
+    const paint = () => {
+      const index = wordIndexAt(wordStarts, readTime());
+      const prev = litWordRef.current;
+      if (first || !prev || prev.entry !== activeEntry || prev.index !== index) {
+        first = false;
+        spans.forEach((el, i) => el.toggleAttribute("data-now", i === index));
+        if (index < 0) patch.hide();
+        else
+          patch.show(spans[index], {
+            glide: isPlaying && prev?.entry === activeEntry && prev.index === index - 1,
+            fadeIn: fadeInRef.current,
+          });
+        fadeInRef.current = false;
+        litWordRef.current = { entry: activeEntry, index };
+      }
+      if (isPlaying) raf = requestAnimationFrame(paint);
+    };
+    paint();
+    // The text moving under it — the size, English, the phone turning — is
+    // followed at once, never glided.
+    const watch = new ResizeObserver(() => patch.relayout());
+    watch.observe(listRef.current?.querySelector("ul") ?? layer);
+    return () => {
+      cancelAnimationFrame(raf);
+      watch.disconnect();
+      spans.forEach((el) => el.removeAttribute("data-now"));
+    };
+  }, [open, wordStarts, activeEntry, activeAyah, isPlaying, readTime, pausedAt]);
+  const toggleWords = () => {
+    fadeInRef.current = !wordsOn;
+    setWordsOn(!wordsOn);
+  };
   // Each ayah once, at its first recitation. A reciter who goes back over
   // ayat has them in the timeline once per recitation (lib/ayah-align.ts,
   // passes); the page still shows the surah's text once, and the highlight
@@ -528,7 +606,6 @@ export default function FollowAlong({
   // here knows where in an ayah a word falls — which over a page-long ayah
   // is within a line or two, and a line or two is on screen. It waits for
   // the glide that placed the ayah, and stops the moment you scroll.
-  const activeEntry = active >= 0 ? timeline.ayat[active] : null;
   useEffect(() => {
     const list = listRef.current;
     if (!open || !following || !isPlaying || !activeEntry || !list) return;
@@ -634,7 +711,17 @@ export default function FollowAlong({
           // toward a box's smallest size, so 90vh of it here stopped the
           // scroller shrinking and pushed the play button below the screen.
         >
-          <ul className="mx-auto w-full max-w-lg" style={{ paddingTop: "40vh", paddingBottom: "50vh" }}>
+          <ul className="relative isolate mx-auto w-full max-w-lg" style={{ paddingTop: "40vh", paddingBottom: "50vh" }}>
+            {/* The patch behind the word being recited: two, so one can
+                leave while the other arrives (lib/word-patch.ts). First in
+                the list and each ayah `relative` after it, so the text is
+                drawn over it. Not -z-10: on iOS a layer behind its parent
+                inside this masked scroller isn't drawn at all (seen in the
+                Simulator, Dec 1 2026; Playwright's WebKit drew it). */}
+            <li ref={patchLayerRef} aria-hidden role="presentation" className="pointer-events-none absolute inset-0 z-0">
+              <div className="absolute top-0 left-0 bg-accent/14 opacity-0" />
+              <div className="absolute top-0 left-0 bg-accent/14 opacity-0" />
+            </li>
             {lines.map((ayah) => (
               // Everything lit-or-not below hangs off `data-lit`.
               <li
@@ -642,7 +729,7 @@ export default function FollowAlong({
                 data-ayah={ayah.ayah}
                 data-lit={ayah.ayah === activeAyah ? "" : undefined}
                 data-place={ayah.ayah === placeAyah ? "" : undefined}
-                className="group"
+                className="group relative"
               >
                 <button
                   onClick={() => {
@@ -666,7 +753,18 @@ export default function FollowAlong({
                     // eye reads as the light arriving late.
                     className="block font-arabic text-[length:var(--ar)] leading-[1.9] text-balance text-muted/40 transition-colors duration-500 group-data-[lit]:text-text group-data-[lit]:transition-none"
                   >
-                    {ayah.text}
+                    {/* Word by word: each word its own box, for the patch
+                        behind it to measure (lib/word-patch.ts). Every
+                        ayah, so a pass that has words finds them. */}
+                    {ayah.text
+                      .split(/\s+/)
+                      .filter(Boolean)
+                      .map((word, i) => (
+                        <Fragment key={i}>
+                          {i > 0 && " "}
+                          <span data-word={i}>{word}</span>
+                        </Fragment>
+                      ))}
                     {/* The end-of-ayah mark with its number inside, as a
                         mushaf has it; it was a small Latin digit. Ayah 0 is
                         the Basmala, which every surah but At-Tawbah opens
@@ -769,7 +867,7 @@ export default function FollowAlong({
             <SkipForward size={24} fill="currentColor" />
           </button>
         </div>
-        <div className="mx-auto mt-2.5 grid w-full max-w-[340px] grid-cols-2 gap-2.5">
+        <div className="mx-auto mt-2.5 grid w-full max-w-[372px] grid-cols-3 gap-2">
           {/* One tap opens the counts. It cycled 3×, 5×, until stopped, off
               on the button itself, which nothing on screen said. While
               repeating it holds which ayah and which pass. */}
@@ -789,11 +887,14 @@ export default function FollowAlong({
             <Repeat1 size={17} className="shrink-0" />
             {/* Which ayah is the tinted block above; this says which pass. */}
             <span className="truncate tabular-nums">
+              {/* Short: three chips share the row (Words, Dec 2026), and
+                  "Repeat ayah" / "Repeat 2 of 5" were cut to "Repeat …".
+                  The icon says repeat; the label says which pass. */}
               {ayahLoop
                 ? ayahLoop.times === null || ayahLoop.left === null
-                  ? "Repeat ∞"
-                  : `Repeat ${ayahLoop.times - ayahLoop.left + 1} of ${ayahLoop.times}`
-                : "Repeat ayah"}
+                  ? "∞"
+                  : `${ayahLoop.times - ayahLoop.left + 1} of ${ayahLoop.times}`
+                : "Repeat"}
             </span>
           </button>
           {/* English under each ayah, off by default; remembered on this
@@ -807,6 +908,20 @@ export default function FollowAlong({
           >
             <Languages size={17} className="shrink-0" />
             English
+          </button>
+          {/* The word being recited, lit (lib/word-light.ts). On by
+              default, remembered on this phone; off where this recitation
+              has no word times, so the row never changes shape. */}
+          <button
+            type="button"
+            onClick={toggleWords}
+            disabled={!hasWords}
+            aria-pressed={hasWords && wordsOn}
+            aria-label={wordsOn ? "Stop lighting each word" : "Light each word"}
+            className={chip(hasWords && wordsOn)}
+          >
+            <WholeWord size={17} className="shrink-0" />
+            Words
           </button>
         </div>
       </footer>
@@ -909,6 +1024,41 @@ export default function FollowAlong({
 function uniqueAyat(ayat: TimedAyah[]): TimedAyah[] {
   const seen = new Set<number>();
   return ayat.filter((a) => (seen.has(a.ayah) ? false : (seen.add(a.ayah), true)));
+}
+
+const WORD_LIGHT_KEY = "layl:word-light";
+
+/**
+ * Whether the word being recited is lit, remembered on this phone. On
+ * unless switched off: it is the point of the measuring, and an ayah it
+ * can't light carries on lighting whole either way.
+ */
+function useWordLightPreference(): [boolean, (on: boolean) => void] {
+  const on = useSyncExternalStore(
+    subscribeWordLight,
+    () => {
+      try {
+        return window.localStorage.getItem(WORD_LIGHT_KEY) !== "0";
+      } catch {
+        return true;
+      }
+    },
+    () => true,
+  );
+  const set = (value: boolean) => {
+    try {
+      window.localStorage.setItem(WORD_LIGHT_KEY, value ? "1" : "0");
+    } catch {
+      /* private browsing: it just won't be remembered */
+    }
+    window.dispatchEvent(new Event(WORD_LIGHT_KEY));
+  };
+  return [on, set];
+}
+
+function subscribeWordLight(callback: () => void) {
+  window.addEventListener(WORD_LIGHT_KEY, callback);
+  return () => window.removeEventListener(WORD_LIGHT_KEY, callback);
 }
 
 const MEANING_KEY = "layl:show-meaning";

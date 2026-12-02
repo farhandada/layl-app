@@ -33,6 +33,7 @@ import { ayahOwnText, basmalaText, loadBySurah } from "@/lib/quran-corpus";
 import { arabicWords } from "@/lib/arabic";
 import { BREAK_CHECK_VERSION, breakCheckAvailable, checkBreaks } from "@/lib/break-check";
 import { SLEEP_STOPS_VERSION, sleepStopsFor } from "@/lib/sleep-stops";
+import { measureWordTimes, storedWords, wordTimesAvailable } from "@/lib/word-times";
 import { findSilences } from "@/lib/audio-trim";
 import { loudnessEnvelope, snapStartsToVoice, startAtOnset } from "@/lib/audio-onset";
 import {
@@ -635,6 +636,20 @@ export async function alignTrack(
     // recitation to its end, and `pnpm sleep:stops` picks it up.
     const stops = await sleepStopsFor(copy.filePath, timings, located.surahNumber).catch(() => null);
 
+    // When each word starts, for word-by-word follow-along (lib/word-light.ts),
+    // measured against *these* timings and the passes just heard. Best effort:
+    // none measured means every ayah lights whole, and `pnpm words:measure`
+    // picks it up.
+    const [words] = wordTimesAvailable()
+      ? await measureWordTimes([
+          {
+            audioPath: copy.filePath,
+            surahNumber: located.surahNumber,
+            timings: [...timings, ...(checked?.passes ?? [])],
+          },
+        ]).catch(() => [null])
+      : [null];
+
     await withRetry("storing the timings", () =>
       prisma.track.update({
         where: { id: trackId },
@@ -656,6 +671,7 @@ export async function alignTrack(
                 }
               : {}),
             ...(stops ? { sleepStops: stops, sleepStopsCheck: SLEEP_STOPS_VERSION } : {}),
+            ...(words ? storedWords(words) : {}),
           },
         },
       }),

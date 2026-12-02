@@ -5,6 +5,7 @@ import { clearOfAyat } from "@/lib/gap-skip";
 import { withPasses } from "@/lib/missed-passes";
 import { ayahOwnText, basmalaText, loadBySurah } from "@/lib/quran-corpus";
 import { translationOf } from "@/lib/translation";
+import { leadWordStarts, startsInEditedTime, wordsFor } from "@/lib/word-light";
 
 export type TimedAyah = {
   ayah: number;
@@ -13,6 +14,12 @@ export type TimedAyah = {
   startSeconds: number;
   endSeconds: number;
   confidence: number;
+  /**
+   * When each word starts, one per word of `text` split on whitespace, in
+   * the same time as the ayah. Only where the words measured cleanly
+   * (lib/word-light.ts); absent, the ayah lights whole.
+   */
+  wordStarts?: number[];
 };
 
 /**
@@ -56,6 +63,10 @@ export function timedAyat(
 
       const start = edited ? toEditedTime(edited, t.startSeconds) : t.startSeconds;
       const end = edited ? toEditedTime(edited, t.endSeconds) : t.endSeconds;
+      const measured = wordsFor(timeline.words, t, text.split(/\s+/).filter(Boolean).length);
+      const wordStarts = measured
+        ? startsInEditedTime(measured, edited ? (x) => toEditedTime(edited, x) : null)
+        : null;
 
       return {
         ayah: t.ayah,
@@ -66,6 +77,7 @@ export function timedAyat(
         startSeconds: start,
         endSeconds: end,
         confidence: t.confidence,
+        ...(wordStarts ? { wordStarts } : {}),
       };
     })
     .filter((a) => a !== null)
@@ -85,6 +97,11 @@ export function timedAyat(
   // re-align. mp3quran's published timings are their own and left alone. The
   // larger misses (0.4-0.7s) want snapping to the onset at alignment time.
   if (timeline.method !== "published") leadStarts(ayat);
+  // Word starts are always CTC's, whatever timed the ayat, so always led —
+  // and never ahead of their ayah as served.
+  for (const a of ayat) {
+    if (a.wordStarts) a.wordStarts = leadWordStarts(a.wordStarts, a.startSeconds, ONSET_LEAD_SECONDS);
+  }
   return ayat;
 }
 

@@ -221,6 +221,15 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
 - **Alignment never runs in a request**: `lib/align-track.ts` from the worker
   (best effort, swallows errors) or `pnpm ayat:align` at home;
   `MIN_ALIGNMENT_COVERAGE` refuses.
+- **Word by word lights only words two readings agree on**
+  (`scripts/word_times.py`, `lib/word-light.ts`): every word scores ≥0.5,
+  a free reading finds the same words once at the same times, and a word
+  lit ≥1.5s, read alone, holds no other word of its ayah (a reciter going
+  back). Stored in `ayahTimings.words` (`wordsCheck`), keyed by the ayah
+  start measured against; anything else lights the ayah whole. Starts only,
+  served 0.12s early; the patch glides along a line (`lib/word-patch.ts`),
+  the Words chip switches it. `pnpm words:measure`, `pnpm test:word-light`,
+  `pnpm test:words-phone`.
 - **Follow-along is offered only where reading along agrees**
   (`lib/read-along.ts`, `READ_ALONG_MIN`); missed repeats become passes
   (`lib/missed-passes.ts`).

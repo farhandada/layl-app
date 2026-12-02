@@ -3176,6 +3176,46 @@ mushaf streaming from archive.org and 7 unreferenced files deleted, R2 went
 from 6.03GB to 3.27GB. A downloaded recitation on a phone points at the old
 address and has to be downloaded again.
 
+### Word by word lights only what two readings agree on (Dec 1 2026)
+
+The owner asked whether follow-along could go word by word instead of ayah
+by ayah; built after a probe on four recordings (Maher's Ar-Rahman,
+Abdulbasit's Al-Ahzab, Al-Ajmy's Maryam, Abualnaja's Ash-Shu'ara; 355 ayat).
+Each ayah is force-aligned alone, told the words the app shows, inside its
+stored ayah window, so no new timeline is needed and published timings get
+words too. Mac CPU: an eighth of real time.
+
+**What goes wrong is a reciter going back inside an ayah.** The text holds
+the words once, so alignment stretches one copy over both sayings and the
+wrong word stays lit. Found four: Ar-Rahman 31 ("sanafrughu lakum ayyuha"
+said from 135.3s and again from 139.9s), Ar-Rahman 33 (a word said again 6s
+on), Maryam 67 and 69 (back to "ashaddu" at 826.7s after reaching "ar-rahm").
+Three rules, each from one of them: a word's letters must score ≥0.5 (0.3 let
+55:31 through; 0.6 would refuse the refrain's "ala'i", placed right at 0.56);
+a free reading of the same frames must find the same words once, within
+0.25s (caught 55:33); and a word that would stay lit 1.5s or more is read
+again alone and must hold no other word of the ayah (caught 19:69, which the
+free reading of the whole window heard as blanks over plain speech). Reading
+*every* word alone instead refused 14 more of Al-Ahzab, all mishearings of a
+short word in a tight window ("bima" as "lima"), none a repeat. Result: 301
+of 355 ayat word by word (85%); the rest light whole, as before. The free
+reading is the same model, so agreement is not proof; the owner's ear is.
+
+**Starts only.** A word's end is its last letter's first frame; on a held
+madd that is seconds before the sound stops, so a fill across the word
+(Apple Music's way) would finish early and sit. The patch moves on starts,
+served 0.12s early like ayah starts.
+
+**The look** went through the owner: said words lit with the rest dim (as
+built first) — "don't like it"; a green word — turned down for the patch
+behind the word (look 4); then "a little bit more seamless" and a switch
+"right there". So one layer behind the list holds two patches: one glides to
+the next word along a line (200ms, the sheet curve), across a line break or a
+new ayah the old fades where it is and the other appears; the Words chip
+beside Repeat and English turns it off, remembered on the phone. Repeat's
+labels shortened to fit three chips ("Repeat", "2 of 5"). The look is
+explicitly not final: the owner will do the design pass after.
+
 ## Conventions
 
 - **Comments explain *why*, not *what*.** Most valuable on the non-obvious

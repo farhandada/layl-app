@@ -1,0 +1,189 @@
+/**
+ * When each word starts, measured for the stored timelines and written beside
+ * their timings: word-by-word follow-along (lib/word-light.ts says what is
+ * served, scripts/word_times.py what passes and why).
+ *
+ *   pnpm words:measure --all [--dry-run] [--force] [--chunk N] [--limit N]
+ *   pnpm words:measure <trackId…> [--dry-run]
+ *
+ * At home only: it needs FORCED_ALIGN_PYTHON. Against production with the
+ * usual dotenv override (CLAUDE.md, "Scripts against production"); check the
+ * `--dry-run` count first.
+ *
+ * Measured in two phases so a long run lets Neon sleep (lib/db-activity.ts):
+ * the rows are read once, every recording is measured into
+ * ~/.cache/layl-words (keyed by its timings, so a rerun after a stop picks up
+ * where it was), and only then are the rows written, in one short pass. A row
+ * is written only if its timings are still the ones measured, onto the row as
+ * it is then; the rows as they were go to ~/.cache/forced-align/backups.
+ *
+ * Throughput, Dec 1 2026, the Mac's CPU: an eighth of real time. Recordings
+ * are fetched a chunk at a time while the model holds one batch.
+ */
+import "dotenv/config";
+import { createHash } from "node:crypto";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { prisma } from "@/lib/prisma";
+import { Prisma } from "@/app/generated/prisma/client";
+import { localCopy, type LocalCopy } from "@/lib/align-track";
+import { parseAyahTimeline } from "@/lib/ayah-timeline";
+import { WORDS_VERSION } from "@/lib/word-light";
+import { measureWordTimes, storedWords, wordTimesAvailable, type WordTimesResult } from "@/lib/word-times";
+
+const CACHE = path.join(os.homedir(), ".cache", "layl-words");
+
+function flag(args: string[], name: string, fallback: number): number {
+  const at = args.indexOf(name);
+  return at === -1 ? fallback : Math.max(1, Number(args[at + 1]) || fallback);
+}
+
+async function main() {
+  const args = process.argv.slice(2);
+  const dryRun = args.includes("--dry-run");
+  const force = args.includes("--force");
+  const all = args.includes("--all");
+  const chunk = flag(args, "--chunk", 6);
+  const limit = flag(args, "--limit", Infinity);
+  const ids = args.filter((a, i) => !a.startsWith("--") && !["--chunk", "--limit"].includes(args[i - 1]));
+  if (!all && ids.length === 0) {
+    console.error("usage: pnpm words:measure <trackId…> | --all  [--dry-run] [--force] [--chunk N] [--limit N]");
+    process.exit(1);
+  }
+  if (!wordTimesAvailable()) {
+    console.error("FORCED_ALIGN_PYTHON is not set: word times are measured at home, with the alignment model.");
+    process.exit(1);
+  }
+
+  const tracks = await prisma.track.findMany({
+    where: { ...(all ? {} : { id: { in: ids } }), ayahTimings: { not: Prisma.DbNull } },
+    select: {
+      id: true,
+      title: true,
+      surahNumber: true,
+      ayahTimings: true,
+      audioUrl: true,
+      originalAudioUrl: true,
+      reciter: { select: { name: true } },
+    },
+    orderBy: { createdAt: "asc" },
+  });
+  // Read once; nothing touches the DB again until the write pass.
+  await prisma.$disconnect();
+
+  const due = tracks
+    .flatMap((t) => {
+      const timeline = parseAyahTimeline(t.ayahTimings);
+      if (!timeline || timeline.surahNumber !== t.surahNumber) return [];
+      const row = t.ayahTimings as Record<string, unknown>;
+      if (!force && row.wordsCheck === WORDS_VERSION) return [];
+      // Words are measured against the timings *and* the passes: both are
+      // served, and a pass is an ayah recited again.
+      const timings = [...timeline.timings, ...(timeline.passes ?? [])].map((x) => ({
+        ayah: x.ayah,
+        startSeconds: x.startSeconds,
+        endSeconds: x.endSeconds,
+      }));
+      const key = createHash("sha1")
+        .update(`${WORDS_VERSION}|${t.originalAudioUrl ?? t.audioUrl}|${JSON.stringify(row.timings)}`)
+        .digest("hex")
+        .slice(0, 16);
+      const seconds = Math.max(0, ...timings.map((x) => x.endSeconds));
+      return [{ t, timeline, timings, cache: path.join(CACHE, `${t.id}-${key}.json`), seconds }];
+    })
+    .slice(0, limit);
+  const hours = due.reduce((s, d) => s + d.seconds, 0) / 3600;
+  console.log(
+    `${tracks.length} timeline(s), ${due.length} to measure (${hours.toFixed(1)}h of recitation, ` +
+      `~${(hours / 8).toFixed(1)}h at an eighth of real time)${dryRun ? " — dry run, nothing measured or written" : ""}`,
+  );
+  if (dryRun) return;
+
+  await fs.mkdir(CACHE, { recursive: true });
+  const results = new Map<string, WordTimesResult>();
+  let failed = 0;
+  for (const d of due) {
+    const cached = await fs.readFile(d.cache, "utf8").then((s) => JSON.parse(s) as WordTimesResult).catch(() => null);
+    if (cached) results.set(d.t.id, cached);
+  }
+  const todo = due.filter((d) => !results.has(d.t.id));
+  if (results.size) console.log(`${results.size} already measured (cache), ${todo.length} to go`);
+
+  for (let i = 0; i < todo.length; i += chunk) {
+    const group = todo.slice(i, i + chunk);
+    const copies: LocalCopy[] = await Promise.all(group.map((d) => localCopy(d.t.originalAudioUrl ?? d.t.audioUrl)));
+    const ready = group.flatMap((d, k) => {
+      const c = copies[k];
+      if ("reason" in c) {
+        failed++;
+        console.log(`${d.t.reciter?.name ?? "?"} · ${d.t.title}: couldn't fetch — ${c.reason}`);
+        return [];
+      }
+      return [{ d, c }];
+    });
+    try {
+      const out = await measureWordTimes(
+        ready.map(({ d, c }) => ({ audioPath: c.filePath, surahNumber: d.timeline.surahNumber, timings: d.timings })),
+      );
+      for (let k = 0; k < ready.length; k++) {
+        const { d } = ready[k];
+        const r = out[k];
+        const label = `${i + k + 1}/${todo.length} ${d.t.reciter?.name ?? "?"} · ${d.t.title}`;
+        if (!r) {
+          failed++;
+          console.log(`${label}: not measured`);
+          continue;
+        }
+        results.set(d.t.id, r);
+        await fs.writeFile(d.cache, JSON.stringify(r));
+        console.log(`${label}: ${r.passed}/${r.checked} ayat word by word`);
+      }
+    } finally {
+      await Promise.all(copies.map((c) => ("cleanup" in c ? c.cleanup() : null)));
+    }
+  }
+
+  // The write pass: short, so the DB is awake only for it.
+  const backup: { id: string; ayahTimings: unknown }[] = [];
+  let written = 0;
+  let checked = 0;
+  let passed = 0;
+  for (const d of due) {
+    const r = results.get(d.t.id);
+    if (!r) continue;
+    checked += r.checked;
+    passed += r.passed;
+    const fresh = await prisma.track.findUnique({ where: { id: d.t.id }, select: { ayahTimings: true } });
+    const now = fresh?.ayahTimings as Record<string, unknown> | null;
+    if (!now || JSON.stringify(now.timings) !== JSON.stringify((d.t.ayahTimings as Record<string, unknown>).timings)) {
+      failed++;
+      console.log(`${d.t.title}: its timings changed since it was measured — not written`);
+      continue;
+    }
+    backup.push({ id: d.t.id, ayahTimings: now });
+    await prisma.track.update({
+      where: { id: d.t.id },
+      data: { ayahTimings: { ...now, ...storedWords(r) } as Prisma.InputJsonValue },
+    });
+    written++;
+  }
+  if (backup.length > 0) {
+    const dir = path.join(os.homedir(), ".cache", "forced-align", "backups");
+    await fs.mkdir(dir, { recursive: true });
+    const file = path.join(dir, `word-times-${new Date().toISOString().replace(/[:.]/g, "-")}.json`);
+    await fs.writeFile(file, JSON.stringify(backup));
+    console.log(`rows as they were: ${file}`);
+  }
+  console.log(
+    `${passed}/${checked} ayat word by word (${checked ? ((100 * passed) / checked).toFixed(1) : "0"}%), ` +
+      `${written} recording(s) written${failed ? `, ${failed} not` : ""}`,
+  );
+  await prisma.$disconnect();
+  if (failed) process.exit(1);
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

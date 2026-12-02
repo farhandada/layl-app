@@ -10,6 +10,7 @@
  *
  * Times here are offsets in the **original** recording, matching editMap.
  */
+import { parseWords, type MeasuredAyahWords } from "@/lib/word-light";
 
 /**
  * What the current aligner writes, and the only thing `pnpm ayat:align` treats
@@ -129,6 +130,13 @@ export type AyahTimeline = {
    * `sleepStopsCheck`, the measurer's version, like the breaks.
    */
   sleepStops: { fromSeconds: number; toSeconds: number }[] | null;
+  /**
+   * When each word starts, for the ayat whose words measured cleanly
+   * (lib/word-light.ts, scripts/word_times.py), original offsets. **Null
+   * where nobody has measured**: those ayat light whole. Believed only
+   * beside `wordsCheck`.
+   */
+  words: MeasuredAyahWords[] | null;
 };
 
 /**
@@ -236,6 +244,7 @@ export function parseAyahTimeline(value: unknown): AyahTimeline | null {
             .filter((p) => p.fromSeconds >= 0 && p.toSeconds > p.fromSeconds)
             .sort((a, b) => a.fromSeconds - b.fromSeconds)
         : null,
+    words: parseWords(raw),
   };
 }
 

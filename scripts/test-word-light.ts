@@ -1,0 +1,94 @@
+/**
+ * Word by word, as served: every way a stored word list must be refused
+ * rather than light the wrong word, and the lead and edit conversion of the
+ * ones that pass (lib/word-light.ts, through lib/track-ayat.ts).
+ *
+ *   pnpm test:word-light
+ *
+ * Pure: the corpus off disk, no DB. Run with the react-server condition so
+ * track-ayat's "server-only" loads.
+ */
+import { parseAyahTimeline } from "../lib/ayah-timeline";
+import { timedAyat } from "../lib/track-ayat";
+import { WORDS_VERSION, leadWordStarts, parseWords, startsInEditedTime, wordIndexAt } from "../lib/word-light";
+
+let fail = 0;
+const check = (label: string, ok: boolean, detail = "") => {
+  if (!ok) fail++;
+  console.log(`${ok ? "ok  " : "FAIL"}  ${label.padEnd(58)} ${detail}`);
+};
+
+// Ar-Rahman 13 is four words: فَبِأَيِّ ءَالَآءِ رَبِّكُمَا تُكَذِّبَانِ
+const timings = [
+  { ayah: 12, startSeconds: 40, endSeconds: 45, confidence: 1 },
+  { ayah: 13, startSeconds: 46, endSeconds: 50.5, confidence: 1 },
+  { ayah: 14, startSeconds: 51, endSeconds: 56, confidence: 1 },
+];
+const starts13 = [46.37, 47.14, 48.9, 49.87];
+const row = (words: unknown, extra: Record<string, unknown> = {}) => ({
+  version: 3,
+  method: "forced",
+  surahNumber: 55,
+  firstAyah: 12,
+  lastAyah: 14,
+  coverage: 1,
+  timings,
+  words,
+  wordsCheck: WORDS_VERSION,
+  ...extra,
+});
+const served = (raw: unknown, editMap: unknown = null) => {
+  const timeline = parseAyahTimeline(raw)!;
+  return timedAyat(timeline, { editMap, durationSeconds: 100 });
+};
+const ayah13 = (raw: unknown, editMap: unknown = null) => served(raw, editMap).find((a) => a.ayah === 13);
+
+console.log("=== stored, measured against these timings ===");
+const good = ayah13(row([{ ayah: 13, at: 46, starts: starts13 }]));
+check("words served", Boolean(good?.wordStarts), JSON.stringify(good?.wordStarts));
+check("one per word of the text", good?.wordStarts?.length === good?.text.split(/\s+/).length);
+check(
+  "each served 0.12s early, as ayah starts are",
+  Boolean(good?.wordStarts && good.wordStarts.slice(1).every((s, i) => Math.abs(s - (starts13[i + 1] - 0.12)) < 1e-6)),
+);
+check(
+  "never ahead of the ayah as served",
+  Boolean(good?.wordStarts && good.startSeconds <= good.wordStarts[0]),
+  `${good?.startSeconds} <= ${good?.wordStarts?.[0]}`,
+);
+check("ayat without words light whole", served(row([{ ayah: 13, at: 46, starts: starts13 }])).filter((a) => a.wordStarts).length === 1);
+
+console.log("\n=== refused: lit whole instead ===");
+check("no words stored", !ayah13(row(undefined))?.wordStarts);
+check("an older measurer's words", !ayah13({ ...row([{ ayah: 13, at: 46, starts: starts13 }]), wordsCheck: WORDS_VERSION - 1 })?.wordStarts);
+check("ayah re-timed since (start moved 0.3s)", !ayah13(row([{ ayah: 13, at: 45.7, starts: starts13 }]))?.wordStarts);
+check("word count isn't the text's", !ayah13(row([{ ayah: 13, at: 46, starts: starts13.slice(0, 3) }]))?.wordStarts);
+check("starts out of order", !ayah13(row([{ ayah: 13, at: 46, starts: [46.37, 48.9, 47.14, 49.87] }]))?.wordStarts);
+check("words for a different ayah", !ayah13(row([{ ayah: 14, at: 46, starts: starts13 }]))?.wordStarts);
+// An edit that cuts between the second and third word: the ayah survives
+// (it is longer than the cut) but lighting across the join would be wrong.
+const cutInside = { version: 2, segments: [{ start: 0, end: 48, keep: true }, { start: 48, end: 48.5, keep: false }, { start: 48.5, end: 100, keep: true }], sourceDurationSeconds: 100 };
+check("an edit cut between two of its words", !ayah13(row([{ ayah: 13, at: 46, starts: starts13 }]), cutInside)?.wordStarts);
+
+console.log("\n=== edited time ===");
+const cutBefore = { version: 2, segments: [{ start: 0, end: 10, keep: false }, { start: 10, end: 100, keep: true }], sourceDurationSeconds: 100 };
+const moved = ayah13(row([{ ayah: 13, at: 46, starts: starts13 }]), cutBefore);
+check(
+  "a cut before the ayah moves every word with it",
+  Boolean(moved?.wordStarts && Math.abs(moved.wordStarts[2] - (48.9 - 10 - 0.12)) < 1e-6),
+  JSON.stringify(moved?.wordStarts),
+);
+
+console.log("\n=== pieces ===");
+check("parseWords: none without the stamp", parseWords({ words: [{ ayah: 1, at: 0, starts: [1] }] }) === null);
+check("startsInEditedTime: unedited is a copy", JSON.stringify(startsInEditedTime([1, 2], null)) === "[1,2]");
+check("leadWordStarts: keeps 50ms between words", JSON.stringify(leadWordStarts([10, 10.06], 9.9, 0.12)) === "[9.9,9.95]");
+check("wordIndexAt: before the first word", wordIndexAt([1, 2, 3], 0.5) === -1);
+check("wordIndexAt: on a start", wordIndexAt([1, 2, 3], 2) === 1);
+check("wordIndexAt: after the last", wordIndexAt([1, 2, 3], 9) === 2);
+
+if (fail) {
+  console.log(`\n${fail} failed`);
+  process.exit(1);
+}
+console.log("\nall passed");

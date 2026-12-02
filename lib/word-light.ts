@@ -1,0 +1,96 @@
+/**
+ * Word by word: when each word of an ayah starts, as the phone plays it.
+ *
+ * Measured at home by scripts/word_times.py and kept inside `ayahTimings`
+ * (`words`, stamped `wordsCheck`), keyed by the ayah start each was measured
+ * against. Only ayat whose words passed its three checks are stored at all;
+ * the rest light whole, as before. A wrong word lit is a wrong label, so
+ * every rule here refuses rather than guesses: an ayah whose start has moved
+ * since (re-aligned), whose words don't match the text's count, or that an
+ * edit cut through, gets no words.
+ *
+ * Pure: no corpus, no DB. `pnpm test:word-light`.
+ */
+
+/** Bumped when what the measurer means by a passing ayah changes. */
+export const WORDS_VERSION = 1;
+
+/** One passing ayah, as stored: original offsets, starts only. */
+export type MeasuredAyahWords = { ayah: number; at: number; starts: number[] };
+
+/**
+ * The stored words, or null where nobody has measured (or under an older
+ * measurer: unknown is not lit word by word).
+ */
+export function parseWords(raw: unknown): MeasuredAyahWords[] | null {
+  if (!raw || typeof raw !== "object") return null;
+  const row = raw as Record<string, unknown>;
+  if (row.wordsCheck !== WORDS_VERSION || !Array.isArray(row.words)) return null;
+  const out: MeasuredAyahWords[] = [];
+  for (const w of row.words as Record<string, unknown>[]) {
+    const ayah = Number(w?.ayah);
+    const at = Number(w?.at);
+    const starts = Array.isArray(w?.starts) ? (w.starts as unknown[]).map(Number) : [];
+    if (!Number.isInteger(ayah) || ayah < 0 || !Number.isFinite(at) || starts.length === 0) continue;
+    if (!starts.every((s, i) => Number.isFinite(s) && (i === 0 || s > starts[i - 1]))) continue;
+    out.push({ ayah, at, starts });
+  }
+  return out;
+}
+
+/**
+ * How far a stored start may sit from the one a word list was measured
+ * against and still be that recitation of the ayah. Copied, not measured,
+ * so anything beyond rounding means the ayah was re-timed after its words.
+ */
+const SAME_START_SECONDS = 0.01;
+
+/** The words for one timing (original offsets), or null. */
+export function wordsFor(
+  measured: MeasuredAyahWords[] | null,
+  timing: { ayah: number; startSeconds: number },
+  wordCount: number,
+): number[] | null {
+  if (!measured) return null;
+  const hit = measured.find((m) => m.ayah === timing.ayah && Math.abs(m.at - timing.startSeconds) <= SAME_START_SECONDS);
+  if (!hit || hit.starts.length !== wordCount) return null;
+  return hit.starts;
+}
+
+/**
+ * Word starts moved into edited time, or null if an edit cut through them.
+ * An edit keeps stretches whole, so inside one kept stretch every gap
+ * between words survives exactly; a gap that shrank means a cut fell
+ * between two words, and lighting across it would be lighting a join.
+ */
+export function startsInEditedTime(starts: number[], toEdited: ((t: number) => number) | null): number[] | null {
+  if (!toEdited) return starts.slice();
+  const moved = starts.map(toEdited);
+  for (let i = 1; i < starts.length; i++) {
+    if (Math.abs(moved[i] - moved[0] - (starts[i] - starts[0])) > 0.02) return null;
+  }
+  return moved;
+}
+
+/**
+ * Served a beat early, as ayah starts are (`leadStarts`, lib/track-ayat.ts):
+ * a CTC start is where a letter peaks, 30-80ms after the sound begins, and
+ * the light arriving after the voice reads as late. Never earlier than the
+ * ayah's own served start, and each word still after the one before.
+ */
+export function leadWordStarts(starts: number[], ayahStart: number, lead: number): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < starts.length; i++) {
+    const floor = i === 0 ? ayahStart : out[i - 1] + 0.05;
+    // To the millisecond: past that is float noise on the wire.
+    out.push(Math.round(Math.max(floor, starts[i] - lead) * 1000) / 1000);
+  }
+  return out;
+}
+
+/** Which word is being said at `t`: the last one started, or -1 before the first. */
+export function wordIndexAt(starts: number[], t: number): number {
+  let n = 0;
+  while (n < starts.length && starts[n] <= t) n++;
+  return n - 1;
+}
