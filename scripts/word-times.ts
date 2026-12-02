@@ -68,7 +68,9 @@ async function main() {
       originalAudioUrl: true,
       reciter: { select: { name: true } },
     },
-    orderBy: { createdAt: "asc" },
+    // Most played first, so a long run reaches what is listened to soonest
+    // (with --limit, a run in rounds lights those first).
+    orderBy: [{ playCount: "desc" }, { createdAt: "asc" }],
   });
   // Read once; nothing touches the DB again until the write pass.
   await prisma.$disconnect();
