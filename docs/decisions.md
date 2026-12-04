@@ -3261,6 +3261,16 @@ patches cross over 280ms. A new ayah or a seek still fades the old and
 places the new. `pnpm test:words-phone` holds the crossfade (fails with it
 reverted: 0 frames with both part-lit).
 
+**The button, Dec 4 2026.** Shown as a video of the chip pressed, the owner
+asked for stills of the icon instead; then, of icons (ab / an Arabic word
+كلمة / a line with one word lit / a letter / a highlighter) and names
+(Follow / Glow / Trace / Live / none), named it **"Word by word"**. That
+name fits whole only beside a small icon (the Arabic word cut it to "Word
+by…"), so the ab icon stays, and the row is shared by each chip's own width
+(77 : 81 : 117) instead of thirds, chip padding 6px: fixed shares, so a
+label changing ("2 of 5") moves nothing. Whole on a 375pt phone;
+`pnpm test:words-phone` holds it (failed with the first, rounder shares).
+
 ## Conventions
 
 - **Comments explain *why*, not *what*.** Most valuable on the non-obvious

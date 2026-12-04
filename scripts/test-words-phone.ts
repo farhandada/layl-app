@@ -242,6 +242,21 @@ async function main() {
   );
   check("three chips, none under 44pt", row.length === 3 && row.every((c) => c.h >= 44 && c.w >= 44), row.map((c) => `${c.text} ${Math.round(c.w)}×${Math.round(c.h)}`).join(", "));
   check("…and no label cut short", row.every((c) => !c.cut), row.filter((c) => c.cut).map((c) => c.text).join(", "));
+  // The narrowest iPhone a tester has (375pt: SE, mini): "Word by word"
+  // still whole (owner's name for it, Dec 4 2026; the row shares out by
+  // fixed parts so it gets the most).
+  const wide = page.viewportSize()!;
+  await page.setViewportSize({ width: 375, height: wide.height });
+  await page.waitForTimeout(300);
+  const narrow = await page.evaluate(() =>
+    Array.from(document.querySelectorAll<HTMLElement>("footer .grid > button")).map((b) => {
+      const label = b.querySelector<HTMLElement>("span") ?? b;
+      return { cut: label.scrollWidth > label.clientWidth + 1, text: b.textContent?.trim() };
+    }),
+  );
+  await page.setViewportSize(wide);
+  await page.waitForTimeout(300);
+  check("…nor on a 375pt phone", narrow.every((c) => !c.cut), narrow.filter((c) => c.cut).map((c) => c.text).join(", "));
   await page.locator('button[aria-label="Stop lighting each word"]').tap();
   await page.waitForTimeout(400);
   const off = await state(page);

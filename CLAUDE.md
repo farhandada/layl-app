@@ -228,7 +228,7 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   back). Stored in `ayahTimings.words` (`wordsCheck`), keyed by the ayah
   start measured against; anything else lights the ayah whole. Starts only,
   served 0.12s early; the patch glides along a line (`lib/word-patch.ts`),
-  the Words chip switches it. `pnpm words:measure`, `pnpm test:word-light`,
+  the "Word by word" chip switches it. `pnpm words:measure`, `pnpm test:word-light`,
   `pnpm test:words-phone`.
 - **Follow-along is offered only where reading along agrees**
   (`lib/read-along.ts`, `READ_ALONG_MIN`); missed repeats become passes
@@ -367,13 +367,13 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   in `app/globals.css`): a Home Screen app lays an unscrollable page out 62pt
   short, and every fixed layer stops there. Check sheets in the Simulator's
   Home Screen app, not Safari (`pnpm test:phone fullheight`).
-- A picture that runs behind the clock (the reciter band) mounts
 - **A screen opened from another starts at its top**
   (`components/scroll-top-on-push.tsx`): Next skips its own scroll when the
   new page's top is on screen, and under the clock a list scrolled <62pt
   passed its offset on. Back keeps its place (`pnpm test:phone pushtop`).
 - A reciter page's Popular shows each surah's number, never its place: the
   column is the surah's number on the whole page (`pnpm test:phone popularnum`).
+- A picture that runs behind the clock (the reciter band) mounts
   `TopFadeAtRest`, or the layout's status-bar fade covers its top in the Home
   Screen app (`pnpm test:phone band`).
 - **Sheets and overlays portal to `document.body`** (`BottomSheet`, the

@@ -653,7 +653,7 @@ export default function FollowAlong({
   // tint alone it was hard to tell from off, and filled solid the pair was a
   // green bar across the bottom of a screen whose one accent is the ayah mark.
   const chip = (on: boolean) =>
-    `flex h-12 min-w-0 items-center justify-center gap-2 rounded-full px-3 text-sm font-semibold transition-colors disabled:opacity-30 ${
+    `flex h-12 min-w-0 items-center justify-center gap-1.5 rounded-full px-1.5 text-sm font-semibold transition-colors disabled:opacity-30 ${
       on ? "bg-accent/15 text-accent ring-[1.5px] ring-accent/80 ring-inset" : "bg-surface-2 text-text"
     }`;
 
@@ -867,7 +867,12 @@ export default function FollowAlong({
             <SkipForward size={24} fill="currentColor" />
           </button>
         </div>
-        <div className="mx-auto mt-2.5 grid w-full max-w-[372px] grid-cols-3 gap-2">
+        {/* Shares of the row, not sizes of the labels: the chips never move
+            as a label changes ("Repeat" to "2 of 5"). The shares are each
+            chip's own width (icon, gap and longest label, in pt), so
+            "Word by word" (owner's name for it, Dec 4 2026) shows whole on a
+            375pt phone; test:words-phone holds it. */}
+        <div className="mx-auto mt-2.5 grid w-full max-w-[372px] grid-cols-[minmax(0,77fr)_minmax(0,81fr)_minmax(0,117fr)] gap-2">
           {/* One tap opens the counts. It cycled 3×, 5×, until stopped, off
               on the button itself, which nothing on screen said. While
               repeating it holds which ayah and which pass. */}
@@ -921,7 +926,7 @@ export default function FollowAlong({
             className={chip(hasWords && wordsOn)}
           >
             <WholeWord size={17} className="shrink-0" />
-            Words
+            <span className="truncate">Word by word</span>
           </button>
         </div>
       </footer>
