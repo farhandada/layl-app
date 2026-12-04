@@ -30,6 +30,8 @@ export const RECITER_ALSO_KNOWN_AS: Readonly<Record<string, readonly string[]>> 
   "Ahmad Al-Ajmy": ["أحمد العجمي"],
   "Saad Al-Ghamdi": ["سعد الغامدي"],
   "Youssef Gebril": ["Jibril", "Jibreel"],
+  // Seeded Dec 3 2026 from mp3quran, which spells him "Hasan Saleh".
+  "Hassan Saleh": ["Hasan Saleh", "حسن صالح"],
 };
 
 export function reciterAlsoKnownAs(name: string | null | undefined): readonly string[] {

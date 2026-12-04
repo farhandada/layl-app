@@ -46,8 +46,16 @@
  * right *length* for our file and has to *agree with the timeline already
  * stored*, which was produced independently from the audio. A track failing
  * either keeps what it had and is named.
+ *
+ * Reciters seeded since keep mp3quran's new address,
+ * `cdn.mp3quran.net/audio/<slug>/rN/`, and are keyed by `<slug>/rN`. That is
+ * the very `folder_url` the timing API lists for the read
+ * (`api/v3/ayat_timing/reads`), so the match is the publisher's own, not a
+ * guess; the length check still applies to every track.
  */
 import "dotenv/config";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { AYAH_TIMELINE_VERSION, parseAyahTimeline, type AyahTiming } from "../lib/ayah-timeline";
 import { prisma } from "../lib/prisma";
 import { loadBySurah } from "../lib/quran-corpus";
@@ -62,6 +70,8 @@ const READS: Record<string, number> = {
   yasser: 92,
   afs: 123,
   shatri: 4,
+  // Hassan Saleh, seeded Dec 3 2026: folder_url hassan-saleh/r1/ is read 299.
+  "hassan-saleh/r1": 299,
 };
 
 /**
@@ -80,6 +90,41 @@ const MAX_TAIL_SECONDS = 30;
  */
 const AGREE_SECONDS = 6;
 const MIN_AGREEMENT = 0.6;
+
+/**
+ * A longer tail is accepted only where it is measured silent: at most this
+ * many seconds of the audio after the published end may sound above
+ * -40 dB. Hassan Saleh's files close on 60-110s of silence; after the
+ * published end Al-Mulk sounds 0.9s, Ya-Sin 1.1s, Al-Baqarah 1.1s, Al-Ahqaf
+ * 5.0s (the last word's fade), while At-Tawbah sounds 15.8s (9:129 itself
+ * runs on past the published end, so it stays refused) and the reads whose
+ * timeline stops early sound for minutes (An-Nur 1359s of 1429). A mean
+ * level was tried first and failed: the last word's reverb in the first
+ * second outweighs a minute of digital silence. Measured Dec 3 2026 with
+ * ffmpeg silencedetect over HTTP, seeking by Range.
+ */
+const MAX_VOICED_TAIL_SECONDS = 6;
+
+const execFileAsync = promisify(execFile);
+
+/** Seconds that sound above -40 dB from `fromSeconds` to `toSeconds`, or null if unmeasured. */
+async function voicedTailSeconds(url: string, fromSeconds: number, toSeconds: number): Promise<number | null> {
+  try {
+    const { stderr } = await execFileAsync(
+      "ffmpeg",
+      ["-hide_banner", "-nostats", "-ss", String(fromSeconds), "-i", url, "-af", "silencedetect=n=-40dB:d=0.5", "-f", "null", "-"],
+      { maxBuffer: 4 * 1024 * 1024, timeout: 120_000 },
+    );
+    const length = toSeconds - fromSeconds;
+    const starts = [...stderr.matchAll(/silence_start: (-?[\d.]+)/g)].map((m) => Math.max(0, Number(m[1])));
+    const ends = [...stderr.matchAll(/silence_end: ([\d.]+)/g)].map((m) => Number(m[1]));
+    const silent = starts.reduce((sum, start, i) => sum + Math.min(ends[i] ?? length, length) - start, 0);
+    return Math.max(0, length - silent);
+  } catch {
+    return null;
+  }
+}
+
 
 type Published = { ayah: number; start_time: number; end_time: number };
 
@@ -128,7 +173,9 @@ async function main() {
   const tally = { written: 0, current: 0, uncovered: 0, refused: 0 };
 
   for (const track of tracks) {
-    const code = /mp3quran\.net\/([^/]+)\/\d+\.mp3/.exec(track.audioUrl)?.[1];
+    const code =
+      /mp3quran\.net\/audio\/([^/]+\/r\d+)\/\d+\.mp3/.exec(track.audioUrl)?.[1] ??
+      /mp3quran\.net\/([^/]+)\/\d+\.mp3/.exec(track.audioUrl)?.[1];
     const read = code ? READS[code] : undefined;
     if (!read) {
       tally.uncovered++;
@@ -172,7 +219,14 @@ async function main() {
     if (numbered.length !== want) why = `${numbered.length} ayat published, the surah has ${want}`;
     else if (!monotonic) why = "published times go backwards";
     else if (end > track.durationSeconds + 2) why = `published ends at ${end.toFixed(0)}s, our file is ${track.durationSeconds}s`;
-    else if (end < track.durationSeconds - MAX_TAIL_SECONDS) why = `published ends at ${end.toFixed(0)}s, our file runs to ${track.durationSeconds}s`;
+    else if (end < track.durationSeconds - MAX_TAIL_SECONDS) {
+      const voiced = await voicedTailSeconds(track.audioUrl, end, track.durationSeconds);
+      if (voiced === null || voiced > MAX_VOICED_TAIL_SECONDS) {
+        why =
+          `published ends at ${end.toFixed(0)}s, our file runs to ${track.durationSeconds}s` +
+          (voiced === null ? " (tail not measured)" : ` and ${voiced.toFixed(1)}s of it sounds`);
+      }
+    }
 
     // The independent check: what the audio itself was measured to say.
     let agreement: number | null = null;
