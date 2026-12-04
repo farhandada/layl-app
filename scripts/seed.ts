@@ -122,6 +122,10 @@ async function main() {
       // The API doesn't publish durations. Playback fills this in, and
       // `pnpm durations:backfill` fills in everything that hasn't been played.
       durationSeconds: 0,
+      // Published as it lands: the surah is mp3quran's own label for the
+      // file, not a guess. Without it every seeded track was a draft, out of
+      // every list — Hassan Saleh's 114 sat unseen for a day (Dec 4 2026).
+      publishedAt: new Date(),
     }));
 
     const { count } = await prisma.track.createMany({
