@@ -21,6 +21,7 @@
  *   pnpm tsx scripts/cbr-convert.ts <trackId> [--apply]
  *   pnpm tsx scripts/cbr-convert.ts <trackId> --adopt [--apply]
  *   pnpm tsx scripts/cbr-convert.ts <trackId> --mono [--apply]   (see MONO)
+ *   pnpm tsx scripts/cbr-convert.ts <trackId> --adopt --mono --left [--apply]   (see LEFT)
  *
  * `--adopt` is for a recitation this app only streams, whose file is not
  * what its head says. One exists (Nov 2026): Maher Al Meaqli's Al-Insan on
@@ -66,6 +67,22 @@ const BITRATE = "256k";
  * reading would level the track wrong.
  */
 const MONO = process.argv.includes("--mono");
+
+/**
+ * `--left` (with `--adopt --mono`): a streamed recording whose right channel
+ * is its left turned upside down. Mixed to mono it cancels to near silence.
+ * That is every mono path: one speaker, a mono Bluetooth link, and every
+ * measurement here (alignment, the recitation gate, this script's own line-up
+ * check). Found Dec 3 2026 in Hassan Saleh's mp3quran mushaf: surahs 23-24,
+ * 42-47 and 55-66 read L -19 dB, R -19 dB, L+R -76 dB, correlation -1.00, and
+ * Al-Mu'minun and Ash-Shura flip partway through. Forced alignment found
+ * "nothing matched the surah" in eight of them. When every voiced stretch has
+ * the right channel equal to the left or to its negative, the left channel
+ * alone is the whole recording, so the copy is the left channel, lined up
+ * against the left channel. Anything else is refused: a real stereo mix is
+ * not this script's to fold.
+ */
+const LEFT = process.argv.includes("--left");
 const MONO_BITRATE = "96k";
 
 async function probeAudio(file: string): Promise<{ codec: string; channels: number; kbps: number } | null> {
@@ -124,12 +141,14 @@ async function toCbr(src: string, dest: string, bitrate: string, mono = false) {
   // -vn: a cover picture embedded in the source is a second stream, and an
   // MP3 that carries one puts it in a tag in front of the audio.
   await exec(FFMPEG, ["-hide_banner", "-loglevel", "error", "-y", "-i", src, "-vn", "-map_metadata", "0",
-    "-c:a", "libmp3lame", "-b:a", bitrate, ...(mono ? ["-ac", "1"] : []), dest], { timeout: 600_000 });
+    "-c:a", "libmp3lame", "-b:a", bitrate, ...(LEFT ? ["-af", "pan=mono|c0=c0"] : mono ? ["-ac", "1"] : []), dest],
+    { timeout: 600_000 });
 }
 
 /** 10 ms RMS envelope in dB, from a mono 16 kHz decode. */
-async function envelope(file: string): Promise<Float64Array> {
-  const { stdout } = await exec(FFMPEG, ["-loglevel", "error", "-i", file, "-ac", "1", "-ar", "16000",
+async function envelope(file: string, leftOnly = false): Promise<Float64Array> {
+  const { stdout } = await exec(FFMPEG, ["-loglevel", "error", "-i", file,
+    ...(leftOnly ? ["-af", "pan=mono|c0=c0"] : ["-ac", "1"]), "-ar", "16000",
     "-f", "s16le", "-"], { encoding: "buffer", maxBuffer: 1 << 30 });
   const buf = stdout as unknown as Buffer;
   const n = Math.floor(buf.length / 2 / 160);
@@ -173,6 +192,36 @@ function bestLag(rawA: Float64Array, rawB: Float64Array, maxLag = 30): number {
   return best;
 }
 
+/**
+ * Whether the right channel is ± the left all through, with some of it
+ * flipped. Judged in 2s windows: Hassan Saleh's flipped files read -1.00,
+ * his good ones +1.00, a real stereo mix (his Al-Furqan) 0.77, so a voiced
+ * window counts at |r| of 0.95 or more. At most 1% may read less, for the
+ * window a file flips in (Al-Mu'minun at 188s, Ash-Shura at 520s) and a
+ * quiet fade (Al-Mu'minun 1156s, -0.971).
+ */
+async function rightIsFlippedLeft(file: string): Promise<boolean> {
+  const { stdout } = await exec(FFMPEG, ["-loglevel", "error", "-i", file, "-ac", "2", "-ar", "8000",
+    "-f", "s16le", "-"], { encoding: "buffer", maxBuffer: 1 << 30 });
+  const buf = stdout as unknown as Buffer;
+  const frames = Math.floor(buf.length / 4);
+  const win = 8000 * 2;
+  let voiced = 0, unclear = 0, flipped = 0;
+  for (let start = 0; start + win <= frames; start += win) {
+    let ll = 0, rr = 0, lr = 0;
+    for (let i = start; i < start + win; i++) {
+      const l = buf.readInt16LE(i * 4), r = buf.readInt16LE(i * 4 + 2);
+      ll += l * l; rr += r * r; lr += l * r;
+    }
+    if (Math.sqrt(ll / win) < 30) continue; // silence says nothing
+    voiced++;
+    const corr = lr / Math.sqrt(ll * rr || 1);
+    if (Math.abs(corr) < 0.95) unclear++;
+    else if (corr < 0) flipped++;
+  }
+  return voiced > 0 && flipped > 0 && unclear <= voiced * 0.01;
+}
+
 /** The decoded length of each file converted this run, by the address it came from. */
 const converted = new Map<string, number>();
 /** Where each converted file sits on disk this run, by the address it came from. */
@@ -187,8 +236,11 @@ async function convert(url: string, dir: string, apply: boolean): Promise<string
     console.log(MONO ? `  under 128k or not mp3, left as it is: ${url}` : `  already constant bitrate: ${url}`);
     return url;
   }
+  if (LEFT && !(await rightIsFlippedLeft(src))) {
+    throw new Error("--left: the right channel is not the left flipped all the way through; nothing written");
+  }
   await toCbr(src, dest, bitrate, MONO);
-  const [a, b] = await Promise.all([envelope(src), envelope(dest)]);
+  const [a, b] = await Promise.all([envelope(src, LEFT), envelope(dest)]);
   const lagMs = bestLag(a, b) * 10;
   const lengthMs = Math.abs(a.length - b.length) * 10;
   const [srcSize, destSize] = await Promise.all([fs.stat(src), fs.stat(dest)]);
@@ -214,7 +266,8 @@ async function main() {
   const [trackId] = process.argv.slice(2).filter((a) => !a.startsWith("--"));
   const apply = process.argv.includes("--apply");
   const adopt = process.argv.includes("--adopt");
-  if (!trackId) throw new Error("usage: tsx scripts/cbr-convert.ts <trackId> [--adopt] [--apply]");
+  if (!trackId) throw new Error("usage: tsx scripts/cbr-convert.ts <trackId> [--adopt] [--mono] [--left] [--apply]");
+  if (LEFT && !(adopt && MONO)) throw new Error("--left goes with --adopt --mono");
   const track = await prisma.track.findUniqueOrThrow({
     where: { id: trackId },
     select: { title: true, audioUrl: true, originalAudioUrl: true, durationSeconds: true, loudnessLufs: true },
