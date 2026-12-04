@@ -3165,6 +3165,25 @@ Same day, the owner's rule: once a reciter has a full mushaf, no coverage
 hunt for excerpts; only standouts (live whole surahs, full nights, a style
 the mushaf lacks).
 
+### A streamed file whose channels cancel is kept as its left channel (Dec 3 2026)
+
+Hassan Saleh's mp3quran mushaf (read 299, tagged 1442 AH, the newer of his
+two complete Hafs murattals: Islamweb's `hafs_full` is a different recording,
+waveform correlation 0.08, tagged 2011) has surahs 23-24, 42-47 and 55-66
+with the right channel as the left upside down: L -19 dB, R -19 dB, L+R
+-76 dB, correlation -1.00; Al-Mu'minun flips at 188s and Ash-Shura at 520s.
+In stereo it sounds hollow; through anything mono (one speaker, mono
+Bluetooth) it is near silence, and so it was to every measurement here:
+forced alignment found "nothing matched the surah" in eight, Ash-Shura timed
+only 1-26. `scripts/cbr-convert.ts --adopt --mono --left` stored the left
+channel alone, 96k mono CBR, 0 ms offset and same length on all 20, loudness
+re-measured (about 3.4 dB lower, as a single channel should be). Whisper then
+heard Ar-Rahman's and Al-Jumu'ah's openings. Sampling 72 files across every
+other streamed mushaf found nothing below +0.62 (ordinary stereo), so it is
+his alone. mp3quran's timings for him were taken where the audio after the
+published end is measured silent (his files close on 60-110s of it); his
+timeline for At-Tawbah ends inside 9:129 and stays refused.
+
 ### Link imports are stored 96k mono (Dec 1 2026)
 
 `lib/extract.ts` encoded 160k stereo CBR and kept stereo on purpose (a
