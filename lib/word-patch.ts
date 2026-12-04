@@ -22,6 +22,8 @@ const GLIDE_MS = 200;
 const FADE_OUT_MS = 220;
 /** Switched on by hand: arriving on a tap, a fade reads as the switch answering. */
 const FADE_IN_MS = 160;
+/** Onto the next line of the same ayah: both patches cross over this long. */
+const WRAP_MS = 280;
 /** Room around the letters, in em of the Arabic: the marks above and below reach past them. */
 const PAD_X_EM = 0.18;
 const PAD_Y_EM = 0.06;
@@ -42,8 +44,9 @@ export class WordPatch {
 
   /**
    * Light `word`. `glide` asks for the patch to travel there, which it does
-   * only from the word before it on the same line; anywhere else the old
-   * patch fades where it is and the other appears in place.
+   * only from the word before it on the same line. From the word before on
+   * the line above, the two crossfade; anywhere else (a new ayah, a seek)
+   * the old patch fades where it is and the other appears in place.
    */
   show(word: HTMLElement, opts: { glide?: boolean; fadeIn?: boolean } = {}) {
     if (word === this.word && this.live >= 0) return;
@@ -53,9 +56,27 @@ export class WordPatch {
     const sameLine =
       from !== null && this.word?.closest("li") === word.closest("li") && Math.abs(from.y - box.y) < box.h * 0.5;
 
+    // The word after, a line down in the same ayah (a glide asks for the next word).
+    const nextLine =
+      from !== null && !sameLine && this.word?.closest("li") === word.closest("li") && box.y > from.y;
     if (current && sameLine && opts.glide && !this.reducedMotion) {
       current.style.transition = `transform ${GLIDE_MS}ms ${CURVE}, width ${GLIDE_MS}ms ${CURVE}, height ${GLIDE_MS}ms ${CURVE}`;
       place(current, box);
+    } else if (current && nextLine && opts.glide && !this.reducedMotion) {
+      // Onto the next line: the two cross, the old fading where it was as the
+      // new fades in under the next word. Off-then-on read as a jump here
+      // (owner, Dec 3 2026: "cleaner" from the top line to the lower; picked
+      // this crossfade over a carry-over slide).
+      current.style.transition = `opacity ${WRAP_MS}ms ease-out`;
+      current.style.opacity = "0";
+      this.live = this.live === 0 ? 1 : 0;
+      const next = this.pills[this.live];
+      next.style.transition = "none";
+      place(next, box);
+      next.style.opacity = "0";
+      void next.offsetWidth; // the new place lands before it shows
+      next.style.transition = `opacity ${WRAP_MS}ms ease-out`;
+      next.style.opacity = "1";
     } else {
       if (current) fadeOut(current);
       this.live = this.live === 0 ? 1 : 0;

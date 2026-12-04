@@ -3249,6 +3249,18 @@ beside Repeat and English turns it off, remembered on the phone. Repeat's
 labels shortened to fit three chips ("Repeat", "2 of 5"). The look is
 explicitly not final: the owner will do the design pass after.
 
+**Design pass, Dec 3 2026.** Four looks shown as synced videos (Maher,
+Ar-Rahman 10-13): the patch as built, 1 Glow (the same patch, edge
+feathered into a soft shadow of its own colour), 2 Underline, 3 Sweep (the
+patch filling each word up to the next start; my pick). The owner picked
+**Glow**, and asked for the move "from top line to lower line" to be
+cleaner: off-then-on read as a jump. Shown Now / A crossfade / B carry-over
+(old slides off the line's end, new slides in at the next line's start; my
+pick); the owner picked **A**: onto the next line of the same ayah the two
+patches cross over 280ms. A new ayah or a seek still fades the old and
+places the new. `pnpm test:words-phone` holds the crossfade (fails with it
+reverted: 0 frames with both part-lit).
+
 ## Conventions
 
 - **Comments explain *why*, not *what*.** Most valuable on the non-obvious

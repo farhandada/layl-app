@@ -188,6 +188,41 @@ async function main() {
   check("the patch glides to the next word along a line", between.length >= 2, `${Math.round(from)} → ${Math.round(to)} through ${between.join(",")}`);
   check("…as the same patch, not a second one", new Set(pills).size === 1, `patches ${[...new Set(pills)].join(",")}`);
 
+  // 2b. Last word of a line to the first of the next, in one ayah: the two
+  // patches cross (owner's pick, Dec 3 2026), the new one fading in while
+  // the old fades out. Off-then-on, the new one was at full at once.
+  const wrap = await page.evaluate((list) => {
+    for (const a of list) {
+      const words = Array.from(document.querySelectorAll<HTMLElement>(`li[data-ayah="${a.ayah}"] [data-word]`));
+      if (words.length !== a.wordStarts.length) continue;
+      for (let k = 0; k + 1 < words.length; k++)
+        if (words[k + 1].getBoundingClientRect().top - words[k].getBoundingClientRect().top > 10) return { ayah: a.ayah, k };
+    }
+    return null;
+  }, lit.map((a) => ({ ayah: a.ayah, wordStarts: a.wordStarts! })));
+  if (!wrap) throw new Error("no ayah with words running onto a second line");
+  const wrapStarts = ayat.find((a) => a.ayah === wrap.ayah && a.wordStarts)!.wordStarts!;
+  await seekPlaying(page, wrapStarts[wrap.k] + 0.05, 0.25);
+  await page.waitForFunction((at) => document.querySelector("audio")!.currentTime >= at, wrapStarts[wrap.k + 1] - 0.08, { polling: 5, timeout: 30_000 });
+  const crossing = await page.evaluate(
+    (k) =>
+      new Promise<number>((done) => {
+        let both = 0;
+        const pills = Array.from(document.querySelectorAll<HTMLElement>("li[role=presentation] > div"));
+        const t0 = performance.now();
+        const tick = () => {
+          const o = pills.map((p) => Number(getComputedStyle(p).opacity));
+          if (o.every((x) => x > 0.05 && x < 0.95)) both++;
+          if (performance.now() - t0 < 1000) requestAnimationFrame(tick);
+          else done(both);
+        };
+        requestAnimationFrame(tick);
+        void k;
+      }),
+    wrap.k,
+  );
+  check("onto the next line, the two patches crossfade", crossing >= 2, `${crossing} frame(s) with both part-lit, ${SURAH}:${wrap.ayah} word ${wrap.k}→${wrap.k + 1}`);
+
   // 3. The switch: off hides it, on brings it back, and it is remembered.
   const chips = () =>
     page.evaluate(() =>

@@ -719,8 +719,8 @@ export default function FollowAlong({
                 inside this masked scroller isn't drawn at all (seen in the
                 Simulator, Dec 1 2026; Playwright's WebKit drew it). */}
             <li ref={patchLayerRef} aria-hidden role="presentation" className="pointer-events-none absolute inset-0 z-0">
-              <div className="absolute top-0 left-0 bg-accent/14 opacity-0" />
-              <div className="absolute top-0 left-0 bg-accent/14 opacity-0" />
+              <div className="absolute top-0 left-0 bg-accent/11 opacity-0 shadow-[0_0_0.45em_0.2em_color-mix(in_oklab,var(--color-accent)_11%,transparent)]" />
+              <div className="absolute top-0 left-0 bg-accent/11 opacity-0 shadow-[0_0_0.45em_0.2em_color-mix(in_oklab,var(--color-accent)_11%,transparent)]" />
             </li>
             {lines.map((ayah) => (
               // Everything lit-or-not below hangs off `data-lit`.
