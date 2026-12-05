@@ -3434,6 +3434,24 @@ the rewrite off); `pnpm test:sw` holds the worker half (5 checks failed on
 the old worker). Locally a bucket URL in the dev database draws broken,
 since the local files route reads disk; production holds no such row.
 
+### The tab bar's pictures fill in on the tab you are on (Dec 4 2026)
+
+The bar had been five stock outlines whose only mark of the selected tab was
+turning green. The owner asked to revamp it and was shown three options beside
+Now on the real Home (`mockups/tab-bar/options.png`, drawn by `shoot.ts`):
+1 filled when selected with Add as a plus, 2 the same with Discover on a tile,
+3 no hairline and white when selected under a green mark. **They picked 1.**
+A first draft of 2 drew Discover on a wide green pill and read as YouTube's
+mark; a tile in the bar should be square.
+
+Built in `components/tab-icons.tsx` (outline at rest, solid when selected, one
+24-unit box each; the play mark and the plus are even-odd holes, as in
+`emblems.tsx`). Order, count, labels and the five places are unchanged. Add had
+been an upload tray, which reads as Share on an iPhone. The glyph sits in a
+24px box, so the bar is 2px taller than before (61 against 59). Checked on
+every tab for both sign-ins in WebKit (`mockups/tab-bar/check-built.ts`) and
+in the Simulator's Safari; not in the Home Screen app.
+
 ## Conventions
 
 - **Comments explain *why*, not *what*.** Most valuable on the non-obvious

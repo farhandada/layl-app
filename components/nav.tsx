@@ -3,23 +3,23 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import PrefetchLink from "@/components/prefetch-link";
-import { Home, Library, Search, SquarePlay, Upload } from "lucide-react";
 import { startFromTap } from "@/lib/clip-audio";
 import { note } from "@/lib/clip-diag";
 import { DISCOVER_PATH } from "@/components/discover-host";
 import { scrollBehavior } from "@/lib/motion";
 import Mark from "@/components/mark";
+import TabIcon from "@/components/tab-icons";
 import { useCanEdit } from "@/components/role-provider";
 import SignOutButton from "@/components/sign-out-button";
 
 const LINKS = [
-  { href: "/", label: "Home", icon: Home },
-  { href: "/search", label: "Search", icon: Search },
+  { href: "/", label: "Home", icon: "home" },
+  { href: "/search", label: "Search", icon: "search" },
   // In the middle, where Instagram keeps Reels: the swipe feed of short
   // passages (the owner's pick, Nov 2026).
-  { href: "/discover", label: "Discover", icon: SquarePlay },
-  { href: "/library", label: "Library", icon: Library },
-  { href: "/admin", label: "Add", icon: Upload },
+  { href: "/discover", label: "Discover", icon: "discover" },
+  { href: "/library", label: "Library", icon: "library" },
+  { href: "/admin", label: "Add", icon: "add" },
 ] as const;
 
 /** Where a tester's Add tab goes: app/(app)/add, which says it's coming. */
@@ -86,7 +86,7 @@ export function BottomNav() {
     // No background of its own: the fixed wrapper in the app layout backs the
     // whole stack, so the strip over the home indicator is opaque too.
     <nav className="flex border-t border-border md:hidden">
-      {links.map(({ href, label, icon: Icon }) => {
+      {links.map(({ href, label, icon }) => {
         const active = isActive(href);
         return (
           <PrefetchLink
@@ -95,12 +95,13 @@ export function BottomNav() {
             onClick={onTabTap(href)}
             aria-current={active ? "page" : undefined}
             // Sized to an iOS tab bar — a 22px glyph and an 11px label over
-            // ~49pt — rather than the smaller stack this started as.
+            // ~49pt — rather than the smaller stack this started as. The
+            // glyph sits in a 24px box, as drawn in the owner's pick.
             className={`flex min-h-[49px] flex-1 flex-col items-center justify-center gap-1 py-2 text-[11px] transition ${
               active ? "text-accent" : "text-muted"
             }`}
           >
-            <Icon size={22} />
+            <span className="flex h-6 items-center"><TabIcon id={icon} on={active} size={22} /></span>
             {label}
           </PrefetchLink>
         );
@@ -125,7 +126,7 @@ export function Sidebar() {
         <span className="font-semibold tracking-tight">Layl</span>
       </Link>
 
-      {links.map(({ href, label, icon: Icon }) => {
+      {links.map(({ href, label, icon }) => {
         const active = isActive(href);
         return (
           <PrefetchLink
@@ -139,7 +140,7 @@ export function Sidebar() {
                 : "text-muted hover:bg-surface-2/60 hover:text-text"
             }`}
           >
-            <Icon size={18} />
+            <TabIcon id={icon} on={active} size={18} />
             {label}
           </PrefetchLink>
         );
