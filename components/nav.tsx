@@ -64,6 +64,7 @@ function useIsActive() {
 function useTabTap() {
   const pathname = usePathname();
   const router = useRouter();
+  const canEdit = useCanEdit();
 
   return (href: string) => (e: React.MouseEvent) => {
     // Discover is not navigated to: its feed is already on the phone, so
@@ -90,7 +91,7 @@ function useTabTap() {
       // still frames with Discover lit, then Library (Dec 5 2026). Two
       // frames on is one paint, 16-33ms of the navigation.
       e.preventDefault();
-      if (pathname === DISCOVER_PATH) leaving(href);
+      if (pathname === DISCOVER_PATH) leaving(href, canEdit);
       chooseTab(href);
       requestAnimationFrame(() => requestAnimationFrame(() => router.push(href)));
       return;

@@ -119,7 +119,7 @@ export function timed<T>(what: string, work: () => T): T {
  * own script held the thread — measured apart from the frames, so a frame
  * the page was free during is the engine's (drawing, audio), not ours.
  */
-export function leaving(to: string): void {
+export function leaving(to: string, send = false): void {
   if (typeof performance === "undefined") return;
   const clip = document.querySelector<HTMLAudioElement>("audio[data-clip-audio]:not([data-priming])");
   const sounding = [...document.querySelectorAll<HTMLAudioElement>("audio[data-clip-audio]")].some((el) => !el.paused);
@@ -153,10 +153,13 @@ export function leaving(to: string): void {
       .filter((m) => m.at >= t0 && m.at <= t0 + 1600)
       .map((m) => `${m.what}@${Math.round(m.at - t0)}`);
     const where = address === null ? "address not changed" : `address@${Math.round(address)}`;
-    note(
+    const line =
       `LEAVE → ${to} (${sounding ? "sounding" : clip ? "paused" : "no passage"}): ` +
-        `long frames ${gaps.join(" ") || "none"} · script busy ≤${Math.round(busiest)} ms · ${[where, ...ours].join(" ")}`,
-    );
+      `long frames ${gaps.join(" ") || "none"} · script busy ≤${Math.round(busiest)} ms · ${[where, ...ours].join(" ")}`;
+    note(line);
+    // The owner's phone also sends it, read off the server log
+    // (app/api/admin/diag): they asked for it fetched, not pasted.
+    if (send) navigator.sendBeacon?.("/api/admin/diag", line);
   }, 1700);
 }
 
