@@ -323,6 +323,11 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
 - The feed holds the Now Playing tile while it sounds (`lib/now-playing.ts`);
   closing the full player gives sound back to the feed; no mini player on
   Discover.
+- The mini player is folded shut on Discover, never unmounted, and the feed
+  is fitted to the top of the tabs (`<nav>` in `[data-bottom-stack]`) before
+  its first paint; a swipe turns past half the screen or on a flick as the
+  finger lifts; an ayah lit word by word waits dimmed, its first word white.
+  `pnpm test:discover-arrive`.
 
 ### Accounts, privacy, notifications
 - **Everyone is an `Account`**; owner id `owner`. Per-person data on

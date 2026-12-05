@@ -339,21 +339,51 @@ html[data-keyboard] [data-bottom-stack] {
   from { opacity: 0; transform: translateY(14px); }
 }
 /* Discover's night scene (components/discover-feed.tsx): held a little
-   larger than the slide so its slow drift never shows an edge, and stars
-   over it that come and go. Half a minute a way: felt, not watched. */
+   larger than the slide so its drift never shows an edge, with stars over
+   it that come and go, a thin mist crossing above the horizon, and, where
+   the scene has a moon or a star, its halo breathing and its light on the
+   water. All of it only while the passage is being recited, and stopped
+   where it is on a pause (`data-still`), never taken away.
+
+   The drift was 34s and the stars seven: "felt, not watched", and the
+   owner, the same day, asked for it "a little bit more animated… moving"
+   (Dec 4 2026). Sideways more than up: the moon sits beside the tabs and
+   must not climb under the clock. Transform and opacity only, so none of
+   it is painted again while it moves. */
 @keyframes scene-drift {
-  from { transform: scale(1.04) translate3d(0, 0, 0); }
-  to { transform: scale(1.11) translate3d(-1.4%, -1.6%, 0); }
+  from { transform: scale(1.05) translate3d(0, 0, 0); }
+  to { transform: scale(1.12) translate3d(-2.4%, -1.2%, 0); }
 }
 @keyframes scene-twinkle {
-  0%, 100% { opacity: 0; }
-  50% { opacity: 0.85; }
+  0%, 100% { opacity: 0.06; transform: scale(0.7); }
+  50% { opacity: 0.95; transform: scale(1); }
 }
-.scene-drift { transform: scale(1.04); }
+@keyframes scene-mist {
+  from { transform: translate3d(-16%, 0, 0); }
+  to { transform: translate3d(16%, 0, 0); }
+}
+@keyframes scene-halo {
+  0%, 100% { opacity: 0.2; transform: scale(0.94); }
+  50% { opacity: 0.62; transform: scale(1.07); }
+}
+@keyframes scene-shimmer {
+  0%, 100% { opacity: 0.12; transform: scaleX(0.8); }
+  50% { opacity: 0.5; transform: scaleX(1.12); }
+}
+.scene-drift { transform: scale(1.05); }
+.scene-twinkle, .scene-halo, .scene-shimmer { opacity: 0; }
 @media (prefers-reduced-motion: no-preference) {
-  .scene-drift { animation: scene-drift 34s ease-in-out infinite alternate; }
-  .scene-twinkle { animation: scene-twinkle 4.2s ease-in-out infinite; }
+  .scene-drift { animation: scene-drift 24s ease-in-out infinite alternate; }
+  .scene-twinkle { animation: scene-twinkle var(--t, 4.2s) ease-in-out var(--d, 0s) infinite; }
+  .scene-mist { animation: scene-mist var(--t, 46s) ease-in-out infinite alternate; }
+  .scene-halo { animation: scene-halo 7s ease-in-out infinite; }
+  .scene-shimmer { animation: scene-shimmer 5.2s ease-in-out 1.3s infinite; }
+  .scene-drift[data-still], .scene-drift[data-still] * { animation-play-state: paused; }
+  /* The feed, arriving over the screen its tab was tapped on
+     (components/discover-feed.tsx): it cut in, in a single frame. */
+  .feed-in { animation: feed-in 180ms ease-out both; }
 }
+@keyframes feed-in { from { opacity: 0; } }
 @keyframes ayah-out {
   to { opacity: 0; transform: translateY(-10px); }
 }
@@ -856,6 +886,13 @@ html:has([data-scrub]) [data-stack-fade] {
 }
 /* The tenth row may be the middle of a surah's card (TrackList joinSurahs):
    closed, the card ends there, so it takes the card's bottom corners. */
+/* …and under Discover the bar is solid. It is 5% see-through for a page
+   scrolling behind it, and behind it here is not the feed, which stops at
+   the tabs, but the screen the feed was opened over: Home's rows showed as
+   ghosts through the tabs (seen in WebKit, Dec 4 2026). */
+html:has([data-feed]) [data-bottom-stack] {
+  background-color: var(--color-surface);
+}
 [data-show-all="10"] li[data-card-row]:nth-child(10) > div {
   border-bottom-left-radius: 1rem;
   border-bottom-right-radius: 1rem;

@@ -1508,6 +1508,50 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   did. `pnpm test:phone discover` does both. Its "sound starts with the
   tab's tap" check is flaky in dev (React's double mount; 0.2-5s) with or
   without this change.
+- **Arriving on Discover, its opening words, and how a swipe turns** (Dec 4
+  2026). The owner, in one message and a follow-up: from Home to Discover
+  "the thing at the bottom, it doesn't transfer properly"; the ayah "starts
+  all white, and then like 0.1 seconds later becomes like grayish… it kind
+  of looks weird"; the scenes "a little bit more animated… moving"; and the
+  swipe "similar to Instagram where you don't fully scroll until you go to
+  a specific amount… I feel like it's not the same". Each read frame by
+  frame in Playwright's WebKit before anything was changed.
+  - *The bottom*: with a recitation in the mini player, the bar (71px) was
+    drawn in one frame and gone in the next as the feed cut in; and the feed
+    was first drawn to a guessed 64px from the bottom, 4.5px short of the
+    tabs for two frames in Safari (20px under them in the Home Screen app),
+    then jumped. Now the bar folds shut over 260ms on the sheets' curve
+    (`data-player-bar`, a grid row going to 0fr; folded, never unmounted, on
+    `/discover`), the feed is fitted to the top of the tabs before its first
+    paint, written on the element (`fitBox`), and comes in with a 180ms fade
+    (`feed-in`; not after a change of tab inside Discover, which would show
+    Home through it). The tab bar is solid under Discover: at 95% Home's
+    rows showed through the tabs as ghosts.
+  - *The words*: whether an ayah is lit word by word was known only once the
+    recitation reached it, so it was drawn all white for 220ms and then all
+    but one word fell back to grey. Now known from the ayah alone
+    (`willLight`): it waits with the rest sat back and its opening word
+    white, without the glow, which is for a word being said.
+  - *The swipe*: it turned at a sixth of the screen, or at 0.3 px/ms averaged
+    over the whole touch. Now as a paged scroller on an iPhone decides it:
+    past half the screen, or a flick as the finger lifts (over 0.5 px/ms
+    across its last 100ms, having gone 24px); a finger that stops before
+    lifting has no speed, and a flick back cancels. The numbers are mine,
+    not measured off Instagram; the owner's thumb is the judge.
+  - *The scenes*: the drift is 24s (was 34s) and sideways more than up (the
+    moon must not climb under the clock), fourteen stars come and go (were
+    seven), two thin bands of mist cross above the horizon, and the moon's,
+    crescent's or star's own glow swells and eases, with the full moon's
+    light on the water. A ring round the crescent was tried first and drew
+    its dark side as a disc: the glow is soft from the centre, no edge.
+    Transform and opacity only. Stopped where it is on a pause, never
+    removed (`pnpm test:motion` caught the mist arriving in one frame).
+  - *Also*: in the breath between two ayat the slide fell back to the
+    passage's first ayah (nothing lit, and it shows `max(0, lit)`); it now
+    holds the ayah just finished. Read from the code: the dev library's
+    timelines have no gaps to show it.
+  - `pnpm test:discover-arrive`. Not yet seen in the Simulator's Home Screen
+    app (no access to a device that turn).
 - **Layl claims the "playback" audio session on its first play**
   (`lib/audio-session.ts`, Nov 22 2026), so another app's sound should
   pause it as it pauses Spotify; the owner heard a recitation and an

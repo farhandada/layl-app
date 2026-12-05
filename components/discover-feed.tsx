@@ -42,7 +42,7 @@ import {
 } from "@/lib/clip-audio";
 import { framesStart, framesStop, heard, mark, note, report, thirdTap, timed, waited } from "@/lib/clip-diag";
 import type { FeedClip } from "@/lib/clip-feed";
-import { noSceneTwice, sceneUrl, type Scene } from "@/lib/clip-scene";
+import { noSceneTwice, sceneUrl, SKY_LIGHT, type Scene } from "@/lib/clip-scene";
 import { fitAyah } from "@/lib/fit-ayah";
 import { followingSurahs } from "@/lib/following-surahs";
 import { localDateKey } from "@/lib/local-date";
@@ -68,9 +68,27 @@ const DOUBLE_TAP_MS = 280;
 const PAUSE_AFTER_MS = 160;
 /** A finger has to travel this far before a touch is a swipe and not a tap. */
 const DRAG_STARTS_PX = 8;
-/** Let go past this share of the screen, or faster than this, and it turns. */
-const TURN_AT_FRACTION = 0.16;
-const TURN_AT_PX_PER_MS = 0.3;
+/**
+ * When letting go turns the page, as Instagram's reels and every paged
+ * scroller on an iPhone decide it: by where the slide is, or by how fast
+ * the finger was going as it left.
+ *
+ * Carried past half the screen, it turns. Short of that it goes back,
+ * unless the finger was flicking that way when it lifted (FLICK_PX_PER_MS,
+ * read off the last FLICK_WINDOW_MS of the touch and no more). A flick the
+ * other way at the end goes back wherever the slide is.
+ *
+ * It was a sixth of the screen (0.16), or 0.3 px/ms averaged over the whole
+ * touch: a slow drag of 105px turned the page, and so did 40px moved in a
+ * tenth of a second whatever the finger did after. The owner, Dec 4 2026:
+ * "make it similar to Instagram where you don't fully scroll until you go
+ * to a specific amount… I feel like it's not the same."
+ */
+const TURN_AT_FRACTION = 0.5;
+const FLICK_PX_PER_MS = 0.5;
+const FLICK_WINDOW_MS = 100;
+/** A flick has to have gone somewhere: under this it is a tap that slipped. */
+const FLICK_MIN_PX = 24;
 /** How long a turn slides; the slides' own transition is the same. */
 const TURN_MS = 260;
 /** The first-visit peek (see `canPeek`): how far, when, and for how long. */
@@ -129,6 +147,13 @@ export default function DiscoverFeed() {
   const [mode, setMode] = useState<FeedMode>(() => feedState.mode);
   /** The diagnostics panel's text while it is open (lib/clip-diag.ts). */
   const [panel, setPanel] = useState<string | null>(null);
+  /**
+   * Still the feed the tab opened, which comes in over the screen it was
+   * opened from with a short fade (`feed-in`): it cut in, in one frame.
+   * Not after a change of tab here, where the fade would show that screen
+   * through the feed again.
+   */
+  const [arriving, setArriving] = useState(true);
   const pick = (next: FeedMode) => {
     if (next === mode) {
       // Three quick taps on the open tab's name: what this phone measured.
@@ -140,16 +165,17 @@ export default function DiscoverFeed() {
     unlockClips();
     setFeedMode(next);
     setMode(next);
+    setArriving(false);
   };
   return (
     <>
       {/* Keyed on the tab: each is its own feed with its own place, and
           switching is leaving one and arriving at the other. */}
-      <Feed key={mode} mode={mode} />
+      <Feed key={mode} mode={mode} arriving={arriving} />
       {/* The two tabs, where a reel app keeps them (the owner's pick, Nov
           2026): everything, or only the reciters you follow. Over the feed
           and above the layout's status-bar fade. */}
-      <div className="pointer-events-none fixed inset-x-0 top-0 z-[35] flex items-center gap-1 px-3 pt-[calc(env(safe-area-inset-top)+0.25rem)] md:left-[14rem]">
+      <div className="feed-in pointer-events-none fixed inset-x-0 top-0 z-[35] flex items-center gap-1 px-3 pt-[calc(env(safe-area-inset-top)+0.25rem)] md:left-[14rem]">
         {(
           [
             ["forYou", "For you"],
@@ -202,7 +228,7 @@ export default function DiscoverFeed() {
   );
 }
 
-function Feed({ mode }: { mode: FeedMode }) {
+function Feed({ mode, arriving }: { mode: FeedMode; arriving: boolean }) {
   const [clips, setClips] = useState<FeedClip[]>(() => feed().clips);
   // Where you left it: the feed is the same feed when you come back.
   const [active, setActive] = useState(() => Math.min(feed().position, Math.max(0, feed().clips.length - 1)));
@@ -232,7 +258,14 @@ function Feed({ mode }: { mode: FeedMode }) {
   const toast = useToast();
 
   const pagerRef = useRef<HTMLDivElement>(null);
-  const dragRef = useRef<{ id: number; y0: number; t0: number; dy: number; moved: boolean } | null>(null);
+  const dragRef = useRef<{
+    id: number;
+    y0: number;
+    dy: number;
+    moved: boolean;
+    /** Where the finger was and when, lately: its speed as it lifts. */
+    trail: { y: number; t: number }[];
+  } | null>(null);
   /** The touch that just ended was a swipe, so the click after it is not a tap. */
   const swipedRef = useRef(false);
   const wheelAtRef = useRef(0);
@@ -277,22 +310,50 @@ function Feed({ mode }: { mode: FeedMode }) {
   }, [fetchFirst]);
 
   // ---- the page under the bottom stack ---------------------------------
-  // The mini player comes and goes, so the stack's height isn't a constant.
-  const [stack, setStack] = useState(64);
+  /**
+   * The feed runs down to the top of the tabs, and is told so before it is
+   * first painted, straight on the element.
+   *
+   * It was state, 64 to begin with and measured in an effect: on arriving,
+   * the feed was drawn one or two frames at the guess (5px short of the bar
+   * in Safari, with Home showing in the strip; 20px under it in the Home
+   * Screen app) and then jumped, everything pinned to its foot with it
+   * (frame by frame in WebKit, Dec 4 2026). And it was the whole stack's
+   * height, mini player included, so it would have followed the bar as that
+   * folds away (components/player-bar.tsx): the tabs' top doesn't move.
+   *
+   * Rounded down, never to the nearest: in the Home Screen app the
+   * home-indicator padding makes the height fractional, so the feed could
+   * stop short of the bar and leave a sliver with the screen underneath
+   * showing through — white specks along the bar's top edge on the owner's
+   * iPhone (Nov 22 2026). Down, the feed runs under the bar by less than a
+   * pixel, where the bar covers it.
+   */
+  const boxRef = useRef<HTMLDivElement | null>(null);
+  const fitBox = useCallback(() => {
+    const box = boxRef.current;
+    const el = document.querySelector<HTMLElement>("[data-bottom-stack]");
+    if (!box || !el) return;
+    const all = el.getBoundingClientRect();
+    const nav = el.querySelector("nav")?.getBoundingClientRect();
+    // No tabs drawn (a desktop's sidebar): whatever the stack holds.
+    const over = nav && nav.height > 0 ? all.bottom - nav.top : all.height;
+    box.style.bottom = `${Math.floor(over)}px`;
+  }, []);
+  const setBox = useCallback(
+    (el: HTMLDivElement | null) => {
+      boxRef.current = el;
+      fitBox();
+    },
+    [fitBox],
+  );
   useEffect(() => {
     const el = document.querySelector<HTMLElement>("[data-bottom-stack]");
     if (!el) return;
-    // Rounded down, never to the nearest: offsetHeight rounds, and in the
-    // Home Screen app the home-indicator padding makes the bar's height
-    // fractional, so the feed could stop short of it and leave a sliver
-    // with the screen underneath showing through — white specks along the
-    // bar's top edge on the owner's iPhone (Nov 22 2026). Down, the feed
-    // runs under the bar by less than a pixel, where the bar covers it.
-    const measure = () => setStack(Math.floor(el.getBoundingClientRect().height));
-    const ro = new ResizeObserver(measure);
+    const ro = new ResizeObserver(fitBox);
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+  }, [fitBox]);
 
   // ---- telling the server ----------------------------------------------
   /** Listening since the last report, toward the day's goal. */
@@ -597,13 +658,21 @@ function Feed({ mode }: { mode: FeedMode }) {
     mark("finger down");
     framesStart();
     swipedRef.current = false;
-    dragRef.current = { id: e.pointerId, y0: e.clientY, t0: performance.now(), dy: 0, moved: false };
+    dragRef.current = {
+      id: e.pointerId,
+      y0: e.clientY,
+      dy: 0,
+      moved: false,
+      trail: [{ y: e.clientY, t: e.timeStamp }],
+    };
   };
   const onPointerMove = (e: React.PointerEvent) => {
     const d = dragRef.current;
     const pager = pagerRef.current;
     if (!d || !pager || e.pointerId !== d.id) return;
     let dy = e.clientY - d.y0;
+    d.trail.push({ y: e.clientY, t: e.timeStamp });
+    while (d.trail.length > 2 && e.timeStamp - d.trail[0].t > FLICK_WINDOW_MS) d.trail.shift();
     if (!d.moved) {
       if (Math.abs(dy) < DRAG_STARTS_PX) return;
       d.moved = true;
@@ -636,11 +705,18 @@ function Feed({ mode }: { mode: FeedMode }) {
     // A swipe: whatever tap came before it is over.
     tapRef.current = null;
     if (!pager) return;
-    // The event's own clock: the same one `t0` was read from.
-    const speed = d.dy / Math.max(1, e.timeStamp - d.t0);
-    const far = Math.abs(d.dy) > pager.clientHeight * TURN_AT_FRACTION || Math.abs(speed) > TURN_AT_PX_PER_MS;
+    // How fast the finger was going as it left: over the trail's last
+    // tenth of a second, on the events' own clock. A finger that stopped
+    // before lifting has no speed, however fast it got there.
+    const from = d.trail.find((p) => e.timeStamp - p.t <= FLICK_WINDOW_MS) ?? d.trail[d.trail.length - 1];
+    const rested = e.timeStamp - d.trail[d.trail.length - 1].t > FLICK_WINDOW_MS;
+    const speed = rested ? 0 : (e.clientY - from.y) / Math.max(1, e.timeStamp - from.t);
+    const way = d.dy < 0 ? 1 : -1;
+    const flicked = Math.abs(speed) > FLICK_PX_PER_MS && Math.abs(d.dy) > FLICK_MIN_PX;
+    // The flick's own way: one made back toward where it began cancels.
+    const far = flicked ? (speed < 0 ? 1 : -1) === way : Math.abs(d.dy) > pager.clientHeight * TURN_AT_FRACTION;
     const before = activeRef.current;
-    if (far) turn(d.dy < 0 ? 1 : -1);
+    if (far) turn(way);
     // Not far enough, or nothing that way: back where it was.
     if (activeRef.current === before) place(0, true);
   };
@@ -743,7 +819,12 @@ function Feed({ mode }: { mode: FeedMode }) {
         return;
       }
       if (!el.paused) heard(clip.id, t);
-      const at = clip.ayat.findIndex((a) => t >= a.startSeconds - 0.02 && t < a.endSeconds);
+      // The ayah being recited; in the breath between two (up to
+      // MAX_JOIN_SECONDS, lib/clips.ts), the one just finished. With nothing
+      // found there the slide fell back to the passage's first ayah until
+      // the next began. Its word light ends with its own last word either way.
+      let at = clip.ayat.findIndex((a) => t >= a.startSeconds - 0.02 && t < a.endSeconds);
+      if (at < 0) at = clip.ayat.findLastIndex((a) => t >= a.endSeconds);
       setLit((was) => (was.clip === clip.id && was.index === at ? was : { clip: clip.id, index: at }));
       if (barRef.current) {
         const done = (t - clip.startSeconds) / (clip.endSeconds - clip.startSeconds);
@@ -990,8 +1071,9 @@ function Feed({ mode }: { mode: FeedMode }) {
   if (clips.length === 0) {
     return (
       <div
-        className="fixed inset-x-0 top-0 z-20 flex items-center justify-center bg-bg md:left-[14rem]"
-        style={{ bottom: stack }}
+        ref={setBox}
+        data-feed
+        className={`fixed inset-x-0 top-0 bottom-16 z-20 flex items-center justify-center bg-bg md:left-[14rem] ${arriving ? "feed-in" : ""}`}
       >
         {failed ? (
           <button
@@ -1028,7 +1110,7 @@ function Feed({ mode }: { mode: FeedMode }) {
   const scenes: ({ scene: Scene; variant: number } | null)[] = [];
   for (const c of clips) scenes.push(c.scene ? noSceneTwice(c.scene, scenes[scenes.length - 1] ?? null) : null);
   return (
-    <div className="fixed inset-x-0 top-0 z-20 bg-bg md:left-[14rem]" style={{ bottom: stack }}>
+    <div ref={setBox} data-feed className={`fixed inset-x-0 top-0 bottom-16 z-20 bg-bg md:left-[14rem] ${arriving ? "feed-in" : ""}`}>
       <div
         ref={pagerRef}
         data-pager
@@ -1170,18 +1252,27 @@ function sceneIn(img: HTMLImageElement | null) {
 }
 
 /**
- * A few stars that come and go over the scene being recited: where on the
- * slide (percent), and how late each starts (seconds). In the sky only —
- * every scene's top half is sky — and out of step with one another.
+ * The stars that come and go over the scene being recited: where on the
+ * slide (percent), how late each starts and how long its turn is
+ * (seconds), and its size (px). In the sky only — every scene's top half is
+ * sky — out of step with one another, and the larger ones kept to the top
+ * and the edges, clear of where the ayah is read.
  */
-const TWINKLES: readonly (readonly [number, number, number])[] = [
-  [12, 9, 0],
-  [31, 21, 1.7],
-  [54, 6, 0.9],
-  [22, 37, 2.6],
-  [68, 30, 3.3],
-  [88, 14, 1.2],
-  [43, 44, 2.1],
+const TWINKLES: readonly (readonly [x: number, y: number, delay: number, turn: number, size: number])[] = [
+  [12, 9, 0, 4.2, 2],
+  [31, 21, 1.7, 5.1, 2],
+  [54, 6, 0.9, 3.6, 3],
+  [22, 37, 2.6, 4.8, 2],
+  [68, 30, 3.3, 4.4, 2],
+  [88, 14, 1.2, 3.9, 2],
+  [43, 44, 2.1, 5.6, 2],
+  [6, 24, 3.8, 4.6, 3],
+  [76, 8, 2.9, 5.3, 2],
+  [94, 33, 0.4, 4.1, 2],
+  [38, 12, 4.4, 3.4, 2],
+  [61, 19, 1.4, 6.2, 2],
+  [16, 48, 3.1, 5.0, 2],
+  [83, 42, 2.3, 4.5, 3],
 ];
 
 /**
@@ -1316,6 +1407,18 @@ function Slide({
   const patchRef = useRef<{ layer: HTMLElement; patch: WordPatch; was: number } | null>(null);
   const wordStarts = lit >= 0 ? ayah?.wordStarts : undefined;
   const wordOrder = ayah?.wordOrder;
+  const words = ayah ? ayah.text.split(/\s+/).filter(Boolean) : [];
+  // Whether this ayah will be lit word by word, known from the ayah alone
+  // and so from the first frame it is drawn. It was known only once the
+  // recitation had reached it: a passage arrived with every word white,
+  // and a fifth of a second later all but one fell back to grey (220ms in
+  // WebKit; the owner, Dec 4 2026: "it starts all white, and then like 0.1
+  // seconds later becomes like grayish… it kind of looks weird"). Now it
+  // arrives as it will be read: the rest sat back, its first word white.
+  const willLight =
+    !!ayah?.wordStarts &&
+    (wordOrder ? wordOrder.every((k) => k < words.length) : words.length === ayah.wordStarts.length);
+  const firstWord = wordOrder?.[0] ?? 0;
   const ayahStart = ayah?.startSeconds ?? 0;
   const ayahEnd = ayah?.endSeconds ?? 0;
   useEffect(() => {
@@ -1332,7 +1435,9 @@ function Slide({
       wordStarts && (wordOrder ? wordOrder.every((k) => k < spans.length) : spans.length === wordStarts.length);
     if (!wordStarts || !fits) {
       patch.hide();
-      spans.forEach((el) => el.removeAttribute("data-now"));
+      // Not reached yet: the word it will open on waits white, without the
+      // glow, which is for a word being said.
+      spans.forEach((el, i) => el.toggleAttribute("data-now", willLight && lit < 0 && i === firstWord));
       held.was = -1;
       return;
     }
@@ -1364,7 +1469,7 @@ function Slide({
       layer.parentElement?.removeEventListener("animationend", settle);
       watch?.disconnect();
     };
-  }, [clip.id, shown, wordStarts, wordOrder, ayahStart, ayahEnd, playing]);
+  }, [clip.id, shown, lit, wordStarts, wordOrder, ayahStart, ayahEnd, playing, willLight, firstWord]);
 
   return (
     <>
@@ -1389,10 +1494,7 @@ function Slide({
           passage is being recited, and the stars over it come and go. */}
       {scene && (
         <div aria-hidden className="absolute inset-0 overflow-clip">
-          <div
-            className="scene-drift absolute inset-0"
-            style={{ animationPlayState: playing ? "running" : "paused" }}
-          >
+          <div className="scene-drift absolute inset-0" data-still={playing ? undefined : ""}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               ref={sceneIn}
@@ -1405,14 +1507,58 @@ function Slide({
               // is what is cut, never the sky pushed up under the tabs.
               className="h-full w-full object-cover object-top opacity-0 transition-opacity duration-700 data-[in]:opacity-100"
             />
-            {playing &&
-              TWINKLES.map(([x, y, delay], i) => (
-                <span
-                  key={i}
-                  className="scene-twinkle absolute size-[2px] rounded-full bg-white opacity-0"
-                  style={{ left: `${x}%`, top: `${y}%`, animationDelay: `${delay}s` }}
-                />
-              ))}
+            {/* What moves over the picture. On every slide drawn, held
+                still (`data-still`) until it is the one being recited: put
+                there only while playing, the mist arrived in a single frame
+                whenever sound came back (pnpm test:motion). */}
+            {
+              <>
+                {/* The picture's own box (402 by 874, held by its top), so
+                    these sit on what is drawn in it wherever the slide ends. */}
+                <div className="absolute inset-x-0 top-0 aspect-[402/874]">
+                  {/* Two thin bands of mist above the horizon, crossing
+                      opposite ways. */}
+                  <span
+                    className="scene-mist absolute top-[50%] -left-[30%] h-[9%] w-[160%] bg-[radial-gradient(closest-side,rgb(255_255_255/0.075),transparent)]"
+                    style={{ "--t": "46s" } as React.CSSProperties}
+                  />
+                  <span
+                    className="scene-mist absolute top-[57%] -left-[30%] h-[7%] w-[160%] bg-[radial-gradient(closest-side,rgb(255_255_255/0.055),transparent)] [animation-direction:alternate-reverse]"
+                    style={{ "--t": "61s" } as React.CSSProperties}
+                  />
+                  {/* The moon's, crescent's or star's halo, breathing: all
+                      three are drawn at the same place, top right
+                      (scripts/discover-scenes-draw.js, x 322 y 112-118). */}
+                  {/* The glow the picture already has round its moon or
+                      star (drawn 140 of 402 wide, all three in the same
+                      place, top right: scripts/discover-scenes-draw.js),
+                      swelling and easing. Soft from its centre out, with no
+                      edge: a ring was tried, and its inner edge drew the
+                      crescent's dark side as a disc. */}
+                  {SKY_LIGHT.includes(scene.scene) && (
+                    <span
+                      className={`scene-halo absolute top-[13%] left-[80.1%] -mt-[35%] -ml-[35%] aspect-square w-[70%] rounded-full ${
+                        scene.scene === "star"
+                          ? "bg-[radial-gradient(closest-side,rgb(225_230_255/0.3),rgb(200_210_255/0.09)_38%,transparent)]"
+                          : "bg-[radial-gradient(closest-side,rgb(246_239_217/0.24),rgb(246_239_217/0.08)_40%,transparent)]"
+                      }`}
+                    />
+                  )}
+                  {/* …and the full moon's light on the water under it
+                      (horizon at 566 of 874). */}
+                  {scene.scene === "water" && (
+                    <span className="scene-shimmer absolute top-[65.2%] left-[80.1%] -ml-[13%] h-[19%] w-[26%] bg-[radial-gradient(closest-side,rgb(246_239_217/0.42),transparent)]" />
+                  )}
+                </div>
+                {TWINKLES.map(([x, y, delay, turn, size], i) => (
+                  <span
+                    key={i}
+                    className={`scene-twinkle absolute rounded-full bg-white ${size > 2 ? "shadow-[0_0_6px_1px_rgb(255_255_255/0.55)]" : ""}`}
+                    style={{ left: `${x}%`, top: `${y}%`, width: size, height: size, "--d": `${delay}s`, "--t": `${turn}s` } as React.CSSProperties}
+                  />
+                ))}
+              </>
+            }
           </div>
         </div>
       )}
@@ -1466,17 +1612,19 @@ function Slide({
                 // little and the word being said is full white (the look
                 // the owner picked, Dec 4 2026). On at once, off with a
                 // fade, as every light here is.
-                data-words={wordStarts ? "" : undefined}
+                data-words={willLight ? "" : undefined}
                 className={`group/ar relative block font-arabic text-text ${oneSize(ayah.text)}`}
               >
-                {ayah.text
-                  .split(/\s+/)
-                  .filter(Boolean)
-                  .map((word, i) => (
+                {words.map((word, i) => (
                     <Fragment key={i}>
                       {i > 0 && " "}
                       <span
                         data-word={i}
+                        // Drawn so from the start, before the effect above
+                        // has run: the opening word of an ayah not yet
+                        // reached. Never changes for an ayah, so React
+                        // writes it once and the effect has it from there.
+                        data-now={willLight && i === firstWord ? "" : undefined}
                         className="transition-colors duration-300 group-data-[words]/ar:text-text/60 data-[now]:text-text! data-[now]:transition-none"
                       >
                         {word}

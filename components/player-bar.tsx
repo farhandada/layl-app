@@ -89,17 +89,23 @@ export default function PlayerBar() {
 
   if (!current) return null;
   // Discover is full screen, as a reel is (the owner's ask, Nov 2026), and
-  // this bar is never drawn there. It used to come back while the player
+  // this bar is never shown there. It used to come back while the player
   // was sounding ("Continue full surah"), as the only way to reach what was
   // playing. But the full player opens by itself there, and putting it away
   // stops the surah and gives the sound back to the feed
   // (PLAYER_CLOSED_EVENT), so all the bar did was sit under the sheet and
   // show as the sheet slid away, until the surah's pause had landed: "that
   // thing at the bottom is still there for just a little bit" (the owner,
-  // Nov 20). It was hidden there only while paused before, for the same
-  // complaint about a paused surah.
+  // Nov 20).
+  //
+  // Folded shut, not unmounted. It was simply not drawn on Discover, so
+  // arriving from Home with a recitation in the bar, the bar was there in one
+  // frame and gone the next, 71px of it, as the feed cut in above (measured
+  // frame by frame in WebKit, Dec 4 2026; the owner: "the thing at the
+  // bottom, it doesn't transfer properly"). Now it closes downward on the
+  // sheets' curve while the feed, already drawn behind it down to the tabs,
+  // is uncovered, and opens the same way on leaving.
   const barHidden = pathname === "/discover";
-  if (barHidden && !sheetOpen) return null;
 
   const max = duration > 0 ? duration : current.durationSeconds || 0;
   const progress = max > 0 ? (currentTime / max) * 100 : 0;
@@ -109,7 +115,14 @@ export default function PlayerBar() {
     <>
       {/* No background of its own — the fixed wrapper in the app layout backs
           the whole stack, including the home-indicator strip below the nav. */}
-      <div className={barHidden ? "hidden" : "border-t border-border"}>
+      <div
+        data-player-bar
+        inert={barHidden}
+        className="grid transition-[grid-template-rows] duration-[260ms] ease-[cubic-bezier(0.32,0.72,0,1)]"
+        style={{ gridTemplateRows: barHidden ? "0fr" : "1fr" }}
+      >
+      <div className="min-h-0 overflow-hidden">
+      <div className="border-t border-border">
         {/* Thin progress line, always visible even where the slider is hidden. */}
         <div className="h-0.5 w-full bg-surface-2">
           <div
@@ -210,6 +223,8 @@ export default function PlayerBar() {
             {formatTime(max)}
           </span>
         </div>
+      </div>
+      </div>
       </div>
 
       {/*

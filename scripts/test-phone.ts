@@ -793,8 +793,10 @@ async function checkDiscover(browser: Browser) {
   // The mini player is not under the full player on Discover: it showed as
   // the sheet slid away, until the surah's pause had landed.
   const barUnder = await page.evaluate(() => {
-    const b = document.querySelector<HTMLElement>("[aria-label='Open now playing']");
-    return !!b && b.getClientRects().length > 0;
+    // Folded shut there, not unmounted (components/player-bar.tsx): what
+    // counts is that none of it is drawn.
+    const b = document.querySelector<HTMLElement>("[data-player-bar]");
+    return !!b && b.getBoundingClientRect().height > 0.5;
   });
   check("no player bar sits under the full player on Discover", !barUnder, barUnder ? "drawn under the sheet" : "not drawn");
   // Put the player away while the surah plays: the surah stops, the passage
@@ -811,7 +813,7 @@ async function checkDiscover(browser: Browser) {
       surahPaused: p.paused,
       clipsPlaying: clips.filter((c) => !c.paused).length,
       sheet: !!document.querySelector("[aria-label='Close now playing']"),
-      bar: !!document.querySelector("[aria-label='Open now playing']"),
+      bar: (document.querySelector<HTMLElement>("[data-player-bar]")?.getBoundingClientRect().height ?? 0) > 0.5,
     };
   });
   const backAt = (await audio()).t;
