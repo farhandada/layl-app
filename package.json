@@ -74,6 +74,8 @@
     "test:word-light": "tsx --conditions=react-server scripts/test-word-light.ts",
     "test:words-phone": "tsx scripts/test-words-phone.ts",
     "test:discover-words": "tsx scripts/test-discover-words.ts",
+    "scenes:build": "tsx scripts/build-discover-scenes.ts",
+    "test:clip-scene": "tsx scripts/test-clip-scene.ts",
     "test:word-order": "sh -c '\"${FORCED_ALIGN_PYTHON:-$HOME/.cache/forced-align/venv/bin/python}\" scripts/test_word_order.py'",
     "ayat:published": "tsx scripts/published-timings.ts",
     "timings:feedback": "tsx scripts/timing-feedback.ts",
