@@ -1443,27 +1443,6 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   - Not built yet, each waiting on the owner: the ten night scenes matched
     to the ayah, and ranking by theme (`mockups/discover-revamp/themes-draft.txt`
     is a draft for their review; Mercy and Paradise stay two themes).
-- **The first passage is seated before the Discover tab is tapped**
-  (`seat` in `lib/clip-stream.ts`, Nov 20 2026), so the tap is play() alone.
-  It began as an experiment, because the panel could not say whether the
-  seek and the start from paused added up. On the owner's phone, tab tap to
-  sound: 525 and 718 ms before (the second with the seek running for 200 ms
-  *after* a 440 ms freeze), **409 ms** with it, one reading, the tab's start
-  showing `seated ahead` and no seek. Kept. A Mac can't show this: a seek
-  there costs 10-20 ms, and a production build in Playwright's WebKit gave
-  360 ms both ways (dev mounts the feed twice and the second mount seeks, so
-  dev shows nothing at all). What is left is the freeze inside play() from
-  paused, ~280 ms on that phone (`STALL …: play returned@28, ev play@284`),
-  which nothing of ours is in. The same cost shows wherever the feed's audio
-  starts cold: an app opened straight onto Discover, Continue tapped before
-  anything had sounded, and the passage took 0.85s when the player was put
-  away.
-- **Discover checks its audio is still there before playing it again**
-  (Nov 20 2026). The owner left the app with a passage playing, came back,
-  tapped play, and nothing happened, twice, until the app was closed. Not
-  reproduced in the Simulator (45s away, resumed fine). Reproduced by hand:
-  with the stream's Media Source gone, the old resume called play() on an
-  element that reported playing with `rs=0` and stayed there. The stream's
 - **A night scene sits behind each Discover passage, matched to it** (Dec 4
   2026, built, shown to the owner before going live). Their words: the feed
   "pretty much looks the same every single time"; the drawn night scenes
@@ -1591,6 +1570,39 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   play within 1.5s of showing after 30s+ hidden is paused back.
   `pnpm test:phone wake` acts the thaw (hidden, clock +60s, shown, play with
   no activation) and fails without it; a 1s hide is the control.
+- **The first passage is seated before the Discover tab is tapped**
+  (`seat` in `lib/clip-stream.ts`, Nov 20 2026), so the tap is play() alone.
+  It began as an experiment, because the panel could not say whether the
+  seek and the start from paused added up. On the owner's phone, tab tap to
+  sound: 525 and 718 ms before (the second with the seek running for 200 ms
+  *after* a 440 ms freeze), **409 ms** with it, one reading, the tab's start
+  showing `seated ahead` and no seek. Kept. A Mac can't show this: a seek
+  there costs 10-20 ms, and a production build in Playwright's WebKit gave
+  360 ms both ways (dev mounts the feed twice and the second mount seeks, so
+  dev shows nothing at all). What is left is the freeze inside play() from
+  paused, ~280 ms on that phone (`STALL …: play returned@28, ev play@284`),
+  which nothing of ours is in. The same cost shows wherever the feed's audio
+  starts cold: an app opened straight onto Discover, Continue tapped before
+  anything had sounded, and the passage took 0.85s when the player was put
+  away.
+- **Discover checks its audio is still there before playing it again**
+  (Nov 20 2026). The owner left the app with a passage playing, came back,
+  tapped play, and nothing happened, twice, until the app was closed. Not
+  reproduced in the Simulator (45s away, resumed fine). Reproduced by hand:
+  with the stream's Media Source gone, the old resume called play() on an
+  element that reported playing with `rs=0` and stayed there. The stream's
+  books (`slot.seconds`) say what was appended, not what is still held, and
+  Managed Media Source may drop either while the app is away. Now
+  `clipIntact` asks the buffer, `mendClip` drops the passage or rebuilds the
+  stream, a return to the app mends ahead of the tap, and a play whose clock
+  has not moved in two seconds is started from nothing, once. A mended
+  passage begins again from its start. **Whether this is what the owner's
+  phone did is not proven**: the panel now writes `buffer lost`, `stream
+  lost` and `STUCK`, so a paste after the next time says. Emptying only the
+  buffer did not hang the old code in Playwright's WebKit; losing the stream
+  did. `pnpm test:phone discover` does both. Its "sound starts with the
+  tab's tap" check is flaky in dev (React's double mount; 0.2-5s) with or
+  without this change.
   **Not fixed, and can't be from a web page:** the lock-screen Play itself
   after the page is frozen. The only lever is keeping the page awake while
   paused (looping silence), which holds the audio session against other
