@@ -45,6 +45,12 @@ model Reciter {
   /// photoUrl. Cleared whenever photoUrl is replaced, so the two never show
   /// different pictures (the owner's Nov 30 2026 photo swap).
   bandPhotoUrl String?
+  /// Taken off every screen by the owner (Mishary Alafasi, Dec 4 2026): his
+  /// recitations are unpublished, and this keeps those drafts out of Library's
+  /// "Waiting for you", which is for guesses to confirm, not a shelf. Kept
+  /// rather than deleted because a delete cascades into testers' favourites,
+  /// playlists and follows. Back: clear this and set the tracks' publishedAt.
+  hiddenAt  DateTime?
   createdAt DateTime @default(now())
 
   tracks            Track[]

@@ -592,6 +592,9 @@ function isFinishedAt(at: number, durationSeconds: number): boolean {
 function needsReviewWhere() {
   return {
     OR: [{ publishedAt: null }, { surahNumber: null }, { needsReview: true }],
+    // A reciter the owner took off (Reciter.hiddenAt) is unpublished on
+    // purpose: 114 of those would bury the real guesses.
+    reciter: { hiddenAt: null },
   };
 }
 

@@ -132,6 +132,18 @@ async function main() {
       console.error("FAIL  getTracksNeedingReview — draft is hidden everywhere");
       failures += 1;
     }
+
+    // A reciter the owner took off (Reciter.hiddenAt): unpublished on
+    // purpose, so its drafts leave the review queue too — and every browse
+    // surface still hides them.
+    await prisma.reciter.update({ where: { id: reciter.id }, data: { hiddenAt: new Date() } });
+    if ((await getTracksNeedingReview(200)).some((t) => t.id === draft.id)) {
+      console.error("FAIL  getTracksNeedingReview — a hidden reciter's draft is waiting for review");
+      failures += 1;
+    } else {
+      console.log("ok    getTracksNeedingReview — a hidden reciter's draft stays out");
+    }
+    check("getReciterTracks (hidden)", (await getReciterTracks(reciter.id)).map((t) => t.id));
   } finally {
     // Cascades take the tracks and favourites with the reciter.
     await prisma.reciter.delete({ where: { id: reciter.id } }).catch(() => {});
