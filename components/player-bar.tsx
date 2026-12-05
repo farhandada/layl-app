@@ -7,6 +7,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { ChevronUp, Moon, Pause, Play, Repeat1, SkipBack, SkipForward } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { usePlayer } from "@/components/player-provider";
+import { useChosenTab } from "@/lib/tab-intent";
 import { formatTime, trackDisplayTitle } from "@/lib/types";
 
 /**
@@ -69,6 +70,23 @@ export default function PlayerBar() {
 
   const [sheetOpen, setSheetOpen] = useState(false);
   const pathname = usePathname();
+  const chosenTab = useChosenTab();
+  // Arriving, the fold starts once the feed has been drawn, two frames on.
+  // Started in the frame the feed mounts, it lost its opening to that
+  // frame's work: the bar stood at 71px, then 17px 62ms later, most of the
+  // 260ms fold gone in one step (production build, WebKit, Dec 5 2026).
+  const onDiscover = pathname === "/discover";
+  const [folded, setFolded] = useState(onDiscover);
+  useEffect(() => {
+    let second = 0;
+    const first = requestAnimationFrame(() => {
+      second = requestAnimationFrame(() => setFolded(onDiscover));
+    });
+    return () => {
+      cancelAnimationFrame(first);
+      cancelAnimationFrame(second);
+    };
+  }, [onDiscover]);
 
   // Above the early return, because hooks have to be. Keyed on whether there
   // is a track rather than on which one: the import resolves once and every
@@ -105,7 +123,15 @@ export default function PlayerBar() {
   // bottom, it doesn't transfer properly"). Now it closes downward on the
   // sheets' curve while the feed, already drawn behind it down to the tabs,
   // is uncovered, and opens the same way on leaving.
-  const barHidden = pathname === "/discover";
+  //
+  // Leaving, it opens from the tap, not from the next page arriving: it
+  // waited on the address, so the feed sat 270-330ms after the tap with
+  // nothing moving, then the page cut in and the bar rose over it after
+  // (production build, page requests held 400ms, Dec 5 2026). Now it rises
+  // over the feed while the page is fetched, and the page comes in under
+  // it (lib/tab-intent.ts).
+  const leaving = chosenTab !== null && chosenTab !== "/discover";
+  const barHidden = onDiscover && folded && !leaving;
 
   const max = duration > 0 ? duration : current.durationSeconds || 0;
   const progress = max > 0 ? (currentTime / max) * 100 : 0;

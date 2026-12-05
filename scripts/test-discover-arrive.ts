@@ -27,14 +27,14 @@ function check(label: string, ok: boolean, detail: string) {
   console.log(`${ok ? "ok  " : "FAIL"}  ${label.padEnd(58)} ${detail}`);
 }
 
-type Frame = { ms: number; bar: number; gap: number | null; white: number | null; words: boolean | null; lit: boolean };
+type Frame = { ms: number; bar: number; gap: number | null; op: number | null; white: number | null; words: boolean | null; lit: boolean };
 
 /** Starts writing down every frame from now: the bar's height, the feed's foot against the tabs, the words' colours. */
 async function record(page: Page) {
   await page.evaluate(() => {
     const frames: Frame[] = [];
     (window as unknown as { __frames: Frame[] }).__frames = frames;
-    type Frame = { ms: number; bar: number; gap: number | null; white: number | null; words: boolean | null; lit: boolean };
+    type Frame = { ms: number; bar: number; gap: number | null; op: number | null; white: number | null; words: boolean | null; lit: boolean };
     const t0 = performance.now();
     const f = () => {
       const feed = document.querySelector<HTMLElement>("[data-feed]");
@@ -46,6 +46,7 @@ async function record(page: Page) {
         ms: performance.now() - t0,
         bar: document.querySelector<HTMLElement>("[data-player-bar]")?.getBoundingClientRect().height ?? 0,
         gap: feed ? nav.getBoundingClientRect().top - feed.getBoundingClientRect().bottom : null,
+        op: feed ? Number(getComputedStyle(feed).opacity) : null,
         // Words at full white: alpha 1 of the text colour.
         white: words.length ? words.filter((w) => !/\/|rgba/.test(getComputedStyle(w).color)).length : null,
         words: words.length ? words[0].parentElement!.hasAttribute("data-words") : null,
@@ -107,6 +108,13 @@ async function main() {
   const worst = Math.max(...fed.map((f) => Math.abs(f.gap!)));
   check("the feed's foot is on the tabs from its first frame", fed.length > 0 && worst < 1,
     `${worst.toFixed(1)}px off at worst over ${fed.length} frames`);
+  // Nothing of the screen the tab was tapped on shows through the feed: it
+  // faded in over 180ms for a few hours on Dec 5 2026, and for those frames
+  // Search's faces and rows sat under the ayah (the owner: "not really the
+  // best").
+  const faint = fed.filter((f) => (f.op ?? 1) < 0.999).length;
+  check("the feed is whole from its first frame, nothing showing through", fed.length > 0 && faint === 0,
+    `${faint} of ${fed.length} frames see-through`);
   // Folding: heights strictly between open and shut are frames of it moving.
   const between = seen.filter((f) => f.bar > 1 && f.bar < barBefore - 1).length;
   const shut = seen[seen.length - 1].bar;
@@ -168,6 +176,41 @@ async function main() {
   await drag(page, 480, 390, 6, 10, 250);
   await page.waitForTimeout(500);
   check("a quick move that stops before lifting goes back", (await onScreen(page)) === at, `on ${await onScreen(page)}, was ${at}`);
+
+  // ---- leaving, to a tab that has to be fetched ---------------------------
+  // The tab is lit, and the mini player opens, from the tap; the page comes
+  // in under it. It all waited on the address: on the production build with
+  // page requests held 400ms, 270-330ms after the tap with Discover still
+  // lit and nothing moving, then the page cut in and the bar rose over it
+  // (Dec 5 2026). Held here too, so the wait is there to be seen.
+  await page.route((u) => u.searchParams.has("_rsc"), async (r) => {
+    await new Promise((x) => setTimeout(x, 400));
+    await r.continue().catch(() => {});
+  });
+  await page.evaluate(() => {
+    type Leave = { ms: number; path: string; lit: string | null; bar: number };
+    const out: Leave[] = [];
+    (window as unknown as { __leave: Leave[] }).__leave = out;
+    const t0 = performance.now();
+    const f = () => {
+      out.push({
+        ms: performance.now() - t0,
+        path: location.pathname,
+        lit: document.querySelector("[data-bottom-stack] nav a[aria-current]")?.getAttribute("href") ?? null,
+        bar: document.querySelector<HTMLElement>("[data-player-bar]")?.getBoundingClientRect().height ?? 0,
+      });
+      if (performance.now() - t0 < 2500) requestAnimationFrame(f);
+    };
+    requestAnimationFrame(f);
+  });
+  await page.locator("nav a[href='/library']").first().tap();
+  await page.waitForTimeout(2600);
+  const left = await page.evaluate(() => (window as unknown as { __leave: { ms: number; path: string; lit: string | null; bar: number }[] }).__leave);
+  const waiting = left.filter((f) => f.path === "/discover");
+  const ack = waiting.find((f) => f.lit === "/library" && f.bar > 1);
+  const arrived = left.find((f) => f.path === "/library");
+  check("leaving, the tab lights and the bar opens before the page is in", !!ack && !!arrived,
+    ack ? `at ${ack.ms.toFixed(0)}ms, the page at ${arrived?.ms.toFixed(0)}ms` : `nothing moved in ${waiting.length} frames before the page (at ${arrived?.ms.toFixed(0) ?? "never"}ms)`);
 
   await browser.close();
   console.log(failed ? `\n${failed} failed` : "\nall passed");

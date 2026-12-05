@@ -1,12 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { useEffect } from "react";
+import { usePathname, useRouter } from "next/navigation";
 import PrefetchLink from "@/components/prefetch-link";
 import { startFromTap } from "@/lib/clip-audio";
 import { note } from "@/lib/clip-diag";
 import { DISCOVER_PATH } from "@/components/discover-host";
 import { scrollBehavior } from "@/lib/motion";
+import { arrived, chooseTab, useChosenTab } from "@/lib/tab-intent";
 import Mark from "@/components/mark";
 import TabIcon from "@/components/tab-icons";
 import { useCanEdit } from "@/components/role-provider";
@@ -38,10 +40,16 @@ function useLinks() {
     : LINKS.map((l) => (l.href === "/admin" ? { ...l, href: ADD_SOON_PATH } : l));
 }
 
+/**
+ * Lit from the tap, not from the address: the tab a finger chose is lit
+ * at once, though the page arrives a beat later (lib/tab-intent.ts).
+ */
 function useIsActive() {
   const pathname = usePathname();
-  return (href: string) =>
-    href === "/" ? pathname === "/" : pathname.startsWith(href);
+  const chosen = useChosenTab();
+  useEffect(() => arrived(), [pathname]);
+  const at = chosen ?? pathname;
+  return (href: string) => (href === "/" ? at === "/" : at.startsWith(href));
 }
 
 /**
@@ -55,6 +63,7 @@ function useIsActive() {
  */
 function useTabTap() {
   const pathname = usePathname();
+  const router = useRouter();
 
   return (href: string) => (e: React.MouseEvent) => {
     // Discover is not navigated to: its feed is already on the phone, so
@@ -70,7 +79,21 @@ function useTabTap() {
       }
       return;
     }
-    if (pathname !== href) return; // let the link navigate to the tab root
+    if (pathname !== href) {
+      // A tap that opens a new tab or window leaves this one where it is.
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      // The tab is lit, and leaving Discover the mini player starts to
+      // open, in a frame drawn before the router is asked for the page.
+      // Asked in the same task, the next page's render held the screen
+      // until it was done and both arrived together, 200ms after the
+      // finger: in the iPhone Simulator, Discover → Library showed six
+      // still frames with Discover lit, then Library (Dec 5 2026). Two
+      // frames on is one paint, 16-33ms of the navigation.
+      e.preventDefault();
+      chooseTab(href);
+      requestAnimationFrame(() => requestAnimationFrame(() => router.push(href)));
+      return;
+    }
 
     e.preventDefault();
     window.scrollTo({ top: 0, behavior: scrollBehavior() });

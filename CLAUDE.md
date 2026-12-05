@@ -333,7 +333,9 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   its first paint; a swipe turns past half the screen or on a flick as the
   finger lifts; an ayah lit word by word waits all grey, white only as said;
   its box is centred between the tabs and the reciter's row, height kept.
-  `pnpm test:discover-arrive`.
+  The feed never fades in over the old screen. A tab lights from the tap
+  (`lib/tab-intent.ts`) and the router is asked a paint later; leaving
+  Discover, the bar opens from the tap. `pnpm test:discover-arrive`.
 
 ### Accounts, privacy, notifications
 - **Everyone is an `Account`**; owner id `owner`. Per-person data on

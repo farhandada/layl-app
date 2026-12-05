@@ -379,11 +379,7 @@ html[data-keyboard] [data-bottom-stack] {
   .scene-halo { animation: scene-halo 7s ease-in-out infinite; }
   .scene-shimmer { animation: scene-shimmer 5.2s ease-in-out 1.3s infinite; }
   .scene-drift[data-still], .scene-drift[data-still] * { animation-play-state: paused; }
-  /* The feed, arriving over the screen its tab was tapped on
-     (components/discover-feed.tsx): it cut in, in a single frame. */
-  .feed-in { animation: feed-in 180ms ease-out both; }
 }
-@keyframes feed-in { from { opacity: 0; } }
 @keyframes ayah-out {
   to { opacity: 0; transform: translateY(-10px); }
 }

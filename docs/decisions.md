@@ -1570,6 +1570,43 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
     timelines have no gaps to show it.
   - `pnpm test:discover-arrive`. Not yet seen in the Simulator's Home Screen
     app (no access to a device that turn).
+- **Changing tab into and out of Discover, lit from the tap** (Dec 5 2026).
+  The owner: the transition "going from search to discover versus library
+  and that thing at the bottom… not really the best… look at all avenues
+  to make it a little more seamless". Seamless, from this owner, is no blank
+  frame and no smudged overlap (the surah-order flip, Nov 30). Measured on
+  a production build in Playwright's WebKit at iPhone size, page requests
+  held 400ms, and then in the iPhone 17 Simulator's Safari with a meter
+  drawn on the page (the Simulator's own recording drops frames: it showed
+  the fold as one frame where the page counted ten).
+  - *Arriving*: the feed's 180ms fade (`feed-in`, from the entry above) was
+    the smudge: Search's faces and rows showed through the ayah. Gone; the
+    feed is whole in its first frame, as a reel app's tab changes. The fold
+    now starts two frames after the feed is drawn: started with it, the
+    mount's long frames ate it (71px, then 17px 62ms later). In the
+    Simulator the feed's mount still holds the page 230-370ms after it is
+    drawn (frames of 77-156ms); the bar waits over the feed through that
+    and then folds in ten frames.
+  - *Leaving*: everything waited on the address. 270-330ms after the tap
+    (WebKit, production) Discover stayed lit, nothing moved, then the page
+    cut in and the bar rose over it. The same dead tap on Search → Library.
+    Now the tab bar lights the chosen tab from the tap (`lib/tab-intent.ts`,
+    forgotten when the address arrives or after 4s) and the mini player
+    starts opening over the feed from it. The router is asked two frames
+    later (`router.push` from `useTabTap`): asked in the same task, the next
+    page's render held the screen and the lit tab arrived with the page, six
+    still frames after the finger in the Simulator. Measured there after:
+    lit 145ms after touch-down (iOS's own tap delay), bar moving 24ms later.
+  - *Still open*: leaving a passage that is sounding, one frame takes 340ms
+    in the Simulator, with the bar 63 of 71px up and Library lit. Paused
+    first, nothing over 54ms, and Search → Library nothing over 41ms: it is
+    the sounding passage being stopped as the feed goes, not the page. Not
+    chased without the phone's own numbers (the panel-paste rule).
+  - Warming the other tabs' pages ahead of a tap was left alone: a server
+    render and a Neon wake per Discover visit, the owner's call.
+  - `pnpm test:discover-arrive` ("whole from its first frame", "leaving, the
+    tab lights and the bar opens before the page is in"), each seen to fail
+    on the code before.
 - **Discover's ayah waits all grey, and sits in the middle of the sky** (Dec
   5 2026). The owner, a day after the fix above: "it starts off with that
   all white text, and then it transitions into like everything's gray, and
