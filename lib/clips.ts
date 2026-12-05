@@ -202,6 +202,23 @@ export function lengthWeight(longestAyahLetters: number): number {
 }
 
 /**
+ * How often a passage comes up, by how many of its ayat light word by word.
+ * The owner, Dec 5 2026, asked "yes" to favouring passages that follow
+ * along all the way: a passage that opens on an ayah lit whole (every word
+ * white) and then one lit word by word reads as white, then grey, then the
+ * glow. Measured on production that day, inside each recording: 31% of
+ * what was drawn lit word by word throughout; with this weight, 45%.
+ * A weight and never a bar, as lengthWeight: a passage with no measured
+ * words still turns up (a twentieth as often), so no part of the Qur'an
+ * leaves the feed because its words haven't passed yet.
+ */
+export const WORDS_UNLIT_FLOOR = 0.05;
+export function wordWeight(litAyat: number, ayat: number): number {
+  if (ayat === 0 || litAyat >= ayat) return 1;
+  return WORDS_UNLIT_FLOOR + 0.2 * (litAyat / ayat);
+}
+
+/**
  * One of `items`, each as likely as its weight. `at` is a number in [0, 1),
  * passed in so a test can walk the whole range.
  */

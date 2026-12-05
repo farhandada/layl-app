@@ -13,6 +13,8 @@ import {
   LONG_AYAH_LETTERS,
   SHORT_AYAH_LETTERS,
   lengthWeight,
+  wordWeight,
+  WORDS_UNLIT_FLOOR,
   makeClips,
   pickWeighted,
   tasteWeight,
@@ -190,6 +192,20 @@ check("heard raises, skipped lowers", tasteWeight(4, 0) > 1 && tasteWeight(0, 4)
     if (pickWeighted(["liked", "skipped"], (t) => (t === "liked" ? THEME_WEIGHT_MAX : THEME_WEIGHT_MIN), (i + 0.5) / 1000) === "skipped") eased++;
   }
   check("at the two limits the eased theme still comes up one in five", eased === 200, `${eased} of 1000`);
+}
+
+{
+  check("every ayah lit word by word counts in full", wordWeight(6, 6) === 1);
+  check("no ayat: counts in full", wordWeight(0, 0) === 1);
+  check("none lit: rarer, never gone", wordWeight(0, 6) === WORDS_UNLIT_FLOOR && WORDS_UNLIT_FLOOR > 0);
+  check("more lit, more often", wordWeight(5, 6) > wordWeight(1, 6) && wordWeight(5, 6) < 1);
+  // A recitation with one passage lit all the way and three with none: the
+  // lit one most of the time, the others still turn up.
+  let unlit = 0;
+  for (let i = 0; i < 1000; i++) {
+    if (pickWeighted([[4, 4], [0, 4], [0, 4], [0, 4]], ([l, n]) => wordWeight(l, n), (i + 0.5) / 1000)![0] === 0) unlit++;
+  }
+  check("passages with no words still come up", unlit > 100 && unlit < 200, `${unlit} of 1000`);
 }
 
 console.log(failed ? `\n${failed} failed` : "\nall passed");
