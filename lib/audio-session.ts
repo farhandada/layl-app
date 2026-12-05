@@ -142,9 +142,15 @@ export function claimPlaybackSession(): () => void {
   let hiddenAt: number | null = document.hidden ? Date.now() : null;
   let shownAt: number | null = null;
   // Media events don't bubble, but a capturing listener on the document
-  // still hears every element's.
+  // still hears every element's — and every other element's events of the
+  // same name: an <img> that fails to load fires "error" too, and reading
+  // its `currentTime` threw (Dec 5 2026: a picture that failed to load put Next's
+  // error overlay up in development). Only media elements are logged.
+  const media = (e: Event): HTMLMediaElement | null =>
+    e.target instanceof HTMLMediaElement ? e.target : null;
   const onPlay = (e: Event) => {
-    const el = e.target as HTMLMediaElement;
+    const el = media(e);
+    if (!el) return;
     if (el.dataset?.priming) return;
     if (s && !claimed) {
       claimed = true;
@@ -169,7 +175,8 @@ export function claimPlaybackSession(): () => void {
     }
   };
   const onPause = (e: Event) => {
-    const el = e.target as HTMLMediaElement;
+    const el = media(e);
+    if (!el) return;
     if (el.dataset?.priming) return;
     log("pause", `${describe(el)}${s ? `, session ${s.state ?? "?"}` : ""}`);
   };
@@ -193,7 +200,8 @@ export function claimPlaybackSession(): () => void {
    * levelled audio is fetched through the service worker).
    */
   const onMedia = (e: Event) => {
-    const el = e.target as HTMLMediaElement;
+    const el = media(e);
+    if (!el) return;
     if (el.dataset?.priming) return;
     const err = e.type === "error" && el.error ? `, error ${el.error.code}` : "";
     log(e.type, `${describe(el)}, network ${el.networkState}${err}`);

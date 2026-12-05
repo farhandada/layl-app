@@ -720,12 +720,20 @@ export async function getReciterMinutesThisMonth(reciterId: string): Promise<num
 
 export type MostListenedReciter = ReciterSummary & { minutesListened: number };
 
-/** Reciters ranked by how many minutes you've listened to them this month. */
-export async function getMostListenedReciters(limit = 4): Promise<MostListenedReciter[]> {
+/**
+ * Reciters ranked by how many minutes you've listened to them: this month,
+ * or `"all"` for every day on record, which is the other side of the switch
+ * in Home's Most listened sheet (components/most-listened-sheet.tsx). The
+ * signed-in account's own rows either way.
+ */
+export async function getMostListenedReciters(
+  limit = 4,
+  span: "month" | "all" = "month",
+): Promise<MostListenedReciter[]> {
   const { accountId } = await currentAccount();
   const grouped = await prisma.reciterListenDay.groupBy({
     by: ["reciterId"],
-    where: { accountId, date: { startsWith: await currentMonthPrefix() } },
+    where: span === "all" ? { accountId } : { accountId, date: { startsWith: await currentMonthPrefix() } },
     _sum: { secondsListened: true },
     orderBy: { _sum: { secondsListened: "desc" } },
     take: limit,

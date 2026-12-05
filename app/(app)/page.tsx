@@ -6,6 +6,7 @@ import OnRepeat from "@/components/on-repeat";
 import OnRepeatSeeAll from "@/components/on-repeat-sheet";
 import ReciterList from "@/components/reciter-list";
 import MostListenedReciters from "@/components/most-listened-reciters";
+import MostListenedSeeAll, { type RankedReciter } from "@/components/most-listened-sheet";
 import TrackList from "@/components/track-list";
 import AlsoInProgress from "@/components/continue-listening";
 import HomePlay from "@/components/home-play";
@@ -27,12 +28,15 @@ import {
   getRecentTracks,
   getKahfDue,
   getHomeCircles,
+  type MostListenedReciter,
 } from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
 
 /** On repeat's grid on Home: three rows of two. */
 const ON_REPEAT_TILES = 6;
+/** Home's Most listened card is this many; the rest are behind its See all. */
+const MOST_LISTENED_ROWS = 4;
 
 export default async function HomePage({
   searchParams,
@@ -50,12 +54,14 @@ export default async function HomePage({
   const [firstOpenReciters, firstOpenCode] = firstOpen
     ? await Promise.all([getPopularReciters(12), currentInviteCode()])
     : [[], null];
-  const [recent, continueListening, mostListened, onRepeat, streak, kahf, popular, popularTracks, neverListened, welcomeTracks, circles] = await Promise.all([
+  const [recent, continueListening, mostListened, onRepeat, streak, kahf, popular, popularTracks, neverListened, welcomeTracks, circles, mostListenedEver] = await Promise.all([
     // Deliberately few: this used to dominate the page.
     getRecentTracks(4),
     // The signed-in account's own (TrackState), tester or owner.
     getContinueListening(6),
-    getMostListenedReciters(4),
+    // Ten: the first four are Home's card, and all ten are behind its See
+    // all, which opens over Home with nothing to fetch (MOST_LISTENED_ROWS).
+    getMostListenedReciters(10),
     // Ten: the first six are the grid (three rows, enough for "the usual"
     // without becoming a second library on Home), and all ten are behind its
     // See all, which opens over Home with nothing to fetch (ON_REPEAT_TILES).
@@ -71,6 +77,8 @@ export default async function HomePage({
     getWelcomeTracks(6),
     // Circles the account is in, with where it stands today (lib/circles.ts).
     getHomeCircles(),
+    // The sheet's "All time", loaded with Home so the switch has no wait.
+    getMostListenedReciters(10, "all"),
   ]);
   // A Home with nothing of the account's own — a new tester — leads with what
   // everyone plays most, instead of opening on the streak and lists further
@@ -193,8 +201,10 @@ export default async function HomePage({
       */}
       {mostListened.length > 0 && (
         <section className="mb-8 md:mb-10">
-          <SectionHeading seeAll="/account#top-reciters">Most listened this month</SectionHeading>
-          <MostListenedReciters reciters={mostListened} />
+          <SectionHeading action={<MostListenedSeeAll month={mostListened.map(ranked)} allTime={mostListenedEver.map(ranked)} />}>
+            Most listened this month
+          </SectionHeading>
+          <MostListenedReciters reciters={mostListened.slice(0, MOST_LISTENED_ROWS)} />
         </section>
       )}
 
@@ -235,15 +245,19 @@ export default async function HomePage({
   );
 }
 
+/** What the sheet draws of a reciter, and no more: a bio per row is not sent to the phone. */
+function ranked(r: MostListenedReciter): RankedReciter {
+  return { id: r.id, name: r.name, photoUrl: r.photoUrl, minutesListened: r.minutesListened };
+}
+
 /**
  * A section's title, with "See all" where the whole list lives somewhere
- * else. Most listened is a short preview of the account screen's Top
- * reciters (the owner's pick, Nov 2026): one list, kept whole in one place,
- * the way an app previews a shelf and opens the rest behind "See all",
- * rather than the same list drawn in full twice. On repeat's See all is
- * `action`, a button that opens the whole list as a sheet over Home
- * (components/on-repeat-sheet.tsx): the owner disliked being taken to the
- * Account screen for it (Dec 4 2026).
+ * else: a section is a short preview, and the rest opens behind "See all"
+ * rather than the same list drawn in full twice. On repeat's and Most
+ * listened's See all are `action`, a button that opens the whole list as a
+ * sheet over Home (components/on-repeat-sheet.tsx, most-listened-sheet.tsx):
+ * the owner disliked being taken to the Account screen for them (Dec 4
+ * 2026).
  */
 function SectionHeading({
   seeAll,

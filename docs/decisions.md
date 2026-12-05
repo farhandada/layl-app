@@ -1153,9 +1153,30 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   same *section* must not turn up on several tabs. Home has the streak, Pick
   up where you left off, On repeat, Most listened this month, Recently
   added and Featured. On repeat and Most listened are previews; the account
-  screen keeps the full lists under the same names, and Most listened's
-  "See all" opens `/account#top-reciters` (`ScrollToHash` lands it, since
-  Next's own jump misses a page that streams in behind its skeleton).
+  screen keeps the full lists under the same names.
+  **Most listened's "See all" opens a sheet over Home too**
+  (`components/most-listened-sheet.tsx`, Dec 4 2026). The owner: "it's not
+  very clean… it's like a list", and asked for a pop-up, "rectangular slash
+  square", with "1 2 3 on… a pedestal". Of three drawn
+  (`mockups/most-listened/options.png`, `motion.png`) they picked 2: the
+  app's sheet, first to third standing on a pedestal (second, first, third;
+  the medal colours; blocks rising third, second, first as the sheet
+  arrives) and everyone after them listed under it — over 1, Home's card
+  growing in place into a centred card with the faces travelling to the
+  pedestal, and 3, a small square card of the three alone. A podium *in
+  place of Home's card* was turned down on Nov 26 (above); that card is
+  untouched. The switch at the sheet's top right, this month or All time,
+  was my addition; drawn as a solid green pill it was the one thing they
+  asked to "look better", and of three quieter ones (`switch.png`: the
+  reciter page's chips, a grey sliding thumb, words with a green line
+  sliding under) they picked 3. Home loads both lists (ten each,
+  `getMostListenedReciters(10, "all")`), so neither the sheet nor the switch
+  waits; only what a row draws is sent (`ranked`). The sheet is as tall as
+  the longer list from the start: growing on the switch moved the switch
+  from under the thumb. A pedestal name breaks between words, never at a
+  hyphen ("Al-" alone on a line, seen in the mock-up). `/account` still
+  lists both under the same names; nothing on Home links to its
+  `#top-reciters` any more.
   **On repeat's "See all" opens a sheet over Home, not the Account screen**
   (`components/on-repeat-sheet.tsx`, Dec 4 2026). The owner disliked being
   sent to their page for it ("it just opens up to your library… I don't
@@ -1639,6 +1660,14 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   phone; read a paste of it before changing this. `audioSession.state`
   reads undefined in the Simulator, so the interruption handler may be
   dead weight.
+  **Only media elements are logged** (Dec 5 2026). The log listens on the
+  document with capture, and `error` is also the event an `<img>` fires
+  when it fails to load: `describe()` read `currentTime` off a picture and
+  threw, which in development put Next's error overlay over Home and failed
+  `pnpm test:targets` ("Continue leaves for Home" found the overlay's
+  dialog). On a phone it was a thrown listener per broken picture and no
+  log line. Every handler now ignores a target that isn't an
+  `HTMLMediaElement`.
 - **A lock-screen Play held while the page slept is dropped when it thaws**
   (`heldOverPlay`, `lib/audio-session.ts`, Nov 30 2026). The owner: paused,
   left a while, Play on the lock screen turned the button to Pause with no

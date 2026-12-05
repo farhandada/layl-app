@@ -681,6 +681,17 @@ input[type="range"]:active::-moz-range-thumb {
   .rec-in { animation: rec-in 450ms ease-out both; }
 }
 
+/* Most listened's sheet (components/most-listened-sheet.tsx): the pedestal's
+   blocks rise from the floor third, second, first, and each face and name
+   lands as its block arrives. On the sheet's own curve; `--d` is each one's
+   turn. */
+@keyframes podium-block { from { transform: scaleY(0); opacity: 0.4; } }
+@keyframes podium-up { from { opacity: 0; transform: translateY(14px); } }
+@media (prefers-reduced-motion: no-preference) {
+  .podium-block { transform-origin: 50% 100%; animation: podium-block 560ms cubic-bezier(0.32, 0.72, 0, 1) var(--d, 0ms) both; }
+  .podium-up { animation: podium-up 460ms cubic-bezier(0.32, 0.72, 0, 1) var(--d, 0ms) both; }
+}
+
 /* ---- Pick reciters (components/first-open.tsx): faces pop in, float, and
    ring green with a tick when tapped. */
 @keyframes pick-in { from { opacity: 0; transform: scale(0.3); } }
