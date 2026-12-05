@@ -93,6 +93,11 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
 - **A full mushaf may stream from where it is published** instead of a copy in
   R2: the hosts are in `lib/streamed-audio.ts` (mp3quran, archive.org), and
   `public/sw.js` repeats them inline. Change both together (`pnpm test:sw`).
+- **A page never asks the bucket's host for a picture**: a tester's phone
+  blocked r2.dev for the page but not for the worker. Draw stored pictures
+  through `ReciterAvatar`/`CoverArt` or `pictureSrc()` (`lib/picture-src.ts`),
+  which ask at /api/files; the worker fetches the bucket and keeps them
+  (`pnpm test:pictures`, `pnpm test:sw`).
 - **All audio cuts use `-c copy`; never re-encode.** One exception, OK'd by the
   owner: stored files are **CBR MP3** (iOS seeks VBR inaccurately). Imports encode
   96k mono CBR (`lib/extract.ts`); a new stored file's header must say `Info`, not

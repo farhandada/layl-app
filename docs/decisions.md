@@ -3398,6 +3398,42 @@ wrote to `words:measure <ids>` (lib/words-after.ts), which measures a row
 whole if it never was and otherwise only the ayat that light whole. Without
 FORCED_ALIGN_PYTHON it prints the command instead.
 
+### Pictures are asked for at this site's address (Dec 4 2026)
+
+A tester said they couldn't see the pictures in Most listened. Their Home
+screenshot showed more: no reciter photos anywhere, no covers but four. Every
+tile sorted by address. The four that showed (Al-Ahzab 35-36, Al-Isra 9-12,
+Az-Zumar 67-70, Al-Qasas 1-11) were /api/files covers, stored before R2 was
+linked directly (Nov 29). Every blank one pointed at `pub-….r2.dev`: the
+three reciter photos, At-Tin and Al-Fatihah (no cover, so the reciter photo),
+the mini player's cover. The audio of the playing track, on the same r2.dev
+host, played, but the page never asks that host for audio: it asks the
+service worker for `/level-audio` and the worker fetches the bucket.
+
+So on that phone the page could not load r2.dev and the worker could, which
+is what a Safari content blocker does (r2.dev addresses turn up on phishing
+blocklists). Not confirmed on the phone. Ruled out: every stored picture (302 on R2, 7 on
+/api/files) loaded in a signed-in browser; r2.dev resolved through 11
+filtering DNS resolvers; a worker-fetched 308 to the bucket drew in iOS
+Safari (Simulator harness, worker controlling); tester and owner Homes draw
+the same component from the same addresses.
+
+Now every stored picture is asked for at /api/files (`lib/picture-src.ts`,
+used by `ReciterAvatar`, `CoverArt`, the reciter band, the library and
+playlist covers). The worker fetches it from the bucket in cors mode and
+keeps it (`storedPicture` in `public/sw.js`): asked no-cors, as the `<img>`
+asks, the answer across the files route's 308 is opaque and was never kept,
+so the old /api/files pictures were refetched on every open. Without the
+worker the route still answers a 308, so a picture costs the VM a redirect,
+never its bytes. The library's pictures measured 18.0MB (302, mean 60KB, p95
+126KB), so `MEDIA_MAX_ENTRIES` went from 60 to 400.
+
+`pnpm test:pictures` walks every screen for both sign-ins and fails on any
+`<img>` pointed at an r2.dev host (it failed on Hassan Saleh's photo with
+the rewrite off); `pnpm test:sw` holds the worker half (5 checks failed on
+the old worker). Locally a bucket URL in the dev database draws broken,
+since the local files route reads disk; production holds no such row.
+
 ## Conventions
 
 - **Comments explain *why*, not *what*.** Most valuable on the non-obvious
