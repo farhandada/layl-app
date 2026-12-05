@@ -1597,11 +1597,20 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
     page's render held the screen and the lit tab arrived with the page, six
     still frames after the finger in the Simulator. Measured there after:
     lit 145ms after touch-down (iOS's own tap delay), bar moving 24ms later.
-  - *Still open*: leaving a passage that is sounding, one frame takes 340ms
-    in the Simulator, with the bar 63 of 71px up and Library lit. Paused
-    first, nothing over 54ms, and Search → Library nothing over 41ms: it is
-    the sounding passage being stopped as the feed goes, not the page. Not
-    chased without the phone's own numbers (the panel-paste rule).
+  - *Still open*: leaving a passage that is sounding stalls the Simulator
+    for ~280-340ms, with the bar 63 of 71px up and Library lit. Paused first,
+    one 61ms frame; Search → Library, none over 40ms. Chased Dec 5 on a
+    production build with a frame meter: everything Layl runs as the feed
+    goes (`pause()`, `releaseNowPlaying`, the Media Session writes) is ≤1ms
+    of script. `sample` of the Simulator's WebKit processes: the page's
+    main thread idle, the frame held in
+    `RemoteImageBufferSetProxyFlusher::flushAndCollectHandles` waiting on
+    the GPU process, which is where audio plays. A bare page (an animated
+    box and nothing else) stalls 80-200ms after `pause()` on sounding audio
+    in 3 of 7 tries, `<audio>` and Managed Media Source alike. So it is
+    WebKit stopping audio in the Simulator, not app code; moving the pause
+    would move the stall, not remove it. Left until the owner says it shows
+    on the phone (the panel-paste rule).
   - Warming the other tabs' pages ahead of a tap was left alone: a server
     render and a Neon wake per Discover visit, the owner's call.
   - `pnpm test:discover-arrive` ("whole from its first frame", "leaving, the
