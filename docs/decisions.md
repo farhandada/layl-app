@@ -1549,27 +1549,6 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
     timelines have no gaps to show it.
   - `pnpm test:discover-arrive`. Not yet seen in the Simulator's Home Screen
     app (no access to a device that turn).
-- **Layl claims the "playback" audio session on its first play**
-  (`lib/audio-session.ts`, Nov 22 2026), so another app's sound should
-  pause it as it pauses Spotify; the owner heard a recitation and an
-  Instagram reel play over each other. Not reproduced: the Simulator has no
-  Instagram, and Photos re-mutes and stops its video off screen. The audio log
-  (`/account/audio-log`, no Settings row since Nov 27 2026) keeps every play, pause and session change on the
-  phone; read a paste of it before changing this. `audioSession.state`
-  reads undefined in the Simulator, so the interruption handler may be
-  dead weight.
-- **A lock-screen Play held while the page slept is dropped when it thaws**
-  (`heldOverPlay`, `lib/audio-session.ts`, Nov 30 2026). The owner: paused,
-  left a while, Play on the lock screen turned the button to Pause with no
-  sound until the app was opened; and, separately, opening Layl while
-  Spotify played started the recitation unasked. Their audio log showed one
-  cause: `pause … app hidden` at 10:06:00, nothing for nine minutes, then
-  `app shown` and `play … no tap` in the same millisecond (again 00:21 →
-  00:23). iOS freezes a paused background page; a frozen page runs no
-  lock-screen handler, and the press is delivered on thaw, stale. A no-tap
-  play within 1.5s of showing after 30s+ hidden is paused back.
-  `pnpm test:phone wake` acts the thaw (hidden, clock +60s, shown, play with
-  no activation) and fails without it; a 1s hide is the control.
 - **The first passage is seated before the Discover tab is tapped**
   (`seat` in `lib/clip-stream.ts`, Nov 20 2026), so the tap is play() alone.
   It began as an experiment, because the panel could not say whether the
@@ -1624,6 +1603,27 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   (2 loads, silent); dev without a 502 never reloaded. The fix cancels that
   load through the Navigation API's `navigate` event while any `<audio>`
   sounds (not a finger's own load, not same-document, not `leaveTo`).
+- **Layl claims the "playback" audio session on its first play**
+  (`lib/audio-session.ts`, Nov 22 2026), so another app's sound should
+  pause it as it pauses Spotify; the owner heard a recitation and an
+  Instagram reel play over each other. Not reproduced: the Simulator has no
+  Instagram, and Photos re-mutes and stops its video off screen. The audio log
+  (`/account/audio-log`, no Settings row since Nov 27 2026) keeps every play, pause and session change on the
+  phone; read a paste of it before changing this. `audioSession.state`
+  reads undefined in the Simulator, so the interruption handler may be
+  dead weight.
+- **A lock-screen Play held while the page slept is dropped when it thaws**
+  (`heldOverPlay`, `lib/audio-session.ts`, Nov 30 2026). The owner: paused,
+  left a while, Play on the lock screen turned the button to Pause with no
+  sound until the app was opened; and, separately, opening Layl while
+  Spotify played started the recitation unasked. Their audio log showed one
+  cause: `pause … app hidden` at 10:06:00, nothing for nine minutes, then
+  `app shown` and `play … no tap` in the same millisecond (again 00:21 →
+  00:23). iOS freezes a paused background page; a frozen page runs no
+  lock-screen handler, and the press is delivered on thaw, stale. A no-tap
+  play within 1.5s of showing after 30s+ hidden is paused back.
+  `pnpm test:phone wake` acts the thaw (hidden, clock +60s, shown, play with
+  no activation) and fails without it; a 1s hide is the control.
   **Cancelling alone left Next stuck**: it marks the load under way
   (`pendingMpaPath`) and suspends the router, so a second tap on the same
   screen did nothing and later taps went nowhere. Next's own recovery for a
