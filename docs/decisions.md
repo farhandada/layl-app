@@ -1200,6 +1200,36 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   the whole list), and opens whole when Home's See all brings you. A one-grid Home that merged the
   sections was shipped and reverted the same day; the owner wanted the
   sections, not fewer of them.
+- **The account screen repeats nothing on Home; Settings has no coloured
+  squares** (Dec 5 2026). The owner asked to revamp the profile and
+  Settings. Asked what bothered them, they picked "Duplicates Home" (Most
+  listened, On repeat and Recently played were all on Home too: "don't want
+  too much repeat"), wanted time and streak for numbers, and turned down a
+  juz/ayat count when asked how to draw it ("dont like this concept"). Of
+  Settings: "Looks generic", the iOS coloured icon squares. Four boards in
+  `mockups/profile/`, each Now beside 1-2-3, one part of the screen each;
+  picks "2 2 2 3": header 2 (a night sky, `components/profile-sky.tsx`,
+  Discover's "still" picture, with the picture centred as the moon under a
+  soft green halo), numbers 2 (one card: time listened large, streak in
+  green, then plays, days listened, best), below 2 (this month as a
+  calendar, then a History row), Settings 3 (grey line icons, headings as
+  words, no account card; "Signed in until" moved to the foot by the
+  version). The icon change is `SettingsIcon` itself, so Notifications
+  changed with it. Home's See all had already moved to sheets over Home, so
+  nothing landed on `/account#…` any more; `ScrollToHash` there went, and
+  `test:phone seeall` tests a link Home no longer has.
+  **The best streak and the calendar use the streak's own rules**
+  (`streakRecord`, `lib/streak.ts`; `pnpm test:streak`): the first mock-up
+  counted 13 days in a row and lit every day with any listening, beside a
+  streak of 5 that forgives a miss, and Dec 2 sat unlit inside it. By the
+  rules a day is lit only when its goal was met, a forgiven day is ringed
+  dashed (Home's week strip draws the same grace), and the best is the
+  longest the streak stood on any day: 7 for the owner, Nov 16-22, since
+  Nov 23-26 were under the goal. A grace in a run that broke later is still
+  drawn as one (a walk from every met day of the month, not only today's;
+  the check fails with that walk removed). Painted with the page from the
+  time-zone cookie like Home's streak (`getAccountStreak`), else fetched
+  from `/api/plays/stats?record=1`, kept off Home's half-minute refresh.
 - **Jumu'ah is maghrib to maghrib, by the phone's time zone**
   (`lib/sunset.ts`, Nov 20 2026; this supersedes the hours given in the
   Al-Kahf card and reminder notes). The card ran 18:00 Thursday to midnight

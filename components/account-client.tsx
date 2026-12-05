@@ -3,43 +3,133 @@
 import { useEffect, useState } from "react";
 import { localDateKey } from "@/lib/local-date";
 import { useToast } from "@/components/toast-provider";
-import { GOAL_MINUTES } from "@/lib/streak";
+import { GOAL_MINUTES, type MonthDayStatus, type ProfileStreak } from "@/lib/streak";
 import { emitGoalChanged, emitStreakEarned, type StreakEarned } from "@/lib/streak-event";
 import { useDownloads } from "@/components/use-downloads";
 import { formatBytes, removeAllDownloads } from "@/lib/downloads";
 
 /**
- * The streak, which only the phone can work out: it is anchored on the
- * listener's own calendar date (see lib/listen-days.ts). Blank until it
- * arrives rather than a 0 that may be wrong — the same rule as Home's line.
+ * The account screen's numbers and this month's calendar (the owner's picks,
+ * 2 and 2 of mockups/profile/board-stats.png and board-body.png, Dec 5 2026):
+ * time listened large, the streak in green, then plays, days listened and the
+ * best streak; under it the month, each day the goal was met lit and a
+ * forgiven day ringed, the way Home's week strip draws a grace.
+ *
+ * The streak and the calendar hang on the phone's own date, so they come
+ * with the page when the time-zone cookie is set (getAccountStreak) and are
+ * fetched otherwise — and re-read on mount either way, so a page served from
+ * cache corrects itself. Unknown is drawn blank, never as zero.
  */
-export function StreakFigure() {
-  const [days, setDays] = useState<number | null>(null);
+export function ListeningCard({
+  listened,
+  plays,
+  daysListened,
+  initial,
+}: {
+  listened: string;
+  plays: number;
+  daysListened: number;
+  initial: ProfileStreak | null;
+}) {
+  const [streak, setStreak] = useState<ProfileStreak | null>(initial);
 
   useEffect(() => {
-    fetch(`/api/plays/stats?date=${localDateKey()}`)
+    fetch(`/api/plays/stats?date=${localDateKey()}&record=1`)
       .then((res) => (res.ok ? res.json() : null))
-      .then((data: { streakDays: number } | null) => data && setDays(data.streakDays))
+      .then((data: ProfileStreak | null) => {
+        if (data && Array.isArray(data.record?.month)) setStreak(data);
+      })
       .catch(() => {});
   }, []);
 
-  // The figure and its words appear together: with only the number held back,
-  // the line read "· -day streak" until the fetch came in, and wrapped between
-  // "2-day" and "streak".
-  // At zero, words rather than "0-day streak" (seen on a tester's screen in
-  // the Nov 22 walk): Home's card says "Start a streak" for the same state.
+  const best = streak?.record.bestDays ?? 0;
   return (
-    <span className={`whitespace-nowrap ${days === null ? "invisible" : ""}`}>
-      {days === 0 ? (
-        "No streak yet"
-      ) : (
-        <>
-          <b className="font-semibold text-text tabular-nums">{days ?? 0}</b>-day streak
-        </>
-      )}
-    </span>
+    <>
+      <section className="mt-6 rounded-[20px] bg-surface px-[18px] pt-[18px] pb-4">
+        <div className="flex items-end justify-between gap-4">
+          <div className="min-w-0">
+            <p className="text-xs text-muted">Listened</p>
+            <p className="text-[44px] leading-[1.05] font-bold tracking-[-0.035em] tabular-nums">{listened}</p>
+          </div>
+          <div className={`text-right ${streak === null ? "invisible" : ""}`}>
+            <p className="text-xs text-muted">Streak</p>
+            {streak?.streakDays ? (
+              <p className="text-[22px] font-bold text-accent">{dayCount(streak.streakDays)}</p>
+            ) : (
+              <p className="text-[17px] font-semibold text-muted">None yet</p>
+            )}
+          </div>
+        </div>
+        <div className="mt-4 flex justify-between border-t border-border pt-3 text-[13px] text-muted">
+          <span>
+            <b className="font-semibold text-text tabular-nums">{plays.toLocaleString("en-GB")}</b>{" "}
+            {plays === 1 ? "play" : "plays"}
+          </span>
+          <span>
+            <b className="font-semibold text-text tabular-nums">{daysListened.toLocaleString("en-GB")}</b>{" "}
+            {daysListened === 1 ? "day" : "days"}
+          </span>
+          <span className={streak === null ? "invisible" : ""}>
+            Best <b className="font-semibold text-text tabular-nums">{best}</b> {best === 1 ? "day" : "days"}
+          </span>
+        </div>
+      </section>
+      {streak && <MonthCalendar month={streak.record.month} />}
+    </>
   );
 }
+
+function dayCount(n: number): string {
+  return `${n} ${n === 1 ? "day" : "days"}`;
+}
+
+const WEEKDAYS = ["M", "T", "W", "T", "F", "S", "S"];
+
+/** The month, Monday first, as a grid of days. */
+function MonthCalendar({ month }: { month: ProfileStreak["record"]["month"] }) {
+  const first = new Date(`${month[0].date}T12:00:00`);
+  const name = first.toLocaleDateString("en-GB", { month: "long" });
+  // getDay() is Sunday 0; the week here starts on Monday.
+  const lead = (first.getDay() + 6) % 7;
+  const metCount = month.filter((d) => d.status === "met").length;
+  return (
+    <section className="mt-7" aria-label={`${name}: ${dayCount(metCount)}`}>
+      <div className="flex items-baseline justify-between">
+        <h2 className="text-lg font-bold tracking-tight">{name}</h2>
+        <span className="text-[13px] text-muted">
+          <b className="font-semibold text-text tabular-nums">{metCount}</b> {metCount === 1 ? "day" : "days"}
+        </span>
+      </div>
+      <div aria-hidden className="mt-3 grid grid-cols-7 text-center">
+        {WEEKDAYS.map((d, i) => (
+          <span key={i} className="pb-1 text-[11px] text-muted">
+            {d}
+          </span>
+        ))}
+        {Array.from({ length: lead }, (_, i) => (
+          <span key={`lead-${i}`} />
+        ))}
+        {month.map((d) => (
+          <span key={d.date} className="grid h-[38px] place-items-center">
+            <span
+              className={`grid size-[34px] place-items-center rounded-full text-sm tabular-nums ${DAY_STYLE[d.status]}`}
+            >
+              {Number(d.date.slice(8))}
+            </span>
+          </span>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+const DAY_STYLE: Record<MonthDayStatus, string> = {
+  met: "bg-accent/15 font-bold text-accent",
+  grace: "border-[1.5px] border-dashed border-accent/45 text-muted",
+  missed: "text-muted",
+  today: "text-text ring-[1.5px] ring-accent ring-inset",
+  future: "text-[#3a4652]",
+};
 
 /**
  * Settings → Daily goal: how many minutes keep the streak alive today. Per

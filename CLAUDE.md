@@ -424,6 +424,11 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   (`bottom-sheet.tsx`). Sheet motion is one curve, `cubic-bezier(0.32, 0.72,
   0, 1)` (`sheet-rise`, `use-swipe-to-close.ts`); the dim is its own layer.
   A field labelled "name" gets AutoFill Contact — avoid the word.
+- The account screen repeats nothing on Home: sky header, one numbers card,
+  this month's calendar, History (`components/profile-sky.tsx`,
+  `ListeningCard`). Its best streak and lit days follow the streak's own
+  rules (`streakRecord`, `pnpm test:streak`), never days in a row.
+  Settings rows lead with grey line icons (`SettingsIcon`), no coloured squares.
 - A recitation row is one button (whole row plays, only ⋮ at the right).
 - **"New" is green at the end of a row's grey line** (the owner's pick):
   three days from `publishedAt`, gone once you've played it, none where a

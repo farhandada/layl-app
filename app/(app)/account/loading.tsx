@@ -2,6 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import BackButton from "@/components/back-button";
+import ProfileSky from "@/components/profile-sky";
 import { Skeleton, SkeletonTrackRows } from "@/components/skeleton";
 
 /**
@@ -31,27 +32,27 @@ export default function AccountLoading() {
   return sub ? <SubPage sub={sub} /> : <AccountScreen />;
 }
 
-/** The account screen: back and gear at 4, the 112px picture at 68. */
+/**
+ * The account screen: the same night sky, back and gear, the 104px picture
+ * centred, then the numbers card and the month (app/(app)/account/page.tsx).
+ */
 function AccountScreen() {
   return (
-    <div role="status" aria-label="Loading" className="mx-auto max-w-2xl px-4 pt-1 md:px-8 md:pt-10">
-      <div className="flex h-[52px] items-start justify-between">
-        <BackButton fallback="/" />
-        <Skeleton className="mt-1 h-11 w-11 rounded-full md:hidden" />
-      </div>
-      <div className="mt-3 mb-4 flex items-end gap-4">
-        <Skeleton className="h-28 w-28 shrink-0 rounded-full" />
-        <div className="flex-1 pb-1">
-          <Skeleton className="mb-2 h-9 w-40" />
-          <Skeleton className="h-4 w-52" />
+    <div role="status" aria-label="Loading" className="relative mx-auto max-w-2xl px-4 pt-1 md:px-8 md:pt-10">
+      <ProfileSky />
+      <div className="relative">
+        <div className="flex h-11 items-center justify-between">
+          <BackButton fallback="/" />
+          <Skeleton className="h-11 w-11 rounded-full" />
         </div>
-      </div>
-      <Skeleton className="mb-12 h-7 w-[71px] rounded-full" />
-      <Skeleton className="mb-3 h-6 w-56" />
-      <div className="mb-8 flex gap-3.5">
-        <Skeleton className="h-26 w-26 rounded-full" />
-        <Skeleton className="h-26 w-26 rounded-full" />
-        <Skeleton className="h-26 w-26 rounded-full" />
+        <div className="mt-1 flex flex-col items-center">
+          <Skeleton className="size-[104px] rounded-full" />
+          <Skeleton className="mt-5 h-8 w-36" />
+          <Skeleton className="mt-2 h-3.5 w-24" />
+        </div>
+        <Skeleton className="mt-10 h-[152px] w-full rounded-[20px]" />
+        <Skeleton className="mt-7 h-6 w-28" />
+        <Skeleton className="mt-3 h-[250px] w-full rounded-2xl" />
       </div>
     </div>
   );
@@ -70,8 +71,7 @@ function SubPage({ sub }: { sub: Sub }) {
       <h1 className={title}>{sub.title}</h1>
       {sub.body === "settings" && (
         <>
-          {/* The profile card at 112, then a group heading and its rows. */}
-          <Skeleton className="h-[84px] w-full rounded-2xl" />
+          {/* A group heading and its rows, then the next. */}
           <Skeleton className="mt-7 ml-1 h-3 w-20" />
           <Skeleton className="mt-[13px] h-[137px] w-full rounded-2xl" />
           <Skeleton className="mt-7 ml-1 h-3 w-20" />

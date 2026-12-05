@@ -58,7 +58,7 @@ export default function NotificationsSettings() {
     <>
       <SettingsGroup>
         <div className={row}>
-          <SettingsIcon icon={Moon} tint="#5b4bd6" />
+          <SettingsIcon icon={Moon} />
           <span className="min-w-0 flex-1">
             <span className="block text-base">Streak reminder</span>
             <span className="block text-[13px] text-muted">If today&apos;s goal isn&apos;t met</span>
@@ -80,13 +80,13 @@ export default function NotificationsSettings() {
       )}
 
       <SettingsGroup title="Jumu'ah">
-        <SwitchRow icon={<SettingsIcon icon={BookOpen} tint="#b7791f" />} label="Al-Kahf on Friday" hint="After Jumu'ah, if not heard yet" on={on("kahf")} onChange={flip("kahf")} />
+        <SwitchRow icon={<SettingsIcon icon={BookOpen} />} label="Al-Kahf on Friday" hint="After Jumu'ah, if not heard yet" on={on("kahf")} onChange={flip("kahf")} />
       </SettingsGroup>
 
       <SettingsGroup title="More">
-        <SwitchRow icon={<SettingsIcon icon={Mic} tint="#2f6fe0" />} label="New from reciters I follow" on={on("followed")} onChange={flip("followed")} />
-        <SwitchRow icon={<SettingsIcon icon={Star} tint="#0f8f6a" />} label="Circles" hint="When others have listened" on={on("circles")} onChange={flip("circles")} />
-        <SwitchRow icon={<SettingsIcon icon={ChartColumn} tint="#d9822b" />} label="Weekly summary" hint="Sunday evening" on={on("weekly")} onChange={flip("weekly")} />
+        <SwitchRow icon={<SettingsIcon icon={Mic} />} label="New from reciters I follow" on={on("followed")} onChange={flip("followed")} />
+        <SwitchRow icon={<SettingsIcon icon={Star} />} label="Circles" hint="When others have listened" on={on("circles")} onChange={flip("circles")} />
+        <SwitchRow icon={<SettingsIcon icon={ChartColumn} />} label="Weekly summary" hint="Sunday evening" on={on("weekly")} onChange={flip("weekly")} />
       </SettingsGroup>
 
       {!subscribed && <p className="mx-1 mt-4 text-[13px] text-muted">Off on this phone</p>}

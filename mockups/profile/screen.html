@@ -1,0 +1,147 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=402">
+<script src="lucide.min.js"></script>
+<style>
+@font-face { font-family: Amiri; src: url(amiri-arabic.woff2); }
+:root { --bg:#080d13; --surface:#0f161e; --surface2:#161f2a; --border:#202b37; --text:#f4f4f5; --muted:#97a3b0; --accent:#34d399; --soft:#0a4d38; --gold:#e6c46a; }
+* { box-sizing:border-box; margin:0; padding:0; }
+body { width:402px; height:874px; overflow:hidden; background:var(--bg); color:var(--text); font:15px -apple-system, "SF Pro Text", system-ui, sans-serif; -webkit-font-smoothing:antialiased; position:relative; }
+.num { font-variant-numeric: tabular-nums; }
+.status { position:absolute; top:0; left:0; right:0; height:54px; display:flex; justify-content:space-between; align-items:center; padding:6px 34px 0 46px; font-weight:600; font-size:17px; z-index:30; }
+.island { position:absolute; top:11px; left:50%; transform:translateX(-50%); width:124px; height:36px; border-radius:20px; background:#000; z-index:31; }
+.sicons { display:flex; gap:6px; align-items:center; }
+.page { position:absolute; inset:0; overflow:hidden; }
+.tabs { position:absolute; left:0; right:0; bottom:0; height:92px; background:linear-gradient(to top, rgba(8,13,19,.98) 60%, rgba(8,13,19,.85)); border-top:1px solid rgba(255,255,255,.04); display:flex; justify-content:space-around; padding-top:10px; z-index:20; }
+.tabs div { display:flex; flex-direction:column; align-items:center; gap:4px; font-size:11px; color:var(--muted); width:64px; }
+.tabs svg { width:24px; height:24px; stroke-width:1.8; }
+.homeind { position:absolute; bottom:8px; left:50%; transform:translateX(-50%); width:140px; height:5px; border-radius:3px; background:#f4f4f5; z-index:21; }
+.round { width:44px; height:44px; border-radius:50%; display:grid; place-items:center; background:rgba(244,244,245,.1); }
+.round svg { width:21px; height:21px; }
+.av { border-radius:50%; background:var(--surface2); border:2px solid #1f3a30; display:grid; place-items:center; color:var(--accent); font-family:Amiri, serif; position:relative; flex:none; }
+.h2 { font-size:19px; font-weight:700; letter-spacing:-.01em; }
+.muted { color:var(--muted); }
+.px { padding:0 20px; }
+.group { background:var(--surface); border-radius:18px; overflow:hidden; }
+.row { display:flex; align-items:center; gap:14px; min-height:56px; padding:0 16px; position:relative; }
+.row + .row::before { content:""; position:absolute; top:0; right:0; left:var(--inset, 16px); height:1px; background:var(--border); }
+.row .lab { flex:1; font-size:16px; }
+.row .val { color:var(--muted); font-size:15px; }
+.row .chev { width:18px; height:18px; color:#5d6976; }
+.sq { width:30px; height:30px; border-radius:8px; display:grid; place-items:center; flex:none; }
+.sq svg { width:18px; height:18px; color:#fff; }
+.ic { width:22px; height:22px; flex:none; stroke-width:1.8; }
+.gtitle { font-size:13px; color:var(--muted); font-weight:600; letter-spacing:.06em; text-transform:uppercase; margin:26px 4px 8px; }
+.gtitle.plain { text-transform:none; letter-spacing:0; font-size:14px; }
+.tog { width:51px; height:31px; border-radius:16px; background:var(--accent); position:relative; flex:none; }
+.tog::after { content:""; position:absolute; right:2px; top:2px; width:27px; height:27px; border-radius:50%; background:#fff; }
+.circle { width:120px; flex:none; }
+.circle img, .circle .ini { width:120px; height:120px; border-radius:50%; object-fit:cover; display:grid; place-items:center; background:var(--surface2); color:var(--accent); font-weight:800; font-size:40px; }
+.trow { display:flex; align-items:center; gap:12px; height:64px; }
+.trow img { width:48px; height:48px; border-radius:6px; object-fit:cover; }
+</style>
+<body>
+<div class="island"></div>
+<div class="status"><span>9:41</span><span class="sicons"><i data-lucide="signal" style="width:18px"></i><i data-lucide="wifi" style="width:18px"></i><i data-lucide="battery-full" style="width:26px"></i></span></div>
+<div class="page" id="page"></div>
+<nav class="tabs">
+  <div><i data-lucide="house"></i>Home</div><div><i data-lucide="search"></i>Search</div><div><i data-lucide="circle-play"></i>Discover</div><div><i data-lucide="library"></i>Library</div><div><i data-lucide="circle-plus"></i>Add</div>
+</nav>
+<div class="homeind"></div>
+<script>
+const q = new URLSearchParams(location.search);
+const H = q.get("h") ?? "1", S = q.get("s") ?? "x", B = q.get("b") ?? "0", T = q.get("t");
+const P = document.getElementById("page");
+const fa = (size) => `<div class="av" style="width:${size}px;height:${size}px;font-size:${size*0.62}px;line-height:1"><span style="transform:translateY(-${size*0.08}px)">ف</span></div>`;
+const topBar = (gear = true) => `<div style="display:flex;justify-content:space-between;align-items:center;padding:58px 16px 0">
+  <div class="round" style="background:none;margin-left:-6px"><i data-lucide="chevron-left" style="width:28px;height:28px"></i></div>
+  ${gear ? `<div class="round"><i data-lucide="settings"></i></div>` : ""}</div>`;
+
+// ---------- stats ----------
+const stats = {
+  line: `<p style="margin-top:8px;font-size:13px;color:rgba(244,244,245,.75)"><b class="num" style="color:#fff;font-weight:600">4,206</b> plays · <b style="color:#fff;font-weight:600">11 h</b> listened · <b style="color:#fff;font-weight:600">5</b>-day streak</p>`,
+  1: `<div class="px" style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:22px">
+      ${[["11 h","Listened"],["5 days","Streak"],["13 days","Best streak"]].map(([v,l])=>`<div style="background:var(--surface);border-radius:16px;padding:14px 14px 13px"><div class="num" style="font-size:22px;font-weight:700;letter-spacing:-.02em">${v}</div><div class="muted" style="font-size:12px;margin-top:3px">${l}</div></div>`).join("")}</div>`,
+  2: `<div class="px" style="margin-top:22px"><div style="background:var(--surface);border-radius:20px;padding:18px 18px 16px">
+      <div style="display:flex;align-items:flex-end;justify-content:space-between">
+        <div><div class="muted" style="font-size:12px">Listened</div><div class="num" style="font-size:44px;font-weight:700;letter-spacing:-.035em;line-height:1.05">11 h</div></div>
+        <div style="text-align:right"><div class="muted" style="font-size:12px">Streak</div><div style="font-size:22px;font-weight:700;color:var(--accent)">5 days</div></div></div>
+      <div style="height:1px;background:var(--border);margin:16px 0 13px"></div>
+      <div style="display:flex;justify-content:space-between;font-size:13px" class="muted"><span><b class="num" style="color:#fff">4,206</b> plays</span><span><b class="num" style="color:#fff">31</b> days</span><span>Best <b class="num" style="color:#fff">13</b> days</span></div></div></div>`,
+  3: `<div class="px" style="margin-top:24px;display:grid;grid-template-columns:1fr 1fr;row-gap:18px;column-gap:10px">
+      ${[["11 h","Listened"],["4,206","Plays"],["5 days","Streak"],["13 days","Best streak"]].map(([v,l],i)=>`<div style="border-left:2px solid ${i==2?"var(--accent)":"var(--border)"};padding-left:12px"><div class="num" style="font-size:26px;font-weight:700;letter-spacing:-.025em">${v}</div><div class="muted" style="font-size:12px;margin-top:2px">${l}</div></div>`).join("")}</div>`,
+};
+
+// ---------- headers ----------
+const headers = {
+  0: () => `<header style="background:linear-gradient(to bottom,#0a4d38,rgba(10,77,56,.45),transparent);padding-bottom:22px">${topBar()}
+     <div class="px" style="display:flex;align-items:flex-end;gap:16px;margin-top:12px">${fa(112)}<div style="padding-bottom:4px;min-width:0"><h1 style="font-size:40px;font-weight:900;letter-spacing:-.045em;line-height:1">Farhan</h1>${stats.line}</div></div>
+     <div class="px" style="margin-top:16px"><span style="background:rgba(52,211,153,.15);color:var(--accent);font-size:12px;font-weight:600;padding:6px 12px;border-radius:99px">Owner</span></div></header>`,
+  1: () => `<header style="background:linear-gradient(to bottom,rgba(10,77,56,.75),rgba(10,77,56,.18) 70%,transparent);padding-bottom:6px">${topBar()}
+     <div class="px" style="display:flex;align-items:center;gap:16px;margin-top:10px">${fa(88)}<div><h1 style="font-size:32px;font-weight:800;letter-spacing:-.035em;line-height:1.05">Farhan</h1><p class="muted" style="font-size:13px;margin-top:5px">Since Aug 2026</p></div></div></header>`,
+  2: () => `<header style="position:relative;height:330px">
+      <img src="still-1.webp" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.9">
+      <div style="position:absolute;inset:0;background:linear-gradient(to bottom,rgba(8,13,19,.15),rgba(8,13,19,.2) 45%,var(--bg))"></div>
+      <div style="position:relative">${topBar()}</div>
+      <div style="position:absolute;left:0;right:0;top:112px;display:flex;flex-direction:column;align-items:center">
+        <div style="border-radius:50%;box-shadow:0 0 0 10px rgba(52,211,153,.06),0 0 60px 10px rgba(52,211,153,.18)">${fa(104)}</div>
+        <h1 style="font-size:30px;font-weight:800;letter-spacing:-.03em;margin-top:16px">Farhan</h1>
+        <p style="font-size:13px;margin-top:4px;color:rgba(244,244,245,.7)">Since Aug 2026</p></div></header>`,
+  3: () => `<header>${topBar()}
+      <div style="display:flex;flex-direction:column;align-items:center;margin-top:6px">${fa(96)}
+        <h1 style="font-size:28px;font-weight:700;letter-spacing:-.025em;margin-top:14px">Farhan</h1>
+        <p class="muted" style="font-size:13px;margin-top:4px">Since Aug 2026</p></div></header>`,
+};
+
+// ---------- below the header ----------
+const reciters = [["maher.jpg","Maher Al-Muaiqly","2 h 50 min"],["hani.jpg","Hani Arrifai","30 min"],[null,"Abdullah Abualnaja","13 min"],["r3.jpg","Abu Bakr Al Shatri","5 min"]];
+const doors = (items) => `<div class="group">${items.map(([ic,l,v])=>`<div class="row" style="--inset:52px"><i data-lucide="${ic}" class="ic" style="color:var(--muted)"></i><span class="lab">${l}</span>${v?`<span class="val num">${v}</span>`:""}<i data-lucide="chevron-right" class="chev"></i></div>`).join("")}</div>`;
+const allTime = [["maher.jpg","Maher Al-Muaiqly","4 h 28 min",268],[null,"Abdullah Abualnaja","3 h 20 min",200],["hani.jpg","Hani Arrifai","2 h 24 min",144]];
+const bodies = {
+  0: `<section class="px" style="margin-top:26px"><h2 class="h2">Most listened this month</h2>
+      <div style="display:flex;gap:14px;margin-top:12px;margin-right:-20px">${reciters.map(([p,n,t])=>`<div class="circle">${p?`<img src="${p}">`:`<div class="ini">AA</div>`}<div style="font-weight:600;margin-top:8px;font-size:14px;line-height:1.2">${n}</div><div class="muted" style="font-size:13px">${t}</div></div>`).join("")}</div>
+      <h2 class="h2" style="margin-top:28px">On repeat</h2><p class="muted" style="font-size:12px;margin-top:2px">Since 10 Aug</p>
+      ${[["hani.jpg","Ash-Shu'ara","Hani Arrifai · 26:37"],["hani.jpg","Al-Kahf","Hani Arrifai · 28:49"]].map(([p,t,s])=>`<div class="trow"><img src="${p}"><div><div>${t}</div><div class="muted" style="font-size:13px">${s}</div></div></div>`).join("")}</section>`,
+  1: `<section class="px" style="margin-top:30px"><h2 class="h2">All time</h2>
+      <div style="margin-top:10px">${allTime.map(([p,n,t,m],i)=>`<div style="display:flex;align-items:center;gap:12px;height:66px"><span class="num muted" style="width:14px;font-size:14px">${i+1}</span>${p?`<img src="${p}" style="width:48px;height:48px;border-radius:50%;object-fit:cover">`:`<div style="width:48px;height:48px;border-radius:50%;background:var(--surface2);color:var(--accent);display:grid;place-items:center;font-weight:800;font-size:16px">AA</div>`}<div style="flex:1;min-width:0"><div style="display:flex;justify-content:space-between"><span style="font-weight:600">${n}</span><span class="muted num" style="font-size:13px">${t}</span></div><div style="height:4px;border-radius:2px;background:var(--surface2);margin-top:8px"><div style="height:4px;border-radius:2px;background:var(--accent);opacity:${1-i*.25};width:${m/268*100}%"></div></div></div></div>`).join("")}</div>
+      <div style="margin-top:18px">${doors([["history","History"],["users-round","Circles"]])}</div></section>`,
+  2: (() => { const lit = new Set([1,3,4,5]); let cells = ""; const lead = 1; // Dec 1 2026 is a Tuesday; week starts Monday
+      for (let i=0;i<lead;i++) cells += `<div></div>`;
+      for (let d=1; d<=31; d++) { const on = lit.has(d), today = d===5, fut = d>5, grace = d===2;
+        cells += `<div style="height:38px;display:grid;place-items:center"><div class="num" style="width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-size:14px;${on?"background:rgba(52,211,153,.16);color:var(--accent);font-weight:700;":grace?"border:1.5px dashed rgba(52,211,153,.45);color:var(--muted);":fut?"color:#3a4652;":"color:var(--muted);"}${today?"box-shadow:inset 0 0 0 1.5px var(--accent);":""}">${d}</div></div>`; }
+      return `<section class="px" style="margin-top:30px"><div style="display:flex;justify-content:space-between;align-items:baseline"><h2 class="h2">December</h2><span class="muted" style="font-size:13px"><b class="num" style="color:#fff">4</b> days</span></div>
+        <div style="display:grid;grid-template-columns:repeat(7,1fr);margin-top:12px;font-size:11px;text-align:center" class="muted">${["M","T","W","T","F","S","S"].map(x=>`<div style="padding-bottom:4px">${x}</div>`).join("")}${cells}</div>
+        <div style="margin-top:16px">${doors([["history","History"]])}</div></section>`; })(),
+  3: `<section class="px" style="margin-top:30px">${doors([["history","History"],["users-round","Circles","2"],["download","Downloads","None"]])}</section>`,
+};
+
+// ---------- settings ----------
+function settings(kind) {
+  const rows = [
+    ["Listening", [["bell","Notifications","Set up","#7c5cf0"],["fast-forward","Skip breaks","tog","#10b981"]]],
+    ["Owner", [["inbox","Feedback","","#10a36f"],["users","Testers","2","#3b82f6"],["scroll-text","Audio log","","#475569"]]],
+    ["This phone", [["download","Downloads","None","#14b8a6"]]],
+    ["About", [["shield","Privacy Policy","","#475569"],["life-buoy","Help & support","","#475569"]]],
+  ];
+  const icon = (ic, col) => kind==0 ? `<div class="sq" style="background:${col}"><i data-lucide="${ic}"></i></div>`
+    : kind==1 ? `<i data-lucide="${ic}" class="ic" style="color:var(--accent)"></i>`
+    : kind==3 ? `<i data-lucide="${ic}" class="ic" style="color:var(--muted)"></i>` : "";
+  const inset = kind==0 ? 60 : kind==2 ? 16 : 52;
+  const sub = (l) => l=="Skip breaks" && kind==0 ? `<div class="muted" style="font-size:13px;line-height:1.35;margin-top:2px">Al-Fatihah between rakahs, and long silences</div>` : "";
+  const groups = rows.map(([g, rs]) => `<div class="gtitle ${kind>=2?"plain":""}">${g}</div><div class="group">${rs.map(([ic,l,v,col])=>`<div class="row" style="--inset:${inset}px;${sub(l)?"min-height:76px":""}">${icon(ic,col)}<div class="lab">${l}${sub(l)}</div>${v=="tog"?`<div class="tog"></div>`:v?`<span class="val num">${v}</span>`:""}${v=="tog"?"":`<i data-lucide="chevron-right" class="chev"></i>`}</div>`).join("")}</div>`).join("");
+  const card = kind==3 ? "" : `<div class="group" style="margin-top:18px"><div class="row" style="min-height:84px">${fa(56)}<div class="lab"><div style="font-size:19px;font-weight:600">${kind==0?"Owner":"Farhan"}</div><div class="muted" style="font-size:14px;margin-top:2px">${kind==0?"Signed in until 4 Jan 2027":"Owner · signed in until 4 Jan"}</div></div><i data-lucide="chevron-right" class="chev"></i></div></div>`;
+  const foot = `<div class="group" style="margin-top:30px;text-align:center"><div style="height:56px;display:grid;place-items:center;font-size:16px">Switch account</div><div style="height:1px;background:var(--border)"></div><div style="height:56px;display:grid;place-items:center;font-size:16px;font-weight:600;color:#f87171">Log out</div></div>
+    <p class="muted" style="text-align:center;font-size:12px;margin:14px 0 0">Signed in until 4 Jan 2027</p><p class="muted" style="text-align:center;font-size:12px;margin:4px 0 0">Layl · version mxauctw</p>`;
+  return `${topBar(false)}<div class="px"><h1 style="font-size:34px;font-weight:800;letter-spacing:-.03em;margin-top:6px">Settings</h1>${card}${groups}${q.has("tall") ? foot : ""}</div>`;
+}
+
+if (T !== null) P.innerHTML = settings(Number(T));
+else {
+  const head = headers[H]();
+  const st = S === "x" ? (H==="0" ? "" : stats[2]) : (S==="line" ? "" : stats[S]);
+  P.innerHTML = head + (H==="0" ? "" : st) + bodies[B];
+}
+if (q.has("tall")) { document.body.style.cssText = "height:auto;min-height:874px;overflow:visible;padding-bottom:120px"; P.style.cssText = "position:relative;inset:auto"; }
+lucide.createIcons();
+</script>
+</body>

@@ -10,8 +10,8 @@ import { cookies } from "next/headers";
 import { currentAccount } from "@/lib/account";
 import { localDateKey } from "@/lib/local-date";
 import { dateKeyIn, TIME_ZONE_COOKIE } from "@/lib/time-zone";
-import { getStreak } from "@/lib/listen-days";
-import type { StreakView } from "@/lib/streak";
+import { getProfileStreak, getStreak } from "@/lib/listen-days";
+import type { ProfileStreak, StreakView } from "@/lib/streak";
 import { KAHF, kahfIsDue, minutesSinceJumuahBegan } from "@/lib/home-shelves";
 import { sunsetMinutes } from "@/lib/sunset";
 import { getMyCircles, type CircleSummary } from "@/lib/circles";
@@ -682,6 +682,24 @@ export async function getHomeStreak(): Promise<StreakView | null> {
   if (!today) return null;
   const { accountId } = await currentAccount();
   return getStreak(accountId, today);
+}
+
+/**
+ * The account screen's streak, record and month, drawn with the page the
+ * way Home's streak is (getHomeStreak): null before the phone has set its
+ * time-zone cookie, and the card fetches it then.
+ */
+export async function getAccountStreak(): Promise<ProfileStreak | null> {
+  let zone: string | undefined;
+  try {
+    zone = (await cookies()).get(TIME_ZONE_COOKIE)?.value;
+  } catch {
+    return null;
+  }
+  const today = dateKeyIn(zone);
+  if (!today) return null;
+  const { accountId } = await currentAccount();
+  return getProfileStreak(accountId, today);
 }
 
 /** Home's circle rows: every circle this account is in, ranked for its today. */

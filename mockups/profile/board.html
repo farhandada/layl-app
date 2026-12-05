@@ -1,0 +1,14 @@
+<meta charset="utf-8"><body style="margin:0;background:#04070b;color:#f4f4f5;font:15px -apple-system,system-ui">
+<div id="board" style="padding:36px 44px 44px;width:max-content"></div>
+<script>
+const g = new URLSearchParams(location.search).get("g");
+const B = {
+  header: ["Header", "now-account.png", "Green fade, avatar left, no Owner pill", "Night sky, picture as the moon", "Centred, plain"],
+  stats: ["Your numbers", "now-account.png", "Three tiles", "One card: time big, streak green", "Four figures, no boxes"],
+  body: ["Below the numbers (instead of Home's lists)", "now-account.png", "All-time top reciters + doors", "This month's listening days + History", "Just doors"],
+  settings: ["Settings", "now-settings.png", "Green line icons, no squares", "No icons", "Grey icons, no account card"],
+}[g];
+const col = (n, img, cap, now) => `<div style="width:402px"><div style="display:flex;align-items:baseline;gap:12px;margin-bottom:14px;height:40px"><b style="font-size:34px;color:${now?"#97a3b0":"#34d399"}">${n}</b><span style="color:#97a3b0">${cap}</span></div><img src="${img}" style="display:block;width:402px;height:874px;object-fit:contain;background:#080d13;border-radius:52px;outline:1px solid #202b37"></div>`;
+document.getElementById("board").innerHTML = `<div style="font-size:22px;font-weight:700;margin-bottom:22px">${B[0]}</div><div style="display:flex;gap:36px">` +
+  col("Now", B[1], "", true) + [1,2,3].map(i => col(i, `${g}-${i}.png`, B[i+1])).join("") + `</div>`;
+</script>

@@ -3,7 +3,7 @@
  * today: M met, s short (listened, under the goal), . nothing, so a failure
  * reads as the week it was.
  */
-import { addDays, computeStreak, isMilestone, moonDay, moonFraction, type Day } from "../lib/streak";
+import { addDays, computeStreak, isMilestone, moonDay, moonFraction, streakRecord, type Day } from "../lib/streak";
 
 const TODAY = "2026-11-17";
 
@@ -101,6 +101,27 @@ const t0 = Date.now();
 const long = computeStreak(hist("M".repeat(1100)), TODAY, 300);
 check("1,100 days: 78 moons", long.moons.length, 78);
 check("1,100 days: under 200 ms", Date.now() - t0 < 200 ? "ok" : `${Date.now() - t0} ms`, "ok");
+
+// The account screen's record (streakRecord): the best streak and the month,
+// by the streak's own rules. The first mock-up counted a plain run.
+const best = (days: Day[]) => streakRecord(days, TODAY, 300).bestDays;
+const month = (days: Day[]) =>
+  streakRecord(days, TODAY, 300)
+    .month.map((d) => ({ met: "M", grace: "g", missed: ".", today: "t", future: "f" })[d.status])
+    .join("");
+check("best: nothing ever", best([]), 0);
+check("best: a forgiven miss doesn't end the run", best(hist("M".repeat(13) + "." + "MMM")), 16);
+check("best: two missed days end it", best(hist("M".repeat(14) + ".." + "MMM")), 14);
+check("best: today's run when it is the longest", best(hist("MM.." + "MMMMM")), 5);
+check("best: today not yet met still counts yesterday's run", best(hist("MMMM.")), 4);
+check("month: November to the 17th, then days to come", month(hist("MMsMM")), "." .repeat(12) + "MMgMM" + "f".repeat(13));
+check("month: today pending is today, not a miss", month(hist("MMM.")), ".".repeat(13) + "MMMt" + "f".repeat(13));
+check("month: a grace in a run that later broke is still a grace", month(hist("MM.MM..MM")), ".".repeat(8) + "MMgMM..MM" + "f".repeat(13));
+check("month: 30 days in November", streakRecord([], TODAY, 300).month.length, 30);
+check("month: starts on the 1st", streakRecord([], TODAY, 300).month[0].date, "2026-11-01");
+const t1 = Date.now();
+check("best: 1,100 days", streakRecord(hist("M".repeat(1100)), TODAY, 300).bestDays, 1100);
+check("record: 1,100 days under 200 ms", Date.now() - t1 < 200 ? "ok" : `${Date.now() - t1} ms`, "ok");
 
 console.log(fail ? `\n${fail} failed` : "\nall passed");
 process.exit(fail ? 1 : 0);

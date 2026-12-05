@@ -191,3 +191,73 @@ export function isMilestone(streakDays: number): boolean {
   if (streakDays <= 0) return false;
   return streakDays === 7 || streakDays % FULL_MOON_DAYS === 0 || streakDays % 30 === 0;
 }
+
+/** A calendar day on the account screen: a streak day, or one still to come. */
+export type MonthDayStatus = DayStatus | "future";
+
+export type StreakRecord = {
+  /** The longest the streak has ever been, counted by the same rules. */
+  bestDays: number;
+  /** Every day of today's month, the 1st first. */
+  month: { date: string; status: MonthDayStatus }[];
+};
+
+/** The account screen's streak: as Home has it, plus its record and month. */
+export type ProfileStreak = { streakDays: number; record: StreakRecord };
+
+/**
+ * The account screen's streak record: the best streak there has been and
+ * today's month as a calendar (the owner's pick, 2 of three, Dec 5 2026).
+ *
+ * Both by `computeStreak`'s own rules, never by "days in a row": the
+ * mock-up's first draft counted a plain run (13 days) beside a streak that
+ * forgives a miss, and a calendar of lit days with a gap read as wrong
+ * beside "5 days" — the gap was a grace day. So a grace is drawn as one, and
+ * the best is the longest a streak ever stood on any day it was met.
+ */
+export function streakRecord(days: Day[], today: string, goalToday: number): StreakRecord {
+  const todayN = dayNumber(today);
+  const metDays = new Set<number>();
+  let oldest = todayN;
+  for (const d of days) {
+    const n = dayNumber(d.date);
+    if (n < oldest) oldest = n;
+    if (n !== todayN && met(d)) metDays.add(n);
+  }
+  const todayRow = days.find((d) => d.date === today);
+  if ((todayRow?.secondsListened ?? 0) >= (todayRow?.goalSeconds ?? goalToday)) metDays.add(todayN);
+  const isMet = (n: number) => metDays.has(n);
+
+  let bestDays = 0;
+  for (const n of metDays) {
+    if (n > todayN) continue;
+    // Only the last day of a run can hold its best; the rest are shorter.
+    if (isMet(n + 1)) continue;
+    bestDays = Math.max(bestDays, runEndingAt(isMet, n, oldest));
+  }
+  // A run that ends in a forgiven miss and carries on past it is caught by
+  // the walk from its far end; today's run is walked from today.
+  bestDays = Math.max(bestDays, runEndingAt(isMet, todayN, oldest));
+
+  const [y, m] = today.split("-").map(Number);
+  const first = `${today.slice(0, 7)}-01`;
+  const length = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const firstN = dayNumber(first);
+
+  // A miss is a grace when a streak that reached past it forgave it: walked
+  // from today and from every met day this month, as each stood then.
+  const graces = new Set<number>();
+  const markGrace = (n: number, s: DayStatus) => {
+    if (s === "grace") graces.add(n);
+  };
+  runEndingAt(isMet, todayN, oldest, markGrace);
+  for (let n = firstN; n < todayN; n++) if (isMet(n)) runEndingAt(isMet, n, oldest, markGrace);
+
+  const month = Array.from({ length }, (_, i) => {
+    const n = firstN + i;
+    const status: MonthDayStatus =
+      n > todayN ? "future" : isMet(n) ? "met" : n === todayN ? "today" : graces.has(n) ? "grace" : "missed";
+    return { date: addDays(first, i), status };
+  });
+  return { bestDays, month };
+}

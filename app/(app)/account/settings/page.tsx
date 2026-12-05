@@ -17,7 +17,6 @@ import DeleteMyData from "@/components/delete-my-data";
 import PrefetchLink from "@/components/prefetch-link";
 import SignOutButton from "@/components/sign-out-button";
 import YourCodeRow from "@/components/your-code-row";
-import { AccountPicture } from "@/components/account-avatar";
 import { SETTINGS_ROW as row, SettingsGroup, SettingsIcon } from "@/components/settings-group";
 import { DownloadsRow } from "@/components/account-client";
 import { NotificationsRow } from "@/components/daily-reminder";
@@ -43,7 +42,7 @@ export const metadata = { title: "Settings · Layl" };
  * back for now, at the owner's word the same day.
  */
 export default async function SettingsPage() {
-  const [{ role, name }, expiresAt] = await Promise.all([
+  const [{ role }, expiresAt] = await Promise.all([
     currentProfile(),
     getSessionExpiry(),
   ]);
@@ -59,38 +58,23 @@ export default async function SettingsPage() {
   // until Nov 30 2026, when Feedback became a row of its own.
   const recentNotes = isOwner ? await countRecentFeedback() : 0;
 
-  // Which sign-in this is and when it runs out, folded into the card at the
-  // top: they were two rows of their own ("Account · Owner", "Signed in
-  // until") in a list that read as a form.
-  const until = expiresAt ? `signed in until ${formatDay(expiresAt)}` : null;
-  // "Owner" once: as the title when the owner's account has no name of its
-  // own, else ahead of the date.
-  const title = name && name !== "Owner" ? name : isOwner ? "Owner" : "Listener";
-  const subtitle =
-    isOwner && title !== "Owner" ? ["Owner", until].filter(Boolean).join(" · ") : until ? capitalize(until) : "";
+  // Which sign-in this is lives on the account screen now (picture and
+  // name); only when it runs out is said here, at the foot by the version.
+  // The card at the top that held both went on Dec 5 2026 with the owner's
+  // pick of Settings 3 (mockups/profile/board-settings.png): it repeated the
+  // screen Settings is opened from.
+  const until = expiresAt ? `Signed in until ${formatDay(expiresAt)}` : null;
 
   return (
     <div data-page className="page-push mx-auto max-w-2xl px-4 pt-1 pb-6 md:px-8 md:pt-10">
       <BackButton fallback="/account" />
       <h1 className="mt-1 mb-5 text-3xl font-bold tracking-tight">Settings</h1>
 
-      <PrefetchLink
-        href="/account"
-        className="flex items-center gap-3.5 rounded-2xl bg-surface px-3.5 py-3.5 transition active:bg-surface-2/60"
-      >
-        <AccountPicture size={56} role={role} name={name} />
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-lg font-semibold">{title}</span>
-          {subtitle && <span className="mt-0.5 block truncate text-sm text-muted">{subtitle}</span>}
-        </span>
-        <ChevronRight size={18} className="text-muted" />
-      </PrefetchLink>
-
       {/* The daily goal isn't here: it's in the streak sheet beside the
           streak it changes, and only there (the owner's pick, Nov 2026). */}
       <SettingsGroup title="Listening">
-        <NotificationsRow className={row} icon={<SettingsIcon icon={Bell} tint="#5b4bd6" />} />
-        <SkipBreaksRow className={row} icon={<SettingsIcon icon={FastForward} tint="#0f8f6a" />} />
+        <NotificationsRow className={row} icon={<SettingsIcon icon={Bell} />} />
+        <SkipBreaksRow className={row} icon={<SettingsIcon icon={FastForward} />} />
       </SettingsGroup>
 
       {isOwner ? (
@@ -98,7 +82,7 @@ export default async function SettingsPage() {
           {/* Above Testers and not behind its code (app/(app)/account/feedback):
               the owner's pick, 1 of three mock-ups, Nov 30 2026. */}
           <PrefetchLink href="/account/feedback" className={row}>
-            <SettingsIcon icon={Inbox} tint="#0f8f6a" />
+            <SettingsIcon icon={Inbox} />
             <span className="flex-1 text-base">Feedback</span>
             {recentNotes > 0 && (
               <span className="rounded-full bg-accent px-2 py-0.5 text-xs font-semibold text-black">
@@ -108,7 +92,7 @@ export default async function SettingsPage() {
             <ChevronRight size={18} className="text-muted" />
           </PrefetchLink>
           <PrefetchLink href="/account/testers" className={row}>
-            <SettingsIcon icon={Users} tint="#2f6fe0" />
+            <SettingsIcon icon={Users} />
             <span className="flex-1 text-base">Testers</span>
             <span className="text-base text-muted">{testerCount === 0 ? "None" : testerCount}</span>
             <ChevronRight size={18} className="text-muted" />
@@ -117,7 +101,7 @@ export default async function SettingsPage() {
               overlap in this phone's log (lib/audio-session.ts); comes off
               again once a paste has said what happened. */}
           <PrefetchLink href="/account/audio-log" className={row}>
-            <SettingsIcon icon={ScrollText} tint="#56606c" />
+            <SettingsIcon icon={ScrollText} />
             <span className="flex-1 text-base">Audio log</span>
             <ChevronRight size={18} className="text-muted" />
           </PrefetchLink>
@@ -125,7 +109,7 @@ export default async function SettingsPage() {
       ) : (
         <SettingsGroup title="Account">
           {ownCode && (
-            <YourCodeRow code={ownCode} className={row} icon={<SettingsIcon icon={KeyRound} tint="#b7791f" />} />
+            <YourCodeRow code={ownCode} className={row} icon={<SettingsIcon icon={KeyRound} />} />
           )}
           {/* Where Apple asks account deletion to be found: in the
               account's settings, named as what it does (5.1.1(v)). The
@@ -133,25 +117,25 @@ export default async function SettingsPage() {
           <DeleteMyData
             label="Delete account"
             className={`${row} text-base text-red-400`}
-            icon={<SettingsIcon icon={Trash2} tint="#c2413b" />}
+            icon={<SettingsIcon icon={Trash2} danger />}
           />
         </SettingsGroup>
       )}
 
       <SettingsGroup title="This phone">
-        <DownloadsRow className={row} icon={<SettingsIcon icon={Download} tint="#2a9d8f" />} />
+        <DownloadsRow className={row} icon={<SettingsIcon icon={Download} />} />
       </SettingsGroup>
 
       <SettingsGroup title="About">
         {/* What is kept, who sees it, and a tester's way to delete it. */}
         <PrefetchLink href="/account/privacy" className={row}>
-          <SettingsIcon icon={Shield} tint="#3a4756" />
+          <SettingsIcon icon={Shield} />
           <span className="flex-1 text-base">Privacy Policy</span>
           <ChevronRight size={18} className="text-muted" />
         </PrefetchLink>
         {/* The public support page the App Store asks for (app/support). */}
         <Link href="/support" className={row}>
-          <SettingsIcon icon={LifeBuoy} tint="#3a4756" />
+          <SettingsIcon icon={LifeBuoy} />
           <span className="flex-1 text-base">Help &amp; support</span>
           <ChevronRight size={18} className="text-muted" />
         </Link>
@@ -173,7 +157,8 @@ export default async function SettingsPage() {
         />
       </SettingsGroup>
 
-      <p className="mt-5 text-center text-xs text-muted">
+      {until && <p className="mt-5 text-center text-xs text-muted">{until}</p>}
+      <p className={`${until ? "mt-1" : "mt-5"} text-center text-xs text-muted`}>
         Layl · version <span className="font-mono">{(process.env.NEXT_PUBLIC_BUILD_ID ?? "dev").slice(0, 7)}</span>
       </p>
     </div>
@@ -184,6 +169,3 @@ function formatDay(date: Date): string {
   return date.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 }
 
-function capitalize(text: string): string {
-  return text.charAt(0).toUpperCase() + text.slice(1);
-}

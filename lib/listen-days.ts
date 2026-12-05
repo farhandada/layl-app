@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { computeStreak, DEFAULT_GOAL_SECONDS, GOAL_MINUTES, type StreakView } from "@/lib/streak";
+import { computeStreak, DEFAULT_GOAL_SECONDS, GOAL_MINUTES, streakRecord, type ProfileStreak, type StreakView } from "@/lib/streak";
 
 /**
  * Each account's listening days and goal, all in ListenDay keyed by account,
@@ -122,4 +122,16 @@ export async function getStreak(accountId: string, today: string): Promise<Strea
     getGoalSeconds(accountId),
   ]);
   return computeStreak(days, today, goal);
+}
+
+/** One read of the days for both, so the two can never disagree. */
+export async function getProfileStreak(accountId: string, today: string): Promise<ProfileStreak> {
+  const [days, goal] = await Promise.all([
+    prisma.listenDay.findMany({
+      where: { accountId },
+      select: { date: true, secondsListened: true, goalSeconds: true },
+    }),
+    getGoalSeconds(accountId),
+  ]);
+  return { streakDays: computeStreak(days, today, goal).streakDays, record: streakRecord(days, today, goal) };
 }
