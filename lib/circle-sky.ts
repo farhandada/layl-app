@@ -27,6 +27,28 @@ export type Standing = {
 
 export type Ranked = Standing & { rank: number; me: boolean };
 
+/**
+ * The second line of a circle's row on Home. Before you have listened, a
+ * place is only a low number ("You're 4th of 5") and reads as losing, in
+ * circles that are for keeping each other going (the owner, Nov 29 2026).
+ * So until you have, it counts who has, the Circles notification's own
+ * words; your place comes back once you have (1 of
+ * mockups/circle-home-cases, "whatever's best", Dec 5 2026).
+ */
+export function circleRowLine(c: { count: number; listened: number; rank: number; meListened: boolean }): string {
+  if (c.count <= 1) return "Just you · Invite friends";
+  // Tied at zero, everyone was "1st" (the owner's pick, Nov 29 2026).
+  if (c.listened === 0) return "No one has listened yet";
+  if (!c.meListened) return `${c.listened} of ${c.count} listened today`;
+  return `You're ${ordinal(c.rank)} of ${c.count} today`;
+}
+
+export function ordinal(n: number): string {
+  const tens = n % 100;
+  if (tens >= 11 && tens <= 13) return `${n}th`;
+  return `${n}${({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[n % 10] ?? "th"}`;
+}
+
 /** Most minutes first; equal minutes share a place and are listed by name. */
 export function rankStandings(list: Standing[], meId: string): Ranked[] {
   const sorted = [...list].sort(

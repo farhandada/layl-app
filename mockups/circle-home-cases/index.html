@@ -1,0 +1,136 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Layl — circles on Home, case by case</title>
+<style>
+  @font-face { font-family:"Amiri"; src:url(amiri-arabic.woff2) format("woff2"); }
+  :root { --bg:#080d13; --text:#f4f4f5; --muted:#97a3b0; --accent:#34d399; --gold:#e6c46a; --card:#0e1822; --cb:#1c2b3a; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { background:#03060a; color:var(--text); font-family:-apple-system,"SF Pro Text",system-ui,sans-serif; padding:36px 28px 50px; }
+  h1.page { font-size:15px; font-weight:600; color:var(--muted); letter-spacing:.08em; text-transform:uppercase; text-align:center; margin-bottom:30px; }
+
+  /* shared row, sized like components/circle-rows.tsx */
+  .row { height:64px; border-radius:16px; border:1px solid var(--cb); background:var(--card); display:flex; align-items:center; gap:12px; padding:0 14px; }
+  .row .tx { min-width:0; flex:1; }
+  .row b { display:block; font-size:15px; font-weight:700; line-height:1.2; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .row .s { display:block; font-size:12px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .chev { color:#6b7785; font-size:22px; flex:none; }
+  .faces { display:flex; flex:none; }
+  .f { width:30px; height:30px; border-radius:50%; display:grid; place-items:center; font-family:Amiri,serif; font-size:16px; line-height:1; box-shadow:0 0 0 2px var(--card); margin-left:-10px; position:relative; padding-bottom:3px; flex:none; }
+  .f:first-child { margin-left:0; }
+  .seat { width:30px; height:30px; border-radius:50%; border:1.5px dashed #3a4a5c; background:var(--card); box-shadow:0 0 0 2px var(--card); margin-left:-8px; flex:none; }
+  .seat.plus { border-style:solid; display:grid; place-items:center; color:var(--muted); font-size:16px; }
+  .gold { background:#2a2010; color:#e6c46a; } .sky { background:#10233a; color:#7cc4f5; } .green { background:#0c2a20; color:#34d399; } .sand { background:#2a241a; color:#d9c7a3; } .rose { background:#2c1620; color:#e79ab0; }
+  .f.dim { opacity:.35; }
+  .more { height:44px; display:flex; align-items:center; justify-content:space-between; padding:0 6px; font-size:13px; font-weight:600; color:var(--muted); }
+  .more .f { width:22px; height:22px; font-size:12px; margin-left:-7px; box-shadow:0 0 0 2px var(--bg); }
+  .more .f:first-child { margin-left:0; }
+  .another { height:44px; display:flex; align-items:center; gap:6px; padding:0 4px; font-size:13px; font-weight:600; color:var(--muted); }
+
+  /* picture 1: cases */
+  .cases { display:grid; grid-template-columns:repeat(3, 390px); gap:34px 30px; justify-content:center; }
+  .case .lab { display:flex; gap:10px; align-items:baseline; margin-bottom:10px; }
+  .case .lab b { font-size:20px; font-weight:800; width:22px; flex:none; }
+  .case .lab span { font-size:13px; color:var(--muted); line-height:1.4; }
+  .case .stage { background:var(--bg); border-radius:18px; padding:14px; min-height:136px; }
+  .case.flag .stage { box-shadow:0 0 0 1.5px var(--gold); }
+  .case.flag .lab span em { color:var(--gold); font-style:normal; font-weight:600; }
+
+  /* picture 2: options */
+  .grid { display:flex; gap:26px; justify-content:center; }
+  .col { width:390px; display:flex; flex-direction:column; gap:12px; }
+  .label b { display:block; font-size:22px; margin-bottom:4px; }
+  .label span { font-size:13px; color:var(--muted); line-height:1.45; display:block; min-height:56px; }
+  .phone { width:390px; border-radius:32px 32px 0 0; background:var(--bg); border:8px solid #1a1f26; border-bottom:none; padding:0 16px; height:470px; overflow:hidden; position:relative; }
+  .island { width:120px; height:34px; border-radius:20px; background:#000; margin:10px auto 0; }
+  .head { display:flex; justify-content:center; align-items:center; height:40px; margin:4px 0 8px; color:var(--accent); font-weight:700; letter-spacing:.3em; font-size:14px; }
+  .dimmed { opacity:.28; }
+  .night { border-radius:22px; border:1px solid #1c2b3a; background:linear-gradient(#0c1626,#0e1b2c); padding:14px; }
+  .night .top { display:flex; align-items:center; gap:12px; margin-bottom:12px; }
+  .moon { width:36px; height:36px; border-radius:50%; background:#0a121c; box-shadow:inset -7px 0 0 #dfe9e4; flex:none; }
+  .t17 { font-size:17px; font-weight:800; line-height:1.15; } .sub { font-size:12.5px; color:var(--muted); }
+  .beads { margin-left:auto; display:flex; gap:5px; } .beads i { width:6px; height:6px; border-radius:50%; background:#2a3644; } .beads i.on { background:#cfd8e3; } .beads i.g { box-shadow:0 0 0 1.5px var(--accent); background:none; }
+  .pill { height:60px; border-radius:99px; background:#0a121b; border:1px solid #1c2836; display:flex; align-items:center; gap:12px; padding:0 8px; }
+  .pill .img { width:44px; height:44px; border-radius:50%; background:url(reciter.jpg) center/cover; }
+  .pill b { display:block; font-size:15px; } .pill span { font-size:12px; color:var(--muted); }
+  .pill .play { margin-left:auto; width:42px; height:42px; border-radius:50%; background:var(--accent); display:grid; place-items:center; color:#04130d; font-size:15px; }
+  .h2 { margin-top:22px; font-size:20px; font-weight:800; }
+  .shelf { margin-top:12px; display:flex; gap:10px; } .shelf i { width:112px; height:112px; border-radius:14px; background:#0e1822; flex:none; }
+  .gap { height:8px; }
+  .also { margin-top:4px; }
+  .also .cap { font-size:11.5px; color:var(--muted); letter-spacing:.06em; text-transform:uppercase; font-weight:700; margin:12px 2px 6px; }
+  .also .row { margin-bottom:0; }
+  .rec { font-style:normal; color:var(--accent); font-size:12px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; margin-left:8px; }
+</style>
+</head>
+<body>
+<div id="a"></div>
+<script>
+const P = new URLSearchParams(location.search).get("p") || "cases";
+const face = (c, l, cls = "") => `<span class="f ${c} ${cls}">${l}</span>`;
+const me = face("green", "م");
+const row = (faces, name, line) => `<div class="row"><span class="faces">${faces}</span><div class="tx"><b>${name}</b><span class="s">${line}</span></div><span class="chev">›</span></div>`;
+const F = { fam: face("gold","ف")+face("sky","ع")+me, lead: me+face("gold","ف")+face("sky","ع"), bro: face("rose","ح")+face("gold","ف")+face("sand","ي") };
+const one = `<div class="another">＋ Start or join a circle</div>`;
+
+if (P === "cases") {
+  const seats = `<span class="f green" style="margin-left:0">م</span><span class="seat"></span><span class="seat"></span><span class="seat plus">＋</span>`;
+  const C = [
+    ["No circle yet", row(seats, "Start a circle", "Or join one with a code")],
+    ["Started one, no one has joined", row(me+`<span class="seat"></span><span class="seat"></span>`, "Family", "Just you · Invite friends") + one],
+    ["Morning, nobody has listened", row(face("gold","ف")+face("sky","ع")+me, "Family", "No one has listened yet") + one],
+    [`Others have, you haven't <em>· reads as losing</em>`, row(F.fam, "Family", "You're 4th of 5 today") + one, "flag"],
+    ["You've listened, mid-pack", row(F.fam, "Family", "You're 2nd of 5 today") + one],
+    ["You're out in front", row(F.lead, "Family", "You're 1st of 5 today") + one],
+    ["Listened a little, still last", row(F.fam, "Family", "You're 5th of 5 today") + one],
+    ["Three circles (the cap)", row(F.bro, "Brothers", "You're 2nd of 4 today") + `<div class="more"><span style="display:flex;align-items:center;gap:8px"><span class="faces">${face("gold","ف")+face("sand","س")}</span>2 more circles</span><span>See all ›</span></div>`],
+    ["Long name", row(F.fam, "The Rahman family and cousins in Leicester", "You're 2nd of 9 today") + one],
+  ];
+  document.getElementById("a").innerHTML = `<h1 class="page">Circles on Home · every case, as it is now</h1><div class="cases">` +
+    C.map(([t, h, cls], i) => `<div class="case ${cls||""}"><div class="lab"><b>${i+1}</b><span>${t}</span></div><div class="stage">${h}</div></div>`).join("") + `</div>`;
+} else if (P === "multi") {
+  const more = (n, faces) => `<div class="more"><span style="display:flex;align-items:center;gap:8px"><span class="faces">${faces}</span>${n} more ${n === 1 ? "circle" : "circles"}</span><span>See all ›</span></div>`;
+  const B = face("rose","ح")+face("gold","ف")+face("sand","ي");
+  const M = face("green","س")+face("sky","ب")+face("gold","ف");
+  const tm = (t) => `<div style="font-size:11.5px;color:var(--muted);letter-spacing:.06em;text-transform:uppercase;font-weight:700;margin:0 2px 6px">${t}</div>`;
+  const sheet = (rows, start) => `<div style="background:#0d151e;border-radius:22px 22px 0 0;padding:8px 14px 6px;margin:-14px -14px -14px"><div style="width:36px;height:5px;border-radius:3px;background:#3a4a5c;margin:0 auto 12px"></div><div style="font-size:17px;font-weight:800;text-align:center;margin-bottom:12px">Circles</div>${rows.join('<div class="gap"></div>')}${start ? `<div class="another" style="height:48px">＋ Start or join a circle</div>` : '<div style="height:10px"></div>'}</div>`;
+  const C = [
+    ["Two circles, morning", row(F.fam, "Family", "No one has listened yet") + more(1, face("rose","ح"))],
+    ["Three circles, you haven't listened anywhere", row(face("gold","ف")+face("sky","ع")+face("rose","ح"), "Family", "3 of 5 listened today") + more(2, face("rose","ح")+face("green","س"))],
+    ["You lead Brothers, but Family is busier", row(F.fam, "Family", "You're 3rd of 5 today") + more(2, me+face("green","س"))],
+    ["The top row is the busiest circle, so it can change in the day", tm("9 am · 2 listened in Brothers") + row(B, "Brothers", "You're 2nd of 4 today") + `<div class="gap"></div>` + tm("9 pm · 4 listened in Family") + row(F.fam, "Family", "You're 2nd of 5 today")],
+    ["A new circle of just you, beside a busy one", row(F.fam, "Family", "You're 2nd of 5 today") + more(1, me)],
+    ["See all, at the cap of three", sheet([row(F.fam,"Family","You're 2nd of 5 today"), row(B,"Brothers","3 of 4 listened today"), row(me+`<span class="seat"></span><span class="seat"></span>`,"Masjid crew","Just you · Invite friends")], false)],
+    ["See all, two circles", sheet([row(F.fam,"Family","You're 2nd of 5 today"), row(B,"Brothers","You're 1st of 4 today")], true)],
+  ];
+  document.getElementById("a").innerHTML = `<h1 class="page">Circles on Home · in more than one (with 1)</h1><div class="cases">` +
+    C.map(([t, h, cls], i) => `<div class="case ${cls||""}"><div class="lab"><b>${i+1}</b><span>${t}</span></div><div class="stage" style="overflow:hidden">${h}</div></div>`).join("") + `</div>`;
+} else {
+  const night = `<div class="night"><div class="top"><span class="moon"></span><div><div class="t17">6-day streak</div><div class="sub">5 min to go today</div></div><div class="beads"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="g"></i></div></div><div class="pill"><span class="img"></span><div><b>Resume Al-Kahf</b><span>Hani Arrifai · 14:19 left</span></div><span class="play">▶</span></div></div>`;
+  const below = `<div class="h2">Also in progress</div><div class="shelf"><i></i><i></i><i></i></div>`;
+  // who has listened: Fatima, Aisha, Hamza; you and Yusuf haven't
+  const lit = face("gold","ف")+face("sky","ع")+face("rose","ح");
+  const five = face("gold","ف")+face("sky","ع")+face("rose","ح")+face("green","م","dim")+face("sand","ي","dim");
+  const O = [
+    { t:"Now", n:"Your place, whatever happened. Before you've listened it is a low number.",
+      h: row(F.fam, "Family", "You're 4th of 5 today"),
+      also: [["No one yet", row(F.fam,"Family","No one has listened yet")], ["After you listen", row(F.fam,"Family","You're 2nd of 5 today")]] },
+    { t:"1", rec:true, n:"Until you've listened, it counts who has: the notification's own words. Your place comes back once you have.",
+      h: row(lit, "Family", "3 of 5 listened today"),
+      also: [["No one yet", row(F.fam,"Family","No one has listened yet")], ["After you listen", row(F.fam,"Family","You're 2nd of 5 today")]] },
+    { t:"2", n:"As 1, and the faces are everyone, lit if they've listened, faint if not. Five at most.",
+      h: row(five, "Family", "3 of 5 listened today"),
+      also: [["No one yet", row(face("gold","ف","dim")+face("sky","ع","dim")+face("rose","ح","dim")+face("green","م","dim")+face("sand","ي","dim"),"Family","No one has listened yet")], ["After you listen", row(face("gold","ف")+face("sky","ع")+face("rose","ح")+face("green","م")+face("sand","ي","dim"),"Family","4 of 5 listened today")]] },
+    { t:"3", n:"Never a place on Home, only the count. Places stay on the board inside.",
+      h: row(lit, "Family", "3 of 5 listened today"),
+      also: [["No one yet", row(F.fam,"Family","No one has listened yet")], ["After you listen", row(F.fam,"Family","4 of 5 listened today")]] },
+  ];
+  document.getElementById("a").innerHTML = `<h1 class="page">Case 4 · others have listened, you haven't</h1><div class="grid">` +
+    O.map(o => `<div class="col"><div class="label"><b>${o.t}${o.rec?'<em class="rec">Recommended</em>':''}</b><span>${o.n}</span></div>
+      <div class="phone"><div class="island"></div><div class="dimmed"><div class="head">LAYL</div>${night}</div><div class="gap"></div>${o.h}<div class="dimmed">${one}${below}</div></div>
+      <div class="also">${o.also.map(([c,h]) => `<div class="cap">${c}</div>${h}`).join("")}</div></div>`).join("") + `</div>`;
+}
+</script>
+</body>
+</html>

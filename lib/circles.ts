@@ -189,6 +189,8 @@ export type CircleSummary = {
   count: number;
   /** How many members have a minute or more today. */
   listened: number;
+  /** The viewer has a minute or more today: Home counts who has until then (`circleRowLine`). */
+  meListened: boolean;
   /** The top three, for the faces on Home's row. */
   top: Ranked[];
 };
@@ -209,6 +211,7 @@ export async function getMyCircles(accountId: string, today: string): Promise<Ci
       id: circle.id,
       name: circle.name,
       rank: ranked.find((r) => r.me)?.rank ?? ranked.length,
+      meListened: minutesOf(ranked.find((r) => r.me)?.seconds ?? 0) > 0,
       count: ranked.length,
       listened: ranked.filter((r) => minutesOf(r.seconds) > 0).length,
       top: ranked.slice(0, 3),

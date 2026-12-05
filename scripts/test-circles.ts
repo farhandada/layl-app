@@ -5,6 +5,7 @@
  */
 import {
   circleCodeFrom,
+  circleRowLine,
   circleLink,
   circleMessage,
   labelPlaces,
@@ -127,6 +128,13 @@ check("the invite opens with a sentence, not a scheme", !/^\S+:/.test(msg) && ms
 
 check("a pasted invite gives the link's code, not the circle's eight-letter name", circleCodeFrom(msg) === "FCAY-F4CX", circleCodeFrom(msg));
 check("a typed code is passed as typed", circleCodeFrom(" fcay f4cx ") === "fcay f4cx");
+
+// Home's row (components/circle-rows.tsx): a place only once you have listened.
+check("before you listen, the row counts who has", circleRowLine({ count: 5, listened: 3, rank: 4, meListened: false }) === "3 of 5 listened today");
+check("after you listen, your place", circleRowLine({ count: 5, listened: 4, rank: 2, meListened: true }) === "You're 2nd of 5 today");
+check("nobody yet is not a place", circleRowLine({ count: 5, listened: 0, rank: 1, meListened: false }) === "No one has listened yet");
+check("alone, invite", circleRowLine({ count: 1, listened: 1, rank: 1, meListened: true }) === "Just you · Invite friends");
+check("places read as places", circleRowLine({ count: 12, listened: 12, rank: 11, meListened: true }) === "You're 11th of 12 today");
 
 console.log(failures === 0 ? "\nall circle checks passed" : `\n${failures} FAILING`);
 process.exitCode = failures === 0 ? 0 : 1;

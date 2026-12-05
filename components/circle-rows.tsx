@@ -7,7 +7,7 @@ import PrefetchLink from "@/components/prefetch-link";
 import { AccountPicture } from "@/components/account-avatar";
 import { useNewCircle } from "@/components/circle-sheets";
 import { parseAvatar } from "@/lib/account-identity";
-import { MAX_CIRCLES } from "@/lib/circle-sky";
+import { MAX_CIRCLES, circleRowLine } from "@/lib/circle-sky";
 import type { CircleSummary } from "@/lib/circles";
 import type { Role } from "@/lib/auth";
 
@@ -147,13 +147,7 @@ function CircleRow({ circle: c }: { circle: CircleSummary }) {
       <span className="min-w-0 flex-1 leading-tight">
         <span className="block truncate text-[15px] font-bold">{c.name}</span>
         <span className="block truncate text-[12px] text-muted">
-          {/* Before the first minute everyone is tied at 0, and a place told
-              all five members they were 1st (the owner's pick, Nov 29 2026). */}
-          {c.count <= 1
-            ? "Just you · Invite friends"
-            : c.listened === 0
-              ? "No one has listened yet"
-              : `You're ${ordinal(c.rank)} of ${c.count} today`}
+          {circleRowLine(c)}
         </span>
       </span>
       <ChevronRight size={20} className="shrink-0 text-muted" />
@@ -161,8 +155,3 @@ function CircleRow({ circle: c }: { circle: CircleSummary }) {
   );
 }
 
-function ordinal(n: number): string {
-  const tens = n % 100;
-  if (tens >= 11 && tens <= 13) return `${n}th`;
-  return `${n}${({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[n % 10] ?? "th"}`;
-}
