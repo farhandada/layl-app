@@ -311,6 +311,9 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   measured through `zoom` (`pnpm test:discover-words`). **Short ayat are
   favoured by weight, never by a bar** (`lengthWeight`, `LONG_SURAH_FLOOR`):
   no part of the Qur'an is kept out of Discover.
+  Passages lit word by word all the way are favoured the same way
+  (`wordWeight`) and also cut inside lit stretches (`makeClipsWithLit`);
+  the owner wants word times at 100%: pass more, never loosen a check.
 - A night scene sits behind each passage (`lib/clip-scene.ts`: what it
   names, else its theme's mood; pictures from `pnpm scenes:build`). Sky, land
   and water only — never Paradise, the Fire, people, animals or angels; no

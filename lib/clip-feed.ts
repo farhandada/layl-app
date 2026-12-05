@@ -4,7 +4,7 @@ import "server-only";
 import { Prisma } from "@/app/generated/prisma/client";
 import { currentAccount } from "@/lib/account";
 import { followAlongOffered, MEASURED_METHODS, parseAyahTimeline } from "@/lib/ayah-timeline";
-import { lengthWeight, makeClips, noneBackToBack, pickWeighted, SHORT_AYAH_LETTERS, tasteWeight, themeWeight, wordWeight } from "@/lib/clips";
+import { lengthWeight, makeClipsWithLit, noneBackToBack, pickWeighted, SHORT_AYAH_LETTERS, tasteWeight, themeWeight, wordWeight } from "@/lib/clips";
 import { prisma } from "@/lib/prisma";
 import { ayahOwnText, loadBySurah } from "@/lib/quran-corpus";
 import { getTracksByIds } from "@/lib/queries";
@@ -331,7 +331,14 @@ export async function getClipFeed({
     if (!followAlongOffered(timeline)) continue;
 
     const ayat = timedAyat(timeline, row);
-    const clips = makeClips(ayat);
+    // An ayah the slide will light word by word: words measured, and as many
+    // starts as it shows words (the same test as the slide's `willLight`).
+    const litByWord = (a: (typeof ayat)[number]) => {
+      if (!a.wordStarts) return false;
+      const n = a.text.split(/\s+/).filter(Boolean).length;
+      return a.wordOrder ? a.wordOrder.every((k) => k < n) : a.wordStarts.length === n;
+    };
+    const clips = makeClipsWithLit(ayat, litByWord);
     if (clips.length === 0) continue;
     const holding = pick && row.surahNumber === pick.surah
       ? clips.find((c) => c.ayahFrom <= pick.ayah && c.ayahTo >= pick.ayah)
@@ -342,13 +349,6 @@ export async function getClipFeed({
     // By time, not by number: a reciter who goes back has an ayah twice.
     const insideOf = (c: (typeof clips)[number]) =>
       ayat.filter((a) => a.ayah > 0 && a.startSeconds >= c.startSeconds - 0.01 && a.endSeconds <= c.endSeconds + 0.01);
-    // An ayah the slide will light word by word: words measured, and as many
-    // starts as it shows words (the same test as the slide's `willLight`).
-    const litByWord = (a: (typeof ayat)[number]) => {
-      if (!a.wordStarts) return false;
-      const n = a.text.split(/\s+/).filter(Boolean).length;
-      return a.wordOrder ? a.wordOrder.every((k) => k < n) : a.wordStarts.length === n;
-    };
     // Which passage of the recitation: mostly one of short ayat (lengthWeight)
     // that follows along word by word all the way (wordWeight).
     const clip =

@@ -14,6 +14,7 @@ import {
   SHORT_AYAH_LETTERS,
   lengthWeight,
   wordWeight,
+  makeClipsWithLit,
   WORDS_UNLIT_FLOOR,
   makeClips,
   pickWeighted,
@@ -206,6 +207,22 @@ check("heard raises, skipped lowers", tasteWeight(4, 0) > 1 && tasteWeight(0, 4)
     if (pickWeighted([[4, 4], [0, 4], [0, 4], [0, 4]], ([l, n]) => wordWeight(l, n), (i + 0.5) / 1000)![0] === 0) unlit++;
   }
   check("passages with no words still come up", unlit > 100 && unlit < 200, `${unlit} of 1000`);
+}
+
+{
+  // Twelve ten-second ayat, one breath apart; ayat 4 and 10 light whole.
+  // Cut as usual (1-8, 9-12) each passage holds one; inside the lit
+  // stretch between them a passage follows along all the way.
+  const ayat = Array.from({ length: 12 }, (_, i) => ({ ayah: i + 1, startSeconds: i * 11, endSeconds: i * 11 + 10 }));
+  const lit = (a: { ayah: number }) => a.ayah !== 4 && a.ayah !== 10;
+  const plain = makeClips(ayat);
+  const both = makeClipsWithLit(ayat, lit);
+  const allLit = (c: { ayahFrom: number; ayahTo: number }) => [4, 10].every((x) => c.ayahFrom > x || c.ayahTo < x);
+  check("every passage cut as usual is still offered", plain.every((c) => both.some((d) => d.ayahFrom === c.ayahFrom && d.ayahTo === c.ayahTo)));
+  check("a passage lit all the way is added", !plain.some(allLit) && both.some((c) => allLit(c) && c.ayahFrom === 5),
+    both.map((c) => `${c.ayahFrom}-${c.ayahTo}`).join(" "));
+  check("none offered twice", new Set(both.map((c) => `${c.ayahFrom}-${c.ayahTo}`)).size === both.length);
+  check("every ayah lit: nothing added", makeClipsWithLit(ayat, () => true).length === plain.length);
 }
 
 console.log(failed ? `\n${failed} failed` : "\nall passed");

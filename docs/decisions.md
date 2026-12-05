@@ -1643,6 +1643,28 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
     down 36px with its height kept (`pt` 6rem, `pb` 9.75rem, slot `h-14`),
     so `fitAyah` sizes every ayah as before; now halfway between "For you"
     and the reciter's row. Seen in the iOS Simulator's Safari.
+- **Discover favours passages lit word by word all the way, and cuts them
+  where they are** (Dec 5 2026). The owner, asked whether Discover should
+  favour such passages: "yes and 100% for the word times. If that's not
+  possible right now, then make it possible."
+  - `wordWeight` (lib/clips.ts): a passage with every ayah lit word by word
+    counts 1, else 0.05 plus 0.2 times its lit share. A weight, never a
+    bar. Alone it moved the share drawn lit all the way from 31% to 45%:
+    inside a recording, the passages as cut were mostly mixed.
+  - `makeClipsWithLit`: every passage `makeClips` cuts is still offered,
+    and the same rules are run again over only the ayat lit word by word,
+    so a lit stretch cut through by one ayah lit whole still gives whole
+    passages. On production, with the weight: drawn lit all the way 47% →
+    89%; recordings holding such a passage 1,024 → 1,579 of 1,655.
+  - The measurer itself (scripts/word_times.py), probed on 175 refused
+    ayat from 26 recordings, every reciter, Dec 5: 16 pass on today's code
+    (the `--refused` rerun buys a few points); of the rest, as written,
+    rule 2 refused 65 (36 a start off by 0.3-0.6s, often an ayah's first
+    word; 22 a word heard again), rule 1 refused 54 (45 on one word only,
+    several just under 0.5, or squeezed under 0.1s), rule 3 refused 40.
+    Going back (rule 3 and "heard again") is the largest class. No check
+    loosened; work on passing more stays in scratch until proven.
+  - `pnpm test:clips`.
 - **The first passage is seated before the Discover tab is tapped**
   (`seat` in `lib/clip-stream.ts`, Nov 20 2026), so the tap is play() alone.
   It began as an experiment, because the panel could not say whether the
