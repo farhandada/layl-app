@@ -159,13 +159,12 @@ export default function DiscoverFeed() {
   const [mode, setMode] = useState<FeedMode>(() => feedState.mode);
   /** The diagnostics panel's text while it is open (lib/clip-diag.ts). */
   const [panel, setPanel] = useState<string | null>(null);
-  /**
-   * Still the feed the tab opened, which comes in over the screen it was
-   * opened from with a short fade (`feed-in`): it cut in, in one frame.
-   * Not after a change of tab here, where the fade would show that screen
-   * through the feed again.
-   */
-  const [arriving, setArriving] = useState(true);
+  // No fade in. It came in over 180ms for a few hours (Dec 5 2026), over the
+  // screen its tab was tapped on, and for those frames that screen showed
+  // through the ayah: Search's faces and rows under the passage, the
+  // owner's "not really the best". A reel app's tab changes in one frame,
+  // and so does this; the mini player folds away behind the tabs on its
+  // own (components/player-bar.tsx).
   const pick = (next: FeedMode) => {
     if (next === mode) {
       // Three quick taps on the open tab's name: what this phone measured.
@@ -177,17 +176,16 @@ export default function DiscoverFeed() {
     unlockClips();
     setFeedMode(next);
     setMode(next);
-    setArriving(false);
   };
   return (
     <>
       {/* Keyed on the tab: each is its own feed with its own place, and
           switching is leaving one and arriving at the other. */}
-      <Feed key={mode} mode={mode} arriving={arriving} />
+      <Feed key={mode} mode={mode} />
       {/* The two tabs, where a reel app keeps them (the owner's pick, Nov
           2026): everything, or only the reciters you follow. Over the feed
           and above the layout's status-bar fade. */}
-      <div className="feed-in pointer-events-none fixed inset-x-0 top-0 z-[35] flex items-center gap-1 px-3 pt-[calc(env(safe-area-inset-top)+0.25rem)] md:left-[14rem]">
+      <div className="pointer-events-none fixed inset-x-0 top-0 z-[35] flex items-center gap-1 px-3 pt-[calc(env(safe-area-inset-top)+0.25rem)] md:left-[14rem]">
         {(
           [
             ["forYou", "For you"],
@@ -240,7 +238,7 @@ export default function DiscoverFeed() {
   );
 }
 
-function Feed({ mode, arriving }: { mode: FeedMode; arriving: boolean }) {
+function Feed({ mode }: { mode: FeedMode }) {
   const [clips, setClips] = useState<FeedClip[]>(() => feed().clips);
   // Where you left it: the feed is the same feed when you come back.
   const [active, setActive] = useState(() => Math.min(feed().position, Math.max(0, feed().clips.length - 1)));
@@ -1088,7 +1086,7 @@ function Feed({ mode, arriving }: { mode: FeedMode; arriving: boolean }) {
       <div
         ref={setBox}
         data-feed
-        className={`fixed inset-x-0 top-0 bottom-16 z-20 flex items-center justify-center bg-bg md:left-[14rem] ${arriving ? "feed-in" : ""}`}
+        className={`fixed inset-x-0 top-0 bottom-16 z-20 flex items-center justify-center bg-bg md:left-[14rem]`}
       >
         {failed ? (
           <button
@@ -1125,7 +1123,7 @@ function Feed({ mode, arriving }: { mode: FeedMode; arriving: boolean }) {
   const scenes: ({ scene: Scene; variant: number } | null)[] = [];
   for (const c of clips) scenes.push(c.scene ? noSceneTwice(c.scene, scenes[scenes.length - 1] ?? null) : null);
   return (
-    <div ref={setBox} data-feed className={`fixed inset-x-0 top-0 bottom-16 z-20 bg-bg md:left-[14rem] ${arriving ? "feed-in" : ""}`}>
+    <div ref={setBox} data-feed className={`fixed inset-x-0 top-0 bottom-16 z-20 bg-bg md:left-[14rem]`}>
       <div
         ref={pagerRef}
         data-pager
@@ -1432,11 +1430,13 @@ function Slide({
   // and a fifth of a second later all but one fell back to grey (220ms in
   // WebKit; the owner, Dec 4 2026: "it starts all white, and then like 0.1
   // seconds later becomes like grayish… it kind of looks weird"). Now it
-  // arrives as it will be read: the rest sat back, its first word white.
+  // arrives as it will be read: every word sat back, grey. Its first word
+  // waited white at first, which still read as a white flash before the
+  // glow; the owner, Dec 5 2026: "if you could just start off with the
+  // gray, wouldn't that be better?" A word is white only while it is said.
   const willLight =
     !!ayah?.wordStarts &&
     (wordOrder ? wordOrder.every((k) => k < words.length) : words.length === ayah.wordStarts.length);
-  const firstWord = wordOrder?.[0] ?? 0;
   const ayahStart = ayah?.startSeconds ?? 0;
   const ayahEnd = ayah?.endSeconds ?? 0;
   useEffect(() => {
@@ -1453,9 +1453,8 @@ function Slide({
       wordStarts && (wordOrder ? wordOrder.every((k) => k < spans.length) : spans.length === wordStarts.length);
     if (!wordStarts || !fits) {
       patch.hide();
-      // Not reached yet: the word it will open on waits white, without the
-      // glow, which is for a word being said.
-      spans.forEach((el, i) => el.toggleAttribute("data-now", willLight && lit < 0 && i === firstWord));
+      // Not reached yet: every word waits grey.
+      spans.forEach((el) => el.removeAttribute("data-now"));
       held.was = -1;
       return;
     }
@@ -1487,7 +1486,7 @@ function Slide({
       layer.parentElement?.removeEventListener("animationend", settle);
       watch?.disconnect();
     };
-  }, [clip.id, shown, lit, wordStarts, wordOrder, ayahStart, ayahEnd, playing, willLight, firstWord]);
+  }, [clip.id, shown, lit, wordStarts, wordOrder, ayahStart, ayahEnd, playing]);
 
   return (
     <>
@@ -1595,9 +1594,17 @@ function Slide({
         {playing ? "Pause" : "Play"}
       </button>
       {/* Taps are read by the pager, off the finger (`onTap` above). */}
+      {/* The words' box is centred between "For you" and the reciter's
+          row, not pushed up under the tabs. It sat 94px above the slide's
+          middle (top 60px, bottom 248px kept), leaving a band of empty sky
+          under every short ayah; the owner, Dec 5 2026: "the recitation
+          should be a little bit more centralized". Moved down 36px with its
+          height kept (290px on an iPhone 15 in Safari), so `fitAyah` sizes
+          every ayah as before; the play mark's slot (h-14, the mark's own
+          56px) ends at the reciter row's top (153px off the bottom). */}
       <div
         data-feed-tap
-        className="absolute inset-0 flex flex-col overflow-clip px-5 pt-[calc(env(safe-area-inset-top)+3.75rem)] pb-[11.5rem] text-left select-none [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none]"
+        className="absolute inset-0 flex flex-col overflow-clip px-5 pt-[calc(env(safe-area-inset-top)+6rem)] pb-[9.75rem] text-left select-none [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none]"
       >
         {/* One ayah at a time, as a reel shows one line: the ayah being
             recited, large and centred, with its meaning under it (picked
@@ -1638,11 +1645,6 @@ function Slide({
                       {i > 0 && " "}
                       <span
                         data-word={i}
-                        // Drawn so from the start, before the effect above
-                        // has run: the opening word of an ayah not yet
-                        // reached. Never changes for an ayah, so React
-                        // writes it once and the effect has it from there.
-                        data-now={willLight && i === firstWord ? "" : undefined}
                         className="transition-colors duration-300 group-data-[words]/ar:text-text/60 data-[now]:text-text! data-[now]:transition-none"
                       >
                         {word}
@@ -1672,7 +1674,7 @@ function Slide({
             on the translation — "believing m▶n" (walk of the app, Nov 25
             2026). The slot is kept while playing too, so the words never
             move when it shows and fitAyah has measured without it. */}
-        <span aria-hidden className="pointer-events-none flex h-16 shrink-0 items-center justify-center">
+        <span aria-hidden className="pointer-events-none flex h-14 shrink-0 items-center justify-center">
           {paused && (
             <span className="glyph-in flex h-14 w-14 items-center justify-center rounded-full bg-black/60 shadow-lg">
               <Play size={24} fill="currentColor" className="ml-1 text-white" />

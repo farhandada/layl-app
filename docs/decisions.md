@@ -1549,6 +1549,33 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
     timelines have no gaps to show it.
   - `pnpm test:discover-arrive`. Not yet seen in the Simulator's Home Screen
     app (no access to a device that turn).
+- **Discover's ayah waits all grey, and sits in the middle of the sky** (Dec
+  5 2026). The owner, a day after the fix above: "it starts off with that
+  all white text, and then it transitions into like everything's gray, and
+  then it goes to like the green follow motion. If you could just start off
+  with the gray, wouldn't that be better?"; and "the recitation should be a
+  little bit more centralized"; and "a lot of them aren't doing" follow
+  along.
+  - *Grey first*: the opening word waiting white (my call on Dec 4, never
+    their pick) still read as white before the glow. Now every word of an
+    ayah lit word by word waits grey; a word is white only while it is said
+    (`test:discover-arrive` asserts 0 white; it asserted 1 before).
+  - *Whole-lit ayat are the rest of the white*: measured on production, Dec
+    5, of 12,961 passages Discover can draw, 71.5% of their ayat have word
+    times, but only 2,805 (22%) have them for every ayah; 8,673 mix the two
+    and 2,998 open on an ayah lit whole (all white) before one lit word by
+    word (grey, then the glow) — the owner's white → grey → green. An ayah
+    with no measured words stays lit whole: drawing words lit on unmeasured
+    times would be a wrong label. Two runs that would have raised it had
+    stopped unseen: Hassan Saleh's 85 recordings died at 30/85 on Dec 4 with
+    nothing written, and `words:measure --all --refused` never started; both
+    rerun Dec 5 (~9.5h on the Mac's GPU, logs ~/.cache/layl-words/*-dec5.log).
+  - *Centred*: the words' box was centred between 60px from the top and
+    248px from the bottom (the reciter's rows and the play mark's slot), 94px
+    above the slide's middle, with empty sky under every short ayah. Moved
+    down 36px with its height kept (`pt` 6rem, `pb` 9.75rem, slot `h-14`),
+    so `fitAyah` sizes every ayah as before; now halfway between "For you"
+    and the reciter's row. Seen in the iOS Simulator's Safari.
 - **The first passage is seated before the Discover tab is tapped**
   (`seat` in `lib/clip-stream.ts`, Nov 20 2026), so the tap is play() alone.
   It began as an experiment, because the panel could not say whether the

@@ -331,7 +331,8 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
 - The mini player is folded shut on Discover, never unmounted, and the feed
   is fitted to the top of the tabs (`<nav>` in `[data-bottom-stack]`) before
   its first paint; a swipe turns past half the screen or on a flick as the
-  finger lifts; an ayah lit word by word waits dimmed, its first word white.
+  finger lifts; an ayah lit word by word waits all grey, white only as said;
+  its box is centred between the tabs and the reciter's row, height kept.
   `pnpm test:discover-arrive`.
 
 ### Accounts, privacy, notifications

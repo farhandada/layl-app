@@ -13,7 +13,7 @@
  *
  * Each check was seen to fail on the code before the fix: the feed's foot
  * 4.5px off the tabs for two frames, the bar's 71px gone in one, every word
- * of a waiting ayah white, a slow drag of a third of the screen turning the
+ * of a waiting ayah white (then, Dec 5, its first word white), a slow drag of a third of the screen turning the
  * page.
  */
 import { devices, type Page } from "playwright";
@@ -140,7 +140,9 @@ async function main() {
     const playing = await wordsOf(next);
     if (!waiting || !playing?.dimmed || waiting.of < 2) continue;
     judged = true;
-    check("an ayah lit word by word waits as it will be read", !waiting.lit && waiting.dimmed && waiting.white === 1,
+    // Every word grey, none white: a white first word read as a flash
+    // before the glow (the owner, Dec 5 2026: "just start off with the gray").
+    check("an ayah lit word by word waits as it will be read", !waiting.lit && waiting.dimmed && waiting.white === 0,
       `before it was reached: ${waiting.white} of ${waiting.of} words white, the rest ${waiting.dimmed ? "sat back" : "not sat back"}`);
   }
   if (!judged) check("an ayah lit word by word waits as it will be read", false, "no passage with measured words in 25 swipes");
