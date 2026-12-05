@@ -1,0 +1,78 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Layl — Discover: the ayah and its meaning</title>
+<style>
+@font-face{font-family:"Amiri";src:url(amiri-arabic.woff2) format("woff2")}
+@font-face{font-family:"Geist";src:url(geist.woff2) format("woff2");font-weight:100 900}
+:root{--bg:#080d13;--text:#f4f4f5;--muted:#97a3b0;--accent:#34d399;--gold:#e6c46a}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#03060a;color:var(--text);font-family:"Geist",system-ui,sans-serif}
+#board{width:1880px;padding:36px 30px 48px}
+.rows{display:flex;flex-direction:column;gap:44px}
+.row{display:flex;gap:44px;justify-content:center}
+.col{display:flex;flex-direction:column;align-items:center;gap:16px}
+.label{font-size:24px;font-weight:700;text-align:center;height:58px}
+.label b{color:var(--gold);font-size:30px;margin-right:8px}
+.label b.now{color:var(--muted)}
+.label span{display:block;color:var(--muted);font-weight:500;font-size:15px;margin-top:2px}
+.phone{width:422px;height:894px;border-radius:58px;border:10px solid #1a1f26;overflow:hidden;position:relative;box-shadow:0 30px 80px rgba(0,0,0,.6);background:linear-gradient(180deg,#0b1220,#070b14)}
+.glow{position:absolute;inset:0}
+.shade{position:absolute;left:0;right:0;bottom:0;height:40%;background:linear-gradient(0deg,rgba(0,0,0,.55),transparent)}
+.island{position:absolute;top:11px;left:50%;transform:translateX(-50%);width:124px;height:36px;border-radius:20px;background:#000;z-index:20}
+.status{position:absolute;top:0;left:0;right:0;height:54px;display:flex;justify-content:space-between;align-items:center;padding:4px 34px 0 46px;font-size:16px;font-weight:600;z-index:19}
+.tabs{position:absolute;top:66px;left:20px;display:flex;gap:16px;font-size:19px;font-weight:700;z-index:5}
+.tabs i{font-style:normal;color:rgba(244,244,245,.5)}
+.stage{position:absolute;left:20px;right:20px;top:112px;bottom:248px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+.ar{font-family:"Amiri",serif;direction:rtl;line-height:1.95;color:var(--text)}
+.num{font-family:"Geist";font-size:12px;color:rgba(244,244,245,.5);margin-inline-start:8px;vertical-align:middle}
+.mark{color:var(--accent);margin-inline-start:.25em}
+.mean{margin:16px auto 0;max-width:34ch;font-size:15px;line-height:1.35;color:rgba(244,244,245,.75)}
+.mean.serif{font-family:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;font-style:italic;font-size:16.5px;line-height:1.42;color:rgba(244,244,245,.8)}
+.w{position:relative;border-radius:.18em;background:rgba(52,211,153,.11);box-shadow:0 0 .45em .2em rgba(52,211,153,.11)}
+.dimmed .ar{color:rgba(244,244,245,.62)}
+.dimmed .ar .w{color:#fff}
+.glass{width:100%;border-radius:24px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.055);backdrop-filter:blur(6px);padding:14px 18px 20px}
+.ref{font-size:11px;letter-spacing:.16em;font-weight:600;color:var(--muted);text-transform:uppercase;margin-bottom:6px}
+.rule{width:36px;height:1px;background:rgba(255,255,255,.18);margin:14px auto 0}
+.glass .mean{margin-top:14px}
+.side{position:absolute;right:10px;bottom:150px;display:flex;flex-direction:column;gap:22px;align-items:center}
+.side svg{width:30px;height:30px;stroke:#fff;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.who{position:absolute;left:16px;right:64px;bottom:62px}
+.who .l1{display:flex;align-items:center;gap:10px}
+.av{width:40px;height:40px;border-radius:50%;box-shadow:0 0 0 2px rgba(255,255,255,.6);display:grid;place-items:center;font-family:"Amiri";font-size:22px;color:#7cc4ff;background:#12324a}
+.nm{font-size:15px;font-weight:600}
+.fol{height:32px;padding:0 14px;border:1px solid rgba(255,255,255,.7);border-radius:16px;font-size:13px;font-weight:600;display:flex;align-items:center}
+.cap{margin-top:8px;font-size:14px;color:rgba(244,244,245,.85);display:flex;gap:8px;align-items:baseline}
+.cap .a{font-family:"Amiri";font-size:17px;color:rgba(244,244,245,.7)}
+.cont{margin-top:10px;display:inline-flex;height:48px;align-items:center;gap:8px;padding:0 16px;border-radius:24px;background:rgba(255,255,255,.15);font-size:13px;font-weight:600}
+.cont svg{width:14px;height:14px;fill:currentColor}
+.line{position:absolute;left:14px;right:14px;bottom:26px;height:3px;border-radius:2px;background:rgba(255,255,255,.25)}
+.line i{position:absolute;left:0;top:0;bottom:0;width:31%;background:#fff;border-radius:2px}
+.line b{position:absolute;left:31%;top:50%;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:#fff}
+.homebar{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);width:136px;height:5px;border-radius:3px;background:#f4f4f5;z-index:20}
+</style></head><body><div id="board"><div class="rows" id="rows"></div></div>
+<script src="../follow-along/data.js"></script>
+<script>
+const HUE = 26*137.5%360;
+const glow = `radial-gradient(120% 70% at 85% 8%, hsl(${HUE} 55% 34% / .55), transparent 60%), radial-gradient(110% 60% at 5% 78%, hsl(${(HUE+40)%360} 50% 26% / .5), transparent 62%)`;
+const ind = n => String(n).replace(/\d/g, d => "٠١٢٣٤٥٦٧٨٩"[d]);
+const size = t => t.length<=70?34:t.length<=150?29:t.length<=280?25:21;
+// The word being recited, for the word-by-word picture: the third of the ayah.
+const words = (t, lit) => t.split(" ").map((w,i)=> i===lit?`<span class="w">${w}</span>`:w).join(" ");
+const OPTIONS = [
+  {k:"Now", t:"", now:true, draw:a=>`<div><div class="ar" style="font-size:${size(a.text)}px">${a.text}<span class="num">${a.ayah}</span></div><div class="mean">${a.translation}</div></div>`},
+  {k:"1", t:"Matches Follow along", s:"serif meaning, green ayah mark", draw:a=>`<div><div class="ar" style="font-size:${size(a.text)}px">${a.text}<span class="mark">۝${ind(a.ayah)}</span></div><div class="mean serif">${a.translation}</div></div>`},
+  {k:"2", t:"Word by word", s:"1, and the word being recited glows", draw:a=>`<div class="dimmed"><div class="ar" style="font-size:${size(a.text)}px">${words(a.text,2)}<span class="mark">۝${ind(a.ayah)}</span></div><div class="mean serif">${a.translation}</div></div>`},
+  {k:"3", t:"On glass", s:"2, held on a card with its place", draw:a=>`<div class="glass dimmed"><div class="ref">Ash-Shu'ara 26:${a.ayah}</div><div class="ar" style="font-size:${size(a.text)-2}px">${words(a.text,2)}<span class="mark">۝${ind(a.ayah)}</span></div><div class="rule"></div><div class="mean serif">${a.translation}</div></div>`},
+];
+const phone = (o,a) => `<div class="phone"><div class="glow" style="background:${glow}"></div><div class="shade"></div>
+<div class="island"></div><div class="status"><span>9:41</span><span></span></div>
+<div class="tabs"><span>For you</span><i>Following</i></div>
+<div class="stage">${o.draw(a)}</div>
+<div class="side"><svg viewBox="0 0 24 24"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg><svg viewBox="0 0 24 24"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/></svg></div>
+<div class="who"><div class="l1"><div class="av">م</div><span class="nm">Maher Al-Muaiqly</span><span class="fol">Follow</span></div>
+<div class="cap"><span>Ash-Shu'ara · 2–9 · 1:12</span><span class="a">الشعراء</span></div>
+<div class="cont"><svg viewBox="0 0 24 24"><path d="M6 3v18l15-9z"/></svg>Continue full surah</div></div>
+<div class="line"><i></i><b></b></div><div class="homebar"></div></div>`;
+const rows = [AYAT.find(a=>a.ayah===2), AYAT.find(a=>a.ayah===4)];
+document.getElementById("rows").innerHTML = rows.map((a,r)=>`<div class="row">${OPTIONS.map(o=>`<div class="col">${r===0?`<div class="label"><b class="${o.now?"now":""}">${o.k}</b>${o.t}<span>${o.s??"&nbsp;"}</span></div>`:""}${phone(o,a)}</div>`).join("")}</div>`).join("");
+</script></body></html>

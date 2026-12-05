@@ -1,0 +1,850 @@
+# DRAFT, not used by the app. A theme for each stretch of the Qur'an, read from the
+# Sahih International meaning, Dec 4 2026, for the owner's review. A ruku' section
+# (data/quran-sections.txt) with one clear subject is one stretch; a mixed one is cut
+# where the subject changes. `unsure` = no label. Every ayah is in exactly one line.
+# surah|from|to|theme|close call (*)|what it is about
+1|1|7|praise||Praise of Allah and a supplication for guidance
+2|1|7|unsure||The Book and believers, then sealed disbelievers; no single theme
+2|8|20|revelation|*|Hypocrites who claim belief, with two parables about them
+2|21|24|unsure||Worship the Creator, then challenge to produce a surah
+2|25|25|reward||Gardens with rivers, fruit and spouses for the believers
+2|26|29|unsure||Parable of the mosquito, covenant breakers, then creation
+2|30|39|stories||Adam, the angels, Iblis and the descent from Paradise
+2|40|46|guidance|*|Commands to Children of Israel: covenant, prayer, zakah, patience
+2|47|59|stories||Children of Israel: Pharaoh, the sea, the calf, manna
+2|60|61|stories||Moses strikes the rock; his people demand other food
+2|62|71|stories||Covenant under the mount, sabbath-breakers, the cow
+2|72|74|stories||The slain man brought to life; hearts hardened like stones
+2|75|82|unsure||Scripture distorted, claims about the Fire, then both fates
+2|83|86|stories||Covenant taken from Children of Israel and how they broke it
+2|87|96|revelation||Children of Israel rejecting messengers and the Book confirming theirs
+2|97|103|revelation||Gabriel bringing the Qur'an; scripture thrown away for magic
+2|104|112|unsure||Mixed address on People of Scripture, abrogation, prayer, Paradise claims
+2|113|121|revelation||Claims of Jews, Christians and polytheists answered; Messenger sent with truth
+2|122|129|stories||Abraham tried, building the House, his supplication
+2|130|141|revelation||Religion of Abraham argued against Jewish and Christian claims
+2|142|147|guidance|*|The change of qiblah toward al-Masjid al-Haram
+2|148|152|guidance||Command to face al-Masjid al-Haram and remember Allah
+2|153|157|patience||Seek help in patience; tested with fear and loss
+2|158|158|guidance||Safa and Marwah in Hajj and umrah
+2|159|163|warning||Concealers of revelation and dying disbelievers cursed, punishment unrelieved
+2|164|164|creation||Signs in heavens, earth, night, day, ships, rain, winds
+2|165|167|warning||Those who took equals see the punishment and regret
+2|168|173|guidance|*|Eat the lawful and good; what is forbidden as food
+2|174|176|warning||Concealers of the Book consume only Fire
+2|177|182|guidance||True righteousness, legal retribution and bequests
+2|183|188|guidance||Fasting and Ramadan rulings
+2|189|196|guidance||Rules of fighting, spending, Hajj and umrah
+2|197|203|guidance||Rites of Hajj and remembrance of Allah in its days
+2|204|210|unsure||Two kinds of people, then enter Islam completely
+2|211|213|unsure||Children of Israel, worldly life, prophets sent to one mankind
+2|214|214|patience||Paradise only after trials; the help of Allah is near
+2|215|216|guidance|*|Whom to spend on; fighting enjoined though disliked
+2|217|221|guidance||Answers on sacred month, wine, gambling, orphans, marriage
+2|222|228|guidance||Rulings on menstruation, oaths and divorce waiting periods
+2|229|231|guidance||Divorce rulings and the limits of Allah
+2|232|235|guidance||Remarriage, breastfeeding, widows' waiting period, proposals
+2|236|242|guidance||Divorce compensation, guarding prayers, widows' provision
+2|243|248|stories||Those who fled death; Children of Israel ask for a king, Saul
+2|249|253|stories||Saul's army at the river, David kills Goliath
+2|254|254|guidance|*|Spend before the Day with no bargaining or intercession
+2|255|255|praise||Ayat al-Kursi: the Ever-Living whose Kursi spans heavens and earth
+2|256|257|unsure||No compulsion in religion; light for believers, darkness for disbelievers
+2|258|260|stories||Abraham and the king, the ruined township, the four birds
+2|261|266|guidance||Parables on spending in Allah's way without reminders or injury
+2|267|273|guidance||How to give charity: good things, secretly, to the poor
+2|274|281|guidance||Interest forbidden, charity praised, debtors given time
+2|282|283|guidance||Writing down debts, witnesses, security deposits
+2|284|286|praise||Allah's dominion, the believers' faith and their supplication
+3|1|9|unsure||Oneness, the Book sent down, precise verses, then a supplication
+3|10|13|warning||Disbelievers fuel for the Fire like Pharaoh's people
+3|14|17|reward||Better than worldly desire: gardens for the patient and devout
+3|18|20|unsure||Testimony of oneness, religion is Islam, reply to those arguing
+3|21|25|warning||Killers of prophets and those refusing Scripture face the Day
+3|26|27|praise|*|Owner of Sovereignty who turns night into day
+3|28|30|unsure||Allies ruling, Allah knows hearts, the Day deeds are found
+3|31|41|stories||Family of Imran, Mary's birth, Zechariah and John
+3|42|54|stories||Angels' tidings to Mary; Jesus, his signs and disciples
+3|55|57|stories||Allah's words to Jesus on raising him and judging
+3|58|63|revelation||The true account of Jesus and challenge to those arguing
+3|64|71|revelation||People of the Scripture called to a common word; Abraham dispute
+3|72|80|revelation||People of the Scripture scheming, altering scripture, breaking trusts
+3|81|85|unsure||Covenant of the prophets, belief in all revelation, Islam alone
+3|86|91|warning||Those who disbelieve after belief: curse and no ransom
+3|92|101|revelation||People of the Scripture challenged on Torah, the House, disbelief
+3|102|105|guidance||Fear Allah, hold His rope together, enjoin good, do not divide
+3|106|109|unsure||Faces white and black on the Day, then verses and dominion
+3|110|117|unsure||Best nation, People of Scripture good and bad, disbelievers' loss
+3|118|120|guidance||Do not take as intimates those who wish you harm
+3|121|129|patience||Uhud and Badr: reliance, patience and angels' reinforcement
+3|130|132|guidance||No usury; fear the Fire; obey Allah and the Messenger
+3|133|136|reward||Garden wide as heavens for those who spend, pardon, repent
+3|137|143|patience||Do not weaken or grieve; wounds and trials test believers
+3|144|148|patience||Steadfastness if the Messenger dies; prophets' followers never weakened
+3|149|155|patience||Uhud setback as a test; Allah protector and forgiving
+3|156|171|patience||After Uhud: death in Allah's cause, reliance, test, martyrs alive
+3|172|175|patience||Believers who answered after injury: sufficient for us is Allah
+3|176|180|warning||Disbelievers given respite only to sin; withholders encircled
+3|181|189|unsure||Mixed: taunts answered, death, trials, covenant concealed, dominion
+3|190|200|praise|*|Those of understanding reflect and supplicate; their Lord responds
+4|1|10|guidance||Orphans' property, marriage, bridal gifts, inheritance shares
+4|11|14|guidance||Inheritance shares for children, parents and spouses
+4|15|22|guidance||Rulings on immorality, repentance, treating wives, forbidden marriage
+4|23|25|guidance||Women prohibited and lawful in marriage
+4|26|28|mercy||Allah wants to accept repentance and lighten your burden
+4|29|33|guidance||Wealth by consent, no envy of shares, heirs given their due
+4|34|42|guidance||Husbands and wives, arbitration, kindness to parents and neighbours, stinginess
+4|43|50|revelation||Those given the Scripture distorting words, called to believe
+4|51|57|warning||Those cursed for false worship and envy; skins roasted in Fire
+4|58|59|guidance|*|Render trusts, judge justly, obey Allah and the Messenger
+4|60|70|revelation|*|Hypocrites turning from the Messenger's judgment; obeying the Messenger
+4|71|76|unsure||Call to fight in Allah's cause; command or striving unclear
+4|77|87|unsure||Fear of fighting, obedience, rumours, intercession, greetings; mixed
+4|88|91|guidance||How to deal with hypocrites: fight, treaty or peace
+4|92|96|guidance||Killing a believer by mistake or intent; investigating; those who strive
+4|97|100|unsure||Emigration: Hell for some, pardon and reward for others
+4|101|104|guidance||Shortening prayer on journeys and prayer in fear
+4|105|112|guidance||Judge by the Book, do not defend deceivers or blame the innocent
+4|113|115|unsure||Favor on the Prophet, private talk, opposing the Messenger; mixed
+4|116|121|warning||Shirk unforgiven; Satan's followers promised delusion and Hell
+4|122|126|unsure||Gardens promised, wishful thinking denied, way of Abraham, dominion
+4|127|130|guidance||Rulings on women, orphans, marital settlement and separation
+4|131|134|praise||To Allah belongs all in heavens and earth; Free of need
+4|135|136|guidance||Stand firm in justice as witnesses; believe in Allah and Books
+4|137|141|warning||Hypocrites and wavering disbelievers promised painful punishment and Hell
+4|142|146|warning||Hypocrites deceive, pray lazily; lowest depths of the Fire
+4|147|152|unsure||Gratitude, public mention of evil, pardon, then rejecters of messengers
+4|153|162|stories||Children of Israel: calf, covenant, Mary slandered, Jesus not killed
+4|163|171|revelation||Revelation as to earlier prophets; Messenger's truth; Jesus only a messenger
+4|172|175|unsure||Messiah a servant, reward and punishment, proof and light sent
+4|176|176|guidance||Inheritance ruling for one leaving no child or parent
+5|1|5|guidance||Contracts, lawful and forbidden food, ihram, hunting, marriage
+5|6|11|guidance||Ablution, standing for justice, remembering the covenant
+5|12|19|revelation||People of the Scripture, broken covenants, the Messenger come to them
+5|20|26|stories||Moses and his people refusing to enter the Holy Land
+5|27|34|stories||Adam's two sons, then the law drawn from it
+5|35|43|unsure||Mixed: strive, ransom refused, theft ruling, repentance, judging disputes
+5|44|50|revelation||Torah, Gospel and Qur'an revealed; judging by what Allah revealed
+5|51|56|guidance|*|Whom believers take as allies; allegiance to Allah and Messenger
+5|57|66|revelation||People of the Scripture mocking the faith and rejecting revelation
+5|67|77|revelation||Conveying the message; People of the Scripture and claims about Messiah
+5|78|81|warning||Children of Israel cursed for transgression and allying with disbelievers
+5|82|86|unsure||Nearest in affection weep at revelation and are rewarded
+5|87|93|guidance||Lawful food, oaths and expiation, wine and gambling forbidden
+5|94|100|guidance||Game while in ihram, its penalty, the Sacred House
+5|101|108|guidance||Needless questions, pagan customs, testimony at a bequest
+5|109|115|stories|*|Jesus reminded of his miracles; the disciples and the table
+5|116|120|judgment||Allah questions Jesus on that Day; the truthful rewarded
+6|1|10|revelation|*|Deniers turn from signs, demand an angel, mock the messengers
+6|11|20|praise||All belongs to Allah, the one protector, no god beside Him
+6|21|30|judgment|*|Polytheists gathered and stood before the Fire, wishing to return
+6|31|41|unsure||Hour regret, consoling the Messenger, signs demanded, calling on Allah
+6|42|50|warning||Earlier nations seized suddenly; punishment for those who deny
+6|51|55|unsure||Warn by Qur'an, do not send away the devout, mercy decreed
+6|56|58|revelation||Say: I am on clear evidence and you have denied it
+6|59|60|praise||Keys of the unseen; not a leaf falls unknown
+6|61|67|praise||Subjugator who sends guardians, rescues from darkness, able to afflict
+6|68|70|guidance||Turn away from those who mock the verses; remind by Qur'an
+6|71|82|stories||Abraham, the star, moon and sun, and his people
+6|83|90|stories|*|Roll of the prophets Allah guided, from Noah to Jesus
+6|91|94|revelation||Who revealed the Scripture; this blessed Book; those who forge revelation
+6|95|100|creation||Seed and daybreak, stars, rain, gardens and fruit as signs
+6|101|110|revelation|*|Follow what is revealed; deniers who would not believe any sign
+6|111|117|revelation||They would not believe whatever sign; the Book detailed, word fulfilled
+6|118|121|guidance||Eat only that over which Allah's name is mentioned
+6|122|129|unsure||Dead given light, criminals conspire, breast opened, Home of Peace, Fire
+6|130|135|warning||Messengers came warning; what is promised is coming
+6|136|140|unsure||Polytheists' invented shares, taboos and killing of children
+6|141|144|unsure||Gardens and livestock provided, then argument over invented prohibitions
+6|145|146|guidance||Foods forbidden; what was prohibited to the Jews
+6|147|150|unsure||Argument with polytheists who blame Allah's will for prohibitions
+6|151|154|guidance||The commandments: no partners, parents, life, orphans, fair measure
+6|155|157|revelation||A blessed Book revealed so none can plead unawareness
+6|158|160|unsure||Waiting for signs, sects, good deed counted tenfold
+6|161|165|praise||My prayer, living and dying are for Allah, Lord of all
+7|1|5|unsure||Book revealed as reminder, then cities destroyed by night
+7|6|10|judgment||All questioned; deeds weighed, scales heavy or light
+7|11|25|stories||Iblees refuses to prostrate; Adam and his wife and the tree
+7|26|31|guidance||Children of Adam: clothing, guarding against Satan, adornment, no excess
+7|32|33|guidance||Adornment and good provision lawful; what the Lord forbade
+7|34|39|warning||Deniers taken in death and nations cursing each other in Fire
+7|40|43|unsure||Deniers barred from Paradise, then believers' gardens and praise
+7|44|47|judgment||People of Paradise, Fire and the heights call to one another
+7|48|53|judgment||Companions of the Elevations, the Fire's people begging for water
+7|54|58|creation|*|Heavens and earth in six days, winds, rain reviving dead land
+7|59|64|stories||Noah and his people; the ship and the drowning
+7|65|72|stories||Hud and the people of 'Aad
+7|73|84|stories||Salih and the she-camel; Lot and his people
+7|85|93|stories||Shu'ayb and the people of Madyan
+7|94|99|warning||Cities seized after hardship and ease; none safe from Allah's plan
+7|100|108|stories||Lesson of the cities, then Moses before Pharaoh with staff and hand
+7|109|126|stories||Moses and Pharaoh's magicians, who believe and are threatened
+7|127|129|stories||Pharaoh's threat; Moses tells his people to be patient
+7|130|141|stories||Plagues on Pharaoh's people, the drowning, Israel crossing the sea
+7|142|147|stories||Moses' forty nights, the mountain, the tablets
+7|148|151|stories||The calf, Moses' anger, his prayer for himself and Aaron
+7|152|157|stories|*|After the calf: Moses, the seventy, his plea for mercy
+7|158|162|stories||Messenger to all mankind; twelve tribes, springs, manna, the city
+7|163|171|stories||The sabbath town and what followed for the Children of Israel
+7|172|174|unsure||Children of Adam testify: Am I not your Lord
+7|175|177|stories||The man given signs who clung to earth, like a dog
+7|178|181|unsure||Guided and astray, heedless for Hell, best names, guiding community
+7|182|188|unsure||Deniers given time, companion not mad, the Hour known to Allah
+7|189|198|unsure||Parents ascribe partners; idols that cannot help or hear
+7|199|206|guidance|*|Pardon, seek refuge from Satan, listen to Qur'an, remember your Lord
+8|1|4|patience||True believers: hearts fear, faith grows, rely on their Lord
+8|5|10|unsure||Badr recalled: unwilling party, promise, angels sent as good tidings
+8|11|19|unsure||Badr: rain and angels, punishment, do not flee, Allah threw
+8|20|28|guidance||Obey and respond to Allah and the Messenger; do not betray trusts
+8|29|37|warning||Quraysh plotting and obstructing; their spending and gathering into Hell
+8|38|41|guidance||Fight until no fitnah; the fifth of war booty
+8|42|44|unsure||Badr recalled: armies placed and shown as few
+8|45|48|patience||Stand firm in battle, remember Allah, do not dispute, be patient
+8|49|58|warning|*|Disbelievers' souls taken; like Pharaoh's people destroyed; treaty-breakers
+8|59|61|guidance||Prepare power against the enemy; incline to peace if they do
+8|62|64|unsure||Allah suffices you; He joined the believers' hearts
+8|65|69|guidance||Urging believers to battle, the numbers eased, captives and spoils
+8|70|75|guidance||Captives, emigrants and helpers as allies, kin and inheritance
+9|1|6|guidance||Disassociation from treaty-breaking polytheists; four months, protection granted
+9|7|16|guidance||Treaties with polytheists; fighting those who break their oaths
+9|17|19|unsure||Who may maintain the mosques; serving pilgrims not equal to striving
+9|20|22|reward||Those who emigrated and strove given mercy, approval, lasting gardens
+9|23|24|guidance|*|Do not ally with kin who prefer disbelief over Allah
+9|25|27|unsure||Hunayn: numbers failed, tranquillity sent, repentance accepted
+9|28|29|guidance||Polytheists barred from al-Masjid al-Haram; fight until jizyah
+9|30|33|unsure||Claims of a son of Allah; His light perfected, Messenger sent
+9|34|35|warning|*|Hoarders of gold and silver branded with it in Hell
+9|36|37|guidance||Twelve months, four sacred; postponing them is disbelief
+9|38|42|patience|*|Rebuke for clinging to the earth; go forth and strive
+9|43|59|revelation|*|Hypocrites seeking leave from the Messenger, their excuses and oaths
+9|60|66|revelation|*|Hypocrites abusing the Prophet and mocking Allah's verses
+9|67|70|warning||Hypocrites promised Hell, like ruined peoples before them
+9|71|72|reward||Believing men and women promised mercy, gardens and Allah's approval
+9|73|80|warning|*|Hypocrites' broken pledge and their punishment; never forgiven
+9|81|89|warning|*|Those who stayed behind from striving and their fate
+9|90|92|unsure||Liars punished beside the weak and poor who are excused
+9|93|99|warning||Rich excuse-makers and hypocrite bedouins, Hell their refuge
+9|100|100|reward||First forerunners, Allah pleased with them, gardens prepared
+9|101|101|warning||Hypocrites around Madinah punished twice then a great punishment
+9|102|106|mercy||Those who admitted their sins, Allah accepts repentance
+9|107|110|warning||The mosque built for harm and its collapse into Hell
+9|111|112|patience|*|Believers trade lives for Paradise and the qualities they hold
+9|113|116|unsure||No forgiveness asked for polytheists, Abraham, then Allah's dominion
+9|117|118|mercy||Allah forgave the Prophet, companions and the three left behind
+9|119|122|guidance||Be with the truthful, do not stay behind, study religion
+9|123|129|revelation||Hypocrites' reaction to revealed surahs; the caring Messenger
+10|1|10|unsure||Book, creation, return, Fire and Gardens all mixed
+10|11|14|warning||Man's ingratitude after relief and generations destroyed before
+10|15|20|revelation|*|Demand for another Quran answered, disputes over signs
+10|21|24|warning||Ingratitude after rescue at sea, fleeting worldly life
+10|25|27|unsure||Home of Peace and Paradise beside companions of the Fire
+10|28|30|judgment||The Day they are gathered and partners disown them
+10|31|36|praise||Who provides and creates, Allah alone is the Truth
+10|37|40|revelation||The Quran is from Allah, challenge to bring a surah
+10|41|44|revelation||If they deny the Messenger, the deaf and blind
+10|45|53|warning||The promised punishment they ask about will surely come
+10|54|60|unsure||Regret at punishment, Allah's dominion, Quran as healing, inventing rulings
+10|61|64|mercy|*|Allah witnesses all, His allies have no fear or grief
+10|65|70|praise|*|All honor and dominion are Allah's, He has no son
+10|71|82|stories||Nuh and his people; Musa before Pharaoh and the magicians
+10|83|92|stories||Musa, his people's trust, Pharaoh drowned at the sea
+10|93|103|unsure||Israel, doubt, Jonah's people, belief by Allah's will, waiting
+10|104|107|praise||Worship Allah alone, none removes harm but Him
+10|108|109|unsure||Truth has come, follow revelation and be patient
+11|1|4|revelation||A perfected Book, worship only Allah and seek forgiveness
+11|5|8|unsure||Allah knows and provides, creation as test, delayed punishment
+11|9|11|unsure||Man despairs and boasts except the patient
+11|12|14|revelation||They say he invented it, bring ten surahs like it
+11|15|24|warning||Seekers of this world and liars against Allah, the losers
+11|25|35|stories||Nuh's call and his people's dispute with him
+11|36|49|stories||Nuh builds the ship; the flood and his son
+11|50|60|stories||Hud and the people of 'Ad
+11|61|68|stories||Salih, the she-camel and Thamud's destruction
+11|69|83|stories||Angels visit Ibrahim; Lut's people destroyed
+11|84|95|stories||Shu'ayb and the people of Madyan
+11|96|99|stories||Moses sent to Pharaoh who leads his people to Fire
+11|100|102|warning||News of the cities seized while they did wrong
+11|103|109|judgment||The witnessed Day, the wretched in Fire, prosperous in Paradise
+11|110|111|unsure||Moses' Scripture disputed, each fully repaid
+11|112|115|guidance||Stay upright, do not lean to wrongdoers, pray, be patient
+11|116|123|unsure||Earlier generations, mankind differs, stories firm the heart, worship Him
+12|1|6|stories|*|Opening of Yusuf's story and his dream
+12|7|20|stories||Yusuf's brothers cast him into the well
+12|21|29|stories||Yusuf in Egypt; the wife's attempt and torn shirt
+12|30|35|stories||The city women; Yusuf prefers prison
+12|36|42|stories||Yusuf in prison interprets two dreams, calls to one God
+12|43|49|stories||The king's dream and Yusuf's interpretation
+12|50|57|stories||Yusuf cleared and set over the storehouses
+12|58|68|stories||Yusuf's brothers come to Egypt; Ya'qub's pledge
+12|69|79|stories||The king's cup placed in the brother's bag
+12|80|93|stories||Ya'qub's grief; Yusuf reveals himself and forgives
+12|94|104|stories||Ya'qub's sight restored; family reunited; Yusuf's prayer
+12|105|107|warning||They pass by signs and feel secure from punishment
+12|108|111|revelation||This is my way, earlier messengers, Quran not invented
+13|1|4|creation||Heavens raised, earth spread, mountains, rivers, fruits as signs
+13|5|7|warning|*|Deniers of resurrection, shackles and Fire, hastening punishment
+13|8|18|praise||God's knowledge and might; thunder exalts Him; all prostrates
+13|19|26|patience|*|People of understanding keep covenant, are patient, gardens their end
+13|27|29|mercy||Hearts find rest in the remembrance of Allah
+13|30|31|revelation|*|Messenger sent to recite, if any Quran moved mountains
+13|32|35|warning||Messengers ridiculed, deniers seized, punishment here and hereafter
+13|36|37|revelation|*|People of Scripture rejoice at revelation, an Arabic legislation
+13|38|43|revelation|*|Messengers bring signs only by permission, Allah is witness
+14|1|4|unsure||Book to bring people to light mixed with woe to disbelievers
+14|5|6|stories|*|Moses reminds his people of rescue from Pharaoh
+14|7|12|stories||Musa's reminder; earlier peoples reject their messengers
+14|13|21|warning||Tyrants destroyed, Hell's drink, deeds like ashes, no escape
+14|22|27|unsure||Satan's speech, gardens, parable of good and bad word
+14|28|31|warning|*|Those who traded Allah's favor for disbelief, destination the Fire
+14|32|34|creation||Heavens, earth, rain, ships, rivers, sun and moon subjected
+14|35|41|praise|*|Ibrahim's supplication for Makkah and his descendants
+14|42|52|judgment|*|The Day eyes stare; earth replaced; criminals in shackles
+15|1|15|revelation||Deniers mock the Messenger; the Qur'an guarded
+15|16|25|creation||Stars, earth, mountains, winds, rain; He gives life and death
+15|26|44|stories||Creation of Adam and Iblis's refusal to prostrate
+15|45|60|stories|*|Gardens for the righteous, then Ibrahim's angel guests
+15|61|79|stories||Lut's people destroyed; the companions of the thicket
+15|80|84|stories||People of Thamud denied and the shriek seized them
+15|85|99|unsure||Hour coming, Quran given, declare openly, praise and worship
+16|1|9|creation||Creation of heavens, man and livestock for people's benefit
+16|10|21|creation||Rain, crops, night and day, sea, mountains, stars as signs
+16|22|25|unsure||One God, the arrogant, they call revelation legends
+16|26|29|warning||Plotters' roof fell, disgraced on the Day, gates of Hell
+16|30|32|reward||The righteous enter gardens, angels greet them with peace
+16|33|34|unsure||Disbelievers await the command, struck by their deeds
+16|35|37|revelation||Messengers only convey, every nation was sent a messenger
+16|38|40|unsure||They swear no resurrection, Allah's promise, Be and it is
+16|41|44|unsure||Emigrants' reward and patience, then messengers and the message
+16|45|47|warning||Do plotters feel safe from earth swallowing them
+16|48|50|praise||Shadows and all creatures prostrate to Allah
+16|51|55|praise||One God alone, all favor from Him, yet they associate
+16|56|60|unsure||Polytheists' portions, daughters attributed to Allah, burying girls
+16|61|65|unsure||Deferred term, the Fire, the Book, rain
+16|66|70|creation||Milk, fruits, the bee and honey, life and old age
+16|71|76|praise||Parables showing nothing is equal to Allah
+16|77|83|creation|*|Hearing and sight, birds held aloft, homes, shade, garments as favors
+16|84|89|judgment||The Day a witness is raised from every nation
+16|90|100|guidance||Justice, keeping covenants and oaths, seeking refuge when reciting
+16|101|105|revelation||Charge that he invents it answered, Pure Spirit brought it
+16|106|110|warning||Those who open hearts to disbelief after belief, wrath
+16|111|113|warning|*|City that denied Allah's favors tasted hunger and fear
+16|114|119|guidance||Lawful and forbidden food, do not invent rulings
+16|120|124|stories|*|Abraham a devout leader, his way to be followed
+16|125|128|unsure||Invite with wisdom, equal retaliation, patience is better
+17|1|10|stories||Night journey; Bani Isra'il's two corruptions and punishments
+17|11|15|unsure||Man's haste, night and day, record on the Day, own burden
+17|16|18|warning||Cities destroyed, Hell for seekers of the immediate
+17|19|22|unsure||Hereafter seekers, gift of the Lord, no other deity
+17|23|30|guidance||Kindness to parents, rights of relatives, moderation in spending
+17|31|40|guidance||Prohibitions: killing, adultery, orphan's property, false measure, arrogance
+17|41|44|praise||No other gods, heavens and earth exalt Him
+17|45|48|revelation||Barrier when Quran is recited, they call him bewitched
+17|49|52|judgment|*|Bones and dust will be raised, the Day He calls
+17|53|57|unsure||Speak what is best, prophets favored, those invoked seek Allah
+17|58|60|warning||Every city destroyed or punished, signs sent as warning
+17|61|65|stories||Iblis refuses to prostrate to Adam and threatens his descendants
+17|66|70|unsure||Ships at sea, ingratitude, threat of drowning, Adam's children honored
+17|71|77|revelation|*|The Prophet nearly tempted from revelation, made firm
+17|78|80|guidance||Establish prayer, night prayer, supplication for sound entrance
+17|81|84|unsure||Truth has come, Quran a healing, man turns away
+17|85|93|revelation||Qur'an inimitable; deniers demand miracles of a human messenger
+17|94|96|revelation||Objection to a human messenger answered
+17|97|100|warning||Gathered blind and deaf to Hell for denying resurrection
+17|101|104|stories||Moses' nine signs, Pharaoh drowned, Israel settled
+17|105|111|revelation|*|Quran sent down in truth gradually, the knowing fall prostrate
+18|1|8|revelation||Praise for the Book sent to warn and give tidings
+18|9|12|stories||Companions of the cave, their prayer and sleep
+18|13|17|stories||The youths of the cave stand for their Lord
+18|18|22|stories||The sleepers awaken; dispute over their number
+18|23|28|unsure||Say if Allah wills, years in cave, recite, stay patient
+18|29|29|warning||Truth from your Lord, a Fire prepared for wrongdoers
+18|30|31|reward|*|Believers' reward not lost, gardens, gold bracelets, silk
+18|32|44|stories|*|Parable of the man with two gardens
+18|45|46|unsure||Worldly life like rain and dry plants, lasting good deeds
+18|47|49|judgment||Mountains removed, all gathered in rows, the record laid open
+18|50|53|warning||Iblis taken as ally, partners fail, criminals see the Fire
+18|54|59|revelation||People dispute the Qur'an and mock the messengers' warnings
+18|60|70|stories||Musa journeys to meet the servant of knowledge
+18|71|82|stories||Musa and al-Khidr: the ship, the boy, the wall
+18|83|101|stories||Dhul-Qarnayn's journeys and the barrier against Gog and Magog
+18|102|106|warning||Greatest losers in deeds, Hell their recompense
+18|107|110|unsure||Gardens of Paradise, words of the Lord, one God
+19|1|15|stories||Zakariyya's prayer and the gift of Yahya
+19|16|40|stories||Maryam and the birth of 'Isa, his words from the cradle
+19|41|50|stories||Ibrahim reasons with his father, leaves, is given Ishaq and Ya'qub
+19|51|58|stories||Moses, Ishmael, Idrees and the favored prophets mentioned
+19|59|63|reward||Those who repent enter gardens of peace promised
+19|64|65|unsure||Angels descend only by command, Lord of heavens and earth
+19|66|82|warning||Deniers of resurrection gathered round Hell; boasts of disbelievers answered
+19|83|87|unsure||Devils on disbelievers, righteous and criminals gathered that Day
+19|88|95|praise||Monstrous claim of a son, all come to Him as servants
+19|96|98|unsure||Affection for believers, Quran made easy, generations destroyed
+20|1|24|stories||Musa at the fire in Tuwa, the staff and hand
+20|25|54|stories||Musa's prayer, favours recalled, sent with Harun to Pharaoh
+20|55|76|stories||Musa and Pharaoh's magicians, their prostration and faith
+20|77|89|stories||Sea crossing, Bani Isra'il, the Samiri's calf
+20|90|104|stories|*|Harun, Musa and the Samiri over the calf; then Qur'an, Day
+20|105|115|judgment||Mountains blown away, voices stilled, faces humbled that Day
+20|116|128|stories|*|Adam, Iblis, the tree, descent and guidance promised
+20|129|132|patience||Be patient over what they say, glorify, enjoin prayer
+20|133|135|revelation||They ask for a sign, messenger sent, each is waiting
+21|1|10|revelation||Heedless people call the Prophet a poet; messengers were men
+21|11|29|praise||No gods beside Allah; heavens not made in play; angels servants
+21|30|33|creation||Heavens and earth parted, life from water, mountains, orbits
+21|34|35|unsure||No man lives forever, every soul tastes death
+21|36|41|warning||They mock and ask when, Fire comes upon them suddenly
+21|42|47|warning||None protects from Allah, a whiff of punishment, the scales
+21|48|50|revelation||Criterion given to Moses and Aaron, this blessed message
+21|51|75|stories||Ibrahim breaks the idols, the fire made cool; Lut saved
+21|76|93|stories||Nuh, Dawud, Sulayman, Ayyub, Yunus, Zakariyya answered in turn
+21|94|97|judgment||Gog and Magog released, true promise nears, eyes stare
+21|98|100|warning||Disbelievers and their idols are firewood of Hell
+21|101|104|reward|*|Those promised the best are far from it, untroubled
+21|105|112|revelation|*|Messenger sent as mercy, one God revealed, he has announced
+22|1|4|unsure||Convulsion of the Hour, then those who follow devils
+22|5|7|creation||Stages of human creation and revived earth prove resurrection
+22|8|10|warning||Arrogant disputer about Allah will taste the Burning Fire
+22|11|13|warning||One who worships on an edge loses both worlds
+22|14|18|unsure||Gardens, Allah's support, Quran, judging faiths, all prostrate
+22|19|22|warning||Garments of fire, scalding water, maces of iron
+22|23|24|unsure||Believers in gardens with gold, pearl and silk
+22|25|25|warning||Those who bar from the Sacred Mosque taste painful punishment
+22|26|33|guidance||The House, proclaiming Hajj, sacrifice, honouring Allah's sacred rites
+22|34|38|guidance||Rites of sacrifice, the humble, piety reaches Allah not meat
+22|39|41|patience|*|The wronged and evicted allowed to fight, Allah supports them
+22|42|48|warning||Earlier peoples denied, cities destroyed, punishment not hastened
+22|49|51|unsure||Clear warner, forgiveness for believers, Hellfire for opposers
+22|52|54|revelation||Satan's interference abolished, Allah makes His verses precise
+22|55|57|judgment||Hour comes suddenly, sovereignty that Day, He judges between them
+22|58|60|unsure||Emigrants' good provision, aid for the wronged
+22|61|64|praise||Night into day, Allah is the Truth, Most High, Praiseworthy
+22|65|66|unsure||Earth and ships subjected, life and death, man ungrateful
+22|67|72|revelation|*|Disputers over rites, verses recited meet disapproval
+22|73|76|praise||Idols cannot create a fly, Allah is Powerful, All-Knowing
+22|77|78|guidance|*|Bow, prostrate, strive, establish prayer, hold fast to Allah
+23|1|11|patience||Qualities of the successful believers who inherit Firdaus
+23|12|22|creation||Creation of man, the heavens, rain, gardens, livestock
+23|23|32|stories||Nuh denied by his people, the ship, praise on boarding
+23|33|50|stories||A later people deny their messenger; shriek; Musa, Harun, Maryam's son
+23|51|56|unsure||Command to messengers, then sects and their confusion
+23|57|62|patience||Those fearful of their Lord who hasten to good
+23|63|67|warning||Affluent deniers seized with punishment, crying out unhelped
+23|68|74|revelation||Their excuses against the Qur'an and the Messenger answered
+23|75|77|warning||They persist until a door of severe punishment opens
+23|78|92|praise||Hearing and sight given; earth, heavens, dominion all Allah's; no son
+23|93|118|judgment|*|Refuge sought; death, the Horn, scales, the Fire's people questioned
+24|1|10|guidance||Rulings on fornication, false accusation, and spouses' oaths
+24|11|20|guidance||The slander: believers rebuked for repeating it, told how to respond
+24|21|22|guidance||Do not follow Satan; pardon and keep giving
+24|23|26|warning||Slanderers of chaste women cursed and repaid in full
+24|27|34|guidance||Asking permission to enter, lowering gaze, modesty, marriage
+24|35|38|praise|*|Allah is the Light; men exalting Him in mosques
+24|39|40|warning||Disbelievers' deeds like a mirage and layered darkness
+24|41|46|creation||Birds, clouds, rain, night and day, creatures from water
+24|47|50|unsure||Hypocrites turning from the Messenger's judgment
+24|51|54|guidance||Hear and obey Allah and the Messenger
+24|55|57|unsure||Promise of succession, prayer command, disbelievers' Fire
+24|58|61|guidance||Times for asking permission at home, elderly women's dress, eating in houses
+24|62|64|guidance||Manners with the Messenger: asking leave, how to call him
+25|1|9|revelation||The Criterion sent down; deniers call it invented, mock the Messenger
+25|10|14|warning||Deniers of the Hour thrown into the roaring Blaze
+25|15|20|unsure||Garden promised, then the gathering, then messengers were human
+25|21|34|judgment|*|Day angels descend, heaven splits, wrongdoer bites his hands in regret
+25|35|44|warning|*|Pharaoh's people, Nuh's, 'Ad, Thamud destroyed; mockers more astray than livestock
+25|45|54|creation||Shadow, night, winds, rain, two seas, man from water
+25|55|60|unsure||Idols, the Messenger's task, reliance, refusal to prostrate
+25|61|77|patience||Servants of the Most Merciful: humility, night prayer, moderation, repentance
+26|1|9|revelation||Clear Book; Prophet's grief that they turn away from revelation
+26|10|33|stories||Musa sent to Pharaoh; their exchange on the Lord of the worlds
+26|34|52|stories||Pharaoh's magicians gathered, defeated, believe despite his threats
+26|53|69|stories||Pharaoh pursues, the sea parts, Musa saved, the others drowned
+26|70|104|stories|*|Ibrahim questions idol worship, his prayer, and the Day he fears
+26|105|122|stories||Nuh and his people, the laden ship, the rest drowned
+26|123|140|stories||Hud and 'Ad, their palaces and tyranny, destroyed
+26|141|159|stories||Salih, Thamud and the she-camel, punishment seized them
+26|160|175|stories||Lut and his people, he is saved, rain of stones
+26|176|191|stories||Shu'ayb and the people of the thicket, fair measure, black cloud
+26|192|227|revelation||Qur'an brought by the Trustworthy Spirit, not devils nor poets
+27|1|6|revelation|*|The Qur'an a clear Book, guidance for believers
+27|7|14|stories||Moses at the fire, the staff and nine signs
+27|15|31|stories||Sulayman, the ants, the hoopoe's news of Sheba, his letter
+27|32|44|stories||Queen of Sheba's gift, her throne brought, she submits
+27|45|58|stories||Salih and the nine plotters of Thamud; Lut and his people
+27|59|66|praise|*|Is there a deity with Allah, who created, answers, guides, provides
+27|67|72|unsure||Deniers question resurrection; warned and Prophet consoled
+27|73|75|praise||The Lord's bounty and knowledge of all hidden things
+27|76|82|revelation||Qur'an is guidance; you cannot make the deaf hear
+27|83|93|judgment|*|Deniers gathered in rows, Horn blown, mountains pass, deeds recompensed
+28|1|13|stories||Pharaoh's oppression; infant Musa cast in river, restored to his mother
+28|14|21|stories||Musa kills a man by mistake, seeks forgiveness, flees the city
+28|22|28|stories||Musa at Madyan's well, the two women, marriage agreement
+28|29|42|stories||Musa at the fire, sent to Pharaoh, Pharaoh's tower, drowned
+28|43|50|revelation||Prophet was not at the mount; revealed as mercy; deniers' excuses
+28|51|55|revelation|*|People of earlier Scripture believe in the Qur'an
+28|56|60|unsure||Guidance is Allah's, destroyed cities, worldly enjoyment
+28|61|67|judgment||The Day He calls them about their claimed partners
+28|68|75|praise|*|Allah alone chooses, no deity but Him, night and day
+28|76|88|stories|*|Qarun's treasures and arrogance, swallowed by the earth; the Hereafter's home
+29|1|13|patience||Believers will be tried; striving, truthful shown apart from hypocrites
+29|14|18|stories||Noah and the flood, Abraham calling his people
+29|19|22|unsure||Creation repeated, punishment and mercy, no escape
+29|23|30|stories||Ibrahim saved from fire, emigrates; Lut rebukes his people
+29|31|44|stories|*|Angels visit Ibrahim and Lut; Madyan, 'Ad, Thamud, Qarun seized; spider
+29|45|51|revelation||Recite the Book; Scripture people; Prophet never wrote; Book suffices as sign
+29|52|55|warning||They hasten the punishment; Hell will encompass them
+29|56|59|unsure||Believers told to worship, death, Paradise for the patient
+29|60|63|praise|*|Allah provides, created all, sends rain; praise to Him
+29|64|69|unsure||Worldly life, ship prayer, sanctuary, Hell, those who strive
+30|1|6|unsure||Byzantines defeated and promised victory
+30|7|10|warning||Heedless of the Hereafter; end of those before them
+30|11|19|judgment||The Hour appears, criminals despair, people separated; glorify evening and morning
+30|20|27|creation||Signs of God: creation of man, mates, sky, sleep, rain
+30|28|40|unsure||Example against partners, upright religion, giving, man's fickleness
+30|41|45|warning|*|Corruption from men's deeds; a Day none can repel
+30|46|50|creation||Winds, clouds, rain, earth revived after lifelessness
+30|51|53|unsure||Ingratitude at a bad wind; the deaf cannot hear
+30|54|57|judgment||The Hour: criminals swear they stayed an hour
+30|58|60|unsure||Qur'an examples denied, hearts sealed, be patient
+31|1|7|revelation||The wise Book and one who turns from verses
+31|8|11|unsure||Gardens of Pleasure, then creation of heavens and earth
+31|12|19|guidance|*|Luqman's counsel to his son: no shirk, parents, prayer, humility
+31|20|24|unsure||Disputers follow fathers; submission versus disbelief
+31|25|30|praise||All belongs to Allah; His words never exhausted
+31|31|34|unsure||Ships at sea, fear a Day, knowledge of the Hour
+32|1|3|revelation||The Book is truth from the Lord, not invented
+32|4|11|creation|*|Heavens and earth in six days, man from clay
+32|12|14|warning|*|Criminals beg to return; taste the punishment of eternity
+32|15|19|unsure||Believers who prostrate, hidden reward, gardens of refuge
+32|20|22|warning||The Fire for the disobedient; retribution from criminals
+32|23|30|unsure||Moses' Scripture, destroyed generations, rain, Day of Conquest
+33|1|8|guidance||Commands to the Prophet; rulings on adopted sons and kinship
+33|9|11|patience|*|Believers besieged, tested and shaken severely
+33|12|20|unsure||Hypocrites seeking to flee the battle
+33|21|27|patience||Believers true to their promise at the Trench; God's help
+33|28|34|guidance||Instructions to the Prophet's wives on choice, conduct and speech
+33|35|40|guidance|*|Obeying God's decision; Zayd ruling on adopted sons' former wives
+33|41|44|unsure||Remember Allah much; His blessing and noble reward
+33|45|48|revelation||The Prophet sent as witness, bringer of tidings, warner
+33|49|52|guidance||Rulings on divorce and the Prophet's marriages
+33|53|58|guidance||Manners in the Prophet's houses, partition, sending blessings on him
+33|59|68|warning||Threat to hypocrites; the disbelievers cursed and regretting in the Fire
+33|69|71|guidance||Do not abuse the Prophet; fear Allah, speak justly
+33|72|73|unsure||The Trust offered; punishment and repentance
+34|1|5|unsure||Praise to Allah, then the Hour, reward and punishment
+34|6|9|revelation||What is revealed is truth; deniers mock the Messenger
+34|10|21|stories||David, Solomon and the jinn, and the people of Saba
+34|22|27|praise|*|Claimed partners own nothing; He alone is Allah
+34|28|30|unsure||Messenger sent to mankind; the appointed Day
+34|31|33|judgment||Oppressed and arrogant blame each other before their Lord
+34|34|36|unsure||Affluent reject every warner, boasting of wealth
+34|37|39|unsure||Wealth does not bring nearness; reward, punishment, spending
+34|40|42|judgment||The Day He gathers them and questions the angels
+34|43|45|revelation||They call the verses a lie and magic
+34|46|54|revelation|*|The Messenger is no madman; truth has come; belief too late
+35|1|3|praise||Praise to Allah, Creator; none withholds His mercy
+35|4|7|warning||Do not be deluded; Satan invites to the Blaze
+35|8|14|creation|*|Winds, rain, creation from dust, two seas, night and day
+35|15|18|unsure||Mankind in need of Allah; no soul bears another's burden
+35|19|26|revelation||Blind and seeing not equal; you are only a warner
+35|27|31|unsure||Colours in creation, reciters of the Book, the Book's truth
+35|32|35|reward||Inheritors of the Book enter gardens, sorrow removed
+35|36|37|warning|*|Hell for disbelievers; their cry to return refused
+35|38|41|praise||Knower of the unseen; He holds the heavens and earth
+35|42|45|warning||Arrogant plotters await the way of former peoples
+36|1|12|revelation||The wise Qur'an, the Messenger sent to warn the heedless
+36|13|32|stories||People of the city, three messengers, the believing man
+36|33|50|creation||Signs: dead earth revived, night, sun, moon, the ship
+36|51|67|judgment||The Horn, the raising, Paradise's people, criminals set apart, limbs testify
+36|68|83|creation|*|Livestock, man from a drop, He who created can give life again
+37|1|5|praise||Oaths by the angels; your God is One
+37|6|10|creation||Nearest heaven adorned with stars, guarded from devils
+37|11|17|revelation|*|They mock the signs, call it magic, deny resurrection
+37|18|21|judgment||One shout and they see the Day of Judgement
+37|22|34|judgment||Wrongdoers gathered, questioned, blaming one another that Day
+37|35|40|warning||Arrogant toward the Prophet; they will taste painful punishment
+37|41|61|reward||Chosen servants in gardens; one recalls his companion
+37|62|74|warning||Tree of zaqqum, scalding water, fathers astray
+37|75|113|stories||Noah saved; Abraham, the idols, and the sacrifice of his son
+37|114|138|stories||Moses and Aaron, Elias and Lot
+37|139|148|stories||Jonah, the ship, the fish and his people
+37|149|166|praise|*|Allah exalted above daughters and lineage they ascribe
+37|167|173|unsure||Disbelievers' claim; messengers promised victory
+37|174|179|warning||Leave them; evil the morning when punishment descends
+37|180|182|praise||Exalted is your Lord; peace on messengers; praise to Allah
+38|1|14|revelation||Disbelievers reject the warner from among them; earlier deniers
+38|15|26|stories||David: mountains and birds praising, the two litigants, his repentance
+38|27|40|stories||Solomon: the horses, his trial, the wind and jinn subjected
+38|41|48|stories||Job's hardship and relief; Abraham, Isaac, Jacob, Ishmael
+38|49|54|reward||Gardens of perpetual residence for the righteous
+38|55|64|warning||Hell for transgressors; people of the Fire quarrel
+38|65|88|stories|*|Creation of Adam, the angels' prostration, Iblis's refusal and oath
+39|1|4|unsure||Book sent down; sincere religion; Allah has no son
+39|5|6|creation||Heavens and earth, night and day, creation in wombs
+39|7|9|unsure||Gratitude and disbelief, man in adversity, the devout by night
+39|10|16|unsure||Say: sincere worship commanded; losers under canopies of fire
+39|17|20|reward||Good tidings for those who turned to Allah; high chambers
+39|21|21|creation||Rain, springs, crops of colours that yellow and crumble
+39|22|23|unsure||Hearts opened or hardened; the best statement sent down
+39|24|26|warning||Worst punishment on that Day; earlier deniers disgraced
+39|27|31|unsure||Qur'an's examples, the slave parable, death and dispute
+39|32|35|reward||Those who brought and believed the truth are rewarded
+39|36|41|unsure||Allah sufficient for His servant; work and wait; the Book
+39|42|46|praise||Allah takes souls; intercession and dominion His alone
+39|47|52|warning||Wrongdoers' ransom refused; consequences of what they earned
+39|53|63|unsure||Do not despair of mercy, then regret, punishment, the saved
+39|64|66|praise||Worship Allah alone and be among the grateful
+39|67|70|judgment||Earth in His grip, the Horn, the record, souls repaid
+39|71|75|judgment||That Day: groups driven to Hell and Paradise, angels round the Throne
+40|1|3|unsure||Opening letters, Book's revelation, Allah's attributes
+40|4|6|warning||Disputers and earlier nations seized; companions of the Fire
+40|7|9|praise|*|Throne-bearing angels supplicate forgiveness for the believers
+40|10|20|judgment||Disbelievers addressed; the Day of Meeting, sovereignty, every soul recompensed
+40|21|27|stories||Earlier peoples seized; Moses sent to Pharaoh, Haman and Qarun
+40|28|37|stories||The believing man of Pharaoh's family argues for Moses
+40|38|50|stories|*|The believer's call to his people; Pharaoh's people in the Fire
+40|51|60|unsure||Support of messengers, Moses, patience, disputers, the Hour, call Me
+40|61|68|creation|*|Night and day, earth and sky, man's stages from dust
+40|69|78|warning||Those who deny the Book dragged in chains into Hell
+40|79|81|creation||Grazing animals, ships, His signs shown
+40|82|85|warning||Stronger peoples destroyed; late faith did not benefit them
+41|1|8|revelation||An Arabic Qur'an; most turn away; the Messenger only a man
+41|9|12|creation||Earth, mountains, sustenance, seven heavens, lamps
+41|13|18|stories||Aad and Thamud destroyed by wind and thunderbolt
+41|19|25|judgment||God's enemies gathered; their hearing, eyes and skins testify
+41|26|29|warning||Those who drown out the Qur'an repaid with the Fire
+41|30|32|reward||Angels descend on the steadfast with tidings of Paradise
+41|33|36|guidance|*|Invite to Allah, repel evil with good, seek refuge
+41|37|39|creation||Night, day, sun, moon; dead earth quivers with rain
+41|40|44|revelation||A mighty Book falsehood cannot approach; guidance and cure
+41|45|51|unsure||Moses' Scripture, deeds, the Hour, man's fickleness
+41|52|54|revelation||Qur'an from Allah; signs shown until truth is clear
+42|1|5|praise|*|Heavens and earth are His; angels exalt and seek forgiveness
+42|6|9|unsure||False allies, Arabic Qur'an to warn, Allah the Protector
+42|10|12|praise||Creator, nothing like Him, keys of heavens and earth
+42|13|15|revelation|*|One religion revealed to all messengers; invite to it
+42|16|19|unsure||Disputers about Allah, the Book and balance, the Hour
+42|20|24|unsure||Harvest of Hereafter, wrongdoers, gardens, no payment asked
+42|25|29|mercy|*|He accepts repentance, answers, sends rain after despair
+42|30|35|unsure||Disasters earned yet He pardons; ships as signs
+42|36|43|patience||Believers who rely, forgive, consult, pardon and are patient
+42|44|47|warning|*|Wrongdoers exposed to the Fire seek a way back
+42|48|50|unsure||Messenger only notifies; man ungrateful; Allah gives children
+42|51|53|revelation||How Allah speaks to man; the Book made a light
+43|1|8|revelation||The clear Arabic Qur'an; earlier prophets were ridiculed
+43|9|15|creation||Earth a bed, roads, rain, species, ships and mounts
+43|16|20|unsure||They ascribe daughters to Him and call angels female
+43|21|25|revelation||No book behind them; they follow fathers, reject warners
+43|26|28|stories||Abraham disowns his people's idols and leaves a lasting word
+43|29|32|revelation||Makkans call the Qur'an magic and question who received it
+43|33|35|unsure||Worldly silver and gold set against the Hereafter
+43|36|39|warning||A devil companion for the heedless and shared punishment
+43|40|45|revelation||The Messenger told to hold fast to what is revealed
+43|46|56|stories||Moses and Pharaoh: signs mocked, Pharaoh's boast, drowned
+43|57|67|stories|*|Jesus son of Mary: a servant, his message, sects differing
+43|68|73|reward||Believers welcomed into Paradise with gold plates and fruit
+43|74|80|warning||Criminals abide in Hell and plead with Malik
+43|81|89|praise|*|Allah exalted above a son; sole deity of heaven and earth
+44|1|8|revelation||The Book sent down on a blessed night as mercy
+44|9|16|warning||The Day of visible smoke and the greatest assault
+44|17|29|stories||Moses and Pharaoh's people drowned leaving their gardens
+44|30|33|stories||Children of Israel saved from Pharaoh and chosen
+44|34|39|unsure||Deniers of resurrection, Tubba destroyed, creation not in play
+44|40|42|judgment||Day of Judgement when no relation avails another
+44|43|50|warning||Tree of zaqqum and scalding water for the sinful
+44|51|59|reward||The righteous secure in gardens, silk and fruit
+45|1|6|creation|*|Signs in heavens, earth, creatures, night and day, rain, winds
+45|7|11|warning||Woe to the sinful liar who mocks the verses
+45|12|15|unsure||Sea subjected to you, then forgiving and deeds returning
+45|16|21|revelation||Scripture given to Israel, then the ordained way and Qur'an
+45|22|26|unsure||Creation in truth, desire as god, denial of resurrection
+45|27|37|judgment||The Hour: every nation kneeling, called to its record
+46|1|10|revelation||The Book from God; arguments with those calling it magic
+46|11|16|unsure||Dispute over the Book, the steadfast, kindness to parents
+46|17|20|warning||The son who denies resurrection and the Fire's humiliation
+46|21|26|stories||Hud warns 'Ad at al-Ahqaf; the wind destroys them
+46|27|28|unsure||Destroyed cities whose false gods did not aid them
+46|29|32|revelation||Jinn hear the Qur'an and call their people to it
+46|33|35|unsure||Power to raise the dead, the Fire, be patient
+47|1|3|unsure||Deeds of disbelievers wasted and believers' condition amended
+47|4|7|patience|*|Striving in battle as a test and Allah's support
+47|8|11|warning||Misery for disbelievers and the end of those before
+47|12|19|unsure||Gardens and Fire contrasted, sealed hearts, the Hour, forgiveness
+47|20|28|revelation||hypocrites recoil at a revealed surah, turn from the Qur'an
+47|29|38|unsure||Hypocrites exposed, testing, obedience, spending and stinginess
+48|1|7|mercy|*|Clear conquest, forgiveness, tranquillity in believers' hearts and gardens
+48|8|10|revelation||The Messenger sent as witness and the pledge to him
+48|11|17|unsure||Bedouins who stayed behind, their excuses and what awaits
+48|18|21|mercy|*|Allah pleased with the believers, tranquillity and promised victory
+48|22|26|unsure||Makkans held back, hands withheld, tranquillity on the believers
+48|27|29|unsure||The true vision, the Messenger sent, description of his companions
+49|1|10|guidance||manners with the Prophet, verifying news, reconciling believers
+49|11|13|guidance||No ridicule, suspicion, spying or backbiting; nobility is righteousness
+49|14|18|unsure||Bedouins claim faith; true believers; Allah knows the unseen
+50|1|5|revelation||Deniers wonder at a warner and at being raised
+50|6|11|creation||Sky, earth, mountains, rain, palms and dead land revived
+50|12|15|warning||Earlier peoples denied the messengers and the threat fell
+50|16|29|judgment||death, recording angels, the Horn, souls brought, verdict to Hell
+50|30|35|reward||Paradise brought near to the righteous, entered in peace
+50|36|40|unsure||Destroyed generations, six days of creation, patience and praise
+50|41|45|judgment||The Caller, the blast, earth breaking open, the gathering
+51|1|6|judgment|*|Oaths that the promise is true and recompense will occur
+51|7|14|warning||Falsifiers destroyed and tormented over the Fire
+51|15|19|reward||The righteous in gardens who prayed at night and gave
+51|20|23|creation||Signs on earth, in yourselves and provision in heaven
+51|24|46|stories||Abraham's guests, Lot's people, Moses, 'Aad, Thamud, Noah
+51|47|49|creation||Heaven built, earth spread, all things in pairs
+51|50|55|revelation||A clear warner; earlier messengers called magician or madman
+51|56|60|unsure||Created to worship, the Provider, then woe to wrongdoers
+52|1|16|warning||Oaths that punishment will occur; deniers thrust into Fire
+52|17|28|reward||The righteous in gardens, thrones, fruit and families joined
+52|29|49|revelation||answers to those calling the Messenger poet, soothsayer, forger
+53|1|25|revelation||the Prophet's revelation and vision true, idols mere names
+53|26|32|unsure||Angels' intercession, assumption, recompense and vast forgiveness
+53|33|62|unsure||One running sentence on burdens, His acts, destroyed peoples, the Hour
+54|1|22|stories|*|Hour near, then Noah's flood and 'Aad's wind
+54|23|40|stories||Thamud and the she-camel, the people of Lot
+54|41|48|warning||Pharaoh's people seized; the Hour and Saqar for criminals
+54|49|55|unsure||Predestination, records of deeds, then the righteous in gardens
+55|1|25|creation||sun, moon, sky, earth, seas, man and jinn as favors
+55|26|30|praise||All perish and the Face of your Lord remains
+55|31|45|warning||Jinn and men cannot escape; criminals seized and Hell
+55|46|78|reward||the two gardens and two more, springs, fruit, companions
+56|1|38|reward||the Event, then forerunners and companions of the right in gardens
+56|39|56|warning||Companions of the left in scorching fire and zaqqum
+56|57|74|creation||Who creates the seed, crops, water and fire
+56|75|82|revelation||Oath by the stars that it is a noble Qur'an
+56|83|87|unsure||The soul at the throat and the challenge to return it
+56|88|91|reward||Those brought near and companions of the right at death
+56|92|96|unsure||Deniers' scalding water, then true certainty and exalting Allah
+57|1|6|praise||All exalts Allah, the First and Last, His dominion
+57|7|10|guidance||Believe in Allah and His Messenger and spend
+57|11|15|judgment||The Day believers' light runs ahead and hypocrites walled off
+57|16|19|unsure||Hearts to humble, earth revived, charity, reward and Hellfire
+57|20|25|unsure||Worldly life as delusion, race to forgiveness, disasters decreed, iron
+57|26|29|unsure||Noah, Abraham, Jesus' followers, then double mercy for believers
+58|1|6|guidance||ruling on thihar and its expiation
+58|7|13|guidance||rules of private conversation, assemblies, consulting the Messenger
+58|14|22|warning||those allied with Allah's enemies, party of Satan, their punishment
+59|1|5|warning|*|People of the Scripture expelled from their fortresses; take warning
+59|6|10|guidance||How restored property is shared among emigrants and helpers
+59|11|17|warning||Hypocrites' false promises and the Fire for both
+59|18|20|unsure||Fear Allah, look to tomorrow, Fire and Paradise not equal
+59|21|24|praise||He is Allah, the Sovereign, the Creator, the best names
+60|1|6|guidance|*|do not ally with enemies, Abraham's example of disassociation
+60|7|13|guidance||dealing justly with non-hostile people, emigrant women, the pledge
+61|1|4|guidance||Do not say what you do not do; fight in rows
+61|5|6|stories|*|Moses harmed by his people; Jesus foretells Ahmad
+61|7|9|revelation||They would put out Allah's light; Messenger sent with truth
+61|10|14|patience|*|striving with wealth and lives, be supporters of Allah
+62|1|8|revelation||Messenger sent to the unlettered, those entrusted with the Torah
+62|9|11|guidance||Friday prayer, leave trade, then seek bounty
+63|1|8|revelation||hypocrites' false testimony to the Messenger and their arrogance
+63|9|11|guidance||let not wealth divert you, spend before death
+64|1|4|praise||All exalts Allah; He created, formed and knows everything
+64|5|10|unsure||Earlier disbelievers, resurrection affirmed, Day of Assembly, gardens and Fire
+64|11|18|unsure||Disaster by His permission, reliance, family as trial, spending
+65|1|7|guidance||divorce rulings, waiting period, lodging and maintenance
+65|8|12|unsure||Cities punished, the Messenger's verses, gardens, seven heavens
+66|1|7|unsure||The Prophet's wives admonished, then guarding families from Fire
+66|8|9|unsure||Sincere repentance and light, then striving against disbelievers
+66|10|12|stories||Wives of Noah and Lot, Pharaoh's wife and Mary
+67|1|5|creation|*|Dominion, death and life, seven flawless heavens and stars
+67|6|11|warning||Hell roaring; its keepers ask about the warner
+67|12|14|unsure||Forgiveness for those who fear; He knows the hearts
+67|15|30|unsure||Earth tamed, threats, birds, provision, the promise and water
+68|1|16|revelation|*|The Prophet is no madman; do not obey the deniers
+68|17|33|stories||Companions of the garden who lost their harvest
+68|34|52|revelation||questions to deniers of the Qur'an, patience for the Prophet
+69|1|37|judgment||destroyed peoples, the Horn, records in right and left hands
+69|38|52|revelation||Qur'an is revelation, not word of poet or soothsayer
+70|1|18|warning|*|A punishment bound to happen; the criminal's ransom and Flame
+70|19|35|patience||Man anxious except the prayerful, charitable, chaste and trustworthy
+70|36|41|unsure||Disbelievers hastening; able to replace them with better
+70|42|44|judgment||The Day they emerge from graves with humbled eyes
+71|1|20|stories||Noah calls his people night and day
+71|21|28|stories||Noah's complaint, his people drowned, his prayer
+72|1|19|revelation|*|jinn hear the Qur'an and believe
+72|20|28|revelation||the Messenger only conveys, unseen known to Allah alone
+73|1|9|guidance||Rise to pray the night and recite the Qur'an
+73|10|19|warning||Leave the deniers to shackles and fire; Pharaoh seized
+73|20|20|guidance|*|night prayer eased, recite what is easy, prayer and zakah
+74|1|31|warning||arise and warn, the obstinate denier, Saqar and its keepers
+74|32|56|warning|*|the Fire as warning, people of Saqar, fleeing the reminder
+75|1|30|judgment||Day of Resurrection, no escape, faces radiant and contorted, death
+75|31|35|warning||He denied, turned away swaggering; woe to him
+75|36|40|creation||Man made from a drop, formed; able to revive
+76|1|22|reward||the righteous who feed the needy, their garden, silk, drinks
+76|23|31|unsure||Qur'an sent down, patience, night worship, deniers, His will
+77|1|15|judgment||Oaths that the promise comes; stars out, Day of Judgement
+77|16|19|warning||Former peoples destroyed and the later ones to follow
+77|20|28|creation||Created from fluid; earth holding living and dead, mountains
+77|29|34|warning||Proceed to the smoke of three columns and sparks
+77|35|40|judgment||A Day they will not speak; all assembled
+77|41|44|reward||The righteous among shades, springs and fruits
+77|45|50|warning||Woe to deniers who enjoy a little and will not bow
+78|1|5|unsure||They ask about the great news; they will know
+78|6|16|creation||Earth, mountains, sleep, night, day, lamp, rain and gardens
+78|17|20|judgment||Day of Judgement: Horn blown, heaven opened, mountains removed
+78|21|30|warning||Hell lying in wait for transgressors with scalding water
+78|31|37|reward||Gardens, grapevines and a full cup for the righteous
+78|38|40|judgment||Spirit and angels stand in rows on the True Day
+79|1|14|judgment||The blast, trembling hearts and one shout to rise
+79|15|26|stories||Moses sent to Pharaoh who denied and was seized
+79|27|46|judgment||heaven and earth made, the Calamity, Hell or Paradise, the Hour
+80|1|10|unsure||The Prophet frowned at the blind man who came striving
+80|11|16|revelation||A reminder in honored sheets carried by noble angels
+80|17|32|creation||Man made from a drop; rain, grain, olives and gardens
+80|33|42|judgment||The Deafening Blast; man flees kin; bright and dusty faces
+81|1|14|judgment||Sun wrapped up, stars fall, pages opened, soul knows
+81|15|29|revelation||Oaths that the Qur'an is a noble messenger's word
+82|1|19|judgment||sky breaks, soul knows its deeds, recorders, Day of Recompense
+83|1|17|warning||Woe to defrauders and deniers; their record in sijjeen
+83|18|28|reward||Record of the righteous in illiyyun; couches and sealed wine
+83|29|36|unsure||Criminals laughed at believers; today believers laugh
+84|1|15|judgment||Sky splits, earth empties, records given right or behind
+84|16|25|unsure||Oaths of state after state; why do they not believe
+85|1|11|stories||Companions of the trench who tortured the believers
+85|12|16|praise||His vengeance severe; Forgiving, Affectionate, Owner of the Throne
+85|17|22|unsure||Pharaoh and Thamud's soldiers, deniers, the honored Qur'an
+86|1|10|unsure||The piercing star, man's creation, the Day secrets are tried
+86|11|17|revelation||The Qur'an is decisive, not amusement; their plan answered
+87|1|5|praise||Exalt the name of your Lord who created and guided
+87|6|19|unsure||Recitation eased, reminder, the Fire, purification, former scriptures
+88|1|7|warning||Humbled faces in hot Fire with boiling drink and thorns
+88|8|16|reward||Pleased faces in a lofty garden with springs and couches
+88|17|20|creation||Look at the camels, sky, mountains and earth
+88|21|26|unsure||Only a reminder; who turns away is punished; their account
+89|1|5|unsure||Oaths by the dawn, ten nights and the passing night
+89|6|14|warning|*|How your Lord dealt with Aad, Thamud and Pharaoh
+89|15|20|unsure||Man's view of provision; orphan, poor and love of wealth
+89|21|26|judgment||Earth crushed, Lord and angels come, Hell brought, regret
+89|27|30|reward||O reassured soul, return and enter My Paradise
+90|1|10|unsure||Oath by the city; man created in hardship, given eyes
+90|11|20|guidance|*|The steep pass: free a slave, feed orphan and needy
+91|1|10|unsure||Oaths by sun, moon, sky, earth; the soul purified
+91|11|15|stories||Thamud hamstrung the she-camel and were destroyed
+92|1|21|unsure||Giver eased to ease, withholder to difficulty, Fire and the righteous
+93|1|11|mercy||the Lord has not forsaken you, past care, favor
+94|1|8|mercy||breast expanded, burden removed, with hardship comes ease
+95|1|8|unsure||Man in best stature, lowered, reward, the Recompense
+96|1|5|unsure||Recite in the name of your Lord who created and taught
+96|6|19|warning|*|Man transgresses; who forbids prayer is dragged by the forelock
+97|1|5|revelation||Qur'an sent down on the Night of Decree, angels, peace
+98|1|8|revelation|*|clear evidence, a Messenger reciting scriptures, People of the Scripture
+99|1|8|judgment||earth's final quake, people shown their deeds
+100|1|8|unsure||Oaths by charging horses; man ungrateful and loving wealth
+100|9|11|judgment||Graves scattered and what is in breasts brought out
+101|1|11|judgment||Striking Calamity, people like moths, the scales
+102|1|8|warning||rivalry in increase diverts you, you will see Hellfire
+103|1|3|patience|*|mankind in loss except believers who counsel truth and patience
+104|1|9|warning||woe to scorner hoarding wealth, the Crusher
+105|1|5|stories||companions of the elephant destroyed by birds
+106|1|4|unsure||Quraysh's security; worship the Lord who fed them
+107|1|7|unsure||Who denies the Recompense, repels the orphan, heedless of prayer
+108|1|3|unsure||Al-Kawthar granted; pray and sacrifice; the enemy cut off
+109|1|6|unsure||I do not worship what you worship; your religion and mine
+110|1|3|unsure||Victory comes; exalt your Lord and ask forgiveness
+111|1|5|warning||Abu Lahab and his wife ruined, the Fire
+112|1|4|praise||Allah is One, the Eternal Refuge, no equivalent
+113|1|5|praise||seeking refuge in the Lord of daybreak
+114|1|6|praise||seeking refuge in the Lord of mankind from the whisperer

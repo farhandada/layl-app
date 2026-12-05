@@ -1396,6 +1396,40 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   a seek, inside its edges, round again at the end, the next one placed
   before the swipe, double tap likes, hidden pauses. The Simulator shows
   the same on real iOS WebKit; the owner's phone is still the last word.
+- **Discover lights the word being recited, and leans toward short ayat**
+  (Dec 4 2026, the first piece of the Discover revamp). The owner picked
+  text option 2 of `mockups/discover-revamp/text-options.png`: "I think I
+  like option two… as long as the word for word is pretty accurate", and
+  asked for "shorter ayas predominantly", long ones "don't look visually
+  appealing on the page".
+  - *Text.* The slide uses what Follow along already trusts: `timedAyat`'s
+    `wordStarts`/`wordOrder` ride on each feed ayah, `wordIndexAt` picks the
+    word, `WordPatch` draws the glow. No second word timeline, so the
+    accuracy is Follow along's (words two readings agree on; anything else
+    lights the ayah whole, with no dimming and no glow). The rest of the
+    ayah sits at 60% so the word reads as lit; the mark is U+06DD and its
+    digits as one string in green; the meaning is the serif italic.
+  - *The glow under `zoom`.* A long ayah is shrunk with CSS `zoom`
+    (`lib/fit-ayah.ts`), patch layer and all, and the glow landed about a
+    word away (WebKit, forced to 0.7: edges 52px off). `WordPatch.measure`
+    now divides by the layer's own drawn-to-laid-out width; 1 in Follow
+    along. `pnpm test:discover-words` (WebKit, phone size): 48 looks over
+    12s, lit word = `wordIndexAt` 48/48, glow on it 48/48, and at zoom 0.7
+    the edges stay 4.3/1.4px from the word; with the division taken out it
+    fails. Seen in the iOS Simulator too
+    (`mockups/discover-revamp/word-by-word-simulator.png`).
+  - *Shorter ayat.* A weight, never a bar, so no part of the Qur'an is kept
+    out of Discover (Ayat al-Kursi still turns up). `lengthWeight` on a
+    passage's longest ayah: 1 up to 150 letters, 0.2 up to 280, 0.04
+    beyond (the tiers `oneSize` draws at); and a recitation is drawn in
+    proportion to its surah's share of short ayat, floored at 0.3
+    (`LONG_SURAH_FLOOR`). Simulated over production's 1,655 eligible
+    recitations and 12,961 passages (timelines only, no account's rows):
+    screen time on short ayat 67% → 80%, passages all short 56% → 72%,
+    passages holding an ayah over 280 letters 11% → 3%. `pnpm test:clips`.
+  - Not built yet, each waiting on the owner: the ten night scenes matched
+    to the ayah, and ranking by theme (`mockups/discover-revamp/themes-draft.txt`
+    is a draft for their review; Mercy and Paradise stay two themes).
 - **The first passage is seated before the Discover tab is tapped**
   (`seat` in `lib/clip-stream.ts`, Nov 20 2026), so the tap is play() alone.
   It began as an experiment, because the panel could not say whether the

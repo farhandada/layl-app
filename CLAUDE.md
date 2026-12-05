@@ -300,6 +300,11 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   Media Source (`lib/clip-stream.ts`), `changeType("audio/mpeg")` before each
   passage; a cut is never sought into. State lives outside React
   (`lib/clip-audio.ts`). Redirects remembered (`lib/clip-fetch.ts`).
+- The slide lights the word being recited with Follow along's own words
+  (`wordStarts`, `WordPatch`; none stored = the ayah whole), and the glow is
+  measured through `zoom` (`pnpm test:discover-words`). **Short ayat are
+  favoured by weight, never by a bar** (`lengthWeight`, `LONG_SURAH_FLOOR`):
+  no part of the Qur'an is kept out of Discover.
 - The pager is turned by hand (pointer events, transform per slide, no CSS var
   on the parent); taps read off the finger (`PAUSE_AFTER_MS`).
 - **Ask for the diagnostics panel paste (triple-tap "For you") before any

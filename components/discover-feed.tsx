@@ -1,7 +1,7 @@
 "use client";
 
 import { holdNowPlaying, releaseNowPlaying } from "@/lib/now-playing";
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Bookmark, Check, Heart, Play } from "lucide-react";
 import IconSwap from "@/components/icon-swap";
@@ -47,6 +47,8 @@ import { followingSurahs } from "@/lib/following-surahs";
 import { localDateKey } from "@/lib/local-date";
 import { emitStreakEarned, type StreakEarned } from "@/lib/streak-event";
 import type { PlayerTrack } from "@/lib/types";
+import { wordIndexAt } from "@/lib/word-light";
+import { WordPatch } from "@/lib/word-patch";
 
 /** Same pace the player reports at; /api/plays caps a report at 30s. */
 const REPORT_EVERY_MS = 15_000;
@@ -1104,6 +1106,7 @@ function Feed({ mode }: { mode: FeedMode }) {
         />
         <span
           ref={barRef}
+          data-feed-bar
           className={`relative block h-full rounded-full bg-accent ${rest === null && (!playing || stalled) && !scrubbing ? "invisible" : ""}`}
           style={{ width: "0%" }}
         >
@@ -1209,6 +1212,12 @@ function clock(seconds: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
+/** The end-of-ayah mark; its number goes inside it, as a mushaf has it. */
+const END_OF_AYAH = "\u06DD";
+function arabicDigits(n: number): string {
+  return String(n).replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩"[Number(d)]);
+}
+
 /** One ayah large and centred: a first size by length; `fitAyah` makes it fit. */
 function oneSize(text: string): string {
   if (text.length <= 70) return "text-[34px] leading-[1.95]";
@@ -1257,6 +1266,70 @@ function Slide({
   const ayah = clip.ayat[shown];
   const hue = hueOf(track.surahNumber);
 
+  // Word by word, as Follow along has it (lib/word-light.ts,
+  // lib/word-patch.ts; the owner's pick for Discover, Dec 4 2026, "as long
+  // as the word for word is pretty accurate"): a glow behind the word being
+  // recited, only in an ayah whose words measured cleanly. Any other ayah is
+  // lit whole, as before. Per frame and straight on the DOM, so React never
+  // renders the motion; paused, it is placed once.
+  const wordsRef = useRef<HTMLSpanElement>(null);
+  const patchLayerRef = useRef<HTMLSpanElement>(null);
+  // The patch of the ayah on screen and the word it last lit. Kept across
+  // runs of the effect below, so a pause or a play neither blinks the glow
+  // nor loses which word a glide would come from; a new ayah is a new layer.
+  const patchRef = useRef<{ layer: HTMLElement; patch: WordPatch; was: number } | null>(null);
+  const wordStarts = lit >= 0 ? ayah?.wordStarts : undefined;
+  const wordOrder = ayah?.wordOrder;
+  const ayahStart = ayah?.startSeconds ?? 0;
+  const ayahEnd = ayah?.endSeconds ?? 0;
+  useEffect(() => {
+    const layer = patchLayerRef.current;
+    if (!layer) return;
+    if (patchRef.current?.layer !== layer) patchRef.current = { layer, patch: new WordPatch(layer), was: -1 };
+    const held = patchRef.current;
+    const { patch } = held;
+    const spans = Array.from(wordsRef.current?.querySelectorAll<HTMLElement>("[data-word]") ?? []);
+    // Start i lights word wordOrder[i]: a reciter going back inside the
+    // ayah has more starts than words.
+    const wordOf = (i: number) => (wordOrder ? wordOrder[i] : i);
+    const fits =
+      wordStarts && (wordOrder ? wordOrder.every((k) => k < spans.length) : spans.length === wordStarts.length);
+    if (!wordStarts || !fits) {
+      patch.hide();
+      spans.forEach((el) => el.removeAttribute("data-now"));
+      held.was = -1;
+      return;
+    }
+    let raf = 0;
+    const paint = () => {
+      const t = clipTime();
+      // A finger on the progress line shows an ayah the recitation isn't
+      // in: no word of it is being said.
+      const index = t >= ayahStart - 0.2 && t < ayahEnd ? wordIndexAt(wordStarts, t) : -1;
+      if (index !== held.was) {
+        const word = index < 0 ? -1 : wordOf(index);
+        spans.forEach((el, i) => el.toggleAttribute("data-now", i === word));
+        if (index < 0) patch.hide();
+        // On to the next word as said; anything else is placed, like a seek.
+        else patch.show(spans[word], { glide: playing && held.was === index - 1 && wordOf(index - 1) === word - 1 });
+        held.was = index;
+      }
+      if (playing) raf = requestAnimationFrame(paint);
+    };
+    paint();
+    // The ayah arrives sliding four pixels (`meaning-in`) and may be fitted
+    // smaller after the font loads: follow the words wherever they settle.
+    const settle = () => patch.relayout();
+    layer.parentElement?.addEventListener("animationend", settle);
+    const watch = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(settle);
+    watch?.observe(layer);
+    return () => {
+      cancelAnimationFrame(raf);
+      layer.parentElement?.removeEventListener("animationend", settle);
+      watch?.disconnect();
+    };
+  }, [clip.id, shown, wordStarts, wordOrder, ayahStart, ayahEnd, playing]);
+
   return (
     <>
       {/* A glow in the surah's own colour, no photograph (the owner left
@@ -1300,16 +1373,55 @@ function Slide({
             short fade. */}
         <span className="flex min-h-0 flex-1 flex-col items-center justify-center overflow-hidden text-center">
           {ayah && (
-            <span key={shown} ref={fitAyah} className="meaning-in block w-full" data-lit={lit >= 0 ? ayah.ayah : undefined}>
-              <span dir="rtl" lang="ar" className={`font-arabic block text-text ${oneSize(ayah.text)}`}>
-                {ayah.text}
-                <span className="ms-2 align-middle font-sans text-xs text-text/50">{ayah.ayah}</span>
+            <span
+              key={shown}
+              ref={fitAyah}
+              className="meaning-in relative isolate block w-full"
+              data-lit={lit >= 0 ? ayah.ayah : undefined}
+            >
+              {/* The glow behind the word being recited: two, so one can
+                  leave as the other arrives (lib/word-patch.ts). First, and
+                  the words `relative` after it, so they are drawn over it;
+                  not -z-10, which iOS doesn't draw (see Follow along). */}
+              <span ref={patchLayerRef} data-word-patch aria-hidden className="pointer-events-none absolute inset-0 z-0">
+                <span className="absolute top-0 left-0 block bg-accent/11 opacity-0 shadow-[0_0_0.45em_0.2em_color-mix(in_oklab,var(--color-accent)_11%,transparent)]" />
+                <span className="absolute top-0 left-0 block bg-accent/11 opacity-0 shadow-[0_0_0.45em_0.2em_color-mix(in_oklab,var(--color-accent)_11%,transparent)]" />
+              </span>
+              <span
+                ref={wordsRef}
+                dir="rtl"
+                lang="ar"
+                // With words to light, the rest of the ayah sits back a
+                // little and the word being said is full white (the look
+                // the owner picked, Dec 4 2026). On at once, off with a
+                // fade, as every light here is.
+                data-words={wordStarts ? "" : undefined}
+                className={`group/ar relative block font-arabic text-text ${oneSize(ayah.text)}`}
+              >
+                {ayah.text
+                  .split(/\s+/)
+                  .filter(Boolean)
+                  .map((word, i) => (
+                    <Fragment key={i}>
+                      {i > 0 && " "}
+                      <span
+                        data-word={i}
+                        className="transition-colors duration-300 group-data-[words]/ar:text-text/60 data-[now]:text-text! data-[now]:transition-none"
+                      >
+                        {word}
+                      </span>
+                    </Fragment>
+                  ))}
+                {/* The mark with its number inside, in the app's green, as
+                    Follow along has it. One string: as two text nodes the
+                    number is drawn beside the mark, not inside it. */}
+                <span className="ms-[0.2em] text-accent">{`${END_OF_AYAH}${arabicDigits(ayah.ayah)}`}</span>
               </span>
               {ayah.translation && (
                 <span
                   lang="en"
                   data-meaning
-                  className="mx-auto mt-4 block max-w-[34ch] text-[15px] leading-snug text-text/75"
+                  className="relative mx-auto mt-4 block max-w-[34ch] font-meaning text-[16.5px] leading-[1.42] text-text/80 italic"
                 >
                   {ayah.translation}
                 </span>

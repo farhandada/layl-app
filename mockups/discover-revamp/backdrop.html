@@ -1,0 +1,93 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Layl — Discover: the backdrop</title><style>
+@font-face{font-family:"Amiri";src:url(amiri-arabic.woff2) format("woff2")}
+@font-face{font-family:"Geist";src:url(geist.woff2) format("woff2");font-weight:100 900}
+:root{--bg:#080d13;--text:#f4f4f5;--muted:#97a3b0;--accent:#34d399;--gold:#e6c46a}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#03060a;color:var(--text);font-family:"Geist",system-ui,sans-serif}
+#board{width:1880px;padding:36px 30px 48px}
+.rows{display:flex;flex-direction:column;gap:44px}
+.row{display:flex;gap:44px;justify-content:center}
+.col{display:flex;flex-direction:column;align-items:center;gap:16px}
+.label{font-size:24px;font-weight:700;text-align:center;height:58px}
+.label b{color:var(--gold);font-size:30px;margin-right:8px}
+.label b.now{color:var(--muted)}
+.label span{display:block;color:var(--muted);font-weight:500;font-size:15px;margin-top:2px}
+.phone{width:422px;height:894px;border-radius:58px;border:10px solid #1a1f26;overflow:hidden;position:relative;box-shadow:0 30px 80px rgba(0,0,0,.6);background:linear-gradient(180deg,#0b1220,#070b14)}
+.glow{position:absolute;inset:0}.scene{position:absolute;inset:0;width:100%;height:100%}.band{font-size:17px;color:var(--muted);font-weight:600;letter-spacing:.02em;margin:0 0 -18px 6px}.band b{color:var(--gold);font-size:26px;margin-right:10px}.band b.now{color:var(--muted)}.tag{font-size:14px;color:var(--muted);height:20px}
+.shade{position:absolute;left:0;right:0;bottom:0;height:40%;background:linear-gradient(0deg,rgba(0,0,0,.55),transparent)}
+.island{position:absolute;top:11px;left:50%;transform:translateX(-50%);width:124px;height:36px;border-radius:20px;background:#000;z-index:20}
+.status{position:absolute;top:0;left:0;right:0;height:54px;display:flex;justify-content:space-between;align-items:center;padding:4px 34px 0 46px;font-size:16px;font-weight:600;z-index:19}
+.tabs{position:absolute;top:66px;left:20px;display:flex;gap:16px;font-size:19px;font-weight:700;z-index:5}
+.tabs i{font-style:normal;color:rgba(244,244,245,.5)}
+.stage{position:absolute;left:20px;right:20px;top:112px;bottom:248px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+.ar{font-family:"Amiri",serif;direction:rtl;line-height:1.95;color:var(--text)}
+.num{font-family:"Geist";font-size:12px;color:rgba(244,244,245,.5);margin-inline-start:8px;vertical-align:middle}
+.mark{color:var(--accent);margin-inline-start:.25em}
+.mean{margin:16px auto 0;max-width:34ch;font-size:15px;line-height:1.35;color:rgba(244,244,245,.75)}
+.mean.serif{font-family:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;font-style:italic;font-size:16.5px;line-height:1.42;color:rgba(244,244,245,.8)}
+.w{position:relative;border-radius:.18em;background:rgba(52,211,153,.11);box-shadow:0 0 .45em .2em rgba(52,211,153,.11)}
+.dimmed .ar{color:rgba(244,244,245,.62)}
+.dimmed .ar .w{color:#fff}
+.glass{width:100%;border-radius:24px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.055);backdrop-filter:blur(6px);padding:14px 18px 20px}
+.ref{font-size:11px;letter-spacing:.16em;font-weight:600;color:var(--muted);text-transform:uppercase;margin-bottom:6px}
+.rule{width:36px;height:1px;background:rgba(255,255,255,.18);margin:14px auto 0}
+.glass .mean{margin-top:14px}
+.side{position:absolute;right:10px;bottom:150px;display:flex;flex-direction:column;gap:22px;align-items:center}
+.side svg{width:30px;height:30px;stroke:#fff;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.who{position:absolute;left:16px;right:64px;bottom:62px}
+.who .l1{display:flex;align-items:center;gap:10px}
+.av{width:40px;height:40px;border-radius:50%;box-shadow:0 0 0 2px rgba(255,255,255,.6);display:grid;place-items:center;font-family:"Amiri";font-size:22px;color:#7cc4ff;background:#12324a}
+.nm{font-size:15px;font-weight:600}
+.fol{height:32px;padding:0 14px;border:1px solid rgba(255,255,255,.7);border-radius:16px;font-size:13px;font-weight:600;display:flex;align-items:center}
+.cap{margin-top:8px;font-size:14px;color:rgba(244,244,245,.85);display:flex;gap:8px;align-items:baseline}
+.cap .a{font-family:"Amiri";font-size:17px;color:rgba(244,244,245,.7)}
+.cont{margin-top:10px;display:inline-flex;height:48px;align-items:center;gap:8px;padding:0 16px;border-radius:24px;background:rgba(255,255,255,.15);font-size:13px;font-weight:600}
+.cont svg{width:14px;height:14px;fill:currentColor}
+.line{position:absolute;left:14px;right:14px;bottom:26px;height:3px;border-radius:2px;background:rgba(255,255,255,.25)}
+.line i{position:absolute;left:0;top:0;bottom:0;width:31%;background:#fff;border-radius:2px}
+.line b{position:absolute;left:31%;top:50%;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:#fff}
+.homebar{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);width:136px;height:5px;border-radius:3px;background:#f4f4f5;z-index:20}
+</style></head><body><div id="board"><div class="rows" id="rows"></div></div>
+<script src="ayat.js"></script>
+<script>
+const W=402,H=874;
+const ind=n=>String(n).replace(/\d/g,d=>"٠١٢٣٤٥٦٧٨٩"[d]);
+const size=t=>t.length<=70?34:t.length<=150?29:t.length<=280?25:21;
+const NAMES={26:["Ash-Shu'ara","الشعراء"],67:["Al-Mulk","الملك"],93:["Ad-Duha","الضحى"],36:["Ya-Sin","يس"],55:["Ar-Rahman","الرحمن"],25:["Al-Furqan","الفرقان"],73:["Al-Muzzammil","المزمل"],91:["Ash-Shams","الشمس"]};
+const WHO=[["Maher Al-Muaiqly","م"],["Yasser Al-Dosari","ي"],["Mishary Alafasy","م"],["Saad Al-Ghamdi","س"]];
+const hueOf=s=>s*137.5%360;
+function rng(seed){let x=seed*2654435761%4294967296;return()=>{x^=x<<13;x>>>=0;x^=x>>>17;x^=x<<5;x>>>=0;return x/4294967296}}
+function stars(seed,n,maxY,dim=1){const r=rng(seed);let o="";for(let i=0;i<n;i++){const x=r()*W,y=r()*maxY,big=r()<.08,rad=big?1.25:.35+r()*.55,op=(big?.9:.25+r()*.5)*dim*(1-.55*y/maxY);o+=`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${rad.toFixed(2)}" fill="#fff" opacity="${op.toFixed(2)}"/>`}return o}
+function ridge(seed,base,amp,rough){const r=rng(seed);const p=[r()*6,r()*6,r()*6],f=[1.1+r(),2.3+r()*1.5,5+r()*3];let d=`M0 ${H} L0 ${base}`;for(let x=0;x<=W;x+=3){const t=x/W*Math.PI*2;const y=base-amp*(.55*Math.sin(t*f[0]+p[0])+.3*Math.sin(t*f[1]+p[1])+rough*.15*Math.sin(t*f[2]+p[2]));d+=` L${x} ${y.toFixed(1)}`}return d+` L${W} ${H} Z`}
+const svg=(inner)=>`<svg class="scene" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">${inner}</svg>`;
+const sky=(h,id,top="#060b16",low)=>`<defs><linearGradient id="s${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${top}"/><stop offset=".62" stop-color="hsl(${h} 38% 13%)"/><stop offset=".72" stop-color="${low??`hsl(${h} 45% 20%)`}"/><stop offset="1" stop-color="#05080f"/></linearGradient></defs><rect width="${W}" height="${H}" fill="url(#s${id})"/>`;
+const SCENES={
+ now:(h)=>`<div class="glow" style="background:radial-gradient(120% 70% at 85% 8%, hsl(${h} 55% 34% / .55), transparent 60%), radial-gradient(110% 60% at 5% 78%, hsl(${(h+40)%360} 50% 26% / .5), transparent 62%)"></div>`,
+ living:(h,id)=>SCENES.now(h)+svg(stars(id+3,150,620)),
+ water:(h,id)=>{const hz=566,mx=286,my=168;let refl="";const r=rng(id+11);for(let y=hz+3;y<hz+190;y+=3.2){const k=(y-hz)/190,w=16+k*46+r()*22;if(r()<.22)continue;refl+=`<rect x="${(mx-w/2+(r()-.5)*(8+k*26)).toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${(.8+k*1.1).toFixed(1)}" rx="1" fill="#f6efd9" opacity="${(.75*(1-k*.85)*(.35+r()*.65)).toFixed(2)}"/>`}
+  return svg(sky(h,id)+`<defs><radialGradient id="m${id}"><stop offset="0" stop-color="#f6efd9" stop-opacity=".55"/><stop offset=".3" stop-color="hsl(${h} 55% 62%)" stop-opacity=".2"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient><linearGradient id="w${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="hsl(${h} 42% 17%)"/><stop offset=".5" stop-color="hsl(${h} 40% 9%)"/><stop offset="1" stop-color="#04070d"/></linearGradient><linearGradient id="c${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6efd9" stop-opacity=".34"/><stop offset="1" stop-color="#f6efd9" stop-opacity="0"/></linearGradient><filter id="f${id}" x="-50%" y="-10%" width="200%" height="120%"><feGaussianBlur stdDeviation="1.1 .35"/></filter><filter id="F${id}" x="-100%" y="-10%" width="300%" height="120%"><feGaussianBlur stdDeviation="16 4"/></filter></defs>`+stars(id,130,hz-20)+`<circle cx="${mx}" cy="${my}" r="170" fill="url(#m${id})"/><circle cx="${mx}" cy="${my}" r="33" fill="#f3ead2"/><circle cx="${mx-10}" cy="${my-7}" r="7.5" fill="#e2d6b6" opacity=".5"/><circle cx="${mx+11}" cy="${my+10}" r="5" fill="#e2d6b6" opacity=".45"/><circle cx="${mx+6}" cy="${my-14}" r="3" fill="#e2d6b6" opacity=".4"/><rect y="${hz}" width="${W}" height="${H-hz}" fill="url(#w${id})"/><path d="M0 ${hz} L0 ${hz-5} C40 ${hz-9} 70 ${hz-3} 110 ${hz-4} C130 ${hz-5} 150 ${hz-1} 170 ${hz} Z" fill="hsl(${h} 30% 8%)"/><rect y="${hz-.6}" width="${W}" height="1.2" fill="hsl(${h} 55% 60%)" opacity=".4"/><polygon points="${mx-14},${hz} ${mx+14},${hz} ${mx+60},${hz+200} ${mx-60},${hz+200}" fill="url(#c${id})" filter="url(#F${id})"/><g filter="url(#f${id})">${refl}</g>`)},
+ ridges:(h,id)=>svg(sky(h,id)+`<defs><radialGradient id="g${id}"><stop offset="0" stop-color="hsl(${h} 65% 58%)" stop-opacity=".5"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient><linearGradient id="r${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="hsl(${h} 34% 22%)"/><stop offset="1" stop-color="hsl(${h} 40% 30%)"/></linearGradient><linearGradient id="q${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="hsl(${h} 32% 13%)"/><stop offset="1" stop-color="hsl(${h} 38% 21%)"/></linearGradient></defs>`+stars(id,180,540)+`<ellipse cx="120" cy="580" rx="320" ry="150" fill="url(#g${id})"/><path d="${ridge(id+1,548,50,1)}" fill="url(#r${id})"/><path d="${ridge(id+2,604,44,.8)}" fill="url(#q${id})"/><path d="${ridge(id+3,668,36,.6)}" fill="hsl(${h} 28% 6%)"/>`),
+ dunes:(h,id)=>svg(sky(h,id,"#070a14")+`<defs><radialGradient id="k${id}"><stop offset="0" stop-color="#fff" stop-opacity=".12"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient><linearGradient id="d${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="hsl(${h} 36% 26%)"/><stop offset="1" stop-color="hsl(${h} 30% 7%)"/></linearGradient></defs><ellipse cx="210" cy="280" rx="110" ry="420" transform="rotate(38 210 280)" fill="url(#k${id})"/>`+stars(id,240,550)+`<path d="M0 ${H} L0 612 C90 572 170 532 250 550 C310 564 350 612 ${W} 622 L${W} ${H} Z" fill="hsl(${h} 32% 14%)"/><path d="M0 ${H} L0 672 C60 662 150 582 262 568 C300 612 330 672 ${W} 692 L${W} ${H} Z" fill="url(#d${id})"/><path d="M0 672 C60 662 150 582 262 568" fill="none" stroke="hsl(${h} 60% 70%)" stroke-opacity=".6" stroke-width="1.3"/><path d="M0 ${H} L0 742 C120 702 230 722 ${W} 682 L${W} ${H} Z" fill="hsl(${h} 28% 5.5%)"/>`),
+ clouds:(h,id)=>{const r=rng(id+5);let c="";for(let i=0;i<22;i++){const y=430+r()*190,k=(y-430)/190,x=r()*W,rx=60+r()*170,ry=2.5+r()*5+k*3;c+=`<ellipse cx="${x.toFixed(0)}" cy="${y.toFixed(0)}" rx="${rx.toFixed(0)}" ry="${ry.toFixed(1)}" fill="hsl(${(h+10+k*25)%360} ${30+k*22}% ${16+k*24}%)" opacity="${(.25+k*.4).toFixed(2)}"/>`}
+  return svg(`<defs><linearGradient id="s${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#060b16"/><stop offset=".45" stop-color="hsl(${h} 40% 12%)"/><stop offset=".64" stop-color="hsl(${h} 45% 19%)"/><stop offset=".745" stop-color="hsl(${(h+25)%360} 50% 36%)"/><stop offset=".75" stop-color="hsl(${h} 30% 7%)"/><stop offset="1" stop-color="#05080f"/></linearGradient><filter id="b${id}" x="-20%" y="-50%" width="140%" height="200%"><feGaussianBlur stdDeviation="9 2.2"/></filter></defs><rect width="${W}" height="${H}" fill="url(#s${id})"/>`+stars(id,120,430)+`<g filter="url(#b${id})">${c}</g><path d="${ridge(id+9,668,14,.5)}" fill="hsl(${h} 28% 5.5%)"/>`)},
+};
+const BASMALA=PICKS.length&&null;PICKS.forEach(p=>{if(p.a===1&&p.s!==1){const w=p.text.split(' ');if(w[0].startsWith('بِسْمِ'))p.text=w.slice(4).join(' ')}});
+const words=(t,lit)=>t.split(" ").map((w,i)=>i===lit?`<span class="w">${w}</span>`:w).join(" ");
+const stage=(a,now)=>now?`<div><div class="ar" style="font-size:${size(a.text)}px">${a.text}<span class="num">${a.a}</span></div><div class="mean">${a.translation}</div></div>`:`<div class="dimmed"><div class="ar" style="font-size:${size(a.text)}px">${words(a.text,1)}<span class="mark">\u06DD${ind(a.a)}</span></div><div class="mean serif">${a.translation}</div></div>`;
+let n=0;
+const phone=(scene,pick,now)=>{const a=PICKS[pick],id=++n,who=WHO[id%4],nm=NAMES[a.s];return `<div class="phone">${SCENES[scene](hueOf(a.s),id)}<div class="shade" style="${scene==="now"||scene==="living"?"":"height:30%;background:linear-gradient(0deg,rgba(0,0,0,.6),transparent)"}"></div>
+<div class="island"></div><div class="status"><span>9:41</span><span></span></div>
+<div class="tabs"><span>For you</span><i>Following</i></div>
+<div class="stage">${stage(a,now)}</div>
+<div class="side"><svg viewBox="0 0 24 24"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg><svg viewBox="0 0 24 24"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/></svg></div>
+<div class="who"><div class="l1"><div class="av">${who[1]}</div><span class="nm">${who[0]}</span><span class="fol">Follow</span></div>
+<div class="cap"><span>${nm[0]} · ${a.a}–${a.a+7} · 1:0${id%9}</span><span class="a">${nm[1]}</span></div>
+<div class="cont"><svg viewBox="0 0 24 24"><path d="M6 3v18l15-9z"/></svg>Continue full surah</div></div>
+<div class="line"><i></i><b></b></div><div class="homebar"></div></div>`};
+const col=(tag,p)=>`<div class="col"><div class="tag">${tag}</div>${p}</div>`;
+document.getElementById("rows").innerHTML=
+ `<div><div class="band"><b class="now">Now</b>a still glow &nbsp;&nbsp;·&nbsp;&nbsp; <b>1</b>Living sky: the same glow, drifting, with stars</div></div>
+  <div class="row">${col("Now",phone("now",0,true))}${col("1 · Al-Mulk",phone("living",1))}${col("1 · Ad-Duha",phone("living",2))}${col("1 · Ya-Sin",phone("living",3))}</div>
+  <div><div class="band"><b>2</b>Night scenes: a drawn set, one per surah, in that surah's colour</div></div>
+  <div class="row">${col("2 · Moon on water",phone("water",1))}${col("2 · Ridges",phone("ridges",2))}${col("2 · Dunes",phone("dunes",0))}${col("2 · Last light",phone("clouds",5))}</div>`;
+</script></body></html>

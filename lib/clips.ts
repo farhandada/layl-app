@@ -176,6 +176,43 @@ function cutRun(run: ClipAyah[]): Clip[] {
 }
 
 /**
+ * How long an ayah may be, in letters as stored (marks included), before a
+ * passage holding it comes up less. The same two lengths the slide sizes its
+ * Arabic by (`oneSize`, components/discover-feed.tsx): up to SHORT it is
+ * drawn at one of the two large sizes in at most three lines; past LONG it
+ * is small text filling the screen. Of the Qur'an's 6,236 ayat, 76% are
+ * within SHORT and 96% within LONG (counted over data/quran-uthmani.txt,
+ * Dec 4 2026).
+ */
+export const SHORT_AYAH_LETTERS = 150;
+export const LONG_AYAH_LETTERS = 280;
+
+/**
+ * How often a passage comes up, by its longest ayah. The owner, Dec 4 2026:
+ * "shorter ayas predominantly", since a long ayah is a screen of small text
+ * and this is the page people flick through. A weight and never a bar: a
+ * recitation whose passages are an even mix of short and middling shows a
+ * short one five times in six, and Ayat al-Kursi still turns up — no part
+ * of the Qur'an is kept out of the feed for its length.
+ */
+export function lengthWeight(longestAyahLetters: number): number {
+  if (longestAyahLetters <= SHORT_AYAH_LETTERS) return 1;
+  if (longestAyahLetters <= LONG_AYAH_LETTERS) return 0.2;
+  return 0.04;
+}
+
+/**
+ * One of `items`, each as likely as its weight. `at` is a number in [0, 1),
+ * passed in so a test can walk the whole range.
+ */
+export function pickWeighted<T>(items: T[], weight: (item: T) => number, at: number): T | undefined {
+  const weights = items.map(weight);
+  let left = at * weights.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < items.length; i++) if ((left -= weights[i]) < 0) return items[i];
+  return items[items.length - 1];
+}
+
+/**
  * How much more or less often a reciter turns up, from what the feed has
  * quietly seen (the owner's pick: no buttons). A clip heard through counts
  * for its reciter and one swiped past in its first seconds counts against.

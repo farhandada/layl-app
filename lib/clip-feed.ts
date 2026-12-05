@@ -2,8 +2,9 @@ import "server-only";
 import { Prisma } from "@/app/generated/prisma/client";
 import { currentAccount } from "@/lib/account";
 import { followAlongOffered, MEASURED_METHODS, parseAyahTimeline } from "@/lib/ayah-timeline";
-import { makeClips, noneBackToBack, tasteWeight } from "@/lib/clips";
+import { lengthWeight, makeClips, noneBackToBack, pickWeighted, SHORT_AYAH_LETTERS, tasteWeight } from "@/lib/clips";
 import { prisma } from "@/lib/prisma";
+import { ayahOwnText, loadBySurah } from "@/lib/quran-corpus";
 import { getTracksByIds } from "@/lib/queries";
 import { timedAyat } from "@/lib/track-ayat";
 import type { PlayerTrack } from "@/lib/types";
@@ -22,7 +23,20 @@ export type FeedClip = {
   /** In the audio as the phone plays it (edited time). */
   startSeconds: number;
   endSeconds: number;
-  ayat: { ayah: number; text: string; translation: string | null; startSeconds: number; endSeconds: number }[];
+  ayat: {
+    ayah: number;
+    text: string;
+    translation: string | null;
+    startSeconds: number;
+    endSeconds: number;
+    /**
+     * When each word starts, in the same time as the ayah, where its words
+     * measured cleanly (lib/word-light.ts); absent, the ayah lights whole.
+     */
+    wordStarts?: number[];
+    /** Which word each start lights, where the reciter went back inside the ayah. */
+    wordOrder?: number[];
+  }[];
   following: boolean;
 };
 
@@ -59,6 +73,33 @@ function crowdWeight(heard: number, skipped: number): number {
   return Math.sqrt(tasteWeight(heard, skipped));
 }
 
+/**
+ * The share of a surah's ayat short enough to be drawn large
+ * (SHORT_AYAH_LETTERS), read once from the corpus. A recitation is drawn
+ * before its passages are known, so this is what the draw can lean on:
+ * Al-Mulk is 1.0, Al-Baqarah about a third.
+ */
+let shortShares: Map<number, number> | null = null;
+function shortShare(surah: number | null): number {
+  if (!shortShares) {
+    shortShares = new Map();
+    for (const [number, ayat] of loadBySurah()) {
+      const short = ayat.filter((a) => ayahOwnText(number, a.ayah, a.text).length <= SHORT_AYAH_LETTERS).length;
+      shortShares.set(number, ayat.length ? short / ayat.length : 1);
+    }
+  }
+  return (surah && shortShares.get(surah)) || 0;
+}
+
+/**
+ * How much a surah's length of ayah counts when a recitation is drawn: from
+ * a third as often for a surah with no short ayat to as often as any for one
+ * that is all short. With `lengthWeight` on the passage this is what makes
+ * the feed mostly short ayat (the owner, Dec 4 2026) without leaving any
+ * surah out.
+ */
+const LONG_SURAH_FLOOR = 0.3;
+
 
 /**
  * Clips for the feed, picked fresh on every call.
@@ -73,7 +114,9 @@ function crowdWeight(heard: number, skipped: number): number {
  * it was half), each reciter weighted by this person's taste (heard through
  * or swiped past, tasteWeight) and by everyone's (`crowdWeight`, the same
  * signal summed over every account), a recitation inside a reciter weighted
- * by how many accounts hearted it, no reciter twice running
+ * by how many accounts hearted it and by how short its surah's ayat are
+ * (`shortShare`; then the passage itself by `lengthWeight`: the owner, Dec 4
+ * 2026, "shorter ayas predominantly"), no reciter twice running
  * (`noneBackToBack`), and the newly added quarter below. Repeats are fine
  * (the owner: "it can repeat stuff"); what this phone saw lately waits
  * while there is anything else. Familiar is anyone followed, listened to,
@@ -118,6 +161,7 @@ export async function getClipFeed({
   ]);
   const crowdOf = new Map(crowd.map((c) => [c.reciterId, crowdWeight(c._sum.heard ?? 0, c._sum.skipped ?? 0)]));
   const heartsOf = new Map(hearts.map((h) => [h.trackId, h._count._all]));
+  const surahOf = new Map(candidates.map((c) => [c.id, c.surahNumber]));
   const voiceOf = new Map(candidates.map((c) => [c.id, c.reciterId]));
   const followedIds = new Set(follows.map((f) => f.reciterId));
   const eligible = following ? candidates.filter((c) => followedIds.has(c.reciterId)) : candidates;
@@ -145,13 +189,16 @@ export async function getClipFeed({
       Math.sqrt(byReciter.get(reciterId)?.length ?? 0)
     );
   };
-  // A recitation inside a reciter: one hearted by more accounts comes up more.
-  const pickTrack = (ids: string[]) => {
-    const weights = ids.map((id) => 1 + (heartsOf.get(id) ?? 0));
-    let at = Math.random() * weights.reduce((a, b) => a + b, 0);
-    for (let i = 0; i < ids.length; i++) if ((at -= weights[i]) <= 0) return ids[i];
-    return ids[ids.length - 1];
-  };
+  // A recitation inside a reciter: one hearted by more accounts comes up
+  // more, and one of a surah of short ayat more than one of long.
+  const pickTrack = (ids: string[]) =>
+    pickWeighted(
+      ids,
+      (id) =>
+        (1 + (heartsOf.get(id) ?? 0)) *
+        (LONG_SURAH_FLOOR + (1 - LONG_SURAH_FLOOR) * shortShare(surahOf.get(id) ?? null)),
+      Math.random(),
+    )!;
 
   const wanted = count * SPARE;
   const picked: string[] = [];
@@ -266,12 +313,19 @@ export async function getClipFeed({
     // Only the first asked-for recording that has the ayah leads; the rest
     // fall back to the ordinary draw.
     if (pick && row.surahNumber === pick.surah && !holding) continue;
-    const clip = holding && feed.length === 0 ? holding : clips[Math.floor(Math.random() * clips.length)];
-
     // By time, not by number: a reciter who goes back has an ayah twice.
-    const inside = ayat.filter(
-      (a) => a.ayah > 0 && a.startSeconds >= clip.startSeconds - 0.01 && a.endSeconds <= clip.endSeconds + 0.01,
-    );
+    const insideOf = (c: (typeof clips)[number]) =>
+      ayat.filter((a) => a.ayah > 0 && a.startSeconds >= c.startSeconds - 0.01 && a.endSeconds <= c.endSeconds + 0.01);
+    // Which passage of the recitation: mostly one of short ayat (lengthWeight).
+    const clip =
+      holding && feed.length === 0
+        ? holding
+        : pickWeighted(
+            clips,
+            (c) => lengthWeight(Math.max(0, ...insideOf(c).map((a) => a.text.length))),
+            Math.random(),
+          )!;
+    const inside = insideOf(clip);
     feed.push({
       id: `${id}:${clip.ayahFrom}-${clip.ayahTo}`,
       track,
@@ -285,6 +339,8 @@ export async function getClipFeed({
         translation: a.translation ?? null,
         startSeconds: a.startSeconds,
         endSeconds: a.endSeconds,
+        ...(a.wordStarts ? { wordStarts: a.wordStarts } : {}),
+        ...(a.wordOrder ? { wordOrder: a.wordOrder } : {}),
       })),
       following: followedIds.has(track.reciterId),
     });

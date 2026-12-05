@@ -10,7 +10,11 @@ import {
   CLIP_MAX_SECONDS,
   CLIP_MIN_SECONDS,
   MAX_JOIN_SECONDS,
+  LONG_AYAH_LETTERS,
+  SHORT_AYAH_LETTERS,
+  lengthWeight,
   makeClips,
+  pickWeighted,
   tasteWeight,
   noneBackToBack,
   type ClipAyah,
@@ -145,6 +149,30 @@ check("taste is 1 with nothing seen", tasteWeight(0, 0) === 1);
 check("taste never shuts a reciter out", tasteWeight(0, 500) === 0.25);
 check("taste never lets one take over", tasteWeight(500, 0) === 3);
 check("heard raises, skipped lowers", tasteWeight(4, 0) > 1 && tasteWeight(0, 4) < 1);
+
+// Shorter ayat come up more, and nothing is kept out for its length (the
+// owner, Dec 4 2026: "shorter ayas predominantly").
+{
+  check("an ayah at the short limit counts in full", lengthWeight(SHORT_AYAH_LETTERS) === 1);
+  check("past it, a fifth", lengthWeight(SHORT_AYAH_LETTERS + 1) === 0.2);
+  check(
+    "past the long limit, rarely but not never",
+    lengthWeight(LONG_AYAH_LETTERS + 1) > 0 && lengthWeight(LONG_AYAH_LETTERS + 1) < 0.1,
+  );
+  // A recitation with as many middling passages as short ones: walked across
+  // the whole range, the short ones are five picks in six.
+  const passages = [60, 200, 90, 240, 120, 180];
+  let short = 0;
+  const N = 6000;
+  for (let i = 0; i < N; i++) {
+    const got = pickWeighted(passages, lengthWeight, i / N)!;
+    if (got <= SHORT_AYAH_LETTERS) short++;
+  }
+  check("an even mix shows a short passage five times in six", Math.abs(short / N - 5 / 6) < 0.01, `${(short / N).toFixed(3)}`);
+  check("a recitation of only long ayat still gives a passage", pickWeighted([400, 500], lengthWeight, 0.99) === 500);
+  check("the end of the range is the last item", pickWeighted([1, 2, 3], () => 1, 0.999999) === 3);
+  check("nothing to pick from is undefined", pickWeighted([], () => 1, 0.5) === undefined);
+}
 
 console.log(failed ? `\n${failed} failed` : "\nall passed");
 process.exit(failed ? 1 : 0);

@@ -110,11 +110,18 @@ export class WordPatch {
     const r = word.getBoundingClientRect();
     const l = this.layer.getBoundingClientRect();
     const em = parseFloat(getComputedStyle(word).fontSize) || 28;
+    // Discover shrinks a long ayah with CSS `zoom` (lib/fit-ayah.ts), layer
+    // and all. The rectangles are then in screen pixels and the patch is
+    // placed in the layer's own, `zoom` times larger; how the two differ is
+    // read off the layer, since browsers disagree on what a rectangle
+    // inside a zoomed box reports. 1 everywhere else (within rounding).
+    const ratio = this.layer.offsetWidth > 0 ? l.width / this.layer.offsetWidth : 1;
+    const k = Math.abs(ratio - 1) < 0.02 ? 1 : ratio;
     return {
-      x: r.left - l.left - em * PAD_X_EM,
-      y: r.top - l.top - em * PAD_Y_EM,
-      w: r.width + 2 * em * PAD_X_EM,
-      h: r.height + 2 * em * PAD_Y_EM,
+      x: (r.left - l.left) / k - em * PAD_X_EM,
+      y: (r.top - l.top) / k - em * PAD_Y_EM,
+      w: r.width / k + 2 * em * PAD_X_EM,
+      h: r.height / k + 2 * em * PAD_Y_EM,
       r: em * 0.5,
     };
   }
