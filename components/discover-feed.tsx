@@ -1609,8 +1609,9 @@ function Slide({
           under every short ayah; the owner, Dec 5 2026: "the recitation
           should be a little bit more centralized". Moved down 36px with its
           height kept (290px on an iPhone 15 in Safari), so `fitAyah` sizes
-          every ayah as before; the play mark's slot (h-14, the mark's own
-          56px) ends at the reciter row's top (153px off the bottom). */}
+          every ayah as before; the empty slot under it (h-14, where the play
+          mark sat until Dec 5 2026) ends at the reciter row's top (153px off
+          the bottom). */}
       <div
         data-feed-tap
         className="absolute inset-0 flex flex-col overflow-clip px-5 pt-[calc(env(safe-area-inset-top)+6rem)] pb-[9.75rem] text-left select-none [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none]"
@@ -1678,18 +1679,26 @@ function Slide({
           )}
         </span>
 
-        {/* Paused: the play mark in a slot of its own under the words. It sat
-            in the middle of the screen, where a reel puts it, which here is
-            on the translation — "believing m▶n" (walk of the app, Nov 25
-            2026). The slot is kept while playing too, so the words never
-            move when it shows and fitAyah has measured without it. */}
-        <span aria-hidden className="pointer-events-none flex h-14 shrink-0 items-center justify-center">
-          {paused && (
-            <span className="glyph-in flex h-14 w-14 items-center justify-center rounded-full bg-black/60 shadow-lg">
-              <Play size={24} fill="currentColor" className="ml-1 text-white" />
+        {/* The slot the play mark had under the words (Nov 25 to Dec 5 2026),
+            kept empty: the words box was centred and every ayah sized with
+            these 56px there (`fitAyah`), and giving them back would move
+            both. */}
+        <span aria-hidden className="h-14 shrink-0" />
+
+        {/* Paused: the play mark in the middle of the slide, as a reel has
+            it. It began there, solid black, and sat on the translation —
+            "believing m▶n" (walk of the app, Nov 25 2026) — so it went to a
+            slot under the words, which the owner found "at the bottom… in a
+            bad spot" (Dec 5 2026) and, shown the middle, top right and above
+            the heart side by side, picked the middle. Glass this time, not
+            black: the words under it are dimmed, not cut out. */}
+        {paused && (
+          <span aria-hidden className="pointer-events-none absolute inset-0 flex items-center justify-center">
+            <span className="glyph-in flex h-[76px] w-[76px] items-center justify-center rounded-full bg-white/16 backdrop-blur-[10px]">
+              <Play size={32} fill="currentColor" className="ml-1 text-white" />
             </span>
-          )}
-        </span>
+          </span>
+        )}
 
         {burst > 0 && (
           <span key={burst} className="pointer-events-none absolute inset-0 flex items-center justify-center">

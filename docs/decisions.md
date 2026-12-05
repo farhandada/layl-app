@@ -1589,6 +1589,15 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   band of faint upright bars in the dark sky, WebP q88; q100 had them too):
   now lossless, 3.9 MB for all eighteen (`scripts/build-discover-scenes.ts`).
   No new objects were added: what moves is what was approved on Dec 4.
+- **Discover's play mark, paused, is in the middle** (Dec 5 2026). It began
+  there in solid black and sat on the translation ("believing m▶n", Nov 25),
+  so it went to a slot under the words; the owner, Dec 5: "the pause button
+  is at the bottom… in a bad spot". Shown Now beside 1 middle (glass), 2 top
+  right, 3 above the heart (mockups/discover-revamp/pause-options.png; "above
+  the words" was dropped, it lands on a long ayah), they picked "middle". 76px
+  of glass (white 16%, 10px blur), so the words under it are dimmed rather
+  than cut out. The old slot stays as 56 empty px: the words box's centring
+  and `fitAyah` were measured with it. Don't move it back under the words.
 - **Changing tab into and out of Discover, lit from the tap** (Dec 5 2026).
   The owner: the transition "going from search to discover versus library
   and that thing at the bottom… not really the best… look at all avenues
