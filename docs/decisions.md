@@ -3311,6 +3311,14 @@ placed; it glides only to the next word said. `pnpm test:word-light`,
 test:words-phone` (55:33 locally: word 10 back to word 3, no glide); each
 failed with its change reverted.
 
+**Timings rewritten, words measured again (Dec 4 2026).** `ayat:published`,
+`timings:snap` and `timings:confirm --apply` wrote timings and never words, so
+whatever they touched lit whole from then on (all 85 of Hassan Saleh's
+unmeasured surahs came through `ayat:published`). Each now hands the rows it
+wrote to `words:measure <ids>` (lib/words-after.ts), which measures a row
+whole if it never was and otherwise only the ayat that light whole. Without
+FORCED_ALIGN_PYTHON it prints the command instead.
+
 ## Conventions
 
 - **Comments explain *why*, not *what*.** Most valuable on the non-obvious

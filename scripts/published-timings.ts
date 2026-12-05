@@ -54,6 +54,7 @@
  * guess; the length check still applies to every track.
  */
 import "dotenv/config";
+import { measureWordsAfter } from "@/lib/words-after";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { AYAH_TIMELINE_VERSION, parseAyahTimeline, type AyahTiming } from "../lib/ayah-timeline";
@@ -171,6 +172,7 @@ async function main() {
   });
 
   const tally = { written: 0, current: 0, uncovered: 0, refused: 0 };
+  const writtenIds: string[] = [];
 
   for (const track of tracks) {
     const code =
@@ -291,12 +293,14 @@ async function main() {
         },
       },
     });
+    writtenIds.push(track.id);
   }
 
   console.log(
     `\n${dryRun ? "would write" : "wrote"} ${tally.written}, already current ${tally.current}, ` +
       `refused ${tally.refused}, not covered by a published read ${tally.uncovered}`,
   );
+  measureWordsAfter(writtenIds);
 }
 
 main()

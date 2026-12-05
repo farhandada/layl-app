@@ -30,6 +30,7 @@
  * up first, as timings:snap does.
  */
 import "dotenv/config";
+import { measureWordsAfter } from "@/lib/words-after";
 import { execFile } from "node:child_process";
 import { promises as fs } from "node:fs";
 import os from "node:os";
@@ -222,6 +223,7 @@ async function main() {
   );
   if (backup.length) console.log(`previous timelines of ${backup.length} tracks saved to ${backupFile}`);
   await prisma.$disconnect();
+  measureWordsAfter(backup.map((b) => b.id));
 }
 
 if (process.argv[1]?.endsWith("timing-confirm.ts")) {

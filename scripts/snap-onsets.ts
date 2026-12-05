@@ -25,6 +25,7 @@
  * to a backup file first, so a run can be put back exactly.
  */
 import "dotenv/config";
+import { measureWordsAfter } from "@/lib/words-after";
 import { prisma } from "@/lib/prisma";
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -75,6 +76,7 @@ async function main() {
   console.log(`\n${total} starts ${dryRun ? "would move" : "moved"}`);
   if (backup.length) console.log(`previous timelines of ${backup.length} tracks saved to ${backupFile}`);
   await prisma.$disconnect();
+  measureWordsAfter(backup.map((b) => b.id));
 }
 
 main().catch((err) => {

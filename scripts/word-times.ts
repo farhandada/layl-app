@@ -7,6 +7,10 @@
  *   pnpm words:measure <trackId…> [--dry-run]
  *   pnpm words:measure --all --refused [--dry-run]
  *
+ * With track ids, each row is measured whole if it never was, and only in
+ * the ayat that light whole if it was (what lib/words-after.ts asks after a
+ * script rewrites timings).
+ *
  * --refused reads again only the ayat of measured rows that light whole —
  * refused when measured, or re-timed since (a word list is keyed by the
  * ayah start it was measured against) — and merges what passes onto the
@@ -97,7 +101,9 @@ async function main() {
       if (!timeline || timeline.surahNumber !== t.surahNumber) return [];
       const row = t.ayahTimings as Record<string, unknown>;
       const measured = row.wordsCheck === WORDS_VERSION;
-      if (refused ? !measured : !force && measured) return [];
+      if (refused ? !measured : all && !force && measured) return [];
+      // Named ids: a measured row reads again only what lights whole.
+      const onlyUnlit = refused || (!all && !force && measured);
       // Words are measured against the timings *and* the passes: both are
       // served, and a pass is an ayah recited again.
       const timings = [...timeline.timings, ...(timeline.passes ?? [])].map((x) => ({
@@ -105,7 +111,7 @@ async function main() {
         startSeconds: x.startSeconds,
         endSeconds: x.endSeconds,
       }));
-      const only = refused ? unlitEntries(timings, parseWords(row) ?? []) : undefined;
+      const only = onlyUnlit ? unlitEntries(timings, parseWords(row) ?? []) : undefined;
       if (only && only.length === 0) return [];
       const key = createHash("sha1")
         .update(`${WORDS_VERSION}|${t.originalAudioUrl ?? t.audioUrl}|${JSON.stringify(row.timings)}`)

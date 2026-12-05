@@ -151,6 +151,8 @@ def agree(text_words, forced_starts, free):
             if sim(word, joined[m][0]) >= 0.6:
                 used.add(m)
                 matched.append(abs(joined[m][1] - forced_starts[k]))
+                if DEBUG and matched[-1] > AGREE_SECONDS:
+                    print(f"    rule 2: {word} forced {forced_starts[k]:.2f} free {joined[m][1]:.2f}", flush=True)
                 j = m + 1
                 break
     extra = [joined[m][0] for m in range(len(joined)) if m not in used]
