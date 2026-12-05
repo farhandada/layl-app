@@ -22,12 +22,19 @@ const noSubscribe = () => () => {};
 
 export default function BottomSheet({
   title,
+  header,
   onClose,
   busy = false,
   children,
 }: {
   /** Read out to assistive tech, and shown as a heading when given. */
   title: string;
+  /**
+   * Drawn in place of the small grey title, for a sheet that is a list in
+   * its own right and wants a real heading (On repeat: its name, how much is
+   * in it, Play and Shuffle). `title` is still what is read out.
+   */
+  header?: React.ReactNode;
   onClose: () => void;
   /**
    * Saving: the sheet stays put — the dim, Escape and the handle do
@@ -197,7 +204,7 @@ export default function BottomSheet({
           ref={scroller}
           className="max-h-[min(80dvh,calc(100dvh-var(--keyboard-inset,0px)-5rem))] overflow-y-auto overscroll-contain"
         >
-          <h2 className="px-5 pt-1 pb-2 text-sm font-medium text-muted">{title}</h2>
+          {header ?? <h2 className="px-5 pt-1 pb-2 text-sm font-medium text-muted">{title}</h2>}
 
           <div className="pb-2">{children}</div>
         </div>

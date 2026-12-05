@@ -51,6 +51,7 @@ export default function TrackList({
    * 36, 1" in the same column as "1, 2" read as a broken ranking.
    */
   showNumber = false,
+  showRank = false,
   /**
    * Title each row with its reciter instead of its surah — on a surah's own
    * page, where every row was "Al-Kahf الكهف" and only the small grey line
@@ -70,6 +71,13 @@ export default function TrackList({
   onPlay?: (track: PlayerTrack) => void;
   queueFor?: (track: PlayerTrack, tracks: PlayerTrack[]) => PlayerTrack[];
   showNumber?: boolean;
+  /**
+   * The row's place in the list, 1 to n, in the number column: for a list
+   * that *is* a ranking and says so (On repeat's sheet, the owner's pick,
+   * 1 of layl-on-repeat-options.png, Dec 4 2026). Never together with
+   * `showNumber`, whose surah numbers read as a broken ranking beside one.
+   */
+  showRank?: boolean;
   byReciter?: boolean;
   /**
    * The picture at the left. Off for a list that's all one reciter with no
@@ -223,16 +231,16 @@ export default function TrackList({
                   isCurrent ? "bg-surface-2/60" : `hover:bg-surface-2/40 ${run ? "bg-surface" : ""}`
                 }`}
               >
-              {showNumber && (
+              {(showNumber || showRank) && (
                 <span
                   aria-hidden
-                  className={`flex w-6 shrink-0 justify-center text-sm font-semibold tabular-nums ${
+                  className={`flex w-6 shrink-0 justify-center text-sm tabular-nums ${showRank ? "" : "font-semibold"} ${
                     isCurrent ? "text-accent" : "text-muted"
                   }`}
                 >
                   {/* Blank for a recording with no surah: its place in the
                       list here would read as a surah's number. */}
-                  {track.surahNumber ?? ""}
+                  {showRank ? i + 1 : (track.surahNumber ?? "")}
                 </span>
               )}
 

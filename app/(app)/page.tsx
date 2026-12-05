@@ -3,6 +3,7 @@ import AccountAvatar from "@/components/account-avatar";
 import FeedbackButton from "@/components/feedback-button";
 import FirstOpen from "@/components/first-open";
 import OnRepeat from "@/components/on-repeat";
+import OnRepeatSeeAll from "@/components/on-repeat-sheet";
 import ReciterList from "@/components/reciter-list";
 import MostListenedReciters from "@/components/most-listened-reciters";
 import TrackList from "@/components/track-list";
@@ -30,6 +31,9 @@ import {
 
 export const dynamic = "force-dynamic";
 
+/** On repeat's grid on Home: three rows of two. */
+const ON_REPEAT_TILES = 6;
+
 export default async function HomePage({
   searchParams,
 }: {
@@ -52,9 +56,10 @@ export default async function HomePage({
     // The signed-in account's own (TrackState), tester or owner.
     getContinueListening(6),
     getMostListenedReciters(4),
-    // Six: three rows of the grid, enough for "the usual" without becoming
-    // a second library on Home.
-    getMostPlayedTracks(6),
+    // Ten: the first six are the grid (three rows, enough for "the usual"
+    // without becoming a second library on Home), and all ten are behind its
+    // See all, which opens over Home with nothing to fetch (ON_REPEAT_TILES).
+    getMostPlayedTracks(10),
     getHomeStreak(),
     getKahfDue(at),
     getPopularReciters(6),
@@ -161,8 +166,8 @@ export default async function HomePage({
 
       {onRepeat.length >= 2 && (
         <section className="mb-8 md:mb-10">
-          <SectionHeading seeAll="/account#most-played">On repeat</SectionHeading>
-          <OnRepeat tracks={onRepeat} />
+          <SectionHeading action={<OnRepeatSeeAll tracks={onRepeat} />}>On repeat</SectionHeading>
+          <OnRepeat tracks={onRepeat.slice(0, ON_REPEAT_TILES)} />
         </section>
       )}
 
@@ -232,16 +237,22 @@ export default async function HomePage({
 
 /**
  * A section's title, with "See all" where the whole list lives somewhere
- * else. On repeat and Most listened are short previews of the account
- * screen's Most played and Top reciters (the owner's pick, Nov 2026): one
- * list, kept whole in one place, the way an app previews a shelf and opens
- * the rest behind "See all", rather than the same list drawn in full twice.
+ * else. Most listened is a short preview of the account screen's Top
+ * reciters (the owner's pick, Nov 2026): one list, kept whole in one place,
+ * the way an app previews a shelf and opens the rest behind "See all",
+ * rather than the same list drawn in full twice. On repeat's See all is
+ * `action`, a button that opens the whole list as a sheet over Home
+ * (components/on-repeat-sheet.tsx): the owner disliked being taken to the
+ * Account screen for it (Dec 4 2026).
  */
 function SectionHeading({
   seeAll,
+  action,
   children,
 }: {
   seeAll?: string;
+  /** In See all's place, for one that opens something here instead of going somewhere. */
+  action?: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
@@ -249,6 +260,7 @@ function SectionHeading({
       {/* No icon: each heading had a green one until Nov 26 2026, six down
           the screen, and the owner had found the green too much. */}
       <h2 className="text-lg font-bold tracking-tight">{children}</h2>
+      {action}
       {seeAll && (
         // Padded out to a 48px target; the text alone was ~20px tall.
         <PrefetchLink

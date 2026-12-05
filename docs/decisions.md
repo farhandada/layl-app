@@ -1152,11 +1152,24 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   (Nov 2026): a recitation can appear in two sections of one screen, but the
   same *section* must not turn up on several tabs. Home has the streak, Pick
   up where you left off, On repeat, Most listened this month, Recently
-  added and Featured. On repeat and Most listened are previews whose "See
-  all" opens `/account#most-played` and `#top-reciters`, where the account
-  screen keeps the full lists under the same names (`ScrollToHash` lands
-  them, since Next's own jump misses a page that streams in behind its
-  skeleton). Library is collections and reciters, with no recents. Account is
+  added and Featured. On repeat and Most listened are previews; the account
+  screen keeps the full lists under the same names, and Most listened's
+  "See all" opens `/account#top-reciters` (`ScrollToHash` lands it, since
+  Next's own jump misses a page that streams in behind its skeleton).
+  **On repeat's "See all" opens a sheet over Home, not the Account screen**
+  (`components/on-repeat-sheet.tsx`, Dec 4 2026). The owner disliked being
+  sent to their page for it ("it just opens up to your library… I don't
+  think that's the best possible thing we can do") and asked for a pop-up.
+  Of three drawn over their own Home (`layl-on-repeat-options.png`,
+  `mockups/on-repeat/`) they picked 1: the app's own bottom sheet with the
+  list's name, its count and length, Play and Shuffle, and the ten ranked 1
+  to 10 — over 2, the section growing into a centred card of tiles (no room
+  for a length or the menu), and 3, a playlist-style page (still leaves
+  Home). Home loads the ten, so the sheet opens on the tap with nothing to
+  fetch; measured in WebKit it rises from the bottom edge to rest with no
+  step back, and in the Simulator a swipe down leaves Home where it was.
+  The rows are `TrackList` (`showRank`), on the sheet's colour through
+  `--swipe-row-bg`. Library is collections and reciters, with no recents. Account is
   the profile, those two lists, and Recently played as a shelf of cards
   (See all → `/account/history`); its Favorites and Playlists rows and
   "Recently played reciters" went. **Settings is a gear at the top right**

@@ -24,6 +24,7 @@ export default function ShuffleButton({
   tracks,
   label = "Shuffle",
   quiet = false,
+  className = "",
 }: {
   tracks: PlayerTrack[];
   label?: string;
@@ -34,6 +35,8 @@ export default function ShuffleButton({
    * the owner's asking: "if it could say shuffle… very slight, subtle".
    */
   quiet?: boolean;
+  /** Layout only, e.g. "flex-1" where it shares a row with Play. */
+  className?: string;
 }) {
   const { shuffleQueue, toggleShuffle, shuffle, current } = usePlayer();
 
@@ -46,7 +49,7 @@ export default function ShuffleButton({
   // One width for "Shuffle" and "Shuffling", both laid out and one shown, as
   // PlayAllButton does: the longer word used to push Add sideways on the tap.
   const face = (shown: boolean) =>
-    `col-start-1 row-start-1 flex items-center gap-2 transition-opacity duration-200 ${shown ? "" : "opacity-0"}`;
+    `col-start-1 row-start-1 flex items-center justify-center gap-2 transition-opacity duration-200 ${shown ? "" : "opacity-0"}`;
 
   return (
     <button
@@ -62,7 +65,7 @@ export default function ShuffleButton({
                 ? "border-accent bg-accent/15 text-accent"
                 : "border-border text-text hover:border-accent hover:text-accent"
             }`
-      }`}
+      } ${className}`}
     >
       <span className={face(!active)} aria-hidden>
         <Shuffle size={16} />

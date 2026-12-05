@@ -144,8 +144,10 @@ export default function SwipeRow({
         }}
         // An opaque layer under the row's own background, which is often
         // see-through (the playing row's tint): without it the action's colour
-        // shows through the row being dragged.
-        className="relative touch-pan-y bg-bg"
+        // shows through the row being dragged. The page's colour, unless
+        // the list sits on something else and says so (`--swipe-row-bg`: a
+        // list inside a sheet, where page-coloured rows read as dark bands).
+        className="relative touch-pan-y bg-[var(--swipe-row-bg,var(--color-bg))]"
         style={{
           transform: dx ? `translateX(${dx}px)` : undefined,
           transition: settling ? "transform 180ms ease-out" : undefined,
