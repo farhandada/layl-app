@@ -63,11 +63,6 @@ export function weekStartKey(today: string): string {
   return d.toISOString().slice(0, 10);
 }
 
-/** Whether this date is a Friday, the week's last day ("Ends today"). */
-export function weekEndsOn(today: string): boolean {
-  return new Date(`${today}T12:00:00Z`).getUTCDay() === 5;
-}
-
 /**
  * Whole minutes, as shown. Ranking is on what is shown, so two people both
  * reading "12 min" are never 1st and 2nd by a few seconds nobody can see.

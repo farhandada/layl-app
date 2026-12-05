@@ -42,7 +42,6 @@ export default function CircleBoard({
   canRemove,
   ranked: todayRanked,
   weekRanked,
-  weekEndsToday,
   inviteOnArrival,
 }: {
   id: string;
@@ -52,7 +51,6 @@ export default function CircleBoard({
   canRemove: boolean;
   ranked: Ranked[];
   weekRanked: Ranked[];
-  weekEndsToday: boolean;
   inviteOnArrival: boolean;
 }) {
   const router = useRouter();
@@ -214,10 +212,6 @@ export default function CircleBoard({
               ]}
             />
             <LiveRefresh />
-            {/* Always laid out, so the row never shifts; it fades with the view. */}
-            <span aria-hidden={!week} className={`transition-opacity duration-300 ${week ? "" : "opacity-0"}`}>
-              {weekEndsToday ? "Ends today" : "Ends Friday"}
-            </span>
           </div>
           {/* Home's row says the same until the first minute; the sky alone
               was every star at the water and a list of zeros. */}

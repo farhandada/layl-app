@@ -26,7 +26,6 @@ import {
   MAX_NAME_LENGTH,
   minutesOf,
   rankStandings,
-  weekEndsOn,
   weekStandings,
   weekStartKey,
   type Ranked,
@@ -161,8 +160,6 @@ export type CircleBoard = {
   ranked: Ranked[];
   /** The same members on the week's minutes, Saturday to today. */
   weekRanked: Ranked[];
-  /** Today is Friday, the week's last day. */
-  weekEndsToday: boolean;
 };
 
 /** The board, or null for anyone who isn't a member: they learn nothing, not even that it exists. */
@@ -182,7 +179,6 @@ export async function getCircleBoard(accountId: string, circleId: string, today:
     canRemove: circle.createdById === accountId,
     ranked: rankStandings(standings.get(circleId) ?? [], accountId),
     weekRanked: rankStandings(weekStandings(standings.get(circleId) ?? []), accountId),
-    weekEndsToday: weekEndsOn(today),
   };
 }
 
