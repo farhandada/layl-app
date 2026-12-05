@@ -244,14 +244,14 @@ export function streakRecord(days: Day[], today: string, goalToday: number): Str
   const length = new Date(Date.UTC(y, m, 0)).getUTCDate();
   const firstN = dayNumber(first);
 
-  // A miss is a grace when a streak that reached past it forgave it: walked
-  // from today and from every met day this month, as each stood then.
+  // A miss is a grace only when today's streak forgave it, as Home's week
+  // strip has it (computeStreak): one walk, from today. A miss a streak
+  // forgave before it broke is drawn missed, or the calendar and Home would
+  // draw the same day two ways (a dashed ring here, an empty dot there).
   const graces = new Set<number>();
-  const markGrace = (n: number, s: DayStatus) => {
+  runEndingAt(isMet, todayN, oldest, (n, s) => {
     if (s === "grace") graces.add(n);
-  };
-  runEndingAt(isMet, todayN, oldest, markGrace);
-  for (let n = firstN; n < todayN; n++) if (isMet(n)) runEndingAt(isMet, n, oldest, markGrace);
+  });
 
   const month = Array.from({ length }, (_, i) => {
     const n = firstN + i;

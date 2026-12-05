@@ -80,7 +80,7 @@ export default async function AccountPage() {
         </div>
       </header>
 
-      <div className="relative mt-10">
+      <div className="relative mt-14">
         <ListeningCard
           listened={formatListened(seconds)}
           plays={plays}

@@ -116,7 +116,23 @@ check("best: today's run when it is the longest", best(hist("MM.." + "MMMMM")), 
 check("best: today not yet met still counts yesterday's run", best(hist("MMMM.")), 4);
 check("month: November to the 17th, then days to come", month(hist("MMsMM")), "." .repeat(12) + "MMgMM" + "f".repeat(13));
 check("month: today pending is today, not a miss", month(hist("MMM.")), ".".repeat(13) + "MMMt" + "f".repeat(13));
-check("month: a grace in a run that later broke is still a grace", month(hist("MM.MM..MM")), ".".repeat(8) + "MMgMM..MM" + "f".repeat(13));
+check("month: a grace in a run that broke is drawn missed", month(hist("MM.MM..MM")), ".".repeat(8) + "MM.MM..MM" + "f".repeat(13));
+// The calendar and Home's week strip draw every shared day alike: the
+// first draft walked from every met day, and rang a day Home drew empty.
+for (const [label, pattern] of [
+  ["broke after a grace", "MM.MM..MM"],
+  ["hindsight", "M".repeat(10) + "." + "MMMM" + "." + "M"],
+  ["grace this week", "MMsMM"],
+  ["today pending", "MMM."],
+] as const) {
+  const days = hist(pattern);
+  const strip = week(days);
+  const fromMonth = streakRecord(days, TODAY, 300)
+    .month.filter((d) => d.date > addDays(TODAY, -7) && d.date <= TODAY)
+    .map((d) => ({ met: "M", grace: "g", missed: ".", today: "t", future: "f" })[d.status])
+    .join("");
+  check(`month agrees with Home's week: ${label}`, fromMonth, strip.slice(-fromMonth.length));
+}
 check("month: 30 days in November", streakRecord([], TODAY, 300).month.length, 30);
 check("month: starts on the 1st", streakRecord([], TODAY, 300).month[0].date, "2026-11-01");
 const t1 = Date.now();

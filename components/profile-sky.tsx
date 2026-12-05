@@ -18,7 +18,7 @@ export default function ProfileSky() {
   return (
     <div
       aria-hidden
-      className="pointer-events-none absolute inset-x-0 top-[calc(-1*env(safe-area-inset-top,0px))] h-[calc(19rem+env(safe-area-inset-top,0px))] overflow-hidden md:rounded-b-3xl"
+      className="pointer-events-none absolute inset-x-0 top-[calc(-1*env(safe-area-inset-top,0px))] h-[calc(17.25rem+env(safe-area-inset-top,0px))] overflow-hidden md:rounded-b-3xl"
     >
       <TopFadeAtRest />
       {/* eslint-disable-next-line @next/next/no-img-element */}

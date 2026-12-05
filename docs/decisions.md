@@ -1225,9 +1225,11 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   rules a day is lit only when its goal was met, a forgiven day is ringed
   dashed (Home's week strip draws the same grace), and the best is the
   longest the streak stood on any day: 7 for the owner, Nov 16-22, since
-  Nov 23-26 were under the goal. A grace in a run that broke later is still
-  drawn as one (a walk from every met day of the month, not only today's;
-  the check fails with that walk removed). Painted with the page from the
+  Nov 23-26 were under the goal. A grace is ringed only when today's streak
+  forgave it, exactly as Home's week strip draws it: the first build also
+  ringed graces in runs that broke later, and Home drew those days empty;
+  `test:streak` now holds the month's last week equal to Home's (it fails
+  on the first build). Painted with the page from the
   time-zone cookie like Home's streak (`getAccountStreak`), else fetched
   from `/api/plays/stats?record=1`, kept off Home's half-minute refresh.
 - **Jumu'ah is maghrib to maghrib, by the phone's time zone**

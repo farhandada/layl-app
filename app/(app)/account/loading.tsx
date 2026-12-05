@@ -50,7 +50,7 @@ function AccountScreen() {
           <Skeleton className="mt-5 h-8 w-36" />
           <Skeleton className="mt-2 h-3.5 w-24" />
         </div>
-        <Skeleton className="mt-10 h-[152px] w-full rounded-[20px]" />
+        <Skeleton className="mt-14 h-[152px] w-full rounded-[20px]" />
         <Skeleton className="mt-7 h-6 w-28" />
         <Skeleton className="mt-3 h-[250px] w-full rounded-2xl" />
       </div>
