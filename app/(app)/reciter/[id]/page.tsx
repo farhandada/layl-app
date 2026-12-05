@@ -12,6 +12,7 @@ import ReciterMenu from "@/components/reciter-menu";
 import ReciterPhotoUpload from "@/components/reciter-photo-upload";
 import TrackList from "@/components/track-list";
 import ReciterTracks from "@/components/reciter-tracks";
+import { tooManyNew } from "@/lib/new-track";
 import PlayAllButton from "@/components/play-all-button";
 import ShuffleButton from "@/components/shuffle-button";
 import { addressOf } from "@/lib/honorifics";
@@ -56,6 +57,8 @@ export default async function ReciterPage({ params }: Props) {
   ]);
 
   if (!reciter) notFound();
+  // A reciter whose recitations went live in one go: every row would say New.
+  const markNew = !tooManyNew(tracks);
 
   return (
     <div data-page className="page-push relative mx-auto max-w-5xl px-4 pt-1 md:px-8 md:pt-10">
@@ -191,11 +194,11 @@ export default async function ReciterPage({ params }: Props) {
       {popular.length > 0 && tracks.length > popular.length && (
         <>
           <h2 className="mb-1 px-1 text-xl font-bold tracking-tight">Popular</h2>
-          <TrackList tracks={popular} showNumber roomy markFull />
+          <TrackList tracks={popular} showNumber roomy markFull markNew={markNew} />
           <h2 className="mt-7 mb-1 px-1 text-xl font-bold tracking-tight">All recitations</h2>
         </>
       )}
-      <ReciterTracks tracks={tracks} />
+      <ReciterTracks tracks={tracks} markNew={markNew} />
 
       <ReciterCoverageSection coverage={coverage} owner={canEdit} />
     </div>

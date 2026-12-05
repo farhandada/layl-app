@@ -3677,6 +3677,32 @@ been an upload tray, which reads as Share on an iPhone. The glyph sits in a
 every tab for both sign-ins in WebKit (`mockups/tab-bar/check-built.ts`) and
 in the Simulator's Safari; not in the Home Screen app.
 
+### A recitation says "New" for three days (Dec 5 2026)
+
+The owner asked for a way to tell recently added recitations apart, "a New
+next to it, added in the last 3 days". Four looks were sketched on a row of
+Recently added: 1 "New" in green at the end of the grey line, 2 a pill by the
+title, 3 a green dot, 4 a corner on the cover. **They picked 1.** It sits where
+"Full surah" already does, in the same green, and costs the title no width.
+
+The rule is `lib/new-track.ts`, held by `pnpm test:new-track`:
+- Counted from `publishedAt`, not `createdAt`. An import waits as a draft until
+  it is reviewed, often for days; counted from creation it was "new" while no
+  one could see it. Home's Recently added now sorts by `publishedAt` for the
+  same reason.
+- Gone once you have played it (your own `TrackState` row, never anyone
+  else's), the way a podcast app marks an unplayed episode.
+- A list with more than `MAX_NEW_MARKS` (5) new rows marks none, and a
+  reciter's page is judged whole (`tooManyNew`): the day Hassan Saleh's 133
+  went live, his Popular list alone said New on every row. Home's four still
+  say New for a batch.
+- Asked with the phone's clock in `TrackList`, so a row saved on the phone
+  (Search's recents) stops saying New on time.
+
+Checked in WebKit at iPhone size on the local copy of that batch: Home said
+New on four rows for a tester and three for the owner (who had played
+Al-Baqarah); Hassan Saleh's page said it on none for either.
+
 ## Conventions
 
 - **Comments explain *why*, not *what*.** Most valuable on the non-obvious

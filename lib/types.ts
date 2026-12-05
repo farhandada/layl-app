@@ -40,6 +40,13 @@ export type PlayerTrack = {
    */
   isDraft?: boolean;
   /**
+   * When it went into the library (ms), and whether this listener has
+   * played it: together they decide the row's "New" (lib/new-track.ts).
+   * Optional so rows saved on the phone before they existed still load.
+   */
+  publishedAtMs?: number | null;
+  heardByYou?: boolean;
+  /**
    * The untouched download, when one is being kept.
    *
    * The editor works entirely against this: its waveform, its timestamps and

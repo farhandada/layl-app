@@ -15,6 +15,7 @@ import { useToast } from "@/components/toast-provider";
 import { useDownloads } from "@/components/use-downloads";
 import { emitFavoriteChanged, onFavoriteChanged } from "@/lib/streak-event";
 import { ArrowDownToLine } from "lucide-react";
+import { newMarks } from "@/lib/new-track";
 
 /*
  * There is no floating "Now playing" pill over the list any more. It covered
@@ -63,8 +64,11 @@ export default function TrackList({
   markFull = false,
   joinSurahs = false,
   ayatAtRight = false,
+  markNew = true,
 }: {
   tracks: PlayerTrack[];
+  /** Off where the page around this list holds too many new ones (lib/new-track.ts). */
+  markNew?: boolean;
   showReciter?: boolean;
   emptyMessage?: string;
   playlistId?: string;
@@ -150,6 +154,11 @@ export default function TrackList({
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [serverFavorites]);
+
+  // The phone's clock, read once: a row saved on the phone stops saying
+  // New on time, and a list doesn't re-render as the clock ticks.
+  const [now] = useState(() => Date.now());
+  const fresh = markNew ? newMarks(tracks, now) : new Set<string>();
 
   async function toggleFavorite(trackId: string) {
     const nextValue = !favorites[trackId];
@@ -307,7 +316,7 @@ export default function TrackList({
                     track.durationSeconds > 0 ? formatTime(track.durationSeconds) : null,
                   ]
                     .filter(Boolean)
-                    .join(" · ") || (whole ? "" : " ")}
+                    .join(" · ") || (whole || fresh.has(track.id) ? "" : " ")}
                   {/* On this line, beside the length, not at the right in
                       capitals: with a picture and the Arabic on every row the
                       right is the menu's alone (the owner's pick, 6 of
@@ -316,6 +325,14 @@ export default function TrackList({
                     <>
                       {track.durationSeconds > 0 || (showReciter && !byReciter) ? " · " : ""}
                       <span className="font-semibold text-accent">Full surah</span>
+                    </>
+                  )}
+                  {/* Last on the line, in Full surah's green: the owner's pick,
+                      1 of the Dec 5 2026 sketches (lib/new-track.ts says when). */}
+                  {fresh.has(track.id) && (
+                    <>
+                      {whole || track.durationSeconds > 0 || (showReciter && !byReciter) || byReciter ? " · " : ""}
+                      <span className="font-semibold text-accent">New</span>
                     </>
                   )}
                 </p>

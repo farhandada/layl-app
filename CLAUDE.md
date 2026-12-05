@@ -425,6 +425,10 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   0, 1)` (`sheet-rise`, `use-swipe-to-close.ts`); the dim is its own layer.
   A field labelled "name" gets AutoFill Contact — avoid the word.
 - A recitation row is one button (whole row plays, only ⋮ at the right).
+- **"New" is green at the end of a row's grey line** (the owner's pick):
+  three days from `publishedAt`, gone once you've played it, none where a
+  list or a reciter's page holds more than 5 new (`lib/new-track.ts`,
+  `pnpm test:new-track`).
   Anything in the bottom 32px of a full-screen view is under the stack fade.
 - Toasts are z-[80]. Listening time reads as hours past 60 min
   (`lib/listen-time.ts`). Jumu'ah is maghrib to maghrib (`lib/sunset.ts`).

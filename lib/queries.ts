@@ -98,6 +98,9 @@ function toPlayerTrack(row: TrackRow): PlayerTrack {
     // is what "can be reset" means.
     hasEdits: row.originalAudioUrl !== null,
     isDraft: row.publishedAt === null,
+    publishedAtMs: row.publishedAt ? row.publishedAt.getTime() : null,
+    // Any play event writes this listener's own TrackState row (app/api/plays).
+    heardByYou: row.trackStates.length > 0,
     originalAudioUrl: row.originalAudioUrl,
     // Carried raw; the editor parses it so reopening a track shows the edits
     // already on it instead of a blank slate.
@@ -228,7 +231,10 @@ export async function getRecentTracks(limit = 12): Promise<PlayerTrack[]> {
     where: publishedWhere(),
     include: await trackInclude(),
     omit: TRACK_OMIT,
-    orderBy: { createdAt: "desc" },
+    // By when it went into the library, the same clock as its "New"
+    // (lib/new-track.ts): an import waits as a draft, sometimes for days,
+    // and by createdAt it arrived already below older recitations.
+    orderBy: [{ publishedAt: "desc" }, { createdAt: "desc" }],
     take: limit,
   });
   return rows.map(toPlayerTrack);

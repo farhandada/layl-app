@@ -32,7 +32,7 @@ import type { PlayerTrack } from "@/lib/types";
  * The chips are left out for a reciter who has only one kind: three buttons
  * that all show the same list are noise.
  */
-export default function ReciterTracks({ tracks }: { tracks: PlayerTrack[] }) {
+export default function ReciterTracks({ tracks, markNew = true }: { tracks: PlayerTrack[]; markNew?: boolean }) {
   const { kind, setKind, both, shown } = useFullPartial(tracks);
 
   return (
@@ -40,6 +40,7 @@ export default function ReciterTracks({ tracks }: { tracks: PlayerTrack[] }) {
       {both && <FullPartialChips kind={kind} setKind={setKind} />}
       <ShowAll count={shown.length} visible={10} openOnPrefix="track-">
         <TrackList
+          markNew={markNew}
           showNumber
           roomy
           markFull
