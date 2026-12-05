@@ -3683,6 +3683,51 @@ wrote to `words:measure <ids>` (lib/words-after.ts), which measures a row
 whole if it never was and otherwise only the ayat that light whole. Without
 FORCED_ALIGN_PYTHON it prints the command instead.
 
+### Word by word is aligned in the model's own spelling (Dec 5 2026)
+
+The owner, after Discover favoured passages lit all the way: "100% for the
+word times. If that's not possible right now, then make it possible."
+Taken as: pass more, never loosen a check (a wrong word lit is a wrong
+label).
+
+Why so many ayat were refused: the alignment model
+(rabah2026/…-quran-v_final) writes plain spelling with vowel marks (فِي,
+آيَاتٍ, الْكِتَابِ), and word_times.py told it the Uthmani corpus (فِىٓ,
+ءَايَٰتٍ, ٱلْكِتَٰبِ). A letter it never writes (ٱ, the madd sign, ءَا, the
+dagger alif, ۥ ۦ, a bare consonant where it writes a sukun) scores near 0 on
+its frames, so a word placed right averaged just under rule 1's 0.5: in a
+probe of 175 refused ayat from the library, 33 more were refused by one
+weak word alone, many at exactly 0.4999.
+
+`model_spelling` (scripts/word_times.py) rewrites each word as the model
+writes it, one word for one, only for what the model is told; the app's
+words and every rule are unchanged. Read off 2,164 words the model read
+freely in those ayat: its spelling matched ours 45% before, 87% after. The
+dagger alif stays only in the few words it writes that way (هَـٰذَا, ذَٰلِكَ,
+ٱلرَّحْمَٰنِ…). `pnpm test:word-spelling`.
+
+Measured:
+- 175 refused library ayat: 50 pass (16 before).
+- The four recordings above, on their Dec 5 timelines: 292 of 356 pass
+  (269 before; 301 of 355 on Dec 1 was on older timelines). None that
+  passed was lost; no start moved more than 0.10s; 31 of 2,305 words moved
+  0.05–0.10s, most the refrain's ءَالَآءِ (Ar-Rahman), 0.06–0.08s later.
+- The 23 gained, each run with WORDS_DEBUG under the old and new spelling:
+  20 were refused only by rule 1 on such a letter. Ash-Shu'ara 74 was rule 2
+  (ءَابَآءَنَا forced 0.48s after the free reading); now forced at 573.30, the
+  free reading's own time. Ash-Shu'ara 3 was rule 2 (heard 4/6: the free
+  reading fused نَفْسَكَأَلَّا); every heard word sits on its forced start.
+  Ash-Shu'ara 4 was rule 3 (a "لا" heard inside a held آيَةً; the whole
+  window hears no repeat). Maryam 30 is a new going-back ("ātāniya
+  l-kitā—", back to "ātāniya l-kitāba"): read alone, 336.5–340.5s and
+  340.5–345.5s each hold the same two words, starts within 0.01s of where
+  they were heard.
+
+WORDS_VERSION did not move (it would light every row whole until measured
+again); scripts/word-times.ts keys its cache by a hash of word_times.py,
+so `pnpm words:measure --all --refused` reads every refused ayah again with
+the new spelling, and ayat already lit keep their starts.
+
 ### Pictures are asked for at this site's address (Dec 4 2026)
 
 A tester said they couldn't see the pictures in Most listened. Their Home

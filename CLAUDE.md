@@ -239,7 +239,8 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   words stale: `pnpm words:measure --all --refused`. Starts only,
   served 0.12s early; the patch glides along a line (`lib/word-patch.ts`),
   the "Word by word" chip switches it. `pnpm words:measure`, `pnpm test:word-light`,
-  `pnpm test:words-phone`.
+  `pnpm test:words-phone`. The model is told each word in its own spelling
+  (`model_spelling`, `pnpm test:word-spelling`); the screen keeps Uthmani.
 - **Follow-along is offered only where reading along agrees**
   (`lib/read-along.ts`, `READ_ALONG_MIN`); missed repeats become passes
   (`lib/missed-passes.ts`).

@@ -78,6 +78,7 @@
     "test:discover-arrive": "tsx scripts/test-discover-arrive.ts",
     "scenes:build": "tsx scripts/build-discover-scenes.ts",
     "test:clip-scene": "tsx scripts/test-clip-scene.ts",
+    "test:word-spelling": "sh -c '\"${FORCED_ALIGN_PYTHON:-$HOME/.cache/forced-align/venv/bin/python}\" scripts/test_word_spelling.py'",
     "test:word-order": "sh -c '\"${FORCED_ALIGN_PYTHON:-$HOME/.cache/forced-align/venv/bin/python}\" scripts/test_word_order.py'",
     "ayat:published": "tsx scripts/published-timings.ts",
     "timings:feedback": "tsx scripts/timing-feedback.ts",

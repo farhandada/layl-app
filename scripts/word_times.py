@@ -61,6 +61,22 @@ Maryam this lit all four known repeats and three more (19:9, 19:17, 19:49);
 every jump was checked by reading each side of it alone (same words, starts
 within 0.05s), and no entry that passed before changed. Starts only: a word's *end* is its last letter's first
 frame, not a held note's end, and nothing should run on it.
+
+**Aligned in the model's own spelling** (Dec 5 2026). The model writes
+plain spelling with vowel marks (فِي, آيَاتٍ, الْكِتَابِ); the corpus is
+Uthmani (فِىٓ, ءَايَٰتٍ, ٱلْكِتَٰبِ), and a letter the model never writes
+scores near 0 on every frame it is given, so a word placed right could fall
+under rule 1 (many refused words sat at exactly 0.4999). Each word is told
+to the model as `model_spelling` writes it, one word for one, so the starts
+are still one per word the app shows; nothing on screen changes and no rule
+moved. On 2,164 words the model read freely in refused ayat, its spelling
+matched ours 45% of the time before and 87% after; on 175 refused ayat from
+the library 50 then pass (16 before). On the four recordings above, on
+their Dec 5 timelines, 292 of 356 pass (269 before): none that passed was
+lost, no start moved more than 0.10s (31 of 2,305 words moved 0.05-0.10s,
+most the refrain's ءَالَآءِ, later), 20 of the 23 gained were refused only
+by rule 1 on a letter the model never writes, and the one new going-back
+(Maryam 30) holds the same words read each side alone.
 """
 import json, os, re, subprocess, sys
 from difflib import SequenceMatcher
@@ -112,6 +128,64 @@ REREAD_AFTER = 1.0
 DEBUG = bool(os.environ.get("WORDS_DEBUG"))
 
 MARKS = re.compile(r"[ً-ٰٟۖ-ۭـ]")
+
+
+# Uthmani -> the plain spelling with vowel marks the alignment model writes
+# (header, "Aligned in the model's own spelling"). The dagger alif stays in
+# the few words the model writes with it (هَـٰذَا, ذَٰلِكَ, ٱلرَّحْمَٰنِ...),
+# read off what it wrote freely; everywhere else it is a written alif.
+HARAKAT = "ًٌٍَُِّْ"
+LETTERS = "ءآأؤإئابةتثجحخدذرزسشصضطظعغفقكلمنهوىي"
+TATWEEL = {"هذا", "هذه", "هذان", "هؤلاء", "لكن", "لكنا", "ولكن", "لهذا", "بهذا", "ولكنه", "ولكنهم", "لكنه"}
+KEEP_DAGGER = TATWEEL | {"ذلك", "ذلكم", "ذلكما", "الرحمن", "رحمن", "اله", "الاه", "اولئك", "فذلك", "كذلك", "الرحمان"}
+
+
+def skeleton(w):
+    """A word without marks, for the lists above."""
+    w = re.sub(r"[ً-ٰۖ-ۭـ]", "", w)
+    for a, b in (("ٱ", "ا"), ("أ", "ا"), ("إ", "ا"), ("آ", "ا")):
+        w = w.replace(a, b)
+    return w
+
+
+def model_spelling(w):
+    """One Uthmani word as the alignment model writes it (see the header)."""
+    keep = skeleton(w) in KEEP_DAGGER or skeleton(w).lstrip("وفب") in KEEP_DAGGER
+    w = w.replace("۟", "").replace("ۡ", "ْ")                # silent-alif mark gone; Uthmani sukun -> sukun
+    w = re.sub("[ۥۦ]", "", w)                               # small waw / small ya
+    w = w.replace("ٱلَّيْ", "اللَّيْ")                          # al-layl: Uthmani writes one lam
+    w = w.replace("ٱ", "ا")
+    w = w.replace("آ", "ا")
+    w = w.replace("\u06e2", "\u0652")                       # small meem (iqlab) -> sukun on the nun
+    w = re.sub("ـ[\u064e\u0654]{2}ا", "آ", w)               # ـَٔا -> آ
+    w = re.sub("ـ\u064b\u0654", "ئً", w)                    # شَيْـًٔا -> شَيْئًا
+    w = re.sub("^(.)\u0651", r"\1", w)                      # shadda from the word before (مِّن)
+    w = re.sub("^(.)([\u064e\u064f\u0650])\u0651", r"\1\2", w)
+    w = w.replace("ءَا", "آ")                               # hamza + fatha + alif -> alif madda
+    w = re.sub("^يَٰٓ", "يَا", w)                             # vocative ya
+    w = w.replace("ٰٓ", "ٰ")                                # dagger + madd
+    w = w.replace("ٓ", "")                                  # madd sign
+    tat = skeleton(w) in TATWEEL or skeleton(w).lstrip("وفب") in TATWEEL
+    if keep and tat:
+        w = re.sub("(?<!ـ)ٰ", "ـٰ", w)                       # هَـٰذَا as the model writes it
+    elif not keep:
+        w = w.replace("ىٰ", "\0").replace("ٰ", "ا").replace("\0", "ىٰ")  # dagger alif -> alif; ىٰ stays
+    w = re.sub("ى(?!ٰ)(?=.)", "ي", w)                       # ى inside a word -> ي
+    w = re.sub("ِى$", "ِي", w)                                # final ى after kasra -> ي
+    w = re.sub("ِى(?=[" + HARAKAT + "])", "ِي", w)
+    w = re.sub("ىْ", "يْ", w)
+    w = re.sub("ىَّ", "يَّ", w)
+    # A consonant Uthmani leaves bare before another letter: sukun, as the
+    # model writes it, unless the next letter takes it in (a shadda after).
+    out = []
+    for i, ch in enumerate(w):
+        out.append(ch)
+        nxt = w[i + 1] if i + 1 < len(w) else ""
+        assimilated = nxt in LETTERS and "\u0651" in w[i + 2:i + 4]
+        if ch in "بتثجحخدذرزسشصضطظعغفقكلمنه" and (nxt in LETTERS or nxt == "") and i > 0 and not assimilated:
+            if w[i - 1] in HARAKAT or w[i - 1] in "اوي":
+                out.append("ْ")
+    return "".join(out)
 
 
 def norm(w):
@@ -346,6 +420,8 @@ def measure(proc, model, corpus, job):
             continue
         text = text_of(t["ayah"])
         words = text.split() if text else []
+        # Told to the model in its own spelling, one word for one (header).
+        words = [model_spelling(w) for w in words]
         if not words:
             continue
         checked += 1

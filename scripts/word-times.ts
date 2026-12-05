@@ -35,6 +35,7 @@
 import "dotenv/config";
 import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
+import { readFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { prisma } from "@/lib/prisma";
@@ -53,6 +54,16 @@ import {
 } from "@/lib/word-times";
 
 const CACHE = path.join(os.homedir(), ".cache", "layl-words");
+/**
+ * The measurer itself is part of every cache key: a measurer that passes more
+ * (Dec 5 2026: aligned in the model's own spelling) reads again what the one
+ * before it refused, without WORDS_VERSION moving (that would light every
+ * row whole until it was measured again).
+ */
+const MEASURER = createHash("sha1")
+  .update(readFileSync(path.join(process.cwd(), "scripts", "word_times.py")))
+  .digest("hex")
+  .slice(0, 8);
 
 function flag(args: string[], name: string, fallback: number): number {
   const at = args.indexOf(name);
@@ -114,7 +125,7 @@ async function main() {
       const only = onlyUnlit ? unlitEntries(timings, parseWords(row) ?? []) : undefined;
       if (only && only.length === 0) return [];
       const key = createHash("sha1")
-        .update(`${WORDS_VERSION}|${t.originalAudioUrl ?? t.audioUrl}|${JSON.stringify(row.timings)}`)
+        .update(`${WORDS_VERSION}|${MEASURER}|${t.originalAudioUrl ?? t.audioUrl}|${JSON.stringify(row.timings)}`)
         .update(only ? `|refused2|${JSON.stringify(only)}` : "")
         .digest("hex")
         .slice(0, 16);
