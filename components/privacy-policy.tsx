@@ -9,7 +9,8 @@
  * Every line is checked against the code, not written from memory, and has
  * to stay that way: "What we collect" is every table carrying an account in
  * prisma/schema.prisma (Account, Favorite, Playlist, ReciterFollow,
- * ListenDay, ReciterListenDay, TrackState, ClipTaste, PushSubscription,
+ * ListenDay, ReciterListenDay, TrackState, ClipTaste, ClipThemeTaste,
+ * PushSubscription,
  * Feedback, CircleMember; a Circle's own row holds its name and who made
  * it); "Storage on your phone" is the session and tz cookies plus
  * lib/downloads.ts and localStorage; "Services" is where the app, database,
@@ -18,7 +19,7 @@
  * .github/workflows/backup-db.yml; "no access logs" is deploy/Caddyfile. A
  * new per-person table, tracker or service means a line here first.
  */
-export const POLICY_UPDATED = "1 December 2026";
+export const POLICY_UPDATED = "5 December 2026";
 export const POLICY_CONTACT = "farhanmdada@gmail.com";
 
 const SUMMARY = [
@@ -86,7 +87,9 @@ export default function PrivacyPolicy() {
         </Item>
         <Item title="Your listening.">
           What you play and where you left off, how many minutes you listen each day, and which reciters you listen
-          to or skip in Discover.
+          to or skip in Discover. Discover also counts, for you alone, how often you hear through, skip or like
+          passages on each of ten broad subjects of the Qur’an, so it can offer more of what you stay on; no
+          subject is ever removed from what you are offered.
         </Item>
         <Item title="Your lists.">Favorites, playlists and the reciters you follow.</Item>
         <Item title="Circles.">The circles you make or join, and their names.</Item>
@@ -124,7 +127,8 @@ export default function PrivacyPolicy() {
           The app shows the developer nothing about anyone’s listening: not what you played, not how long, not
           totals across everyone, and not who listened most. How often each recitation is played, and how
           often each reciter’s passages are heard through or skipped in Discover, are counted as totals with
-          no account attached, to decide what Layl puts first; they are not shown as figures.
+          no account attached, to decide what Layl puts first; they are not shown as figures. The subjects you
+          stay on in Discover are never totalled across people at all.
         </p>
         <p className="mt-2.5">
           If you join a circle, its other members see your name, your picture and how many minutes you have

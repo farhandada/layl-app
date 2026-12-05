@@ -20,6 +20,7 @@
  * Makes two throwaway testers and deletes them (their rows cascade) whether
  * it passes or not, and puts back the one track's counters it moves.
  */
+import { themeOf } from "../lib/quran-themes";
 import "dotenv/config";
 
 import { readdirSync, readFileSync, statSync } from "node:fs";
@@ -157,7 +158,7 @@ async function main() {
   const b = await createTester("test-accounts B");
   const track = await prisma.track.findFirst({
     where: { publishedAt: { not: null } },
-    select: { id: true, playCount: true, lastPlayedAt: true },
+    select: { id: true, playCount: true, lastPlayedAt: true, surahNumber: true },
   });
   if (!track) throw new Error("No published track in the local database to test with");
 
@@ -335,6 +336,24 @@ async function main() {
     await clips.POST(req("/api/clips", "POST", ta, { trackId: track.id, kind: "heard" }));
     const tastes = await prisma.clipTaste.findMany({ where: { reciterId: followId, accountId: { in: [a.id, b.id] } } });
     check("A's clip taste is A's alone", tastes.length === 1 && tastes[0].accountId === a.id && tastes[0].heard === 1);
+    // The same for the passage's theme (ClipThemeTaste), and a like is
+    // counted for the theme alone: the reciter's count does not move.
+    const surah = track.surahNumber;
+    const themed = surah ? Array.from({ length: 286 }, (_, i) => i + 1).find((n) => themeOf(surah, n)) : undefined;
+    if (surah && themed) {
+      await clips.POST(req("/api/clips", "POST", ta, { trackId: track.id, kind: "liked", ayahFrom: themed, ayahTo: themed }));
+      const themes = await prisma.clipThemeTaste.findMany({ where: { accountId: { in: [a.id, b.id] } } });
+      check("A's theme taste is A's alone",
+        themes.length === 1 && themes[0].accountId === a.id && themes[0].liked === 1 && themes[0].theme === themeOf(surah, themed),
+        JSON.stringify(themes.map((t) => [t.theme, t.liked])));
+      const after = await prisma.clipTaste.findMany({ where: { reciterId: followId, accountId: a.id } });
+      check("…and a like leaves the reciter's count as it was", after.length === 1 && after[0].heard === 1 && after[0].skipped === 0);
+      const none = await clips.POST(req("/api/clips", "POST", ta, { trackId: track.id, kind: "heard" }));
+      check("a signal with no passage counts no theme",
+        none.status === 200 && (await prisma.clipThemeTaste.count({ where: { accountId: a.id } })) === 1);
+    } else {
+      console.log("skip  theme taste: the local track's surah has no labelled ayah");
+    }
     // A clip is listening, not a play: the day counts, the recitation's
     // resume point and play count don't move.
     const stateBefore = await prisma.trackState.findUnique({ where: { accountId_trackId: { accountId: a.id, trackId: track.id } } });
@@ -527,14 +546,16 @@ async function main() {
       (await prisma.favorite.count({ where: { accountId: id } })) +
       (await prisma.playlist.count({ where: { accountId: id } })) +
       (await prisma.reciterFollow.count({ where: { accountId: id } })) +
+      (await prisma.clipThemeTaste.count({ where: { accountId: id } })) +
       (await prisma.listenDay.count({ where: { accountId: id } })) +
       (await prisma.trackState.count({ where: { accountId: id } })) +
       (await prisma.feedback.count({ where: { accountId: id } })) +
       (await prisma.circleMember.count({ where: { accountId: id } }));
+    await prisma.clipThemeTaste.create({ data: { accountId: c.id, theme: "stories", liked: 1 } });
     const heldBefore = await held(c.id);
     const othersHeld = [await held(b.id), await held("owner")];
     const gone = await removeSelf.POST(req("/api/account/delete", "POST", tc));
-    check("C had something of every kind to lose", heldBefore >= 7, `${heldBefore} rows`);
+    check("C had something of every kind to lose", heldBefore >= 8, `${heldBefore} rows`);
     check("Delete my data answers and clears the sign-in", gone.status === 200 && (gone.headers.get("set-cookie") ?? "").includes(`${SESSION_COOKIE}=;`));
     check("C's account is gone", (await prisma.account.count({ where: { id: c.id } })) === 0);
     check("…and every row kept under it, feedback included", (await held(c.id)) === 0, `${await held(c.id)} left`);

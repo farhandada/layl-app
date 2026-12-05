@@ -110,9 +110,21 @@ const post = (url: string, body: object) =>
     keepalive: true,
   });
 
-/** What the feed noticed, for lib/clip-feed.ts's draw. Never waited on. */
-function signal(trackId: string, kind: "heard" | "skipped") {
-  post("/api/clips", { trackId, kind }).catch(() => {});
+/**
+ * What the feed noticed, for lib/clip-feed.ts's draw: the reciter, and the
+ * passage, whose theme the server counts for this listener alone. Never
+ * waited on.
+ */
+function signal(clip: FeedClip, kind: "heard" | "skipped" | "liked") {
+  post("/api/clips", { trackId: clip.track.id, kind, ayahFrom: clip.ayahFrom, ayahTo: clip.ayahTo }).catch(() => {});
+}
+
+/** Passages already counted as liked: a heart taken back and given again is one like. */
+const likedOnce = new Set<string>();
+function liked(clip: FeedClip) {
+  if (likedOnce.has(clip.id)) return;
+  likedOnce.add(clip.id);
+  signal(clip, "liked");
 }
 
 /**
@@ -461,7 +473,7 @@ function Feed({ mode, arriving }: { mode: FeedMode; arriving: boolean }) {
       if (previous) {
         flush(previous.track.id);
         const h = heardRef.current;
-        if (!h.signalled && h.seconds > 0 && h.seconds < SKIPPED_UNDER_SECONDS) signal(previous.track.id, "skipped");
+        if (!h.signalled && h.seconds > 0 && h.seconds < SKIPPED_UNDER_SECONDS) signal(previous, "skipped");
       }
       previousRef.current = clip;
       heardRef.current = { seconds: 0, signalled: false };
@@ -813,7 +825,7 @@ function Feed({ mode, arriving }: { mode: FeedMode; arriving: boolean }) {
         // round says nothing the first didn't.
         if (!heardRef.current.signalled) {
           heardRef.current.signalled = true;
-          signal(clip.track.id, "heard");
+          signal(clip, "heard");
         }
         restartClip();
         return;
@@ -1011,6 +1023,7 @@ function Feed({ mode, arriving }: { mode: FeedMode; arriving: boolean }) {
     tapRef.current = null;
     if (before?.again) {
       setHeart(clip.track, true);
+      liked(clip);
       setBurst((b) => ({ clip: clip.id, n: b.n + 1 }));
       return;
     }
@@ -1054,6 +1067,8 @@ function Feed({ mode, arriving }: { mode: FeedMode; arriving: boolean }) {
    */
   const continueSurah = (c: FeedClip) => {
     const from = currentClipId() === c.id && clipPlaced() ? clipTime() : c.startSeconds;
+    // Asking for the rest of the surah is the plainest "more of this".
+    liked(c);
     setRest("handed");
     watchHandOver(from);
     player.playQueue([c.track], 0, from);
@@ -1155,7 +1170,10 @@ function Feed({ mode, arriving }: { mode: FeedMode; arriving: boolean }) {
                 hearted={hearted(clip.track)}
                 following={followed(clip)}
                 onToggle={onToggle}
-                onHeart={() => setHeart(clip.track, !hearted(clip.track))}
+                onHeart={() => {
+                  if (!hearted(clip.track)) liked(clip);
+                  setHeart(clip.track, !hearted(clip.track));
+                }}
                 onFollow={() => setFollow(clip)}
                 onSave={() => setSaving(clip.track.id)}
                 onContinue={() => continueSurah(clip)}

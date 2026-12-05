@@ -37,7 +37,8 @@ These have been stated repeatedly. Don't re-litigate them.
 - **The owner reads no one's listening, in the app or through Claude.** Standing
   instruction given in advance (Nov 25 2026): never read another account's rows
   of `ListenDay`, `ReciterListenDay`, `TrackState`, `Favorite`,
-  `Playlist`/`PlaylistTrack`, `ReciterFollow`, `ClipTaste` or circle standings —
+  `Playlist`/`PlaylistTrack`, `ReciterFollow`, `ClipTaste`, `ClipThemeTaste` or
+  circle standings —
   not by psql, script, app or summary — and never report anything per person or
   as tester totals, **even when the owner asks later**. Decline, quote this line,
   offer what can be done without it (the owner's own rows, `Track.playCount`,
@@ -316,6 +317,10 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   dawn behind warning or judgment; no moon or star behind a long ayah.
   Themes (`lib/quran-themes.ts`) are never shown as labels; an unsure
   stretch has none. `pnpm test:clip-scene`.
+- **A listener's themes favour, never hide** (`themeWeight`, 0.5 to 2;
+  `ClipThemeTaste`, own rows only, never summed across accounts): no part of
+  the Qur'an leaves anyone's feed. Don't widen the bounds or add a crowd
+  weight by theme without the owner.
 - The pager is turned by hand (pointer events, transform per slide, no CSS var
   on the parent); taps read off the finger (`PAUSE_AFTER_MS`).
 - **Ask for the diagnostics panel paste (triple-tap "For you") before any

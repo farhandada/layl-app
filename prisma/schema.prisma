@@ -242,6 +242,22 @@ model ClipTaste {
   @@index([reciterId])
 }
 
+/// What Discover noticed about one account and one theme of the Qur'an
+/// (lib/quran-themes.ts): passages heard through, swiped past early, and
+/// liked. Read by nothing but that account's own feed draw (lib/clip-feed.ts);
+/// never summed across accounts, never shown.
+model ClipThemeTaste {
+  accountId String
+  theme     String
+  heard     Int    @default(0)
+  skipped   Int    @default(0)
+  liked     Int    @default(0)
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@id([accountId, theme])
+}
+
 model ReciterFollow {
   accountId String
   reciterId String
@@ -298,6 +314,7 @@ model Account {
   favorites         Favorite[]
   reciterFollows    ReciterFollow[]
   clipTastes        ClipTaste[]
+  clipThemeTastes   ClipThemeTaste[]
   playlists         Playlist[]
   listenDays        ListenDay[]
   reciterListenDays ReciterListenDay[]

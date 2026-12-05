@@ -39,8 +39,9 @@ const MODELS = [
   "playlistTrack",
   "reciterFollow",
   "clipTaste",
+  "clipThemeTaste",
 ];
-const RELATIONS = ["trackStates", "listenDays", "reciterListenDays", "favorites", "playlists", "reciterFollows", "clipTastes"];
+const RELATIONS = ["trackStates", "listenDays", "reciterListenDays", "favorites", "playlists", "reciterFollows", "clipTastes", "clipThemeTastes"];
 const READS = ["findMany", "findFirst", "findUnique", "findFirstOrThrow", "findUniqueOrThrow", "groupBy", "aggregate", "count"];
 
 /** file → models it may read across accounts, and why. */

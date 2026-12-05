@@ -18,6 +18,9 @@ import {
   tasteWeight,
   noneBackToBack,
   type ClipAyah,
+  themeWeight,
+  THEME_WEIGHT_MAX,
+  THEME_WEIGHT_MIN,
 } from "../lib/clips";
 
 let failed = 0;
@@ -172,6 +175,21 @@ check("heard raises, skipped lowers", tasteWeight(4, 0) > 1 && tasteWeight(0, 4)
   check("a recitation of only long ayat still gives a passage", pickWeighted([400, 500], lengthWeight, 0.99) === 500);
   check("the end of the range is the last item", pickWeighted([1, 2, 3], () => 1, 0.999999) === 3);
   check("nothing to pick from is undefined", pickWeighted([], () => 1, 0.5) === undefined);
+}
+
+{
+  // A theme's weight for one listener: favoured, eased, never removed.
+  check("no history: a theme counts as any other", themeWeight(0, 0, 0) === 1);
+  check("a like counts double a passage heard through", themeWeight(0, 0, 1) === themeWeight(2, 0, 0));
+  check("liked often: twice as often, no more", themeWeight(40, 0, 30) === THEME_WEIGHT_MAX && THEME_WEIGHT_MAX === 2);
+  check("skipped every time: half as often, never gone", themeWeight(0, 500, 0) === THEME_WEIGHT_MIN && THEME_WEIGHT_MIN === 0.5);
+  // Between a theme liked to the limit and one skipped to the limit, the
+  // skipped one still gets one passage in five.
+  let eased = 0;
+  for (let i = 0; i < 1000; i++) {
+    if (pickWeighted(["liked", "skipped"], (t) => (t === "liked" ? THEME_WEIGHT_MAX : THEME_WEIGHT_MIN), (i + 0.5) / 1000) === "skipped") eased++;
+  }
+  check("at the two limits the eased theme still comes up one in five", eased === 200, `${eased} of 1000`);
 }
 
 console.log(failed ? `\n${failed} failed` : "\nall passed");

@@ -224,6 +224,27 @@ export function tasteWeight(heard: number, skipped: number): number {
 }
 
 /**
+ * How much more or less often a theme of the Qur'an turns up for one
+ * listener (lib/quran-themes.ts), from what the feed saw of them alone. The
+ * owner, Dec 4 2026: if they "stay long, like it", curate not only by
+ * reciter but by "a theme of the Quran… they would get something similar".
+ * A like counts double a passage heard through; one swiped past in its
+ * first seconds counts against.
+ *
+ * Bounded more tightly than a reciter's weight, and on purpose: this
+ * favours, it never hides. At worst a theme comes up half as often, so no
+ * part of the Qur'an leaves anyone's feed for a few skips — a listener is
+ * not to be steered off its warnings because they swiped — and at most
+ * twice as often, so the feed does not narrow to one subject either. A
+ * passage with no theme is always 1.
+ */
+export const THEME_WEIGHT_MIN = 0.5;
+export const THEME_WEIGHT_MAX = 2;
+export function themeWeight(heard: number, skipped: number, liked: number): number {
+  return Math.min(THEME_WEIGHT_MAX, Math.max(THEME_WEIGHT_MIN, (3 + heard + 2 * liked) / (3 + skipped)));
+}
+
+/**
  * Moves a passage on wherever it would follow one by the same reciter, as
  * Instagram never plays one creator twice running. Leaves the order alone
  * where it can't help it (a library with one reciter).

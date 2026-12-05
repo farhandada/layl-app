@@ -53,6 +53,30 @@ function load(): Map<number, Stretch[]> {
   return bySurah;
 }
 
+let shares: Map<number, Map<Theme, number>> | null = null;
+
+/**
+ * How much of a surah each theme takes, as a share of the ayat that lie in
+ * a stretch at all (the denominator is the stretches' reach, so no corpus
+ * is read): for leaning a recitation toward a listener's themes.
+ */
+export function themeShares(surah: number): Map<Theme, number> {
+  if (!shares) {
+    shares = new Map();
+    for (const [s, stretches] of load()) {
+      const counts = new Map<Theme, number>();
+      let total = 0;
+      for (const x of stretches) {
+        const n = x.to - x.from + 1;
+        total += n;
+        counts.set(x.theme, (counts.get(x.theme) ?? 0) + n);
+      }
+      shares.set(s, new Map([...counts].map(([t, n]) => [t, n / total])));
+    }
+  }
+  return shares.get(surah) ?? new Map();
+}
+
 /** The theme of one ayah, or null where none was read with confidence. */
 export function themeOf(surah: number, ayah: number): Theme | null {
   return load().get(surah)?.find((s) => ayah >= s.from && ayah <= s.to)?.theme ?? null;

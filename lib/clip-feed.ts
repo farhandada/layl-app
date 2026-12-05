@@ -1,10 +1,10 @@
 import { sceneFor, type SceneChoice } from "@/lib/clip-scene";
-import { themeOfPassage } from "@/lib/quran-themes";
+import { themeOfPassage, themeShares } from "@/lib/quran-themes";
 import "server-only";
 import { Prisma } from "@/app/generated/prisma/client";
 import { currentAccount } from "@/lib/account";
 import { followAlongOffered, MEASURED_METHODS, parseAyahTimeline } from "@/lib/ayah-timeline";
-import { lengthWeight, makeClips, noneBackToBack, pickWeighted, SHORT_AYAH_LETTERS, tasteWeight } from "@/lib/clips";
+import { lengthWeight, makeClips, noneBackToBack, pickWeighted, SHORT_AYAH_LETTERS, tasteWeight, themeWeight } from "@/lib/clips";
 import { prisma } from "@/lib/prisma";
 import { ayahOwnText, loadBySurah } from "@/lib/quran-corpus";
 import { getTracksByIds } from "@/lib/queries";
@@ -156,7 +156,7 @@ export async function getClipFeed({
   pick?: { surah: number; ayah: number };
 } = {}): Promise<FeedClip[]> {
   const { accountId } = await currentAccount();
-  const [candidates, follows, listened, tastes, crowd, hearts] = await Promise.all([
+  const [candidates, follows, listened, tastes, crowd, hearts, themeTastes] = await Promise.all([
     prisma.track.findMany({
       where: { publishedAt: { not: null }, surahNumber: { not: null }, ayahTimings: { not: Prisma.DbNull } },
       select: { id: true, reciterId: true, surahNumber: true, publishedAt: true },
@@ -166,7 +166,24 @@ export async function getClipFeed({
     prisma.clipTaste.findMany({ where: { accountId }, select: { reciterId: true, heard: true, skipped: true } }),
     prisma.clipTaste.groupBy({ by: ["reciterId"], _sum: { heard: true, skipped: true } }),
     prisma.favorite.groupBy({ by: ["trackId"], _count: { _all: true } }),
+    // This account's own rows only: a theme's weight is never a crowd's.
+    prisma.clipThemeTaste.findMany({ where: { accountId }, select: { theme: true, heard: true, skipped: true, liked: true } }),
   ]);
+  // What this listener's own likes and stays say about each theme
+  // (themeWeight): favoured or eased, never removed.
+  const themeLean = new Map(themeTastes.map((t) => [t.theme, themeWeight(t.heard, t.skipped, t.liked)]));
+  const leanOf = (theme: string | null) => (theme ? themeLean.get(theme) ?? 1 : 1);
+  // A recitation's lean: its surah's themes, each by its share.
+  const surahLean = (surah: number | null) => {
+    if (!surah || themeLean.size === 0) return 1;
+    let lean = 0;
+    let covered = 0;
+    for (const [theme, share] of themeShares(surah)) {
+      lean += share * leanOf(theme);
+      covered += share;
+    }
+    return covered > 0 ? lean : 1;
+  };
   const crowdOf = new Map(crowd.map((c) => [c.reciterId, crowdWeight(c._sum.heard ?? 0, c._sum.skipped ?? 0)]));
   const heartsOf = new Map(hearts.map((h) => [h.trackId, h._count._all]));
   const surahOf = new Map(candidates.map((c) => [c.id, c.surahNumber]));
@@ -204,7 +221,8 @@ export async function getClipFeed({
       ids,
       (id) =>
         (1 + (heartsOf.get(id) ?? 0)) *
-        (LONG_SURAH_FLOOR + (1 - LONG_SURAH_FLOOR) * shortShare(surahOf.get(id) ?? null)),
+        (LONG_SURAH_FLOOR + (1 - LONG_SURAH_FLOOR) * shortShare(surahOf.get(id) ?? null)) *
+        surahLean(surahOf.get(id) ?? null),
       Math.random(),
     )!;
 
@@ -330,7 +348,9 @@ export async function getClipFeed({
         ? holding
         : pickWeighted(
             clips,
-            (c) => lengthWeight(Math.max(0, ...insideOf(c).map((a) => a.text.length))),
+            (c) =>
+              lengthWeight(Math.max(0, ...insideOf(c).map((a) => a.text.length))) *
+              leanOf(row.surahNumber ? themeOfPassage(row.surahNumber, c.ayahFrom, c.ayahTo) : null),
             Math.random(),
           )!;
     const inside = insideOf(clip);

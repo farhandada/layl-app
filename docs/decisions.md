@@ -1495,19 +1495,37 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   - A feed page kept from before has no scene and shows the old glow.
   - `pnpm test:clip-scene` (20 checks); `pnpm test:phone discover`,
     `test:discover-words`, `test:motion` pass with scenes in.
-  - Not built: ranking by theme (needs per-person data, so a privacy line).
-  books (`slot.seconds`) say what was appended, not what is still held, and
-  Managed Media Source may drop either while the app is away. Now
-  `clipIntact` asks the buffer, `mendClip` drops the passage or rebuilds the
-  stream, a return to the app mends ahead of the tap, and a play whose clock
-  has not moved in two seconds is started from nothing, once. A mended
-  passage begins again from its start. **Whether this is what the owner's
-  phone did is not proven**: the panel now writes `buffer lost`, `stream
-  lost` and `STUCK`, so a paste after the next time says. Emptying only the
-  buffer did not hang the old code in Playwright's WebKit; losing the stream
-  did. `pnpm test:phone discover` does both. Its "sound starts with the
-  tab's tap" check is flaky in dev (React's double mount; 0.2-5s) with or
-  without this change.
+- **Discover leans toward the themes a listener stays on** (Dec 5 2026; the
+  owner, Dec 4: if they "stay long, like it", curate by "a theme of the
+  Quran… they would get something similar"; "Yes, build it" once told it
+  needs a per-person record and a privacy line).
+  - *What is counted* (`ClipThemeTaste`, one row per account and theme): a
+    passage heard through, one swiped past in its first seconds, and a like
+    (a heart, a double tap, or Continue full surah; once a passage). The
+    phone sends the passage's ayat with the signal it already sent
+    (`/api/clips`); the server finds the theme. A passage with no confident
+    theme counts nothing. A like is not counted for the reciter: the heart
+    is already a Favorite.
+  - *How it is used* (`themeWeight`, `lib/clip-feed.ts`): which recitation
+    of a reciter (its surah's themes by share) and which passage of it.
+    Not which reciter: that stays reciter taste.
+  - *Favours, never hides* — my call under the owner's test (permissible,
+    respectful, not wrong): `(3 + heard + 2·liked) / (3 + skipped)` held to
+    0.5–2. Tighter than a reciter's 0.25–3 on purpose: a few swipes must
+    not steer someone off the Qur'an's warnings, and the feed must not
+    narrow to one subject. At both limits the eased theme still takes one
+    passage in five (`pnpm test:clips`).
+  - *How much it moves*, estimated over production's 1,673 recitations and
+    16 reciters (recitation rows only): stories liked to the limit and
+    warning skipped to the limit takes stories from 20.9% of passages to
+    36.9% and warning from 16.1% to 7.1%; every other theme stays within
+    two points. The 14-recitation library on this Mac is too small to
+    show it (one recitation a reciter leaves nothing to choose).
+  - *Private*: own rows only; no crowd weight by theme, unlike reciters.
+    In the standing list of tables never read for another account, in
+    `pnpm test:listening-private`, in Delete my data (`lib/testers.ts`),
+    and in the privacy policy (5 December 2026). `pnpm test:accounts`:
+    A's theme taste is A's alone.
 - **Arriving on Discover, its opening words, and how a swipe turns** (Dec 4
   2026). The owner, in one message and a follow-up: from Home to Discover
   "the thing at the bottom, it doesn't transfer properly"; the ayah "starts
