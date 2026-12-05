@@ -24,9 +24,19 @@ type FakeResponse = {
   status: number;
   redirected: boolean;
   body: Body;
+  headers: Headers;
   text: () => Promise<Body>;
+  blob: () => Promise<Blob>;
   clone: () => FakeResponse;
 };
+
+/**
+ * A response's body as text, whether it is one of these fakes or a real
+ * Response the worker built itself (a picture it keeps, sw.js storedPicture).
+ */
+async function bodyOf(res: FakeResponse | Response): Promise<string> {
+  return typeof res.body === "string" ? res.body : res.clone().text();
+}
 
 function response(
   body: Body,
@@ -34,15 +44,18 @@ function response(
     ok = true,
     redirected = false,
     status = 200,
-  }: { ok?: boolean; redirected?: boolean; status?: number } = {},
+    type = "image/jpeg",
+  }: { ok?: boolean; redirected?: boolean; status?: number; type?: string } = {},
 ): FakeResponse {
   return {
     ok,
     status,
     redirected,
     body,
+    headers: new Headers({ "content-type": type }),
     text: async () => body,
-    clone: () => response(body, { ok, redirected, status }),
+    blob: async () => new Blob([body], { type }),
+    clone: () => response(body, { ok, redirected, status, type }),
   };
 }
 
@@ -73,6 +86,7 @@ function load({
   netResponse,
   netByPath,
   netFails = false,
+  corsRefused = false,
   existingCaches,
   cachedIn,
 }: {
@@ -83,6 +97,8 @@ function load({
   /** Answers by path, for a page and the assets it names; falls back to `netResponse`. */
   netByPath?: Record<string, FakeResponse>;
   netFails?: boolean;
+  /** The bucket answers this origin no CORS headers: a cors fetch rejects. */
+  corsRefused?: boolean;
   /** Seeded into any named cache — a previous build's, for the deploy cases. */
   cachedIn?: Record<string, Record<string, FakeResponse>>;
   /** Cache names already on the device, for the `activate` sweep. */
@@ -115,6 +131,8 @@ function load({
     fetches: 0,
     /** Paths asked of the network, in order. */
     fetched: [] as string[],
+    /** The mode each was asked in: the init's, else the request's own. */
+    modes: [] as string[],
     skippedWaiting: 0,
     cached: [] as Body[],
     /** Which cache each put went to, in order. */
@@ -124,7 +142,7 @@ function load({
 
   const cacheFor = (name: string) => ({
     put: async (req: string | { url: string }, res: FakeResponse) => {
-      calls.cached.push(res.body);
+      calls.cached.push(await bodyOf(res));
       calls.putTo.push(name);
       storeFor(name).set(pathOf(req), res);
     },
@@ -170,10 +188,13 @@ function load({
         return stores.delete(name);
       },
     },
-    fetch: async (req: string | { url: string }) => {
+    fetch: async (req: string | { url: string; mode?: string }, init?: { mode?: string }) => {
       calls.fetches++;
       calls.fetched.push(pathOf(req));
+      const mode = init?.mode ?? (typeof req === "string" ? "cors" : (req.mode ?? "cors"));
+      calls.modes.push(mode);
       if (netFails) throw new Error("offline");
+      if (corsRefused && mode === "cors") throw new TypeError("Load failed");
       return netByPath?.[pathOf(req)] ?? netResponse;
     },
     Set,
@@ -493,7 +514,7 @@ async function main() {
     });
     const event = imageLoad("https://app.test/api/files/reciters/a.jpg");
     listeners.fetch(event);
-    check("a cached photo is served from the cache", (await event.responded()!).body, "PHOTO");
+    check("a cached photo is served from the cache", await bodyOf(await event.responded()!), "PHOTO");
     await settle();
     check("a cached photo costs no request", calls.fetches, 0);
   }
@@ -503,9 +524,40 @@ async function main() {
     const { listeners, calls } = load({ netResponse: response("PHOTO") });
     const event = imageLoad("https://app.test/api/files/reciters/a.jpg");
     listeners.fetch(event);
-    check("an uncached photo falls through to the network", (await event.responded()!).body, "PHOTO");
+    check("an uncached photo falls through to the network", await bodyOf(await event.responded()!), "PHOTO");
     await event.settled();
     check("an uncached photo is cached", calls.cached[0], "PHOTO");
+  }
+
+  /*
+   * Every stored picture is asked for at /api/files since Dec 4 2026
+   * (lib/picture-src.ts): a tester's phone refused the bucket's host to the
+   * page and let this worker reach it. The files route answers a 308 to the
+   * bucket. Asked as the <img> asks (no-cors) the answer across that redirect
+   * is opaque, status 0, never kept; so the worker asks in cors mode and
+   * keeps what came back through the redirect. The old worker kept nothing
+   * that had been redirected, so each of these was asked for on every open.
+   */
+  {
+    const { listeners, calls } = load({ netResponse: response("FROM BUCKET", { redirected: true }) });
+    const event = imageLoad("https://app.test/api/files/reciters/a.jpg");
+    listeners.fetch(event);
+    check("a picture is fetched by the worker from the bucket", await bodyOf(await event.responded()!), "FROM BUCKET");
+    await event.settled();
+    check("asked in cors mode, so it can be kept", calls.modes[0], "cors");
+    check("a picture that came through the bucket redirect is kept", calls.cached[0], "FROM BUCKET");
+  }
+
+  // A bucket that doesn't allow this origin (localhost): still drawn, as the
+  // <img> asked, uncached.
+  {
+    const { listeners, calls } = load({ netResponse: response("OPAQUE"), corsRefused: true });
+    const event = imageLoad("https://app.test/api/files/reciters/a.jpg");
+    listeners.fetch(event);
+    check("a picture the bucket refuses cors for is still drawn", await bodyOf(await event.responded()!), "OPAQUE");
+    await event.settled();
+    check("asked again as the page asked it", calls.modes[1], "no-cors");
+    check("and not kept", calls.cached.length, 0);
   }
 
   /*
@@ -542,18 +594,18 @@ async function main() {
     const { listeners, calls } = load({ netResponse: response("Not found", { ok: false, status: 404 }) });
     const event = imageLoad("https://app.test/api/files/reciters/gone.jpg");
     listeners.fetch(event);
-    check("a missing photo is still served", (await event.responded()!).body, "Not found");
+    check("a missing photo is still served", await bodyOf(await event.responded()!), "Not found");
     await event.settled();
     check("a missing photo is never cached", calls.cached.length, 0);
   }
 
   {
-    const { listeners, calls } = load({ netResponse: response("LOGIN", { redirected: true }) });
+    const { listeners, calls } = load({ netResponse: response("LOGIN", { redirected: true, type: "text/html; charset=utf-8" }) });
     const event = imageLoad("https://app.test/api/files/reciters/a.jpg");
     listeners.fetch(event);
     await event.responded();
     await event.settled();
-    check("a redirected photo is never cached", calls.cached.length, 0);
+    check("a sign-in page in place of a photo is never cached", calls.cached.length, 0);
   }
 
   /*
@@ -585,7 +637,7 @@ async function main() {
   // The cache is bounded, or a long-lived install grows without limit.
   {
     const seeded: Record<string, FakeResponse> = {};
-    for (let i = 0; i < 60; i++) {
+    for (let i = 0; i < 400; i++) {
       seeded[`/api/files/reciters/old-${i}.jpg`] = response(`OLD${i}`);
     }
     const { listeners, calls } = load({ cachedMedia: seeded, netResponse: response("NEW") });

@@ -1,3 +1,5 @@
+import { sceneFor, type SceneChoice } from "@/lib/clip-scene";
+import { themeOfPassage } from "@/lib/quran-themes";
 import "server-only";
 import { Prisma } from "@/app/generated/prisma/client";
 import { currentAccount } from "@/lib/account";
@@ -38,6 +40,12 @@ export type FeedClip = {
     wordOrder?: number[];
   }[];
   following: boolean;
+  /**
+   * The night scene behind it and the scenes it could as well sit on
+   * (lib/clip-scene.ts): what its ayat name, else its theme's mood. The
+   * theme itself stays on the server; it is not a label to show.
+   */
+  scene: SceneChoice;
 };
 
 /**
@@ -343,6 +351,12 @@ export async function getClipFeed({
         ...(a.wordOrder ? { wordOrder: a.wordOrder } : {}),
       })),
       following: followedIds.has(track.reciterId),
+      scene: sceneFor({
+        id: `${id}:${clip.ayahFrom}-${clip.ayahTo}`,
+        theme: row.surahNumber ? themeOfPassage(row.surahNumber, clip.ayahFrom, clip.ayahTo) : null,
+        meanings: inside.map((a) => a.translation ?? null),
+        longestAyahLetters: Math.max(0, ...inside.map((a) => a.text.length)),
+      }),
     });
   }
   // Again on what survived: a recitation with no usable passage drops out

@@ -42,6 +42,7 @@ import {
 } from "@/lib/clip-audio";
 import { framesStart, framesStop, heard, mark, note, report, thirdTap, timed, waited } from "@/lib/clip-diag";
 import type { FeedClip } from "@/lib/clip-feed";
+import { noSceneTwice, sceneUrl, type Scene } from "@/lib/clip-scene";
 import { fitAyah } from "@/lib/fit-ayah";
 import { followingSurahs } from "@/lib/following-surahs";
 import { localDateKey } from "@/lib/local-date";
@@ -1022,6 +1023,10 @@ function Feed({ mode }: { mode: FeedMode }) {
   }
 
   const paused = rest === "user" || rest === "blocked";
+  // Each passage's night scene, never the one the slide before it has
+  // (lib/clip-scene.ts). A page kept from before scenes has none: the glow alone.
+  const scenes: ({ scene: Scene; variant: number } | null)[] = [];
+  for (const c of clips) scenes.push(c.scene ? noSceneTwice(c.scene, scenes[scenes.length - 1] ?? null) : null);
   return (
     <div className="fixed inset-x-0 top-0 z-20 bg-bg md:left-[14rem]" style={{ bottom: stack }}>
       <div
@@ -1054,6 +1059,7 @@ function Feed({ mode }: { mode: FeedMode }) {
             >
               <Slide
                 clip={clip}
+                scene={scenes[i]}
                 playing={i === active && playing}
                 paused={i === active && paused && !playing}
                 // Only ever this passage's own: one number shared by every
@@ -1151,6 +1157,34 @@ function announce(clip: FeedClip | undefined, playing: boolean): void {
 }
 
 /**
+ * Shows a scene once its picture is in, with a fade; one already in the
+ * phone's cache is shown without waiting for a load that has been and gone.
+ */
+function sceneIn(img: HTMLImageElement | null) {
+  if (!img) return;
+  const show = () => {
+    img.dataset.in = "";
+  };
+  if (img.complete && img.naturalWidth > 0) show();
+  else img.addEventListener("load", show, { once: true });
+}
+
+/**
+ * A few stars that come and go over the scene being recited: where on the
+ * slide (percent), and how late each starts (seconds). In the sky only —
+ * every scene's top half is sky — and out of step with one another.
+ */
+const TWINKLES: readonly (readonly [number, number, number])[] = [
+  [12, 9, 0],
+  [31, 21, 1.7],
+  [54, 6, 0.9],
+  [22, 37, 2.6],
+  [68, 30, 3.3],
+  [88, 14, 1.2],
+  [43, 44, 2.1],
+];
+
+/**
  * A surah's own colour, for the glow behind its words: the same surah is the
  * same colour every time, and neighbours in the feed differ. The golden
  * angle spreads 114 of them round the wheel without two alike in a row.
@@ -1229,6 +1263,7 @@ function oneSize(text: string): string {
 
 function Slide({
   clip,
+  scene,
   playing,
   paused,
   lit,
@@ -1242,6 +1277,7 @@ function Slide({
   onContinue,
 }: {
   clip: FeedClip;
+  scene: { scene: Scene; variant: number } | null;
   playing: boolean;
   paused: boolean;
   lit: number;
@@ -1345,6 +1381,41 @@ function Slide({
           background: `radial-gradient(120% 70% at 85% 8%, hsl(${hue} 55% 34% / 0.55), transparent 60%), radial-gradient(110% 60% at 5% 78%, hsl(${(hue + 40) % 360} 50% 26% / 0.5), transparent 62%), linear-gradient(180deg, #0b1220 0%, #070b14 100%)`,
         }}
       />
+      {/* The night scene, over the glow it replaces once it has loaded (the
+          owner, Dec 4 2026: the feed "looks the same every single time";
+          drawn night scenes "look fantastic", alternating, matched to "the
+          vibe of what the ayah is giving" — lib/clip-scene.ts). A picture,
+          so the pager moves one layer; it drifts, slowly, only while this
+          passage is being recited, and the stars over it come and go. */}
+      {scene && (
+        <div aria-hidden className="absolute inset-0 overflow-clip">
+          <div
+            className="scene-drift absolute inset-0"
+            style={{ animationPlayState: playing ? "running" : "paused" }}
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              ref={sceneIn}
+              src={sceneUrl(scene)}
+              alt=""
+              decoding="async"
+              draggable={false}
+              data-scene={scene.scene}
+              // Held by its top: on a shorter slide (Safari's bars) the ground
+              // is what is cut, never the sky pushed up under the tabs.
+              className="h-full w-full object-cover object-top opacity-0 transition-opacity duration-700 data-[in]:opacity-100"
+            />
+            {playing &&
+              TWINKLES.map(([x, y, delay], i) => (
+                <span
+                  key={i}
+                  className="scene-twinkle absolute size-[2px] rounded-full bg-white opacity-0"
+                  style={{ left: `${x}%`, top: `${y}%`, animationDelay: `${delay}s` }}
+                />
+              ))}
+          </div>
+        </div>
+      )}
       <div aria-hidden className="absolute inset-x-0 bottom-0 h-2/5 bg-gradient-to-t from-black/55 to-transparent" />
 
       {/* Everything but the buttons is one target: tap to pause or play,

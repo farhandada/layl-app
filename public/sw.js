@@ -49,11 +49,14 @@ const MEDIA_CACHE = "recitations-media";
 
 /**
  * Entries to keep in it. Each is a photograph, so the bound is about total
- * bytes rather than count: a few hundred KB apiece puts 60 at roughly 20MB,
- * well inside an iOS origin's budget while covering a library many times the
- * size of the screens that open it.
+ * bytes rather than count. Since Dec 4 2026 every stored picture comes
+ * through here (lib/picture-src.ts), not only the 18 stored before Nov 29:
+ * measured that day, the library's 302 bucket pictures were 18.0MB, mean
+ * 60KB, p95 126KB. 400 holds all of them with room to grow, about 24MB at
+ * that mean, well inside an iOS origin's budget. At the old 60, Home and one
+ * reciter page already turned the cache over.
  */
-const MEDIA_MAX_ENTRIES = 60;
+const MEDIA_MAX_ENTRIES = 400;
 
 /**
  * Recitations saved for offline listening (lib/downloads.ts). Like
@@ -245,6 +248,40 @@ async function trimMedia(cache) {
   const keys = await cache.keys();
   const excess = keys.length - MEDIA_MAX_ENTRIES;
   for (let i = 0; i < excess; i++) await cache.delete(keys[i]);
+}
+
+/**
+ * A stored picture the cache doesn't have: fetched here, from the bucket, and
+ * kept. The page asks for it at this site's /api/files address
+ * (lib/picture-src.ts) because a phone may refuse the bucket's own host to
+ * a page while letting this worker reach it, as one tester's did (Dec 4 2026:
+ * no photos or covers anywhere, the audio from the same host playing).
+ *
+ * Asked in cors mode, not as the <img> asked (no-cors): the files route
+ * answers a 308 to the bucket, and a no-cors fetch across that redirect comes
+ * back opaque, status 0, which the test below refused to keep, so every
+ * picture was asked for again on every open. The bucket allows this site's
+ * names (`pnpm r2:cors`); where it doesn't (localhost), the no-cors fetch
+ * still draws the picture, uncached.
+ *
+ * Kept as a fresh response, not the fetched one: that one says it was
+ * redirected, and only a complete 200 is kept, since a 404 or a sign-in page
+ * cached here would outlive what caused it.
+ */
+async function storedPicture(event, request, cache) {
+  let res;
+  try {
+    res = await fetch(request.url, { mode: "cors", credentials: "same-origin" });
+  } catch {
+    return fetch(request);
+  }
+  if (!res.ok || res.status !== 200) return res;
+  const type = res.headers.get("content-type") || "";
+  if (!type.startsWith("image/")) return res;
+  const body = await res.blob();
+  const keep = new Response(body, { status: 200, headers: { "Content-Type": type } });
+  event.waitUntil(cache.put(request, keep.clone()).then(() => trimMedia(cache)));
+  return keep;
 }
 
 /**
@@ -470,21 +507,7 @@ self.addEventListener("fetch", (event) => {
   if (url.pathname.startsWith("/api/files/") && request.destination === "image") {
     event.respondWith(
       caches.open(MEDIA_CACHE).then((cache) =>
-        cache.match(request).then(
-          (hit) =>
-            hit ||
-            fetch(request).then((res) => {
-              // Only a complete 200 — a 404 or a redirect to /login cached
-              // here would outlive the session that caused it.
-              if (res.ok && res.status === 200 && !res.redirected) {
-                const copy = res.clone();
-                event.waitUntil(
-                  cache.put(request, copy).then(() => trimMedia(cache)),
-                );
-              }
-              return res;
-            }),
-        ),
+        cache.match(request).then((hit) => hit || storedPicture(event, request, cache)),
       ),
     );
     return;

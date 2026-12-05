@@ -10,6 +10,7 @@ import PlaylistAddTracks from "@/components/playlist-add-tracks";
 import PlaylistReorder from "@/components/playlist-reorder";
 import PlaylistTitle from "@/components/playlist-title";
 import { getPlaylist } from "@/lib/queries";
+import { pictureSrc } from "@/lib/picture-src";
 
 export const dynamic = "force-dynamic";
 
@@ -43,7 +44,7 @@ export default async function PlaylistPage({ params }: Props) {
         <div className="h-36 w-36 shrink-0 overflow-hidden rounded-xl bg-surface-2 shadow-2xl sm:h-44 sm:w-44">
           {cover ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={cover} alt="" className="h-full w-full object-cover" />
+            <img src={pictureSrc(cover)} alt="" className="h-full w-full object-cover" />
           ) : (
             <div className="flex h-full w-full items-center justify-center text-accent">
               <ListMusic size={48} />

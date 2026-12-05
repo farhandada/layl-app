@@ -5,6 +5,7 @@ import { useRef, useState } from "react";
 import { ArrowUpDown, GripVertical } from "lucide-react";
 import BottomSheet from "@/components/bottom-sheet";
 import ReciterAvatar from "@/components/reciter-avatar";
+import { pictureSrc } from "@/lib/picture-src";
 import { useDragReorder } from "@/components/use-drag-reorder";
 import { trackDisplayTitle, type PlayerTrack } from "@/lib/types";
 
@@ -113,7 +114,7 @@ export default function PlaylistReorder({
                 >
                   {track.coverUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src={track.coverUrl} alt="" className="h-11 w-11 shrink-0 rounded-md object-cover" />
+                    <img src={pictureSrc(track.coverUrl)} alt="" className="h-11 w-11 shrink-0 rounded-md object-cover" />
                   ) : (
                     <ReciterAvatar
                       name={track.reciterName}

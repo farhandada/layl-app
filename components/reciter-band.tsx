@@ -1,5 +1,6 @@
 import { initials } from "@/lib/avatar";
 import TopFadeAtRest from "@/components/top-fade-at-rest";
+import { pictureSrc } from "@/lib/picture-src";
 
 /**
  * The top of a reciter's page: a blurred, darkened copy of their photo from
@@ -37,7 +38,7 @@ export default function ReciterBand({ name, photoUrl }: { name: string; photoUrl
               on every opening from this page (cover-art.tsx, the other
               half; `pnpm test:motion`). */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={photoUrl} alt="" decoding="async" className="absolute inset-0 h-full w-full scale-125 object-cover opacity-55 blur-3xl saturate-125 will-change-transform" />
+          <img src={pictureSrc(photoUrl)} alt="" decoding="async" className="absolute inset-0 h-full w-full scale-125 object-cover opacity-55 blur-3xl saturate-125 will-change-transform" />
           <div className="absolute inset-0 bg-[linear-gradient(rgb(8_13_19/0.15),var(--color-bg)_88%)]" />
         </>
       ) : (
@@ -61,7 +62,7 @@ export function ReciterCover({ photoUrl, className = "mx-auto mb-5 mt-1" }: { ph
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img
-      src={photoUrl}
+      src={pictureSrc(photoUrl)}
       alt=""
       decoding="async"
       data-band-photo

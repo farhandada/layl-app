@@ -1464,6 +1464,38 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   reproduced in the Simulator (45s away, resumed fine). Reproduced by hand:
   with the stream's Media Source gone, the old resume called play() on an
   element that reported playing with `rs=0` and stayed there. The stream's
+- **A night scene sits behind each Discover passage, matched to it** (Dec 4
+  2026, built, shown to the owner before going live). Their words: the feed
+  "pretty much looks the same every single time"; the drawn night scenes
+  "look fantastic… fire"; they should "alternate" and "match the vibe of
+  what the ayah is kind of giving". Asked to review the scenes and the theme
+  draft, they said "not sure what u need just make it right", so the calls
+  below are mine, taken on the cautious side
+  (their standing test: permissible, respectful, not offensive or wrong).
+  - *Nine scenes, two pictures each* (`lib/clip-scene.ts`,
+    `scripts/build-discover-scenes.ts`, `public/discover-scenes`, 0.2 MB in
+    all): moon on water, ridges, dunes, twilight, dawn, deep night, the
+    star, crescent, still water. Rain was the weakest mock-up and is left
+    out. Sky, land and water only: nothing draws Paradise, the Fire, the
+    Day, a person, an animal or an angel.
+  - *Matching*: what the passage names (whole English words of the meaning
+    shown: in Arabic ليل sits inside قليل), else its theme's mood, else any.
+    A passage of warning or judgment never gets dawn or calm water.
+  - *Themes* (`lib/quran-themes.ts`, `data/quran-themes.txt`): only the
+    draft's confident stretches, 4,295 of 6,236 ayat; its 115 close calls
+    and everything unsure have no theme. Never shown as a label.
+  - *Words over a moon were unreadable* (seen in the first real screens):
+    the moon, crescent and star are drawn in the top right corner beside
+    the tabs, never mirrored, and kept for passages whose longest ayah is
+    70 letters or fewer (`SKY_LIGHT`).
+  - *Pictures, not live SVG*: the pager moves a slide every frame. Motion
+    is a 34s drift and seven stars that come and go, only while the passage
+    plays; none under reduced motion. Held by its top (`object-top`): on a
+    shorter slide the ground is cut, not the sky pushed under the tabs.
+  - A feed page kept from before has no scene and shows the old glow.
+  - `pnpm test:clip-scene` (20 checks); `pnpm test:phone discover`,
+    `test:discover-words`, `test:motion` pass with scenes in.
+  - Not built: ranking by theme (needs per-person data, so a privacy line).
   books (`slot.seconds`) say what was appended, not what is still held, and
   Managed Media Source may drop either while the app is away. Now
   `clipIntact` asks the buffer, `mendClip` drops the passage or rebuilds the

@@ -10,6 +10,7 @@ import { useFollowed, writeFollow } from "@/lib/follow-state";
 import { useDownloads } from "@/components/use-downloads";
 import { useNewPlaylist } from "@/components/new-playlist-form";
 import { trackArtUrl } from "@/lib/surah-art";
+import { pictureSrc } from "@/lib/picture-src";
 import type { LibraryItem, PlayerTrack, ReciterSuggestion } from "@/lib/types";
 
 /** Cards in the row of reciters; fewer followed than this and the rest are offered. */
@@ -146,7 +147,7 @@ function FavoritesBanner({ tracks }: { tracks: PlayerTrack[] }) {
           covers.map((src, i) => (
             <img
               key={src}
-              src={src}
+              src={pictureSrc(src)}
               alt=""
               className="absolute top-0 h-[68px] w-[68px] rounded-[10px] object-cover shadow-[0_6px_14px_rgba(0,0,0,0.45)]"
               style={{ left: i * 20, zIndex: covers.length - i, filter: `brightness(${1 - i * 0.28})` }}
@@ -182,7 +183,7 @@ function PlaylistCover({ item }: { item: LibraryItem }) {
     return (
       <div className={`${box} grid grid-cols-2 grid-rows-2`}>
         {covers.slice(0, 4).map((src) => (
-          <img key={src} src={src} alt="" loading="lazy" className="h-full w-full object-cover" />
+          <img key={src} src={pictureSrc(src)} alt="" loading="lazy" className="h-full w-full object-cover" />
         ))}
       </div>
     );
@@ -190,7 +191,7 @@ function PlaylistCover({ item }: { item: LibraryItem }) {
   const one = covers[0] ?? item.imageUrl;
   return (
     <div className={`${box} flex items-center justify-center text-muted`}>
-      {one ? <img src={one} alt="" loading="lazy" className="h-full w-full object-cover" /> : <ListMusic size={26} />}
+      {one ? <img src={pictureSrc(one)} alt="" loading="lazy" className="h-full w-full object-cover" /> : <ListMusic size={26} />}
     </div>
   );
 }

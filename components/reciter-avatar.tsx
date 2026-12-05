@@ -1,4 +1,5 @@
 import { initials } from "@/lib/avatar";
+import { pictureSrc } from "@/lib/picture-src";
 
 /**
  * A reciter's picture, with an automatic fallback.
@@ -42,7 +43,7 @@ export default function ReciterAvatar({
     return (
       // eslint-disable-next-line @next/next/no-img-element
       <img
-        src={src}
+        src={pictureSrc(src)}
         alt=""
         loading={priority ? "eager" : "lazy"}
         // Off the main thread either way: nothing here is waiting on the

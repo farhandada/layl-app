@@ -1,4 +1,5 @@
 /* eslint-disable @next/next/no-img-element */
+import { pictureSrc } from "@/lib/picture-src";
 
 /**
  * A track's cover, shown whole.
@@ -29,10 +30,12 @@ export default function CoverArt({
   small?: boolean;
 }) {
   const loading = eager ? "eager" : "lazy";
+  // This site's address, not the bucket's (lib/picture-src.ts).
+  const at = pictureSrc(src);
   return (
     <div className={`relative overflow-hidden bg-surface-2 ${className}`}>
       <img
-        src={src}
+        src={at}
         alt=""
         aria-hidden
         loading={loading}
@@ -46,7 +49,7 @@ export default function CoverArt({
         className={`absolute inset-0 h-full w-full scale-125 object-cover opacity-70 saturate-150 ${small ? "blur-md" : "blur-2xl will-change-transform"}`}
       />
       <img
-        src={src}
+        src={at}
         alt=""
         loading={loading}
         decoding="async"

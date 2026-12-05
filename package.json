@@ -38,6 +38,7 @@
     "test:untitled-upload": "tsx --conditions=react-server scripts/test-untitled-upload.ts",
     "test:storage-key": "tsx scripts/test-storage-key.ts",
     "test:sw": "tsx scripts/test-sw.ts",
+    "test:pictures": "tsx scripts/test-pictures.ts",
     "test:search": "tsx scripts/test-search-match.ts",
     "test:parse-title": "tsx scripts/test-parse-title.ts",
     "test:ayah-span": "tsx scripts/test-ayah-span.ts",

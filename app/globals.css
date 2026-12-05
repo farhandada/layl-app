@@ -338,6 +338,22 @@ html[data-keyboard] [data-bottom-stack] {
 @keyframes ayah-in {
   from { opacity: 0; transform: translateY(14px); }
 }
+/* Discover's night scene (components/discover-feed.tsx): held a little
+   larger than the slide so its slow drift never shows an edge, and stars
+   over it that come and go. Half a minute a way: felt, not watched. */
+@keyframes scene-drift {
+  from { transform: scale(1.04) translate3d(0, 0, 0); }
+  to { transform: scale(1.11) translate3d(-1.4%, -1.6%, 0); }
+}
+@keyframes scene-twinkle {
+  0%, 100% { opacity: 0; }
+  50% { opacity: 0.85; }
+}
+.scene-drift { transform: scale(1.04); }
+@media (prefers-reduced-motion: no-preference) {
+  .scene-drift { animation: scene-drift 34s ease-in-out infinite alternate; }
+  .scene-twinkle { animation: scene-twinkle 4.2s ease-in-out infinite; }
+}
 @keyframes ayah-out {
   to { opacity: 0; transform: translateY(-10px); }
 }

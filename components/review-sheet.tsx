@@ -19,6 +19,7 @@ import {
 import BottomSheet, { SheetRow } from "@/components/bottom-sheet";
 import { usePlayer } from "@/components/player-provider";
 import ReciterAvatar from "@/components/reciter-avatar";
+import { pictureSrc } from "@/lib/picture-src";
 import SurahArabic from "@/components/surah-arabic";
 import { parseEditMap, wholeTrack } from "@/lib/edit-map";
 import type { AyahTiming, TimingMethod } from "@/lib/ayah-timeline";
@@ -267,7 +268,7 @@ export default function ReviewSheet({
         <div className="mt-1 flex items-center gap-3">
           {track.coverUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={track.coverUrl} alt="" className="h-13 w-13 shrink-0 rounded-lg object-cover" />
+            <img src={pictureSrc(track.coverUrl)} alt="" className="h-13 w-13 shrink-0 rounded-lg object-cover" />
           ) : (
             <ReciterAvatar
               name={track.reciterName}

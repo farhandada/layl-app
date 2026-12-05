@@ -305,6 +305,12 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   measured through `zoom` (`pnpm test:discover-words`). **Short ayat are
   favoured by weight, never by a bar** (`lengthWeight`, `LONG_SURAH_FLOOR`):
   no part of the Qur'an is kept out of Discover.
+- A night scene sits behind each passage (`lib/clip-scene.ts`: what it
+  names, else its theme's mood; pictures from `pnpm scenes:build`). Sky, land
+  and water only — never Paradise, the Fire, people, animals or angels; no
+  dawn behind warning or judgment; no moon or star behind a long ayah.
+  Themes (`lib/quran-themes.ts`) are never shown as labels; an unsure
+  stretch has none. `pnpm test:clip-scene`.
 - The pager is turned by hand (pointer events, transform per slide, no CSS var
   on the parent); taps read off the finger (`PAUSE_AFTER_MS`).
 - **Ask for the diagnostics panel paste (triple-tap "For you") before any
