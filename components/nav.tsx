@@ -5,7 +5,7 @@ import { useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import PrefetchLink from "@/components/prefetch-link";
 import { startFromTap } from "@/lib/clip-audio";
-import { note } from "@/lib/clip-diag";
+import { leaving, note } from "@/lib/clip-diag";
 import { DISCOVER_PATH } from "@/components/discover-host";
 import { scrollBehavior } from "@/lib/motion";
 import { arrived, chooseTab, useChosenTab } from "@/lib/tab-intent";
@@ -90,6 +90,7 @@ function useTabTap() {
       // still frames with Discover lit, then Library (Dec 5 2026). Two
       // frames on is one paint, 16-33ms of the navigation.
       e.preventDefault();
+      if (pathname === DISCOVER_PATH) leaving(href);
       chooseTab(href);
       requestAnimationFrame(() => requestAnimationFrame(() => router.push(href)));
       return;

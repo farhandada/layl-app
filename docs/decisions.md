@@ -1597,20 +1597,31 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
     page's render held the screen and the lit tab arrived with the page, six
     still frames after the finger in the Simulator. Measured there after:
     lit 145ms after touch-down (iOS's own tap delay), bar moving 24ms later.
-  - *Still open*: leaving a passage that is sounding stalls the Simulator
-    for ~280-340ms, with the bar 63 of 71px up and Library lit. Paused first,
-    one 61ms frame; Search → Library, none over 40ms. Chased Dec 5 on a
-    production build with a frame meter: everything Layl runs as the feed
-    goes (`pause()`, `releaseNowPlaying`, the Media Session writes) is ≤1ms
-    of script. `sample` of the Simulator's WebKit processes: the page's
-    main thread idle, the frame held in
-    `RemoteImageBufferSetProxyFlusher::flushAndCollectHandles` waiting on
-    the GPU process, which is where audio plays. A bare page (an animated
-    box and nothing else) stalls 80-200ms after `pause()` on sounding audio
-    in 3 of 7 tries, `<audio>` and Managed Media Source alike. So it is
-    WebKit stopping audio in the Simulator, not app code; moving the pause
-    would move the stall, not remove it. Left until the owner says it shows
-    on the phone (the panel-paste rule).
+  - *Still open*: leaving a passage that is sounding, the owner's phone
+    hitches (asked Dec 5: "Yes, it hitches"). What the Simulator showed:
+    - With the Mac busy (other sessions rendering video in Chrome), 280-340ms
+      frames on a sounding leave against one 61ms paused. `sample` had the
+      page's main thread idle and the frame held in
+      `RemoteImageBufferSetProxyFlusher::flushAndCollectHandles`, waiting on
+      the GPU process — the Mac's GPU was busy, so that says nothing about
+      a phone. A bare page's "stall after `pause()` in 3 of 7 tries",
+      written here first, was the same load: on a quiet Mac, 40 interleaved
+      rounds (nothing, pause, mute, pause while muted) had no frame over
+      40ms, the do-nothing rounds included. A CPU load (16 busy loops) did
+      not bring it back either.
+    - Quiet: six sounding leaves in a row, no frame over 40ms, the page's
+      script never busy over 10ms, the feed stopping 36-40ms after the tap
+      (Library already in hand). One leave stalled 276ms (then 148): there
+      the feed stopped at 94ms, in the same frame Library was first drawn,
+      and the script was busy ≤54ms — the engine, not Layl's code.
+    - Everything the feed runs as it goes (`pause()`, `releaseNowPlaying`,
+      the Media Session writes) times at ≤1ms.
+    So the Simulator can't say whether stopping the sound adds to Library's
+    first draw on the phone, or the draw alone is the cost. The panel now
+    writes a `LEAVE` line per tab left (`leaving` in `lib/clip-diag.ts`):
+    sounding or paused, each frame over 40ms and when it began, the longest
+    the page's script held the thread, when the address changed and the
+    feed stopped. A fix waits for that line from the phone.
   - Warming the other tabs' pages ahead of a tap was left alone: a server
     render and a Neon wake per Discover visit, the owner's call.
   - `pnpm test:discover-arrive` ("whole from its first frame", "leaving, the

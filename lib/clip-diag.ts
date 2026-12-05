@@ -105,6 +105,61 @@ export function timed<T>(what: string, work: () => T): T {
   }
 }
 
+/**
+ * Watches the second and a half after a tab is tapped away from Discover
+ * and writes one line about it. The owner, Dec 5 2026: leaving Discover
+ * while a passage sounds, the mini player or the next tab hitches. In the
+ * iPhone Simulator that showed only while the Mac's GPU was busy with other
+ * work; quiet, it was smooth, sounding or not, and a bare page stopping
+ * audio never stalled in 40 tries. Everything the feed does as it goes
+ * (stopping the passage, handing back the lock screen) times at ≤1ms of
+ * script. So the phone has to say what it is: each frame over 40ms with
+ * when it began, whether the passage was sounding at the tap, when the
+ * address changed and the feed stopped (`mark`), and the longest the page's
+ * own script held the thread — measured apart from the frames, so a frame
+ * the page was free during is the engine's (drawing, audio), not ours.
+ */
+export function leaving(to: string): void {
+  if (typeof performance === "undefined") return;
+  const clip = document.querySelector<HTMLAudioElement>("audio[data-clip-audio]:not([data-priming])");
+  const sounding = [...document.querySelectorAll<HTMLAudioElement>("audio[data-clip-audio]")].some((el) => !el.paused);
+  const t0 = performance.now();
+  const gaps: string[] = [];
+  let lastFrame = t0;
+  let address: number | null = null;
+  const step = () => {
+    const now = performance.now();
+    const gap = now - lastFrame;
+    if (gap > 40) gaps.push(`${Math.round(gap)}@${Math.round(lastFrame - t0)}`);
+    lastFrame = now;
+    if (address === null && location.pathname === to) address = now - t0;
+    if (now - t0 < 1500) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+  // The page's own work, told apart from the frames: a timer chain runs
+  // whenever the thread is free, so its longest gap is the longest the
+  // page's script (ours, React's) held it.
+  let busiest = 0;
+  let lastTick = t0;
+  const tick = () => {
+    const now = performance.now();
+    busiest = Math.max(busiest, now - lastTick);
+    lastTick = now;
+    if (now - t0 < 1500) window.setTimeout(tick, 0);
+  };
+  window.setTimeout(tick, 0);
+  window.setTimeout(() => {
+    const ours = marks
+      .filter((m) => m.at >= t0 && m.at <= t0 + 1600)
+      .map((m) => `${m.what}@${Math.round(m.at - t0)}`);
+    const where = address === null ? "address not changed" : `address@${Math.round(address)}`;
+    note(
+      `LEAVE → ${to} (${sounding ? "sounding" : clip ? "paused" : "no passage"}): ` +
+        `long frames ${gaps.join(" ") || "none"} · script busy ≤${Math.round(busiest)} ms · ${[where, ...ours].join(" ")}`,
+    );
+  }, 1700);
+}
+
 /** The audio ran out of data and had to wait. */
 export function waited(): void {
   waits++;

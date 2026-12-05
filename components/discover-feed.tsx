@@ -926,6 +926,8 @@ function Feed({ mode }: { mode: FeedMode }) {
     const now = current();
     if (now && !now.paused && !now.dataset.priming) begin();
     return () => {
+      // Named on the panel beside a stall when the tab is left (`leaving`).
+      mark("feed stops");
       cancelAnimationFrame(frame);
       for (const el of els) {
         el.removeEventListener("play", onPlay);
