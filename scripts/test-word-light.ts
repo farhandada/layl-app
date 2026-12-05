@@ -10,7 +10,8 @@
  */
 import { parseAyahTimeline } from "../lib/ayah-timeline";
 import { timedAyat } from "../lib/track-ayat";
-import { WORDS_VERSION, leadWordStarts, parseWords, startsInEditedTime, wordIndexAt } from "../lib/word-light";
+import { mergedWords, unlitEntries } from "../lib/word-times";
+import { WORDS_VERSION, leadWordStarts, parseWords, startsInEditedTime, wordAt, wordIndexAt } from "../lib/word-light";
 
 let fail = 0;
 const check = (label: string, ok: boolean, detail = "") => {
@@ -77,6 +78,56 @@ check(
   "a cut before the ayah moves every word with it",
   Boolean(moved?.wordStarts && Math.abs(moved.wordStarts[2] - (48.9 - 10 - 0.12)) < 1e-6),
   JSON.stringify(moved?.wordStarts),
+);
+
+console.log("\n=== a reciter going back inside the ayah ===");
+// Said "fabi-ayyi ala'i rabbikuma", back to "ala'i", then to the end: four
+// words, six starts. The shape of Maher's 55:33 (back to "in istata'tum").
+const backStarts = [46.37, 47.14, 48.2, 48.9, 49.4, 49.87];
+const backOrder = [0, 1, 2, 1, 2, 3];
+const back = ayah13(row([{ ayah: 13, at: 46, starts: backStarts, order: backOrder }]));
+check("served with its order", JSON.stringify(back?.wordOrder) === JSON.stringify(backOrder), JSON.stringify(back?.wordOrder));
+check("a start per word said, not per word of the text", back?.wordStarts?.length === 6);
+check("no order on an ayah said straight through", !good?.wordOrder);
+const refusedOrder = (order: number[], starts = backStarts) =>
+  !ayah13(row([{ ayah: 13, at: 46, starts, order }]))?.wordStarts;
+check("refused: order and starts differ in length", refusedOrder([0, 1, 2, 3]));
+check("refused: a word of the text never said", refusedOrder([0, 1, 2, 1, 2, 2]));
+check("refused: a skip forward (a word lit unsaid)", refusedOrder([0, 2, 1, 2, 3, 3]));
+check("refused: not starting on the first word", refusedOrder([1, 0, 1, 2, 3, 3]));
+check("refused: not ending on the last word", refusedOrder([0, 1, 2, 3, 1, 2]));
+check("refused: a word past the text", refusedOrder([0, 1, 2, 3, 4, 3]));
+check("refused: order not a list", !ayah13(row([{ ayah: 13, at: 46, starts: backStarts, order: "0,1" }]))?.wordStarts);
+check(
+  "wordAt: start 4 lights the third word again",
+  wordAt({ starts: backStarts, order: backOrder }, 4) === 2 && wordAt({ starts: starts13 }, 2) === 2,
+);
+const backCut = ayah13(row([{ ayah: 13, at: 46, starts: backStarts, order: backOrder }]), cutBefore);
+check(
+  "an edit before it moves every start, order kept",
+  Boolean(backCut?.wordStarts?.length === 6 && JSON.stringify(backCut.wordOrder) === JSON.stringify(backOrder)),
+);
+
+console.log("\n=== words:measure --refused ===");
+const tl = [
+  { ayah: 12, startSeconds: 40 },
+  { ayah: 13, startSeconds: 46 },
+  { ayah: 14, startSeconds: 51.3 },
+];
+const stored = [
+  { ayah: 12, at: 40, starts: [40.1] },
+  { ayah: 14, at: 51, starts: [51.1] }, // ayah 14 re-timed 51 → 51.3 since
+];
+check(
+  "unlit: the refused and the re-timed, not the lit",
+  JSON.stringify(unlitEntries(tl, stored)) === "[[13,46],[14,51.3]]",
+  JSON.stringify(unlitEntries(tl, stored)),
+);
+const merged = mergedWords(tl, stored, [{ ayah: 13, at: 46, starts: backStarts, order: backOrder }]);
+check(
+  "merged: lit kept, newly passed added, re-timed dropped",
+  JSON.stringify(merged.map((w) => w.ayah)) === "[12,13]" && merged[1].order?.length === 6,
+  JSON.stringify(merged.map((w) => [w.ayah, w.at])),
 );
 
 console.log("\n=== pieces ===");

@@ -5,6 +5,13 @@
  *
  *   pnpm words:measure --all [--dry-run] [--force] [--chunk N] [--limit N]
  *   pnpm words:measure <trackId…> [--dry-run]
+ *   pnpm words:measure --all --refused [--dry-run]
+ *
+ * --refused reads again only the ayat of measured rows that light whole —
+ * refused when measured, or re-timed since (a word list is keyed by the
+ * ayah start it was measured against) — and merges what passes onto the
+ * row's words. For a measurer that learns to pass more (Dec 4 2026: a
+ * reciter going back inside an ayah) without reading the library again.
  *
  * At home only: it needs FORCED_ALIGN_PYTHON. Against production with the
  * usual dotenv override (CLAUDE.md, "Scripts against production"); check the
@@ -30,8 +37,16 @@ import { prisma } from "@/lib/prisma";
 import { Prisma } from "@/app/generated/prisma/client";
 import { localCopy, type LocalCopy } from "@/lib/align-track";
 import { parseAyahTimeline } from "@/lib/ayah-timeline";
-import { WORDS_VERSION } from "@/lib/word-light";
-import { measureWordTimes, storedWords, wordTimesAvailable, type WordTimesResult } from "@/lib/word-times";
+import { WORDS_VERSION, parseWords } from "@/lib/word-light";
+import {
+  jobSeconds,
+  measureWordTimes,
+  mergedWords,
+  storedWords,
+  unlitEntries,
+  wordTimesAvailable,
+  type WordTimesResult,
+} from "@/lib/word-times";
 
 const CACHE = path.join(os.homedir(), ".cache", "layl-words");
 
@@ -44,6 +59,7 @@ async function main() {
   const args = process.argv.slice(2);
   const dryRun = args.includes("--dry-run");
   const force = args.includes("--force");
+  const refused = args.includes("--refused");
   const all = args.includes("--all");
   const chunk = flag(args, "--chunk", 6);
   const limit = flag(args, "--limit", Infinity);
@@ -80,7 +96,8 @@ async function main() {
       const timeline = parseAyahTimeline(t.ayahTimings);
       if (!timeline || timeline.surahNumber !== t.surahNumber) return [];
       const row = t.ayahTimings as Record<string, unknown>;
-      if (!force && row.wordsCheck === WORDS_VERSION) return [];
+      const measured = row.wordsCheck === WORDS_VERSION;
+      if (refused ? !measured : !force && measured) return [];
       // Words are measured against the timings *and* the passes: both are
       // served, and a pass is an ayah recited again.
       const timings = [...timeline.timings, ...(timeline.passes ?? [])].map((x) => ({
@@ -88,12 +105,15 @@ async function main() {
         startSeconds: x.startSeconds,
         endSeconds: x.endSeconds,
       }));
+      const only = refused ? unlitEntries(timings, parseWords(row) ?? []) : undefined;
+      if (only && only.length === 0) return [];
       const key = createHash("sha1")
         .update(`${WORDS_VERSION}|${t.originalAudioUrl ?? t.audioUrl}|${JSON.stringify(row.timings)}`)
+        .update(only ? `|refused2|${JSON.stringify(only)}` : "")
         .digest("hex")
         .slice(0, 16);
-      const seconds = Math.max(0, ...timings.map((x) => x.endSeconds));
-      return [{ t, timeline, timings, cache: path.join(CACHE, `${t.id}-${key}.json`), seconds }];
+      const seconds = jobSeconds({ audioPath: "", surahNumber: timeline.surahNumber, timings, only });
+      return [{ t, timeline, timings, only, cache: path.join(CACHE, `${t.id}-${key}.json`), seconds }];
     })
     .slice(0, limit);
   const hours = due.reduce((s, d) => s + d.seconds, 0) / 3600;
@@ -136,7 +156,12 @@ async function main() {
     });
     try {
       const out = await measureWordTimes(
-        ready.map(({ d, c }) => ({ audioPath: c.filePath, surahNumber: d.timeline.surahNumber, timings: d.timings })),
+        ready.map(({ d, c }) => ({
+          audioPath: c.filePath,
+          surahNumber: d.timeline.surahNumber,
+          timings: d.timings,
+          ...(d.only ? { only: d.only } : {}),
+        })),
       );
       for (let k = 0; k < ready.length; k++) {
         const { d } = ready[k];
@@ -174,9 +199,10 @@ async function main() {
       continue;
     }
     backup.push({ id: d.t.id, ayahTimings: now });
+    const words = d.only ? { ...storedWords(r), words: mergedWords(d.timings, parseWords(now) ?? [], r.ayat) } : storedWords(r);
     await prisma.track.update({
       where: { id: d.t.id },
-      data: { ayahTimings: { ...now, ...storedWords(r) } as Prisma.InputJsonValue },
+      data: { ayahTimings: { ...now, ...words } as Prisma.InputJsonValue },
     });
     written++;
   }

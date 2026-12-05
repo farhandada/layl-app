@@ -72,6 +72,7 @@
     "words:measure": "tsx scripts/word-times.ts",
     "test:word-light": "tsx --conditions=react-server scripts/test-word-light.ts",
     "test:words-phone": "tsx scripts/test-words-phone.ts",
+    "test:word-order": "sh -c '\"${FORCED_ALIGN_PYTHON:-$HOME/.cache/forced-align/venv/bin/python}\" scripts/test_word_order.py'",
     "ayat:published": "tsx scripts/published-timings.ts",
     "timings:feedback": "tsx scripts/timing-feedback.ts",
     "timings:flag": "tsx --conditions=react-server scripts/timing-flag.ts",

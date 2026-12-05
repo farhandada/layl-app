@@ -25,7 +25,7 @@ function check(label: string, ok: boolean, detail = "") {
   console.log(`${ok ? "ok  " : "FAIL"}  ${label.padEnd(60)} ${detail}`);
 }
 
-type Ayah = { ayah: number; startSeconds: number; wordStarts?: number[] };
+type Ayah = { ayah: number; startSeconds: number; wordStarts?: number[]; wordOrder?: number[] };
 
 async function open(page: Page): Promise<Ayah[]> {
   await page.request.get(`${BASE}/api/dev/as?role=owner`, { maxRedirects: 0 });
@@ -110,7 +110,8 @@ async function main() {
   const ayat = await open(page);
 
   // An ayah of four or more words whose second and third share a line.
-  const lit = ayat.filter((a) => (a.wordStarts?.length ?? 0) >= 4);
+  // Said straight through: the going-back ones have their own section.
+  const lit = ayat.filter((a) => (a.wordStarts?.length ?? 0) >= 4 && !a.wordOrder);
   let target: Ayah | null = null;
   for (const a of lit) {
     await seekPlaying(page, a.wordStarts![1] + 0.05, 0.25);
@@ -271,6 +272,58 @@ async function main() {
   await page.waitForTimeout(400);
   const on = await state(page);
   check("Words on: the patch is back on the word", on.pills.length === 1 && on.index >= 0, `t=${on.t.toFixed(2)} ayah ${on.ayah}, ${on.pills.length} shown, word ${on.index}`);
+
+  // 3b. A reciter going back inside the ayah (lib/word-light.ts, `order`):
+  // the light goes back to the word said again, placed there (a fade, like
+  // a seek), never glided backwards across the line.
+  const back = ayat.find((a) => a.wordOrder && a.wordStarts);
+  if (!back) {
+    check("an ayah where the reciter goes back (55:33 locally: pnpm words:measure)", false, "none served");
+  } else {
+    const order = back.wordOrder!;
+    const bs = back.wordStarts!;
+    const j = order.findIndex((k, i) => i > 0 && k <= order[i - 1]);
+    console.log(`=== ${SURAH}:${back.ayah}: word ${order[j - 1]} back to word ${order[j]} at ${bs[j].toFixed(2)}s ===`);
+    await seekPlaying(page, bs[j] - 0.25, 0.25);
+    await page.evaluate(() => document.querySelector("audio")!.pause());
+    await page.waitForTimeout(400);
+    const pre = await state(page);
+    check("before going back: the word it got to", pre.ayah === back.ayah && pre.index === order[j - 1], `word ${pre.index}, want ${order[j - 1]}`);
+    await seekPlaying(page, bs[j] - 0.1, 0.25);
+    await page.waitForFunction((at) => document.querySelector("audio")!.currentTime >= at, bs[j] + 0.02, { polling: 5, timeout: 30_000 });
+    // Every frame for 600ms: a glide would pass through places between.
+    const run = await page.evaluate(
+      () =>
+        new Promise<{ cx: number; pill: number }[]>((done) => {
+          const out: { cx: number; pill: number }[] = [];
+          const pills = Array.from(document.querySelectorAll<HTMLElement>("li[role=presentation] > div"));
+          const t0 = performance.now();
+          const tick = () => {
+            for (const p of pills)
+              if (Number(getComputedStyle(p).opacity) > 0.5) {
+                const r = p.getBoundingClientRect();
+                out.push({ cx: Math.round((r.left + r.right) / 2), pill: pills.indexOf(p) });
+              }
+            if (performance.now() - t0 < 600) requestAnimationFrame(tick);
+            else done(out);
+          };
+          requestAnimationFrame(tick);
+        }),
+    );
+    // Read paused at a time past the jump, as section 1 reads: paused right
+    // after playing, WebKit's clock steps back a tenth of a second or so.
+    await seekPlaying(page, bs[j] + 0.08, 0.25);
+    await page.evaluate(() => document.querySelector("audio")!.pause());
+    await page.waitForTimeout(400);
+    const post = await state(page);
+    check("going back: the word said again is lit", post.ayah === back.ayah && post.index === order[j], `t=${post.t.toFixed(2)} word ${post.index}, want ${order[j]} (starts ${bs.slice(j - 1, j + 2).join(", ")})`);
+    const p0 = post.pills[0];
+    check("…with the patch on it", post.word !== null && post.pills.length === 1 && Math.abs(p0.cx - post.word.cx) < 3);
+    const from = pre.word?.cx ?? 0;
+    const to = post.word?.cx ?? 0;
+    const mid = run.filter((f) => (f.cx - from) * (f.cx - to) < 0 && Math.abs(f.cx - from) > 2 && Math.abs(f.cx - to) > 2);
+    check("…placed there, not glided back across the line", mid.length === 0, `${Math.round(from)} → ${Math.round(to)} through ${mid.map((f) => f.cx).join(",")}`);
+  }
 
   // 4. Nothing lit word by word where the ayah has no words.
   const whole = ayat.find((a) => !a.wordStarts && a.ayah > 0);

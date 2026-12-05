@@ -27,6 +27,7 @@ export type TimedAyah = {
    * (lib/word-light.ts); absent, the ayah lights whole.
    */
   wordStarts?: number[];
+  wordOrder?: number[];
 };
 
 export type AyahTimelineData = {
@@ -240,6 +241,7 @@ export default function FollowAlong({
   const hasWords = timeline.ayat.some((a) => a.wordStarts);
   const activeEntry = active >= 0 ? timeline.ayat[active] : null;
   const wordStarts = wordsOn ? activeEntry?.wordStarts : undefined;
+  const wordOrder = activeEntry?.wordOrder;
   const pausedAt = isPlaying ? null : currentTime;
   const patchLayerRef = useRef<HTMLLIElement>(null);
   const patchRef = useRef<WordPatch | null>(null);
@@ -259,7 +261,10 @@ export default function FollowAlong({
     }
     const li = listRef.current?.querySelector(`li[data-ayah="${activeAyah}"]`);
     const spans = li ? Array.from(li.querySelectorAll<HTMLElement>("[data-word]")) : [];
-    if (spans.length !== wordStarts.length) {
+    // Start i lights word wordOrder[i]: a reciter going back inside the
+    // ayah has more starts than words (lib/word-light.ts).
+    const wordOf = (i: number) => (wordOrder ? wordOrder[i] : i);
+    if (wordOrder ? wordOrder.some((k) => k >= spans.length) : spans.length !== wordStarts.length) {
       patch.hide();
       return;
     }
@@ -273,11 +278,17 @@ export default function FollowAlong({
       const prev = litWordRef.current;
       if (first || !prev || prev.entry !== activeEntry || prev.index !== index) {
         first = false;
-        spans.forEach((el, i) => el.toggleAttribute("data-now", i === index));
+        const word = index < 0 ? -1 : wordOf(index);
+        spans.forEach((el, i) => el.toggleAttribute("data-now", i === word));
         if (index < 0) patch.hide();
         else
-          patch.show(spans[index], {
-            glide: isPlaying && prev?.entry === activeEntry && prev.index === index - 1,
+          patch.show(spans[word], {
+            // On to the next word as said; going back is placed, like a seek.
+            glide:
+              isPlaying &&
+              prev?.entry === activeEntry &&
+              prev.index === index - 1 &&
+              wordOf(index - 1) === word - 1,
             fadeIn: fadeInRef.current,
           });
         fadeInRef.current = false;
@@ -295,7 +306,7 @@ export default function FollowAlong({
       watch.disconnect();
       spans.forEach((el) => el.removeAttribute("data-now"));
     };
-  }, [open, wordStarts, activeEntry, activeAyah, isPlaying, readTime, pausedAt]);
+  }, [open, wordStarts, wordOrder, activeEntry, activeAyah, isPlaying, readTime, pausedAt]);
   const toggleWords = () => {
     fadeInRef.current = !wordsOn;
     setWordsOn(!wordsOn);

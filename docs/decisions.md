@@ -3271,6 +3271,46 @@ by…"), so the ab icon stays, and the row is shared by each chip's own width
 label changing ("2 of 5") moves nothing. Whole on a 375pt phone;
 `pnpm test:words-phone` holds it (failed with the first, rounder shares).
 
+**A reciter going back inside an ayah, lit as said (Dec 4 2026).** The owner
+saw recitations without word by word and asked why, and that a reciter going
+back "to a different part of that ayah" be handled too. Why some had none:
+76% of ayat pass across the library; whole recordings went without because
+85 of Hassan Saleh's 114 (imported after the Dec 3 library run, through
+`ayat:published`, which never measures words) were unmeasured, and 44
+recordings had ayat re-timed after their words (wordsFor refuses a start
+moved >0.01s; words:measure skipped any row already stamped). Hassan
+Saleh's are measured; `words:measure --refused` reads again only the ayat of
+measured rows that light whole (refused or re-timed) and merges.
+
+Going back is what rules 2 and 3 refuse, so a refused ayah is tried again in
+the order said (`spoken_order`, scripts/word_times.py), the same three rules
+held over that order. What it took, each from Maher's 55:33 ("...aqtari
+s-samawati wal-ard", breath, back to "in istata'tum" at 159.5s): the whole
+window's reading heard the restart as "التُمْ", so the first guess jumped to
+the wrong word; reading 2.5s before and 1s after a guessed jump alone hears
+it whole. Aligned in the whole window, "as-samawati" before the jump scored
+0.14; each run aligned in its own window (cut where the jump was heard, from
+0.6s before it: 0.25 cut into "an" and the held word before "held" it)
+scores it like any other. Al-Ajmy's 19:69, which the whole window hears as
+blanks over "ashaddu 'ala r-rahm", is found by reading blank stretches
+≥1.5s alone first. A jump counts only when the word after it is heard next
+too (one word heard again is as often a mishearing). On Ar-Rahman and Maryam:
+all four known repeats lit plus 19:9, 19:17, 19:49; each jump checked by
+reading both sides alone (same words, starts within 0.05s); nothing that
+passed before changed; Ar-Rahman's remaining refusals are the refrain's
+"ala'i" scoring 0.44-0.50 on its madd, not repeats.
+
+Stored as `order` beside `starts` (a word index per start); served as
+`wordOrder`. wordsFor refuses an order that doesn't start on the first word,
+end on the last, hold every word, or steps forward past the next word (a
+word lit that was never said). Old clients and the old server see more
+starts than words and light the ayah whole, so no WORDS_VERSION bump. On the
+phone the light goes back as a seek does: the old patch fades, the new is
+placed; it glides only to the next word said. `pnpm test:word-light`,
+`pnpm test:word-order` (the real readings as fixtures), `pnpm
+test:words-phone` (55:33 locally: word 10 back to word 3, no glide); each
+failed with its change reverted.
+
 ## Conventions
 
 - **Comments explain *why*, not *what*.** Most valuable on the non-obvious

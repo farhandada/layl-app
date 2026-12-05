@@ -12,10 +12,14 @@ the Basmala, ayah 0 the Basmala alone), in a window from its start to the
 next entry's start. The ayah timeline is already measured or published, so
 this only places words inside a few seconds.
 
-Writes {"ayat": [{ayah, at, starts}], "checked": n, "passed": n}: one entry
-per *passing* timing, `at` the ayah start it was measured against (the
-server refuses words whose ayah has since moved), `starts` one per word in
-the order the app splits the text on whitespace, seconds in the file.
+Writes {"ayat": [{ayah, at, starts[, order]}], "checked": n, "passed": n}:
+one entry per *passing* timing, `at` the ayah start it was measured against
+(the server refuses words whose ayah has since moved), `starts` one per word
+in the order the app splits the text on whitespace, seconds in the file —
+or, where the reciter went back inside the ayah, one per word *said*, with
+`order` saying which word of the text each is (below). spec `only`:
+[[ayah, startSeconds]] measures those entries alone (`words:measure
+--refused`).
 
 **An entry passes only if two readings agree.** A wrong word lit is a wrong
 label, and the owner can hear one at once. Measured on four recordings
@@ -42,7 +46,20 @@ stretches one copy over both and lights the wrong word for a second (Maher's
 
 On the four recordings 301 of 355 entries pass (85%), and all four repeats
 found while building it (55:31, 55:33, 19:67, 19:69) are refused;
-refused ones light whole, as before. Starts only: a word's *end* is its last letter's first
+refused ones light whole, as before.
+
+**A reciter going back is then lit as said** (Dec 4 2026, the owner: "we
+also need to be able to implement that"). An entry refused as written is
+tried again in the order the reciter said it (`spoken_order`): the text
+walked forward through what was heard, a word heard again behind the cursor
+a jump back. The whole window's reading garbles words across a jump, so
+first every stretch it heard as blanks, and then a few seconds around each
+guessed jump, are read again alone and spliced in; each run of the order is
+then force-aligned in its own window, cut where the jump was heard, and
+rules 1-3 hold over the whole order. On Maher's Ar-Rahman and Al-Ajmy's
+Maryam this lit all four known repeats and three more (19:9, 19:17, 19:49);
+every jump was checked by reading each side of it alone (same words, starts
+within 0.05s), and no entry that passed before changed. Starts only: a word's *end* is its last letter's first
 frame, not a held note's end, and nothing should run on it.
 """
 import json, os, re, subprocess, sys
@@ -79,6 +96,21 @@ HELD_SECONDS = 1.5
 # A word given less than this was squeezed somewhere it doesn't fit.
 MIN_WORD_SECONDS = 0.1
 
+# A reciter going back (`spoken_order`): how far back, and how many times
+# in one ayah. Measured on the repeats known (see spoken_order).
+MAX_BACK_WORDS = 12
+MAX_GOING_BACK = 3
+# A run after a jump back is aligned from this far before the jump word was
+# heard. 0.25 cut into Maher's restart at 55:33 ("an" sounds from ~160.3,
+# heard at 160.7), and the held word before it then "held" an "an".
+JUMP_LEAD = 0.6
+# Around a guessed jump, this much is read again alone (seconds before and
+# after where the jump word was heard): the word or two the reciter stopped
+# on and the one he went back to.
+REREAD_BEFORE = 2.5
+REREAD_AFTER = 1.0
+DEBUG = bool(os.environ.get("WORDS_DEBUG"))
+
 MARKS = re.compile(r"[ً-ٰٟۖ-ۭـ]")
 
 
@@ -93,16 +125,26 @@ def sim(a, b):
     return SequenceMatcher(None, norm(a), norm(b)).ratio()
 
 
-def agree(text_words, forced_starts, free):
-    """Rule 2: does the free reading find the same words, once, at the same times?"""
-    # The mushaf prints the vocative fused (يَٰٓأَيُّهَا is one word); a free
-    # reading hears "ya" and "ayyuha". Joined, keeping where "ya" starts.
+def join_vocative(free):
+    """The mushaf prints the vocative fused (يَٰٓأَيُّهَا is one word); a free
+    reading hears "ya" and "ayyuha". Joined, keeping where "ya" starts."""
     joined = []
     for w, t in free:
         if joined and norm(joined[-1][0]) == "يا":
             joined[-1] = (joined[-1][0] + w, joined[-1][1])
         else:
             joined.append((w, t))
+    return joined
+
+
+def agree(text_words, forced_starts, free):
+    """Rule 2: does the free reading find the same words, once, at the same times?
+
+    `text_words` is what was said in order: the ayah's words, or with a
+    reciter going back, the ayah's words with the stretch said again
+    (`spoken_order`), so a word said twice is expected twice there and
+    still refused anywhere else."""
+    joined = join_vocative(free)
     j, used, matched = 0, set(), []
     for k, word in enumerate(text_words):
         for m in range(j, min(len(joined), j + 4)):
@@ -113,10 +155,69 @@ def agree(text_words, forced_starts, free):
                 break
     extra = [joined[m][0] for m in range(len(joined)) if m not in used]
     if any(len(norm(x)) >= 2 and max(sim(x, t) for t in text_words) >= 0.8 for x in extra):
+        if DEBUG:
+            print(f"    rule 2: heard again {extra}", flush=True)
         return False  # a text word heard twice: a repeat
     if len(matched) < len(text_words) * MIN_HEARD:
+        if DEBUG:
+            print(f"    rule 2: heard {len(matched)}/{len(text_words)}", flush=True)
         return False
+    if DEBUG and max(matched, default=9.0) > AGREE_SECONDS:
+        print(f"    rule 2: off by {max(matched, default=9.0):.2f}s", flush=True)
     return max(matched, default=9.0) <= AGREE_SECONDS
+
+
+def spoken_order(words, free, drop_faint=False):
+    """The ayah's words in the order the reciter said them, going back, or None.
+
+    Returns (order, jumps): text indices in the order said, and for each jump
+    back (index into order, the time it was heard).
+
+    Read off the free reading: it walks forward through the text, and a word
+    heard again behind where it has got to is the reciter going back. Only a
+    guess at the order: the forced alignment then has to place every word of
+    it, and rules 1-3 hold over it, so a wrong guess is refused, never lit.
+    A jump back counts only when the word after it is heard next as well (a
+    single word heard again is as often a mishearing of a near one: the
+    "bima"/"lima" lesson in HELD_SECONDS).
+
+    The word just before a jump back is often heard faintly: across a jump
+    the whole window's reading garbles it (Maher's 55:33 "as-samawati" as
+    "التُمْ", 0.6 alike). Said whole or broken off? `drop_faint` is the
+    second guess, leaving it to the star; the caller tries both.
+    """
+    heard = [(w, t) for w, t in join_vocative(free) if len(norm(w)) >= 2]
+    n = len(words)
+    order, cur, back, faint = [], -1, 0, False
+    # The last step forward: where it came from, and how clearly it was heard.
+    step = None
+    jumps = []
+    for i, (w, at) in enumerate(heard):
+        ahead = next((m for m in range(cur + 1, min(n, cur + 4)) if sim(words[m], w) >= 0.6), None)
+        if ahead is not None:
+            step = (cur, len(order), sim(words[ahead], w))
+            order.extend(range(cur + 1, ahead + 1))
+            cur = ahead
+            continue
+        after = heard[i + 1][0] if i + 1 < len(heard) else None
+        for m in range(max(0, cur - MAX_BACK_WORDS), cur + 1):
+            if (sim(words[m], w) >= 0.8 and after is not None and m + 1 < n
+                    and sim(words[m + 1], after) >= 0.6):
+                if step is not None and step[2] < 0.8 and step[0] >= m:
+                    faint = True
+                    if drop_faint:
+                        cur = step[0]
+                        del order[step[1]:]
+                jumps.append((len(order), at))
+                order.append(m)
+                cur = m
+                back += 1
+                step = None
+                break
+    order.extend(range(cur + 1, n))
+    if back == 0 or back > MAX_GOING_BACK or (drop_faint and not faint):
+        return None
+    return order, jumps
 
 
 def run(model, seg):
@@ -151,7 +252,7 @@ def run(model, seg):
             model.to(DEVICE)
 
 
-def held_holds_another(proc, model, wave, words, starts, next_start):
+def held_holds_another(proc, model, wave, words, starts, next_start, order=None):
     """Rule 3: where one word would stay lit a long time, is it only that word?
 
     The free reading of a whole ayah's window can hear nothing at all over
@@ -164,7 +265,11 @@ def held_holds_another(proc, model, wave, words, starts, next_start):
     only itself.
     """
     bounds = starts + [next_start]
-    for i, word in enumerate(words):
+    # With a reciter going back the same word is said twice: "another" is
+    # another word of the text, never this one again.
+    order = order or list(range(len(words)))
+    for i, k in enumerate(order):
+        word = words[k]
         a, b = bounds[i], bounds[i + 1]
         if b - a < HELD_SECONDS:
             continue
@@ -176,7 +281,9 @@ def held_holds_another(proc, model, wave, words, starts, next_start):
             w = h["word"]
             if len(norm(w)) < 2 or sim(w, word) >= 0.8:
                 continue
-            if any(sim(w, other) >= 0.8 for j, other in enumerate(words) if j != i):
+            if any(sim(w, other) >= 0.8 for j, other in enumerate(words) if j != k):
+                if DEBUG:
+                    print(f"    rule 3: {word} {a:.1f}-{b:.1f}s holds {w}", flush=True)
                 return True
     return False
 
@@ -228,8 +335,13 @@ def measure(proc, model, corpus, job):
     total = wave.numel() / SR
 
     timings = sorted(spec["timings"], key=lambda t: t["startSeconds"])
+    # Some entries only (`only`: [[ayah, startSeconds]]), every entry still
+    # there to bound its neighbours' windows as in a full run.
+    only = {(a, round(at, 2)) for a, at in spec["only"]} if spec.get("only") is not None else None
     out, checked = [], 0
     for k, t in enumerate(timings):
+        if only is not None and (t["ayah"], round(t["startSeconds"], 2)) not in only:
+            continue
         text = text_of(t["ayah"])
         words = text.split() if text else []
         if not words:
@@ -251,47 +363,165 @@ def measure(proc, model, corpus, job):
 
         logp = torch.log_softmax(logits, dim=-1)
         logp = torch.cat([logp, torch.full((1, logp.shape[1], 1), STAR_LOGP)], dim=-1)
-        # star, word, star, word, ... star: a pause may fall between any two
-        # words (a waqf mid-ayah, a breath); without the star it would be
-        # charged to the letters either side.
-        ids, spans_of = [star], []
-        for w in words:
-            own = [vocab[ch] for ch in w if ch in vocab and vocab[ch] != delim]
-            if not own:
-                spans_of = None
-                break
-            spans_of.append((len(ids), len(ids) + len(own) - 1))
-            ids.extend(own)
-            ids.append(star)
-        if spans_of is None:
+
+        why = []
+
+        def aligned_starts(said, lp, offset, r):
+            """Rule 1: where each of `said` starts in frames `lp`, or None."""
+            # star, word, star, word, ... star: a pause may fall between any
+            # two words (a waqf mid-ayah, a breath); without the star it would
+            # be charged to the letters either side.
+            ids, spans_of = [star], []
+            for w in said:
+                own = [vocab[ch] for ch in w if ch in vocab and vocab[ch] != delim]
+                if not own:
+                    return None
+                spans_of.append((len(ids), len(ids) + len(own) - 1))
+                ids.extend(own)
+                ids.append(star)
+            try:
+                aligned, scores = torchaudio.functional.forced_align(
+                    lp, torch.tensor([ids], dtype=torch.int32), blank=blank)
+            except Exception:
+                return None
+            spans = torchaudio.functional.merge_tokens(aligned[0], scores[0].exp())
+            if len(spans) != len(ids):
+                return None
+            starts = []
+            for a, b in spans_of:
+                letters = spans[a:b + 1]
+                frames = sum(s.end - s.start for s in letters)
+                score = sum(s.score * (s.end - s.start) for s in letters) / max(1, frames)
+                s0 = offset + spans[a].start * r
+                s1 = offset + spans[b].end * r
+                if score < MIN_SCORE or s1 - s0 < MIN_WORD_SECONDS:
+                    why.append(f"rule 1 at {said[len(starts)]} ({score:.2f}, {s1 - s0:.2f}s)")
+                    return None
+                starts.append(s0)
+            return starts
+
+        def holds_up(order, starts, heard):
+            """Rules 2 and 3 over the words said in `order`."""
+            said = [words[i] for i in order]
+            if not agree(said, starts, heard):
+                why.append("rule 2: " + " ".join(f"{w}@{x:.1f}" for w, x in zip(said, starts)))
+                return None
+            if held_holds_another(proc, model, wave, words, starts, nxt, order):
+                why.append("rule 3")
+                return None
+            return starts
+
+        def frames(a, b):
+            piece = wave[int(a * SR):int(b * SR)]
+            with torch.inference_mode():
+                lg = run(model, piece)
+            r = piece.numel() / lg.shape[1] / SR
+            lp = torch.log_softmax(lg, dim=-1)
+            lp = torch.cat([lp, torch.full((1, lp.shape[1], 1), STAR_LOGP)], dim=-1)
+            heard = [(w["word"], a + w["start_offset"] * r)
+                     for w in proc.decode(lg[0].argmax(-1), output_word_offsets=True).word_offsets]
+            return lp, r, heard
+
+        def placed_in_runs(order, jumps):
+            """A reciter going back: each run of the order aligned in its own
+            window, cut where the jump back was heard.
+
+            Not the whole ayah's window: the model reads a window in context,
+            and across a jump it garbles the words either side of it. Maher's
+            55:33 says "aqtari s-samawati" and goes back; in the whole window
+            the free reading hears "التُمْ" and "as-samawati" scores 0.14, read
+            up to the jump it is heard whole."""
+            # Each run from a little before its jump word was heard (a free
+            # reading's start can be late, and a window that cuts into a word
+            # garbles it), to where the next jump word was heard; the stars
+            # take whatever of a neighbour a window holds.
+            cuts = [(0, start, None)] + [(i, at - JUMP_LEAD, at) for i, at in jumps] + [(len(order), None, end)]
+            starts, heard, said = [], [], []
+            for (i, a, _), (j, _, b) in zip(cuts, cuts[1:]):
+                a = max(start, a)
+                if b - a < 0.3:
+                    why.append("run too short")
+                    return None
+                lp, r, h = frames(a, b)
+                run_words = order[i:j]
+                if j < len(order):
+                    # Where this run got to before going back, as its own
+                    # window hears it: 55:33's first run reaches "wal-ard",
+                    # which the whole window's reading never heard at all.
+                    reach, at = run_words[-1], run_words[0] - 1
+                    for w, _ in join_vocative(h):
+                        nxt_word = next((m for m in range(at + 1, min(len(words), at + 4))
+                                         if sim(words[m], w) >= 0.6), None)
+                        if nxt_word is not None:
+                            at = nxt_word
+                    run_words = list(range(run_words[0], max(reach, at) + 1))
+                got = aligned_starts([words[x] for x in run_words], lp, a, r)
+                if got is None:
+                    return None
+                starts += got
+                heard += h
+                said += run_words
+            order[:] = said
+            return holds_up(said, starts, heard)
+
+        order = list(range(len(words)))
+        starts = aligned_starts(words, logp, start, ratio)
+        if starts is not None:
+            starts = holds_up(order, starts, free)
+        if starts is None:
+            # A reciter going back inside the ayah: said in the order the free
+            # reading heard, then held to the same three rules over that order.
+            # Where it went back is read again alone and spliced in, until the
+            # guess holds still: the whole window heard Maher's restart at
+            # 55:33, "in istata'tum" (159.5s), as "التُمْ", so the first guess
+            # jumped to the "an" after it; read alone, it is heard whole.
+            heard_as = free
+            # A long stretch the whole window heard as blanks is read alone
+            # first: Al-Ajmy's 19:69 goes back over "ashaddu 'ala r-rahm" in
+            # 822.8-827.8s, which the whole window hears as nothing at all
+            # (the stretch rule 3 reads, used here to find the order).
+            edges = [start] + [x for _, x in free] + [end]
+            for a, b in zip(edges, edges[1:]):
+                if b - a >= HELD_SECONDS:
+                    _, _, again = frames(max(start, a - 0.2), min(end, b + 0.2))
+                    inside = [(w, x) for w, x in again if a + 0.15 < x < b - 0.15]
+                    heard_as = sorted([*heard_as, *inside], key=lambda wx: wx[1])
+            for _ in range(MAX_GOING_BACK):
+                guess = spoken_order(words, heard_as)
+                if guess is None:
+                    break
+                spliced = heard_as
+                for _, at in guess[1]:
+                    a, b = max(start, at - REREAD_BEFORE), min(end, at + REREAD_AFTER)
+                    _, _, again = frames(a, b)
+                    inside = [(w, x) for w, x in again if a + 0.3 <= x <= b - 0.3]
+                    spliced = ([(w, x) for w, x in spliced if x < a + 0.3]
+                               + inside + [(w, x) for w, x in spliced if x > b - 0.3])
+                if spliced == heard_as:
+                    break
+                heard_as = spliced
+            if DEBUG:
+                print("    heard as: " + json.dumps(heard_as, ensure_ascii=False), flush=True)
+            for drop in (False, True):
+                spoken = spoken_order(words, heard_as, drop)
+                if spoken is not None:
+                    order = spoken[0]
+                    starts = placed_in_runs(*spoken)
+                    if starts is not None:
+                        break
+        if DEBUG:
+            print(f"  {t['ayah']}: {'pass' if starts else 'refused ' + '; '.join(why)}"
+                  f"{' order ' + str(order) if starts and order != list(range(len(words))) else ''}"
+                  f" | free: {' '.join(f'{w}@{x:.1f}' for w, x in free)}", flush=True)
+        if starts is None:
             continue
-        try:
-            aligned, scores = torchaudio.functional.forced_align(
-                logp, torch.tensor([ids], dtype=torch.int32), blank=blank)
-        except Exception:
-            continue
-        spans = torchaudio.functional.merge_tokens(aligned[0], scores[0].exp())
-        if len(spans) != len(ids):
-            continue
-        starts, ok = [], True
-        for a, b in spans_of:
-            letters = spans[a:b + 1]
-            frames = sum(s.end - s.start for s in letters)
-            score = sum(s.score * (s.end - s.start) for s in letters) / max(1, frames)
-            s0 = start + spans[a].start * ratio
-            s1 = start + spans[b].end * ratio
-            if score < MIN_SCORE or s1 - s0 < MIN_WORD_SECONDS:
-                ok = False
-                break
-            starts.append(s0)
-        if not ok or not agree(words, starts, free):
-            continue
-        if held_holds_another(proc, model, wave, words, starts, nxt):
-            continue
-        out.append({"ayah": t["ayah"], "at": t["startSeconds"],
-                    "starts": [round(s, 2) for s in starts]})
+        entry = {"ayah": t["ayah"], "at": t["startSeconds"], "starts": [round(s, 2) for s in starts]}
+        if order != list(range(len(words))):
+            entry["order"] = order
+        out.append(entry)
     json.dump({"ayat": out, "checked": checked, "passed": len(out)}, open(job["out"], "w"))
     print(f"words {len(out)}/{checked} {job['audio']}", flush=True)
 
 
-main()
+if __name__ == "__main__":
+    main()

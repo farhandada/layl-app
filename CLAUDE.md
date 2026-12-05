@@ -225,8 +225,12 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   (`scripts/word_times.py`, `lib/word-light.ts`): every word scores ≥0.5,
   a free reading finds the same words once at the same times, and a word
   lit ≥1.5s, read alone, holds no other word of its ayah (a reciter going
-  back). Stored in `ayahTimings.words` (`wordsCheck`), keyed by the ayah
-  start measured against; anything else lights the ayah whole. Starts only,
+  back). A reciter going back inside an ayah is lit as said
+  (`spoken_order`, `order` per start, `wordOrder` served; refused unless it
+  covers every word and only steps on or back; `pnpm test:word-order`).
+  Stored in `ayahTimings.words` (`wordsCheck`), keyed by the ayah start
+  measured against; anything else lights the ayah whole. Re-timing leaves
+  words stale: `pnpm words:measure --all --refused`. Starts only,
   served 0.12s early; the patch glides along a line (`lib/word-patch.ts`),
   the "Word by word" chip switches it. `pnpm words:measure`, `pnpm test:word-light`,
   `pnpm test:words-phone`.

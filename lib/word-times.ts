@@ -32,6 +32,8 @@ export type WordTimesJob = {
   audioPath: string;
   surahNumber: number;
   timings: { ayah: number; startSeconds: number; endSeconds: number }[];
+  /** Measure only these entries ([ayah, startSeconds]); all of `timings` still bound the windows. */
+  only?: [number, number][];
 };
 
 export type WordTimesResult = { ayat: MeasuredAyahWords[]; checked: number; passed: number };
@@ -53,13 +55,17 @@ export async function measureWordTimes(jobs: WordTimesJob[]): Promise<(WordTimes
     const batch = await Promise.all(
       jobs.map(async (job, i) => {
         const spec = path.join(dir, `spec-${i}.json`);
-        await fs.writeFile(spec, JSON.stringify({ surah: job.surahNumber, timings: job.timings }), "utf8");
+        await fs.writeFile(
+          spec,
+          JSON.stringify({ surah: job.surahNumber, timings: job.timings, ...(job.only ? { only: job.only } : {}) }),
+          "utf8",
+        );
         return { audio: job.audioPath, corpus, spec, out: path.join(dir, `out-${i}.json`) };
       }),
     );
     const jobsPath = path.join(dir, "jobs.json");
     await fs.writeFile(jobsPath, JSON.stringify(batch), "utf8");
-    const seconds = jobs.reduce((sum, j) => sum + Math.max(0, ...j.timings.map((t) => t.endSeconds)), 0);
+    const seconds = jobs.reduce((sum, j) => sum + jobSeconds(j), 0);
     await execFileAsync(PYTHON, [script, "--batch", jobsPath], {
       // Whole milliseconds, as lib/measured-words.ts explains.
       timeout: Math.ceil(Math.max(MIN_TIMEOUT_MS, seconds * TIMEOUT_PER_SECOND_MS)),
@@ -83,6 +89,47 @@ export async function measureWordTimes(jobs: WordTimesJob[]): Promise<(WordTimes
   } finally {
     await fs.rm(dir, { recursive: true, force: true }).catch(() => {});
   }
+}
+
+/** Seconds of recitation a job reads: the whole timeline, or only its chosen entries' windows. */
+export function jobSeconds(job: WordTimesJob): number {
+  if (!job.only) return Math.max(0, ...job.timings.map((t) => t.endSeconds));
+  const chosen = new Set(job.only.map(([a, at]) => `${a}@${at.toFixed(2)}`));
+  return job.timings
+    .filter((t) => chosen.has(`${t.ayah}@${t.startSeconds.toFixed(2)}`))
+    .reduce((sum, t) => sum + Math.max(0, t.endSeconds - t.startSeconds), 0);
+}
+
+/**
+ * The ayat of a measured row that light whole: refused when measured, or
+ * re-timed since (its words keyed by a start that has moved). What
+ * `words:measure --refused` reads again.
+ */
+export function unlitEntries(
+  timings: { ayah: number; startSeconds: number }[],
+  words: MeasuredAyahWords[],
+): [number, number][] {
+  return timings
+    .filter((t) => !words.some((w) => w.ayah === t.ayah && Math.abs(w.at - t.startSeconds) <= 0.01))
+    .map((t) => [t.ayah, t.startSeconds]);
+}
+
+/**
+ * Words measured again for some entries, merged onto the row's: what still
+ * matches a timing is kept, what no longer does (re-timed) goes, the new
+ * replace any for the same entry.
+ */
+export function mergedWords(
+  timings: { ayah: number; startSeconds: number }[],
+  kept: MeasuredAyahWords[],
+  fresh: MeasuredAyahWords[],
+): MeasuredAyahWords[] {
+  const same = (w: MeasuredAyahWords, t: { ayah: number; startSeconds: number }) =>
+    w.ayah === t.ayah && Math.abs(w.at - t.startSeconds) <= 0.01;
+  return timings.flatMap((t) => {
+    const hit = fresh.find((w) => same(w, t)) ?? kept.find((w) => same(w, t));
+    return hit ? [hit] : [];
+  });
 }
 
 /** What goes into `ayahTimings` beside the timings these were measured on. */

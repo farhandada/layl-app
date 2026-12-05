@@ -20,6 +20,11 @@ export type TimedAyah = {
    * (lib/word-light.ts); absent, the ayah lights whole.
    */
   wordStarts?: number[];
+  /**
+   * Which word each of `wordStarts` lights, where the reciter went back
+   * inside the ayah (lib/word-light.ts); absent, start i lights word i.
+   */
+  wordOrder?: number[];
 };
 
 /**
@@ -65,7 +70,7 @@ export function timedAyat(
       const end = edited ? toEditedTime(edited, t.endSeconds) : t.endSeconds;
       const measured = wordsFor(timeline.words, t, text.split(/\s+/).filter(Boolean).length);
       const wordStarts = measured
-        ? startsInEditedTime(measured, edited ? (x) => toEditedTime(edited, x) : null)
+        ? startsInEditedTime(measured.starts, edited ? (x) => toEditedTime(edited, x) : null)
         : null;
 
       return {
@@ -78,6 +83,7 @@ export function timedAyat(
         endSeconds: end,
         confidence: t.confidence,
         ...(wordStarts ? { wordStarts } : {}),
+        ...(wordStarts && measured?.order ? { wordOrder: measured.order } : {}),
       };
     })
     .filter((a) => a !== null)

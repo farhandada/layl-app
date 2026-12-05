@@ -15,8 +15,16 @@
 /** Bumped when what the measurer means by a passing ayah changes. */
 export const WORDS_VERSION = 1;
 
-/** One passing ayah, as stored: original offsets, starts only. */
-export type MeasuredAyahWords = { ayah: number; at: number; starts: number[] };
+/**
+ * One passing ayah, as stored: original offsets, starts only. `order`, where
+ * the reciter went back inside the ayah, says which word (index into the
+ * text) each start is: Maher's Ar-Rahman 33 goes from "wal-ard" back to "in
+ * istata'tum", so its 16 words have 24 starts. Absent, start i is word i.
+ */
+export type MeasuredAyahWords = { ayah: number; at: number; starts: number[]; order?: number[] };
+
+/** Word starts for one ayah as served: `order` only where the reciter went back. */
+export type AyahWords = { starts: number[]; order?: number[] };
 
 /**
  * The stored words, or null where nobody has measured (or under an older
@@ -33,7 +41,13 @@ export function parseWords(raw: unknown): MeasuredAyahWords[] | null {
     const starts = Array.isArray(w?.starts) ? (w.starts as unknown[]).map(Number) : [];
     if (!Number.isInteger(ayah) || ayah < 0 || !Number.isFinite(at) || starts.length === 0) continue;
     if (!starts.every((s, i) => Number.isFinite(s) && (i === 0 || s > starts[i - 1]))) continue;
-    out.push({ ayah, at, starts });
+    if (w.order === undefined) {
+      out.push({ ayah, at, starts });
+      continue;
+    }
+    const order = Array.isArray(w.order) ? (w.order as unknown[]).map(Number) : [];
+    if (order.length !== starts.length || !order.every((k) => Number.isInteger(k) && k >= 0)) continue;
+    out.push({ ayah, at, starts, order });
   }
   return out;
 }
@@ -45,16 +59,29 @@ export function parseWords(raw: unknown): MeasuredAyahWords[] | null {
  */
 const SAME_START_SECONDS = 0.01;
 
-/** The words for one timing (original offsets), or null. */
+/**
+ * The words for one timing (original offsets), or null. With an `order`,
+ * every word of the text must be in it and each step must go on to the next
+ * word or back: a skip forward would be a word lit that was never said.
+ */
 export function wordsFor(
   measured: MeasuredAyahWords[] | null,
   timing: { ayah: number; startSeconds: number },
   wordCount: number,
-): number[] | null {
+): AyahWords | null {
   if (!measured) return null;
   const hit = measured.find((m) => m.ayah === timing.ayah && Math.abs(m.at - timing.startSeconds) <= SAME_START_SECONDS);
-  if (!hit || hit.starts.length !== wordCount) return null;
-  return hit.starts;
+  if (!hit) return null;
+  if (!hit.order) return hit.starts.length === wordCount ? { starts: hit.starts } : null;
+  const { order } = hit;
+  const steps = order.every((k, i) => k < wordCount && (i === 0 ? k === 0 : k === order[i - 1] + 1 || k <= order[i - 1]));
+  if (!steps || order[order.length - 1] !== wordCount - 1 || new Set(order).size !== wordCount) return null;
+  return { starts: hit.starts, order };
+}
+
+/** Which word of the text is lit at start `i`. */
+export function wordAt(words: AyahWords, i: number): number {
+  return words.order ? words.order[i] : i;
 }
 
 /**
