@@ -347,12 +347,32 @@ html[data-keyboard] [data-bottom-stack] {
 
    The drift was 34s and the stars seven: "felt, not watched", and the
    owner, the same day, asked for it "a little bit more animated… moving"
-   (Dec 4 2026). Sideways more than up: the moon sits beside the tabs and
-   must not climb under the clock. Transform and opacity only, so none of
-   it is painted again while it moves. */
+   (Dec 4 2026). At 24s, a 7% zoom and 2.4% sideways, they said a day later
+   "i dont see animations", then "it looks like it moving a lil but its not
+   noticeable": measured, the picture's far corner went 1.6px in a passage's
+   first three seconds (pnpm test:discover-arrive), because an ease-in-out
+   from rest spends its opening nearly still and that is when anyone looks.
+   So now: 16s, a tenth larger and 6.5% sideways, begun 2.5s in so it is
+   already moving when the passage starts (about 18px in those three
+   seconds); the stars on a layer of their own going the other way, so sky
+   passes sky; each star begun part-way through its turn rather than
+   waiting dark for it; the mist twice as bright and twice as quick.
+
+   Grown from the top edge, not the middle: the moon is at 13% down, and
+   scaled about the middle it rose toward the clock as the picture grew.
+   From the top it only settles lower. Sideways it ends where the picture
+   has it (80% across) and starts 18px right of that, clear of the edge.
+   The scale is always ahead of the slide (5% spare each side at the start
+   against 1.65% moved, 10% against 6% at the end), so no edge shows.
+   Transform and opacity only, so none of it is painted again while it
+   moves. */
 @keyframes scene-drift {
-  from { transform: scale(1.05) translate3d(0, 0, 0); }
-  to { transform: scale(1.12) translate3d(-2.4%, -1.2%, 0); }
+  from { transform: scale(1.1) translate3d(1.5%, 0, 0); }
+  to { transform: scale(1.2) translate3d(-5%, 0, 0); }
+}
+@keyframes scene-stars {
+  from { transform: translate3d(-1.2%, 0, 0); }
+  to { transform: translate3d(1.6%, 0.5%, 0); }
 }
 @keyframes scene-twinkle {
   0%, 100% { opacity: 0.06; transform: scale(0.7); }
@@ -370,15 +390,16 @@ html[data-keyboard] [data-bottom-stack] {
   0%, 100% { opacity: 0.12; transform: scaleX(0.8); }
   50% { opacity: 0.5; transform: scaleX(1.12); }
 }
-.scene-drift { transform: scale(1.05); }
+.scene-drift { transform-origin: 50% 0; transform: scale(1.1) translate3d(1.5%, 0, 0); }
 .scene-twinkle, .scene-halo, .scene-shimmer { opacity: 0; }
 @media (prefers-reduced-motion: no-preference) {
-  .scene-drift { animation: scene-drift 24s ease-in-out infinite alternate; }
-  .scene-twinkle { animation: scene-twinkle var(--t, 4.2s) ease-in-out var(--d, 0s) infinite; }
-  .scene-mist { animation: scene-mist var(--t, 46s) ease-in-out infinite alternate; }
+  .scene-drift { animation: scene-drift 16s ease-in-out -2.5s infinite alternate; }
+  .scene-stars { animation: scene-stars 16s ease-in-out -2.5s infinite alternate; }
+  .scene-twinkle { animation: scene-twinkle var(--t, 4.2s) ease-in-out calc(var(--d, 0s) * -1) infinite; }
+  .scene-mist { animation: scene-mist var(--t, 24s) ease-in-out infinite alternate; }
   .scene-halo { animation: scene-halo 7s ease-in-out infinite; }
   .scene-shimmer { animation: scene-shimmer 5.2s ease-in-out 1.3s infinite; }
-  .scene-drift[data-still], .scene-drift[data-still] * { animation-play-state: paused; }
+  .scene[data-still] * { animation-play-state: paused; }
 }
 @keyframes ayah-out {
   to { opacity: 0; transform: translateY(-10px); }

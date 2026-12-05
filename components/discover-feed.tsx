@@ -1271,7 +1271,7 @@ function sceneIn(img: HTMLImageElement | null) {
 
 /**
  * The stars that come and go over the scene being recited: where on the
- * slide (percent), how late each starts and how long its turn is
+ * slide (percent), how far into its turn each starts and how long a turn is
  * (seconds), and its size (px). In the sky only — every scene's top half is
  * sky — out of step with one another, and the larger ones kept to the top
  * and the edges, clear of where the ayah is read.
@@ -1512,8 +1512,8 @@ function Slide({
           so the pager moves one layer; it drifts, slowly, only while this
           passage is being recited, and the stars over it come and go. */}
       {scene && (
-        <div aria-hidden className="absolute inset-0 overflow-clip">
-          <div className="scene-drift absolute inset-0" data-still={playing ? undefined : ""}>
+        <div aria-hidden className="scene absolute inset-0 overflow-clip" data-still={playing ? undefined : ""}>
+          <div className="scene-drift absolute inset-0">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               ref={sceneIn}
@@ -1538,12 +1538,12 @@ function Slide({
                   {/* Two thin bands of mist above the horizon, crossing
                       opposite ways. */}
                   <span
-                    className="scene-mist absolute top-[50%] -left-[30%] h-[9%] w-[160%] bg-[radial-gradient(closest-side,rgb(255_255_255/0.075),transparent)]"
-                    style={{ "--t": "46s" } as React.CSSProperties}
+                    className="scene-mist absolute top-[50%] -left-[30%] h-[9%] w-[160%] bg-[radial-gradient(closest-side,rgb(255_255_255/0.13),transparent)]"
+                    style={{ "--t": "24s" } as React.CSSProperties}
                   />
                   <span
-                    className="scene-mist absolute top-[57%] -left-[30%] h-[7%] w-[160%] bg-[radial-gradient(closest-side,rgb(255_255_255/0.055),transparent)] [animation-direction:alternate-reverse]"
-                    style={{ "--t": "61s" } as React.CSSProperties}
+                    className="scene-mist absolute top-[57%] -left-[30%] h-[7%] w-[160%] bg-[radial-gradient(closest-side,rgb(255_255_255/0.1),transparent)] [animation-direction:alternate-reverse]"
+                    style={{ "--t": "33s" } as React.CSSProperties}
                   />
                   {/* The moon's, crescent's or star's halo, breathing: all
                       three are drawn at the same place, top right
@@ -1569,15 +1569,22 @@ function Slide({
                     <span className="scene-shimmer absolute top-[65.2%] left-[80.1%] -ml-[13%] h-[19%] w-[26%] bg-[radial-gradient(closest-side,rgb(246_239_217/0.42),transparent)]" />
                   )}
                 </div>
-                {TWINKLES.map(([x, y, delay, turn, size], i) => (
-                  <span
-                    key={i}
-                    className={`scene-twinkle absolute rounded-full bg-white ${size > 2 ? "shadow-[0_0_6px_1px_rgb(255_255_255/0.55)]" : ""}`}
-                    style={{ left: `${x}%`, top: `${y}%`, width: size, height: size, "--d": `${delay}s`, "--t": `${turn}s` } as React.CSSProperties}
-                  />
-                ))}
               </>
             }
+          </div>
+          {/* The stars, on a layer of their own that goes the other way to
+              the picture: sky passing sky is what the eye reads as moving.
+              Inside the picture's layer they rode with it, and the whole
+              scene read as one still (the owner, Dec 5 2026: "not
+              noticeable"). */}
+          <div className="scene-stars absolute inset-0">
+            {TWINKLES.map(([x, y, delay, turn, size], i) => (
+              <span
+                key={i}
+                className={`scene-twinkle absolute rounded-full bg-white ${size > 2 ? "shadow-[0_0_6px_1px_rgb(255_255_255/0.55)]" : ""}`}
+                style={{ left: `${x}%`, top: `${y}%`, width: size, height: size, "--d": `${delay}s`, "--t": `${turn}s` } as React.CSSProperties}
+              />
+            ))}
           </div>
         </div>
       )}

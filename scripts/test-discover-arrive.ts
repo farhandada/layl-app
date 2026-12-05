@@ -121,6 +121,29 @@ async function main() {
   check("the mini player folds away, not gone in a frame", barBefore > 40 && between >= 4 && shut < 0.5,
     `${barBefore.toFixed(0)}px before, ${between} frames on the way, ${shut.toFixed(1)}px at rest`);
 
+  // ---- the night scene moves, and can be seen to ---------------------------
+  // The owner, Dec 5 2026, a day after the scenes were made to drift: "i dont
+  // see animations", then "it looks like it moving a lil but its not
+  // noticeable". It ran, and was too little to see: the picture's far corner
+  // went 1.6px in the first three seconds of a passage (a 24s ease-in-out
+  // from rest spends its opening nearly still, which is when anyone looks).
+  // Read off the picture's own box, the first three seconds of recitation.
+  const corner = () =>
+    page.evaluate(() => {
+      const feed = document.querySelector<HTMLElement>("[data-feed]")!.getBoundingClientRect();
+      const s = [...document.querySelectorAll<HTMLElement>("section[data-index]")].find((x) => Math.abs(x.getBoundingClientRect().top - feed.top) < 1);
+      const r = s?.querySelector<HTMLElement>("img[data-scene]")?.getBoundingClientRect();
+      return r ? { x: r.left, y: r.bottom, top: r.top, left: r.left, right: r.right, bottom: r.bottom, w: feed.width, h: feed.bottom } : null;
+    });
+  const c0 = await corner();
+  await page.waitForTimeout(3000);
+  const c1 = await corner();
+  const went = c0 && c1 ? Math.hypot(c1.x - c0.x, c1.y - c0.y) : 0;
+  check("the scene travels far enough to see in a passage's first 3s", went >= 9, `${went.toFixed(1)}px at its far corner`);
+  // …and never far enough to show the glow under it at an edge.
+  const covers = !!c1 && c1.left <= 0.5 && c1.top <= 0.5 && c1.right >= c1.w - 0.5;
+  check("the scene still covers the slide edge to edge", covers, c1 ? `left ${c1.left.toFixed(1)}, top ${c1.top.toFixed(1)}, right ${(c1.right - c1.w).toFixed(1)} past the edge` : "no scene");
+
   // ---- the words, before the recitation has reached them -------------------
   // A slide waiting under the one on screen is an ayah not yet reached, held
   // still: what it shows is what a passage opens on. Swiped through until one

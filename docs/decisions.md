@@ -1570,6 +1570,25 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
     timelines have no gaps to show it.
   - `pnpm test:discover-arrive`. Not yet seen in the Simulator's Home Screen
     app (no access to a device that turn).
+- **Discover's scenes move enough to see** (Dec 5 2026). The owner, a day
+  after the drift was strengthened: "i dont see animations for the reels",
+  Reduce Motion off, then "it looks like it moving a lil but its not
+  noticeable. Try again". It did run (WebKit: animation running, 14 stars,
+  picture in); measured, the picture's far corner went 1.6px in a passage's
+  first three seconds. Two causes: 24s of ease-in-out from rest is nearly
+  still at its opening, and the stars rode on the picture's own layer, so
+  the whole scene moved as one and nothing passed anything. Now 16s, begun
+  2.5s in, a tenth of zoom and 6.5% sideways (19.5px in those three
+  seconds); stars on their own layer going the other way, each begun
+  part-way through its turn; mist about twice as bright and as quick. Grown
+  from the top edge so the moon settles lower instead of rising toward the
+  clock. `pnpm test:discover-arrive` holds the travel (9px in 3s) and that
+  the picture still covers the slide; it failed at 1.6px on the old values.
+  Seen in the iOS Simulator: stars doubled 5-20pt apart in two shots four
+  seconds apart. The same look found the pictures themselves in blocks (a
+  band of faint upright bars in the dark sky, WebP q88; q100 had them too):
+  now lossless, 3.9 MB for all eighteen (`scripts/build-discover-scenes.ts`).
+  No new objects were added: what moves is what was approved on Dec 4.
 - **Changing tab into and out of Discover, lit from the tap** (Dec 5 2026).
   The owner: the transition "going from search to discover versus library
   and that thing at the bottom… not really the best… look at all avenues

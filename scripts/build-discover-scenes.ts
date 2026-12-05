@@ -6,7 +6,12 @@
  *
  *   pnpm scenes:build
  *
- * Phone size at 2x (804×1748), WebP q88: dark gradients band below that.
+ * Phone size at 2x (804×1748), WebP lossless. They were q88 (about 12 KB
+ * each) and the dark sky came out in blocks: a band of faint upright bars
+ * across the top third, seen in the iOS Simulator on Dec 5 2026 once the
+ * picture was drawn a little larger. q96 and q100 still had them; lossless
+ * and near-lossless had none, at about the same size as each other. 140 to
+ * 430 KB a picture, 3.9 MB for all eighteen, fetched once by a phone.
  */
 import { mkdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
@@ -37,7 +42,7 @@ const SEEDS = [3, 11];
       // the light change sides, which reads as another place. Not where
       // a moon or star would land on the tabs.
       const shot = sharp(await page.screenshot());
-      await (v % 2 && !SKY_LIGHT.includes(scene) ? shot.flop() : shot).webp({ quality: 88, effort: 6 }).toFile(webp);
+      await (v % 2 && !SKY_LIGHT.includes(scene) ? shot.flop() : shot).webp({ lossless: true, effort: 6 }).toFile(webp);
       const kb = statSync(webp).size / 1024;
       total += kb;
       console.log(`${scene}-${v + 1}.webp  ${kb.toFixed(0)} KB`);
