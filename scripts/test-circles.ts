@@ -14,6 +14,9 @@ import {
   skyName,
   skyPlaces,
   type Standing,
+  weekEndsOn,
+  weekStandings,
+  weekStartKey,
   yToPx,
 } from "@/lib/circle-sky";
 
@@ -26,7 +29,7 @@ function check(label: string, ok: boolean, detail = "") {
   }
 }
 
-const p = (accountId: string, name: string, seconds: number): Standing => ({ accountId, name, role: "listener", avatar: null, seconds, metGoal: seconds >= 300, isNew: false });
+const p = (accountId: string, name: string, seconds: number): Standing => ({ accountId, name, role: "listener", avatar: null, seconds, weekSeconds: seconds, metGoal: seconds >= 300, isNew: false });
 const people = [p("y", "Yusuf", 1560), p("a", "Abdullah", 2520), p("m", "Musa", 1140), p("me", "Farhan", 190), p("b", "Bilal", 0)];
 const ranked = rankStandings(people, "me");
 
@@ -97,6 +100,26 @@ for (const width of [375, 390, 402, 430]) {
     check(`labels clear at ${width}px: ${label}`, !clash, clash);
   }
 }
+// The week (the owner's ask, Dec 4 2026): Saturday to Friday, ending on Jumu'ah.
+// Dec 5 2026 is a Saturday, Dec 11 a Friday.
+check("a Saturday starts its own week", weekStartKey("2026-12-05") === "2026-12-05", weekStartKey("2026-12-05"));
+check("a Friday belongs to the Saturday before", weekStartKey("2026-12-11") === "2026-12-05", weekStartKey("2026-12-11"));
+check("a Wednesday too", weekStartKey("2026-12-09") === "2026-12-05", weekStartKey("2026-12-09"));
+check("a week crosses a month and a year", weekStartKey("2027-01-01") === "2026-12-26", weekStartKey("2027-01-01"));
+check("Friday is the week's last day, Saturday is not", weekEndsOn("2026-12-11") && !weekEndsOn("2026-12-05"));
+// Bilal missed two days and caught up: today he leads, the week he is near the top.
+const wk = [
+  { ...p("me", "Farhan", 720), weekSeconds: 5820 },
+  { ...p("a", "Amina", 0), weekSeconds: 5580 },
+  { ...p("b", "Bilal", 3720), weekSeconds: 5220 },
+];
+const today = rankStandings(wk, "me");
+const week = rankStandings(weekStandings(wk), "me");
+check("the week is ranked on the week's minutes", week.map((r) => r.accountId).join() === "me,a,b" && today[0].accountId === "b", week.map((r) => r.accountId).join());
+check("the week shows no goal met", week.every((r) => !r.metGoal) && today.some((r) => r.metGoal));
+const weekSky = skyPlaces(week, 300, { week: true });
+check("the week's stars are never sized by a goal", weekSky.stars.filter((s) => s.kind === "lit").every((s) => s.size === 9));
+
 check("a long name is cut", skyName("Abdullah Abualnaja Senior") === "Abdullah Ab…", skyName("Abdullah Abualnaja Senior"));
 
 const link = circleLink("https://laylapp.duckdns.org", "FCAYF4CX");

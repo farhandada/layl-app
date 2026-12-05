@@ -3087,6 +3087,22 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   when you have not listened and at least half of the other members have
   (`circleDue`), one listener named instead of counted. Daytime, once a day,
   inside the one daytime turn. `circleAhead` is no longer written.
+  **A board has Today and This week** (the owner's ask, Dec 4 2026: "if
+  somebody's lacking on the days, they can still catch up for the weeks").
+  Mock-ups in `mockups/circle-week`: 1, a switch on the board (picked); 2, a
+  week section of seven day-moons under today's list; 3, the week as a share
+  of each person's own goal (turned down before asked: read beside today's
+  minutes it gives a goal's length away). On seeing 1 the owner said "No need
+  to show goal met. Maybe just the mins", so the week is minutes only: no
+  goal line (it fades out), no ticks, no days-met count, and no star drawn
+  bigger for a goal (`skyPlaces(…, { week: true })`). The switch is Most
+  listened's words-and-green-line (`components/word-switch.tsx`); the board
+  opens on Today. **A week is Saturday to Friday** (`weekStartKey`), so it
+  ends on Jumu'ah ("Ends Friday", "Ends today" on a Friday), on the viewer's
+  dates as today is. `standingsFor` reads the week's ListenDay rows and sends
+  only their sum: no member's day by day. Home's row stays on today. The
+  privacy policy says so (Dec 5 2026). Names placed over a star stop 8px over
+  `STARS_TOP`, under the switch's line. `pnpm test:circles`.
   **The streak reminder is outside that turn and goes every day** at the time
   set, while the goal is unmet: the owner restated it the same day ("that way
   they don't lose their streak") and it was already so (`streakPass` takes no

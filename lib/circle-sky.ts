@@ -17,6 +17,8 @@ export type Standing = {
   avatar: string | null;
   /** Today's listening on the viewer's date (lib/circles.ts says why the viewer's). */
   seconds: number;
+  /** This week's listening, Saturday to today, on the viewer's dates (`weekStartKey`). */
+  weekSeconds: number;
   /** Whether they have met their own goal today. The goal's size never leaves the server. */
   metGoal: boolean;
   /** Joined in the last day: "New" beside their name on the board. */
@@ -37,6 +39,33 @@ export function rankStandings(list: Standing[], meId: string): Ranked[] {
     out.push({ ...s, rank, me: s.accountId === meId });
   });
   return out;
+}
+
+/**
+ * The week's board: the same members ranked on the week's minutes, and no
+ * tick. The owner, Dec 4 2026: "No need to show goal met. Maybe just the
+ * mins." The week is there so a day missed can be made up, not to grade it.
+ */
+export function weekStandings(list: Standing[]): Standing[] {
+  return list.map((s) => ({ ...s, seconds: s.weekSeconds, metGoal: false }));
+}
+
+/**
+ * The Saturday a week starts on, for a YYYY-MM-DD date: weeks run Saturday
+ * to Friday, so a week ends on Jumu'ah. Date keys are calendar dates, so the
+ * arithmetic is done at UTC noon, which no zone's offset can tip into
+ * another day.
+ */
+export function weekStartKey(today: string): string {
+  const d = new Date(`${today}T12:00:00Z`);
+  // getUTCDay: Saturday 6, Sunday 0 … Friday 5. Days since Saturday:
+  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 1) % 7));
+  return d.toISOString().slice(0, 10);
+}
+
+/** Whether this date is a Friday, the week's last day ("Ends today"). */
+export function weekEndsOn(today: string): boolean {
+  return new Date(`${today}T12:00:00Z`).getUTCDay() === 5;
 }
 
 /**
@@ -73,8 +102,14 @@ export type StarPlace = {
  * three goals, whichever is more, so one person's quiet five minutes don't
  * shoot them to the top of an empty sky.
  */
-export function skyPlaces(ranked: Ranked[], goalSeconds: number): { stars: StarPlace[]; goalY: number } {
+export function skyPlaces(
+  ranked: Ranked[],
+  goalSeconds: number,
+  { week = false }: { week?: boolean } = {},
+): { stars: StarPlace[]; goalY: number } {
   const lead = Math.max(0, ...ranked.map((r) => r.seconds));
+  // The week keeps the same floor: it is only the scale, never drawn, and
+  // it stops Saturday's first few minutes reading as the top of the sky.
   const top = Math.max(lead, goalSeconds * 3, 60);
   const height = (s: number) => FLOOR + (1 - FLOOR) * Math.sqrt(Math.min(s, top) / top);
   const stars = ranked.map((r, i): StarPlace => {
@@ -85,7 +120,8 @@ export function skyPlaces(ranked: Ranked[], goalSeconds: number): { stars: StarP
       x: COLUMNS[i % COLUMNS.length],
       y: dark ? 0.03 : height(r.seconds),
       kind: isLead ? "lead" : r.me ? "me" : dark ? "dark" : "lit",
-      size: isLead ? 14 : dark ? 5 : r.seconds >= goalSeconds ? 10 : 8,
+      // The week shows no goal, so no star is drawn bigger for one.
+      size: isLead ? 14 : dark ? 5 : week ? 9 : r.seconds >= goalSeconds ? 10 : 8,
     };
   });
   return { stars, goalY: height(goalSeconds) };
@@ -229,7 +265,10 @@ export function labelPlaces(
       const down = below + k * (LABEL_H + 2);
       const up = above - k * (LABEL_H + 2);
       if (down + LABEL_H <= SKY_HEIGHT - 4) ys.push(down);
-      if (up >= STARS_TOP - 24) ys.push(up);
+      // No higher than 8px over the top star: above that is the Today /
+      // This week switch and its green line (Dec 5 2026, measured in the
+      // Simulator: the line sits 13px over STARS_TOP).
+      if (up >= STARS_TOP - 8) ys.push(up);
     }
     const xs = [cx - w / 2, cx - w + 8, cx - 8, cx - w - 12, cx + 12];
     const others = dots.filter((_, j) => j !== i);

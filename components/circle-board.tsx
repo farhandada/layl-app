@@ -9,6 +9,7 @@ import LiveRefresh from "@/components/live-refresh";
 import StreakMoon from "@/components/streak-moon";
 import { AccountPicture } from "@/components/account-avatar";
 import { InviteSheet, RenameSheet } from "@/components/circle-sheets";
+import WordSwitch from "@/components/word-switch";
 import { useToast } from "@/components/toast-provider";
 import {
   labelPlaces,
@@ -39,7 +40,9 @@ export default function CircleBoard({
   code,
   goalSeconds,
   canRemove,
-  ranked,
+  ranked: todayRanked,
+  weekRanked,
+  weekEndsToday,
   inviteOnArrival,
 }: {
   id: string;
@@ -48,6 +51,8 @@ export default function CircleBoard({
   goalSeconds: number;
   canRemove: boolean;
   ranked: Ranked[];
+  weekRanked: Ranked[];
+  weekEndsToday: boolean;
   inviteOnArrival: boolean;
 }) {
   const router = useRouter();
@@ -57,7 +62,18 @@ export default function CircleBoard({
   const [renaming, setRenaming] = useState(false);
   const [removing, setRemoving] = useState<Ranked | null>(null);
   const [busy, setBusy] = useState(false);
-  const { stars, goalY } = skyPlaces(ranked, goalSeconds);
+  // Today, or the week so far (the owner's ask, Dec 4 2026: someone who
+  // misses a day can catch up over the week). The week is minutes only: no
+  // goal line, no ticks ("No need to show goal met. Maybe just the mins").
+  // Opens on Today every time, as it always has.
+  const [span, setSpan] = useState<"today" | "week">("today");
+  // The list fades only on a switch, never on the board's first paint.
+  const [switched, setSwitched] = useState(false);
+  const week = span === "week";
+  const ranked = week ? weekRanked : todayRanked;
+  const { stars, goalY: weekGoalY } = skyPlaces(ranked, goalSeconds, { week });
+  // The goal line stays where today put it while it fades out on the week.
+  const goalY = week ? skyPlaces(todayRanked, goalSeconds).goalY : weekGoalY;
   const alone = ranked.length <= 1;
   const goalMin = Math.round(goalSeconds / 60);
   // The labels are placed in pixels, so the sky's width is measured; 390 (an
@@ -97,6 +113,8 @@ export default function CircleBoard({
         : labelWidth(text, mins);
       return { accountId: r.accountId, width };
     }),
+    // The week still keeps names off where the goal line was: it fades
+    // rather than vanishing, and nothing should sit under it as it goes.
     goalY,
     measure ? Math.ceil(measure(goalText, "700 11px", 0.88)) + 2 : Math.ceil(goalText.length * 9.4),
     skyWidth,
@@ -180,19 +198,41 @@ export default function CircleBoard({
               <Pencil size={17} className="shrink-0 text-[#b7c2cf]" aria-hidden />
             </button>
           </h1>
-          <div className="mt-1 flex items-center gap-3 text-[13px] text-[#b7c2cf]">
-            <span>Today</span>
+          {/* The switch the owner picked for Most listened; its first word
+              sits on the title's left edge. */}
+          <div className="flex items-center gap-3 text-[13px] text-[#b7c2cf]">
+            <WordSwitch
+              className="-ml-2.5"
+              value={span}
+              onPick={(v) => {
+                setSpan(v);
+                setSwitched(true);
+              }}
+              options={[
+                { value: "today", label: "Today" },
+                { value: "week", label: "This week" },
+              ]}
+            />
             <LiveRefresh />
+            {/* Always laid out, so the row never shifts; it fades with the view. */}
+            <span aria-hidden={!week} className={`transition-opacity duration-300 ${week ? "" : "opacity-0"}`}>
+              {weekEndsToday ? "Ends today" : "Ends Friday"}
+            </span>
           </div>
           {/* Home's row says the same until the first minute; the sky alone
               was every star at the water and a list of zeros. */}
           {!alone && ranked.every((r) => minutesOf(r.seconds) === 0) && (
-            <p className="mt-1 text-[13px] text-[#b7c2cf]">No one has listened yet</p>
+            <p className="text-[13px] text-[#b7c2cf]">{week ? "No one has listened this week" : "No one has listened yet"}</p>
           )}
         </div>
 
-        {/* The goal: the viewer's own, as the streak is. */}
-        <div className="absolute right-5 left-5 border-t border-dashed border-accent/45" style={{ top: yToPx(goalY) }}>
+        {/* The goal: the viewer's own, as the streak is. Today only: on the
+            week it fades out, since the week shows minutes and no goal. */}
+        <div
+          aria-hidden={week}
+          className={`absolute right-5 left-5 border-t border-dashed border-accent/45 transition-opacity duration-300 ${week ? "opacity-0" : ""}`}
+          style={{ top: yToPx(goalY) }}
+        >
           <span
             className={`absolute text-[11px] font-bold whitespace-nowrap tracking-[0.08em] text-accent [text-shadow:0_1px_6px_#000] ${
               layout.goal.side === "right" ? "right-0" : ""
@@ -248,7 +288,9 @@ export default function CircleBoard({
         />
       </div>
 
-      <ol className="px-5">
+      {/* Keyed on the view, so switching fades the new order in rather than
+          swapping every row in one frame. */}
+      <ol key={span} className="px-5" style={switched ? { animation: "wait-show 280ms ease-out" } : undefined}>
         {ranked.map((r) => (
           <li
             key={r.accountId}
