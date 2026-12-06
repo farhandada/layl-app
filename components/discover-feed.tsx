@@ -17,9 +17,9 @@ import {
   clipAudio,
   clipElement,
   clipPlaced,
-  clipIntact,
   clipReady,
-  mendClip,
+  healClip,
+  guardClip,
   clipTime,
   currentClipId,
   feed,
@@ -424,35 +424,26 @@ function Feed({ mode }: { mode: FeedMode }) {
    * background, and play() on that waits for audio that by the feed's own
    * books arrived long ago: the owner came back, tapped, and nothing
    * happened until the app was closed. So what is held is checked first,
-   * and a play that has not moved the clock in two seconds is taken for
-   * the same thing however it came about, and started from nothing, once.
+   * and a play that has not moved the clock is taken for the same thing
+   * however it came about, and started from nothing. Since Dec 6 2026 both
+   * are the audio's own business (`healClip`, `guardClip`), asked of every
+   * play: a swipe had neither.
    */
-  const stuckRef = useRef(0);
   const resumeAt = (i: number, seekTo?: number) => {
     const clip = clipsRef.current[i];
     const el = clipElement();
     setRest(null);
-    window.clearTimeout(stuckRef.current);
     if (!clip) return;
-    const afresh = () => {
+    healClip(clip);
+    if (el && currentClipId() === clip.id && clipPlaced() && clipReady(clip)) {
+      if (seekTo !== undefined) seekClip(seekTo);
+      el.play().catch(() => setRest("blocked"));
+      // Watched until it sounds; started from nothing if it doesn't
+      // (lib/clip-audio.ts `guardClip`).
+      guardClip(clip);
+    } else {
       nextPlayIs("tap");
       sound(i);
-    };
-    if (el && currentClipId() === clip.id && clipPlaced() && clipReady(clip) && clipIntact(clip)) {
-      if (seekTo !== undefined) seekClip(seekTo);
-      const from = clipTime();
-      el.play().catch(() => setRest("blocked"));
-      stuckRef.current = window.setTimeout(() => {
-        const now = clipElement();
-        if (activeRef.current !== i || currentClipId() !== clip.id || !now || now.paused) return;
-        if (Math.abs(clipTime() - from) > 0.05) return;
-        note(`  STUCK: played and the clock never moved (rs=${now.readyState}, err=${now.error?.code ?? "-"})`);
-        mendClip(clip);
-        afresh();
-      }, 2000);
-    } else {
-      if (!clipIntact(clip)) mendClip(clip);
-      afresh();
     }
   };
   const resumeRef = useRef(resumeAt);
@@ -898,13 +889,11 @@ function Feed({ mode }: { mode: FeedMode }) {
     // whole recitation in the player, which is meant to keep going.
     const onVisibility = () => {
       if (!document.hidden) {
-        // Back: if what was playing was lost while away, fetch it again
-        // now, so the tap that plays it finds it ready.
-        const clip = clipsRef.current[activeRef.current];
-        if (clip && currentClipId() === clip.id && !clipIntact(clip)) {
-          mendClip(clip);
-          prepareClip(clip);
-        }
+        // Back: whatever was lost while away is fetched again now, the
+        // passage on screen and the ones a swipe would reach, so the tap or
+        // swipe that plays one finds it ready.
+        const at = activeRef.current;
+        for (const clip of clipsRef.current.slice(Math.max(0, at - 1), at + 4)) prepareClip(clip);
         return;
       }
       const el = current();

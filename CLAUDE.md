@@ -317,6 +317,10 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   Media Source (`lib/clip-stream.ts`), `changeType("audio/mpeg")` before each
   passage; a cut is never sought into. State lives outside React
   (`lib/clip-audio.ts`). Redirects remembered (`lib/clip-fetch.ts`).
+- **Every play asks whether its audio is still there and is watched until
+  it sounds** (`healClip`, `guardClip`, `lib/clip-audio.ts`): a phone may
+  empty the stream while the app is away. Tap, swipe and tab share them;
+  never play a passage around them. `pnpm test:discover-return`.
 - The slide lights the word being recited with Follow along's own words
   (`wordStarts`, `WordPatch`; none stored = the ayah whole), and the glow is
   measured through `zoom` (`pnpm test:discover-words`). **Short ayat are

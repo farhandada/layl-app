@@ -169,9 +169,18 @@ function ensure(): Audio | null {
       stream.removeAttribute("src");
       stream.load();
     },
+    // A loss nothing can see coming: only the clock not moving says so.
+    blind: () => {
+      blind = true;
+    },
     nextReady: () => {
       const next = feed().clips[feed().position + 1];
       return next ? clipReady(next) : true;
+    },
+    // …and readied in the stream, which is where a swipe can be let down.
+    nextStreamed: () => {
+      const next = feed().clips[feed().position + 1];
+      return !!next && !!streamFor(next) && clipReady(next);
     },
   };
   return audio;
@@ -190,8 +199,10 @@ export function clipElement(): HTMLAudioElement | null {
 
 const streamFor = (clip: FeedClip): ClipStream | null => {
   const engine = ensure()?.engine;
-  return engine && engine.usable() && !engine.failed(clip) ? engine : null;
+  return engine && engine.usable() && !engine.failed(clip) && !noStream.has(clip.id) ? engine : null;
 };
+/** Passages a stream would not sound for, however it was mended: played as files. */
+const noStream = new Set<string>();
 
 // ---- a passage as a file of its own (the fallback) ---------------------------
 
@@ -274,6 +285,7 @@ function mark(): void {
 
 /** Starts getting a passage ready to play. Safe to call again. */
 export function prepareClip(clip: FeedClip): void {
+  healClip(clip);
   const engine = streamFor(clip);
   if (engine) {
     // A recitation that turns out not to be cuttable is readied the other
@@ -295,9 +307,11 @@ export function clipReady(clip: FeedClip): boolean {
  * play() is called before this returns — so from a tap or a swipe it is
  * inside the gesture, which is the surest thing iOS can be given.
  */
-export function playClip(clip: FeedClip): Promise<void> {
+export function playClip(clip: FeedClip, tries = 0): Promise<void> {
   const a = ensure();
   if (!a) return Promise.reject(new Error("no audio here"));
+  healClip(clip);
+  guardClip(clip, tries);
   const engine = streamFor(clip);
   const label = `${clip.track.surahName ?? "?"} ${clip.ayahFrom}-${clip.ayahTo} ${Math.round(clip.endSeconds - clip.startSeconds)}s`;
   // A whole recitation to be sought into has nothing in hand, whatever
@@ -324,6 +338,100 @@ export function playClip(clip: FeedClip): Promise<void> {
   now = { clip, el: a.file, fileOffset: 0, cut: false };
   mark();
   return sourceFor(clip).then((s) => (now?.clip.id === clip.id ? playFile(clip, s) : undefined));
+}
+
+/**
+ * Asks whether a passage's audio is still where the books say, and throws
+ * away what isn't: the passage, or the whole stream if that is what went.
+ *
+ * Asked before every play and every readying, of any passage. Until Dec 6
+ * 2026 it was asked only of the passage on screen, by a tap and on coming
+ * back to the app. The owner paused a passage, left, came back, tapped, and
+ * then swiped down, "and it's still not playing": a swipe went straight to
+ * a passage readied before the phone emptied the buffer, sought into
+ * nothing and waited there for good (`paused=false rs=1 seeking=true`,
+ * pnpm test:discover-return, which empties the buffer by hand).
+ */
+export function healClip(clip: FeedClip): void {
+  const a = ensure();
+  if (!a?.engine || blind) return;
+  if (a.engine.dead()) {
+    note("  stream lost: starting a new one");
+    a.engine = streamSupported() ? createStream(a.stream) : null;
+  } else if (!a.engine.intact(clip)) {
+    note(`  ${clip.track.surahName ?? "?"} ${clip.ayahFrom} lost from the buffer: fetching it again`);
+    a.engine.drop(clip);
+  }
+}
+
+/** For pnpm test:discover-return: `healClip` sees nothing, `guardClip` is on its own. */
+let blind = false;
+
+/** A play with its audio in hand that has not sounded in this long is lost. */
+const STUCK_AFTER_MS = 2500;
+let guard = 0;
+
+/**
+ * Watches a play until it sounds, and starts it another way if it doesn't.
+ *
+ * `healClip` catches what it can see. This catches the rest by the one
+ * thing that matters, whatever the cause: the passage's audio is in hand by
+ * the books, the element says it is playing, and nothing has sounded.
+ * Each time, more is thrown away: the passage, then the whole stream, then
+ * the stream is given up for this passage and it plays as a file of its own
+ * in the other element, which shares nothing with the first. A passage
+ * still arriving is never counted (a slow connection is not a lost stream),
+ * and a pause is left alone.
+ */
+export function guardClip(clip: FeedClip, tries = 0): void {
+  window.clearInterval(guard);
+  const a = ensure();
+  if (!a) return;
+  const began = performance.now();
+  let since = 0;
+  let from = 0;
+  const mine = window.setInterval(() => {
+    const el = now?.el;
+    // Another passage's turn (it has its own watch), or watched long enough.
+    if (!el || now?.clip.id !== clip.id || performance.now() - began > 30_000) return window.clearInterval(mine);
+    const streamed = el === a.stream;
+    const inHand = streamed ? !!a.engine && a.engine.ready(clip) && a.engine.placed() : fetched.has(clip.id) && el.readyState >= 1;
+    if (!inHand || el.paused) {
+      since = 0;
+      return;
+    }
+    if (since === 0) {
+      since = performance.now();
+      from = el.currentTime;
+      return;
+    }
+    // Sounding: the clock has moved and there is audio under it, by the
+    // element's word or the buffer's (either will do: a false alarm here
+    // would break off a passage that was playing). The clock alone is not
+    // enough: Playwright's WebKit ticks on through an emptied buffer (rs=1).
+    const under = el.readyState >= 3 || (streamed && !!a.engine && !a.engine.dead() && a.engine.intact(clip));
+    if (!el.seeking && under && Math.abs(el.currentTime - from) > 0.05) return window.clearInterval(mine);
+    if (performance.now() - since < STUCK_AFTER_MS) return;
+    window.clearInterval(mine);
+    note(`  STUCK ${tries + 1}: playing and nothing sounded (${streamed ? "stream" : "file"} rs=${el.readyState}, seeking=${el.seeking}, err=${el.error?.code ?? "-"})`);
+    if (tries >= 3) return;
+    if (streamed && a.engine) {
+      if (tries === 0 && !a.engine.dead()) a.engine.drop(clip);
+      else if (tries === 1) a.engine = streamSupported() ? createStream(a.stream) : null;
+      else noStream.add(clip.id);
+    } else {
+      // The file: fetched again and given to the element again.
+      const old = fetched.get(clip.id);
+      if (old?.blob) URL.revokeObjectURL(old.url);
+      sources.delete(clip.id);
+      fetched.delete(clip.id);
+      delete el.dataset.clip;
+    }
+    el.pause();
+    intentKind = "tap";
+    void playClip(clip, tries + 1).catch(() => {});
+  }, 250);
+  guard = mine;
 }
 
 /**
@@ -422,36 +530,9 @@ export function keepClips(clips: FeedClip[]): void {
   }
 }
 
-/**
- * Whether the sounding passage's audio is still there to be played. False
- * after the phone has thrown the stream's buffer away, or the stream itself,
- * while the app was in the background (lib/clip-stream.ts `intact`).
- */
-export function clipIntact(clip: FeedClip): boolean {
-  const a = ensure();
-  if (!a?.engine || now?.el !== a.stream || now.clip.id !== clip.id) return true;
-  return !a.engine.dead() && a.engine.intact(clip);
-}
-
-/**
- * Throws away what is held of a passage, and the whole stream if that is
- * what was lost, so that playing it next starts from nothing. It begins
- * again from the passage's start.
- */
-export function mendClip(clip: FeedClip): void {
-  const a = ensure();
-  if (!a?.engine) return;
-  if (a.engine.dead()) {
-    note("  stream lost: starting a new one");
-    a.engine = streamSupported() ? createStream(a.stream) : null;
-  } else {
-    note(`  ${clip.track.surahName ?? "?"} ${clip.ayahFrom} lost from the buffer: fetching it again`);
-    a.engine.drop(clip);
-  }
-}
-
 /** Pauses whatever of the feed's is playing. */
 export function hushClips(): void {
+  window.clearInterval(guard);
   for (const el of clipAudio()) el.pause();
 }
 

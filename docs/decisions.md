@@ -1840,6 +1840,37 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   (2 loads, silent); dev without a 502 never reloaded. The fix cancels that
   load through the Navigation API's `navigate` event while any `<audio>`
   sounds (not a finger's own load, not same-document, not `leaveTo`).
+- **Every play on Discover asks whether its audio is still there, and is
+  watched until it sounds** (Dec 6 2026; `healClip`, `guardClip`,
+  lib/clip-audio.ts). The owner again: "I was playing a reel, then paused
+  it, exited the app, then went back in, and then played it, and it doesn't
+  play. And then I go down, and it's still not playing." The Nov 20 entry
+  above asked only the passage on screen, only from a tap and on coming
+  back. A swipe asked nothing: with the buffer emptied (`__clip.evict`) it
+  sought into a passage readied before the loss and sat there for good,
+  `paused=false rs=1 seeking=true`; with the stream dropped after the
+  return it sat at `rs=0`. Three of eight cases failed on that code, all
+  swipes (`pnpm test:discover-return`: buffer or stream, lost while away or
+  after coming back, then a tap or a swipe). Now `healClip` runs before
+  every play and every readying, of any passage, and a return to the app
+  readies the passage on screen and the ones a swipe reaches. `guardClip`
+  watches each play: audio in hand by the books, element playing, nothing
+  sounding for 2.5s (`STUCK_AFTER_MS`) = lost, and each time more is thrown
+  away — the passage, the whole stream, then the stream is given up for
+  that passage and it plays as a file in the other element. A passage
+  still arriving is never counted (`pnpm test:phone slow` holds). "Sounding"
+  is the clock moving *and* audio under it (`readyState` ≥ 3 or the buffer
+  holding the playhead): Playwright's WebKit ticks the clock through an
+  emptied buffer, which had the first version of the test and of the watch
+  both calling silence sound. The two "unseen" cases switch `healClip` off
+  (`__clip.blind`); the swipe fails with `guardClip` out. **Still not
+  proven that this is what the owner's phone did** — no simulator empties
+  a buffer by itself, and the Simulator's Safari would not load the dev
+  server that day, so the fix was checked in Playwright's WebKit only. The
+  panel writes `lost from the buffer`, `stream lost` and `STUCK n`: ask
+  for a paste (triple-tap "For you") the next time it happens. It stays
+  stopped on return until a tap, as before; the owner had paused it
+  themselves, so that pick was not in question.
 - **Layl claims the "playback" audio session on its first play**
   (`lib/audio-session.ts`, Nov 22 2026), so another app's sound should
   pause it as it pauses Spotify; the owner heard a recitation and an
