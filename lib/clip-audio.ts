@@ -395,7 +395,10 @@ export function guardClip(clip: FeedClip, tries = 0): void {
     // Another passage's turn (it has its own watch), or watched long enough.
     if (!el || now?.clip.id !== clip.id || performance.now() - began > 30_000) return window.clearInterval(mine);
     const streamed = el === a.stream;
-    const inHand = streamed ? !!a.engine && a.engine.ready(clip) && a.engine.placed() : fetched.has(clip.id) && el.readyState >= 1;
+    // A file counts only as a cut held in memory. A whole recitation being
+    // sought into has nothing in hand (`fetched` holds its address, no
+    // more), and a slow seek there must not be taken for a loss.
+    const inHand = streamed ? !!a.engine && a.engine.ready(clip) && a.engine.placed() : fetched.get(clip.id)?.blob === true && el.readyState >= 1;
     if (!inHand || el.paused) {
       since = 0;
       return;

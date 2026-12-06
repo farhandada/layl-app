@@ -13,9 +13,10 @@
  *
  *   pnpm test:discover-return
  *
- * Seen to fail on the code before the fix: every swipe case (a swipe never
- * asked whether its passage was still held, and only the passage on screen
- * was mended on return). The two "unseen" cases switch that asking off and
+ * Seen to fail on the code before the fix: three of the four swipe cases
+ * (a swipe never asked whether its passage was still held, and only the
+ * passage on screen was mended on return; "stream dropped while away"
+ * passed, the return having rebuilt the stream). The two "unseen" cases switch that asking off and
  * leave only the watch on the clock: the swipe fails with `guardClip` out.
  */
 import { devices, type Page } from "playwright";
