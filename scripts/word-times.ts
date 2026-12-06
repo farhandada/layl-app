@@ -47,6 +47,7 @@ import {
   jobSeconds,
   measureWordTimes,
   mergedWords,
+  reuseMeasured,
   storedWords,
   unlitEntries,
   wordEntries,
@@ -55,6 +56,7 @@ import {
 } from "@/lib/word-times";
 
 const CACHE = path.join(os.homedir(), ".cache", "layl-words");
+type CacheFile = WordTimesResult | { only: [number, number][]; result: WordTimesResult };
 /**
  * The measurer itself is part of every cache key: a measurer that passes more
  * (Dec 5 2026: aligned in the model's own spelling) reads again what the one
@@ -123,7 +125,9 @@ async function main() {
       if (only && only.length === 0) return [];
       const key = createHash("sha1")
         .update(`${WORDS_VERSION}|${MEASURER}|${t.originalAudioUrl ?? t.audioUrl}|${JSON.stringify(row.timings)}`)
-        .update(only ? `|refused2|${JSON.stringify(only)}` : "")
+        // Not keyed by which entries: a run reads a row's unlit entries and
+        // a later one may find fewer (reuseMeasured).
+        .update(only ? "|only3" : "")
         .digest("hex")
         .slice(0, 16);
       const seconds = jobSeconds({ audioPath: "", surahNumber: timeline.surahNumber, timings, only });
@@ -141,13 +145,21 @@ async function main() {
   const results = new Map<string, WordTimesResult>();
   let failed = 0;
   for (const d of due) {
-    const cached = await fs.readFile(d.cache, "utf8").then((s) => JSON.parse(s) as WordTimesResult).catch(() => null);
-    if (cached) results.set(d.t.id, cached);
+    const cached = await fs.readFile(d.cache, "utf8").then((s) => JSON.parse(s) as CacheFile).catch(() => null);
+    if (!cached) continue;
+    const r = !d.only ? (cached as WordTimesResult) : "only" in cached ? reuseMeasured(cached, d.only) : null;
+    if (r) results.set(d.t.id, r);
   }
   const todo = due.filter((d) => !results.has(d.t.id));
   if (results.size) console.log(`${results.size} already measured (cache), ${todo.length} to go`);
 
-  for (let i = 0; i < todo.length; i += chunk) {
+  // Two chunks in a row with nothing fetched or measured: the connection is
+  // gone (Dec 6 2026: the Mac lost DNS overnight twice, and a run spent
+  // hours failing 849 downloads, then failed its write too). Stop, write what
+  // was measured, and exit non-zero; a rerun reads the cache.
+  let deadChunks = 0;
+  let stopped = false;
+  for (let i = 0; i < todo.length && !stopped; i += chunk) {
     const group = todo.slice(i, i + chunk);
     // One recording's failed download is that recording's: a dropped
     // connection (ECONNRESET) once threw out of here and ended the run
@@ -187,11 +199,17 @@ async function main() {
           continue;
         }
         results.set(d.t.id, r);
-        await fs.writeFile(d.cache, JSON.stringify(r));
+        await fs.writeFile(d.cache, JSON.stringify(d.only ? { only: d.only, result: r } : r));
         console.log(`${label}: ${r.passed}/${r.checked} ayat word by word`);
       }
+      deadChunks = out.some(Boolean) ? 0 : deadChunks + 1;
     } finally {
       await Promise.all(copies.map((c) => ("cleanup" in c ? c.cleanup() : null)));
+    }
+    if (deadChunks >= 2) {
+      stopped = true;
+      failed++;
+      console.log(`nothing fetched or measured in two chunks: stopping at ${i + group.length}/${todo.length} to write`);
     }
   }
 

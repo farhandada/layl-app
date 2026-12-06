@@ -10,7 +10,7 @@
  */
 import { parseAyahTimeline } from "../lib/ayah-timeline";
 import { timedAyat } from "../lib/track-ayat";
-import { mergedWords, unlitEntries, wordEntries } from "../lib/word-times";
+import { mergedWords, reuseMeasured, unlitEntries, wordEntries } from "../lib/word-times";
 import { WORDS_VERSION, leadWordStarts, parseWords, startsInEditedTime, wordAt, wordIndexAt } from "../lib/word-light";
 
 let fail = 0;
@@ -167,6 +167,22 @@ check("leadWordStarts: keeps 50ms between words", JSON.stringify(leadWordStarts(
 check("wordIndexAt: before the first word", wordIndexAt([1, 2, 3], 0.5) === -1);
 check("wordIndexAt: on a start", wordIndexAt([1, 2, 3], 2) === 1);
 check("wordIndexAt: after the last", wordIndexAt([1, 2, 3], 9) === 2);
+
+// A rerun after some of a row was written: what was read answers for fewer.
+{
+  const result = {
+    ayat: [{ ayah: 13, at: 46, starts: starts13 }],
+    checked: 3,
+    passed: 1,
+  };
+  const cached = { only: [[12, 40], [13, 46], [14, 51]] as [number, number][], result };
+  const fewer = reuseMeasured(cached, [[12, 40], [14, 51]]);
+  check("a subset of what was read is reused", fewer !== null && fewer.checked === 2 && fewer.passed === 0);
+  const same = reuseMeasured(cached, [[13, 46]]);
+  check("its passing entry comes with it", same?.passed === 1 && same.ayat[0].ayah === 13);
+  check("an entry not read then is read again", reuseMeasured(cached, [[12, 40], [15, 60]]) === null);
+  check("an entry re-timed since is read again", reuseMeasured(cached, [[13, 46.5]]) === null);
+}
 
 if (fail) {
   console.log(`\n${fail} failed`);

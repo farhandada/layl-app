@@ -153,6 +153,25 @@ export function mergedWords(
   });
 }
 
+/**
+ * A measurement of some entries reused for fewer of them: `words:measure
+ * --refused` reads a row's unlit entries, writes what passed, and a later
+ * run (after a dropped connection, Dec 6 2026) finds that row with fewer
+ * unlit. What was read for a superset answers for the subset; anything not
+ * read then is read again (null).
+ */
+export function reuseMeasured(
+  cached: { only: [number, number][]; result: WordTimesResult },
+  only: [number, number][],
+): WordTimesResult | null {
+  const id = ([a, at]: [number, number]) => `${a}@${at.toFixed(2)}`;
+  const read = new Set(cached.only.map(id));
+  if (!only.every((e) => read.has(id(e)))) return null;
+  const want = new Set(only.map(id));
+  const ayat = cached.result.ayat.filter((w) => want.has(id([w.ayah, w.at])));
+  return { ayat, checked: only.length, passed: ayat.length };
+}
+
 /** What goes into `ayahTimings` beside the timings these were measured on. */
 export function storedWords(result: WordTimesResult): { words: MeasuredAyahWords[]; wordsCheck: number } {
   return { words: result.ayat, wordsCheck: WORDS_VERSION };
