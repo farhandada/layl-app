@@ -33,7 +33,7 @@ import { ayahOwnText, basmalaText, loadBySurah } from "@/lib/quran-corpus";
 import { arabicWords } from "@/lib/arabic";
 import { BREAK_CHECK_VERSION, breakCheckAvailable, checkBreaks } from "@/lib/break-check";
 import { SLEEP_STOPS_VERSION, sleepStopsFor } from "@/lib/sleep-stops";
-import { measureWordTimes, storedWords, wordTimesAvailable } from "@/lib/word-times";
+import { measureWordTimes, storedWords, wordEntries, wordTimesAvailable } from "@/lib/word-times";
 import { findSilences } from "@/lib/audio-trim";
 import { loudnessEnvelope, snapStartsToVoice, startAtOnset } from "@/lib/audio-onset";
 import {
@@ -637,7 +637,8 @@ export async function alignTrack(
     const stops = await sleepStopsFor(copy.filePath, timings, located.surahNumber).catch(() => null);
 
     // When each word starts, for word-by-word follow-along (lib/word-light.ts),
-    // measured against *these* timings and the passes just heard. Best effort:
+    // measured against *these* timings as served, the passes just heard merged
+    // in (`wordEntries`). Best effort:
     // none measured means every ayah lights whole, and `pnpm words:measure`
     // picks it up.
     const [words] = wordTimesAvailable()
@@ -645,7 +646,7 @@ export async function alignTrack(
           {
             audioPath: copy.filePath,
             surahNumber: located.surahNumber,
-            timings: [...timings, ...(checked?.passes ?? [])],
+            timings: wordEntries(timings, checked?.passes ?? null),
           },
         ]).catch(() => [null])
       : [null];

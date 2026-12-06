@@ -10,7 +10,7 @@
  */
 import { parseAyahTimeline } from "../lib/ayah-timeline";
 import { timedAyat } from "../lib/track-ayat";
-import { mergedWords, unlitEntries } from "../lib/word-times";
+import { mergedWords, unlitEntries, wordEntries } from "../lib/word-times";
 import { WORDS_VERSION, leadWordStarts, parseWords, startsInEditedTime, wordAt, wordIndexAt } from "../lib/word-light";
 
 let fail = 0;
@@ -129,6 +129,36 @@ check(
   JSON.stringify(merged.map((w) => w.ayah)) === "[12,13]" && merged[1].order?.length === 6,
   JSON.stringify(merged.map((w) => [w.ayah, w.at])),
 );
+
+console.log("\n=== a pass running into its ayah: measured as served ===");
+// Ayah 13 said once from 40s, then again from its own entry at 46s: the
+// pass adjoins the entry, so withPasses serves one entry from 40s. Words
+// measured on the raw entries were keyed at 46 and never lit (Dec 6 2026,
+// `pnpm words:audit` "pass merged"). Whatever the measurer is given, it
+// keys its words by those starts: every entry it is given must be one the
+// server can light.
+const passTimings = [
+  { ayah: 12, startSeconds: 30, endSeconds: 35, confidence: 1 },
+  { ayah: 13, startSeconds: 46, endSeconds: 50.5, confidence: 1 },
+  { ayah: 14, startSeconds: 51, endSeconds: 56, confidence: 1 },
+];
+const passes = [{ ayah: 13, startSeconds: 40, endSeconds: 45.2, confidence: 1 }];
+const given = wordEntries(passTimings, passes);
+const keyed = given.map((e) => {
+  if (e.ayah !== 13) return { ayah: e.ayah, at: e.startSeconds, starts: [e.startSeconds + 0.3] };
+  // Said twice: four words, back, four words, across the whole span.
+  const starts = [0, 1, 2, 3, 0, 1, 2, 3].map((_, i) => e.startSeconds + 0.3 + i * ((e.endSeconds - e.startSeconds - 1) / 8));
+  return { ayah: 13, at: e.startSeconds, starts, order: [0, 1, 2, 3, 0, 1, 2, 3] };
+});
+const passRow = { ...row(keyed), timings: passTimings, passes, breaksCheck: 2, breaks: [] };
+const served13 = served(passRow).filter((a) => a.ayah === 13);
+check("one entry for the ayah said twice", served13.length === 1 && given.filter((e) => e.ayah === 13).length === 1);
+check(
+  "the words measured on it are served",
+  Boolean(served13[0]?.wordStarts && served13[0].wordOrder?.length === 8),
+  JSON.stringify(given.filter((e) => e.ayah === 13)),
+);
+check("unlit counts it as measured", unlitEntries(given, keyed).every(([a]) => a !== 13));
 
 console.log("\n=== pieces ===");
 check("parseWords: none without the stamp", parseWords({ words: [{ ayah: 1, at: 0, starts: [1] }] }) === null);

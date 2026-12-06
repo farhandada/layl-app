@@ -14,6 +14,7 @@ import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
+import { withPasses } from "@/lib/missed-passes";
 import { WORDS_VERSION, type MeasuredAyahWords } from "@/lib/word-light";
 
 const execFileAsync = promisify(execFile);
@@ -98,6 +99,26 @@ export function jobSeconds(job: WordTimesJob): number {
   return job.timings
     .filter((t) => chosen.has(`${t.ayah}@${t.startSeconds.toFixed(2)}`))
     .reduce((sum, t) => sum + Math.max(0, t.endSeconds - t.startSeconds), 0);
+}
+
+/**
+ * The entries words are measured against: the timeline as it is served,
+ * passes merged in by `withPasses` (lib/track-ayat.ts looks words up on
+ * exactly these). Measured on the raw entries instead, a pass running
+ * straight into its ayah's own entry moved the served start away from
+ * every stored word list, and the ayah lit whole however well it measured:
+ * 14 ayat in production, Dec 6 2026 (`pnpm words:audit`, "pass merged").
+ * Read as one span, the reciter saying it twice is the going-back the
+ * measurer already times (4 of 23 such spans passed, each as said twice).
+ */
+export function wordEntries(
+  timings: { ayah: number; startSeconds: number; endSeconds: number }[],
+  passes: { ayah: number; startSeconds: number; endSeconds: number }[] | null,
+): { ayah: number; startSeconds: number; endSeconds: number }[] {
+  return withPasses(
+    timings.map((t) => ({ ayah: t.ayah, startSeconds: t.startSeconds, endSeconds: t.endSeconds, confidence: 1 })),
+    passes,
+  ).map((t) => ({ ayah: t.ayah, startSeconds: t.startSeconds, endSeconds: t.endSeconds }));
 }
 
 /**

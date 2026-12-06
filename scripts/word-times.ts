@@ -49,6 +49,7 @@ import {
   mergedWords,
   storedWords,
   unlitEntries,
+  wordEntries,
   wordTimesAvailable,
   type WordTimesResult,
 } from "@/lib/word-times";
@@ -115,13 +116,9 @@ async function main() {
       if (refused ? !measured : all && !force && measured) return [];
       // Named ids: a measured row reads again only what lights whole.
       const onlyUnlit = refused || (!all && !force && measured);
-      // Words are measured against the timings *and* the passes: both are
-      // served, and a pass is an ayah recited again.
-      const timings = [...timeline.timings, ...(timeline.passes ?? [])].map((x) => ({
-        ayah: x.ayah,
-        startSeconds: x.startSeconds,
-        endSeconds: x.endSeconds,
-      }));
+      // Words are measured against the entries as served: the timings with
+      // the passes merged in (a pass is an ayah recited again).
+      const timings = wordEntries(timeline.timings, timeline.passes);
       const only = onlyUnlit ? unlitEntries(timings, parseWords(row) ?? []) : undefined;
       if (only && only.length === 0) return [];
       const key = createHash("sha1")
