@@ -5,7 +5,7 @@
  *
  *   pnpm words:measure --all [--dry-run] [--force] [--chunk N] [--limit N]
  *   pnpm words:measure <trackId…> [--dry-run]
- *   pnpm words:measure --all --refused [--dry-run]
+ *   pnpm words:measure --all --refused [--dry-run] [--write-every N]
  *
  * With track ids, each row is measured whole if it never was, and only in
  * the ayat that light whole if it was (what lib/words-after.ts asks after a
@@ -26,7 +26,8 @@
  * ~/.cache/layl-words (keyed by its timings, so a rerun after a stop picks up
  * where it was), and only then are the rows written, in one short pass. A row
  * is written only if its timings are still the ones measured, onto the row as
- * it is then; the rows as they were go to ~/.cache/forced-align/backups.
+ * it is then; the rows as they were go to ~/.cache/forced-align/backups
+ * (word-times-<time>.jsonl, a row a line, kept before that row is written).
  *
  * Throughput, Dec 1 2026: an eighth of real time on the Mac's CPU, about a
  * fifteenth on its GPU (scripts/word_times.py picks it). Recordings are
@@ -81,7 +82,8 @@ async function main() {
   const all = args.includes("--all");
   const chunk = flag(args, "--chunk", 6);
   const limit = flag(args, "--limit", Infinity);
-  const ids = args.filter((a, i) => !a.startsWith("--") && !["--chunk", "--limit"].includes(args[i - 1]));
+  const writeEvery = flag(args, "--write-every", Infinity);
+  const ids = args.filter((a, i) => !a.startsWith("--") && !["--chunk", "--limit", "--write-every"].includes(args[i - 1]));
   if (!all && ids.length === 0) {
     console.error("usage: pnpm words:measure <trackId…> | --all  [--dry-run] [--force] [--chunk N] [--limit N]");
     process.exit(1);
@@ -153,6 +155,56 @@ async function main() {
   const todo = due.filter((d) => !results.has(d.t.id));
   if (results.size) console.log(`${results.size} already measured (cache), ${todo.length} to go`);
 
+  // The write pass: short, so the DB is awake only for it. With
+  // --write-every N it runs each time N recordings are measured, so a long
+  // run lights as it goes (Dec 6 2026: a --refused pass over the library
+  // ran ~30h, and a run that writes only at its end showed nothing for a
+  // day and lost its write twice to a dropped connection).
+  const writtenIds = new Set<string>();
+  let written = 0;
+  let checked = 0;
+  let passed = 0;
+  async function writePass() {
+    // Each pass keeps the rows as they were before it touches them, a line
+    // per row appended before that row is written.
+    const dir = path.join(os.homedir(), ".cache", "forced-align", "backups");
+    const file = path.join(dir, `word-times-${new Date().toISOString().replace(/[:.]/g, "-")}.jsonl`);
+    await fs.mkdir(dir, { recursive: true });
+    const keep = (row: { id: string; ayahTimings: unknown }) => fs.appendFile(file, JSON.stringify(row) + "\n");
+    const before = written;
+    try {
+      await writeRows(keep);
+    } finally {
+      if (written > before) console.log(`rows as they were: ${file}`);
+    }
+  }
+  async function writeRows(keep: (row: { id: string; ayahTimings: unknown }) => Promise<void>) {
+    for (const d of due) {
+      const r = results.get(d.t.id);
+      if (!r || writtenIds.has(d.t.id)) continue;
+      const fresh = await prisma.track.findUnique({ where: { id: d.t.id }, select: { ayahTimings: true } });
+      const now = fresh?.ayahTimings as Record<string, unknown> | null;
+      if (!now || JSON.stringify(now.timings) !== JSON.stringify((d.t.ayahTimings as Record<string, unknown>).timings)) {
+        writtenIds.add(d.t.id);
+        failed++;
+        console.log(`${d.t.title}: its timings changed since it was measured — not written`);
+        continue;
+      }
+      await keep({ id: d.t.id, ayahTimings: now });
+      const words = d.only ? { ...storedWords(r), words: mergedWords(d.timings, parseWords(now) ?? [], r.ayat) } : storedWords(r);
+      await prisma.track.update({
+        where: { id: d.t.id },
+        data: { ayahTimings: { ...now, ...words } as Prisma.InputJsonValue },
+      });
+      // Marked only once written: a write that fails part way leaves the rest for later.
+      writtenIds.add(d.t.id);
+      checked += r.checked;
+      passed += r.passed;
+      written++;
+    }
+  }
+  let sinceWrite = 0;
+
   // Two chunks in a row with nothing fetched or measured: the connection is
   // gone (Dec 6 2026: the Mac lost DNS overnight twice, and a run spent
   // hours failing 849 downloads, then failed its write too). Stop, write what
@@ -199,12 +251,25 @@ async function main() {
           continue;
         }
         results.set(d.t.id, r);
+        sinceWrite++;
         await fs.writeFile(d.cache, JSON.stringify(d.only ? { only: d.only, result: r } : r));
         console.log(`${label}: ${r.passed}/${r.checked} ayat word by word`);
       }
       deadChunks = out.some(Boolean) ? 0 : deadChunks + 1;
     } finally {
       await Promise.all(copies.map((c) => ("cleanup" in c ? c.cleanup() : null)));
+    }
+    if (sinceWrite >= writeEvery) {
+      sinceWrite = 0;
+      // A write that fails here is tried again at the end (and the rows stay
+      // measured in the cache); measuring carries on.
+      try {
+        await writePass();
+        console.log(`written so far: ${written}`);
+        await prisma.$disconnect();
+      } catch (err) {
+        console.log(`write failed, kept for later: ${err instanceof Error ? err.message.split("\n").pop() : String(err)}`);
+      }
     }
     if (deadChunks >= 2) {
       stopped = true;
@@ -213,37 +278,12 @@ async function main() {
     }
   }
 
-  // The write pass: short, so the DB is awake only for it.
-  const backup: { id: string; ayahTimings: unknown }[] = [];
-  let written = 0;
-  let checked = 0;
-  let passed = 0;
-  for (const d of due) {
-    const r = results.get(d.t.id);
-    if (!r) continue;
-    checked += r.checked;
-    passed += r.passed;
-    const fresh = await prisma.track.findUnique({ where: { id: d.t.id }, select: { ayahTimings: true } });
-    const now = fresh?.ayahTimings as Record<string, unknown> | null;
-    if (!now || JSON.stringify(now.timings) !== JSON.stringify((d.t.ayahTimings as Record<string, unknown>).timings)) {
-      failed++;
-      console.log(`${d.t.title}: its timings changed since it was measured — not written`);
-      continue;
-    }
-    backup.push({ id: d.t.id, ayahTimings: now });
-    const words = d.only ? { ...storedWords(r), words: mergedWords(d.timings, parseWords(now) ?? [], r.ayat) } : storedWords(r);
-    await prisma.track.update({
-      where: { id: d.t.id },
-      data: { ayahTimings: { ...now, ...words } as Prisma.InputJsonValue },
-    });
-    written++;
-  }
-  if (backup.length > 0) {
-    const dir = path.join(os.homedir(), ".cache", "forced-align", "backups");
-    await fs.mkdir(dir, { recursive: true });
-    const file = path.join(dir, `word-times-${new Date().toISOString().replace(/[:.]/g, "-")}.json`);
-    await fs.writeFile(file, JSON.stringify(backup));
-    console.log(`rows as they were: ${file}`);
+  // Whatever is still unwritten (all of it, without --write-every).
+  try {
+    await writePass();
+  } catch (err) {
+    failed++;
+    console.log(`write pass failed: ${err instanceof Error ? err.message.split("\n").pop() : String(err)} — measured, cached, written next run`);
   }
   console.log(
     `${passed}/${checked} ayat word by word (${checked ? ((100 * passed) / checked).toFixed(1) : "0"}%), ` +
