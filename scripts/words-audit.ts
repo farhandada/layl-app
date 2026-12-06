@@ -123,9 +123,18 @@ function audit(track: Track): Audit | null {
     }
     let reason: Reason;
     const stored = words?.filter((w) => w.ayah === t.ayah) ?? [];
+    // A raw entry folded into this one by withPasses: inside its span. An
+    // ayah recited twice as two entries of its own is not one (a word list
+    // for the other recitation says nothing about this one).
+    const folded = raw.filter(
+      (r) =>
+        r.ayah === t.ayah &&
+        !same(r.startSeconds, t.startSeconds) &&
+        r.startSeconds >= t.startSeconds - SAME_START_SECONDS &&
+        r.endSeconds <= t.endSeconds + SAME_START_SECONDS,
+    );
     if (!measuredRow) reason = "never measured";
-    else if (!hit && stored.some((w) => !same(w.at, t.startSeconds) && raw.some((r) => r.ayah === t.ayah && same(w.at, r.startSeconds) && r.startSeconds !== t.startSeconds)))
-      reason = "pass merged";
+    else if (!hit && stored.some((w) => folded.some((r) => same(w.at, r.startSeconds)))) reason = "pass merged";
     else if (!hit && stored.some((w) => !raw.some((r) => r.ayah === t.ayah && same(w.at, r.startSeconds)))) reason = "re-timed";
     else if (!hit && stored.some((w) => same(w.at, t.startSeconds))) reason = "word count";
     else if (hit) reason = "edit cut";
