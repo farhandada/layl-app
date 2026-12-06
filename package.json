@@ -72,6 +72,7 @@
     "breaks:check": "tsx scripts/breaks-check.ts",
     "sleep:stops": "tsx scripts/sleep-stops.ts",
     "words:measure": "tsx scripts/word-times.ts",
+    "words:audit": "tsx --conditions=react-server scripts/words-audit.ts",
     "test:word-light": "tsx --conditions=react-server scripts/test-word-light.ts",
     "test:words-phone": "tsx scripts/test-words-phone.ts",
     "test:discover-words": "tsx scripts/test-discover-words.ts",
