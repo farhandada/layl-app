@@ -50,12 +50,31 @@ export type Clip = {
  * minutes, depending on what's best for that particular one" (Nov 2026).
  * Where it ends is a section's end and nowhere else: sections that follow on
  * are joined until the clip has run CLIP_EARLIEST_SECONDS, and never past
- * CLIP_MAX_SECONDS. A section longer than that alone is not a clip (measured
- * Dec 6 2026 over production: a section runs a median 154s, and 26% of those
- * recited unbroken fit in two minutes).
+ * CLIP_MAX_SECONDS.
+ *
+ * **One section alone may run to CLIP_SECTION_MAX_SECONDS.** With two
+ * minutes as the only limit (the first day of whole sections, Dec 6 2026)
+ * a section runs a median 154s, so 26% of those recited unbroken fitted:
+ * 653 of 1,655 recordings held no passage and six surahs none in any
+ * recording (49, 52, 67, 80, 83, 89). Asked whether to keep two minutes or
+ * let a section run, the owner left it to "whatever we can to get the
+ * absolute best result". Measured over production at three limits:
+ *
+ *   one section up to   recordings with a passage   surahs with none   drawn over 2 min   mean drawn
+ *   120s                1,002                       6                  0%                 ~90s
+ *   180s                1,363                       0                  43%                104s
+ *   240s                1,436                       0                  50%                116s
+ *   300s                1,454                       0                  52%                121s
+ *
+ * Three minutes is where every surah is back; past it each minute buys
+ * about 5% more recordings and makes half the feed longer than the owner's
+ * own two minutes. Nothing is ever joined past two minutes: the extra is
+ * only what it takes to finish a section already begun, and inside a
+ * recording a passage within two minutes still comes up more (runWeight).
  */
 export const CLIP_EARLIEST_SECONDS = 45;
 export const CLIP_MAX_SECONDS = 120;
+export const CLIP_SECTION_MAX_SECONDS = 180;
 /**
  * A passage shorter than this is not offered: under ten seconds a loop reads
  * as a stutter. A whole short surah is the exception (Al-Kawthar runs about
@@ -128,8 +147,9 @@ function wholeSections(run: ClipAyah[], sectionEnds: number[]): ClipAyah[][] {
 
 /**
  * One run into clips: its whole sections, each joined to the next until the
- * clip has run CLIP_EARLIEST_SECONDS. A section too long to be a clip is
- * left out, and nothing joins across it.
+ * clip has run CLIP_EARLIEST_SECONDS. A section over two minutes stands
+ * alone, up to CLIP_SECTION_MAX_SECONDS; one longer still is left out, and
+ * nothing joins across either.
  */
 function cutRun(run: ClipAyah[], sectionEnds: number[]): Clip[] {
   const pieces: ClipAyah[][] = [];
@@ -141,6 +161,7 @@ function cutRun(run: ClipAyah[], sectionEnds: number[]): Clip[] {
   for (const section of wholeSections(run, sectionEnds)) {
     if (length(section) > CLIP_MAX_SECONDS) {
       close();
+      if (length(section) <= CLIP_SECTION_MAX_SECONDS) pieces.push(section);
       continue;
     }
     if (piece.length && length([...piece, ...section]) > CLIP_MAX_SECONDS) close();
@@ -258,4 +279,19 @@ export function noneBackToBack<T>(items: T[], voice: (item: T) => string): T[] {
     out.push(left.splice(i === -1 ? 0 : i, 1)[0]);
   }
   return out;
+}
+
+/**
+ * How often a passage comes up, by how long it runs: in full up to two
+ * minutes, easing to LONG_RUN_FLOOR at CLIP_SECTION_MAX_SECONDS. The feed is
+ * the page people flick through and two minutes was the owner's figure; a
+ * longer passage is offered because its section needs the time, not because
+ * long is wanted. A weight and never a bar: a recording whose sections all
+ * run long still gives one.
+ */
+export const LONG_RUN_FLOOR = 0.3;
+export function runWeight(seconds: number): number {
+  if (seconds <= CLIP_MAX_SECONDS) return 1;
+  const over = (seconds - CLIP_MAX_SECONDS) / (CLIP_SECTION_MAX_SECONDS - CLIP_MAX_SECONDS);
+  return LONG_RUN_FLOOR + (1 - LONG_RUN_FLOOR) * Math.max(0, 1 - over);
 }

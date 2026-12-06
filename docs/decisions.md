@@ -1758,6 +1758,21 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
     last of all from what was seen (`MAX_DRAWS`). `pnpm
     test:clip-feed-fill` (forty throwaway recordings, two passages): on the
     first cut, 0 passages with both seen and 1 page in 10 short.
+  - *One section alone may run to three minutes* (`CLIP_SECTION_MAX_SECONDS`
+    180, the same day). Asked whether to keep two minutes or let a whole
+    section run, the owner: "whatever we can to get the absolute best
+    result". Measured over production, one section alone allowed up to
+    120 / 180 / 240 / 300s: recordings holding a passage 1,002 / 1,363 /
+    1,436 / 1,454 of 1,655; surahs with none 6 / 0 / 0 / 0; draws over two
+    minutes 0 / 43 / 50 / 52%; mean drawn ~90 / 104 / 116 / 121s. Three
+    minutes is where every surah is back and Ayat al-Kursi's section fits
+    for most reciters; past it a minute buys 5% more recordings and makes
+    half the feed longer than the owner's own figure. Sections are still
+    never *joined* past two minutes, and inside a recording a passage
+    within two minutes comes up more (`runWeight`, 1 easing to 0.3). Lit
+    word by word throughout stays about 31%: a section is ~10 ayat and
+    76% of ayat have word times, so that number moves only by measuring
+    more words, never by cutting.
   - `pnpm test:clips`: twelve of the new checks fail on the old cutter
     (a pause inside a section, 107:4 without 107:5, an excerpt opening
     mid-section, a section over two minutes offered in part, 4,441 of

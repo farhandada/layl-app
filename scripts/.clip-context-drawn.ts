@@ -9,7 +9,7 @@ import { sectionEnds } from "../lib/quran-sections";
 import { timedAyat } from "../lib/track-ayat";
 (async () => {
   const rows = await prisma.track.findMany({ where: { publishedAt: { not: null }, surahNumber: { not: null }, ayahTimings: { not: Prisma.DbNull } }, select: { reciterId: true, surahNumber: true, ayahTimings: true, editMap: true, durationSeconds: true } });
-  let recs = 0, withClip = 0, whole = 0, lone = 0, loneCut = 0, startOk = 0, endOk = 0, litAll = 0, total = 0;
+  let recs = 0, withClip = 0, whole = 0, lone = 0, loneCut = 0, startOk = 0, endOk = 0, litAll = 0, total = 0, over = 0, drawnLen = 0;
   const surahs = new Map<number, number>(); const reciters = new Map<string, number>(); const lens: number[] = [];
   for (const r of rows) {
     const tl = parseAyahTimeline(r.ayahTimings);
@@ -25,14 +25,14 @@ import { timedAyat } from "../lib/track-ayat";
     withClip++; total += clips.length;
     surahs.set(tl.surahNumber, surahs.get(tl.surahNumber)! + 1); reciters.set(r.reciterId, reciters.get(r.reciterId)! + 1);
     const inside = (c: C.Clip) => ayat.filter((a) => a.ayah > 0 && a.startSeconds >= c.startSeconds - 0.01 && a.endSeconds <= c.endSeconds + 0.01);
-    const w = clips.map((c) => C.lengthWeight(Math.max(0, ...inside(c).map((a) => a.text.length))) * C.wordWeight(inside(c).filter(lit).length, inside(c).length));
+    const w = clips.map((c) => C.lengthWeight(Math.max(0, ...inside(c).map((a) => a.text.length))) * C.wordWeight(inside(c).filter(lit).length, inside(c).length) * ((C as any).runWeight ? (C as any).runWeight(c.endSeconds - c.startSeconds) : 1));
     const sum = w.reduce((a, b) => a + b, 0);
     clips.forEach((c, i) => {
       const p = w[i] / sum; const s = starts.has(c.ayahFrom), e = endSet.has(c.ayahTo);
       if (s) startOk += p; if (e) endOk += p; if (s && e) whole += p;
       if (c.ayahFrom === c.ayahTo) { lone += p; if (!(s && e)) loneCut += p; }
       if (inside(c).every(lit)) litAll += p;
-      lens.push(c.endSeconds - c.startSeconds);
+      lens.push(c.endSeconds - c.startSeconds); if (c.endSeconds - c.startSeconds > 120) over += p; drawnLen += p * (c.endSeconds - c.startSeconds);
     });
   }
   const pc = (x: number) => `${(100 * x / withClip).toFixed(1)}%`;
@@ -40,6 +40,7 @@ import { timedAyat } from "../lib/track-ayat";
   console.log(`recordings eligible ${recs}; with a passage ${withClip}; passages ${total}; median ${lens[lens.length >> 1]?.toFixed(0)}s`);
   console.log(`as drawn: whole sections ${pc(whole)}; opens on a section start ${pc(startOk)}; ends on a section end ${pc(endOk)}`);
   console.log(`as drawn: one ayah alone ${pc(lone)}; one ayah alone cut out of its section ${pc(loneCut)}; lit word by word throughout ${pc(litAll)}`);
+  console.log(`as drawn: over two minutes ${pc(over)}; mean length ${(drawnLen / withClip).toFixed(0)}s`);
   const noS = [...surahs].filter(([, n]) => n === 0).map(([s]) => s).sort((a, b) => a - b);
   console.log(`surahs in the library ${surahs.size}; with no passage ${noS.length}: ${noS.join(" ")}`);
   const noR = [...reciters].filter(([, n]) => n === 0);

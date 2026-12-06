@@ -7,6 +7,9 @@
 import {
   CLIP_EARLIEST_SECONDS,
   CLIP_MAX_SECONDS,
+  CLIP_SECTION_MAX_SECONDS,
+  LONG_RUN_FLOOR,
+  runWeight,
   CLIP_MIN_SECONDS,
   MAX_JOIN_SECONDS,
   LONG_AYAH_LETTERS,
@@ -133,17 +136,29 @@ for (const gap of [1, MAX_JOIN_SECONDS, MAX_JOIN_SECONDS + 0.5, 12]) {
   check("…and the sections around it still stand", show(makeClips(timeline([[1, 15], [2, 15], [4, 15], [5, 15], [6, 15], [7, 15], [8, 15]]), [2, 5, 8])) === "1-2 6-8");
 }
 
-// A section longer than two minutes is not a clip, in whole or in part, and
-// nothing joins across it. Ayat al-Kursi's section (2:254-257) at 170s is
-// out; the sections either side are offered.
+// One section alone may run past two minutes, to CLIP_SECTION_MAX_SECONDS,
+// so that it is offered whole rather than not at all; nothing is joined to
+// it, and one longer still is left out, in whole and in part.
 {
-  const t = timeline([[249, 30], [250, 25], [254, 20, 1], [255, 95], [256, 25], [257, 30], [258, 50]]);
   // 251-253 are missing, so only what is whole counts: 254-257, then 258.
+  const t = timeline([[249, 30], [250, 25], [254, 20, 1], [255, 95], [256, 25], [257, 30], [258, 50]]);
   const clips = makeClips(t, [248, 253, 257, 258]);
-  check("a section over two minutes is not offered, in whole or in part", clips.every((c) => c.ayahTo < 254 || c.ayahFrom > 257), show(clips));
-  check("the section after it still is", clips.some((c) => c.ayahFrom === 258 && c.ayahTo === 258), show(clips));
-  const fits = makeClips(timeline([[254, 12], [255, 70], [256, 15], [257, 18]]), [253, 257]);
-  check("recited within two minutes, Ayat al-Kursi comes with its section", show(fits) === "254-257", show(fits));
+  check("Ayat al-Kursi's section at 172s is offered, whole and alone", show(clips) === "254-257 258-258", show(clips));
+  const long = makeClips(timeline([[1, 30], [2, 30], [3, 30], [4, 60], [5, 60], [6, 70], [7, 50]]), [3, 6, 7]);
+  check("a section past three minutes is not offered, in whole or in part", show(long) === "1-3 7-7" && CLIP_SECTION_MAX_SECONDS === 180, show(long));
+  // Two sections of 70s: joined they would run 141s, so each stands alone.
+  const two = makeClips(timeline([[1, 35], [2, 35], [3, 35], [4, 35]]), [2, 4]);
+  check("nothing is joined past two minutes", show(two) === "1-2 3-4", show(two));
+  // A short section before a long one is not joined to it.
+  const mixed = makeClips(timeline([[1, 20], [2, 70], [3, 70]]), [1, 3]);
+  check("a long section stands alone", show(mixed) === "1-1 2-3", show(mixed));
+}
+
+// A passage within two minutes comes up more than one that runs over.
+{
+  check("up to two minutes counts in full", runWeight(30) === 1 && runWeight(CLIP_MAX_SECONDS) === 1);
+  check("at the limit, the floor, never nothing", runWeight(CLIP_SECTION_MAX_SECONDS) === LONG_RUN_FLOOR && LONG_RUN_FLOOR > 0);
+  check("longer, rarer", runWeight(130) > runWeight(170) && runWeight(130) < 1);
 }
 
 // Lengths and edges, over a thousand random timelines with random sections.
@@ -179,7 +194,7 @@ for (const gap of [1, MAX_JOIN_SECONDS, MAX_JOIN_SECONDS + 0.5, 12]) {
   check("random timelines: clips are cut", total > 1000, `${total}`);
   check("random timelines: every clip is whole sections", offSection === 0, `${offSection} of ${total}`);
   check("random timelines: none under the minimum", worstShort >= CLIP_MIN_SECONDS, worstShort.toFixed(1));
-  check("random timelines: none over two minutes", worstLong <= CLIP_MAX_SECONDS, worstLong.toFixed(1));
+  check("random timelines: none over three minutes", worstLong <= CLIP_SECTION_MAX_SECONDS, worstLong.toFixed(1));
   check("random timelines: edges on ayat, no break inside, no overlap", badEdges === 0 && overlaps === 0, `${badEdges} ${overlaps}`);
 }
 

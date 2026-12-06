@@ -5,7 +5,7 @@ import "server-only";
 import { Prisma } from "@/app/generated/prisma/client";
 import { currentAccount } from "@/lib/account";
 import { followAlongOffered, MEASURED_METHODS, parseAyahTimeline } from "@/lib/ayah-timeline";
-import { lengthWeight, makeClips, noneBackToBack, pickWeighted, SHORT_AYAH_LETTERS, tasteWeight, themeWeight, wordWeight } from "@/lib/clips";
+import { lengthWeight, makeClips, noneBackToBack, pickWeighted, runWeight, SHORT_AYAH_LETTERS, tasteWeight, themeWeight, wordWeight } from "@/lib/clips";
 import { prisma } from "@/lib/prisma";
 import { ayahOwnText, loadBySurah } from "@/lib/quran-corpus";
 import { getTracksByIds } from "@/lib/queries";
@@ -54,7 +54,7 @@ export type FeedClip = {
  * out to hold no clip — no section of it short enough to be one, or a
  * timeline filed under a surah the track has since left — and reading a few
  * spare is cheaper than a second round trip. It was 2 while every recording
- * held a clip; since a clip is whole sections (Dec 6 2026) about 3 recordings
+ * held a clip; since a clip is whole sections (Dec 6 2026) about 4 recordings
  * in 5 do.
  */
 const SPARE = 4;
@@ -403,7 +403,8 @@ async function drawClipFeed({
     const insideOf = (c: (typeof clips)[number]) =>
       ayat.filter((a) => a.ayah > 0 && a.startSeconds >= c.startSeconds - 0.01 && a.endSeconds <= c.endSeconds + 0.01);
     // Which passage of the recitation: mostly one of short ayat (lengthWeight)
-    // that follows along word by word all the way (wordWeight).
+    // that follows along word by word all the way (wordWeight) and runs no
+    // more than two minutes (runWeight).
     const clip =
       holding && feed.length === 0
         ? holding
@@ -412,6 +413,7 @@ async function drawClipFeed({
             (c) =>
               lengthWeight(Math.max(0, ...insideOf(c).map((a) => a.text.length))) *
               wordWeight(insideOf(c).filter(litByWord).length, insideOf(c).length) *
+              runWeight(c.endSeconds - c.startSeconds) *
               leanOf(row.surahNumber ? themeOfPassage(row.surahNumber, c.ayahFrom, c.ayahTo) : null),
             Math.random(),
           )!;

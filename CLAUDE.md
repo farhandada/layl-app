@@ -301,15 +301,16 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
 
 ### Discover (clip feed)
 - A clip is a start and end in a stored recitation (`lib/clips.ts`), up to
-  2min, measured timelines only. Ranking in `lib/clip-feed.ts`.
+  2min (one section alone up to 3, `CLIP_SECTION_MAX_SECONDS`, eased by
+  `runWeight`), measured timelines only. Ranking in `lib/clip-feed.ts`.
 - **A clip is whole sections of the Qur'an or it is not offered** (the
   owner, Dec 6 2026: the ayat "have to connect and make sense, or else just
   don't put it"): it opens on a ruku' section's first ayah and closes on a
   section's last (`makeClips(ayat, sectionEnds)`, `lib/quran-sections.ts`),
   every ayah between recited. Never cut inside a section for length, a
   pause, or word times; a section too long is left out, not trimmed. This
-  outranks "nothing kept out of Discover". The two-minute cap is the
-  owner's to move. `pnpm test:clips`. Most recordings of long surahs hold
+  outranks "nothing kept out of Discover". The caps are the owner's to
+  move (the table is in `lib/clips.ts`). `pnpm test:clips`. Most recordings of long surahs hold
   no passage, so a page draws again until full (`noPassage`, `MAX_DRAWS`;
   `pnpm test:clip-feed-fill`).
 - **One stream at a time, always** (iOS gives a page one; a second element
