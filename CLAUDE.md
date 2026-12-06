@@ -497,6 +497,7 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
 
 ## How the user works
 
-Prefers being asked about genuine forks, wants the reasoning behind a
+**When a request is vague, ask before drawing or building** (standing rule,
+Dec 6 2026). Prefers being asked about genuine forks, wants the reasoning behind a
 recommendation, expects claims backed by evidence. Ship milestones and check in
 between them.
