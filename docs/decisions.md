@@ -1714,6 +1714,48 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
     down 36px with its height kept (`pt` 6rem, `pb` 9.75rem, slot `h-14`),
     so `fitAyah` sizes every ayah as before; now halfway between "For you"
     and the reciter's row. Seen in the iOS Simulator's Safari.
+- **A Discover passage is whole sections of the Qur'an, or it is not
+  offered** (Dec 6 2026). The owner: "the ayahs have to make sense. Like, we
+  can't just do one ayah and it's out of context… The ayahs have to connect
+  and make sense, or else just don't put it."
+  - *The audit* (production, counts only, 1,659 recordings in the feed):
+    passages were cut by the clock and the reciter's breath, and of what
+    the feed **drew** (per recording, by `lengthWeight` × `wordWeight`) only
+    13.6% opened and closed where a ruku' section does; 29.8% opened on a
+    section's first ayah; **17.8% was one ayah alone, every one of them cut
+    out of its section**. Most of those came from `makeClipsWithLit` (Dec
+    5): it re-cut over only the ayat lit word by word, so a lit ayah
+    between two unlit ones became a passage of its own at full weight.
+  - *The rule* (`makeClips(ayat, sectionEnds)`, lib/clips.ts): a passage
+    opens on a section's first ayah and closes on a section's last
+    (lib/quran-sections.ts, Tanzil's 556 ruku' sections, the division the
+    owner chose for the sleep timer on Nov 30 for the same reason: which
+    ayat may stand apart is not ours to guess, and a guessed list would be
+    a wrong label). Every ayah between must be recited, in order, within
+    `MAX_JOIN_SECONDS`. Sections that follow on join until 45s; never past
+    two minutes; a section longer than that alone is not offered in part.
+    `makeClipsWithLit` is deleted: word by word is a weight among whole
+    passages, never a place to cut.
+  - *After*: 100% whole sections, no lone ayah cut from its passage (1.0%
+    of draws are one ayah, each a section by itself). 1,687 passages
+    (median 95s) where there were 25,233; 1,002 of 1,655 recordings hold
+    one; all 16 reciters still do (fewest: 7 recordings). Sections recited
+    unbroken run a median 154s, so at two minutes 26% of them fit.
+  - *What it cost, said plainly.* This overrides "no part of the Qur'an is
+    kept out of Discover": six surahs have no section short enough in any
+    recording (49, 52, 67, 80, 83, 89), and Ayat al-Kursi comes only with
+    its section (2:254-257) where a reciter gets through it in two
+    minutes. Drawn lit word by word throughout fell from 89.3% to 33.9%:
+    context outranks it. Raising the two-minute cap would bring most back
+    (sections within 3 min: 66%; within 4: 90%) and is the owner's call.
+  - `SPARE` 2 → 4 (lib/clip-feed.ts): two recordings in five now hold no
+    passage, and a page must still fill.
+  - `pnpm test:clips`: twelve of the new checks fail on the old cutter
+    (a pause inside a section, 107:4 without 107:5, an excerpt opening
+    mid-section, a section over two minutes offered in part, 4,441 of
+    4,863 random passages off a section). `test:discover-words` now asks
+    for 55:13 (55:1-25 is a section; 55:61's is over two minutes).
+    `scripts/.clip-context-drawn.ts` is the audit.
 - **Discover favours passages lit word by word all the way, and cuts them
   where they are** (Dec 5 2026). The owner, asked whether Discover should
   favour such passages: "yes and 100% for the word times. If that's not

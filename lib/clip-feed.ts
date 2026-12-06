@@ -1,10 +1,11 @@
 import { sceneFor, type SceneChoice } from "@/lib/clip-scene";
+import { sectionEnds } from "@/lib/quran-sections";
 import { themeOfPassage, themeShares } from "@/lib/quran-themes";
 import "server-only";
 import { Prisma } from "@/app/generated/prisma/client";
 import { currentAccount } from "@/lib/account";
 import { followAlongOffered, MEASURED_METHODS, parseAyahTimeline } from "@/lib/ayah-timeline";
-import { lengthWeight, makeClipsWithLit, noneBackToBack, pickWeighted, SHORT_AYAH_LETTERS, tasteWeight, themeWeight, wordWeight } from "@/lib/clips";
+import { lengthWeight, makeClips, noneBackToBack, pickWeighted, SHORT_AYAH_LETTERS, tasteWeight, themeWeight, wordWeight } from "@/lib/clips";
 import { prisma } from "@/lib/prisma";
 import { ayahOwnText, loadBySurah } from "@/lib/quran-corpus";
 import { getTracksByIds } from "@/lib/queries";
@@ -50,11 +51,13 @@ export type FeedClip = {
 
 /**
  * How many recitations are read for each clip wanted. A recitation can turn
- * out to hold no clip — every ayah longer than a clip may be, or a timeline
- * filed under a surah the track has since left — and reading a few spare is
- * cheaper than a second round trip.
+ * out to hold no clip — no section of it short enough to be one, or a
+ * timeline filed under a surah the track has since left — and reading a few
+ * spare is cheaper than a second round trip. It was 2 while every recording
+ * held a clip; since a clip is whole sections (Dec 6 2026) about 3 recordings
+ * in 5 do.
  */
-const SPARE = 2;
+const SPARE = 4;
 
 /**
  * What counts as newly added, and how much of a page it gets. The owner, Nov
@@ -338,7 +341,9 @@ export async function getClipFeed({
       const n = a.text.split(/\s+/).filter(Boolean).length;
       return a.wordOrder ? a.wordOrder.every((k) => k < n) : a.wordStarts.length === n;
     };
-    const clips = makeClipsWithLit(ayat, litByWord);
+    // Whole sections of the surah only (lib/clips.ts): a passage that makes
+    // sense on its own, or none from this recording.
+    const clips = makeClips(ayat, sectionEnds(row.surahNumber));
     if (clips.length === 0) continue;
     const holding = pick && row.surahNumber === pick.surah
       ? clips.find((c) => c.ayahFrom <= pick.ayah && c.ayahTo >= pick.ayah)

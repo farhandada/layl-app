@@ -7,7 +7,8 @@
  *
  *   pnpm test:discover-words         (dev server running; DISCOVER_WORDS_CLIP,
  *                                     "surah:ayah", in a recitation with word
- *                                     times stored — 55:61 by default)
+ *                                     times stored — 55:13 by default: a passage is
+ *                                     whole sections, and 55:1-25 is one)
  *
  * Plays muted; times are read off the progress line, never assumed.
  */
@@ -16,7 +17,7 @@ import { launchWebKit } from "./webkit-ready";
 import { wordIndexAt } from "../lib/word-light";
 
 const BASE = process.env.PHONE_BASE_URL ?? "http://localhost:3000";
-const CLIP = process.env.DISCOVER_WORDS_CLIP ?? "55:61";
+const CLIP = process.env.DISCOVER_WORDS_CLIP ?? "55:13";
 
 let failed = 0;
 function check(label: string, ok: boolean, detail = "") {

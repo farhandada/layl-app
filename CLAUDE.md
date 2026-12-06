@@ -300,8 +300,16 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   it across rebuilds (`pnpm test:play-queue`).
 
 ### Discover (clip feed)
-- A clip is a start and end in a stored recitation (`lib/clips.ts`), 45s-2min,
-  consecutive ayat only, measured timelines only. Ranking in `lib/clip-feed.ts`.
+- A clip is a start and end in a stored recitation (`lib/clips.ts`), up to
+  2min, measured timelines only. Ranking in `lib/clip-feed.ts`.
+- **A clip is whole sections of the Qur'an or it is not offered** (the
+  owner, Dec 6 2026: the ayat "have to connect and make sense, or else just
+  don't put it"): it opens on a ruku' section's first ayah and closes on a
+  section's last (`makeClips(ayat, sectionEnds)`, `lib/quran-sections.ts`),
+  every ayah between recited. Never cut inside a section for length, a
+  pause, or word times; a section too long is left out, not trimmed. This
+  outranks "nothing kept out of Discover". The two-minute cap is the
+  owner's to move. `pnpm test:clips`.
 - **One stream at a time, always** (iOS gives a page one; a second element
   pauses the first). Audio is cut by bytes (CBR) and appended through Managed
   Media Source (`lib/clip-stream.ts`), `changeType("audio/mpeg")` before each
@@ -311,9 +319,9 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   (`wordStarts`, `WordPatch`; none stored = the ayah whole), and the glow is
   measured through `zoom` (`pnpm test:discover-words`). **Short ayat are
   favoured by weight, never by a bar** (`lengthWeight`, `LONG_SURAH_FLOOR`):
-  no part of the Qur'an is kept out of Discover.
+  no passage is kept out of Discover for its length of ayah.
   Passages lit word by word all the way are favoured the same way
-  (`wordWeight`) and also cut inside lit stretches (`makeClipsWithLit`);
+  (`wordWeight`), never cut to suit;
   the owner wants word times at 100%: pass more, never loosen a check.
 - A night scene sits behind each passage (`lib/clip-scene.ts`: what it
   names, else its theme's mood; pictures from `pnpm scenes:build`). Sky, land

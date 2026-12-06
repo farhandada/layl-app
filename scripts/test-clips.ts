@@ -1,12 +1,11 @@
 /**
- * Discover's clips (lib/clips.ts): cut on ayah boundaries, never across a
- * break, within the lengths asked for.
+ * Discover's clips (lib/clips.ts): whole sections of the Qur'an and nothing
+ * less, never across a break, within the lengths asked for.
  *
  *   pnpm test:clips
  */
 import {
   CLIP_EARLIEST_SECONDS,
-  CLIP_LONE_AYAH_MAX_SECONDS,
   CLIP_MAX_SECONDS,
   CLIP_MIN_SECONDS,
   MAX_JOIN_SECONDS,
@@ -14,7 +13,6 @@ import {
   SHORT_AYAH_LETTERS,
   lengthWeight,
   wordWeight,
-  makeClipsWithLit,
   WORDS_UNLIT_FLOOR,
   makeClips,
   pickWeighted,
@@ -44,88 +42,130 @@ function timeline(rows: [number, number, number?][]): ClipAyah[] {
 }
 const show = (cs: { ayahFrom: number; ayahTo: number }[]) => cs.map((c) => `${c.ayahFrom}-${c.ayahTo}`).join(" ");
 
-// Forty ayat of eight seconds each, no pause that stands out: every clip
-// runs to where it has settled, and every ayah is used once.
+/** Section ends for a surah of `last` ayat cut every `every`. */
+const every = (n: number, last: number) => {
+  const ends: number[] = [];
+  for (let e = n; e < last; e += n) ends.push(e);
+  return [...ends, last];
+};
+const lengthOf = (c: { startSeconds: number; endSeconds: number }) => c.endSeconds - c.startSeconds;
+
+// The owner, Dec 6 2026: "the ayahs have to connect and make sense, or else
+// just don't put it." Forty ayat of eight seconds, a section every five
+// (44s each): a clip is whole sections, joined until it has run 45s.
 {
   const t = timeline(Array.from({ length: 40 }, (_, i) => [i + 1, 8] as [number, number]));
-  const clips = makeClips(t);
-  const lens = clips.map((c) => c.endSeconds - c.startSeconds);
-  check("steady ayat: every clip is 45-120s", lens.every((l) => l >= CLIP_EARLIEST_SECONDS && l <= CLIP_MAX_SECONDS), lens.map((l) => l.toFixed(0)).join(","));
-  check("steady ayat: clips follow on with none skipped", clips.every((c, i) => i === 0 || c.ayahFrom === clips[i - 1].ayahTo + 1) && clips[0].ayahFrom === 1 && clips[clips.length - 1].ayahTo === 40, show(clips));
+  const ends = every(5, 40);
+  const clips = makeClips(t, ends);
+  check("every clip opens on a section's first ayah", clips.length > 0 && clips.every((c) => c.ayahFrom === 1 || ends.includes(c.ayahFrom - 1)), show(clips));
+  check("every clip closes on a section's last ayah", clips.every((c) => ends.includes(c.ayahTo)), show(clips));
+  check("short sections join until 45s", show(clips) === "1-10 11-20 21-30 31-40", show(clips));
+  check("every clip is within two minutes", clips.every((c) => lengthOf(c) >= CLIP_EARLIEST_SECONDS && lengthOf(c) <= CLIP_MAX_SECONDS));
   check("a clip's edges are ayah edges", clips.every((c) => t.some((a) => a.startSeconds === c.startSeconds) && t.some((a) => a.endSeconds === c.endSeconds)));
+  check("with no sections known there is no clip", makeClips(t, []).length === 0);
 }
 
-// A clip ends where the reciter pauses, once it is long enough to: ayat of
-// ten seconds with a 2.5s breath after the sixth (60s in) and nothing else
-// over 0.8s. The first clip ends there, not at the fifth or the eighth.
+// A reciter's long pause is no longer a place to end: ten-second ayat with a
+// 2.5s breath after the sixth, sections ending at 8 and 16. The old cutter
+// ended the first clip at 6, in the middle of the section.
 {
   const rows: [number, number, number?][] = Array.from({ length: 16 }, (_, i) => [i + 1, 10, i === 6 ? 2.5 : 0.8]);
-  const clips = makeClips(timeline(rows));
-  check("a clip ends at the reciter's pause", clips[0].ayahTo === 6, show(clips));
-  // The same breath after the third ayah (30s in) is too early to end on.
-  const early = makeClips(timeline(Array.from({ length: 16 }, (_, i) => [i + 1, 10, i === 3 ? 2.5 : 0.8] as [number, number, number])));
-  check("…but not before it has run 45s", early[0].ayahTo > 3, show(early));
+  const clips = makeClips(timeline(rows), [8, 16]);
+  check("a clip ends at the section's end, not at a pause inside it", show(clips) === "1-8 9-16", show(clips));
+}
+
+// Al-Ma'un is one section: "woe to those who pray" (107:4) is never offered
+// without 107:5 and what follows. However the seven ayat are timed, the
+// only clip is the whole surah.
+{
+  const clips = makeClips(timeline([[1, 6], [2, 5], [3, 6], [4, 4], [5, 6], [6, 4], [7, 4]]), [7]);
+  check("Al-Ma'un is offered whole or not at all", show(clips) === "1-7", show(clips));
+  // The same surah in a recording that stops after ayah 4: nothing.
+  check("a recording ending on 107:4 gives no clip", makeClips(timeline([[1, 6], [2, 5], [3, 6], [4, 4]]), [7]).length === 0);
+}
+
+// An excerpt that opens mid-section (ayat 4-12 of sections 1-6, 7-12): the
+// part of the first section is not offered; the whole second one is.
+{
+  const clips = makeClips(timeline(Array.from({ length: 9 }, (_, i) => [i + 4, 10] as [number, number])), [6, 12]);
+  check("a section only partly recited is not offered", show(clips) === "7-12", show(clips));
+}
+
+// One ayah is a clip only where it is a section by itself.
+{
+  const t = timeline([[1, 20], [2, 20], [3, 20], [4, 20]]);
+  check("one ayah alone, cut from its section: never", makeClips(t, [4]).every((c) => c.ayahFrom !== c.ayahTo) && show(makeClips(t, [4])) === "1-4");
+  check("one ayah that is its own section may stand", makeClips(timeline([[1, 50], [2, 50]]), [1, 2]).some((c) => c.ayahFrom === 1 && c.ayahTo === 1));
 }
 
 // The Basmala's line (ayah 0) is never in a clip.
 {
-  const clips = makeClips(timeline([[0, 5], [1, 12], [2, 12], [3, 12]]));
-  check("the Basmala is left out", clips.length === 1 && clips[0].ayahFrom === 1, show(clips));
+  const clips = makeClips(timeline([[0, 5], [1, 12], [2, 12], [3, 12]]), [3]);
+  check("the Basmala is left out", clips.length === 1 && clips[0].ayahFrom === 1 && clips[0].ayahTo === 3, show(clips));
 }
 
-// A rakah break: ayat 1-4, a minute of dhikr, ayat 5-8. No clip spans it.
+// A rakah break: ayat 1-4, a minute of dhikr, ayat 5-8.
 {
   const t = timeline([[1, 10], [2, 10], [3, 10], [4, 10], [5, 10, 60], [6, 10], [7, 10], [8, 10]]);
-  const clips = makeClips(t);
-  check("no clip spans a rakah break", clips.every((c) => !(c.ayahFrom <= 4 && c.ayahTo >= 5)), show(clips));
-  check("both sides of the break still make clips", clips.length === 2 && clips[0].ayahTo === 4 && clips[1].ayahFrom === 5, show(clips));
+  const clips = makeClips(t, [4, 8]);
+  check("both sides of a rakah break make clips, none spanning it", show(clips) === "1-4 5-8", show(clips));
+  // The same break inside a section: that section is not a clip at all.
+  check("a section broken by a rakah is not offered", makeClips(t, [8]).length === 0);
 }
 
-// The join bound, swept: a pause up to MAX_JOIN_SECONDS joins, past it breaks.
+// The join bound, swept: a pause up to MAX_JOIN_SECONDS inside a section
+// keeps it whole; past it the section is broken and not offered.
 for (const gap of [1, MAX_JOIN_SECONDS, MAX_JOIN_SECONDS + 0.5, 12]) {
-  const clips = makeClips(timeline([[1, 12], [2, 12], [3, 12, gap], [4, 12]]));
-  const spans = clips.some((c) => c.ayahFrom <= 2 && c.ayahTo >= 3);
-  check(`a ${gap}s pause ${gap <= MAX_JOIN_SECONDS ? "joins" : "breaks"}`, spans === gap <= MAX_JOIN_SECONDS, show(clips));
+  const clips = makeClips(timeline([[1, 12], [2, 12], [3, 12, gap], [4, 12]]), [4]);
+  check(`a ${gap}s pause ${gap <= MAX_JOIN_SECONDS ? "joins" : "breaks"}`, (clips.length === 1) === gap <= MAX_JOIN_SECONDS, show(clips));
 }
 
-// A reciter going back (1-5, then 1-5 again): no clip runs 5 into 1.
+// A reciter going back (1-5, then 1-5 again): each pass is a clip of its own.
 {
-  const t = timeline([[1, 8], [2, 8], [3, 8], [4, 8], [5, 8], [1, 8], [2, 8], [3, 8], [4, 8], [5, 8]]);
-  const clips = makeClips(t);
-  check("going back starts a new clip", clips.every((c) => c.ayahFrom <= c.ayahTo) && clips.length === 2, show(clips));
+  const t = timeline([[1, 10], [2, 10], [3, 10], [4, 10], [5, 10], [1, 10], [2, 10], [3, 10], [4, 10], [5, 10]]);
+  const clips = makeClips(t, [5]);
+  check("going back starts a new clip", clips.length === 2 && clips.every((c) => c.ayahFrom === 1 && c.ayahTo === 5), show(clips));
 }
 
-// A dropped ayah (3 missing): 2 and 4 are never in one clip.
+// A dropped ayah (3 missing) breaks its section.
 {
-  const clips = makeClips(timeline([[1, 15], [2, 15], [4, 15], [5, 15]]));
-  check("a missing ayah breaks the run", clips.every((c) => !(c.ayahFrom <= 2 && c.ayahTo >= 4)), show(clips));
+  check("a missing ayah leaves its section out", makeClips(timeline([[1, 15], [2, 15], [4, 15], [5, 15]]), [5]).length === 0);
+  check("…and the sections around it still stand", show(makeClips(timeline([[1, 15], [2, 15], [4, 15], [5, 15], [6, 15], [7, 15], [8, 15]]), [2, 5, 8])) === "1-2 6-8");
 }
 
-// One long ayah stands alone; one too long is not a clip, and nothing joins across it.
+// A section longer than two minutes is not a clip, in whole or in part, and
+// nothing joins across it. Ayat al-Kursi's section (2:254-257) at 170s is
+// out; the sections either side are offered.
 {
-  const clips = makeClips(timeline([[254, 20], [255, 95], [256, 25], [257, 30]]));
-  check("Ayat al-Kursi at 95s is in a clip, whole", clips.some((c) => c.ayahFrom <= 255 && c.ayahTo >= 255) && clips.every((c) => c.endSeconds - c.startSeconds <= CLIP_MAX_SECONDS), show(clips));
-  const long = makeClips(timeline([[281, 20], [282, CLIP_LONE_AYAH_MAX_SECONDS + 100], [283, 40]]));
-  check("a four-minute ayah is not a clip", long.every((c) => !(c.ayahFrom <= 282 && c.ayahTo >= 282)), show(long));
+  const t = timeline([[249, 30], [250, 25], [254, 20, 1], [255, 95], [256, 25], [257, 30], [258, 50]]);
+  // 251-253 are missing, so only what is whole counts: 254-257, then 258.
+  const clips = makeClips(t, [248, 253, 257, 258]);
+  check("a section over two minutes is not offered, in whole or in part", clips.every((c) => c.ayahTo < 254 || c.ayahFrom > 257), show(clips));
+  check("the section after it still is", clips.some((c) => c.ayahFrom === 258 && c.ayahTo === 258), show(clips));
+  const fits = makeClips(timeline([[254, 12], [255, 70], [256, 15], [257, 18]]), [253, 257]);
+  check("recited within two minutes, Ayat al-Kursi comes with its section", show(fits) === "254-257", show(fits));
 }
 
-// Lengths, over a thousand random timelines.
+// Lengths and edges, over a thousand random timelines with random sections.
 {
   let seed = 7;
   const rnd = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
-  let worstShort = Infinity, worstLong = 0, mid = 0, total = 0, badEdges = 0, overlaps = 0;
+  let worstShort = Infinity, worstLong = 0, total = 0, badEdges = 0, overlaps = 0, offSection = 0;
   for (let n = 0; n < 1000; n++) {
     const rows: [number, number, number][] = [];
     const count = 3 + Math.floor(rnd() * 60);
-    for (let i = 0; i < count; i++) rows.push([i + 1, 2 + rnd() * rnd() * 70, rnd() < 0.05 ? 5 + rnd() * 50 : 0.3 + rnd() * 2]);
+    for (let i = 0; i < count; i++) rows.push([i + 1, 2 + rnd() * rnd() * 30, rnd() < 0.05 ? 5 + rnd() * 50 : 0.3 + rnd() * 2]);
+    const ends: number[] = [];
+    for (let e = 1 + Math.floor(rnd() * 8); e < count; e += 1 + Math.floor(rnd() * 8)) ends.push(e);
+    ends.push(count);
     const t = timeline(rows);
-    const clips = makeClips(t);
+    const clips = makeClips(t, ends);
     for (const [i, c] of clips.entries()) {
-      const l = c.endSeconds - c.startSeconds;
+      const l = lengthOf(c);
       total++;
       worstShort = Math.min(worstShort, l);
       worstLong = Math.max(worstLong, l);
-      if (l >= CLIP_EARLIEST_SECONDS && l <= CLIP_MAX_SECONDS) mid++;
+      if (!(c.ayahFrom === 1 || ends.includes(c.ayahFrom - 1)) || !ends.includes(c.ayahTo)) offSection++;
       const first = t.find((a) => a.ayah === c.ayahFrom)!;
       const last = t.find((a) => a.ayah === c.ayahTo)!;
       if (first.startSeconds !== c.startSeconds || last.endSeconds !== c.endSeconds) badEdges++;
@@ -136,10 +176,11 @@ for (const gap of [1, MAX_JOIN_SECONDS, MAX_JOIN_SECONDS + 0.5, 12]) {
       }
     }
   }
+  check("random timelines: clips are cut", total > 1000, `${total}`);
+  check("random timelines: every clip is whole sections", offSection === 0, `${offSection} of ${total}`);
   check("random timelines: none under the minimum", worstShort >= CLIP_MIN_SECONDS, worstShort.toFixed(1));
-  check("random timelines: none over two minutes", worstLong <= CLIP_MAX_SECONDS && CLIP_LONE_AYAH_MAX_SECONDS <= CLIP_MAX_SECONDS, worstLong.toFixed(1));
+  check("random timelines: none over two minutes", worstLong <= CLIP_MAX_SECONDS, worstLong.toFixed(1));
   check("random timelines: edges on ayat, no break inside, no overlap", badEdges === 0 && overlaps === 0, `${badEdges} ${overlaps}`);
-  check("random timelines: most clips are 45-120s", mid / total > 0.6, `${mid} of ${total}`);
 }
 
 // Taste: bounded, and even at nothing seen.
@@ -207,22 +248,6 @@ check("heard raises, skipped lowers", tasteWeight(4, 0) > 1 && tasteWeight(0, 4)
     if (pickWeighted([[4, 4], [0, 4], [0, 4], [0, 4]], ([l, n]) => wordWeight(l, n), (i + 0.5) / 1000)![0] === 0) unlit++;
   }
   check("passages with no words still come up", unlit > 100 && unlit < 200, `${unlit} of 1000`);
-}
-
-{
-  // Twelve ten-second ayat, one breath apart; ayat 4 and 10 light whole.
-  // Cut as usual (1-8, 9-12) each passage holds one; inside the lit
-  // stretch between them a passage follows along all the way.
-  const ayat = Array.from({ length: 12 }, (_, i) => ({ ayah: i + 1, startSeconds: i * 11, endSeconds: i * 11 + 10 }));
-  const lit = (a: { ayah: number }) => a.ayah !== 4 && a.ayah !== 10;
-  const plain = makeClips(ayat);
-  const both = makeClipsWithLit(ayat, lit);
-  const allLit = (c: { ayahFrom: number; ayahTo: number }) => [4, 10].every((x) => c.ayahFrom > x || c.ayahTo < x);
-  check("every passage cut as usual is still offered", plain.every((c) => both.some((d) => d.ayahFrom === c.ayahFrom && d.ayahTo === c.ayahTo)));
-  check("a passage lit all the way is added", !plain.some(allLit) && both.some((c) => allLit(c) && c.ayahFrom === 5),
-    both.map((c) => `${c.ayahFrom}-${c.ayahTo}`).join(" "));
-  check("none offered twice", new Set(both.map((c) => `${c.ayahFrom}-${c.ayahTo}`)).size === both.length);
-  check("every ayah lit: nothing added", makeClipsWithLit(ayat, () => true).length === plain.length);
 }
 
 console.log(failed ? `\n${failed} failed` : "\nall passed");

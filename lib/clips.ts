@@ -8,14 +8,26 @@
  * storage or processing: the phone plays the same audio from `startSeconds`
  * and goes back at `endSeconds`.
  *
- * **A clip begins and ends on an ayah, and never holds anything but the
- * surah.** Three things can sit between two ayat of a timeline that are not
- * recitation of it — a rakah's rukuh and sujood, an Al-Fatihah, the reciter
- * going back — and all three show the same way: the next line does not follow
- * on in number, or does not follow on in time. So a clip is only ever a run
- * of ayat n, n+1, n+2 with no more than MAX_JOIN_SECONDS between one's end
- * and the next's start, and a run is broken anywhere else. The cost is a
- * shorter clip at a break; the alternative is a clip looping through dhikr.
+ * **A clip is whole sections of the Qur'an, or it is not offered.** The
+ * owner, Dec 6 2026: "the ayahs have to make sense… we can't just do one ayah
+ * and it's out of context… the ayahs have to connect and make sense, or else
+ * just don't put it." Until then a clip was cut by the clock and the
+ * reciter's breath, and measured on production that day only 13.6% of what
+ * the feed drew began and ended where a thought does; 17.8% was a single
+ * ayah lifted out of its passage. So a clip now opens on the first ayah of a
+ * ruku' section and closes on the last ayah of one (lib/quran-sections.ts,
+ * the published division the sleep timer already stops on), every ayah
+ * between recited, and a section that can't be offered whole is not offered
+ * in part. Which ayat may stand without their neighbours is not ours to
+ * guess; the mushaf's own sections are the one answer we hold.
+ *
+ * **And it never holds anything but the surah.** Three things can sit
+ * between two ayat of a timeline that are not recitation of it — a rakah's
+ * rukuh and sujood, an Al-Fatihah, the reciter going back — and all three
+ * show the same way: the next line does not follow on in number, or does not
+ * follow on in time. So a clip is only ever a run of ayat n, n+1, n+2 with no
+ * more than MAX_JOIN_SECONDS between one's end and the next's start; a
+ * section broken by any of them is not a clip.
  */
 
 export type ClipAyah = {
@@ -35,15 +47,14 @@ export type Clip = {
 /**
  * How long a clip runs. The first cut was 30 to 60 seconds, the owner's own
  * figure; after an afternoon with it they asked for longer, "up to two
- * minutes, depending on what's best for that particular one" (Nov 2026). So
- * the length is not a number but a place to stop: no clip ends before
- * CLIP_EARLIEST_SECONDS; from there it ends at the reciter's first real pause
- * (`notablePause`), which is where a passage breathes; with no such pause it
- * ends at the first ayah past CLIP_SETTLED_SECONDS; and it never passes
- * CLIP_MAX_SECONDS.
+ * minutes, depending on what's best for that particular one" (Nov 2026).
+ * Where it ends is a section's end and nowhere else: sections that follow on
+ * are joined until the clip has run CLIP_EARLIEST_SECONDS, and never past
+ * CLIP_MAX_SECONDS. A section longer than that alone is not a clip (measured
+ * Dec 6 2026 over production: a section runs a median 154s, and 26% of those
+ * recited unbroken fit in two minutes).
  */
 export const CLIP_EARLIEST_SECONDS = 45;
-export const CLIP_SETTLED_SECONDS = 80;
 export const CLIP_MAX_SECONDS = 120;
 /**
  * A passage shorter than this is not offered: under ten seconds a loop reads
@@ -51,12 +62,6 @@ export const CLIP_MAX_SECONDS = 120;
  * fifteen seconds, Al-Ikhlas ten) and is covered by being at least this long.
  */
 export const CLIP_MIN_SECONDS = 10;
-/**
- * One ayah longer than a clip may be is not a clip. Ayat al-Kursi runs 60 to
- * 110 seconds by reciter and is exactly what a feed like this should hold;
- * Al-Baqarah 282 runs four minutes and more, which is a recitation.
- */
-export const CLIP_LONE_AYAH_MAX_SECONDS = CLIP_MAX_SECONDS;
 /**
  * The longest breath between two ayat of one clip. A reciter's pause between
  * ayat measured 0.5 to 3s across the library's timelines; the shortest thing
@@ -67,37 +72,21 @@ export const MAX_JOIN_SECONDS = 4;
 /**
  * Every clip a timeline holds, in recited order. `ayat` is the timeline as
  * the phone will play it: edited time, cut ayat already dropped.
+ * `sectionEnds` is the surah's section ends, ascending
+ * (`sectionEnds(surah)`, lib/quran-sections.ts; passed in because this file
+ * stays free of Node). With none there is nothing to cut on, and no clip.
+ *
+ * There was a second cutter here (makeClipsWithLit, Dec 5 2026) that also cut
+ * inside stretches of ayat lit word by word, to raise how much of the feed
+ * follows along all the way. It made passages out of whichever ayat happened
+ * to have measured words — most of the lone ayat above — and is gone: word by
+ * word is a weight among whole passages (wordWeight), never a place to cut.
  */
-export function makeClips(ayat: ClipAyah[]): Clip[] {
+export function makeClips(ayat: ClipAyah[], sectionEnds: number[]): Clip[] {
   const clips: Clip[] = [];
-  for (const run of runsOf(ayat)) clips.push(...cutRun(run));
+  for (const run of runsOf(ayat)) clips.push(...cutRun(run, sectionEnds));
   return clips;
 }
-
-/**
- * Every clip a timeline holds, and also those cut inside its stretches of
- * ayat lit word by word: the same rules (makeClips), run over only the ayat
- * `lit` says light word by word, so a stretch of them cut through by an ayah
- * lit whole still yields passages that follow along all the way. The owner,
- * Dec 5 2026, wants Discover word by word "100%"; measured on production
- * that day, with wordWeight, the passages drawn lit word by word throughout
- * went from 47% to 89%, and recordings holding one from 1,024 to 1,579 of
- * 1,655. Every passage makeClips cuts is still offered, so nothing leaves
- * the feed; a passage cut both ways is offered once.
- */
-export function makeClipsWithLit<A extends ClipAyah>(ayat: A[], lit: (a: A) => boolean): Clip[] {
-  const clips = makeClips(ayat);
-  const same = (c: Clip, d: Clip) => c.ayahFrom === d.ayahFrom && c.ayahTo === d.ayahTo;
-  const more = makeClips(ayat.filter((a) => a.ayah > 0 && lit(a))).filter((c) => !clips.some((d) => same(c, d)));
-  return [...clips, ...more];
-}
-
-/**
- * A run's leftover shorter than this joins the clip before it rather than
- * standing alone: four ten-second ayat are one clip of forty, not thirty and
- * a ten-second stub.
- */
-const TAIL_JOINS_UNDER_SECONDS = 20;
 
 /** Stretches of ayat that follow on, in number and in time. */
 function runsOf(ayat: ClipAyah[]): ClipAyah[][] {
@@ -124,73 +113,47 @@ function runsOf(ayat: ClipAyah[]): ClipAyah[][] {
 
 const length = (ayat: ClipAyah[]) => (ayat.length ? ayat[ayat.length - 1].endSeconds - ayat[0].startSeconds : 0);
 
-/**
- * The pause that counts as one, for this run: clearly longer than the
- * reciter's usual breath between ayat, and never under a second. Timelines
- * fetched from mp3quran run each ayah up to the next with no gap at all, so
- * for those nothing is notable and CLIP_SETTLED_SECONDS decides.
- */
-function notablePause(run: ClipAyah[]): number {
-  const gaps = run.slice(1).map((a, i) => a.startSeconds - run[i].endSeconds).sort((x, y) => x - y);
-  const usual = gaps.length ? gaps[Math.floor(gaps.length / 2)] : 0;
-  return Math.max(1, usual * 1.8);
+/** The sections a run holds from first ayah to last, in order. */
+function wholeSections(run: ClipAyah[], sectionEnds: number[]): ClipAyah[][] {
+  const first = run[0].ayah;
+  const last = run[run.length - 1].ayah;
+  const sections: ClipAyah[][] = [];
+  let from = 1;
+  for (const end of sectionEnds) {
+    if (from >= first && end <= last && end >= from) sections.push(run.slice(from - first, end - first + 1));
+    from = end + 1;
+  }
+  return sections;
 }
 
 /**
- * One run into clips — see CLIP_EARLIEST_SECONDS for where each one ends. A
- * tail too short to stand alone joins the clip before it when the two still
- * make a reasonable clip, and is dropped otherwise.
+ * One run into clips: its whole sections, each joined to the next until the
+ * clip has run CLIP_EARLIEST_SECONDS. A section too long to be a clip is
+ * left out, and nothing joins across it.
  */
-function cutRun(run: ClipAyah[]): Clip[] {
+function cutRun(run: ClipAyah[], sectionEnds: number[]): Clip[] {
   const pieces: ClipAyah[][] = [];
-  const pause = notablePause(run);
   let piece: ClipAyah[] = [];
-  for (const [i, a] of run.entries()) {
-    const alone = a.endSeconds - a.startSeconds;
-    if (alone > CLIP_LONE_AYAH_MAX_SECONDS) {
-      // Too long to be a clip, and a break: what follows must not join what
-      // came before it.
-      if (piece.length) pieces.push(piece);
-      pieces.push([]);
-      piece = [];
+  const close = () => {
+    if (piece.length && length(piece) >= CLIP_MIN_SECONDS) pieces.push(piece);
+    piece = [];
+  };
+  for (const section of wholeSections(run, sectionEnds)) {
+    if (length(section) > CLIP_MAX_SECONDS) {
+      close();
       continue;
     }
-    if (piece.length && length([...piece, a]) > CLIP_MAX_SECONDS) {
-      pieces.push(piece);
-      piece = [];
-    }
-    piece.push(a);
-    const next = run[i + 1];
-    const breath = next ? next.startSeconds - a.endSeconds : Infinity;
-    const long = length(piece);
-    if (long >= CLIP_SETTLED_SECONDS || (long >= CLIP_EARLIEST_SECONDS && breath >= pause)) {
-      pieces.push(piece);
-      piece = [];
-    }
+    if (piece.length && length([...piece, ...section]) > CLIP_MAX_SECONDS) close();
+    piece.push(...section);
+    if (length(piece) >= CLIP_EARLIEST_SECONDS) close();
   }
-  if (piece.length) pieces.push(piece);
-
-  const out: ClipAyah[][] = [];
-  for (const p of pieces) {
-    const prev = out[out.length - 1];
-    const joins =
-      p.length > 0 &&
-      length(p) < TAIL_JOINS_UNDER_SECONDS &&
-      prev !== undefined &&
-      prev.length > 0 &&
-      prev[prev.length - 1].ayah + 1 === p[0].ayah &&
-      length([...prev, ...p]) <= CLIP_MAX_SECONDS;
-    if (joins) prev.push(...p);
-    else out.push([...p]);
-  }
-  return out
-    .filter((p) => p.length > 0 && length(p) >= CLIP_MIN_SECONDS)
-    .map((p) => ({
-      ayahFrom: p[0].ayah,
-      ayahTo: p[p.length - 1].ayah,
-      startSeconds: p[0].startSeconds,
-      endSeconds: p[p.length - 1].endSeconds,
-    }));
+  close();
+  return pieces.map((p) => ({
+    ayahFrom: p[0].ayah,
+    ayahTo: p[p.length - 1].ayah,
+    startSeconds: p[0].startSeconds,
+    endSeconds: p[p.length - 1].endSeconds,
+  }));
 }
 
 /**
@@ -228,7 +191,9 @@ export function lengthWeight(longestAyahLetters: number): number {
  * what was drawn lit word by word throughout; with this weight, 45%.
  * A weight and never a bar, as lengthWeight: a passage with no measured
  * words still turns up (a twentieth as often), so no part of the Qur'an
- * leaves the feed because its words haven't passed yet.
+ * leaves the feed because its words haven't passed yet. It is also the only
+ * thing word by word does to the feed: no passage is cut to suit it
+ * (makeClips).
  */
 export const WORDS_UNLIT_FLOOR = 0.05;
 export function wordWeight(litAyat: number, ayat: number): number {
