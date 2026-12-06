@@ -118,6 +118,52 @@ async function scenario(page: Page, lose: "evict" | "kill", when: "away" | "back
   }
 }
 
+/**
+ * A passage that starts by itself as the app comes back is stopped, and a
+ * finger's play a moment later is not (lib/audio-session.ts
+ * `unaskedOnReturn`); and the log names the touches. The owner's log, Dec 6
+ * 2026, had "play, no tap" 0.6s after "app shown" on three returns of five.
+ * Fails with the rule out: the passage plays on.
+ */
+async function unasked(page: Page) {
+  if (!(await moving(page))) {
+    await page.touchscreen.tap(150, 300);
+    await page.waitForTimeout(2500);
+  }
+  await page.touchscreen.tap(150, 300);
+  await page.waitForTimeout(800);
+  await hide(page, true);
+  await page.waitForTimeout(600);
+  await hide(page, false);
+  // "No tap" is acted, as pnpm test:phone wake does: Playwright's evaluate
+  // counts as a tap (userActivation.isActive is true inside it).
+  const activation = false;
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "userActivation", { configurable: true, get: () => ({ isActive: false, hasBeenActive: true }) });
+    void document.querySelector<HTMLAudioElement>("audio[data-clip-active]")!.play().catch(() => {});
+  });
+  await page.waitForTimeout(1200);
+  const stopped = (await state(page)).paused;
+  check("a passage starting by itself on return is stopped", stopped, stopped ? "paused" : `playing (userActivation ${activation})`);
+  // The finger's own play, well inside the same moment after the return.
+  await page.evaluate(() => {
+    delete (navigator as unknown as { userActivation?: unknown }).userActivation;
+  });
+  await page.touchscreen.tap(150, 300);
+  await page.waitForTimeout(2500);
+  const plays = await moving(page);
+  check("and the tap after it plays", plays, plays ? "sounding" : await clip<string>(page, "debug"));
+  await swipe(page);
+  await page.waitForTimeout(1500);
+  const log = await page.evaluate(() => {
+    const key = Object.keys(localStorage).find((k) => (localStorage.getItem(k) ?? "").includes('"what":"touch"'));
+    return key ? (JSON.parse(localStorage.getItem(key)!) as { what: string; detail?: string }[]).map((l) => `${l.what} ${l.detail ?? ""}`) : [];
+  });
+  const has = (text: string) => log.some((l) => l.includes(text));
+  check("the audio log names the touches and what was stopped", has("tap: pause") && has("tap: play") && has("swipe down to passage") && has("unasked play stopped") && has("discover back:"),
+    ["tap: pause", "tap: play", "swipe down to passage", "unasked play stopped", "discover back:"].filter((t) => !has(t)).join(", ") || "tap, swipe, return and the stop are all there");
+}
+
 async function main() {
   const browser = await launchWebKit();
   const context = await browser.newContext({ ...devices["iPhone 15"] });
@@ -142,6 +188,7 @@ async function main() {
         const name = `${lose}-${when}-${then}`;
         if (only.length === 0 || only.some((o) => name.includes(o))) await scenario(page, lose, when, then);
       }
+  if (only.length === 0 || only.includes("unasked")) await unasked(page);
   // Last, since it can't be undone: the check before a play sees nothing,
   // so only the watch on the clock (`guardClip`) is left to bring sound.
   await clip(page, "blind");

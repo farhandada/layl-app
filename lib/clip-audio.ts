@@ -29,6 +29,7 @@ import type { FeedClip } from "@/lib/clip-feed";
 import { clipRange, cutClip } from "@/lib/clip-bytes";
 import { headOf, rangeOf } from "@/lib/clip-fetch";
 import { createStream, streamSupported, type ClipStream } from "@/lib/clip-stream";
+import { noteAudio } from "@/lib/audio-session";
 import { intent, note } from "@/lib/clip-diag";
 import { levelSteps, levelledUrl } from "@/lib/levelled-audio";
 import { levelBuffer } from "@/lib/mp3-gain";
@@ -157,12 +158,7 @@ function ensure(): Audio | null {
   (window as unknown as { __clip?: unknown }).__clip = {
     time: clipTime,
     kind: () => (now?.el === stream ? "stream" : "file"),
-    debug: () => {
-      const b = stream.buffered;
-      const r: string[] = [];
-      for (let i = 0; i < b.length; i++) r.push(`${b.start(i).toFixed(2)}-${b.end(i).toFixed(2)}`);
-      return `${now?.el === stream ? "stream" : "file"} t=${stream.currentTime.toFixed(2)} paused=${stream.paused} rs=${stream.readyState} seeking=${stream.seeking} err=${stream.error?.code ?? "-"} buffered=[${r.join(" ")}] | file t=${file.currentTime.toFixed(1)} paused=${file.paused}`;
-    },
+    debug: clipState,
     // The two ways a stream is lost behind the feed's back, done by hand.
     evict: () => audio?.engine?.evict(),
     kill: () => {
@@ -184,6 +180,34 @@ function ensure(): Audio | null {
     },
   };
   return audio;
+}
+
+/**
+ * Where the feed's audio is, in one line: which element, its clock, what it
+ * holds. For the tests, and for the audio log on coming back to the app.
+ */
+export function clipState(): string {
+  if (!audio) return "no audio yet";
+  const { stream, file } = audio;
+  const b = stream.buffered;
+  const r: string[] = [];
+  for (let i = 0; i < b.length; i++) r.push(`${b.start(i).toFixed(2)}-${b.end(i).toFixed(2)}`);
+  return `${now?.el === stream ? "stream" : "file"} t=${stream.currentTime.toFixed(2)} paused=${stream.paused} rs=${stream.readyState} seeking=${stream.seeking} err=${stream.error?.code ?? "-"} buffered=[${r.join(" ")}] | file t=${file.currentTime.toFixed(1)} paused=${file.paused}`;
+}
+
+/**
+ * A line for the panel and for the audio log (/account/audio-log), which is
+ * the one the owner can send after the fact: what was lost and what was
+ * done about it.
+ */
+function tell(text: string): void {
+  note(`  ${text}`);
+  noteAudio("discover", text);
+}
+
+/** Coming back to the app: the sounding passage's rest is asked for afresh. */
+export function wakeClips(): void {
+  audio?.engine?.wake();
 }
 
 /** Both elements, for whoever needs to listen to them. */
@@ -356,10 +380,10 @@ export function healClip(clip: FeedClip): void {
   const a = ensure();
   if (!a?.engine || blind) return;
   if (a.engine.dead()) {
-    note("  stream lost: starting a new one");
+    tell("stream lost: starting a new one");
     a.engine = streamSupported() ? createStream(a.stream) : null;
   } else if (!a.engine.intact(clip)) {
-    note(`  ${clip.track.surahName ?? "?"} ${clip.ayahFrom} lost from the buffer: fetching it again`);
+    tell(`${clip.track.surahName ?? "?"} ${clip.ayahFrom} lost from the buffer: fetching it again`);
     a.engine.drop(clip);
   }
 }
@@ -416,7 +440,7 @@ export function guardClip(clip: FeedClip, tries = 0): void {
     if (!el.seeking && under && Math.abs(el.currentTime - from) > 0.05) return window.clearInterval(mine);
     if (performance.now() - since < STUCK_AFTER_MS) return;
     window.clearInterval(mine);
-    note(`  STUCK ${tries + 1}: playing and nothing sounded (${streamed ? "stream" : "file"} rs=${el.readyState}, seeking=${el.seeking}, err=${el.error?.code ?? "-"})`);
+    tell(`STUCK ${tries + 1}: playing and nothing sounded (${streamed ? "stream" : "file"} rs=${el.readyState}, seeking=${el.seeking}, err=${el.error?.code ?? "-"})`);
     if (tries >= 3) return;
     if (streamed && a.engine) {
       if (tries === 0 && !a.engine.dead()) a.engine.drop(clip);

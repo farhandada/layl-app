@@ -321,7 +321,10 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
 - **Every play asks whether its audio is still there and is watched until
   it sounds** (`healClip`, `guardClip`, `lib/clip-audio.ts`): a phone may
   empty the stream while the app is away. Tap, swipe and tab share them;
-  never play a passage around them. `pnpm test:discover-return`.
+  never play a passage around them. A passage starting by itself as the
+  app comes back is paused (`unaskedOnReturn`). The audio log
+  (`/account/audio-log`) has the feed's touches and what it found on each
+  return: ask for it after any "doesn't play". `pnpm test:discover-return`.
 - The slide lights the word being recited with Follow along's own words
   (`wordStarts`, `WordPatch`; none stored = the ayah whole), and the glow is
   measured through `zoom` (`pnpm test:discover-words`). **Short ayat are

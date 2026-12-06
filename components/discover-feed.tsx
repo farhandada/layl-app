@@ -20,6 +20,8 @@ import {
   clipReady,
   healClip,
   guardClip,
+  clipState,
+  wakeClips,
   clipTime,
   currentClipId,
   feed,
@@ -40,6 +42,7 @@ import {
   clipsUnlocked,
   type FeedMode,
 } from "@/lib/clip-audio";
+import { noteAudio } from "@/lib/audio-session";
 import { framesStart, framesStop, heard, mark, note, report, thirdTap, timed, waited } from "@/lib/clip-diag";
 import type { FeedClip } from "@/lib/clip-feed";
 import { noSceneTwice, sceneUrl, SKY_LIGHT, type Scene } from "@/lib/clip-scene";
@@ -437,6 +440,10 @@ function Feed({ mode }: { mode: FeedMode }) {
     healClip(clip);
     if (el && currentClipId() === clip.id && clipPlaced() && clipReady(clip)) {
       if (seekTo !== undefined) seekClip(seekTo);
+      // Left at the passage's end (the owner's log, Dec 6 2026: back in the
+      // app with the clock on the last of the audio and nothing ahead of
+      // it): round again, as it would have gone had it been playing.
+      else if (clipTime() >= clip.endSeconds - 0.3) restartClip();
       el.play().catch(() => setRest("blocked"));
       // Watched until it sounds; started from nothing if it doesn't
       // (lib/clip-audio.ts `guardClip`).
@@ -564,6 +571,7 @@ function Feed({ mode }: { mode: FeedMode }) {
     const from = activeRef.current;
     const to = Math.min(clipsRef.current.length - 1, Math.max(0, from + by));
     if (to === from || !pager) return;
+    touched(`swipe ${by > 0 ? "down" : "up"} to passage ${to + 1}`);
     if (!swipedOnce()) markSwiped();
     // The picture first, by CSS alone: the slides as they are, pushed one
     // screen along. React is only told once that has finished, so nothing
@@ -893,7 +901,11 @@ function Feed({ mode }: { mode: FeedMode }) {
         // passage on screen and the ones a swipe would reach, so the tap or
         // swipe that plays one finds it ready.
         const at = activeRef.current;
+        // What the audio was found holding, for the log: the one line that
+        // says afterwards what the phone did while the app was away.
+        noteAudio("discover", `back: ${clipState()}`);
         for (const clip of clipsRef.current.slice(Math.max(0, at - 1), at + 4)) prepareClip(clip);
+        wakeClips();
         return;
       }
       const el = current();
@@ -996,11 +1008,15 @@ function Feed({ mode }: { mode: FeedMode }) {
    * mark was drawn: a like touches nothing but the heart.
    */
   const pauseNow = () => {
+    touched("tap: pause");
     clipElement()?.pause();
     setRest("user");
   };
   // Play again from where it was: the passage is still in the element.
-  const resume = () => resumeAt(active);
+  const resume = () => {
+    touched("tap: play");
+    resumeAt(active);
+  };
   const isSounding = () => {
     const el = clipElement();
     return !!el && !el.paused && currentClipId() === clips[active]?.id;
@@ -1011,6 +1027,7 @@ function Feed({ mode }: { mode: FeedMode }) {
     const before = tapRef.current;
     tapRef.current = null;
     if (before?.again) {
+      touched("double tap: like");
       setHeart(clip.track, true);
       liked(clip);
       setBurst((b) => ({ clip: clip.id, n: b.n + 1 }));
@@ -1225,6 +1242,16 @@ function Feed({ mode }: { mode: FeedMode }) {
 }
 
 /**
+ * A finger on the feed, in the audio log (/account/audio-log). The owner,
+ * sending that log on Dec 6 2026: "if there's something where it also gets
+ * the touch". Without it a pause in the log could be a tap or the phone,
+ * and a swipe inside the stream left no line at all.
+ */
+function touched(what: string): void {
+  noteAudio("touch", `discover, ${what}`);
+}
+
+/**
  * Tells the phone's Now Playing tile that this passage is what sounds, so
  * the Dynamic Island and the lock screen show it and their button works on
  * it (lib/now-playing.ts says what they showed before).
@@ -1240,8 +1267,20 @@ function announce(clip: FeedClip | undefined, playing: boolean): void {
     playing,
     duration: clip.endSeconds - clip.startSeconds,
     position: placed ? clipTime() - clip.startSeconds : 0,
-    onPlay: () => void clipElement()?.play().catch(() => {}),
-    onPause: () => clipElement()?.pause(),
+    // The lock screen's and the Dynamic Island's button. Asked and watched
+    // like any other play (lib/clip-audio.ts), and written in the log.
+    onPlay: () => {
+      noteAudio("lock screen play", "discover");
+      healClip(clip);
+      if (currentClipId() === clip.id && clipPlaced() && clipReady(clip)) {
+        void clipElement()?.play().catch(() => {});
+        guardClip(clip);
+      } else void playClip(clip).catch(() => {});
+    },
+    onPause: () => {
+      noteAudio("lock screen pause", "discover");
+      clipElement()?.pause();
+    },
   });
 }
 

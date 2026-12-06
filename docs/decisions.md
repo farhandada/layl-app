@@ -1758,21 +1758,6 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
     last of all from what was seen (`MAX_DRAWS`). `pnpm
     test:clip-feed-fill` (forty throwaway recordings, two passages): on the
     first cut, 0 passages with both seen and 1 page in 10 short.
-  - *One section alone may run to three minutes* (`CLIP_SECTION_MAX_SECONDS`
-    180, the same day). Asked whether to keep two minutes or let a whole
-    section run, the owner: "whatever we can to get the absolute best
-    result". Measured over production, one section alone allowed up to
-    120 / 180 / 240 / 300s: recordings holding a passage 1,002 / 1,363 /
-    1,436 / 1,454 of 1,655; surahs with none 6 / 0 / 0 / 0; draws over two
-    minutes 0 / 43 / 50 / 52%; mean drawn ~90 / 104 / 116 / 121s. Three
-    minutes is where every surah is back and Ayat al-Kursi's section fits
-    for most reciters; past it a minute buys 5% more recordings and makes
-    half the feed longer than the owner's own figure. Sections are still
-    never *joined* past two minutes, and inside a recording a passage
-    within two minutes comes up more (`runWeight`, 1 easing to 0.3). Lit
-    word by word throughout stays about 31%: a section is ~10 ayat and
-    76% of ayat have word times, so that number moves only by measuring
-    more words, never by cutting.
   - `pnpm test:clips`: twelve of the new checks fail on the old cutter
     (a pause inside a section, 107:4 without 107:5, an excerpt opening
     mid-section, a section over two minutes offered in part, 4,441 of
@@ -1886,6 +1871,34 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   for a paste (triple-tap "For you") the next time it happens. It stays
   stopped on return until a tap, as before; the owner had paused it
   themselves, so that pick was not in question.
+- **The owner's audio log of the same morning showed more than the test
+  did** (Dec 6 2026, sent the hour after the entry above). On three returns
+  of five a passage began to play 0.6s after "app shown" with no tap,
+  with the element's clock 12-28s past where it was paused and nothing
+  under it (`05:01:23.6 pause discover at 904.4s, app hidden` →
+  `05:03:25.9 play discover at 932.9s, ready 4, no tap` → `waiting, ready
+  2`); the taps after it paused and played on that dead spot, the first
+  swipe sometimes waited too, later swipes played. **Who starts that play
+  and what moves the clock are not known** (WebKit resuming by itself, a
+  held-over press, or the passage having run on to the end of what had
+  arrived while the page slept). Four things done on what the log does say:
+  a passage starting by itself within `WAKE_WINDOW_MS` of the app being
+  shown is paused (`unaskedOnReturn`, lib/audio-session.ts — the owner's
+  Nov pick was already "stays stopped until a tap"; no minimum time away,
+  one of the three was 33s); coming back asks for the sounding passage's
+  rest afresh (`wake`, lib/clip-stream.ts: a download asleep with the page
+  may never end, and while it is "under way" nothing else fetches);
+  a resume with the clock on the passage's end goes round again; and the
+  lock screen's play is asked and watched like any other. `guardClip`
+  covers the dead spot itself, at the cost of 2.5s. The log now has what
+  it lacked, at the owner's asking ("where it also gets the touch"):
+  `touch` lines for a tap's play or pause, a double tap and each swipe;
+  `discover back: …` with the element's clock and buffered ranges on every
+  return; and the `lost from the buffer`, `stream lost`, `STUCK`, `unasked
+  play stopped` and `lock screen play` lines. The next log of this says
+  which of the three it is. `pnpm test:discover-return` acts the unasked
+  play (fails with the rule out) and reads the touches back; `wake` and
+  the end-of-passage restart have no test of their own.
 - **Layl claims the "playback" audio session on its first play**
   (`lib/audio-session.ts`, Nov 22 2026), so another app's sound should
   pause it as it pauses Spotify; the owner heard a recitation and an

@@ -133,6 +133,27 @@ export function heldOverPlay(p: { tapped: boolean | undefined; hidden: boolean; 
   return p.now - p.shownAt <= WAKE_WINDOW_MS && p.shownAt - p.hiddenAt >= ASLEEP_AFTER_MS;
 }
 
+/**
+ * Whether a passage on Discover began to play by itself as the app came
+ * back. The feed never does that (the owner's pick, Nov 2026: it stays
+ * stopped until a tap), and the owner's log of Dec 6 2026 has it three
+ * times in five returns, each one the start of "it doesn't play":
+ *
+ *   05:01:23.6  pause    discover at 904.4s, app hidden
+ *   05:03:25.3  app shown
+ *   05:03:25.9  play     discover at 932.9s, ready 4, no tap
+ *   05:03:26.5  waiting  discover at 932.9s, ready 2
+ *
+ * Who asks for it is not known (WebKit resuming, or a held-over press as
+ * above); whoever does, it is put back to paused. No minimum time away:
+ * one of the three was 33s, and nothing of the feed's own plays without a
+ * tap in the moment after the app is shown.
+ */
+export function unaskedOnReturn(p: { tapped: boolean | undefined; hidden: boolean; now: number; shownAt: number | null }): boolean {
+  if (p.tapped !== false || p.hidden || p.shownAt === null) return false;
+  return p.now - p.shownAt <= WAKE_WINDOW_MS;
+}
+
 /** Installs the session claim, the interruption pause and the log. */
 export function claimPlaybackSession(): () => void {
   const s = session();
@@ -167,9 +188,14 @@ export function claimPlaybackSession(): () => void {
     const tapped = (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation?.isActive;
     const by = tapped === undefined ? "" : tapped ? ", after a tap" : ", no tap";
     log("play", `${describe(el)}${by}${s ? `, session ${s.type}/${s.state ?? "?"}` : ""}`);
-    // Discover's feed starts its own passages on open by design; only the
-    // player's recitation is a held-over press.
-    if (!el.hasAttribute("data-clip-audio") && heldOverPlay({ tapped, hidden: document.hidden, now: Date.now(), shownAt, hiddenAt })) {
+    // Discover's feed starts its own passages on open by design, so the
+    // player's rule is not its rule; it has its own (`unaskedOnReturn`).
+    if (el.hasAttribute("data-clip-audio")) {
+      if (unaskedOnReturn({ tapped, hidden: document.hidden, now: Date.now(), shownAt })) {
+        log("unasked play stopped", "discover, as the app came back");
+        el.pause();
+      }
+    } else if (heldOverPlay({ tapped, hidden: document.hidden, now: Date.now(), shownAt, hiddenAt })) {
       log("held-over play stopped", `hidden ${Math.round(((shownAt ?? 0) - (hiddenAt ?? 0)) / 1000)}s`);
       el.pause();
     }

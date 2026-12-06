@@ -283,6 +283,9 @@ export function createStream(el: HTMLAudioElement) {
         if (!reader) throw new Error("no rest to read");
         for (;;) {
           const { value, done } = await reader.read();
+          // Stopped while this was on its way: `wake` has begun again from
+          // `slot.next`, and these bytes would be appended twice.
+          if (stop.signal.aborted) return;
           if (done) break;
           const joined = new Uint8Array(slot.left.length + value.length);
           joined.set(slot.left);
@@ -448,6 +451,19 @@ export function createStream(el: HTMLAudioElement) {
         sb.remove(0, 1e9);
         await done;
       });
+    },
+    /**
+     * Begins the sounding passage's rest again from where it had got to.
+     * For coming back to the app: a download under way when the phone put
+     * the page to sleep may never say another word, neither data nor an
+     * end, and while it is "under way" nothing else fetches the rest.
+     */
+    wake(): void {
+      if (streaming) {
+        streaming.stop.abort();
+        streaming = null;
+      }
+      pump();
     },
     activeId: () => active,
     /** Whether the clock is the sounding passage's yet. */
