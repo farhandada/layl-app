@@ -702,6 +702,33 @@ export async function getAccountStreak(): Promise<ProfileStreak | null> {
   return getProfileStreak(accountId, today);
 }
 
+/**
+ * How many recitations this account last played today, on the phone's
+ * calendar: the account screen's History line ("3 today"). The same rows
+ * the History screen groups by day (getListeningHistory), counted, so the
+ * line and the screen's Today agree. Null before the phone has set its
+ * time-zone cookie, and the line then shows no count rather than a guess.
+ */
+export async function getPlayedTodayCount(): Promise<number | null> {
+  let zone: string | undefined;
+  try {
+    zone = (await cookies()).get(TIME_ZONE_COOKIE)?.value;
+  } catch {
+    return null;
+  }
+  const today = dateKeyIn(zone);
+  if (!today) return null;
+  const { accountId } = await currentAccount();
+  // A day is at most 26 hours from any zone's midnight; read that far back
+  // and keep the ones that fall on today's date there.
+  const since = new Date(Date.now() - 26 * 60 * 60 * 1000);
+  const states = await prisma.trackState.findMany({
+    where: { accountId, lastPlayedAt: { gte: since }, track: publishedWhere() },
+    select: { lastPlayedAt: true },
+  });
+  return states.filter((s) => dateKeyIn(zone, s.lastPlayedAt!) === today).length;
+}
+
 /** Home's circle rows: every circle this account is in, ranked for its today. */
 export async function getHomeCircles(): Promise<CircleSummary[]> {
   let zone: string | undefined;

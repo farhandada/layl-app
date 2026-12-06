@@ -1232,6 +1232,15 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   on the first build). Painted with the page from the
   time-zone cookie like Home's streak (`getAccountStreak`), else fetched
   from `/api/plays/stats?record=1`, kept off Home's half-minute refresh.
+  **History is a heading that links** (Dec 6, pick 2 of
+  `mockups/profile/board-history-row-2.png`): "History" at the calendar's
+  heading size under a hairline, "N today" and an arrow at the right, the
+  whole line one tap. The grey bar with a clock icon "looks like a settings
+  row"; a pill like Home's Resume and a green-lit card were turned down, and
+  so were covers in the row, a shelf, and the last three as rows. The count
+  is `getPlayedTodayCount`, the same rows the screen's Today holds; none
+  today, no count. Spotify keeps history off the profile (its avatar menu's
+  Recents); the owner kept it a row.
 - **Jumu'ah is maghrib to maghrib, by the phone's time zone**
   (`lib/sunset.ts`, Nov 20 2026; this supersedes the hours given in the
   Al-Kahf card and reminder notes). The card ran 18:00 Thursday to midnight

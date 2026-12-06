@@ -1,4 +1,4 @@
-import { ChevronRight, History, Settings } from "lucide-react";
+import { ChevronRight, Settings } from "lucide-react";
 import { listenTime } from "@/lib/listen-time";
 import BackButton from "@/components/back-button";
 import PrefetchLink from "@/components/prefetch-link";
@@ -7,7 +7,7 @@ import ProfileSky from "@/components/profile-sky";
 import { ListeningCard } from "@/components/account-client";
 import { identityFor } from "@/lib/account-identity";
 import { currentProfile } from "@/lib/account";
-import { getAccountStreak } from "@/lib/queries";
+import { getAccountStreak, getPlayedTodayCount } from "@/lib/queries";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
@@ -15,7 +15,7 @@ export const metadata = { title: "Account · Layl" };
 
 /**
  * The account as a listening profile: who you are under a night sky, what
- * you have listened, and this month's days, with History behind one row and
+ * you have listened, and this month's days, with History a heading that links and
  * Settings the gear at the top right. The owner's picks of Dec 5 2026, one
  * per part from mockups/profile/ (header 2, numbers 2, below 2).
  *
@@ -33,7 +33,7 @@ export const metadata = { title: "Account · Layl" };
  */
 export default async function AccountPage() {
   const { role, accountId, name } = await currentProfile();
-  const [totals, daysListened, firstDay, streak] = await Promise.all([
+  const [totals, daysListened, firstDay, streak, playedToday] = await Promise.all([
     prisma.listenDay.aggregate({
       where: { accountId },
       _sum: { secondsListened: true, playCount: true },
@@ -45,6 +45,7 @@ export default async function AccountPage() {
       select: { date: true },
     }),
     getAccountStreak(),
+    getPlayedTodayCount(),
   ]);
   const who = identityFor(role, name);
   const seconds = totals._sum.secondsListened ?? 0;
@@ -87,13 +88,24 @@ export default async function AccountPage() {
           daysListened={daysListened}
           initial={streak}
         />
+        {/* History as a heading that is itself the link, under a hairline:
+            the grey bar with a clock icon read as a settings row (the
+            owner's pick, 2 of mockups/profile/board-history-row-2.png, Dec 6
+            2026, over a pill like Home's Resume and a green-lit card). The
+            count is what the screen's Today holds; none today, no count. */}
         <PrefetchLink
           href="/account/history"
-          className="mt-4 flex min-h-[52px] items-center gap-3 rounded-2xl bg-surface px-3.5 transition active:bg-surface-2/60"
+          className="mt-7 flex min-h-[60px] items-center justify-between border-t border-border transition active:opacity-60"
         >
-          <History size={22} strokeWidth={1.8} className="text-muted" />
-          <span className="flex-1 text-base">History</span>
-          <ChevronRight size={18} className="text-muted" />
+          <span className="text-lg font-bold tracking-tight">History</span>
+          <span className="-mr-1 flex items-center gap-1 text-sm text-muted">
+            {playedToday ? (
+              <span>
+                <b className="font-semibold text-text tabular-nums">{playedToday}</b> today
+              </span>
+            ) : null}
+            <ChevronRight size={18} />
+          </span>
         </PrefetchLink>
       </div>
     </div>
