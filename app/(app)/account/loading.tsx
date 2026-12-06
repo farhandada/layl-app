@@ -19,7 +19,7 @@ type Sub = { title: string; big: boolean; body: "settings" | "rows" | "cards" | 
 const SUBS: Record<string, Sub> = {
   settings: { title: "Settings", big: true, body: "settings", back: "/account" },
   notifications: { title: "Notifications", big: true, body: "cards", back: "/account/settings" },
-  history: { title: "Recently played", big: false, body: "rows", back: "/account" },
+  history: { title: "History", big: true, body: "rows", back: "/account" },
   privacy: { title: "Privacy Policy", big: true, body: "text", back: "/account/settings" },
   testers: { title: "Testers", big: false, body: "cards", back: "/account/settings" },
   timings: { title: "Check timings", big: false, body: "cards", back: "/account/settings" },

@@ -5,11 +5,11 @@ import { getListeningHistory } from "@/lib/queries";
 import { cookies } from "next/headers";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Recently played · Layl" };
+export const metadata = { title: "History · Layl" };
 
 /**
  * Everything you've played, newest first and grouped by day, behind the
- * account screen's Recently played row — Spotify keeps listening history
+ * account screen's History row — Spotify keeps listening history
  * behind the profile too (the owner's pick, Nov 2026). Home's Pick up where
  * you left off is only what's unfinished; this is everything.
  */
@@ -23,7 +23,10 @@ export default async function HistoryPage() {
   return (
     <div data-page className="page-push mx-auto max-w-2xl px-4 pt-1 md:px-8 md:pt-10">
       <BackButton fallback="/account" />
-      <h1 className="mt-2 mb-6 text-2xl font-bold tracking-tight">Recently played</h1>
+      {/* "History", as the account screen's row that opens it says, and at
+          Settings' size: it opened as "Recently played" in a smaller title,
+          a different name from the row just tapped (the owner, Dec 6 2026). */}
+      <h1 className="mt-1 mb-5 text-3xl font-bold tracking-tight">History</h1>
       {days.length === 0 && <p className="text-sm text-muted">Nothing played yet.</p>}
       {days.map((day) => (
         <section key={day.date} className="mb-6">
