@@ -309,7 +309,9 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   every ayah between recited. Never cut inside a section for length, a
   pause, or word times; a section too long is left out, not trimmed. This
   outranks "nothing kept out of Discover". The two-minute cap is the
-  owner's to move. `pnpm test:clips`.
+  owner's to move. `pnpm test:clips`. Most recordings of long surahs hold
+  no passage, so a page draws again until full (`noPassage`, `MAX_DRAWS`;
+  `pnpm test:clip-feed-fill`).
 - **One stream at a time, always** (iOS gives a page one; a second element
   pauses the first). Audio is cut by bytes (CBR) and appended through Managed
   Media Source (`lib/clip-stream.ts`), `changeType("audio/mpeg")` before each

@@ -60,6 +60,22 @@ export type FeedClip = {
 const SPARE = 4;
 
 /**
+ * Recordings found to hold no passage, and until when that is believed.
+ * Since a clip is whole sections (Dec 6 2026) two recordings in five hold
+ * none — every section of them runs past two minutes — and one reciter's
+ * 114 hold seven between them: drawn blind, a Following page of that
+ * reciter came back with two passages. A recording is only known to be
+ * empty once its timeline is read, so what a page learns is kept here and
+ * left out of the next draw, and a short page draws again (`MAX_DRAWS`).
+ * Kept six hours, not for good: a timeline re-measured, or an edit, can
+ * give a recording a passage.
+ */
+const noPassage = new Map<string, number>();
+const NO_PASSAGE_MS = 6 * 3_600_000;
+/** 4 × SPARE × count recordings read at most: past any one reciter's library. */
+const MAX_DRAWS = 4;
+
+/**
  * What counts as newly added, and how much of a page it gets. The owner, Nov
  * 23 2026: Discover "only has old stuff" after 107 recitations were added that
  * day. They were in it — 7 of 64 passages sampled — at exactly the share two
@@ -158,6 +174,34 @@ export async function getClipFeed({
   /** Development only: the passage holding this ayah first (app/api/clips). */
   pick?: { surah: number; ayah: number };
 } = {}): Promise<FeedClip[]> {
+  let feed = await drawClipFeed({ count, seen, following, pick });
+  // A short page: some of what was drawn held no passage. Those are now
+  // known (noPassage), so draw again for the rest — first still leaving out
+  // what the phone has seen, then, with nothing else left, from everything.
+  for (let draws = 1; !pick && feed.length < count && draws < MAX_DRAWS; draws++) {
+    const have = new Set(feed.map((c) => c.id));
+    const shown = feed.map((c) => c.track.id);
+    const more = await drawClipFeed({
+      count: count - feed.length,
+      seen: draws < MAX_DRAWS - 1 ? [...seen, ...shown] : shown,
+      following,
+    });
+    feed = noneBackToBack([...feed, ...more.filter((c) => !have.has(c.id))], (c) => c.track.reciterId);
+  }
+  return feed;
+}
+
+async function drawClipFeed({
+  count,
+  seen,
+  following,
+  pick,
+}: {
+  count: number;
+  seen: string[];
+  following: boolean;
+  pick?: { surah: number; ayah: number };
+}): Promise<FeedClip[]> {
   const { accountId } = await currentAccount();
   const [candidates, follows, listened, tastes, crowd, hearts, themeTastes] = await Promise.all([
     prisma.track.findMany({
@@ -192,7 +236,10 @@ export async function getClipFeed({
   const surahOf = new Map(candidates.map((c) => [c.id, c.surahNumber]));
   const voiceOf = new Map(candidates.map((c) => [c.id, c.reciterId]));
   const followedIds = new Set(follows.map((f) => f.reciterId));
-  const eligible = following ? candidates.filter((c) => followedIds.has(c.reciterId)) : candidates;
+  const now = Date.now();
+  const eligible = candidates.filter(
+    (c) => (!following || followedIds.has(c.reciterId)) && !((noPassage.get(c.id) ?? 0) > now),
+  );
   if (eligible.length === 0) return [];
 
   const taste = new Map(tastes.map((t) => [t.reciterId, t]));
@@ -205,7 +252,7 @@ export async function getClipFeed({
   const seenTracks = new Set(seen);
   const fresh = eligible.filter((c) => !seenTracks.has(c.id));
   // Everything seen: start over rather than show nothing.
-  const pool = fresh.length >= count ? fresh : eligible;
+  const pool = fresh.length > 0 ? fresh : eligible;
 
   const byReciter = new Map<string, string[]>();
   for (const c of pool) byReciter.set(c.reciterId, [...(byReciter.get(c.reciterId) ?? []), c.id]);
@@ -327,11 +374,12 @@ export async function getClipFeed({
     // Same refusal as the follow-along route: a timeline measured for one
     // surah under a track since filed as another would put the old surah's
     // words under the new name.
-    if (!timeline || timeline.surahNumber !== row.surahNumber) continue;
-    if (!MEASURED_METHODS.includes(timeline.method)) continue;
+    const none = () => void noPassage.set(id, now + NO_PASSAGE_MS);
+    if (!timeline || timeline.surahNumber !== row.surahNumber) { none(); continue; }
+    if (!MEASURED_METHODS.includes(timeline.method)) { none(); continue; }
     // A clip is the Arabic lit as it is recited: on a timeline that can't be
     // read along with, it would show the wrong ayah (lib/read-along.ts).
-    if (!followAlongOffered(timeline)) continue;
+    if (!followAlongOffered(timeline)) { none(); continue; }
 
     const ayat = timedAyat(timeline, row);
     // An ayah the slide will light word by word: words measured, and as many
@@ -344,7 +392,7 @@ export async function getClipFeed({
     // Whole sections of the surah only (lib/clips.ts): a passage that makes
     // sense on its own, or none from this recording.
     const clips = makeClips(ayat, sectionEnds(row.surahNumber));
-    if (clips.length === 0) continue;
+    if (clips.length === 0) { none(); continue; }
     const holding = pick && row.surahNumber === pick.surah
       ? clips.find((c) => c.ayahFrom <= pick.ayah && c.ayahTo >= pick.ayah)
       : undefined;

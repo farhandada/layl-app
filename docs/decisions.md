@@ -1749,7 +1749,15 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
     context outranks it. Raising the two-minute cap would bring most back
     (sections within 3 min: 66%; within 4: 90%) and is the owner's call.
   - `SPARE` 2 → 4 (lib/clip-feed.ts): two recordings in five now hold no
-    passage, and a page must still fill.
+    passage, and a page must still fill. That alone was not enough, found
+    the same day before anyone met it: one reciter's 114 recordings hold
+    seven passages, and "seen" was counted in recordings, so a Following
+    page of a thin reciter came back short, and empty once its passages
+    had been seen. Now a recording found empty is remembered for six hours
+    (`noPassage`) and left out of the draw, and a short page draws again,
+    last of all from what was seen (`MAX_DRAWS`). `pnpm
+    test:clip-feed-fill` (forty throwaway recordings, two passages): on the
+    first cut, 0 passages with both seen and 1 page in 10 short.
   - `pnpm test:clips`: twelve of the new checks fail on the old cutter
     (a pause inside a section, 107:4 without 107:5, an excerpt opening
     mid-section, a section over two minutes offered in part, 4,441 of
