@@ -367,17 +367,33 @@ export function createStream(el: HTMLAudioElement) {
         }
         ahead = null;
         seated = true;
+        // Heard again, after a start that was held silent (below).
+        el.muted = false;
         mark("play");
         const playing = el.play();
         mark("play returned");
         return playing;
       }
+      // Held silent until this passage is in place. Left as it was, the
+      // passage swiped away from played on under the new slide until this
+      // one's opening came (pnpm test:clip-stream: its clock ran on in the
+      // old stretch, 2.04 → 2.74s, with the new opening still on its way) —
+      // the other way the owner's "not even the same ayah nor reciter"
+      // could happen (Dec 7 2026). Muted, not paused and not moved: a pause
+      // is the listener's to give (the feed shows it), and moving the
+      // element past what is buffered ends it, which pauses it too (seen:
+      // pnpm test:discover-return failing one run in two). `muted` is
+      // obeyed on iOS, where `volume` is not. play() is still asked inside
+      // the gesture.
+      mark("muted until placed");
+      el.muted = true;
       const asked = el.play();
       asked.catch(() => {});
       return slot.opening.then(() => {
         if (active !== clip.id) return;
         el.currentTime = slot.at;
         seated = true;
+        el.muted = false;
         return el.play();
       });
     },

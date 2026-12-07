@@ -1791,6 +1791,14 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   rest; on the old code one buffered range ran 0-175 across the next
   passage at 150, now 0-175 and 210-218. Nothing stored needed mending: the
   overlap lived only in the phone's buffer.
+  The same recording's second fault: a swipe to a passage whose opening
+  had not come in left the old passage playing (clock 2.04 → 2.74s in
+  WebKit) until it arrived. Seeking ahead of the data is no answer: MSE
+  clamps to the end, the element ends and pauses, and the feed reads that
+  as the listener's pause. So the element is muted until the passage is
+  placed (iOS obeys `muted`, not `volume`) and unmuted at its start.
+  `pnpm test:clip-stream` holds it (fails on the old code);
+  `test:discover-return` went 8/8 clean against 2 of 3 before.
 - **Discover favours passages lit word by word all the way, and cuts them
   where they are** (Dec 5 2026). The owner, asked whether Discover should
   favour such passages: "yes and 100% for the word times. If that's not

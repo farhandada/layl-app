@@ -33,6 +33,8 @@ type Esbuild = {
 type Passage = Parameters<ClipStream["prepare"]>[0];
 
 let failed = 0;
+/** Where a second passage's stretch begins, old code or new: past the first's. */
+const SLOT_GUESS = 100;
 function check(label: string, ok: boolean, detail = "") {
   if (!ok) failed++;
   console.log(`${ok ? "ok  " : "FAIL"}  ${label}${detail ? `  (${detail})` : ""}`);
@@ -40,6 +42,7 @@ function check(label: string, ok: boolean, detail = "") {
 
 const LONG = 175;
 const NEXT = 40;
+const LATE_MS = 3000;
 
 async function main() {
   const dir = mkdtempSync(join(tmpdir(), "clip-stream-"));
@@ -49,7 +52,11 @@ async function main() {
     execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", `sine=frequency=${hz}:duration=${seconds}`, "-ac", "1", "-ar", "44100", "-c:a", "libmp3lame", "-b:a", "64k", out]);
     return readFileSync(out);
   };
-  const files: Record<string, Buffer> = { "/long.mp3": mp3("long.mp3", LONG, 440), "/next.mp3": mp3("next.mp3", NEXT, 880) };
+  const files: Record<string, Buffer> = {
+    "/long.mp3": mp3("long.mp3", LONG, 440),
+    "/next.mp3": mp3("next.mp3", NEXT, 880),
+    "/late.mp3": mp3("late.mp3", NEXT, 660),
+  };
 
   // esbuild comes with tsx; reached through it rather than added.
   const req = createRequire(import.meta.url);
@@ -76,6 +83,8 @@ async function main() {
     const url = new URL(route.request().url());
     const body = files[url.pathname];
     if (!body) return route.fulfill({ status: 404 });
+    // A passage whose opening is slow to come: a swipe lands before it.
+    if (url.pathname === "/late.mp3") await new Promise((r) => setTimeout(r, LATE_MS));
     const m = /bytes=(\d+)-(\d*)/.exec(route.request().headers()["range"] ?? "");
     if (!m) return route.fulfill({ status: 200, body, headers: { "content-type": "audio/mpeg", "access-control-allow-origin": "*" } });
     const from = Number(m[1]);
@@ -134,7 +143,66 @@ async function main() {
     },
     { LONG, NEXT },
   );
+
+  // A swipe to a passage whose opening has not come in: until it has,
+  // nothing may sound — above all not the passage swiped away from.
+  const late = await page.evaluate(async () => {
+    const { createStream } = (window as unknown as { __s: { createStream: (el: HTMLAudioElement) => ClipStream } }).__s;
+    const el = document.createElement("audio");
+    // Not muted by the test: whether it is held silent is what is asked.
+
+    document.body.append(el);
+    const s = createStream(el);
+    const clip = (id: string, file: string) => (({
+      id,
+      track: { id, audioUrl: `http://audio.test/${file}`, surahName: id, loudnessLufs: null, truePeakDb: null },
+      ayahFrom: 1,
+      ayahTo: 1,
+      startSeconds: 0,
+      endSeconds: 30,
+      ayat: [],
+      following: false,
+    }) as unknown as Passage);
+    const first = clip("first", "next.mp3");
+    const swiped = clip("swiped", "late.mp3");
+    const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    await s.prepare(first);
+    await s.start(first).catch(() => {});
+    await wait(1500);
+    const before = el.currentTime;
+    void s.start(swiped).catch(() => {});
+    await wait(800);
+    const a = el.currentTime;
+    await wait(700);
+    const b = el.currentTime;
+    const during = { before, a, b, paused: el.paused, muted: el.muted, placed: s.placed() };
+    // Its head and its opening each held LATE_MS.
+    for (let i = 0; i < 80 && el.currentTime < 100; i++) await wait(100);
+    await wait(300);
+    const c = el.currentTime;
+    await wait(700);
+    return { during, after: { c, d: el.currentTime, paused: el.paused, muted: el.muted, placed: s.placed() } };
+  });
   await browser.close();
+
+  const firstPlayed = late.during.before > 0.5;
+  check("the first passage was playing before the swipe", firstPlayed, `at ${late.during.before.toFixed(2)}s`);
+  const oldSounding = !late.during.paused && !late.during.muted && late.during.a < SLOT_GUESS && late.during.b - late.during.a > 0.2;
+  check(
+    "while the swiped-to passage is on its way, the old one doesn't play on",
+    firstPlayed && !oldSounding,
+    `clock ${late.during.a.toFixed(2)} → ${late.during.b.toFixed(2)}, ${late.during.paused ? "paused" : "playing"}${late.during.muted ? ", muted" : ""}`,
+  );
+  check(
+    "while it waits, the element is not paused (a pause is the listener's)",
+    !late.during.paused,
+    late.during.paused ? "paused" : "playing",
+  );
+  check(
+    "once it arrives, the swiped-to passage plays from its start, heard",
+    late.after.placed && !late.after.paused && !late.after.muted && late.after.d - late.after.c > 0.2 && late.after.c >= SLOT_GUESS,
+    `clock ${late.after.c.toFixed(2)} → ${late.after.d.toFixed(2)}`,
+  );
 
   const fmt = out.ranges.map(([a, b]) => `${a.toFixed(1)}-${b.toFixed(1)}`).join(" ");
   const nextAt = out.slot;
