@@ -2090,21 +2090,26 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   show there while the player sounded, which put it under the full player,
   and it showed as the sheet slid away until the surah's pause landed. This
   supersedes "hidden on Discover unless the player is sounding" below.
-- **Library is sections, and reciters are followed.** `LibraryList`
-  (`components/library-list.tsx`), the owner's pick from three mock-ups, Nov
-  20 2026, over the one list with chips and a sort it had been (Spotify's
-  Your Library): with one favorite and nobody followed that was two rows
-  under a green block with a heart. Now Favorites is a banner showing its
-  own pictures with a play button on it, Downloaded a slim row once
-  something is saved, playlists a row of covers (four pictures when a
-  playlist has four different ones, `covers` from `getPlaylists`), and
-  reciters a row of four faces: the ones followed, then
-  `getReciterSuggestions` (most played by everyone, not yet followed) with
-  Follow under each. Rows are ordered by last touched (`recent`). The chips
-  and the sort are gone; bring them back if a library outgrows a row.
-  Follow is `ReciterFollow` per account, `POST /api/follows` (in
-  `TESTER_WRITES` and `pnpm test:accounts`), also a button on the reciter's
-  page. `useNewPlaylist` is the one way a playlist is made.
+- **Library is tiles, and only reciters you follow.** `LibraryList`
+  (`components/library-list.tsx`), the owner's pick (3, "Tiles") from three
+  mock-ups shown as real screens in the Simulator, Dec 6 2026, beside Now
+  (`mockups/library-revamp/board-full.png`, `board-small.png`). Their
+  complaint: Library looked "plain / empty" and older than Home, Search and
+  the profile, all redrawn after it. Favorites is now a night card in Home's
+  streak-card navy with its own pictures fanned on the right (no play button,
+  as the pick had none; its page plays), Downloaded a slim row once something
+  is saved, playlists a two-column grid of covers (four pictures when a
+  playlist has four different ones, `covers` from `getPlaylists`; a dashed
+  New playlist tile fills an odd slot), and reciters two-column chips. The
+  owner asked "do we need reciters to follow tho?" and picked followed only:
+  the suggestions row and `getReciterSuggestions` are gone (Search has its own
+  Reciters); fewer than four followed shows a dashed "Find reciters" chip to
+  `/reciters`. Turned down the same day: 1, the Nov 20 sections inside a night
+  card; 2, one list with All/Playlists/Reciters chips. Before that (Nov 20) it
+  was sections with Follow cards, picked over Spotify's one list with chips
+  and a sort. Follow is `ReciterFollow` per account, `POST /api/follows` (in
+  `TESTER_WRITES` and `pnpm test:accounts`), a button on the reciter's page.
+  `useNewPlaylist` is the one way a playlist is made.
 - **Listening history is on Account** (`/account/history`,
   `getListeningHistory`), Spotify's place for it: everything played, newest
   first, grouped by the phone's day. TrackState holds one row per recitation,

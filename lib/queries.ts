@@ -16,7 +16,7 @@ import { KAHF, kahfIsDue, minutesSinceJumuahBegan } from "@/lib/home-shelves";
 import { sunsetMinutes } from "@/lib/sunset";
 import { getMyCircles, type CircleSummary } from "@/lib/circles";
 import { clockIn } from "@/lib/time-zone";
-import type { LibraryItem, PlayerTrack, ReciterSuggestion, ReciterSummary, SurahMatch } from "@/lib/types";
+import type { LibraryItem, PlayerTrack, ReciterSummary, SurahMatch } from "@/lib/types";
 
 /** Everything a track row needs to become a PlayerTrack. */
 /**
@@ -1166,35 +1166,6 @@ export async function getFollowedReciterIds(): Promise<string[]> {
   const { accountId } = await currentAccount();
   const rows = await prisma.reciterFollow.findMany({ where: { accountId }, select: { reciterId: true } });
   return rows.map((r) => r.reciterId);
-}
-
-/**
- * Reciters Library offers to follow: the most played across everyone that
- * this account doesn't follow yet. Popularity, not this account's own
- * listening, because the row is there for a library with nothing in it — a
- * new tester has listened to nobody.
- */
-export async function getReciterSuggestions(limit = 4): Promise<ReciterSuggestion[]> {
-  const { accountId } = await currentAccount();
-  const follows = await prisma.reciterFollow.findMany({ where: { accountId }, select: { reciterId: true } });
-  const grouped = await prisma.track.groupBy({
-    by: ["reciterId"],
-    where: { publishedAt: { not: null }, reciterId: { notIn: follows.map((f) => f.reciterId) } },
-    _sum: { playCount: true },
-    _count: { _all: true },
-    orderBy: [{ _sum: { playCount: "desc" } }, { _count: { id: "desc" } }],
-    take: limit,
-  });
-  if (grouped.length === 0) return [];
-  const reciters = await prisma.reciter.findMany({
-    where: { id: { in: grouped.map((g) => g.reciterId) } },
-    select: { id: true, name: true, photoUrl: true },
-  });
-  const byId = new Map(reciters.map((r) => [r.id, r]));
-  return grouped.flatMap((g) => {
-    const r = byId.get(g.reciterId);
-    return r ? [r] : [];
-  });
 }
 
 export type HistoryDay = { date: string; tracks: PlayerTrack[] };

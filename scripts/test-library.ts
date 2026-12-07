@@ -243,6 +243,13 @@ async function main() {
     const tinyLib = await small(page);
     check("every control on Library is a full-size target", tinyLib.length === 0, tinyLib.join(", "));
     check("Library is no wider than the phone", (await sideways(page)) <= 1);
+    // Only reciters you follow (the owner, Dec 6 2026): no suggested faces
+    // with Follow on them, and a way to the full list.
+    check("Library offers no reciters to follow", (await page.getByRole("button", { name: /^Follow / }).count()) === 0);
+    check(
+      "Reciters leads to the full list",
+      (await page.locator('main a[href="/reciters"]').count()) >= 1,
+    );
     await page.getByRole("link", { name: "Favorites" }).click();
     await settle(page);
     const empty = (await page.locator("main").innerText()).replace(/\s+/g, " ");
