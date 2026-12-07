@@ -3101,6 +3101,20 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   serif. Measured in the running app, all thirty sit within a thousandth of
   an em of the middle; measured in a page with no unicode-range, the 0.08
   isn't there. The owner's default ف keeps the lift they chose.
+- **Library's New playlist asks in a small card, not a sheet.** The owner,
+  Dec 7 2026, of the sheet that stood on the keyboard: "i don't like the way
+  it goes all the way like that" (it rose half the screen with the keys). Of
+  three drawn as Simulator screens with the keyboard up
+  (`mockups/playlist-create/board.png`) — 1 full screen with the name big
+  (Spotify's), 2 a card in the middle like an iOS alert, 3 one line on the
+  keys — they picked 2. `NameCard` in `components/new-playlist-form.tsx`:
+  dimmed Library behind, field, Cancel and Create side by side, at 17vh so
+  the keys stop short of Create and the card never moves (iOS scrolls the
+  page for a focused field it thinks the keys will cover). It grows in
+  (`card-in`) and fades out, never in one frame (`pnpm test:motion`). The
+  same form inside a recitation's Add to playlist sheet is left a sheet: it
+  is already one. Naming before making stays (the next bullet); instant
+  create with no name was turned down in Nov.
 - **A playlist is named before it exists, and `pnpm test:library` walks the
   whole of Library.** The owner, Nov 2026: "I didn't even put a name and it
   creates it … run through it, the back buttons, all of it." + (and "New", the

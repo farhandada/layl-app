@@ -1,9 +1,10 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Loader2, Plus } from "lucide-react";
-import BottomSheet from "@/components/bottom-sheet";
+import { lockScroll } from "@/lib/scroll-lock";
 import { nextPlaylistName } from "@/lib/playlist-name";
 
 /**
@@ -26,21 +27,48 @@ export function PlaylistNameForm({
   error,
   onSubmit,
   onCancel,
+  card = false,
 }: {
   suggested: string;
   busy: boolean;
   error: string | null;
   onSubmit: (name: string) => void;
   onCancel: () => void;
+  /** Drawn in the middle-of-the-screen card: Cancel and Create side by side. */
+  card?: boolean;
 }) {
   const [name, setName] = useState(suggested);
+  const cancel = (
+    <button
+      type="button"
+      onClick={onCancel}
+      disabled={busy}
+      className={
+        card
+          ? "flex min-h-12 items-center justify-center rounded-full bg-white/10 text-[15px] font-semibold transition active:scale-[0.98] disabled:opacity-50"
+          : "flex min-h-12 w-full items-center justify-center rounded-full text-sm font-medium text-muted disabled:opacity-50"
+      }
+    >
+      Cancel
+    </button>
+  );
+  const create = (
+    <button
+      type="submit"
+      disabled={busy}
+      className={`flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-accent font-semibold text-black transition active:scale-[0.98] disabled:opacity-50 ${card ? "text-[15px]" : "text-sm"}`}
+    >
+      {busy && <Loader2 size={16} className="animate-spin" />}
+      Create
+    </button>
+  );
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
         if (!busy) onSubmit(name.trim());
       }}
-      className="space-y-3 px-5 pb-3"
+      className={card ? "space-y-4" : "space-y-3 px-5 pb-3"}
     >
       <input
         autoFocus
@@ -67,23 +95,108 @@ export function PlaylistNameForm({
           {error}
         </p>
       )}
-      <button
-        type="submit"
-        disabled={busy}
-        className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-accent text-sm font-semibold text-black transition active:scale-[0.98] disabled:opacity-50"
-      >
-        {busy && <Loader2 size={16} className="animate-spin" />}
-        Create
-      </button>
-      <button
-        type="button"
-        onClick={onCancel}
-        disabled={busy}
-        className="flex min-h-12 w-full items-center justify-center rounded-full text-sm font-medium text-muted disabled:opacity-50"
-      >
-        Cancel
-      </button>
+      {card ? (
+        <div className="grid grid-cols-2 gap-2.5">
+          {cancel}
+          {create}
+        </div>
+      ) : (
+        <>
+          {create}
+          {cancel}
+        </>
+      )}
     </form>
+  );
+}
+
+
+/**
+ * New playlist asks in a small card in the middle of the screen, like an iOS
+ * alert, not a sheet. The owner, Dec 7 2026, of the sheet: "i don't like the
+ * way it goes all the way like that" — a sheet with a field stands on the
+ * keyboard, so it rose half the screen with it. Of three drawn (full screen,
+ * this card, one line on the keys) they picked this one
+ * (mockups/playlist-create/board.png).
+ *
+ * The card never moves once drawn. It sits high enough (17vh) that the keys
+ * stop short of Create on an iPhone 17, so iOS has no field to scroll the
+ * page for (the reason BottomSheet holds its field still). Portalled to the
+ * body, above the tab bar, like the sheets.
+ */
+function NameCard({
+  busy,
+  leaving,
+  onLeave,
+  onGone,
+  children,
+}: {
+  busy: boolean;
+  /** Cancel, the dim or Escape asked it to go; it fades, then `onGone`. */
+  leaving: boolean;
+  onLeave: () => void;
+  onGone: () => void;
+  children: React.ReactNode;
+}) {
+  const card = useRef<HTMLDivElement>(null);
+  const dim = useRef<HTMLDivElement>(null);
+  const leave = useCallback(() => {
+    if (!busy) onLeave();
+  }, [busy, onLeave]);
+
+  // Away the way it came, faster: gone in a single frame it flashed off
+  // (`pnpm test:motion`).
+  useEffect(() => {
+    if (!leaving) return;
+    const focused = document.activeElement;
+    if (focused instanceof HTMLElement && card.current?.contains(focused)) focused.blur();
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches || !card.current || !dim.current) {
+      onGone();
+      return;
+    }
+    const timing = { duration: 200, easing: "cubic-bezier(0.32, 0.72, 0, 1)", fill: "forwards" as const };
+    const a = card.current.animate([{ opacity: 1, transform: "scale(1)" }, { opacity: 0, transform: "scale(0.96)" }], timing);
+    const b = dim.current.animate([{ opacity: 1 }, { opacity: 0 }], timing);
+    let done = false;
+    const gone = () => {
+      if (!done) onGone();
+      done = true;
+    };
+    b.finished.then(gone, () => {});
+    return () => {
+      done = true;
+      a.cancel();
+      b.cancel();
+    };
+  }, [leaving, onGone]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") leave();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [leave]);
+
+  // The page behind holds still, a focused field included (lib/scroll-lock.ts).
+  useEffect(() => lockScroll(), []);
+
+  return createPortal(
+    <div className="fixed inset-0 z-[70] flex items-start justify-center px-8 pt-[17vh]" role="presentation" onClick={leave}>
+      <div ref={dim} aria-hidden="true" className="sheet-dim-in absolute inset-0 bg-black/65" />
+      <div
+        ref={card}
+        role="dialog"
+        aria-modal="true"
+        aria-label="New playlist"
+        onClick={(e) => e.stopPropagation()}
+        className="card-in relative w-full max-w-[320px] rounded-[22px] border border-border bg-surface p-5 shadow-2xl"
+      >
+        <h2 className="mb-4 text-center text-[17px] font-semibold">New playlist</h2>
+        {children}
+      </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -100,6 +213,7 @@ export function useNewPlaylist(names: readonly string[]): {
 } {
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -134,21 +248,28 @@ export function useNewPlaylist(names: readonly string[]): {
     router.push(`/library/${playlist.id}`);
   }
 
+  const leave = useCallback(() => setLeaving(true), []);
+  const gone = useCallback(() => {
+    setOpen(false);
+    setLeaving(false);
+  }, []);
   const sheet = open ? (
-    <BottomSheet title="New playlist" busy={busy} onClose={() => setOpen(false)}>
+    <NameCard busy={busy} leaving={leaving} onLeave={leave} onGone={gone}>
       <PlaylistNameForm
+        card
         suggested={nextPlaylistName(names)}
         busy={busy}
         error={error}
         onSubmit={(name) => void create(name)}
-        onCancel={() => setOpen(false)}
+        onCancel={leave}
       />
-    </BottomSheet>
+    </NameCard>
   ) : null;
 
   return {
     ask: () => {
       setError(null);
+      setLeaving(false);
       setOpen(true);
     },
     sheet,

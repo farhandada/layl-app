@@ -278,6 +278,7 @@ html[data-keyboard] [data-bottom-stack] {
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
 @keyframes toast-out { to { opacity: 0; transform: translateY(4px); } }
+@keyframes card-in { from { opacity: 0; transform: scale(0.94); } }
 /* Follow along's English, arriving under each ayah (components/follow-along.tsx). */
 /* Discover's double-tap heart: up fast, held a beat, gone. Ends invisible,
    so with motion reduced (durations collapsed below) it simply never shows. */
@@ -563,6 +564,9 @@ html[data-keyboard] [data-bottom-stack] {
   /* The dark behind a sheet comes with it. `backwards`, not `both`: once it
    * is in, a finger dragging the sheet sets its opacity by hand. */
   .sheet-dim-in { animation: sheet-backdrop 480ms cubic-bezier(0.32, 0.72, 0, 1) backwards; }
+  /* A card in the middle of the screen (New playlist) grows into place,
+   * as an iOS alert does, on the sheets' curve. */
+  .card-in { animation: card-in 320ms cubic-bezier(0.32, 0.72, 0, 1) backwards; }
   .toast-in { animation: toast-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
   .toast-out { animation: toast-out 200ms ease-in both; }
   @media (max-width: 767px) {
