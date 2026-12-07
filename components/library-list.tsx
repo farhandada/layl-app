@@ -15,7 +15,7 @@ const FIND_RECITERS_UNDER = 4;
 
 /**
  * Library in tiles: Favorites as a night card with its covers fanned, a slim
- * Downloaded row, playlists as a two-column grid of covers, and the reciters
+ * Downloaded row, playlists as a three-column grid of covers, and the reciters
  * you follow as two-column chips.
  *
  * The owner's pick (3, "Tiles") from three Simulator mock-ups, Dec 6 2026:
@@ -65,23 +65,25 @@ export default function LibraryList({ items, favorites }: { items: LibraryItem[]
             </button>
           )}
         </div>
-        <div className="grid grid-cols-2 gap-x-3 gap-y-5 md:grid-cols-4">
+        {/* Three across (the owner, Dec 6 2026: two across was "too big"):
+            ~115px covers on a 390pt phone, Spotify's grid size. */}
+        <div className="grid grid-cols-3 gap-x-2.5 gap-y-4 md:grid-cols-6">
           {playlists.map((p) => (
             <PrefetchLink key={p.id} href={p.href} className="min-w-0">
               <PlaylistCover item={p} />
-              <p className="mt-2 truncate text-[15px] font-semibold">{p.name}</p>
-              <p className="text-[13px] text-muted tabular-nums">
+              <p className="mt-1.5 truncate text-[13.5px] font-semibold">{p.name}</p>
+              <p className="text-[12px] text-muted tabular-nums">
                 {p.count} {p.count === 1 ? "recitation" : "recitations"}
               </p>
             </PrefetchLink>
           ))}
-          {/* Fills the empty half of a row, and is the way in when there are none. */}
-          {playlists.length % 2 === 1 || playlists.length === 0 ? (
-            <button type="button" onClick={newPlaylist.ask} className="min-w-0 text-left">
-              <span className="flex aspect-square w-full items-center justify-center rounded-2xl border-[1.5px] border-dashed border-border text-muted">
-                <Plus size={26} />
+          {/* Fills a gap in the last row, and is the way in when there are none. */}
+          {playlists.length % 3 !== 0 || playlists.length === 0 ? (
+            <button type="button" onClick={newPlaylist.ask} className="flex min-w-0 flex-col self-start text-left">
+              <span className="flex aspect-square w-full items-center justify-center rounded-xl border-[1.5px] border-dashed border-border text-muted">
+                <Plus size={22} />
               </span>
-              <span className="mt-2 block truncate text-[15px] font-semibold">New playlist</span>
+              <span className="mt-1.5 block truncate text-[13.5px] font-semibold">New playlist</span>
             </button>
           ) : null}
         </div>
@@ -165,7 +167,7 @@ function FavoritesCard({ tracks }: { tracks: PlayerTrack[] }) {
 /** A playlist's cover: four of its pictures when it has four different ones. */
 function PlaylistCover({ item }: { item: LibraryItem }) {
   const covers = item.covers ?? [];
-  const box = "aspect-square w-full overflow-hidden rounded-2xl bg-surface-2";
+  const box = "aspect-square w-full overflow-hidden rounded-xl bg-surface-2";
   if (covers.length >= 4) {
     return (
       <div className={`${box} grid grid-cols-2 grid-rows-2`}>
