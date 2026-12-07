@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/readme/layl-demo.gif" width="300" alt="Layl demo: saving recitations, passage detection, read-along, circles">
+  <img src="docs/readme/layl-demo.gif" width="300" alt="Layl demo: paste a recitation link, Layl finds the surah and every ayah, then read along">
 </p>
 
 ## Overview
