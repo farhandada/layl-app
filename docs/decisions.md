@@ -1772,6 +1772,25 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
     4,863 random passages off a section). `test:discover-words` now asks
     for 55:13 (55:1-25 is a section; 55:61's is over two minutes).
     `scripts/.clip-context-drawn.ts` is the audit.
+- **Each passage's stretch of Discover's stream is sized from the clip cap,
+  never by hand.** The owner's screen recording, Dec 7 2026: Majid Rahman's
+  Al-Ghashiyah on screen with ayat 1 and 2 lit, and for its first five
+  seconds another reciter finishing Al-An'am 6:54-55 ("...ghafurun rahim /
+  wa kadhalika nufassilu", heard by both whisper models), then 88:3, its
+  own, on time with the slide. Cause: `SLOT_SECONDS` in
+  `lib/clip-stream.ts` was a fixed 150 from when passages ran to two
+  minutes; 832a418 (Dec 6) let one section run to `CLIP_SECTION_MAX_SECONDS`
+  (180) and the stretch stayed 150, so a passage past 150s appended its
+  tail over the start of the next passage's stretch, and the next slide
+  opened on it. Over production that was 1,255 of 4,239 passages (30%), in
+  639 recordings. Now `SLOT_SECONDS = CLIP_SECTION_MAX_SECONDS + 30`, and
+  `flush` refuses any piece that would cross into the next stretch (the
+  passage ends early, said on the panel, rather than sound under another
+  slide). `pnpm test:clip-stream` bundles the real stream into WebKit: a
+  175s passage, the next one's opening fetched ahead, then the long one's
+  rest; on the old code one buffered range ran 0-175 across the next
+  passage at 150, now 0-175 and 210-218. Nothing stored needed mending: the
+  overlap lived only in the phone's buffer.
 - **Discover favours passages lit word by word all the way, and cuts them
   where they are** (Dec 5 2026). The owner, asked whether Discover should
   favour such passages: "yes and 100% for the word times. If that's not

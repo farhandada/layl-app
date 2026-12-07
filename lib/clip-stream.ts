@@ -36,14 +36,28 @@
  * way, from a file of its own.
  */
 import type { FeedClip } from "@/lib/clip-feed";
+import { CLIP_SECTION_MAX_SECONDS } from "@/lib/clips";
 import { TAGGED_DELAY_SECONDS, clipRange, findFrame, wholeFrames, type Mp3Head } from "@/lib/clip-bytes";
 import { levelSteps } from "@/lib/levelled-audio";
 import { levelBuffer } from "@/lib/mp3-gain";
 import { headOf, rangeOf, rangeResponse } from "@/lib/clip-fetch";
 import { mark, note } from "@/lib/clip-diag";
 
-/** Each passage's stretch of the timeline: longer than any passage can be. */
-const SLOT_SECONDS = 150;
+/**
+ * Each passage's stretch of the timeline: longer than any passage can be,
+ * read off the cap itself so the two can't drift apart again.
+ *
+ * It was a fixed 150 while passages ran to two minutes. When one section
+ * alone was let run to three (832a418, Dec 6 2026) this stayed 150, and a
+ * passage over 150s wrote its last seconds over the start of the next
+ * passage's stretch. The owner's recording, Dec 7 2026: Majid Rahman's
+ * Al-Ghashiyah on screen, ayah 1 and 2 lit, and for five seconds what
+ * sounded was another reciter finishing Al-An'am 6:54-55 — the tail of the
+ * passage before it — until 88:3, its own, came through. `pnpm
+ * test:clip-stream`. The margin is the lead and tail a range is fetched
+ * with, the 2000 bytes past the end, and room to spare.
+ */
+export const SLOT_SECONDS = CLIP_SECTION_MAX_SECONDS + 30;
 /**
  * How much of a passage is fetched before it is anyone's turn. Eight
  * seconds is 64 KB at mp3quran's usual bitrate and 160 KB at an upload's:
@@ -213,6 +227,16 @@ export function createStream(el: HTMLAudioElement) {
       w = wholeFrames(slot.left, from);
     }
     if (w.end <= from) return;
+    // Never into the next passage's stretch, whatever a passage turns out
+    // to hold: cut short is a passage that ends early, spilled over is
+    // another passage sounding under the wrong slide.
+    if (slot.seconds + w.seconds > SLOT_SECONDS - 1) {
+      note(`  ${slot.clip.track.surahName ?? "?"} ${slot.clip.ayahFrom} longer than its stretch: stopped at ${slot.seconds.toFixed(1)}s`);
+      slot.left = new Uint8Array(0);
+      slot.done = true;
+      if (streaming?.slot === slot) streaming.stop.abort();
+      return;
+    }
     // Levelled by the bytes before it's appended (lib/mp3-gain.ts): a piece
     // is whole frames, so it starts on a header.
     const piece = levelBuffer(slot.left.slice(from, w.end), levelSteps(slot.clip.track));
