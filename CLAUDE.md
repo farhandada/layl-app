@@ -293,6 +293,10 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   deploy's 502, a newer build) is cancelled and the router put back; it
   reloads unseen once hidden and silent. A full load on purpose goes through
   `leaveTo`. `pnpm test:phone reload`.
+- **A new build loads only unseen** (`lib/build-check.ts`, `/api/build`):
+  asked on open and on return, reloaded hidden with nothing sounding and no
+  recitation paused part way (its lock-screen tile). `/api/build` reads no
+  DB. `pnpm test:phone build`.
 - Downloads live in the Cache API, served by the worker with Range
   (`lib/downloads.ts`). R2 needs `pnpm r2:cors --apply https://<site>`.
 - Lock-screen artwork: signed cookie-less `/api/artwork` (`lib/artwork-url.ts`).

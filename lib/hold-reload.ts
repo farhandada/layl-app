@@ -26,9 +26,10 @@
  * - same-document navigations, which is every ordinary tap.
  * The router is then put back on the screen it shows (see below).
  * Once something was held, the page is on an old build or a dead connection,
- * so it reloads itself the next time it is hidden with nothing playing,
- * where no one sees it.
+ * so it is marked stale and reloads itself the next time it is hidden with
+ * nothing playing, where no one sees it (lib/build-check.ts decides when).
  */
+import { markStale, sounding } from "@/lib/build-check";
 
 type NavigateEventLike = Event & {
   navigationType: string;
@@ -45,13 +46,6 @@ export function leaveTo(url: string): void {
   window.location.replace(url);
 }
 
-function sounding(): boolean {
-  for (const el of document.querySelectorAll("audio")) {
-    if (!el.paused && !el.ended && !el.dataset.priming) return true;
-  }
-  return false;
-}
-
 /** Whether a navigation would reload the page under a playing recitation. */
 export function shouldHold(e: { navigationType: string; cancelable: boolean; userInitiated?: boolean; sameDocument: boolean; sameOrigin: boolean }, playing: boolean, leavingOnPurpose: boolean): boolean {
   if (!playing || leavingOnPurpose || !e.cancelable || e.sameDocument || e.userInitiated) return false;
@@ -63,7 +57,6 @@ export function shouldHold(e: { navigationType: string; cancelable: boolean; use
 export function holdReloadWhilePlaying(onHeld: () => void): () => void {
   const nav = (window as Window & { navigation?: EventTarget }).navigation;
   if (!nav) return () => {};
-  let held = false;
   const onNavigate = (event: Event) => {
     const e = event as NavigateEventLike;
     let sameOrigin = false;
@@ -79,7 +72,7 @@ export function holdReloadWhilePlaying(onHeld: () => void): () => void {
     );
     if (!hold) return;
     e.preventDefault();
-    held = true;
+    markStale();
     // Next asks for the load while rendering (app-router.js), then marks it
     // under way and suspends the router for good, expecting the page to go.
     // Left so, a second tap on the same screen did nothing and no later tap
@@ -92,16 +85,6 @@ export function holdReloadWhilePlaying(onHeld: () => void): () => void {
       onHeld();
     }, 0);
   };
-  const onVisible = () => {
-    if (held && document.hidden && !sounding()) {
-      held = false;
-      window.location.reload();
-    }
-  };
   nav.addEventListener("navigate", onNavigate);
-  document.addEventListener("visibilitychange", onVisible);
-  return () => {
-    nav.removeEventListener("navigate", onNavigate);
-    document.removeEventListener("visibilitychange", onVisible);
-  };
+  return () => nav.removeEventListener("navigate", onNavigate);
 }

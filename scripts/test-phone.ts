@@ -1364,6 +1364,74 @@ async function checkHoldReload(browser: Browser) {
 }
 
 /**
+ * An app left open picks up a new build where no one sees it
+ * (lib/build-check.ts). Dec 7 2026: a friend's phone was still on the
+ * morning's build at 12:41, three hours after a Discover fix went live —
+ * nothing told an open page about a deploy unless it fetched a screen.
+ * The server is made to answer a newer build; the page is acted hidden.
+ */
+async function checkNewBuild(browser: Browser) {
+  const open = async () => {
+    const page = await signedInPage(browser);
+    await page.addInitScript(() => {
+      let h = false;
+      Object.defineProperty(document, "hidden", { configurable: true, get: () => h });
+      Object.defineProperty(document, "visibilityState", { configurable: true, get: () => (h ? "hidden" : "visible") });
+      (window as unknown as { __hide: (v: boolean) => void }).__hide = (v) => {
+        h = v;
+        document.dispatchEvent(new Event("visibilitychange"));
+      };
+    });
+    await page.route("**/api/build", (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ build: "newer-than-this-page" }) }));
+    const loads = { n: 0 };
+    page.on("load", () => loads.n++);
+    const asked = page.waitForResponse((r) => r.url().endsWith("/api/build"), { timeout: 15_000 }).catch(() => null);
+    return { page, loads, asked };
+  };
+  const mark = (page: Page) => page.evaluate(() => void ((window as unknown as { __same: boolean }).__same = true));
+  const same = (page: Page) => page.evaluate(() => Boolean((window as unknown as { __same?: boolean }).__same)).catch(() => false);
+  const hide = (page: Page, v: boolean) => page.evaluate((x) => (window as unknown as { __hide: (v: boolean) => void }).__hide(x), v);
+
+  // Nothing loaded: in front it stays, hidden it reloads, and only once.
+  const a = await open();
+  await a.page.goto(`${BASE}/library`);
+  await a.asked;
+  await mark(a.page);
+  await a.page.waitForTimeout(2000);
+  check("a new build in front of the listener: no reload", await same(a.page), `${a.loads.n} load(s)`);
+  await hide(a.page, true);
+  await a.page.waitForTimeout(4000);
+  check("hidden with nothing playing, it loads the new build", !(await same(a.page)), `${a.loads.n} load(s)`);
+  await a.page.waitForLoadState("load");
+  await a.page.waitForTimeout(2500);
+  await mark(a.page);
+  await hide(a.page, true);
+  await a.page.waitForTimeout(4000);
+  check("and only once for that build (no reload loop)", await same(a.page), `${a.loads.n} load(s)`);
+  await a.page.context().close();
+
+  // A recitation sounding, then paused part way: the lock screen still has it.
+  const b = await open();
+  await b.page.goto(`${BASE}/surah/112`);
+  await b.page.addStyleTag({ content: "nextjs-portal{display:none!important}" });
+  await b.page.locator("button", { hasText: /^Play$/ }).first().tap();
+  await b.page.waitForFunction(() => {
+    const el = document.querySelector<HTMLAudioElement>("audio:not([data-clip-audio])");
+    return el && !el.paused && el.currentTime > 0.5;
+  }, null, { timeout: 30_000 });
+  await b.asked;
+  await b.page.evaluate(() => void (document.querySelector<HTMLAudioElement>("audio:not([data-clip-audio])")!.muted = true));
+  await mark(b.page);
+  await hide(b.page, true);
+  await b.page.waitForTimeout(4000);
+  check("hidden while a recitation sounds: no reload", await same(b.page), `${b.loads.n} load(s)`);
+  await b.page.evaluate(() => document.querySelector<HTMLAudioElement>("audio:not([data-clip-audio])")!.pause());
+  await b.page.waitForTimeout(4000);
+  check("paused part way while hidden: no reload (lock-screen tile kept)", await same(b.page), `${b.loads.n} load(s)`);
+  await b.page.context().close();
+}
+
+/**
  * A lock-screen Play while hidden resumes a levelled stream from the
  * recitation's own address, at the same place (lib/stuck-resume.ts: on the
  * owner's phone the worker's stream stalled in the background). The lock
@@ -2286,6 +2354,7 @@ async function main() {
     if (want("wake")) await checkHeldOverPlay(browser);
     if (want("awake")) await checkScreenAwake(browser);
     if (want("reload")) await checkHoldReload(browser);
+    if (want("build")) await checkNewBuild(browser);
     if (want("lock")) await checkLockResume(browser);
     if (want("discover") || want("gap")) await checkFeedMeetsBar(browser);
     if (want("discover")) await checkDiscover(browser);

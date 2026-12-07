@@ -1976,6 +1976,30 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   paused lets the load go) fails on the first check without the fix.
   Not covered: the newer-build case itself (no way to serve a second build
   locally); it goes through the same `doMpaNavigation`.
+- **An app left open picks up a new build where no one sees it**
+  (`lib/build-check.ts`, `/api/build`, Dec 7 2026). A friend's phone played
+  the Discover overlap fixed at 09:00 at 12:41: their Ar-Rahman 1-25 is
+  172.3s, and replayed through the old stream code in WebKit its tail
+  filled 150-172.7s, exactly where the swipe to Al-Qari'ah landed (150.3s);
+  the current code put Qari'ah at 210. The page was the morning's: Next
+  meets a new build only when it fetches a screen, Discover fetches only
+  /api/clips and the tabs answer from the router's cache. Now the page asks
+  /api/build (no DB, no account; public so a tester's ask doesn't read their
+  account row and wake Neon) on opening and on each return to the front, at
+  most once a minute (a suspended iOS page runs no timer); anything but a
+  clean 200 is "don't know". A newer build reloads only hidden, nothing
+  sounding, and **no recitation paused part way**: that one keeps its
+  lock-screen tile, which a reload would take, and a press on it later would
+  do nothing (not provable on this Mac, so not risked). A load held under a
+  recitation (`lib/hold-reload.ts`) marks the page stale the same way, so
+  that reload now waits on the same rule (it used to go with a paused
+  recitation). The worker answers a page from its copy first (the old
+  build's), so that copy is deleted before the reload; once per server build
+  per tab (sessionStorage). A recitation that ends while hidden is
+  considered 2s later, after the queue's `ended` has started the next.
+  Reloading on a return to the front, which would reach a phone that keeps
+  a paused recitation, is visible and was left to the owner.
+  `pnpm test:phone build` fails its reload check with the watcher off.
 - **A lock-screen Play while hidden resumes a levelled stream direct**
   (`directAddress`, `followForSound`, `lib/stuck-resume.ts`, Nov 30 2026).
   The owner's log, short pauses: paused in the app, locked, Play pressed —

@@ -37,6 +37,10 @@ const PUBLIC_PATHS = [
   // When the import queue last changed, for the Mac's import agent, which has
   // no session; a time and nothing else (app/api/worker/queue).
   "/api/worker/queue",
+  // Which build the server runs, asked on every return to the app
+  // (lib/build-check.ts). Behind the gate a tester's ask reads their account
+  // row, waking Neon; the answer is the version Settings already shows.
+  "/api/build",
   // The privacy policy: the App Store asks for a link anyone can open, and
   // it reads nothing of anyone's (app/privacy/page.tsx).
   "/privacy",
