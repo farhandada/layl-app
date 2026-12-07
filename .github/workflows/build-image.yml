@@ -32,7 +32,9 @@ concurrency:
 
 env:
   REGISTRY: ghcr.io
-  IMAGE: ${{ github.repository }}
+  # Pinned rather than github.repository: the repo is now layl-app, but the
+  # VM's compose file and the worker workflows pull this image name.
+  IMAGE: farhandada/quran-app
 
 jobs:
   build:

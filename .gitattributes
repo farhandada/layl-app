@@ -1,0 +1,2 @@
+# Design mockups are reference HTML, not app code; keep them out of the language bar.
+mockups/** linguist-documentation
