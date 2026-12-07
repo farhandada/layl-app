@@ -82,5 +82,40 @@ check("the same reading refused against the text said once", not wt.agree(words6
 third = MARYAM_69[:13] + [("أَشَدُّ", 829.4), ("عَلَى", 829.7)] + MARYAM_69[13:]
 check("a third saying the order doesn't hold is refused", not wt.agree(said, starts, third))
 
+print("\n=== words the text holds twice ===")
+# Maryam 20 has "wa lam" at 5 and 8; the reciter goes back to say "wa lam
+# yamsasni basharun" again (Al-Ajmy, Dec 6 2026, WORDS_DEBUG reading).
+# Stepping ahead to the second "wa lam" read it as 0-8, back to 6.
+words20 = [wt.model_spelling(w) for w in corpus[(19, 20)]]
+MARYAM_20 = [("قَالَتْ", 200.66), ("أَنَّىٰ", 201.52), ("يَكُونُ", 203.27), ("لِي", 204.03),
+             ("غُلَامٌ", 204.43), ("وَلَمْ", 206.13), ("يَمْسَسْنِي", 206.71), ("سْنِي", 207.35),
+             ("بَشَرٍ", 207.85), ("وَلَمْ", 208.94), ("يَمْسَسْنِي", 209.56), ("بَشَرٌ", 210.72),
+             ("وَلَمْ", 212.02), ("أَكُ", 212.60), ("بَغِيًّا", 213.04)]
+got = wt.spoken_order(words20, MARYAM_20)
+check("19:20 goes back to the first 'wa lam', not on to the second",
+      got is not None and got[0] == list(range(8)) + list(range(5, 11)), str(got[0] if got else None))
+straight20 = MARYAM_20[:9] + MARYAM_20[12:]
+check("19:20 said straight through: not going back", wt.spoken_order(words20, straight20) is None)
+
+# Ash-Shu'ara 18 has "fina" at 3 and 6 (Abualnaja). The first was heard as
+# "fila"; rule 2 paired the first with the second, heard 3.6s on, and
+# refused an ayah whose every heard word sits on its forced start.
+words18 = [wt.model_spelling(w) for w in corpus[(26, 18)]]
+starts18 = [140.95, 141.41, 141.87, 142.85, 143.54, 145.62, 146.54, 147.34, 147.70, 148.65]
+SHUARA_18 = [("قَالَ", 141.0), ("أَلَمْنُرَبِّكَ", 141.4), ("فِلَا", 142.9), ("وَلِيدًا", 143.5),
+             ("وَلَبِثَ", 145.6), ("فِيلَا", 146.5), ("مِنْ", 147.3), ("عُمُنِكَ", 147.7), ("سِنِينَ", 148.6)]
+check("26:18 a twice-written word heard once pairs with its own copy", wt.agree(words18, starts18, SHUARA_18))
+late = list(starts18)
+late[6] = 147.2  # the second "fina" placed 0.66s off what was heard
+check("26:18 still refused when that copy is placed off", not wt.agree(words18, late, SHUARA_18))
+# Al-Ahzab 37 says "wattaqi llaha" and goes back to "'alayka zawjaka"; the
+# back path "Allahu 'alayhi" is confirmed only by "'alayka" sounding like
+# "'alayhi" (0.75), not enough to turn a step forward back.
+words37 = [wt.model_spelling(w) for w in corpus[(33, 37)]]
+AHZAB_37 = __import__("json").load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "ahzab-37-heard.json")))
+got = wt.spoken_order(words37, [tuple(x) for x in AHZAB_37])
+check("33:37 a near-sound does not turn a step forward back",
+      got is not None and got[0][:17] == list(range(13)) + list(range(9, 13)), str(got[0][:17] if got else None))
+
 print(f"\n{fails} failed" if fails else "\nall passed")
 sys.exit(1 if fails else 0)

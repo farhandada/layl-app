@@ -2,7 +2,6 @@
 
 The full record behind the rules in [CLAUDE.md](../CLAUDE.md): what was measured, what broke, and the owner's words, by date. CLAUDE.md keeps the rules short and loads every session; this file is read when working in an area. Code comments that say "see CLAUDE.md" mean this record too. Add new history here, not there.
 
-
 A personal Quran recitation streaming app — single admin, password-gated,
 **used almost entirely on an iPhone**. [README.md](README.md) documents what the
 features do and why; this file covers how to work on them.
@@ -1232,15 +1231,6 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   on the first build). Painted with the page from the
   time-zone cookie like Home's streak (`getAccountStreak`), else fetched
   from `/api/plays/stats?record=1`, kept off Home's half-minute refresh.
-  **History is a heading that links** (Dec 6, pick 2 of
-  `mockups/profile/board-history-row-2.png`): "History" at the calendar's
-  heading size under a hairline, "N today" and an arrow at the right, the
-  whole line one tap. The grey bar with a clock icon "looks like a settings
-  row"; a pill like Home's Resume and a green-lit card were turned down, and
-  so were covers in the row, a shelf, and the last three as rows. The count
-  is `getPlayedTodayCount`, the same rows the screen's Today holds; none
-  today, no count. Spotify keeps history off the profile (its avatar menu's
-  Recents); the owner kept it a row.
 - **Jumu'ah is maghrib to maghrib, by the phone's time zone**
   (`lib/sunset.ts`, Nov 20 2026; this supersedes the hours given in the
   Al-Kahf card and reminder notes). The card ran 18:00 Thursday to midnight
@@ -1767,6 +1757,21 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
     last of all from what was seen (`MAX_DRAWS`). `pnpm
     test:clip-feed-fill` (forty throwaway recordings, two passages): on the
     first cut, 0 passages with both seen and 1 page in 10 short.
+  - *One section alone may run to three minutes* (`CLIP_SECTION_MAX_SECONDS`
+    180, the same day). Asked whether to keep two minutes or let a whole
+    section run, the owner: "whatever we can to get the absolute best
+    result". Measured over production, one section alone allowed up to
+    120 / 180 / 240 / 300s: recordings holding a passage 1,002 / 1,363 /
+    1,436 / 1,454 of 1,655; surahs with none 6 / 0 / 0 / 0; draws over two
+    minutes 0 / 43 / 50 / 52%; mean drawn ~90 / 104 / 116 / 121s. Three
+    minutes is where every surah is back and Ayat al-Kursi's section fits
+    for most reciters; past it a minute buys 5% more recordings and makes
+    half the feed longer than the owner's own figure. Sections are still
+    never *joined* past two minutes, and inside a recording a passage
+    within two minutes comes up more (`runWeight`, 1 easing to 0.3). Lit
+    word by word throughout stays about 31%: a section is ~10 ayat and
+    76% of ayat have word times, so that number moves only by measuring
+    more words, never by cutting.
   - `pnpm test:clips`: twelve of the new checks fail on the old cutter
     (a pause inside a section, 107:4 without 107:5, an excerpt opening
     mid-section, a section over two minutes offered in part, 4,441 of
@@ -1828,27 +1833,6 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   did. `pnpm test:phone discover` does both. Its "sound starts with the
   tab's tap" check is flaky in dev (React's double mount; 0.2-5s) with or
   without this change.
-  **Not fixed, and can't be from a web page:** the lock-screen Play itself
-  after the page is frozen. The only lever is keeping the page awake while
-  paused (looping silence), which holds the audio session against other
-  apps and costs battery; that is the owner's call. The log now also writes
-  `playing`/`waiting`/`stalled`/`error`, `ready <readyState>` on each line,
-  and `lock screen play`/`pause` when those handlers run.
-- **Nothing reloads the page under a playing recitation**
-  (`lib/hold-reload.ts`, Nov 30 2026). The owner: "the audio is tripping
-  with some actions when I press on the circles". Their audio log had no
-  pause at all, only `app hidden` then `open session auto/?` under a second
-  later (a new document) at 22:55:55, three times between 23:00:19 and
-  23:00:45, and at 23:08:37, on an evening of about ten deploys from other
-  sessions. Next turns an in-app navigation into a full page load when the
-  fetch fails or isn't its payload (a deploy's 502) and when the server is
-  a newer build (`doMpaNavigation`, fetch-server-response.js); every failure
-  path in that file ends there. Circles showed it because a circle's board is
-  fetched on every tap; the tabs are warmed into the router cache. In WebKit
-  a 502 on the tap to a circle reloaded the page and the recitation stopped
-  (2 loads, silent); dev without a 502 never reloaded. The fix cancels that
-  load through the Navigation API's `navigate` event while any `<audio>`
-  sounds (not a finger's own load, not same-document, not `leaveTo`).
 - **Every play on Discover asks whether its audio is still there, and is
   watched until it sounds** (Dec 6 2026; `healClip`, `guardClip`,
   lib/clip-audio.ts). The owner again: "I was playing a reel, then paused
@@ -1937,6 +1921,27 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   play within 1.5s of showing after 30s+ hidden is paused back.
   `pnpm test:phone wake` acts the thaw (hidden, clock +60s, shown, play with
   no activation) and fails without it; a 1s hide is the control.
+  **Not fixed, and can't be from a web page:** the lock-screen Play itself
+  after the page is frozen. The only lever is keeping the page awake while
+  paused (looping silence), which holds the audio session against other
+  apps and costs battery; that is the owner's call. The log now also writes
+  `playing`/`waiting`/`stalled`/`error`, `ready <readyState>` on each line,
+  and `lock screen play`/`pause` when those handlers run.
+- **Nothing reloads the page under a playing recitation**
+  (`lib/hold-reload.ts`, Nov 30 2026). The owner: "the audio is tripping
+  with some actions when I press on the circles". Their audio log had no
+  pause at all, only `app hidden` then `open session auto/?` under a second
+  later (a new document) at 22:55:55, three times between 23:00:19 and
+  23:00:45, and at 23:08:37, on an evening of about ten deploys from other
+  sessions. Next turns an in-app navigation into a full page load when the
+  fetch fails or isn't its payload (a deploy's 502) and when the server is
+  a newer build (`doMpaNavigation`, fetch-server-response.js); every failure
+  path in that file ends there. Circles showed it because a circle's board is
+  fetched on every tap; the tabs are warmed into the router cache. In WebKit
+  a 502 on the tap to a circle reloaded the page and the recitation stopped
+  (2 loads, silent); dev without a 502 never reloaded. The fix cancels that
+  load through the Navigation API's `navigate` event while any `<audio>`
+  sounds (not a finger's own load, not same-document, not `leaveTo`).
   **Cancelling alone left Next stuck**: it marks the load under way
   (`pendingMpaPath`) and suspends the router, so a second tap on the same
   screen did nothing and later taps went nowhere. Next's own recovery for a
@@ -3845,6 +3850,41 @@ WORDS_VERSION did not move (it would light every row whole until measured
 again); scripts/word-times.ts keys its cache by a hash of word_times.py,
 so `pnpm words:measure --all --refused` reads every refused ayah again with
 the new spelling, and ayat already lit keep their starts.
+
+### Word by word knows a word the text holds twice (Dec 6 2026)
+
+After the model-spelling fix, going back was the next class asked for
+("keep going on the going-back words"). Read on the four recordings'
+still-refused ayat (64, WORDS_DEBUG): readings of one stretch depend on the
+window (Al-Ajmy's 19:73 read clean, garbled and fused from windows
+hundredths of a second apart), so feeding the order guess more readings
+was dropped: trying windows until an order passes is shopping for a pass,
+rules 2 and 3 being readings too. What was wrong in the code instead: a
+word the ayah's text holds twice.
+
+- `spoken_order` stepped ahead to a word's later copy where the reciter went
+  back to its first: Maryam 20 has "wa lam" at 5 and 8, and "wa lam
+  yamsasni basharun" said again was read as 0-8, back to 6. Now a step
+  ahead is turned back only when the word heard next follows the earlier
+  copy clearly (≥0.8, a jump word's own bar) and does not follow the later
+  one (<0.6). At 0.6 Al-Ahzab 37's "'alayka" passed for "'alayhi" and
+  turned "wattaqi llaha" back to "Allahu 'alayhi" (caught by the four
+  recordings, a fixture now).
+- `agree` (rule 2) paired a misheard first copy with the second: Abualnaja's
+  26:18 has "fina" at 3 and 6; the first heard as "fila", the second at
+  146.5 was paired with the first (placed 142.85) and every pair after
+  slipped. Now a heard word sitting on a later copy's start (≤0.25s) is
+  left for that copy; the first goes unheard and counts against MIN_HEARD.
+  No bar moved.
+
+Measured on the four recordings (old against new, CPU): 293 of 356 (292
+before), none lost, no start moved, the nine stored orders identical; the
+one gained is 26:18. Maryam 20 now guesses the right order but stays
+refused (rule 1 on "yamsasni", 0.27: the reading hears a broken "-sni").
+`pnpm test:word-order` holds both fixtures and fails on the old code.
+
+Not done: 0.08s words that score 1.0 (لِي, فِي, ذُو) fail MIN_WORD_SECONDS;
+moving that bar is the owner's call.
 
 ### Pictures are asked for at this site's address (Dec 4 2026)
 

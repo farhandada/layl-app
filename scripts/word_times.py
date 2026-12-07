@@ -222,6 +222,15 @@ def agree(text_words, forced_starts, free):
     j, used, matched = 0, set(), []
     for k, word in enumerate(text_words):
         for m in range(j, min(len(joined), j + 4)):
+            # A word the text holds twice (فِينَا, مِنْ, مَا): heard where
+            # its later copy is placed, it is that copy, and this one went
+            # unheard (Abualnaja's 26:18 paired its first "fina" with the
+            # second, 3.6s on, and every pair after it slipped).
+            if (abs(joined[m][1] - forced_starts[k]) > AGREE_SECONDS
+                    and any(sim(word, text_words[q]) >= 0.8
+                            and abs(joined[m][1] - forced_starts[q]) <= AGREE_SECONDS
+                            for q in range(k + 1, min(len(text_words), k + 5)))):
+                continue
             if sim(word, joined[m][0]) >= 0.6:
                 used.add(m)
                 matched.append(abs(joined[m][1] - forced_starts[k]))
@@ -270,12 +279,23 @@ def spoken_order(words, free, drop_faint=False):
     jumps = []
     for i, (w, at) in enumerate(heard):
         ahead = next((m for m in range(cur + 1, min(n, cur + 4)) if sim(words[m], w) >= 0.6), None)
+        after = heard[i + 1][0] if i + 1 < len(heard) else None
+        # A word the text holds twice, the reciter going back to the first:
+        # Maryam 20 has "wa lam" at 5 and 8, and "wa lam yamsasni" said
+        # again stepped ahead to 8. The word heard next says which:
+        # "yamsasni" follows 5, not 8. Only on a clear hearing of it (0.8,
+        # a jump word's own bar): at 0.6 Al-Ahzab 37's "'alayka" passed for
+        # "'alayhi" and turned "wattaqi llaha" back to "Allahu 'alayhi".
+        if (ahead is not None and after is not None
+                and not (ahead + 1 < n and sim(words[ahead + 1], after) >= 0.6)
+                and any(sim(words[m], w) >= 0.8 and m + 1 < n and sim(words[m + 1], after) >= 0.8
+                        for m in range(max(0, cur - MAX_BACK_WORDS), cur + 1))):
+            ahead = None
         if ahead is not None:
             step = (cur, len(order), sim(words[ahead], w))
             order.extend(range(cur + 1, ahead + 1))
             cur = ahead
             continue
-        after = heard[i + 1][0] if i + 1 < len(heard) else None
         for m in range(max(0, cur - MAX_BACK_WORDS), cur + 1):
             if (sim(words[m], w) >= 0.8 and after is not None and m + 1 < n
                     and sim(words[m + 1], after) >= 0.6):
