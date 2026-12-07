@@ -1231,6 +1231,15 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   on the first build). Painted with the page from the
   time-zone cookie like Home's streak (`getAccountStreak`), else fetched
   from `/api/plays/stats?record=1`, kept off Home's half-minute refresh.
+  **History is a heading that links** (Dec 6, pick 2 of
+  `mockups/profile/board-history-row-2.png`): "History" at the calendar's
+  heading size under a hairline, "N today" and an arrow at the right, the
+  whole line one tap. The grey bar with a clock icon "looks like a settings
+  row"; a pill like Home's Resume and a green-lit card were turned down, and
+  so were covers in the row, a shelf, and the last three as rows. The count
+  is `getPlayedTodayCount`, the same rows the screen's Today holds; none
+  today, no count. Spotify keeps history off the profile (its avatar menu's
+  Recents); the owner kept it a row.
 - **Jumu'ah is maghrib to maghrib, by the phone's time zone**
   (`lib/sunset.ts`, Nov 20 2026; this supersedes the hours given in the
   Al-Kahf card and reminder notes). The card ran 18:00 Thursday to midnight
@@ -1757,21 +1766,6 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
     last of all from what was seen (`MAX_DRAWS`). `pnpm
     test:clip-feed-fill` (forty throwaway recordings, two passages): on the
     first cut, 0 passages with both seen and 1 page in 10 short.
-  - *One section alone may run to three minutes* (`CLIP_SECTION_MAX_SECONDS`
-    180, the same day). Asked whether to keep two minutes or let a whole
-    section run, the owner: "whatever we can to get the absolute best
-    result". Measured over production, one section alone allowed up to
-    120 / 180 / 240 / 300s: recordings holding a passage 1,002 / 1,363 /
-    1,436 / 1,454 of 1,655; surahs with none 6 / 0 / 0 / 0; draws over two
-    minutes 0 / 43 / 50 / 52%; mean drawn ~90 / 104 / 116 / 121s. Three
-    minutes is where every surah is back and Ayat al-Kursi's section fits
-    for most reciters; past it a minute buys 5% more recordings and makes
-    half the feed longer than the owner's own figure. Sections are still
-    never *joined* past two minutes, and inside a recording a passage
-    within two minutes comes up more (`runWeight`, 1 easing to 0.3). Lit
-    word by word throughout stays about 31%: a section is ~10 ayat and
-    76% of ayat have word times, so that number moves only by measuring
-    more words, never by cutting.
   - `pnpm test:clips`: twelve of the new checks fail on the old cutter
     (a pause inside a section, 107:4 without 107:5, an excerpt opening
     mid-section, a section over two minutes offered in part, 4,441 of
@@ -1833,6 +1827,27 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   did. `pnpm test:phone discover` does both. Its "sound starts with the
   tab's tap" check is flaky in dev (React's double mount; 0.2-5s) with or
   without this change.
+  **Not fixed, and can't be from a web page:** the lock-screen Play itself
+  after the page is frozen. The only lever is keeping the page awake while
+  paused (looping silence), which holds the audio session against other
+  apps and costs battery; that is the owner's call. The log now also writes
+  `playing`/`waiting`/`stalled`/`error`, `ready <readyState>` on each line,
+  and `lock screen play`/`pause` when those handlers run.
+- **Nothing reloads the page under a playing recitation**
+  (`lib/hold-reload.ts`, Nov 30 2026). The owner: "the audio is tripping
+  with some actions when I press on the circles". Their audio log had no
+  pause at all, only `app hidden` then `open session auto/?` under a second
+  later (a new document) at 22:55:55, three times between 23:00:19 and
+  23:00:45, and at 23:08:37, on an evening of about ten deploys from other
+  sessions. Next turns an in-app navigation into a full page load when the
+  fetch fails or isn't its payload (a deploy's 502) and when the server is
+  a newer build (`doMpaNavigation`, fetch-server-response.js); every failure
+  path in that file ends there. Circles showed it because a circle's board is
+  fetched on every tap; the tabs are warmed into the router cache. In WebKit
+  a 502 on the tap to a circle reloaded the page and the recitation stopped
+  (2 loads, silent); dev without a 502 never reloaded. The fix cancels that
+  load through the Navigation API's `navigate` event while any `<audio>`
+  sounds (not a finger's own load, not same-document, not `leaveTo`).
 - **Every play on Discover asks whether its audio is still there, and is
   watched until it sounds** (Dec 6 2026; `healClip`, `guardClip`,
   lib/clip-audio.ts). The owner again: "I was playing a reel, then paused
@@ -1921,27 +1936,6 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   play within 1.5s of showing after 30s+ hidden is paused back.
   `pnpm test:phone wake` acts the thaw (hidden, clock +60s, shown, play with
   no activation) and fails without it; a 1s hide is the control.
-  **Not fixed, and can't be from a web page:** the lock-screen Play itself
-  after the page is frozen. The only lever is keeping the page awake while
-  paused (looping silence), which holds the audio session against other
-  apps and costs battery; that is the owner's call. The log now also writes
-  `playing`/`waiting`/`stalled`/`error`, `ready <readyState>` on each line,
-  and `lock screen play`/`pause` when those handlers run.
-- **Nothing reloads the page under a playing recitation**
-  (`lib/hold-reload.ts`, Nov 30 2026). The owner: "the audio is tripping
-  with some actions when I press on the circles". Their audio log had no
-  pause at all, only `app hidden` then `open session auto/?` under a second
-  later (a new document) at 22:55:55, three times between 23:00:19 and
-  23:00:45, and at 23:08:37, on an evening of about ten deploys from other
-  sessions. Next turns an in-app navigation into a full page load when the
-  fetch fails or isn't its payload (a deploy's 502) and when the server is
-  a newer build (`doMpaNavigation`, fetch-server-response.js); every failure
-  path in that file ends there. Circles showed it because a circle's board is
-  fetched on every tap; the tabs are warmed into the router cache. In WebKit
-  a 502 on the tap to a circle reloaded the page and the recitation stopped
-  (2 loads, silent); dev without a 502 never reloaded. The fix cancels that
-  load through the Navigation API's `navigate` event while any `<audio>`
-  sounds (not a finger's own load, not same-document, not `leaveTo`).
   **Cancelling alone left Next stuck**: it marks the load under way
   (`pendingMpaPath`) and suspends the router, so a second tap on the same
   screen did nothing and later taps went nowhere. Next's own recovery for a
