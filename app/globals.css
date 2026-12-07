@@ -903,6 +903,13 @@ input[type="range"]:active::-moz-range-thumb {
 html:has([data-scrub]) [data-stack-fade] {
   display: none;
 }
+/* …and under Discover the bar is solid. It is 5% see-through for a page
+   scrolling behind it, and behind it here is not the feed, which stops at
+   the tabs, but the screen the feed was opened over: Home's rows showed as
+   ghosts through the tabs (seen in WebKit, Dec 4 2026). */
+html:has([data-feed]) [data-bottom-stack] {
+  background-color: var(--color-surface);
+}
 
 /* components/show-all.tsx: the rows past the first five, until Show all. */
 [data-show-all="5"] li:nth-child(n + 6) {
@@ -914,13 +921,6 @@ html:has([data-scrub]) [data-stack-fade] {
 }
 /* The tenth row may be the middle of a surah's card (TrackList joinSurahs):
    closed, the card ends there, so it takes the card's bottom corners. */
-/* …and under Discover the bar is solid. It is 5% see-through for a page
-   scrolling behind it, and behind it here is not the feed, which stops at
-   the tabs, but the screen the feed was opened over: Home's rows showed as
-   ghosts through the tabs (seen in WebKit, Dec 4 2026). */
-html:has([data-feed]) [data-bottom-stack] {
-  background-color: var(--color-surface);
-}
 [data-show-all="10"] li[data-card-row]:nth-child(10) > div {
   border-bottom-left-radius: 1rem;
   border-bottom-right-radius: 1rem;

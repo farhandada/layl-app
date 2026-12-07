@@ -10,8 +10,8 @@ import TimeZoneCookie from "@/components/time-zone-cookie";
 import GapSkipLoader from "@/components/gap-skip-loader";
 import DiscoverWarm from "@/components/discover-warm";
 import DiscoverHost from "@/components/discover-host";
-import { BottomNav, Sidebar } from "@/components/nav";
 import ScrollTopOnPush from "@/components/scroll-top-on-push";
+import { BottomNav, Sidebar } from "@/components/nav";
 import { RoleProvider } from "@/components/role-provider";
 import { currentProfile } from "@/lib/account";
 
@@ -42,11 +42,11 @@ export default async function AppLayout({
         <GapSkipLoader />
         <DiscoverWarm />
         <DiscoverHost />
+        <ScrollTopOnPush />
 
         <div className="flex min-h-dvh">
           <Sidebar />
           {/*
-        <ScrollTopOnPush />
             The status bar is drawn over the page, not above it — the web app
             is `black-translucent` and the viewport is `viewport-fit: cover`,
             which is what lets the background run to the very top of the

@@ -2122,102 +2122,6 @@ async function checkFitSize(browser: Browser) {
 }
 
 /**
- * The screen stays on while the full player is open and playing, and only
- * then. A tester wrote "my phone keeps going to sleep on it" (Dec 1 2026):
- * the lock was held only inside follow-along, but the player's card shows the
- * ayah and its meaning and is read too. WebKit here can't lock a screen, so a
- * stand-in `navigator.wakeLock` counts what is held. Fails with the lock back
- * in follow-along only (lib/screen-awake.ts).
- */
-async function checkScreenAwake(browser: Browser) {
-  const page = await signedInPage(browser);
-  await page.addInitScript({
-    content: `(() => {
-      const w = { held: 0, asked: 0 };
-      window.__wake = w;
-      Object.defineProperty(navigator, "wakeLock", { configurable: true, value: {
-        request() {
-          w.asked++; w.held++;
-          let done = false;
-          return Promise.resolve({ release() { if (!done) { done = true; w.held--; } return Promise.resolve(); } });
-        },
-      } });
-    })();`,
-  });
-  const held = () => page.evaluate(() => (window as unknown as { __wake: { held: number } }).__wake.held);
-  const audio = "audio:not([data-clip-audio])";
-  await page.goto(`${BASE}/surah/${SURAH}`);
-  await page.locator("button", { hasText: /^Play$/ }).first().tap();
-  await page.waitForFunction((sel) => {
-    const a = document.querySelector<HTMLAudioElement>(sel);
-    return a && !a.paused;
-  }, audio, { timeout: 30_000 });
-  await page.evaluate((sel) => { document.querySelector<HTMLAudioElement>(sel)!.muted = true; }, audio);
-  await page.waitForTimeout(400);
-  check("mini player playing: the phone may sleep", (await held()) === 0, `held ${await held()}`);
-  await page.locator('button[aria-label="Open now playing"]').tap();
-  await page.waitForTimeout(600);
-  check("full player playing: the screen is kept on", (await held()) === 1, `held ${await held()}`);
-  await page.locator('button[aria-label="Pause"]').last().tap();
-  await page.waitForTimeout(600);
-  check("paused: let go", (await held()) === 0, `held ${await held()}`);
-  await page.locator('button[aria-label="Play"]').last().tap();
-  await page.waitForTimeout(600);
-  check("playing again: kept on again", (await held()) === 1, `held ${await held()}`);
-  await page.locator('button[aria-label="Close now playing"]').tap();
-  await page.waitForTimeout(800);
-  check("player closed: let go", (await held()) === 0, `held ${await held()}`);
-  await page.context().close();
-}
-
-async function main() {
-  const browser = await launchWebKit({ headless: !headed });
-  const want = (name: string) => only.length === 0 || only.includes(name);
-  try {
-    console.log(`WebKit ${browser.version()} as ${DEVICE.viewport.width}x${DEVICE.viewport.height}, ${BASE}, surah ${SURAH}\n`);
-    if (want("streak")) await checkStreakFirstPaint(browser);
-    if (want("seeall")) await checkSeeAllLands(browser);
-    if (want("fullheight")) await checkFullHeight(browser);
-    if (want("keyboard")) await checkKeyboardLift(browser);
-    if (want("band")) await checkBand(browser);
-    if (want("sheets")) await checkHeaderSheets(browser);
-    if (want("surahs")) await checkSurahOrder(browser);
-    if (want("breaks")) await checkBreaks(browser);
-    if (want("from")) await checkPlayingFrom(browser);
-    if (want("next")) await checkNextOnEnd(browser);
-    if (want("sleep")) await checkSleepTimer(browser);
-    if (want("wake")) await checkHeldOverPlay(browser);
-    if (want("awake")) await checkScreenAwake(browser);
-    if (want("reload")) await checkHoldReload(browser);
-    if (want("lock")) await checkLockResume(browser);
-    if (want("discover") || want("gap")) await checkFeedMeetsBar(browser);
-    if (want("discover")) await checkDiscover(browser);
-    if (want("discover") || want("slow")) await checkDiscoverSlow(browser);
-    if (want("card")) await checkFollowCard(browser);
-    if (want("pushtop")) await checkPushStartsAtTop(browser);
-    if (want("popularnum")) await checkPopularNumbers(browser);
-    if (want("fit")) await checkFitSize(browser);
-    if (want("english") || want("repeat") || want("focus")) {
-      const page = await signedInPage(browser);
-      const { trackId, ayat } = await openFollowAlong(page);
-      console.log(`      track ${trackId}, ${ayat.length} ayat`);
-      if (want("english")) await checkEnglishKeepsPlace(page, ayat);
-      if (want("repeat")) await checkRepeat(page, ayat);
-      if (want("focus")) await checkFocus(page, ayat);
-      if (want("focus")) await checkChipsStay(page);
-    }
-  } finally {
-    await browser.close();
-  }
-  console.log(failed ? `\n${failed} failed` : "\nall passed");
-  process.exit(failed ? 1 : 0);
-}
-
-main().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
-/**
  * A reciter page's Popular shows each surah's number, as All recitations under
  * it does, in the same column. It showed its place, 1 to 5, until Dec 1 2026,
  * and "1 · Ash-Shu'ara" over "1 · Al-Fatihah" read as surah 1 (the owner).
@@ -2312,3 +2216,99 @@ async function checkPushStartsAtTop(browser: Browser) {
   await page.context().close();
 }
 
+/**
+ * The screen stays on while the full player is open and playing, and only
+ * then. A tester wrote "my phone keeps going to sleep on it" (Dec 1 2026):
+ * the lock was held only inside follow-along, but the player's card shows the
+ * ayah and its meaning and is read too. WebKit here can't lock a screen, so a
+ * stand-in `navigator.wakeLock` counts what is held. Fails with the lock back
+ * in follow-along only (lib/screen-awake.ts).
+ */
+async function checkScreenAwake(browser: Browser) {
+  const page = await signedInPage(browser);
+  await page.addInitScript({
+    content: `(() => {
+      const w = { held: 0, asked: 0 };
+      window.__wake = w;
+      Object.defineProperty(navigator, "wakeLock", { configurable: true, value: {
+        request() {
+          w.asked++; w.held++;
+          let done = false;
+          return Promise.resolve({ release() { if (!done) { done = true; w.held--; } return Promise.resolve(); } });
+        },
+      } });
+    })();`,
+  });
+  const held = () => page.evaluate(() => (window as unknown as { __wake: { held: number } }).__wake.held);
+  const audio = "audio:not([data-clip-audio])";
+  await page.goto(`${BASE}/surah/${SURAH}`);
+  await page.locator("button", { hasText: /^Play$/ }).first().tap();
+  await page.waitForFunction((sel) => {
+    const a = document.querySelector<HTMLAudioElement>(sel);
+    return a && !a.paused;
+  }, audio, { timeout: 30_000 });
+  await page.evaluate((sel) => { document.querySelector<HTMLAudioElement>(sel)!.muted = true; }, audio);
+  await page.waitForTimeout(400);
+  check("mini player playing: the phone may sleep", (await held()) === 0, `held ${await held()}`);
+  await page.locator('button[aria-label="Open now playing"]').tap();
+  await page.waitForTimeout(600);
+  check("full player playing: the screen is kept on", (await held()) === 1, `held ${await held()}`);
+  await page.locator('button[aria-label="Pause"]').last().tap();
+  await page.waitForTimeout(600);
+  check("paused: let go", (await held()) === 0, `held ${await held()}`);
+  await page.locator('button[aria-label="Play"]').last().tap();
+  await page.waitForTimeout(600);
+  check("playing again: kept on again", (await held()) === 1, `held ${await held()}`);
+  await page.locator('button[aria-label="Close now playing"]').tap();
+  await page.waitForTimeout(800);
+  check("player closed: let go", (await held()) === 0, `held ${await held()}`);
+  await page.context().close();
+}
+
+async function main() {
+  const browser = await launchWebKit({ headless: !headed });
+  const want = (name: string) => only.length === 0 || only.includes(name);
+  try {
+    console.log(`WebKit ${browser.version()} as ${DEVICE.viewport.width}x${DEVICE.viewport.height}, ${BASE}, surah ${SURAH}\n`);
+    if (want("streak")) await checkStreakFirstPaint(browser);
+    if (want("seeall")) await checkSeeAllLands(browser);
+    if (want("fullheight")) await checkFullHeight(browser);
+    if (want("keyboard")) await checkKeyboardLift(browser);
+    if (want("band")) await checkBand(browser);
+    if (want("pushtop")) await checkPushStartsAtTop(browser);
+    if (want("popularnum")) await checkPopularNumbers(browser);
+    if (want("sheets")) await checkHeaderSheets(browser);
+    if (want("surahs")) await checkSurahOrder(browser);
+    if (want("breaks")) await checkBreaks(browser);
+    if (want("from")) await checkPlayingFrom(browser);
+    if (want("next")) await checkNextOnEnd(browser);
+    if (want("sleep")) await checkSleepTimer(browser);
+    if (want("wake")) await checkHeldOverPlay(browser);
+    if (want("awake")) await checkScreenAwake(browser);
+    if (want("reload")) await checkHoldReload(browser);
+    if (want("lock")) await checkLockResume(browser);
+    if (want("discover") || want("gap")) await checkFeedMeetsBar(browser);
+    if (want("discover")) await checkDiscover(browser);
+    if (want("discover") || want("slow")) await checkDiscoverSlow(browser);
+    if (want("card")) await checkFollowCard(browser);
+    if (want("fit")) await checkFitSize(browser);
+    if (want("english") || want("repeat") || want("focus")) {
+      const page = await signedInPage(browser);
+      const { trackId, ayat } = await openFollowAlong(page);
+      console.log(`      track ${trackId}, ${ayat.length} ayat`);
+      if (want("english")) await checkEnglishKeepsPlace(page, ayat);
+      if (want("repeat")) await checkRepeat(page, ayat);
+      if (want("focus")) await checkFocus(page, ayat);
+      if (want("focus")) await checkChipsStay(page);
+    }
+  } finally {
+    await browser.close();
+  }
+  console.log(failed ? `\n${failed} failed` : "\nall passed");
+  process.exit(failed ? 1 : 0);
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});
