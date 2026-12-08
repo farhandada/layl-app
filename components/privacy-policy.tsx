@@ -111,7 +111,7 @@ export default function PrivacyPolicy() {
         <Item title="Files you send.">
           A recording you choose to send from Add, with its file name and the reciter if you type one, kept with
           your account for the same purpose. It is stored on Cloudflare until the developer adds it or decides not
-          to, and for no longer than 7 days unanswered. A recording that is added becomes part of the library
+          to, and is deleted if it is not added. A recording that is added becomes part of the library
           everyone hears, without your name on it.
         </Item>
       </Section>

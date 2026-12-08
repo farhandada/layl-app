@@ -499,24 +499,28 @@ export async function confirmFile(
     await accountForStagedObject(key).then(() => deleteObject(key)).catch(() => {});
     return refused;
   }
+  const uploadName = cleanName(name) || key.slice("staging/".length);
+  const said = typeof note === "string" ? note.replace(/\s+/g, " ").trim().slice(0, MAX_NOTE_LENGTH) : "";
+  // The row first: its unique key is the lock, so two calls for one file
+  // can't both count its bytes (the second finds the row and stops here).
+  let id: string;
+  try {
+    ({ id } = await prisma.linkRequest.create({
+      data: { accountId, sourceUrl: `upload:${key}`, uploadKey: key, uploadName, uploadBytes: size, note: said || null },
+      select: { id: true },
+    }));
+  } catch (err) {
+    if ((err as { code?: string }).code === "P2002") return { ok: true, note: null };
+    throw err;
+  }
   try {
     await accountForStagedObject(key);
   } catch (err) {
+    // Over the quota: accountForStagedObject has already deleted the file.
+    await prisma.linkRequest.delete({ where: { id } }).catch(() => {});
     if (err instanceof StorageQuotaExceededError) {
       return { ok: false, status: 507, error: "Files are full for now. Try again later." };
     }
-    throw err;
-  }
-
-  const uploadName = cleanName(name) || key.slice("staging/".length);
-  const said = typeof note === "string" ? note.replace(/\s+/g, " ").trim().slice(0, MAX_NOTE_LENGTH) : "";
-  try {
-    await prisma.linkRequest.create({
-      data: { accountId, sourceUrl: `upload:${key}`, uploadKey: key, uploadName, uploadBytes: size, note: said || null },
-    });
-  } catch (err) {
-    if ((err as { code?: string }).code === "P2002") return { ok: true, note: null };
-    await deleteObject(key).catch(() => {});
     throw err;
   }
   return { ok: true, note: null };
