@@ -3950,6 +3950,37 @@ refused (rule 1 on "yamsasni", 0.27: the reading hears a broken "-sni").
 Not done: 0.08s words that score 1.0 (لِي, فِي, ذُو) fail MIN_WORD_SECONDS;
 moving that bar is the owner's call.
 
+### Word by word reads a word's own letters in a glued token (Dec 8 2026)
+
+The free reading (rule 2) glues what it hears across a short gap: the last
+letter of the ayah before onto the first word (Al-Alaq 3 heard "qaqra'" at
+6.60, "iqra'" placed at 7.04; Shuraim's Al-Hijr 51/76/82/86 "nwa-idha",
+"nwa-innaha"), or two words into one (Gebril's 39:75 "minhawli"). The
+token then starts on the stray letter, 0.3-0.8s before the word, and rule
+2 refused ayat whose every word sat where it was placed. About 16 of 42
+probed refusals were this.
+
+Now, where a matched token sits more than AGREE_SECONDS off, `own_start`
+reads the same reading finer (`output_char_offsets`): the stretch of the
+token's letters most like the word (sim ≥0.6, rule 2's own bar for a whole
+token), starting on a letter, never a mark; its first letter's time
+replaces the token's if nearer. It only re-times a token rule 2 already
+paired with the word; nothing is matched that wasn't. AGREE_SECONDS and
+MIN_HEARD unchanged.
+
+Measured old against new (another session's prototype, checked here):
+probe of 44 refused ayat 2 → 16 passing; the four controls 293 → 303.
+That is 24 gained, none lost, no start of any already-passing ayah moved
+(0 of 2,498 moved >0.02s); the wrong-text negative still refuses 12 of 12
+and the new read never fired there. Doubtful-looking reads checked by
+text: لَا inside "illa" (56:44, tanween of "yahmumin" merged into "la")
+and مَا inside "mimma" (63:10, written مِن مَّا) are the words said.
+Gebril's 39:75 at 4:06 stays whole: a real going-back (rule 1).
+
+Library share before it: 82.9% (Dec 8, `pnpm words:audit`, after the
+duplicate-word rerun). `pnpm test:word-order` holds Al-Alaq 3 and
+"minhawli" with the model's own letter times, and fails on the old code.
+
 ### Pictures are asked for at this site's address (Dec 4 2026)
 
 A tester said they couldn't see the pictures in Most listened. Their Home

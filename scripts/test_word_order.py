@@ -117,5 +117,32 @@ got = wt.spoken_order(words37, [tuple(x) for x in AHZAB_37])
 check("33:37 a near-sound does not turn a step forward back",
       got is not None and got[0][:17] == list(range(13)) + list(range(9, 13)), str(got[0][:17] if got else None))
 
+# The free reading glues across a short gap: the last letter of the ayah
+# before onto the first word (Al-Alaq 3, "qaqra'", heard at 6.60 for
+# "iqra'" placed at 7.04), or two words into one (Gebril's 39:75
+# "minhawli"). The token's start is the stray letter's; the word's own
+# letters, read off the same reading, start where it was placed. Letter
+# times are the model's own (Dec 8 2026, output_char_offsets).
+words96 = [wt.model_spelling(w) for w in corpus[(96, 3)]]
+starts96 = [7.04, 7.71, 8.57]
+ALAQ_3 = [("قَاقْرَأْ", 6.601), ("وَرَبُّكَ", 7.707), ("الْأَكْرَمُ", 8.572)]
+ALAQ_3_LETTERS = {("قَاقْرَأْ", 6.601): [("ق", 6.601), ("َ", 6.641), ("ا", 7.044), ("ق", 7.225), ("ْ", 7.265),
+                                       ("ر", 7.385), ("َ", 7.446), ("أ", 7.546), ("ْ", 7.587)]}
+wt.LETTERS = dict(ALAQ_3_LETTERS)
+check("96:3 a stray letter glued on: the word's own letters agree", wt.agree(words96, starts96, ALAQ_3))
+off = [7.60] + starts96[1:]  # placed 0.56s after its own letters
+check("96:3 still refused when the word is placed off its own letters", not wt.agree(words96, off, ALAQ_3))
+wt.LETTERS = {}
+check("96:3 without the letters: refused as before", not wt.agree(words96, starts96, ALAQ_3))
+HAWLI = {("مِنحَوْلِ", 101.653): [("م", 101.653), ("ِ", 101.713), ("ن", 101.913), ("ح", 102.113), ("َ", 102.193),
+                                ("و", 102.333), ("ْ", 102.514), ("ل", 102.614), ("ِ", 102.674)]}
+wt.LETTERS = dict(HAWLI)
+own = getattr(wt, "own_start", lambda *a: None)
+check("39:75 'hawli' starts on its own first letter in 'minhawli'",
+      own("حَوْلِ", "مِنحَوْلِ", 101.653) == 102.113, str(own("حَوْلِ", "مِنحَوْلِ", 101.653)))
+check("39:75 a word the token does not hold has no start in it",
+      own("الْعَرْشِ", "مِنحَوْلِ", 101.653) is None)
+wt.LETTERS = {}
+
 print(f"\n{fails} failed" if fails else "\nall passed")
 sys.exit(1 if fails else 0)

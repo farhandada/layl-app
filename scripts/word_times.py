@@ -199,6 +199,51 @@ def sim(a, b):
     return SequenceMatcher(None, norm(a), norm(b)).ratio()
 
 
+# Each free token's letters and when each was heard, keyed by (token, start):
+# where a word's own letters start inside a token that holds more than it.
+LETTERS = {}
+
+
+def free_tokens(decoded, offset, ratio):
+    """The free reading as (token, start), remembering each token's letters.
+
+    A greedy reading glues what it hears across a short gap: the last letter
+    of the ayah before (the window starts LEAD early) onto the first word
+    ("قَاقْرَأْ", "نوَإِذَا"), or two words into one ("مِنحَوْلِ"). The token
+    then starts where the stray letter does, 0.3-0.8s before the word.
+    """
+    chars = [c for c in decoded.char_offsets if c["char"].strip() and c["char"] != "|"]
+    out = []
+    for w in decoded.word_offsets:
+        t = offset + w["start_offset"] * ratio
+        LETTERS[(w["word"], round(t, 3))] = [
+            (c["char"], offset + c["start_offset"] * ratio)
+            for c in chars if w["start_offset"] <= c["start_offset"] < w["end_offset"]]
+        out.append((w["word"], t))
+    return out
+
+
+def own_start(word, token, t):
+    """Where `word`'s own letters start inside a free token, or None.
+
+    The same reading, read finer: the stretch of the token's letters most
+    like the word, starting on a letter (never a mark). Only a stretch that
+    would match on its own (sim >= 0.6, as rule 2 asks of a whole token)
+    counts; the time is when the model heard that first letter."""
+    letters = LETTERS.get((token, round(t, 3)))
+    if not letters:
+        return None
+    best, at = 0.0, None
+    for p in range(len(letters)):
+        if MARKS.fullmatch(letters[p][0]):
+            continue
+        for q in range(p + 1, len(letters) + 1):
+            sc = sim(word, "".join(ch for ch, _ in letters[p:q]))
+            if sc > best + 1e-9:
+                best, at = sc, letters[p][1]
+    return at if best >= 0.6 else None
+
+
 def join_vocative(free):
     """The mushaf prints the vocative fused (يَٰٓأَيُّهَا is one word); a free
     reading hears "ya" and "ayyuha". Joined, keeping where "ya" starts."""
@@ -233,7 +278,14 @@ def agree(text_words, forced_starts, free):
                 continue
             if sim(word, joined[m][0]) >= 0.6:
                 used.add(m)
-                matched.append(abs(joined[m][1] - forced_starts[k]))
+                off = abs(joined[m][1] - forced_starts[k])
+                if off > AGREE_SECONDS:
+                    own = own_start(word, *joined[m])
+                    if own is not None and abs(own - forced_starts[k]) < off:
+                        if DEBUG:
+                            print(f"    rule 2: {word} own letters at {own:.2f} in {joined[m][0]}@{joined[m][1]:.2f}", flush=True)
+                        off = abs(own - forced_starts[k])
+                matched.append(off)
                 if DEBUG and matched[-1] > AGREE_SECONDS:
                     print(f"    rule 2: {word} forced {forced_starts[k]:.2f} free {joined[m][1]:.2f}", flush=True)
                 j = m + 1
@@ -456,8 +508,8 @@ def measure(proc, model, corpus, job):
         ratio = seg.numel() / logits.shape[1] / SR
 
         # The free reading: the same frames, greedily, told nothing.
-        decoded = proc.decode(logits[0].argmax(-1), output_word_offsets=True)
-        free = [(w["word"], start + w["start_offset"] * ratio) for w in decoded.word_offsets]
+        decoded = proc.decode(logits[0].argmax(-1), output_word_offsets=True, output_char_offsets=True)
+        free = free_tokens(decoded, start, ratio)
 
         logp = torch.log_softmax(logits, dim=-1)
         logp = torch.cat([logp, torch.full((1, logp.shape[1], 1), STAR_LOGP)], dim=-1)
@@ -516,8 +568,7 @@ def measure(proc, model, corpus, job):
             r = piece.numel() / lg.shape[1] / SR
             lp = torch.log_softmax(lg, dim=-1)
             lp = torch.cat([lp, torch.full((1, lp.shape[1], 1), STAR_LOGP)], dim=-1)
-            heard = [(w["word"], a + w["start_offset"] * r)
-                     for w in proc.decode(lg[0].argmax(-1), output_word_offsets=True).word_offsets]
+            heard = free_tokens(proc.decode(lg[0].argmax(-1), output_word_offsets=True, output_char_offsets=True), a, r)
             return lp, r, heard
 
         def placed_in_runs(order, jumps):
