@@ -105,10 +105,24 @@ export default function AddLinks({ initial }: { initial: MyLink[] }) {
 
   return (
     <div className="mx-auto flex w-full max-w-md flex-col px-5 pt-[calc(1.5rem+env(safe-area-inset-top))] pb-8">
-      <h1 className="text-[30px] leading-[1.05] font-black tracking-[-0.03em]">Add</h1>
-      <p className="mt-1.5 text-[15px] text-muted">YouTube · Instagram · TikTok</p>
+      <h1 className="text-[30px] leading-[1.05] font-black tracking-[-0.03em]">Add a recitation</h1>
+      {/* The sites a link may come from, each with its mark (the owner's pick,
+          Dec 8 2026: option 2 of mockups/add/logos-board, "a chip for each
+          site"; it was one grey line of names). Drawn in the app's white,
+          never the brands' colours. Said, not pressed: these are not buttons. */}
+      <ul aria-label="Links from" className="mt-3.5 flex gap-2">
+        {SITES.map(({ name, mark }) => (
+          <li
+            key={name}
+            className="flex h-[34px] items-center gap-[7px] rounded-full border border-border bg-surface pr-3 pl-2.5 text-[13.5px] font-bold"
+          >
+            {mark}
+            {name}
+          </li>
+        ))}
+      </ul>
 
-      <form onSubmit={send} className="mt-[18px]">
+      <form onSubmit={send} className="mt-5">
         <div
           className={`flex h-14 items-center gap-2.5 rounded-[14px] border bg-surface pr-1.5 pl-3.5 ${
             error ? "border-red-400/60" : "border-border"
@@ -209,6 +223,42 @@ export default function AddLinks({ initial }: { initial: MyLink[] }) {
     </div>
   );
 }
+
+const SITES = [
+  {
+    name: "YouTube",
+    mark: (
+      <svg aria-hidden width="18" height="18" viewBox="0 0 24 24">
+        <path
+          fill="currentColor"
+          fillRule="evenodd"
+          d="M21.6 7.2a2.5 2.5 0 0 0-1.8-1.8C18.2 5 12 5 12 5s-6.2 0-7.8.4a2.5 2.5 0 0 0-1.8 1.8C2 8.8 2 12 2 12s0 3.2.4 4.800a2.500 2.500 0 0 0 1.800 1.800C5.800 19 12 19 12 19s6.200 0 7.800-.4a2.500 2.500 0 0 0 1.800-1.800c.4-1.600.4-4.800.4-4.800s0-3.200-.4-4.800ZM10 15V9l5.200 3Z"
+        />
+      </svg>
+    ),
+  },
+  {
+    name: "Instagram",
+    mark: (
+      <svg aria-hidden width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+        <rect x="3.5" y="3.5" width="17" height="17" rx="5" />
+        <circle cx="12" cy="12" r="4" />
+        <circle cx="17.2" cy="6.8" r="1.1" fill="currentColor" stroke="none" />
+      </svg>
+    ),
+  },
+  {
+    name: "TikTok",
+    mark: (
+      <svg aria-hidden width="16" height="16" viewBox="0 0 24 24">
+        <path
+          fill="currentColor"
+          d="M14.5 3h2.700c.2 1.900 1.500 3.500 3.800 3.800v2.800c-1.400 0-2.700-.4-3.800-1.100v6.300a5.700 5.700 0 1 1-5.700-5.700c.3 0 .6 0 .9.100v2.900a2.900 2.900 0 1 0 2.100 2.700Z"
+        />
+      </svg>
+    ),
+  },
+];
 
 /** A link that is in the library: a recitation row, the whole of it one button. */
 function AddedRow({ track, queue }: { track: PlayerTrack; queue: PlayerTrack[] }) {

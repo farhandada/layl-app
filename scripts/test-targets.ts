@@ -356,7 +356,7 @@ async function sweep(page: Page, who: "tester" | "owner") {
     // It said "Available soon" until Dec 8 2026; now it is where a tester
     // sends a link (components/add-links.tsx). One field and Send, and
     // nothing that uploads, picks a reciter or names a surah.
-    check("tester: the Add tab is theirs to send a link from", landed === "/add" && /YouTube · Instagram · TikTok/.test(main), `${landed}: ${main.slice(0, 60)}`);
+    check("tester: the Add tab is theirs to send a link from", landed === "/add" && /Add a recitation/.test(main) && /YouTube\s*Instagram\s*TikTok/.test(main), `${landed}: ${main.slice(0, 60)}`);
     const fields = await page.locator("main input, main textarea, main select").count();
     check("tester: one field, the link", fields === 1 && (await page.getByLabel("Link", { exact: true }).count()) === 1, `${fields} fields`);
     check("tester: no file to choose", (await page.locator('main input[type="file"]').count()) === 0);
