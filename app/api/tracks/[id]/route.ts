@@ -121,7 +121,7 @@ export async function PATCH(req: Request, ctx: Ctx) {
   }
   // A draft just went into the library: anyone who sent its link from their
   // Add tab is told (lib/link-requests.ts). Never fatal to the save.
-  if (data.publishedAt && track.sourceUrl) {
+  if (data.publishedAt) {
     await tellAdded().catch((err) => console.error("link-requests: telling failed", err));
   }
   return NextResponse.json({ ok: true, track });

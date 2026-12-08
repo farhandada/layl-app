@@ -3,7 +3,31 @@ import { prisma } from "@/lib/prisma";
 import { getTracksByIds } from "@/lib/queries";
 import { findTrackFromSource } from "@/lib/source-lookup";
 import { pushLinksAdded } from "@/lib/push";
-import { declineLabel, linkLabel, LINKS_PER_DAY, readLink, type DeclineReason, DECLINE_REASONS } from "@/lib/link-read";
+import {
+  declineLabel,
+  linkLabel,
+  LINKS_PER_DAY,
+  readLink,
+  type DeclineReason,
+  DECLINE_REASONS,
+  FILES_PER_DAY,
+  fileSize,
+  MAX_NOTE_LENGTH,
+  TESTER_MAX_FILE_BYTES,
+} from "@/lib/link-read";
+import { reciterIsResolvable } from "@/lib/reciter-resolve";
+import { newStagedKey, STAGED_KEY, stagedContentType, stagedExtension } from "@/lib/staged-upload";
+import {
+  accountForStagedObject,
+  deleteObject,
+  directUploadAvailable,
+  driver,
+  objectSize,
+  presignPut,
+  StorageQuotaExceededError,
+} from "@/lib/storage";
+import { readUploadOptions } from "@/lib/upload-options";
+import { queueStagedUpload } from "@/lib/upload-queue";
 import type { PlayerTrack } from "@/lib/types";
 
 /**
@@ -37,23 +61,45 @@ export type MyLink = {
   id: string;
   /** The address as a row shows it. */
   label: string;
+  /** A file sent from the phone rather than an address. */
+  file: boolean;
   state: LinkState;
   /** The grey line for a link not added: "Sent today", "Not added · …". */
   line: string;
   track: PlayerTrack | null;
 };
 
-/** Published recitations by source address: the first piece of each. */
-async function publishedBySource(urls: string[]): Promise<Map<string, string>> {
-  const unique = [...new Set(urls)];
-  if (unique.length === 0) return new Map();
-  const rows = await prisma.track.findMany({
-    where: { sourceUrl: { in: unique }, publishedAt: { not: null } },
-    select: { id: true, sourceUrl: true },
-    orderBy: { sourceStartSeconds: "desc" },
-  });
+type Asked = { id: string; sourceUrl: string; uploadKey: string | null; trackId: string | null };
+
+/**
+ * The published recitation that answers each request, by the request's id.
+ * A link is answered by a recitation carrying its address (the first piece
+ * of a split); a file by the recitation its job made (`trackId`).
+ */
+async function publishedFor(rows: Asked[]): Promise<Map<string, string>> {
+  const urls = [...new Set(rows.filter((r) => !r.uploadKey).map((r) => r.sourceUrl))];
+  const made = [...new Set(rows.flatMap((r) => (r.uploadKey && r.trackId ? [r.trackId] : [])))];
+  const [bySource, byId] = await Promise.all([
+    urls.length
+      ? prisma.track.findMany({
+          where: { sourceUrl: { in: urls }, publishedAt: { not: null } },
+          select: { id: true, sourceUrl: true },
+          orderBy: { sourceStartSeconds: "desc" },
+        })
+      : [],
+    made.length
+      ? prisma.track.findMany({ where: { id: { in: made }, publishedAt: { not: null } }, select: { id: true } })
+      : [],
+  ]);
   // Descending, so the earliest piece is the one left standing.
-  return new Map(rows.map((r) => [r.sourceUrl as string, r.id]));
+  const source = new Map(bySource.map((r) => [r.sourceUrl as string, r.id]));
+  const ids = new Set(byId.map((r) => r.id));
+  const out = new Map<string, string>();
+  for (const r of rows) {
+    const id = r.uploadKey ? (r.trackId && ids.has(r.trackId) ? r.trackId : undefined) : source.get(r.sourceUrl);
+    if (id) out.set(r.id, id);
+  }
+  return out;
 }
 
 function sentLine(at: Date, now: Date): string {
@@ -70,18 +116,19 @@ export async function myLinks(accountId: string, now = new Date()): Promise<MyLi
     orderBy: { createdAt: "desc" },
     take: 50,
   });
-  const added = await publishedBySource(rows.map((r) => r.sourceUrl));
+  const added = await publishedFor(rows);
   // Through the library's own reader, so a row plays exactly what the
   // library would hand this person, and a hidden recitation is not handed.
   const tracks = new Map((await getTracksByIds([...added.values()])).map((t) => [t.id, t]));
   return rows.map((r) => {
-    const track = tracks.get(added.get(r.sourceUrl) ?? "") ?? null;
+    const track = tracks.get(added.get(r.id) ?? "") ?? null;
     // A recitation outranks a decline: the owner may add later what they
     // first turned down, and what is in the library is what is true.
     const state: LinkState = track ? "added" : r.status === "declined" ? "declined" : "sent";
     return {
       id: r.id,
-      label: linkLabel(r.sourceUrl),
+      label: r.uploadName ?? linkLabel(r.sourceUrl),
+      file: r.uploadKey !== null,
       state,
       line: state === "declined" ? declineLabel(r.reason) : sentLine(r.createdAt, now),
       track,
@@ -131,6 +178,7 @@ export async function sendLink(accountId: string, text: unknown, now = new Date(
     const today = await prisma.linkRequest.count({
       where: {
         accountId,
+        uploadKey: null,
         createdAt: { gt: new Date(now.getTime() - 86_400_000) },
         // Spelled with the null on its own: in SQL a NULL is neither equal
         // to a date nor unequal to it, so "not that date" alone dropped
@@ -167,6 +215,8 @@ export type OpenRequest = {
   progress: "draft" | "queued" | "failed" | null;
   /** The import's own words when it failed. */
   error: string | null;
+  /** A sent file: its request, its size as read, and who the sender says recites. */
+  file: { id: string; size: string; note: string | null } | null;
 };
 
 /** What waits for the owner: links nobody has declined and no published recitation answers. */
@@ -174,30 +224,46 @@ export async function openRequests(): Promise<OpenRequest[]> {
   const rows = await prisma.linkRequest.findMany({
     where: { status: "sent" },
     orderBy: { createdAt: "asc" },
-    select: { sourceUrl: true, createdAt: true, account: { select: { name: true } } },
+    select: {
+      id: true,
+      sourceUrl: true,
+      createdAt: true,
+      uploadKey: true,
+      uploadName: true,
+      uploadBytes: true,
+      note: true,
+      approvedAt: true,
+      trackId: true,
+      account: { select: { name: true } },
+    },
   });
-  const urls = [...new Set(rows.map((r) => r.sourceUrl))];
-  if (urls.length === 0) return [];
-  const [added, drafts, jobs] = await Promise.all([
-    publishedBySource(urls),
+  if (rows.length === 0) return [];
+  const urls = [...new Set(rows.filter((r) => !r.uploadKey).map((r) => r.sourceUrl))];
+  const keys = rows.flatMap((r) => (r.uploadKey ? [r.uploadKey] : []));
+  const [added, drafts, jobs, fileJobs] = await Promise.all([
+    publishedFor(rows),
     prisma.track.findMany({ where: { sourceUrl: { in: urls }, publishedAt: null }, select: { sourceUrl: true } }),
     prisma.importJob.findMany({ where: { sourceUrl: { in: urls } }, select: { sourceUrl: true, status: true, error: true } }),
+    prisma.importJob.findMany({ where: { uploadKey: { in: keys } }, select: { uploadKey: true, status: true, error: true } }),
   ]);
   const draft = new Set(drafts.map((d) => d.sourceUrl));
   const job = new Map(jobs.map((j) => [j.sourceUrl, j]));
+  const fileJob = new Map(fileJobs.map((j) => [j.uploadKey, j]));
   const byUrl = new Map<string, OpenRequest>();
   for (const r of rows) {
-    if (added.has(r.sourceUrl)) continue;
-    const j = job.get(r.sourceUrl);
+    if (added.has(r.id)) continue;
+    const j = r.uploadKey ? fileJob.get(r.uploadKey) : job.get(r.sourceUrl);
+    // A file's recitation is known by its id; a link's draft by its address.
+    const drafted = r.uploadKey ? r.trackId !== null : draft.has(r.sourceUrl);
     const open =
       byUrl.get(r.sourceUrl) ??
       byUrl
         .set(r.sourceUrl, {
           sourceUrl: r.sourceUrl,
-          label: linkLabel(r.sourceUrl),
+          label: r.uploadName ?? linkLabel(r.sourceUrl),
           names: [],
           firstAskedMs: r.createdAt.getTime(),
-          progress: draft.has(r.sourceUrl)
+          progress: drafted
             ? "draft"
             : j?.status === "failed"
               ? "failed"
@@ -205,6 +271,7 @@ export async function openRequests(): Promise<OpenRequest[]> {
                 ? "queued"
                 : null,
           error: j?.status === "failed" ? j.error : null,
+          file: r.uploadKey ? { id: r.id, size: fileSize(r.uploadBytes ?? 0), note: r.note } : null,
         })
         .get(r.sourceUrl)!;
     if (!open.names.includes(r.account.name)) open.names.push(r.account.name);
@@ -212,9 +279,26 @@ export async function openRequests(): Promise<OpenRequest[]> {
   return [...byUrl.values()];
 }
 
-/** The owner turns a link down, for everyone who sent it. */
-export async function declineLink(sourceUrl: string, reason: string | null): Promise<number> {
+/**
+ * The owner turns a link or a file down, for everyone who sent it. A file
+ * leaves storage with the decision: nothing else will ever point at it.
+ * Null while a worker is on the file's job, which may not be pulled from
+ * under it.
+ */
+export async function declineLink(sourceUrl: string, reason: string | null): Promise<number | null> {
   const kept = reason && reason in DECLINE_REASONS ? (reason as DeclineReason) : null;
+  const files = await prisma.linkRequest.findMany({
+    where: { sourceUrl, status: "sent", uploadKey: { not: null } },
+    select: { uploadKey: true },
+  });
+  for (const f of files) {
+    const key = f.uploadKey!;
+    if (await prisma.importJob.findFirst({ where: { uploadKey: key, status: "claimed" }, select: { id: true } })) {
+      return null;
+    }
+    await prisma.importJob.deleteMany({ where: { uploadKey: key, status: { not: "claimed" } } });
+    await dropStaged(key);
+  }
   const { count } = await prisma.linkRequest.updateMany({
     where: { sourceUrl, status: "sent" },
     data: { status: "declined", reason: kept },
@@ -222,11 +306,23 @@ export async function declineLink(sourceUrl: string, reason: string | null): Pro
   return count;
 }
 
+/** Deletes a waiting file if it is still there, giving its bytes back. */
+async function dropStaged(key: string): Promise<void> {
+  try {
+    // deleteObject releases the bytes it removes; one already gone (the
+    // worker deletes a file it has finished with) has none to give back.
+    if ((await objectSize(key)) !== null) await deleteObject(key);
+  } catch (err) {
+    console.error(`link-requests: couldn't delete ${key}`, err);
+  }
+}
+
 /** The words of the notification: one recitation named, or how many. */
-export function addedText(titles: string[]) {
+export function addedText(titles: string[], files = false) {
+  const [one, many] = files ? ["recitation", "recitations"] : ["link", "links"];
   return titles.length === 1
-    ? { title: "Your link is in Layl", body: titles[0] }
-    : { title: `${titles.length} of your links are in Layl`, body: titles.slice(0, 3).join(" · ") };
+    ? { title: `Your ${one} is in Layl`, body: titles[0] }
+    : { title: `${titles.length} of your ${many} are in Layl`, body: titles.slice(0, 3).join(" · ") };
 }
 
 /**
@@ -242,13 +338,14 @@ export function addedText(titles: string[]) {
  * whatever hour it is ready (the owner's word, Dec 8 2026).
  */
 export async function tellAdded(now = new Date()): Promise<number> {
+  await settleFiles(now);
   const waiting = await prisma.linkRequest.findMany({
     where: { notifiedAt: null },
-    select: { id: true, accountId: true, sourceUrl: true },
+    select: { id: true, accountId: true, sourceUrl: true, uploadKey: true, trackId: true },
   });
   if (waiting.length === 0) return 0;
-  const added = await publishedBySource(waiting.map((w) => w.sourceUrl));
-  const ready = waiting.filter((w) => added.has(w.sourceUrl));
+  const added = await publishedFor(waiting);
+  const ready = waiting.filter((w) => added.has(w.id));
   if (ready.length === 0) return 0;
 
   const marked = await prisma.linkRequest.updateMany({
@@ -266,18 +363,280 @@ export async function tellAdded(now = new Date()): Promise<number> {
       })
     ).map((t) => [t.id, `${t.title} · ${t.reciter.name}`]),
   );
-  const byAccount = new Map<string, string[]>();
+  const byAccount = new Map<string, { titles: string[]; files: boolean }>();
   for (const r of ready) {
-    const title = titles.get(added.get(r.sourceUrl)!);
-    if (title) byAccount.set(r.accountId, [...(byAccount.get(r.accountId) ?? []), title]);
+    const title = titles.get(added.get(r.id)!);
+    if (!title) continue;
+    const mine = byAccount.get(r.accountId) ?? { titles: [], files: true };
+    mine.titles.push(title);
+    // "Recitation" only when every one of them was a file; a link among
+    // them and "links" is the word the Add tab uses for the list.
+    mine.files &&= r.uploadKey !== null;
+    byAccount.set(r.accountId, mine);
   }
   let sent = 0;
   for (const [accountId, mine] of byAccount) {
     try {
-      sent += await pushLinksAdded(accountId, addedText(mine));
+      sent += await pushLinksAdded(accountId, addedText(mine.titles, mine.files));
     } catch (err) {
       console.error(`link-requests: telling ${accountId} failed`, err);
     }
   }
   return sent;
+}
+
+// ---------------------------------------------------------------------------
+// Files (Dec 8 2026): "let testers have it".
+//
+// A tester's own recording has no link, so the phone puts the file straight
+// into storage and a row here says it is waiting. Nothing else changes: no
+// job exists until the owner's tap, so the worker never sees a file the
+// owner hasn't chosen, and the tap is the owner's own upload — gate, draft,
+// review — with the reciter the owner picked.
+//
+// What a stranger's file costs is bounded four ways: its size, two a day
+// each, a ceiling on everything waiting, and a week's wait at most. The
+// bucket is public, so a waiting file can be fetched by whoever sent it
+// until it is added or declined; these bounds are what that is worth.
+// ---------------------------------------------------------------------------
+
+/** Everything testers have waiting may not pass this; the whole bucket is 10GB free. */
+export const WAITING_FILE_BYTES = 1024 * 1024 * 1024;
+/** A file the owner hasn't answered is deleted after this many days. */
+export const FILE_WAIT_DAYS = 7;
+/**
+ * Bytes signed for in a day, across everyone. A signed PUT that is never
+ * confirmed sits uncounted until the worker's sweep a day later, so signing
+ * itself needs a bound that no row holds. In memory: one process, and a
+ * restart only forgets what the sweep will find anyway.
+ */
+const SIGNED_BYTES_A_DAY = 2 * WAITING_FILE_BYTES;
+let signed: { at: number; bytes: number }[] = [];
+
+export type FileRefusal = { ok: false; status: number; error: string };
+
+const sizeWords = `Files up to ${fileSize(TESTER_MAX_FILE_BYTES)}`;
+
+/** The checks that need no bytes: asked at sign and again at confirm. */
+async function mayHoldFile(accountId: string, size: number, now: Date): Promise<FileRefusal | null> {
+  if (!Number.isInteger(size) || size <= 0) return { ok: false, status: 400, error: "Choose an audio or video file" };
+  if (size > TESTER_MAX_FILE_BYTES) return { ok: false, status: 413, error: sizeWords };
+  const today = await prisma.linkRequest.count({
+    where: { accountId, uploadKey: { not: null }, createdAt: { gt: new Date(now.getTime() - 86_400_000) } },
+  });
+  if (today >= FILES_PER_DAY) {
+    return { ok: false, status: 429, error: `${FILES_PER_DAY} files a day. Try again tomorrow.` };
+  }
+  const waiting = await prisma.linkRequest.aggregate({
+    where: { status: "sent", uploadKey: { not: null }, trackId: null },
+    _sum: { uploadBytes: true },
+  });
+  if ((waiting._sum.uploadBytes ?? 0) + size > WAITING_FILE_BYTES) {
+    return { ok: false, status: 507, error: "Files are full for now. Try again later." };
+  }
+  return null;
+}
+
+/**
+ * Step one: where the phone may put the file. In production that is the
+ * bucket itself, signed for this size and kind only; on a developer's
+ * machine, with no bucket, it is this app's own dev-only route.
+ */
+export async function signFile(
+  accountId: string,
+  name: unknown,
+  size: unknown,
+  now = new Date(),
+): Promise<{ ok: true; key: string; url: string; contentType: string } | FileRefusal> {
+  const ext = stagedExtension(String(name ?? ""));
+  if (!ext) return { ok: false, status: 400, error: "Audio or video files only" };
+  const bytes = Number(size);
+  const refused = await mayHoldFile(accountId, bytes, now);
+  if (refused) return refused;
+
+  signed = signed.filter((s) => s.at > now.getTime() - 86_400_000);
+  if (signed.reduce((sum, s) => sum + s.bytes, 0) + bytes > SIGNED_BYTES_A_DAY) {
+    return { ok: false, status: 507, error: "Files are full for now. Try again later." };
+  }
+
+  const key = newStagedKey(ext);
+  const contentType = stagedContentType(ext);
+  if (directUploadAvailable()) {
+    signed.push({ at: now.getTime(), bytes });
+    return { ok: true, key, url: await presignPut(key, bytes, contentType), contentType };
+  }
+  // Never the VM in production: 100MB buffered on a 1GB machine is an outage.
+  if (driver !== "local" || process.env.NODE_ENV === "production") {
+    return { ok: false, status: 503, error: "Files can't be sent right now" };
+  }
+  return { ok: true, key, url: `/api/link-requests/file?key=${encodeURIComponent(key)}`, contentType };
+}
+
+/** Step two, after the PUT: count the bytes and file the request. */
+export async function confirmFile(
+  accountId: string,
+  key: unknown,
+  name: unknown,
+  note: unknown,
+  now = new Date(),
+): Promise<SendResult> {
+  if (typeof key !== "string" || !STAGED_KEY.test(key)) return { ok: false, status: 400, error: "Invalid upload" };
+
+  // Asked twice (the first answer lost to a dropped connection): theirs
+  // already. Anyone else's key, or one the owner's own upload queued, is not
+  // theirs to claim.
+  const prior = await prisma.linkRequest.findUnique({ where: { uploadKey: key }, select: { accountId: true } });
+  if (prior) return prior.accountId === accountId ? { ok: true, note: null } : { ok: false, status: 400, error: "Invalid upload" };
+  if (await prisma.importJob.findFirst({ where: { uploadKey: key }, select: { id: true } })) {
+    return { ok: false, status: 400, error: "Invalid upload" };
+  }
+
+  const size = await objectSize(key);
+  if (size === null) return { ok: false, status: 400, error: "The file didn't finish uploading. Try again." };
+  const refused = await mayHoldFile(accountId, size, now);
+  if (refused) {
+    // Never reserved, so reserve-then-delete to leave the count where it was.
+    await accountForStagedObject(key).then(() => deleteObject(key)).catch(() => {});
+    return refused;
+  }
+  try {
+    await accountForStagedObject(key);
+  } catch (err) {
+    if (err instanceof StorageQuotaExceededError) {
+      return { ok: false, status: 507, error: "Files are full for now. Try again later." };
+    }
+    throw err;
+  }
+
+  const uploadName = cleanName(name) || key.slice("staging/".length);
+  const said = typeof note === "string" ? note.replace(/\s+/g, " ").trim().slice(0, MAX_NOTE_LENGTH) : "";
+  try {
+    await prisma.linkRequest.create({
+      data: { accountId, sourceUrl: `upload:${key}`, uploadKey: key, uploadName, uploadBytes: size, note: said || null },
+    });
+  } catch (err) {
+    if ((err as { code?: string }).code === "P2002") return { ok: true, note: null };
+    await deleteObject(key).catch(() => {});
+    throw err;
+  }
+  return { ok: true, note: null };
+}
+
+/** A file's name as a row may show it: no path, no control characters, not endless. */
+function cleanName(name: unknown): string {
+  if (typeof name !== "string") return "";
+  const base = name.split(/[\\/]/).pop() ?? "";
+  return base.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 120);
+}
+
+/**
+ * The owner's tap on a file: queued as the owner's own upload, under the
+ * reciter the owner chose. The file names nothing else, so it lands in
+ * drafts for review like any upload sent without a surah.
+ */
+export async function addFile(
+  id: string,
+  reciter: { reciterId?: string; reciterName?: string },
+  now = new Date(),
+): Promise<{ ok: true } | FileRefusal> {
+  const request = await prisma.linkRequest.findUnique({ where: { id } });
+  if (!request?.uploadKey || request.status !== "sent") return { ok: false, status: 404, error: "Not found" };
+  if (request.approvedAt) return { ok: true };
+
+  const read = readUploadOptions((k) => (reciter as Record<string, unknown>)[k]);
+  if (!read.ok) return { ok: false, status: 400, error: read.error };
+  const { reciterId, reciterName } = read.options;
+  // Asked here first: queueStagedUpload deletes the file when the reciter
+  // can't be resolved, and a slip of the owner's thumb must not cost a
+  // tester their recording.
+  if (!(await reciterIsResolvable(reciterId, reciterName))) {
+    return { ok: false, status: 400, error: "Pick a reciter" };
+  }
+  if ((await objectSize(request.uploadKey)) === null) {
+    await prisma.linkRequest.update({ where: { id }, data: { status: "declined", reason: null } });
+    return { ok: false, status: 410, error: "The file is no longer in storage" };
+  }
+
+  // Marked first, and only by one caller: two taps must not make two jobs.
+  const mine = await prisma.linkRequest.updateMany({ where: { id, approvedAt: null }, data: { approvedAt: now } });
+  if (mine.count === 0) return { ok: true };
+  try {
+    await queueStagedUpload(request.uploadKey, request.uploadName ?? request.uploadKey, {
+      ...read.options,
+      ext: request.uploadKey.slice(request.uploadKey.lastIndexOf(".")),
+    });
+  } catch (err) {
+    await prisma.linkRequest.update({ where: { id }, data: { approvedAt: null } });
+    throw err;
+  }
+  return { ok: true };
+}
+
+/**
+ * Brings each file's row up to what has happened to it since. Run where the
+ * owner already is (the Requests list, a publish): the worker at home has no
+ * part in these rows.
+ *
+ *  - a finished job hands over its recitation's id, so the answer outlives
+ *    the job's row;
+ *  - a queued file whose job is gone without a recitation, or whose
+ *    recitation was deleted, is Not added: nothing is left to add;
+ *  - a file nobody answered in FILE_WAIT_DAYS is deleted and Not added.
+ *
+ * A failed job is left alone: the owner sees its error under Requests and
+ * decides (Retry in the queue, or Not added).
+ */
+export async function settleFiles(now = new Date()): Promise<void> {
+  const rows = await prisma.linkRequest.findMany({
+    where: { status: "sent", uploadKey: { not: null } },
+    select: { id: true, uploadKey: true, approvedAt: true, trackId: true, createdAt: true },
+  });
+  if (rows.length === 0) return;
+  const jobs = new Map(
+    (
+      await prisma.importJob.findMany({
+        where: { uploadKey: { in: rows.map((r) => r.uploadKey!) } },
+        select: { uploadKey: true, trackId: true },
+      })
+    ).map((j) => [j.uploadKey, j]),
+  );
+  const made = rows.flatMap((r) => (r.trackId ? [r.trackId] : []));
+  const alive = new Set(
+    made.length
+      ? (await prisma.track.findMany({ where: { id: { in: made } }, select: { id: true } })).map((t) => t.id)
+      : [],
+  );
+  const gone = (id: string) => prisma.linkRequest.update({ where: { id }, data: { status: "declined", reason: null } });
+  for (const r of rows) {
+    const key = r.uploadKey!;
+    if (r.trackId) {
+      if (!alive.has(r.trackId)) await gone(r.id);
+    } else if (r.approvedAt) {
+      const job = jobs.get(key);
+      if (job?.trackId) await prisma.linkRequest.update({ where: { id: r.id }, data: { trackId: job.trackId } });
+      // A minute's grace: addFile marks the row before its job exists.
+      else if (!job && now.getTime() - r.approvedAt.getTime() > 60_000) {
+        await dropStaged(key);
+        await gone(r.id);
+      }
+    } else if (now.getTime() - r.createdAt.getTime() > FILE_WAIT_DAYS * 86_400_000) {
+      await dropStaged(key);
+      await gone(r.id);
+    }
+  }
+}
+
+/**
+ * Before an account's rows go (Delete my data, the owner removing a tester,
+ * the tutorial account's reset): the files it has waiting leave storage
+ * first. The cascade takes the rows, and a row gone with its file left
+ * behind is bytes counted against the quota that nothing points at. A file
+ * the owner already queued is the owner's import by now and is left to it.
+ */
+export async function dropFilesOf(accountId: string): Promise<void> {
+  const rows = await prisma.linkRequest.findMany({
+    where: { accountId, status: "sent", uploadKey: { not: null }, approvedAt: null },
+    select: { uploadKey: true },
+  });
+  for (const r of rows) await dropStaged(r.uploadKey!);
 }

@@ -2,6 +2,7 @@
  * Testers as the owner manages them (Settings → Testers) and as sign-in finds
  * them. Server-only: it reads the database.
  */
+import { dropFilesOf } from "@/lib/link-requests";
 import { isFeedbackKind, type FeedbackKind } from "@/lib/feedback";
 import { prisma } from "@/lib/prisma";
 import { newInviteCode, normalizeInviteCode } from "@/lib/invite-code";
@@ -152,6 +153,7 @@ export async function resetIfTutorial(accountId: string): Promise<boolean> {
   const found = await prisma.account.findFirst({ where, select: { id: true } });
   if (!found) return false;
   const mine = { accountId: found.id };
+  await dropFilesOf(found.id);
   await prisma.$transaction([
     // A circle only it is in goes, as leaving would take it (lib/circles.ts).
     prisma.circle.deleteMany({ where: { members: { every: mine } } }),

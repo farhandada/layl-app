@@ -703,6 +703,21 @@ model LinkRequest {
   /// notification could go; null until then.
   notifiedAt DateTime?
 
+  /// A file sent instead of a link: where it waits in storage, the name it
+  /// came under and its size. `sourceUrl` is then `upload:<key>`, which no
+  /// recitation carries, so what became of it is read off `trackId` instead.
+  uploadKey   String?   @unique
+  uploadName  String?
+  uploadBytes Int?
+  /// Who the sender says is reciting. Shown to the owner as a hint and never
+  /// written to a recitation by itself.
+  note        String?
+  /// When the owner's tap queued it; until then the worker never sees it.
+  approvedAt  DateTime?
+  /// The recitation the worker made of it, copied from its job so the answer
+  /// outlives the job's row.
+  trackId     String?
+
   @@unique([accountId, sourceUrl])
   @@index([status, createdAt])
   @@index([sourceUrl])

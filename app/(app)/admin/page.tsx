@@ -50,7 +50,7 @@ export default async function AdminPage({ searchParams }: Props) {
       )}
 
       {/* Links testers sent; nothing is drawn when none wait. */}
-      <LinkRequests initial={requests} />
+      <LinkRequests initial={requests} reciters={reciters} />
 
       <AdminClient
         // A request's Add comes here by address (?url=) from this same page,

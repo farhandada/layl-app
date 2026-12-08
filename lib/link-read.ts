@@ -91,3 +91,20 @@ export function declineLabel(reason: string | null): string {
 
 /** How many links one account may send in a day. */
 export const LINKS_PER_DAY = 5;
+
+/** A tester's files in a day. Fewer than links: each is bytes kept until the owner looks. */
+export const FILES_PER_DAY = 2;
+/**
+ * Largest file a tester may send. A recitation recorded on a phone is about
+ * 1MB a minute, so this is well past an hour; the owner's own 300MB stays the
+ * owner's, since what a stranger sends waits in storage that must stay free.
+ */
+export const TESTER_MAX_FILE_BYTES = 100 * 1024 * 1024;
+/** What a file picker is asked for: the upload's own list, and the kinds for iOS. */
+export const FILE_ACCEPT = ".mp3,.m4a,.aac,.ogg,.opus,.wav,.mov,.mp4,.m4v,audio/*,video/*";
+export const MAX_NOTE_LENGTH = 80;
+
+/** "12 MB", "640 KB". */
+export function fileSize(bytes: number): string {
+  return bytes >= 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024 / 1024))} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}

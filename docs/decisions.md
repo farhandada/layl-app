@@ -4384,3 +4384,37 @@ Prefers being asked about genuine forks rather than guessed at, wants the
 reasoning behind a recommendation, and expects claims backed by evidence. Ship
 milestones and check in between them rather than delivering everything at once.
 
+#### A file of their own goes the same way (Dec 8 2026)
+
+The owner, the same day, on seeing the tester's Add had no file: "let testers
+have it". A recording someone made at their masjid has no link.
+
+- **Shape.** The phone PUTs the file straight to R2 (`signFile`, the owner's
+  direct upload's own two steps), `confirmFile` counts the bytes and files a
+  `LinkRequest` with `uploadKey`. **No `ImportJob` exists until the owner's
+  tap** (`addFile`), so the worker never sees a file the owner hasn't chosen;
+  the tap is the owner's own upload with the reciter the owner picked, and with
+  no surah on it, so it lands in drafts.
+- **The reciter is the owner's.** The tester may type who is reciting
+  (`note`); it is shown to the owner and prefilled in the sheet, where the
+  owner hears the file (`/api/admin/link-requests/file`, a redirect to the
+  bucket) and picks. Never written to a recitation unasked.
+- **What a stranger's file may cost**, since the bucket is public and a
+  waiting file can be fetched by whoever sent it: 100MB a file
+  (`TESTER_MAX_FILE_BYTES`), two a day each (`FILES_PER_DAY`), 1GB waiting
+  across everyone (`WAITING_FILE_BYTES`), 2GB signed for in a day
+  (unconfirmed PUTs are uncounted until the sweep), and seven days unanswered
+  (`FILE_WAIT_DAYS`). The numbers are guesses made before anyone sent one.
+- **Traps met building it** (each has a line in `pnpm test:link-requests`):
+  `queueStagedUpload` deletes the file when the reciter doesn't resolve, so
+  `addFile` asks first; the worker's staging sweep deleted anything a day old
+  with no job, so its question is now `stagedKeyIsReferenced`; a file's row
+  must outlive its job, so `settleFiles` copies the job's `trackId` across and
+  turns a removed job or a deleted recitation into Not added; and every path
+  that removes a waiting row deletes the file first (`dropFilesOf`: Delete my
+  data, removing a tester, the tutorial reset), or reserved bytes are stranded.
+- **Checked** on this Mac end to end: a 75s clip sent from the tester's Add in
+  WebKit, the owner's Add tapped with a new reciter, `import:worker --once`
+  against the local database made the draft, confirming it published it and
+  the tester's row read Added. **Not checked until live:** the presigned PUT
+  from a phone (nothing local signs for a bucket).

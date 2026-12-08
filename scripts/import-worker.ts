@@ -40,6 +40,7 @@ import { runUploadPipeline, type UploadBody } from "@/lib/upload-pipeline";
 import { alignTrack } from "@/lib/align-track";
 import { trimPartialAyat } from "@/lib/trim-partial-ayat";
 import { deleteObject, getObject, sweepUnaccountedStaging } from "@/lib/storage";
+import { stagedKeyIsReferenced } from "@/lib/staged-upload";
 import { AudioExtractionError, extractAudioTrack } from "@/lib/video-audio";
 import { probe } from "@/lib/extract";
 import { prisma } from "@/lib/prisma";
@@ -71,9 +72,7 @@ async function failAbandonedJobs() {
  */
 async function sweepStaging() {
   try {
-    const removed = await sweepUnaccountedStaging(async (key) =>
-      Boolean(await prisma.importJob.findFirst({ where: { uploadKey: key }, select: { id: true } })),
-    );
+    const removed = await sweepUnaccountedStaging(stagedKeyIsReferenced);
     if (removed > 0) console.log(`[worker] removed ${removed} staged upload(s) no job claimed`);
   } catch (err) {
     console.warn(`[worker] staging sweep failed — ${(err as Error).message}`);

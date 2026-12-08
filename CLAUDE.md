@@ -382,6 +382,12 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   the owner's tap, which is the owner's own import. "Added" is read off a
   published recitation with that address, never stored. Five a day
   (`LINKS_PER_DAY`). `pnpm test:link-requests`.
+- **A tester's file waits the same way, with no job until the owner's tap**
+  (`signFile`, `confirmFile`, `addFile`): the owner hears it and picks the
+  reciter. Bounded by size, two a day, 1GB waiting and seven days. Any path
+  that removes a waiting row deletes its file first (`dropFilesOf`,
+  `declineLink`); the worker's sweep asks `stagedKeyIsReferenced`
+  (`lib/staged-upload.ts`).
 - **The privacy policy (`components/privacy-policy.tsx`) must stay true**: a new
   per-person table, tracker, cookie or service means a line and a new date.
   Caddy logs nothing identifying (`deploy/Caddyfile`; recreate caddy after

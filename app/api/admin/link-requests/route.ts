@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { ownerOnly } from "@/lib/owner-only";
-import { declineLink, openRequests, tellAdded } from "@/lib/link-requests";
+import { addFile, declineLink, openRequests, tellAdded } from "@/lib/link-requests";
 
 export const runtime = "nodejs";
 
@@ -22,10 +22,22 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   const refused = await ownerOnly(req);
   if (refused) return refused;
-  const body = (await req.json().catch(() => null)) as { sourceUrl?: unknown; reason?: unknown } | null;
+  const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
+
+  // A sent file, queued under the reciter the owner chose.
+  if (typeof body?.fileId === "string") {
+    const text = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : undefined);
+    const result = await addFile(body.fileId, { reciterId: text(body.reciterId), reciterName: text(body.reciterName) });
+    if (!result.ok) return NextResponse.json({ error: result.error, requests: await openRequests() }, { status: result.status });
+    return NextResponse.json({ requests: await openRequests() });
+  }
+
   if (typeof body?.sourceUrl !== "string" || !body.sourceUrl) {
     return NextResponse.json({ error: "Invalid body" }, { status: 400 });
   }
-  await declineLink(body.sourceUrl, typeof body.reason === "string" ? body.reason : null);
+  const declined = await declineLink(body.sourceUrl, typeof body.reason === "string" ? body.reason : null);
+  if (declined === null) {
+    return NextResponse.json({ error: "It is being added right now. Try again in a minute." }, { status: 409 });
+  }
   return NextResponse.json({ requests: await openRequests() });
 }

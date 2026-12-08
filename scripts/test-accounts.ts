@@ -107,6 +107,7 @@ const PERSONAL_WRITES: Record<string, string[]> = {
   "/api/clips": ["POST"],
   "/api/feedback": ["POST"],
   "/api/link-requests": ["POST"],
+  "/api/link-requests/file": ["POST", "PUT"],
   "/api/playlists": ["POST"],
   "/api/playlists/x1": ["PATCH", "DELETE"],
   "/api/playlists/x1/tracks": ["POST", "PATCH", "DELETE"],

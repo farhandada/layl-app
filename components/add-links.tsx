@@ -1,11 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link2 } from "lucide-react";
+import { Link2, Music2, Upload } from "lucide-react";
 import TrackArt from "@/components/track-art";
 import { usePlayer } from "@/components/player-provider";
 import { useToast } from "@/components/toast-provider";
 import { trackDisplayTitle, type PlayerTrack } from "@/lib/types";
+import { FILE_ACCEPT, fileSize, MAX_NOTE_LENGTH, TESTER_MAX_FILE_BYTES } from "@/lib/link-read";
 import type { MyLink } from "@/lib/link-requests";
 
 /**
@@ -24,6 +25,12 @@ import type { MyLink } from "@/lib/link-requests";
  * done it is noise.
  *
  * Nothing here promises when. The Mac takes one import at a time.
+ *
+ * A file of their own goes the same way (the owner, the same day: "let
+ * testers have it"): the owner's two words for it, "Upload a file", under
+ * Send. The phone puts it straight into storage with its progress shown
+ * and it waits in the same list. The one thing asked is who is reciting,
+ * and only as a word to the owner, who names the reciter.
  */
 export default function AddLinks({ initial }: { initial: MyLink[] }) {
   const [links, setLinks] = useState(initial);
@@ -31,6 +38,12 @@ export default function AddLinks({ initial }: { initial: MyLink[] }) {
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+  const picker = useRef<HTMLInputElement>(null);
+  const [file, setFile] = useState<File | null>(null);
+  const [note, setNote] = useState("");
+  const [fileError, setFileError] = useState<string | null>(null);
+  // Null when nothing is on its way; else how much of the file has gone, 0 to 1.
+  const [progress, setProgress] = useState<number | null>(null);
   const toast = useToast();
 
   // What a link became changes while the app is away: asked again on
@@ -83,6 +96,51 @@ export default function AddLinks({ initial }: { initial: MyLink[] }) {
       setError("No connection. Try again.");
     } finally {
       setSending(false);
+    }
+  }
+
+  function pick(chosen: File | undefined) {
+    if (!chosen) return;
+    setFileError(null);
+    setNote("");
+    // Said before a byte is sent: the server says it again.
+    if (chosen.size > TESTER_MAX_FILE_BYTES) {
+      setFile(null);
+      setFileError(`Files up to ${fileSize(TESTER_MAX_FILE_BYTES)}`);
+      return;
+    }
+    setFile(chosen);
+  }
+
+  async function sendFile() {
+    if (!file || progress !== null) return;
+    setProgress(0);
+    setFileError(null);
+    const ask = async (body: object) => {
+      const res = await fetch("/api/link-requests/file", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const data = (await res.json().catch(() => null)) as
+        | { key?: string; url?: string; contentType?: string; links?: MyLink[]; error?: string }
+        | null;
+      if (!res.ok || !data) throw new Refused(data?.error ?? "Couldn't send. Try again.");
+      return data;
+    };
+    try {
+      const signed = await ask({ step: "sign", name: file.name, size: file.size });
+      await putFile(signed.url!, file, signed.contentType!, setProgress);
+      const done = await ask({ step: "done", key: signed.key, name: file.name, note });
+      if (done.links) setLinks(done.links);
+      setFile(null);
+      setNote("");
+      toast("Sent");
+    } catch (err) {
+      // The file stays chosen: trying again is one tap.
+      setFileError(err instanceof Refused ? err.message : "No connection. Try again.");
+    } finally {
+      setProgress(null);
     }
   }
 
@@ -190,6 +248,87 @@ export default function AddLinks({ initial }: { initial: MyLink[] }) {
         </button>
       </form>
 
+      <input
+        ref={picker}
+        type="file"
+        accept={FILE_ACCEPT}
+        hidden
+        onChange={(e) => {
+          pick(e.target.files?.[0]);
+          // So choosing the same file again after a refusal still fires.
+          e.target.value = "";
+        }}
+      />
+      {file ? (
+        <div className="mt-3 rounded-[14px] border border-border bg-surface p-3.5">
+          <div className="flex items-center gap-3">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-surface-2">
+              <Music2 size={16} aria-hidden className="text-muted" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[14.5px] font-bold">{file.name}</span>
+              <span className="mt-px block text-[12.5px] text-muted">{fileSize(file.size)}</span>
+            </span>
+            {progress === null && (
+              <button
+                type="button"
+                onClick={() => {
+                  setFile(null);
+                  setFileError(null);
+                }}
+                aria-label="Remove file"
+                className="flex size-11 shrink-0 items-center justify-center text-muted"
+              >
+                <svg aria-hidden width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+                  <path d="M6 6l12 12M18 6 6 18" />
+                </svg>
+              </button>
+            )}
+          </div>
+          <input
+            value={note}
+            onChange={(e) => setNote(e.target.value.slice(0, MAX_NOTE_LENGTH))}
+            disabled={progress !== null}
+            type="text"
+            autoComplete="off"
+            autoCorrect="off"
+            enterKeyHint="done"
+            aria-label="Reciter"
+            placeholder="Reciter"
+            className="mt-3 h-12 w-full rounded-xl bg-surface-2 px-3.5 text-[16px] outline-none placeholder:text-muted disabled:opacity-60"
+          />
+          <button
+            type="button"
+            onClick={sendFile}
+            disabled={progress !== null}
+            className="relative mt-2.5 flex h-[52px] w-full items-center justify-center overflow-hidden rounded-full bg-accent text-[16px] font-extrabold text-black active:scale-[0.99] disabled:bg-surface-2 disabled:text-foreground"
+          >
+            {progress !== null && (
+              <span
+                aria-hidden
+                className="absolute inset-y-0 left-0 bg-accent/35 transition-[width] duration-200"
+                style={{ width: `${Math.round(progress * 100)}%` }}
+              />
+            )}
+            <span className="relative">{progress === null ? "Send file" : `Sending ${Math.round(progress * 100)}%`}</span>
+          </button>
+        </div>
+      ) : (
+        <button
+          type="button"
+          onClick={() => picker.current?.click()}
+          className="mt-3 flex h-[52px] w-full items-center justify-center gap-2 rounded-full border border-border bg-surface text-[15px] font-bold active:scale-[0.99]"
+        >
+          <Upload size={16} aria-hidden />
+          Upload a file
+        </button>
+      )}
+      {fileError && (
+        <p role="alert" className="mt-1.5 px-1 text-[13px] text-red-400">
+          {fileError}
+        </p>
+      )}
+
       {links.length === 0 ? (
         <Steps />
       ) : (
@@ -205,7 +344,11 @@ export default function AddLinks({ initial }: { initial: MyLink[] }) {
                 ) : (
                   <div className="flex h-[68px] items-center gap-3">
                     <span className="flex size-12 shrink-0 items-center justify-center rounded-lg bg-surface-2">
-                      <Link2 size={18} aria-hidden className={link.state === "declined" ? "text-muted/50" : "text-muted"} />
+                      {link.file ? (
+                        <Music2 size={18} aria-hidden className={link.state === "declined" ? "text-muted/50" : "text-muted"} />
+                      ) : (
+                        <Link2 size={18} aria-hidden className={link.state === "declined" ? "text-muted/50" : "text-muted"} />
+                      )}
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className={`block truncate text-[15.5px] font-bold ${link.state === "declined" ? "text-muted" : ""}`}>
@@ -222,6 +365,28 @@ export default function AddLinks({ initial }: { initial: MyLink[] }) {
       )}
     </div>
   );
+}
+
+/** A refusal with words of its own, as against a dropped connection. */
+class Refused extends Error {}
+
+/**
+ * The file itself, straight to storage, with how much has gone. XHR
+ * because fetch can't say how much of a body it has sent.
+ */
+function putFile(url: string, file: File, contentType: string, onProgress: (done: number) => void): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("PUT", url);
+    // The address was signed for this type; another is refused by the bucket.
+    xhr.setRequestHeader("Content-Type", contentType);
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) onProgress(e.loaded / e.total);
+    };
+    xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error(`PUT ${xhr.status}`)));
+    xhr.onerror = () => reject(new Error("PUT failed"));
+    xhr.send(file);
+  });
 }
 
 const SITES = [

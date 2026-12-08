@@ -108,12 +108,18 @@ export default function PrivacyPolicy() {
           tell you when it is in, with a notification if you have them on. We do not open the link until the
           developer chooses to add it.
         </Item>
+        <Item title="Files you send.">
+          A recording you choose to send from Add, with its file name and the reciter if you type one, kept with
+          your account for the same purpose. It is stored on Cloudflare until the developer adds it or decides not
+          to, and for no longer than 7 days unanswered. A recording that is added becomes part of the library
+          everyone hears, without your name on it.
+        </Item>
       </Section>
 
       <Section n={3}>
         <p>
           Your email address, phone number, password, location, contacts, photos, camera, microphone, health data or
-          payment details. No advertising identifiers, and no third-party analytics, tracking or advertising code of
+          payment details. The one exception is a file you pick yourself to send from Add. No advertising identifiers, and no third-party analytics, tracking or advertising code of
           any kind.
         </p>
       </Section>

@@ -2,11 +2,12 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Link2 } from "lucide-react";
+import { Link2, Music2 } from "lucide-react";
 import BottomSheet, { SheetRow } from "@/components/bottom-sheet";
 import { useToast } from "@/components/toast-provider";
 import { DECLINE_REASONS, type DeclineReason } from "@/lib/link-read";
 import type { OpenRequest } from "@/lib/link-requests";
+import type { ReciterSummary } from "@/lib/types";
 
 /**
  * Requests, at the top of the owner's Add page: the links testers sent that
@@ -20,8 +21,11 @@ import type { OpenRequest } from "@/lib/link-requests";
  *
  * Draws nothing when nobody is waiting, which is most days.
  */
-export default function LinkRequests({ initial }: { initial: OpenRequest[] }) {
+export default function LinkRequests({ initial, reciters }: { initial: OpenRequest[]; reciters: ReciterSummary[] }) {
   const [requests, setRequests] = useState(initial);
+  // A sent file being added: the owner hears it and names its reciter.
+  const [adding, setAdding] = useState<OpenRequest | null>(null);
+  const [typed, setTyped] = useState("");
   const [declining, setDeclining] = useState<OpenRequest | null>(null);
   const [busy, setBusy] = useState(false);
   const router = useRouter();
@@ -70,7 +74,37 @@ export default function LinkRequests({ initial }: { initial: OpenRequest[] }) {
     }
   }
 
+  async function addFile(reciter: { reciterId?: string; reciterName?: string }) {
+    if (!adding?.file || busy) return;
+    setBusy(true);
+    try {
+      const res = await fetch("/api/admin/link-requests", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ fileId: adding.file.id, ...reciter }),
+      });
+      const data = (await res.json().catch(() => null)) as { requests?: OpenRequest[]; error?: string } | null;
+      if (data?.requests) setRequests(data.requests);
+      if (!res.ok) {
+        toast(data?.error ?? "Couldn't add. Try again.", { failed: true });
+        return;
+      }
+      setAdding(null);
+      toast("Queued");
+      // The queue list under the form is the page's own: read it again.
+      router.refresh();
+    } catch {
+      toast("Couldn't add. Try again.", { failed: true });
+    } finally {
+      setBusy(false);
+    }
+  }
+
   if (requests.length === 0) return null;
+
+  const wanted = typed.trim().toLowerCase();
+  const matches = (wanted ? reciters.filter((r) => r.name.toLowerCase().includes(wanted)) : reciters).slice(0, 6);
+  const isNew = wanted.length > 0 && !reciters.some((r) => r.name.toLowerCase() === wanted);
 
   return (
     <section className="mb-7">
@@ -82,12 +116,17 @@ export default function LinkRequests({ initial }: { initial: OpenRequest[] }) {
           <li key={r.sourceUrl} className="px-3.5 py-3">
             <div className="flex items-center gap-3">
               <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-surface-2">
-                <Link2 size={16} aria-hidden className="text-muted" />
+                {r.file ? (
+                  <Music2 size={16} aria-hidden className="text-muted" />
+                ) : (
+                  <Link2 size={16} aria-hidden className="text-muted" />
+                )}
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[14.5px] font-semibold">{r.label}</span>
                 <span className="mt-px block truncate text-[12.5px] text-muted">
                   {who(r.names)}
+                  {r.file && ` · ${r.file.size}`}
                   {r.progress && (
                     <>
                       {" · "}
@@ -102,17 +141,31 @@ export default function LinkRequests({ initial }: { initial: OpenRequest[] }) {
             {r.progress === "failed" && r.error && (
               <p className="mt-2 line-clamp-2 text-[12.5px] text-muted">{r.error}</p>
             )}
+            {r.file?.note && !r.progress && (
+              <p className="mt-2 truncate text-[12.5px] text-muted">Reciter: {r.file.note}</p>
+            )}
             <div className="mt-2.5 flex gap-2">
-              <button
-                type="button"
-                // `n` makes each tap a new address: the form clears its box
-                // after an import or a failed fetch, and a second push to
-                // the address already open would do nothing.
-                onClick={() => router.push(`/admin?url=${encodeURIComponent(r.sourceUrl)}&n=${Date.now()}`)}
-                className="flex h-11 flex-1 items-center justify-center rounded-full bg-accent text-[14px] font-bold text-black active:scale-[0.99]"
-              >
-                Add
-              </button>
+              {/* A file already queued or drafted has had its tap; a failed
+                  one is retried from the queue below, where its job is. */}
+              {!(r.file && r.progress) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (r.file) {
+                      setTyped(r.file.note ?? "");
+                      setAdding(r);
+                      return;
+                    }
+                    // `n` makes each tap a new address: the form clears its box
+                    // after an import or a failed fetch, and a second push to
+                    // the address already open would do nothing.
+                    router.push(`/admin?url=${encodeURIComponent(r.sourceUrl)}&n=${Date.now()}`);
+                  }}
+                  className="flex h-11 flex-1 items-center justify-center rounded-full bg-accent text-[14px] font-bold text-black active:scale-[0.99]"
+                >
+                  Add
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setDeclining(r)}
@@ -124,6 +177,31 @@ export default function LinkRequests({ initial }: { initial: OpenRequest[] }) {
           </li>
         ))}
       </ul>
+
+      {adding?.file && (
+        <BottomSheet title={adding.label} busy={busy} onClose={() => setAdding(null)}>
+          <div className="px-4 pb-2">
+            {/* Plain <audio>: heard here, never routed through Web Audio. */}
+            <audio controls preload="none" src={`/api/admin/link-requests/file?id=${adding.file.id}`} className="h-11 w-full" />
+            <input
+              value={typed}
+              onChange={(e) => setTyped(e.target.value)}
+              type="text"
+              autoComplete="off"
+              autoCorrect="off"
+              aria-label="Reciter"
+              placeholder="Reciter"
+              className="mt-3 h-12 w-full rounded-xl bg-surface-2 px-3.5 text-[16px] outline-none placeholder:text-muted"
+            />
+          </div>
+          {matches.map((r) => (
+            <SheetRow key={r.id} label={r.name} disabled={busy} onClick={() => addFile({ reciterId: r.id })} />
+          ))}
+          {isNew && (
+            <SheetRow label={`New reciter: ${typed.trim()}`} disabled={busy} onClick={() => addFile({ reciterName: typed.trim() })} />
+          )}
+        </BottomSheet>
+      )}
 
       {declining && (
         <BottomSheet title={declining.label} busy={busy} onClose={() => setDeclining(null)}>

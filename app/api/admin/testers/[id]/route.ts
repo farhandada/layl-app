@@ -1,3 +1,4 @@
+import { dropFilesOf } from "@/lib/link-requests";
 import { ownerOnly } from "@/lib/owner-only";
 import { testersLocked } from "@/lib/testers-lock";
 import { NextResponse } from "next/server";
@@ -48,6 +49,7 @@ export async function DELETE(req: Request, ctx: Ctx) {
   const locked = await testersLocked(req);
   if (locked) return locked;
   const { id } = await ctx.params;
+  await dropFilesOf(id);
   // role: "listener" so a crafted request can never reach the owner's row.
   const { count } = await prisma.account.deleteMany({ where: { id, role: "listener" } });
   forgetTester(id);

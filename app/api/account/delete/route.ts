@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requestAccount } from "@/lib/account";
 import { forgetTester } from "@/lib/account-access";
 import { SESSION_COOKIE } from "@/lib/auth";
+import { dropFilesOf } from "@/lib/link-requests";
 import { prisma } from "@/lib/prisma";
 
 export const runtime = "nodejs";
@@ -30,6 +31,8 @@ export async function POST(req: Request) {
   if (role === "admin") {
     return NextResponse.json({ error: "The owner's account can't be deleted." }, { status: 403 });
   }
+  // Files they sent that still wait leave storage before their rows do.
+  await dropFilesOf(accountId);
   await prisma.$transaction([
     prisma.feedback.deleteMany({ where: { accountId } }),
     // A circle they were the only one in goes with them, as leaving would

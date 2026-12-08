@@ -1,6 +1,5 @@
 import { ownerOnly } from "@/lib/owner-only";
 import { NextResponse } from "next/server";
-import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { shouldQueueWork } from "@/lib/detect-audio";
 import { clientKey, rateLimit } from "@/lib/rate-limit";
@@ -11,12 +10,8 @@ import {
   presignPut,
   StorageQuotaExceededError,
 } from "@/lib/storage";
-import { AUDIO_TYPES } from "@/lib/upload-pipeline";
-import {
-  ALLOWED_UPLOAD_EXTENSIONS,
-  ALLOWED_UPLOAD_VIDEO_EXTENSIONS,
-  MAX_UPLOAD_BYTES,
-} from "@/lib/upload-limits";
+import { MAX_UPLOAD_BYTES } from "@/lib/upload-limits";
+import { newStagedKey, STAGED_KEY, stagedContentType, stagedExtension } from "@/lib/staged-upload";
 import { readUploadOptions } from "@/lib/upload-options";
 import { queueStagedUpload, UploadQueueError } from "@/lib/upload-queue";
 import { prisma } from "@/lib/prisma";
@@ -46,17 +41,6 @@ export const dynamic = "force-dynamic";
 
 const SIGN_LIMIT = 30;
 const SIGN_WINDOW_SECONDS = 60 * 10;
-
-const ALLOWED = new Set<string>([
-  ...ALLOWED_UPLOAD_EXTENSIONS,
-  ...ALLOWED_UPLOAD_VIDEO_EXTENSIONS,
-]);
-const VIDEO_TYPES: Record<string, string> = {
-  ".mov": "video/quicktime",
-  ".mp4": "video/mp4",
-  ".m4v": "video/x-m4v",
-};
-const STAGED_KEY = /^staging\/[0-9a-f-]{36}\.(mp3|m4a|aac|ogg|opus|wav|mov|mp4|m4v)$/;
 
 export async function POST(req: Request) {
   const denied = await ownerOnly(req);
@@ -94,9 +78,10 @@ async function sign(req: Request, body: Record<string, unknown>) {
 
   const name = String(body.name ?? "");
   const size = Number(body.size);
-  const ext = path.extname(name).toLowerCase();
-  if (!ALLOWED.has(ext)) {
-    return NextResponse.json({ error: `Can't take a ${ext ? ext.slice(1).toUpperCase() : "file with no extension"} file. Use MP3, M4A, AAC, OGG, OPUS or WAV, or a MOV or MP4 video. From Voice Memos, Share then Save to Files gives an M4A.` }, { status: 400 });
+  const ext = stagedExtension(name);
+  if (!ext) {
+    const had = path.extname(name).toLowerCase();
+    return NextResponse.json({ error: `Can't take a ${had ? had.slice(1).toUpperCase() : "file with no extension"} file. Use MP3, M4A, AAC, OGG, OPUS or WAV, or a MOV or MP4 video. From Voice Memos, Share then Save to Files gives an M4A.` }, { status: 400 });
   }
   if (!Number.isInteger(size) || size <= 0) {
     return NextResponse.json({ error: "Choose an audio file" }, { status: 400 });
@@ -108,8 +93,8 @@ async function sign(req: Request, body: Record<string, unknown>) {
     );
   }
 
-  const key = `staging/${randomUUID()}${ext}`;
-  const contentType = AUDIO_TYPES[ext] ?? VIDEO_TYPES[ext] ?? "application/octet-stream";
+  const key = newStagedKey(ext);
+  const contentType = stagedContentType(ext);
   const url = await presignPut(key, size, contentType);
   return NextResponse.json({ direct: true, key, url, contentType });
 }

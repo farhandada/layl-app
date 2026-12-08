@@ -10,6 +10,10 @@
  * five, the same link from two people, a draft that must say nothing, a
  * publish, an unpublish, a decline, a split import, a link Layl already had.
  *
+ * **The files** are the same for a recording of the tester's own: the
+ * limits, the wait, the owner's tap with a reciter, the job's ending either
+ * way, and every path on which a waiting file must leave storage.
+ *
  * Makes three throwaway testers, one throwaway reciter and its tracks (fake
  * YouTube ids no video has), and deletes them whether it passes or not.
  */
@@ -20,7 +24,25 @@ import { createSessionToken, SESSION_COOKIE } from "@/lib/auth";
 import { createTester } from "@/lib/testers";
 import { validateSourceUrl } from "@/lib/extract";
 import { declineLabel, linkLabel, LINKS_PER_DAY, MAX_PASTE_LENGTH, readLink } from "@/lib/link-read";
-import { addedText, declineLink, myLinks, openRequests, sendLink, tellAdded } from "@/lib/link-requests";
+import {
+  addedText,
+  addFile,
+  confirmFile,
+  declineLink,
+  dropFilesOf,
+  FILE_WAIT_DAYS,
+  myLinks,
+  openRequests,
+  sendLink,
+  settleFiles,
+  signFile,
+  tellAdded,
+} from "@/lib/link-requests";
+import { FILES_PER_DAY, TESTER_MAX_FILE_BYTES } from "@/lib/link-read";
+import { STAGED_KEY, stagedKeyIsReferenced } from "@/lib/staged-upload";
+import { objectSize, putObject } from "@/lib/storage";
+import * as files from "../app/api/link-requests/file/route";
+import * as removeMe from "../app/api/account/delete/route";
 import * as mine from "../app/api/link-requests/route";
 import * as owners from "../app/api/admin/link-requests/route";
 
@@ -245,9 +267,181 @@ async function rows() {
   }
 }
 
+async function sentFiles() {
+  console.log("\n=== the files ===");
+  const [a, b] = await Promise.all(["F1", "F2"].map((n) => createTester(`test-link-requests ${n}`)));
+  const reciter = await prisma.reciter.create({ data: { name: "Zz test-link-requests files" } });
+  const keys: string[] = [];
+  // What the phone's PUT does: the bytes land at the signed key.
+  const stage = async (who: string, name = "isha.m4a", bytes = 2048) => {
+    const signed = await signFile(who, name, bytes);
+    if (!signed.ok) return signed;
+    keys.push(signed.key);
+    await putObject(signed.key, Buffer.alloc(bytes, 1), signed.contentType);
+    return signed;
+  };
+  const send = async (who: string, name = "isha.m4a", note: string | null = null) => {
+    const signed = await stage(who, name);
+    if (!signed.ok) throw new Error(signed.error);
+    const done = await confirmFile(who, signed.key, name, note);
+    if (!done.ok) throw new Error(done.error);
+    return signed.key;
+  };
+  const row = (key: string) => prisma.linkRequest.findUnique({ where: { uploadKey: key } });
+  const mineOf = async (who: string, key: string) => {
+    const id = (await row(key))?.id;
+    return (await myLinks(who)).find((l) => l.id === id);
+  };
+  const openOf = async (key: string) => (await openRequests()).find((r) => r.sourceUrl === `upload:${key}`);
+
+  try {
+    // -- what may be sent
+    const exe = await signFile(a.id, "setup.exe", 100);
+    check("a file that is not audio or video is refused", !exe.ok && exe.status === 400, JSON.stringify(exe));
+    const huge = await signFile(a.id, "night.m4a", TESTER_MAX_FILE_BYTES + 1);
+    check("one past the size is refused with the size", !huge.ok && huge.status === 413 && /100 MB/.test(huge.error), JSON.stringify(huge));
+    const empty = await signFile(a.id, "night.m4a", 0);
+    check("an empty one is refused", !empty.ok && empty.status === 400);
+    const signed = await stage(a.id, "Taraweeh night 3.m4a");
+    check("a recording is signed for, at a staged key", signed.ok && STAGED_KEY.test(signed.key), JSON.stringify(signed));
+    if (!signed.ok) throw new Error("no key to go on with");
+    check("on this machine the bytes go to the dev route, never a bucket", signed.url.startsWith("/api/link-requests/file?key="));
+
+    // -- confirming
+    const never = await confirmFile(a.id, "staging/00000000-0000-4000-8000-000000000000.m4a", "x.m4a", null);
+    check("a file that never arrived is not filed", !never.ok && never.status === 400);
+    const elsewhere = await confirmFile(a.id, "audio/someone-elses.mp3", "x.mp3", null);
+    check("a key outside staging is refused", !elsewhere.ok && elsewhere.status === 400);
+    const done = await confirmFile(a.id, signed.key, "../../Taraweeh night 3.m4a", "  Imam   Yusuf  ");
+    check("the file is filed", done.ok);
+    const mineRow = await mineOf(a.id, signed.key);
+    check("…and reads as its own name, Sent today", mineRow?.label === "Taraweeh night 3.m4a" && mineRow.file && mineRow.state === "sent" && mineRow.line === "Sent today", JSON.stringify(mineRow));
+    check("asked again, it is still one row", (await confirmFile(a.id, signed.key, "x.m4a", null)).ok && (await myLinks(a.id)).length === 1);
+    const steal = await confirmFile(b.id, signed.key, "x.m4a", null);
+    check("someone else can't claim it", !steal.ok && (await myLinks(b.id)).length === 0);
+    check("nobody else sees it", (await myLinks(b.id)).length === 0);
+    check("the worker's sweep leaves a waiting file alone", await stagedKeyIsReferenced(signed.key));
+    check("…and would take one nothing answers for", !(await stagedKeyIsReferenced("staging/00000000-0000-4000-8000-000000000000.m4a")));
+
+    const open = await openOf(signed.key);
+    check("the owner sees it with who, its size and the reciter they named", open?.label === "Taraweeh night 3.m4a" && open.names[0] === a.name && open.file?.size === "2 KB" && open.file.note === "Imam Yusuf" && open.progress === null, JSON.stringify(open));
+    check("no job exists until the owner's tap", (await prisma.importJob.count({ where: { uploadKey: signed.key } })) === 0);
+
+    // -- the routes
+    const anon = await files.POST(req("/api/link-requests/file", "POST", null, { step: "sign", name: "a.m4a", size: 10 }));
+    check("nobody signed in can't send a file", anon.status === 401);
+    const viaRoute = await files.POST(req("/api/link-requests/file", "POST", await cookie(b.id), { step: "sign", name: "fajr.mp3", size: 512 }));
+    const routed = (await viaRoute.json()) as { key: string; url: string; contentType: string };
+    keys.push(routed.key);
+    check("the route signs", viaRoute.status === 200 && routed.contentType === "audio/mpeg", JSON.stringify(routed));
+    const put = await files.PUT(new Request(`http://localhost${routed.url}`, { method: "PUT", headers: { cookie: await cookie(b.id) }, body: Buffer.alloc(512, 2) }));
+    check("the dev route takes the bytes", put.status === 200 && (await objectSize(routed.key)) === 512);
+    const twice = await files.PUT(new Request(`http://localhost${routed.url}`, { method: "PUT", headers: { cookie: await cookie(b.id) }, body: Buffer.alloc(9, 3) }));
+    check("…once: a key already written is not overwritten", twice.status === 400 && (await objectSize(routed.key)) === 512);
+    const fin = await files.POST(req("/api/link-requests/file", "POST", await cookie(b.id), { step: "done", key: routed.key, name: "fajr.mp3" }));
+    const finished = (await fin.json()) as { links: { label: string }[] };
+    check("…and files it, answering with the list", fin.status === 200 && finished.links[0]?.label === "fajr.mp3", JSON.stringify(finished).slice(0, 200));
+
+    // -- the owner's tap
+    const noReciter = await addFile(mineRow!.id, {});
+    const ghost = await addFile(mineRow!.id, { reciterId: "nobody-by-this-id" });
+    check("a tap with no reciter, or one that isn't there, is refused", !noReciter.ok && !ghost.ok);
+    check("…and the file is still there to add", (await objectSize(signed.key)) === 2048 && (await row(signed.key))?.approvedAt === null);
+    const taps = await Promise.all([addFile(mineRow!.id, { reciterId: reciter.id }), addFile(mineRow!.id, { reciterId: reciter.id })]);
+    const jobs = await prisma.importJob.findMany({ where: { uploadKey: signed.key } });
+    check("two taps of Add queue one upload, under the owner's reciter", taps.every((t) => t.ok) && jobs.length === 1 && jobs[0].status === "queued" && jobs[0].reciterId === reciter.id, JSON.stringify(jobs.map((j) => j.status)));
+    check("…with no surah on it, so it lands in drafts for review", (jobs[0].options as { surahNumber?: number | null }).surahNumber == null);
+    check("the request reads Queued and offers no second Add", (await openOf(signed.key))?.progress === "queued");
+    await prisma.importJob.update({ where: { id: jobs[0].id }, data: { status: "claimed", claimedAt: new Date() } });
+    check("a file a worker is on can't be declined from under it", (await declineLink(`upload:${signed.key}`, null)) === null && (await row(signed.key))?.status === "sent");
+
+    // -- the job ends in a recitation
+    const made = await prisma.track.create({
+      data: { reciterId: reciter.id, title: "Zz file one", audioUrl: `/api/files/zz-file-${Date.now()}.mp3`, durationSeconds: 60 },
+    });
+    await prisma.importJob.update({ where: { id: jobs[0].id }, data: { status: "done", trackId: made.id, claimedAt: null } });
+    await settleFiles();
+    check("the finished job hands its recitation to the request", (await row(signed.key))?.trackId === made.id);
+    check("a draft says nothing to the sender", (await mineOf(a.id, signed.key))?.state === "sent" && (await openOf(signed.key))?.progress === "draft");
+    await prisma.importJob.delete({ where: { id: jobs[0].id } });
+    await settleFiles(new Date(Date.now() + 3_600_000));
+    check("the job's row may go once its recitation is known", (await row(signed.key))?.status === "sent");
+    await prisma.track.update({ where: { id: made.id }, data: { publishedAt: new Date() } });
+    await tellAdded();
+    const added = await mineOf(a.id, signed.key);
+    check("published, it reads Added and plays", added?.state === "added" && added.track?.id === made.id, JSON.stringify(added?.state));
+    check("…the sender is marked told", (await row(signed.key))?.notifiedAt !== null);
+    check("…and it has left the owner's Requests", (await openOf(signed.key)) === undefined);
+    check("a file's notification says recitation", addedText(["x"], true).title === "Your recitation is in Layl" && addedText(["x", "y"], true).title === "2 of your recitations are in Layl");
+    await prisma.track.delete({ where: { id: made.id } });
+    await settleFiles();
+    check("the recitation deleted later: Not added", (await mineOf(a.id, signed.key))?.state === "declined");
+
+    // -- the day's two
+    check(`${FILES_PER_DAY} files in a day go through`, FILES_PER_DAY === 2 && Boolean(await send(a.id, "second.m4a")));
+    const third = await signFile(a.id, "third.m4a", 100);
+    check("the next is refused before a byte is sent", !third.ok && third.status === 429 && /2 files a day/.test(third.error), JSON.stringify(third));
+    check("…and links are counted apart", (await sendLink(a.id, yt(ID(40)))).ok);
+
+    // -- declined: the file leaves storage
+    const bKey = routed.key;
+    check("declining a waiting file deletes it", (await declineLink(`upload:${bKey}`, "not_quran")) === 1 && (await objectSize(bKey)) === null);
+    const declined = await mineOf(b.id, bKey);
+    check("…and the sender reads why", declined?.state === "declined" && declined.line === "Not added · Not Qur'an recitation", JSON.stringify(declined));
+    check("…and nothing answers for the key any more", !(await stagedKeyIsReferenced(bKey)));
+
+    // -- a job removed, a failure, a week's wait
+    const queued = await send(b.id, "queued.m4a");
+    await addFile((await row(queued))!.id, { reciterId: reciter.id });
+    await settleFiles();
+    check("just queued, with its job: untouched", (await row(queued))?.status === "sent");
+    await prisma.importJob.updateMany({ where: { uploadKey: queued }, data: { status: "failed", error: "This isn't Qur'an recitation." } });
+    await settleFiles(new Date(Date.now() + 3_600_000));
+    const failed = await openOf(queued);
+    check("a failed upload stays with the owner, its reason shown", failed?.progress === "failed" && failed.error === "This isn't Qur'an recitation.");
+    await prisma.importJob.deleteMany({ where: { uploadKey: queued } });
+    await settleFiles(new Date(Date.now() + 3_600_000));
+    check("its job removed with nothing made: Not added, the file gone", (await row(queued))?.status === "declined" && (await objectSize(queued)) === null);
+
+    const c = await createTester("test-link-requests F3");
+    const old = await send(c.id, "old.m4a");
+    await settleFiles(new Date(Date.now() + (FILE_WAIT_DAYS - 1) * 86_400_000));
+    check(`a file waits ${FILE_WAIT_DAYS} days`, (await row(old))?.status === "sent" && (await objectSize(old)) !== null);
+    await settleFiles(new Date(Date.now() + (FILE_WAIT_DAYS + 1) * 86_400_000));
+    check("…and no longer: deleted, Not added", (await row(old))?.status === "declined" && (await objectSize(old)) === null);
+
+    // -- an account going takes its waiting files out of storage
+    const kept = await send(c.id, "mine.m4a");
+    const gone = await removeMe.POST(req("/api/account/delete", "POST", await cookie(c.id)));
+    check("Delete my data deletes the file as well as the row", gone.status === 200 && (await objectSize(kept)) === null && (await row(kept)) === null);
+    const d = await createTester("test-link-requests F4");
+    const theirs = await send(d.id, "theirs.m4a");
+    await dropFilesOf(d.id);
+    check("…and so does the owner removing a tester", (await objectSize(theirs)) === null);
+  } finally {
+    await prisma.importJob.deleteMany({ where: { uploadKey: { in: keys } } });
+    await prisma.track.deleteMany({ where: { reciterId: reciter.id } });
+    await prisma.reciter.delete({ where: { id: reciter.id } });
+    await prisma.account.deleteMany({ where: { name: { startsWith: "test-link-requests" } } });
+    const { deleteObject } = await import("@/lib/storage");
+    let left = 0;
+    for (const key of keys) {
+      if ((await objectSize(key)) !== null) {
+        left++;
+        await deleteObject(key).catch(() => {});
+      }
+    }
+    // The first file was added (its worker would have deleted it) and the
+    // second still waited when its account went with the test's cleanup.
+    check("no file of this test is left in storage that the code should have removed", left <= 2, `${left} left`);
+    check("no row of this test is left behind", (await prisma.linkRequest.count({ where: { uploadKey: { in: keys } } })) === 0);
+  }
+}
+
 async function main() {
   paste();
   await rows();
+  await sentFiles();
   console.log(failures === 0 ? "\nAll passed." : `\n${failures} FAILED.`);
   await prisma.$disconnect();
   process.exit(failures === 0 ? 0 : 1);

@@ -160,7 +160,7 @@ export const TESTER_WRITES: readonly RegExp[] = [
   /^\/api\/feedback$/,
   // A link sent from their Add tab for the owner to import; it files a row
   // under their account and runs nothing (lib/link-requests.ts).
-  /^\/api\/link-requests$/,
+  /^\/api\/link-requests(\/file)?$/,
   /^\/api\/playlists$/,
   /^\/api\/playlists\/[^/]+$/,
   /^\/api\/playlists\/[^/]+\/tracks$/,
