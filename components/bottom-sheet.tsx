@@ -25,6 +25,7 @@ export default function BottomSheet({
   header,
   onClose,
   busy = false,
+  closeRef,
   children,
 }: {
   /** Read out to assistive tech, and shown as a heading when given. */
@@ -44,6 +45,13 @@ export default function BottomSheet({
    * its error shown to no one (bug dive, Dec 1 2026).
    */
   busy?: boolean;
+  /**
+   * Filled with the sheet's own way out, for a sheet that closes by what was
+   * done in it rather than by a drag: it slides away and then calls
+   * `onClose`, where taking it off the page would have it vanish in a frame
+   * (the Add tab's file sheet, Dec 8 2026).
+   */
+  closeRef?: React.RefObject<(() => void) | null>;
   children: React.ReactNode;
 }) {
   // It used to appear and vanish in a single frame, and the grab handle
@@ -62,6 +70,14 @@ export default function BottomSheet({
     if (focused instanceof HTMLElement && ref.current?.contains(focused)) focused.blur();
     dismiss();
   }, [busy, dismiss, ref]);
+
+  useEffect(() => {
+    if (!closeRef) return;
+    closeRef.current = dismiss;
+    return () => {
+      closeRef.current = null;
+    };
+  }, [closeRef, dismiss]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

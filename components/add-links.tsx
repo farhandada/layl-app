@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link2, Music2, Upload } from "lucide-react";
+import BottomSheet from "@/components/bottom-sheet";
 import TrackArt from "@/components/track-art";
 import { usePlayer } from "@/components/player-provider";
 import { useToast } from "@/components/toast-provider";
@@ -31,6 +32,14 @@ import type { MyLink } from "@/lib/link-requests";
  * Send. The phone puts it straight into storage with its progress shown
  * and it waits in the same list. The one thing asked is who is reciting,
  * and only as a word to the owner, who names the reciter.
+ *
+ * How that looks is the owner's pick the same evening (option 3 of
+ * mockups/add/file-board, "sheet, then your list"): "Upload a file" is a
+ * quiet line under Send, never a second button beside it; the chosen file
+ * is confirmed in a sheet; and it is sent in a row of its own at the top of
+ * the list, a ring closing round its mark, so the list is where a file is
+ * from the moment it leaves. It was a card under a dead grey Send, its
+ * progress written black on dark.
  */
 export default function AddLinks({ initial }: { initial: MyLink[] }) {
   const [links, setLinks] = useState(initial);
@@ -44,6 +53,15 @@ export default function AddLinks({ initial }: { initial: MyLink[] }) {
   const [fileError, setFileError] = useState<string | null>(null);
   // Null when nothing is on its way; else how much of the file has gone, 0 to 1.
   const [progress, setProgress] = useState<number | null>(null);
+  // The sheet a chosen file is confirmed in. Apart from `file`, which stays
+  // chosen while it is sent so that a failure can offer it again.
+  const [sheet, setSheet] = useState(false);
+  // Asking whether the file may be sent: the sheet waits, since a refusal
+  // ("2 files a day") is said in it.
+  const [asking, setAsking] = useState(false);
+  const closeSheet = useRef<(() => void) | null>(null);
+  const onItsWay = useRef(false);
+  const whenClosed = useRef<(() => void) | null>(null);
   const toast = useToast();
 
   // What a link became changes while the app is away: asked again on
@@ -110,11 +128,12 @@ export default function AddLinks({ initial }: { initial: MyLink[] }) {
       return;
     }
     setFile(chosen);
+    setSheet(true);
   }
 
   async function sendFile() {
-    if (!file || progress !== null) return;
-    setProgress(0);
+    if (!file || asking || progress !== null) return;
+    setAsking(true);
     setFileError(null);
     const ask = async (body: object) => {
       const res = await fetch("/api/link-requests/file", {
@@ -130,6 +149,20 @@ export default function AddLinks({ initial }: { initial: MyLink[] }) {
     };
     try {
       const signed = await ask({ step: "sign", name: file.name, size: file.size });
+      // It may go: the sheet slides away and the file's row takes over.
+      onItsWay.current = true;
+      setProgress(0);
+      setAsking(false);
+      // Nothing is sent until the sheet has gone. A small file was sent before
+      // it had finished sliding: done, it took the sheet off the page in one
+      // frame; failed, the sheet's own closing could let go of the file that
+      // the failure had just offered again.
+      // And it slides only once it is no longer `busy`: a busy sheet has no
+      // slide to give (use-swipe-to-close.ts) and left in a frame.
+      await new Promise<void>((gone) => {
+        whenClosed.current = gone;
+        setTimeout(() => (closeSheet.current ? closeSheet.current() : gone()), 60);
+      });
       await putFile(signed.url!, file, signed.contentType!, setProgress);
       const done = await ask({ step: "done", key: signed.key, name: file.name, note });
       if (done.links) setLinks(done.links);
@@ -137,9 +170,13 @@ export default function AddLinks({ initial }: { initial: MyLink[] }) {
       setNote("");
       toast("Sent");
     } catch (err) {
-      // The file stays chosen: trying again is one tap.
+      // The file stays chosen and its sheet comes back with why: trying
+      // again is one tap.
       setFileError(err instanceof Refused ? err.message : "No connection. Try again.");
+      setSheet(true);
     } finally {
+      onItsWay.current = false;
+      setAsking(false);
       setProgress(null);
     }
   }
@@ -160,6 +197,8 @@ export default function AddLinks({ initial }: { initial: MyLink[] }) {
 
   const added = links.flatMap((l) => (l.state === "added" && l.track ? [l.track] : []));
   const ready = text.trim().length > 0 && !sending;
+  // The file on its way, as the row it is sent in.
+  const going = file && progress !== null ? { name: file.name, done: progress } : null;
 
   return (
     <div className="mx-auto flex w-full max-w-md flex-col px-5 pt-[calc(1.5rem+env(safe-area-inset-top))] pb-8">
@@ -259,84 +298,94 @@ export default function AddLinks({ initial }: { initial: MyLink[] }) {
           e.target.value = "";
         }}
       />
-      {file ? (
-        <div className="mt-3 rounded-[14px] border border-border bg-surface p-3.5">
-          <div className="flex items-center gap-3">
-            <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-surface-2">
-              <Music2 size={16} aria-hidden className="text-muted" />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-[14.5px] font-bold">{file.name}</span>
-              <span className="mt-px block text-[12.5px] text-muted">{fileSize(file.size)}</span>
-            </span>
-            {progress === null && (
-              <button
-                type="button"
-                onClick={() => {
-                  setFile(null);
-                  setFileError(null);
-                }}
-                aria-label="Remove file"
-                className="flex size-11 shrink-0 items-center justify-center text-muted"
-              >
-                <svg aria-hidden width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
-                  <path d="M6 6l12 12M18 6 6 18" />
-                </svg>
-              </button>
-            )}
-          </div>
-          <input
-            value={note}
-            onChange={(e) => setNote(e.target.value.slice(0, MAX_NOTE_LENGTH))}
-            disabled={progress !== null}
-            type="text"
-            autoComplete="off"
-            autoCorrect="off"
-            enterKeyHint="done"
-            aria-label="Reciter"
-            placeholder="Reciter"
-            className="mt-3 h-12 w-full rounded-xl bg-surface-2 px-3.5 text-[16px] outline-none placeholder:text-muted disabled:opacity-60"
-          />
-          <button
-            type="button"
-            onClick={sendFile}
-            disabled={progress !== null}
-            className="relative mt-2.5 flex h-[52px] w-full items-center justify-center overflow-hidden rounded-full bg-accent text-[16px] font-extrabold text-black active:scale-[0.99] disabled:bg-surface-2 disabled:text-foreground"
-          >
-            {progress !== null && (
-              <span
-                aria-hidden
-                className="absolute inset-y-0 left-0 bg-accent/35 transition-[width] duration-200"
-                style={{ width: `${Math.round(progress * 100)}%` }}
-              />
-            )}
-            <span className="relative">{progress === null ? "Send file" : `Sending ${Math.round(progress * 100)}%`}</span>
-          </button>
-        </div>
-      ) : (
-        <button
-          type="button"
-          onClick={() => picker.current?.click()}
-          className="mt-3 flex h-[52px] w-full items-center justify-center gap-2 rounded-full border border-border bg-surface text-[15px] font-bold active:scale-[0.99]"
-        >
-          <Upload size={16} aria-hidden />
-          Upload a file
-        </button>
-      )}
-      {fileError && (
-        <p role="alert" className="mt-1.5 px-1 text-[13px] text-red-400">
+      {/* A line, not a button beside Send: one thing on this screen is green. */}
+      <button
+        type="button"
+        onClick={() => picker.current?.click()}
+        disabled={progress !== null}
+        className="mt-1.5 flex h-12 w-full items-center justify-center gap-2 rounded-full text-[15px] font-bold transition-opacity active:opacity-70 disabled:text-muted/60"
+      >
+        <Upload size={16} aria-hidden />
+        Upload a file
+      </button>
+      {/* Only what is said before the sheet: a file too large to choose. */}
+      {fileError && !sheet && progress === null && (
+        <p role="alert" className="px-1 text-center text-[13px] text-red-400">
           {fileError}
         </p>
       )}
 
-      {links.length === 0 ? (
+      {file && sheet && (
+        <BottomSheet
+          title="Upload a file"
+          busy={asking}
+          closeRef={closeSheet}
+          onClose={() => {
+            setSheet(false);
+            // Closed by hand, the file is let go; closed by Send, it is on its way.
+            if (!onItsWay.current) {
+              setFile(null);
+              setFileError(null);
+            }
+            whenClosed.current?.();
+            whenClosed.current = null;
+          }}
+        >
+          <div className="px-5 pt-1 pb-3">
+            <div className="flex items-center gap-3">
+              <span className="flex size-12 shrink-0 items-center justify-center rounded-lg bg-surface-2">
+                <Music2 size={18} aria-hidden className="text-muted" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[15.5px] font-bold">{file.name}</span>
+                <span className="mt-px block text-[13px] text-muted">{fileSize(file.size)}</span>
+              </span>
+            </div>
+            <input
+              value={note}
+              onChange={(e) => setNote(e.target.value.slice(0, MAX_NOTE_LENGTH))}
+              disabled={asking}
+              type="text"
+              autoComplete="off"
+              autoCorrect="off"
+              enterKeyHint="done"
+              aria-label="Reciter"
+              placeholder="Reciter"
+              className="mt-4 h-12 w-full rounded-xl bg-surface-2 px-3.5 text-[16px] outline-none placeholder:text-muted disabled:opacity-60"
+            />
+            {/* Kept in the layout when empty, so a refusal never moves the button. */}
+            <p role="alert" className="mt-1.5 min-h-5 px-1 text-[13px] text-red-400">
+              {fileError}
+            </p>
+            <button
+              type="button"
+              onClick={sendFile}
+              disabled={asking}
+              className="mt-1 flex h-[52px] w-full items-center justify-center rounded-full bg-accent text-[16px] font-extrabold text-black transition-colors duration-200 active:scale-[0.99] disabled:bg-surface-2 disabled:text-muted"
+            >
+              {asking ? "Sending" : "Send file"}
+            </button>
+          </div>
+        </BottomSheet>
+      )}
+
+      {links.length === 0 && !going ? (
         <Steps />
       ) : (
         <section className="mt-7">
           <h2 className="flex items-baseline justify-between text-[13px] font-bold tracking-[0.02em] text-muted">
-            Your links <span>{links.length}</span>
+            Your links <span>{links.length + (going ? 1 : 0)}</span>
           </h2>
           <ul className="mt-1">
+            {going && (
+              <li className="flex h-[68px] items-center gap-3 [animation:wait-show_240ms_ease-out]">
+                <Ring done={going.done} />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[15.5px] font-bold">{going.name}</span>
+                  <span className="mt-px block truncate text-[13px] text-muted tabular-nums">Sending {Math.round(going.done * 100)}%</span>
+                </span>
+              </li>
+            )}
             {links.map((link) => (
               <li key={link.id}>
                 {link.state === "added" && link.track ? (
@@ -364,6 +413,40 @@ export default function AddLinks({ initial }: { initial: MyLink[] }) {
         </section>
       )}
     </div>
+  );
+}
+
+/**
+ * How much of a file has gone, round its mark: the tile a sent file keeps,
+ * so the row doesn't change shape when the ring closes.
+ */
+function Ring({ done }: { done: number }) {
+  // r 21: the circle's length is 2π × 21.
+  const round = 2 * Math.PI * 21;
+  return (
+    <span
+      role="progressbar"
+      aria-label="Sending"
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={Math.round(done * 100)}
+      className="relative flex size-12 shrink-0 items-center justify-center text-accent"
+    >
+      <svg aria-hidden width="48" height="48" viewBox="0 0 48 48" fill="none" strokeWidth="3" className="absolute inset-0">
+        <circle cx="24" cy="24" r="21" className="stroke-surface-2" />
+        <circle
+          cx="24"
+          cy="24"
+          r="21"
+          stroke="currentColor"
+          strokeLinecap="round"
+          strokeDasharray={`${Math.max(done, 0.02) * round} ${round}`}
+          transform="rotate(-90 24 24)"
+          className="transition-[stroke-dasharray] duration-200"
+        />
+      </svg>
+      <Music2 size={18} aria-hidden />
+    </span>
   );
 }
 
@@ -476,7 +559,7 @@ function Steps() {
         <span className={ring}>
           <Link2 size={22} aria-hidden className="text-accent" />
         </span>
-        Paste a link
+        Link or file
       </li>
       {rule}
       <li className="w-24">

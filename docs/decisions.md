@@ -4418,3 +4418,25 @@ have it". A recording someone made at their masjid has no link.
   against the local database made the draft, confirming it published it and
   the tester's row read Added. **Not checked until live:** the presigned PUT
   from a phone (nothing local signs for a bucket).
+- **How sending a file looks** (the owner's pick, Dec 8 2026, the evening
+  it shipped: option 3 of `mockups/add/file-board.png`, "sheet, then your
+  list", over "now, tidied" and a Link | File switch; asked first what to
+  redraw, answer "the whole upload path"). It was built without a mock-up:
+  an outlined "Upload a file" pill under Send, then a card with its own
+  green Send file under the link's dead grey Send, and "Sending 42%" written
+  black on dark (`disabled:text-foreground` names no colour here). Now
+  "Upload a file" is a quiet line under Send; a chosen file is confirmed in
+  a `BottomSheet` (file, Reciter, Send file); the sheet waits only for the
+  sign step, so a refusal ("2 files a day") is said in it; then it slides
+  away (`closeRef`, new on `BottomSheet`: a sheet closed by what was done in
+  it) and the file is sent in a row of its own at the top of Your links, a
+  ring closing round its mark, reading "Sent today" when done. A failed
+  send brings the sheet back with the file still chosen. The first step
+  reads "Link or file". iOS's own menu (Photo Library / Take Video / Choose
+  File) comes first and is not ours to draw. Checked: every state in WebKit
+  with the upload stubbed, and the real picker, sheet and keyboard in the
+  Simulator; a real send still waits on the live bucket.
+  **Nothing is sent until the sheet has gone** (`whenClosed`): a 2KB file
+  finished before the slide did and took the sheet away in one frame, and a
+  send that failed that fast could have its file let go by the sheet's own
+  closing. The first run missed it: its stub held the PUT open.

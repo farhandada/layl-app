@@ -1,0 +1,138 @@
+<!doctype html><meta charset="utf-8">
+<!-- Uploading a file on a tester's Add tab: three looks, five states each.
+     ?v=1|2|3 &s=before|chosen|sending|sent|error. Shot by file-shoot.mjs. -->
+<style>
+@font-face{font-family:Geist;font-weight:100 900;src:url(../../node_modules/next/dist/next-devtools/server/font/geist-latin.woff2)}
+*{box-sizing:border-box;margin:0}
+:root{--bg:#080d13;--surface:#0f161e;--s2:#161f2a;--border:#202b37;--text:#f4f4f5;--muted:#97a3b0;--accent:#34d399}
+body{width:402px;height:874px;overflow:hidden;background:var(--bg);color:var(--text);font:15px/1.3 Geist,-apple-system,system-ui;position:relative}
+svg{display:block;flex:none}
+.island{position:absolute;top:11px;left:138px;width:126px;height:37px;border-radius:20px;background:#000;z-index:30}
+.clock{position:absolute;top:21px;left:52px;font:600 17px -apple-system;z-index:30}
+.sig{position:absolute;top:24px;right:34px;z-index:30}
+.tabs{position:absolute;left:0;right:0;bottom:0;height:84px;padding:10px 6px 0;display:flex;background:#0a1017;border-top:1px solid #141c25;z-index:8}
+.tabs div{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:11px;font-weight:500;color:var(--muted)}
+.tabs .on{color:var(--accent)}
+.home{position:absolute;bottom:8px;left:134px;width:134px;height:5px;border-radius:3px;background:#fff;z-index:40}
+.page{position:absolute;inset:62px 0 84px;padding:24px 20px 0;overflow:hidden}
+h1{font-size:30px;line-height:1.05;font-weight:900;letter-spacing:-.03em}
+.chips{display:flex;gap:8px;margin-top:14px}
+.chips span{height:34px;display:flex;align-items:center;gap:7px;border-radius:17px;border:1px solid var(--border);background:var(--surface);padding:0 12px 0 10px;font-size:13.5px;font-weight:700}
+.field{display:flex;align-items:center;gap:10px;height:56px;border-radius:14px;border:1px solid var(--border);background:var(--surface);padding:0 6px 0 14px;margin-top:20px}
+.field em{flex:1;font-style:normal;font-size:16px;color:var(--muted)}
+.paste{height:44px;padding:0 16px;border-radius:22px;background:var(--s2);font-weight:700;font-size:14px;display:flex;align-items:center}
+.btn{height:52px;border-radius:26px;background:var(--accent);color:#000;font-weight:800;font-size:16px;display:flex;align-items:center;justify-content:center;gap:8px}
+.btn.off{background:var(--s2);color:#5d6976}
+.btn.busy{background:var(--s2);color:var(--text)}
+.btn.line{background:var(--surface);border:1px solid var(--border);color:var(--text);font-size:15px;font-weight:700}
+.btn.quiet{background:none;color:var(--text);font-size:15px;font-weight:700;height:48px}
+.err{color:#f87171;font-size:13px;padding:0 4px;margin-top:6px}
+.card{border-radius:14px;border:1px solid var(--border);background:var(--surface);padding:14px}
+.frow{display:flex;align-items:center;gap:12px}
+.tile{width:40px;height:40px;border-radius:8px;background:var(--s2);display:flex;align-items:center;justify-content:center;flex:none;color:var(--muted)}
+.tile.big{width:48px;height:48px}
+.tx{min-width:0;flex:1}
+.tx b{display:block;font-size:14.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tx p{font-size:12.5px;color:var(--muted);margin-top:1px;white-space:nowrap}
+.x{width:44px;height:44px;display:flex;align-items:center;justify-content:center;color:var(--muted);flex:none;margin-right:-8px}
+.pct{width:44px;text-align:right;font-size:13px;font-weight:700;color:var(--accent);flex:none;font-variant-numeric:tabular-nums}
+.bar{height:4px;border-radius:2px;background:var(--s2);margin-top:12px;overflow:hidden}
+.bar i{display:block;height:100%;width:42%;border-radius:2px;background:var(--accent)}
+.rec{height:48px;border-radius:12px;background:var(--s2);padding:0 14px;display:flex;align-items:center;font-size:16px;color:var(--muted);margin-top:12px}
+.rec.dim{opacity:.55}
+h3{font-size:13px;font-weight:700;color:var(--muted);letter-spacing:.02em;margin-top:28px;display:flex;justify-content:space-between}
+.row{display:flex;align-items:center;gap:12px;height:68px}
+.row .tx b{font-size:15.5px}.row .tx p{font-size:13px}
+.g{color:var(--accent);font-weight:700}
+.play{width:36px;height:36px;border-radius:50%;background:var(--accent);flex:none;display:flex;align-items:center;justify-content:center}
+.art{width:48px;height:48px;border-radius:8px;flex:none;background:linear-gradient(140deg,#12324a,#0b1a28);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;color:#9fc3dd}
+.mini{display:flex;align-items:flex-start;justify-content:space-between;margin-top:36px}
+.mini div{width:96px;text-align:center;font-size:13px;font-weight:700}
+.mini .ic{width:52px;height:52px;border-radius:50%;background:var(--surface);border:1px solid var(--border);margin:0 auto 8px;display:flex;align-items:center;justify-content:center}
+.mini s{flex:1;height:2px;background:var(--border);margin-top:26px;border-radius:2px}
+/* 2 */
+.seg{display:flex;height:44px;border-radius:22px;background:var(--surface);border:1px solid var(--border);padding:3px;margin-top:16px}
+.seg span{flex:1;display:flex;align-items:center;justify-content:center;gap:7px;border-radius:19px;font-size:14.5px;font-weight:700;color:var(--muted)}
+.seg .on{background:var(--s2);color:var(--text)}
+.drop{margin-top:20px;height:148px;border-radius:14px;border:1.5px dashed #2c3a49;background:var(--surface);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+.drop .ic{width:48px;height:48px;border-radius:50%;background:var(--s2);display:flex;align-items:center;justify-content:center;margin-bottom:8px}
+.drop b{font-size:16px;font-weight:800}.drop p{font-size:13px;color:var(--muted)}
+/* 3 */
+.shade{position:absolute;inset:0;background:#000a;z-index:20}
+.sheet{position:absolute;left:0;right:0;bottom:0;z-index:21;background:#111922;border-radius:22px 22px 0 0;padding:10px 20px 42px}
+.grab{width:36px;height:5px;border-radius:3px;background:#2c3a49;margin:0 auto 18px}
+.ring{position:relative;width:48px;height:48px;flex:none;display:flex;align-items:center;justify-content:center;color:var(--accent)}
+.ring svg.r{position:absolute;inset:0}
+</style>
+<body>
+<div class="island"></div><div class="clock">9:41</div>
+<svg class="sig" width="70" height="13" viewBox="0 0 70 13" fill="#fff"><rect x="0" y="8" width="3" height="5" rx="1"/><rect x="5" y="6" width="3" height="7" rx="1"/><rect x="10" y="3" width="3" height="10" rx="1"/><rect x="15" y="0" width="3" height="13" rx="1"/><path d="M32 3.2a8 8 0 0 0-5.600 2.300l1.300 1.300a6.100 6.100 0 0 1 8.600 0l1.300-1.300A8 8 0 0 0 32 3.200Zm0 3.700a4.400 4.400 0 0 0-3.100 1.300l3.100 3.200 3.100-3.200A4.400 4.400 0 0 0 32 6.900Z"/><rect x="45" y="1" width="22" height="11" rx="3.500" fill="none" stroke="#fff" opacity=".4"/><rect x="46.500" y="2.500" width="19" height="8" rx="2"/></svg>
+<div class="page" id="page"></div>
+<div id="over"></div>
+<div class="tabs" id="tabs"></div>
+<div class="home"></div>
+<script>
+const q=new URLSearchParams(location.search),v=q.get('v')||'1',s=q.get('s')||'before';
+const I={
+ link:(c='currentColor',z=18)=>`<svg width="${z}" height="${z}" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 17H7A5 5 0 0 1 7 7h2M15 7h2a5 5 0 1 1 0 10h-2M8 12h8"/></svg>`,
+ up:(z=16,c='currentColor')=>`<svg width="${z}" height="${z}" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg>`,
+ note:(z=16)=>`<svg width="${z}" height="${z}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="18" r="4"/><path d="M12 18V2l7 4"/></svg>`,
+ x:`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>`,
+ play:(c='#000',z=13)=>`<svg width="${z}" height="${z}" viewBox="0 0 24 24" style="margin-left:2px"><path d="M6 3.500l15 8.500-15 8.500z" fill="${c}"/></svg>`,
+ bars:`<svg width="24" height="22" viewBox="0 0 24 22">${[6,14,20,10,16].map((h,i)=>`<rect x="${1+i*5}" y="${11-h/2}" width="3" height="${h}" rx="1.500" fill="#34d399"/>`).join('')}</svg>`,
+ yt:`<svg width="18" height="18" viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" d="M21.600 7.200a2.500 2.500 0 0 0-1.800-1.800C18.200 5 12 5 12 5s-6.200 0-7.800.4a2.500 2.500 0 0 0-1.800 1.800C2 8.800 2 12 2 12s0 3.200.4 4.800a2.500 2.500 0 0 0 1.800 1.800C5.800 19 12 19 12 19s6.200 0 7.800-.4a2.500 2.500 0 0 0 1.800-1.800c.4-1.600.4-4.800.4-4.800s0-3.200-.4-4.800ZM10 15V9l5.200 3Z"/></svg>`,
+ ig:`<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3.500" y="3.500" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.200" cy="6.800" r="1.100" fill="currentColor" stroke="none"/></svg>`,
+ tt:`<svg width="16" height="16" viewBox="0 0 24 24"><path fill="currentColor" d="M14.500 3h2.700c.2 1.900 1.500 3.500 3.800 3.800v2.800c-1.400 0-2.700-.4-3.800-1.100v6.300a5.700 5.700 0 1 1-5.700-5.700c.3 0 .6 0 .9.100v2.900a2.900 2.900 0 1 0 2.100 2.700Z"/></svg>`,
+};
+const tab=(n,d,on)=>`<div class="${on?'on':''}"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.800" stroke-linecap="round" stroke-linejoin="round">${d}</svg>${n}</div>`;
+tabs.innerHTML=tab('Home','<path d="M4 10.500 12 4l8 6.500V20h-5v-6H9v6H4Z"/>')+tab('Search','<circle cx="11" cy="11" r="6.500"/><path d="m16 16 4 4"/>')+tab('Discover','<rect x="4" y="4" width="16" height="16" rx="4"/><path d="m10 8.500 5 3.500-5 3.500Z"/>')+tab('Library','<path d="M5 4v16M10 4v16M15 5l4 15"/>')+tab('Add','<circle cx="12" cy="12" r="9" fill="#34d399" stroke="none"/><path d="M12 8v8M8 12h8" stroke="#000" stroke-width="2.200"/>',1);
+
+const NAME='Surah Maryam, Taraweeh night 19.m4a';
+const head=`<h1>Add a recitation</h1>`;
+const chips=`<div class="chips"><span>${I.yt}YouTube</span><span>${I.ig}Instagram</span><span>${I.tt}TikTok</span></div>`;
+const field=`<div class="field">${I.link('#97a3b0')}<em>Paste a link</em><span class="paste">Paste</span></div>`;
+const steps=(a,ic)=>`<div class="mini"><div><span class="ic">${ic}</span>${a}</div><s></s><div><span class="ic">${I.bars}</span>Layl listens</div><s></s><div><span class="ic">${I.play('#34d399',18)}</span>Ready to play</div></div>`;
+const fileRow=(right)=>`<div class="frow"><span class="tile">${I.note()}</span><span class="tx"><b>${NAME}</b><p>18 MB</p></span>${right}</div>`;
+const X=`<span class="x">${I.x}</span>`;
+const rowFile=(line)=>`<div class="row"><span class="tile big">${I.note(18)}</span><span class="tx"><b>${NAME}</b><p>${line}</p></span></div>`;
+const rowAdded=`<div class="row"><span class="art">67</span><span class="tx"><b>Al-Mulk</b><p>Yasser Al-Dosari · <span class="g">Added</span></p></span><span class="play">${I.play()}</span></div>`;
+const list=(n,rows)=>`<h3>Your links <span>${n}</span></h3><div style="margin-top:4px">${rows}</div>`;
+const sent=list(2,rowFile('Sent today')+rowAdded);
+let h='',o='';
+
+if(v==='1'){
+  // Now, tidied: same order; one green button at a time, a real progress line.
+  const top=head+chips+field;
+  const send=`<div class="btn off" style="margin-top:30px">Send</div>`;
+  const up=`<div class="btn line" style="margin-top:12px">${I.up()}Upload a file</div>`;
+  if(s==='before') h=top+send+up+steps('Link or file',I.link('#34d399',22));
+  if(s==='error') h=top+send+up+`<p class="err">Files up to 100 MB</p>`+steps('Link or file',I.link('#34d399',22));
+  if(s==='chosen') h=top+`<div class="card" style="margin-top:30px">${fileRow(X)}<div class="rec">Reciter</div><div class="btn" style="margin-top:10px">Send file</div></div>`+steps('Link or file',I.link('#34d399',22));
+  if(s==='sending') h=top+`<div class="card" style="margin-top:30px">${fileRow('<span class="pct">42%</span>')}<div class="bar"><i></i></div><div class="rec dim">Reciter</div><div class="btn busy" style="margin-top:10px">Sending</div></div>`+steps('Link or file',I.link('#34d399',22));
+  if(s==='sent') h=top+send+up+sent;
+}
+if(v==='2'){
+  // Link | File: each way has the screen to itself, one Send for both.
+  const seg=`<div class="seg"><span>${I.link('currentColor',16)}Link</span><span class="on">${I.up(15)}File</span></div>`;
+  const drop=`<div class="drop"><span class="ic">${I.up(20,'#34d399')}</span><b>Upload a file</b><p>Audio or video · 100 MB</p></div>`;
+  const st=steps('Upload a file',I.up(22,'#34d399'));
+  if(s==='before') h=head+seg+drop+`<div class="btn off" style="margin-top:16px">Send</div>`+st;
+  if(s==='error') h=head+seg+drop+`<p class="err">2 files a day. Try again tomorrow.</p><div class="btn off" style="margin-top:10px">Send</div>`+st;
+  if(s==='chosen') h=head+seg+`<div class="card" style="margin-top:20px">${fileRow(X)}</div><div class="field" style="margin-top:10px;padding-left:16px"><em>Reciter</em></div><div class="btn" style="margin-top:16px">Send</div>`+st;
+  if(s==='sending') h=head+seg+`<div class="card" style="margin-top:20px">${fileRow('<span class="pct">42%</span>')}<div class="bar"><i></i></div></div><div class="field" style="margin-top:10px;padding-left:16px;opacity:.55"><em>Reciter</em></div><div class="btn busy" style="margin-top:16px">Sending</div>`+st;
+  if(s==='sent') h=head+seg+drop+`<div class="btn off" style="margin-top:16px">Send</div>`+sent;
+}
+if(v==='3'){
+  // Sheet, then the list: the file is confirmed in a sheet and uploads in its own row.
+  const top=head+chips+field+`<div class="btn off" style="margin-top:30px">Send</div><div class="btn quiet" style="margin-top:6px">${I.up()}Upload a file</div>`;
+  const st=steps('Link or file',I.link('#34d399',22));
+  const ring=`<span class="ring"><svg class="r" width="48" height="48" viewBox="0 0 48 48" fill="none" stroke-width="3"><circle cx="24" cy="24" r="21" stroke="#161f2a"/><circle cx="24" cy="24" r="21" stroke="#34d399" stroke-linecap="round" stroke-dasharray="${.42*132} 132" transform="rotate(-90 24 24)"/></svg>${I.note(18)}</span>`;
+  if(s==='before') h=top+st;
+  if(s==='error') h=head+chips+field+`<div class="btn off" style="margin-top:30px">Send</div><div class="btn quiet" style="margin-top:6px">${I.up()}Upload a file</div><p class="err" style="text-align:center;margin-top:0">Files up to 100 MB</p>`+st;
+  if(s==='chosen'){h=top+st;o=`<div class="shade"></div><div class="sheet"><div class="grab"></div>${fileRow('')}<div class="rec" style="margin-top:18px">Reciter</div><div class="btn" style="margin-top:12px">Send file</div></div>`;}
+  if(s==='sending') h=top+list(2,`<div class="row">${ring}<span class="tx"><b>${NAME}</b><p>Sending 42%</p></span></div>`+rowAdded);
+  if(s==='sent') h=top+sent;
+}
+page.innerHTML=h;over.innerHTML=o;
+if(o)document.getElementById('tabs').style.zIndex=8;
+</script>
