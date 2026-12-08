@@ -3981,6 +3981,12 @@ Library share before it: 82.9% (Dec 8, `pnpm words:audit`, after the
 duplicate-word rerun). `pnpm test:word-order` holds Al-Alaq 3 and
 "minhawli" with the model's own letter times, and fails on the old code.
 
+The prototype named its letter-times table `LETTERS`, the alphabet
+`model_spelling` reads; 625 corpus words lost a bare-consonant sukun
+(f56a949, fixed 421ce7e as `TOKEN_LETTERS`; test:word-spelling holds two
+such words). Re-measured with the fix: the same 24 gained, none lost, 0 of
+2,535 starts moved, negative 12 of 12 refused.
+
 ### Pictures are asked for at this site's address (Dec 4 2026)
 
 A tester said they couldn't see the pictures in Most listened. Their Home
