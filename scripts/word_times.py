@@ -201,7 +201,7 @@ def sim(a, b):
 
 # Each free token's letters and when each was heard, keyed by (token, start):
 # where a word's own letters start inside a token that holds more than it.
-LETTERS = {}
+TOKEN_LETTERS = {}
 
 
 def free_tokens(decoded, offset, ratio):
@@ -216,7 +216,7 @@ def free_tokens(decoded, offset, ratio):
     out = []
     for w in decoded.word_offsets:
         t = offset + w["start_offset"] * ratio
-        LETTERS[(w["word"], round(t, 3))] = [
+        TOKEN_LETTERS[(w["word"], round(t, 3))] = [
             (c["char"], offset + c["start_offset"] * ratio)
             for c in chars if w["start_offset"] <= c["start_offset"] < w["end_offset"]]
         out.append((w["word"], t))
@@ -230,7 +230,7 @@ def own_start(word, token, t):
     like the word, starting on a letter (never a mark). Only a stretch that
     would match on its own (sim >= 0.6, as rule 2 asks of a whole token)
     counts; the time is when the model heard that first letter."""
-    letters = LETTERS.get((token, round(t, 3)))
+    letters = TOKEN_LETTERS.get((token, round(t, 3)))
     if not letters:
         return None
     best, at = 0.0, None

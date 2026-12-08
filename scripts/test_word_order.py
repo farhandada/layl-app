@@ -128,21 +128,21 @@ starts96 = [7.04, 7.71, 8.57]
 ALAQ_3 = [("قَاقْرَأْ", 6.601), ("وَرَبُّكَ", 7.707), ("الْأَكْرَمُ", 8.572)]
 ALAQ_3_LETTERS = {("قَاقْرَأْ", 6.601): [("ق", 6.601), ("َ", 6.641), ("ا", 7.044), ("ق", 7.225), ("ْ", 7.265),
                                        ("ر", 7.385), ("َ", 7.446), ("أ", 7.546), ("ْ", 7.587)]}
-wt.LETTERS = dict(ALAQ_3_LETTERS)
+wt.TOKEN_LETTERS = dict(ALAQ_3_LETTERS)
 check("96:3 a stray letter glued on: the word's own letters agree", wt.agree(words96, starts96, ALAQ_3))
 off = [7.60] + starts96[1:]  # placed 0.56s after its own letters
 check("96:3 still refused when the word is placed off its own letters", not wt.agree(words96, off, ALAQ_3))
-wt.LETTERS = {}
+wt.TOKEN_LETTERS = {}
 check("96:3 without the letters: refused as before", not wt.agree(words96, starts96, ALAQ_3))
 HAWLI = {("مِنحَوْلِ", 101.653): [("م", 101.653), ("ِ", 101.713), ("ن", 101.913), ("ح", 102.113), ("َ", 102.193),
                                 ("و", 102.333), ("ْ", 102.514), ("ل", 102.614), ("ِ", 102.674)]}
-wt.LETTERS = dict(HAWLI)
+wt.TOKEN_LETTERS = dict(HAWLI)
 own = getattr(wt, "own_start", lambda *a: None)
 check("39:75 'hawli' starts on its own first letter in 'minhawli'",
       own("حَوْلِ", "مِنحَوْلِ", 101.653) == 102.113, str(own("حَوْلِ", "مِنحَوْلِ", 101.653)))
 check("39:75 a word the token does not hold has no start in it",
       own("الْعَرْشِ", "مِنحَوْلِ", 101.653) is None)
-wt.LETTERS = {}
+wt.TOKEN_LETTERS = {}
 
 print(f"\n{fails} failed" if fails else "\nall passed")
 sys.exit(1 if fails else 0)
