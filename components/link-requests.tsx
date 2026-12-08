@@ -105,7 +105,10 @@ export default function LinkRequests({ initial }: { initial: OpenRequest[] }) {
             <div className="mt-2.5 flex gap-2">
               <button
                 type="button"
-                onClick={() => router.push(`/admin?url=${encodeURIComponent(r.sourceUrl)}`)}
+                // `n` makes each tap a new address: the form clears its box
+                // after an import or a failed fetch, and a second push to
+                // the address already open would do nothing.
+                onClick={() => router.push(`/admin?url=${encodeURIComponent(r.sourceUrl)}&n=${Date.now()}`)}
                 className="flex h-11 flex-1 items-center justify-center rounded-full bg-accent text-[14px] font-bold text-black active:scale-[0.99]"
               >
                 Add

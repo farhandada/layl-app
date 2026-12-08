@@ -18,6 +18,7 @@ import "dotenv/config";
 import { prisma } from "@/lib/prisma";
 import { createSessionToken, SESSION_COOKIE } from "@/lib/auth";
 import { createTester } from "@/lib/testers";
+import { validateSourceUrl } from "@/lib/extract";
 import { declineLabel, linkLabel, LINKS_PER_DAY, MAX_PASTE_LENGTH, readLink } from "@/lib/link-read";
 import { addedText, declineLink, myLinks, openRequests, sendLink, tellAdded } from "@/lib/link-requests";
 import * as mine from "../app/api/link-requests/route";
@@ -85,6 +86,23 @@ function paste() {
   refused("a site dressed as YouTube", "https://youtube.com.evil.example/watch?v=dQw4w9WgXcQ", SITES);
   refused("another site carrying a YouTube link inside", "https://evil.example/?u=https://youtu.be/dQw4w9WgXcQ", SITES);
   check("a paste past the limit is read only up to it", !readLink("x ".repeat(MAX_PASTE_LENGTH) + V).ok);
+
+  // What the owner's import stores on the recitation is validateSourceUrl of
+  // the address Requests hands it (lib/import-pipeline.ts). "Added" is an
+  // exact match on that, so the two must be one string for every kind of link.
+  for (const sample of [
+    "https://youtu.be/dQw4w9WgXcQ?si=AbCdEf123",
+    "https://youtube.com/shorts/dQw4w9WgXcQ?feature=share",
+    "https://www.youtube.com/watch?v=dQw4w9WgXcQ?si=abc",
+    "https://www.instagram.com/some.reciter/reel/DWT22AyCXxT/?igsh=x",
+    "https://instagram.com/p/DWT22AyCXxT/",
+    "https://www.tiktok.com/@reciter.x/video/7301234567890123456?_t=8abc&_r=1",
+    "https://vm.tiktok.com/ZMabc12Xy/",
+    "https://www.tiktok.com/t/ZTabc12Xy/",
+  ]) {
+    const read = readLink(sample);
+    check(`the import files ${sample.slice(8, 40)}… under the address that was sent`, read.ok && validateSourceUrl(read.url) === read.url, read.ok ? `${read.url} → ${validateSourceUrl(read.url)}` : read.error);
+  }
 
   check("a row shows the address without its scheme", linkLabel(R) === "instagram.com/reel/DWT22AyCXxT", linkLabel(R));
   check("a decline says why", declineLabel("not_quran") === "Not added · Not Qur'an recitation");

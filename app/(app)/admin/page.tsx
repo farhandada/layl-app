@@ -9,10 +9,10 @@ import { shouldQueueWork } from "@/lib/detect-audio";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Add recitation · Layl" };
 
-type Props = { searchParams: Promise<{ reciter?: string; url?: string }> };
+type Props = { searchParams: Promise<{ reciter?: string; url?: string; n?: string }> };
 
 export default async function AdminPage({ searchParams }: Props) {
-  const [reciters, { reciter: requested, url: shared }, usedBytes, queueMode, requests] = await Promise.all([
+  const [reciters, { reciter: requested, url: shared, n: tap }, usedBytes, queueMode, requests] = await Promise.all([
     getReciters(),
     searchParams,
     // A failed read must not cost the form: the line simply isn't drawn.
@@ -55,7 +55,9 @@ export default async function AdminPage({ searchParams }: Props) {
       <AdminClient
         // A request's Add comes here by address (?url=) from this same page,
         // and the form reads its link once, on mounting: keyed so it mounts.
-        key={initialUrl}
+        // `n` is the tap (components/link-requests.tsx): the same request
+        // tapped again mounts it again.
+        key={`${initialUrl}:${tap ?? ""}`}
         reciters={reciters}
         initialReciterId={seeded?.id ?? ""}
         queueMode={queueMode}

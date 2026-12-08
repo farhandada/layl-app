@@ -33,8 +33,8 @@ export default function AddLinks({ initial }: { initial: MyLink[] }) {
   const input = useRef<HTMLInputElement>(null);
   const toast = useToast();
 
-  // What a link became changes while this screen sits open or the app is
-  // away: asked again on arriving and on coming back, never on a timer.
+  // What a link became changes while the app is away: asked again on
+  // coming back to it, never on a timer. Opening the tab reads it fresh.
   const refresh = useCallback(async () => {
     try {
       const res = await fetch("/api/link-requests", { cache: "no-store" });
@@ -45,13 +45,19 @@ export default function AddLinks({ initial }: { initial: MyLink[] }) {
       /* offline: what is on screen stays */
     }
   }, []);
+  // Only while something is still waiting: a list that is all Added or
+  // Not added has nothing left to change, and every ask wakes the database
+  // (lib/db-activity.ts), which a hundred people coming back to the app
+  // would otherwise do for nothing.
+  const waiting = links.some((l) => l.state === "sent");
   useEffect(() => {
+    if (!waiting) return;
     const onShow = () => {
       if (document.visibilityState === "visible") void refresh();
     };
     document.addEventListener("visibilitychange", onShow);
     return () => document.removeEventListener("visibilitychange", onShow);
-  }, [refresh]);
+  }, [refresh, waiting]);
 
   async function send(e: React.FormEvent) {
     e.preventDefault();
