@@ -169,6 +169,9 @@ def model_spelling(w):
     if keep and tat:
         w = re.sub("(?<!ـ)ٰ", "ـٰ", w)                       # هَـٰذَا as the model writes it
     elif not keep:
+        # ىٰ inside a word is alif as the model writes it (أَرَانِي, وَسَقَاهُمْ:
+        # all 12 such words in its free readings, Dec 8 2026); at the end it stays.
+        w = re.sub("ىٰ(?=[" + LETTERS + "])", "ا", w)
         w = w.replace("ىٰ", "\0").replace("ٰ", "ا").replace("\0", "ىٰ")  # dagger alif -> alif; ىٰ stays
     w = re.sub("ى(?!ٰ)(?=.)", "ي", w)                       # ى inside a word -> ي
     w = re.sub("ِى$", "ِي", w)                                # final ى after kasra -> ي

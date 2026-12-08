@@ -3987,6 +3987,21 @@ The prototype named its letter-times table `LETTERS`, the alphabet
 such words). Re-measured with the fix: the same 24 gained, none lost, 0 of
 2,535 starts moved, negative 12 of 12 refused.
 
+### Word by word spells ىٰ inside a word as alif (Dec 8 2026)
+
+Yusuf 36's أَرَىٰنِي, held 2.1s and read alone, was heard "araani"; told
+the word as أَرَىٰنِي (`model_spelling` kept every ىٰ) it scored 0.67
+against itself and 0.86 against its neighbour إِنِّي, so rule 3 refused.
+Not loosened: the spelling was checked instead. In the model's own free
+readings (every probe and control log, text echoes excluded) 12 of the
+211 corpus words with ىٰ inside a word were heard, and all 12 written with
+alif (أَرَانِي, وَسَقَاهُمْ, فَأَنْسَاهُمْ, نَرَاكَ…), none with ىٰ. Word-final
+ىٰ (مُوسَىٰ) stays as the model writes it.
+
+Measured with it (probe, four controls, negative, against 2d40962): Yusuf 36
+gained, nothing lost, 0 of 2,785 starts moved, negative 12 of 12 refused.
+`pnpm test:word-spelling` holds two such words and fails on the old code.
+
 ### Pictures are asked for at this site's address (Dec 4 2026)
 
 A tester said they couldn't see the pictures in Most listened. Their Home

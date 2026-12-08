@@ -21,6 +21,8 @@ PAIRS = [
     # a bare consonant inside a word (Dec 8: a table named LETTERS hid
     # the alphabet and 625 words lost these sukuns unnoticed)
     ("وَأَنزَلْنَآ", "وَأَنْزَلْنَا"), ("تَنكِيلًا", "تَنْكِيلًا"),
+    # ىٰ inside a word is alif (Yusuf 36, rule 3 refused "araani" for it)
+    ("أَرَىٰنِىٓ", "أَرَانِي"), ("وَسَقَىٰهُمْ", "وَسَقَاهُمْ"),
 ]
 
 fails = 0
