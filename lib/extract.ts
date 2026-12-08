@@ -4,6 +4,7 @@
  * Every child process is spawned with execFile and an argv array — never a
  * shell string — so a hostile URL cannot inject commands.
  */
+import { siteForHost, type SourceSite } from "@/lib/extract-sites";
 import { execFile } from "node:child_process";
 import { canonicalSourceUrl } from "@/lib/source-url";
 import { promises as fs } from "node:fs";
@@ -31,34 +32,10 @@ const DOWNLOAD_TIMEOUT_MS = 10 * 60_000;
  */
 export const MAX_DURATION_SECONDS = 4 * 60 * 60;
 
-export type SourceSite = "youtube" | "tiktok" | "instagram";
-
-const HOSTS: Record<SourceSite, string[]> = {
-  youtube: [
-    "youtube.com",
-    "www.youtube.com",
-    "m.youtube.com",
-    "music.youtube.com",
-    "youtu.be",
-  ],
-  tiktok: ["tiktok.com", "www.tiktok.com", "vm.tiktok.com", "m.tiktok.com"],
-  instagram: [
-    "instagram.com",
-    "www.instagram.com",
-    "m.instagram.com",
-    "instagr.am",
-  ],
-};
-
-const HOST_TO_SITE = new Map<string, SourceSite>(
-  Object.entries(HOSTS).flatMap(([site, hosts]) =>
-    hosts.map((h) => [h, site as SourceSite] as const),
-  ),
-);
-
-export function siteForHost(hostname: string): SourceSite | null {
-  return HOST_TO_SITE.get(hostname.toLowerCase()) ?? null;
-}
+// The sites and their hosts live in lib/extract-sites.ts, which imports
+// nothing: a tester's pasted link is checked against the same list
+// (lib/link-read.ts) without pulling yt-dlp's wrapper in with it.
+export { siteForHost, type SourceSite } from "@/lib/extract-sites";
 
 export class ExtractError extends Error {
   /**

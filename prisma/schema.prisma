@@ -323,6 +323,7 @@ model Account {
   feedback          Feedback[]
   circleMembers     CircleMember[]
   circlesMade       Circle[]
+  linkRequests      LinkRequest[]
 }
 
 /// What a tester wrote to the owner from Account → Send feedback, read under
@@ -672,4 +673,37 @@ model InviteGroup {
   name      String
   createdAt DateTime  @default(now())
   members   Account[]
+}
+
+/// Where a tester's link stands as far as a person decided it. "Added" is not
+/// here on purpose: a link is added when a published recitation carries its
+/// address, which is read each time (lib/link-requests.ts), never latched —
+/// a recitation unpublished or deleted later stops saying Added by itself.
+enum LinkRequestStatus {
+  sent
+  declined
+}
+
+/// A link a tester sent from their Add tab, for the owner to import (Dec 8
+/// 2026). Nothing here runs anything: the worker reads ImportJob, never this,
+/// so a stranger's address reaches yt-dlp only after the owner opens it in
+/// their own Add page.
+model LinkRequest {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  accountId String
+  account   Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  /// Canonical (lib/source-url.ts), so it equals Track.sourceUrl once imported
+  /// and two people sending one video send the same string.
+  sourceUrl String
+  status    LinkRequestStatus @default(sent)
+  /// Why it was declined: a key of DECLINE_REASONS, or null for no reason given.
+  reason    String?
+  /// When this person was told it had been added, whether or not a
+  /// notification could go; null until then.
+  notifiedAt DateTime?
+
+  @@unique([accountId, sourceUrl])
+  @@index([status, createdAt])
+  @@index([sourceUrl])
 }

@@ -106,6 +106,7 @@ const PERSONAL_WRITES: Record<string, string[]> = {
   "/api/follows": ["POST"],
   "/api/clips": ["POST"],
   "/api/feedback": ["POST"],
+  "/api/link-requests": ["POST"],
   "/api/playlists": ["POST"],
   "/api/playlists/x1": ["PATCH", "DELETE"],
   "/api/playlists/x1/tracks": ["POST", "PATCH", "DELETE"],
@@ -200,7 +201,7 @@ async function main() {
 
     const adminPage = await through("/admin", "GET", ta);
     check("tester opening /admin is sent home", adminPage.status === 307 || adminPage.status === 308);
-    // The tester's Add tab (app/(app)/add): a screen that says it's coming.
+    // The tester's Add tab (app/(app)/add): where they send a link.
     // It must open, and opening it must not have widened what /admin refuses.
     const soon = await through("/add", "GET", ta);
     check("tester opening /add is let through", soon.next);
@@ -542,6 +543,7 @@ async function main() {
     }));
     await prisma.feedback.create({ data: { accountId: c.id, fromName: "test-accounts C", message: "to be deleted" } });
     await circles.POST(req("/api/circles", "POST", tc, { name: "test-accounts C's circle" }));
+    await prisma.linkRequest.create({ data: { accountId: c.id, sourceUrl: "https://example.test/test-accounts-c" } });
     const held = async (id: string) =>
       (await prisma.favorite.count({ where: { accountId: id } })) +
       (await prisma.playlist.count({ where: { accountId: id } })) +
@@ -550,12 +552,13 @@ async function main() {
       (await prisma.listenDay.count({ where: { accountId: id } })) +
       (await prisma.trackState.count({ where: { accountId: id } })) +
       (await prisma.feedback.count({ where: { accountId: id } })) +
+      (await prisma.linkRequest.count({ where: { accountId: id } })) +
       (await prisma.circleMember.count({ where: { accountId: id } }));
     await prisma.clipThemeTaste.create({ data: { accountId: c.id, theme: "stories", liked: 1 } });
     const heldBefore = await held(c.id);
     const othersHeld = [await held(b.id), await held("owner")];
     const gone = await removeSelf.POST(req("/api/account/delete", "POST", tc));
-    check("C had something of every kind to lose", heldBefore >= 8, `${heldBefore} rows`);
+    check("C had something of every kind to lose", heldBefore >= 9, `${heldBefore} rows`);
     check("Delete my data answers and clears the sign-in", gone.status === 200 && (gone.headers.get("set-cookie") ?? "").includes(`${SESSION_COOKIE}=;`));
     check("C's account is gone", (await prisma.account.count({ where: { id: c.id } })) === 0);
     check("…and every row kept under it, feedback included", (await held(c.id)) === 0, `${await held(c.id)} left`);

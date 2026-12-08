@@ -1,0 +1,111 @@
+<!doctype html><meta charset="utf-8">
+<style>
+@font-face{font-family:Amiri;src:url(amiri-arabic.woff2)}
+*{box-sizing:border-box;margin:0}
+:root{--bg:#080d13;--surface:#0f161e;--s2:#162029;--border:#202b37;--text:#f4f4f5;--muted:#97a3b0;--accent:#34d399;--soft:#0a4d38}
+body{width:402px;height:874px;overflow:hidden;background:var(--bg);color:var(--text);font:15px/1.3 -apple-system,system-ui;position:relative}
+.island{position:absolute;top:11px;left:138px;width:126px;height:37px;border-radius:20px;background:#000;z-index:9}
+.clock{position:absolute;top:21px;left:52px;font-weight:600;font-size:17px;z-index:9}
+.sig{position:absolute;top:23px;right:34px;display:flex;gap:6px;align-items:center;z-index:9}
+.sig i{display:block;background:#fff;border-radius:2px}
+.tabs{position:absolute;left:0;right:0;bottom:0;height:84px;padding:8px 6px 0;display:flex;background:linear-gradient(#080d13e6,#080d13);border-top:1px solid #141c25;z-index:8}
+.tabs div{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:10.5px;font-weight:600;color:var(--muted)}
+.tabs .on{color:var(--accent)}
+.home{position:absolute;bottom:8px;left:134px;width:134px;height:5px;border-radius:3px;background:#fff;z-index:9}
+.page{position:absolute;inset:62px 0 84px;padding:16px 20px 0;overflow:hidden}
+h1{font-size:30px;line-height:1.05;font-weight:900;letter-spacing:-.03em}
+h3{font-size:13px;font-weight:700;color:var(--muted);letter-spacing:.02em;margin:22px 0 4px;display:flex;justify-content:space-between}
+.muted{color:var(--muted)}
+.card{border-radius:14px;border:1px solid var(--border);background:var(--surface)}
+.field{display:flex;align-items:center;gap:10px;height:52px;padding:0 8px 0 14px}
+.field span{flex:1;font-size:16px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.field span.t{color:var(--text);font-family:ui-monospace,Menlo;font-size:13.5px}
+.pill{height:36px;padding:0 14px;border-radius:18px;background:var(--s2);font-weight:700;font-size:14px;display:flex;align-items:center}
+.btn{height:52px;border-radius:26px;background:var(--accent);color:#000;font-weight:800;font-size:16px;display:flex;align-items:center;justify-content:center;margin-top:12px}
+.btn.off{background:var(--s2);color:#5d6976}
+.row{display:flex;align-items:center;gap:12px;height:68px}
+.tile{width:48px;height:48px;border-radius:8px;background:var(--s2);flex:none;display:flex;align-items:center;justify-content:center;font-family:Amiri;font-size:16px}
+.row b{display:block;font-size:15.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row p{font-size:13px;color:var(--muted);margin-top:1px;white-space:nowrap}
+.row .tx{min-width:0;flex:1}
+.g{color:var(--accent);font-weight:700}
+.play{width:36px;height:36px;border-radius:50%;background:var(--accent);flex:none;display:flex;align-items:center;justify-content:center}
+/* option 1 steps */
+.step{display:grid;grid-template-columns:28px 1fr;column-gap:14px}
+.num{width:28px;height:28px;border-radius:50%;background:var(--accent);color:#000;font-weight:800;font-size:13px;display:flex;align-items:center;justify-content:center}
+.num.n{background:none;border:2px solid var(--border);color:var(--muted)}
+.rail{display:flex;flex-direction:column;align-items:center}
+.rail u{flex:1;width:2px;background:var(--border);margin-top:6px;border-radius:2px}
+.step h2{font-size:17px;font-weight:800;margin-top:2px}
+.step .l{font-size:14px;color:var(--muted);margin:2px 0 10px}
+.bars{display:flex;align-items:center;gap:2px;height:40px;flex:1;overflow:hidden}
+.bars i{width:3px;border-radius:2px;background:#2a3644;flex:none}
+/* option 2 mini steps */
+.mini{display:flex;align-items:flex-start;justify-content:space-between;margin-top:34px}
+.mini div{width:96px;text-align:center;font-size:13px;font-weight:700}
+.mini .ic{width:52px;height:52px;border-radius:50%;background:var(--surface);border:1px solid var(--border);margin:0 auto 8px;display:flex;align-items:center;justify-content:center}
+.mini s{flex:1;height:2px;background:var(--border);margin-top:26px;text-decoration:none}
+/* option 3 */
+.comp{position:absolute;left:12px;right:12px;bottom:96px;display:flex;gap:8px;align-items:center;z-index:8}
+.comp .card{flex:1;border-radius:26px}
+.send{width:52px;height:52px;border-radius:50%;background:var(--accent);flex:none;display:flex;align-items:center;justify-content:center}
+.send.off{background:var(--s2)}
+.job{padding:12px 14px;margin-top:10px}
+.prog{display:flex;align-items:center;margin-top:12px;font-size:11.5px;font-weight:700;color:var(--muted)}
+.prog i{width:9px;height:9px;border-radius:50%;background:var(--border);flex:none}
+.prog u{flex:1;height:2px;background:var(--border);margin:0 6px}
+.prog .d{background:var(--accent)}
+.labs{display:flex;justify-content:space-between;font-size:11.5px;font-weight:700;color:var(--muted);margin-top:5px}
+.labs .d{color:var(--accent)}
+</style>
+<body>
+<div class="island"></div><div class="clock">9:41</div>
+<div class="sig"><i style="width:17px;height:11px"></i><i style="width:15px;height:11px;border-radius:6px 6px 2px 2px"></i><i style="width:25px;height:12px;border-radius:4px"></i></div>
+<div class="page" id="page"></div>
+<div id="extra"></div>
+<div class="tabs" id="tabs"></div><div class="home"></div>
+<script>
+const q=new URLSearchParams(location.search),v=q.get("v")||"1",filled=q.get("s")==="filled";
+const L='fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"';
+const ico={Home:`<path d="M4.5 10.6 12 4l7.5 6.6V19a1.5 1.5 0 0 1-1.5 1.5h-3.5V15a1 1 0 0 0-1-1h-3a1 1 0 0 0-1 1v5.5H6A1.5 1.5 0 0 1 4.5 19Z" ${L}/>`,
+Search:`<g ${L}><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></g>`,
+Discover:`<g ${L}><path d="M8.5 3.5h7a5 5 0 0 1 5 5v7a5 5 0 0 1-5 5h-7a5 5 0 0 1-5-5v-7a5 5 0 0 1 5-5Z"/><path d="M10 8.4v7.2l6-3.6Z"/></g>`,
+Library:`<g ${L}><path d="M5 4.5v15M10 4.5v15M14.6 5.4l4.6 14"/></g>`,
+Add:`<path d="M12 2.5a9.500 9.500 0 1 0 0 19 9.500 9.500 0 0 0 0-19Z M10.900 8a1.100 1.100 0 0 1 2.200 0v2.900H16a1.100 1.100 0 0 1 0 2.200h-2.900V16a1.100 1.100 0 0 1-2.200 0v-2.900H8a1.100 1.100 0 0 1 0-2.200h2.900Z" fill="currentColor" fill-rule="evenodd"/>`};
+tabs.innerHTML=Object.keys(ico).map(k=>`<div class="${k==="Add"?"on":""}"><svg viewBox="0 0 24 24" width="26" height="26">${ico[k]}</svg>${k}</div>`).join("");
+const link=(c="#97a3b0",s=18)=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="2" stroke-linecap="round"><path d="M9 17H7A5 5 0 0 1 7 7h2M15 7h2a5 5 0 0 1 0 10h-2M8 12h8"/></svg>`;
+const tri=`<svg width="13" height="13" viewBox="0 0 24 24" style="margin-left:2px"><path d="M6 3.500l15 8.500-15 8.500z" fill="#000"/></svg>`;
+const arrow=(c)=>`<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg>`;
+const field=(typed,h)=>`<div class="card field" ${h?`style="height:${h}px"`:""}>${link()}<span class="${typed?"t":""}">${typed?"youtube.com/watch?v=Qm3x…":"Paste a link"}</span>${typed?"":`<div class="pill">Paste</div>`}</div>`;
+// The three links every filled screen shows: one added, one waiting, one refused.
+const rows=()=>`
+<div class="row"><div class="tile">الإسراء</div><div class="tx"><b>Al-Isra · 1–14</b><p>Youssef Gebril · <span class="g">Added</span></p></div><div class="play">${tri}</div></div>
+<div class="row"><div class="tile">${link()}</div><div class="tx"><b>instagram.com/reel/C9xQ2…</b><p>Sent today</p></div></div>
+<div class="row"><div class="tile">${link("#5d6976")}</div><div class="tx"><b class="muted">tiktok.com/@nasheeds/video/73…</b><p>Not added · Not Qur'an recitation</p></div></div>`;
+const bars=[14,22,30,18,26,34,20,12,28,36,24,16,30,22,14,26,32,18,24,12,20,28,16,22,30,14].map(h=>`<i style="height:${h}px"></i>`).join("");
+let h="";
+if(v==="1"){
+ h=`<h1>Add your own recitations</h1><div style="margin-top:22px">
+ <div class="step"><div class="rail"><div class="num">1</div><u></u></div><div style="padding-bottom:16px"><h2>Paste a link</h2><p class="l">YouTube, Instagram or TikTok</p>${field(false,48)}</div></div>
+ <div class="step"><div class="rail"><div class="num n">2</div><u></u></div><div style="padding-bottom:16px"><h2>Layl listens</h2><p class="l">Qur'an only. It names the surah and ayat.</p>${filled?"":`<div class="card" style="display:flex;gap:14px;align-items:center;padding:12px 14px"><div class="bars">${bars}</div><div style="text-align:right"><div style="font-family:Amiri;font-size:22px;line-height:1.2;color:#5d6976">الإسراء</div><div style="font-size:12px;font-weight:700;color:#5d6976">Ayat 1–14</div></div></div>`}</div></div>
+ <div class="step"><div class="rail"><div class="num n">3</div></div><div><h2>Ready to play</h2><p class="l">Follow along, ayah by ayah.</p>${filled?"":`<div class="card" style="padding:10px;display:flex;gap:12px;align-items:center"><div class="tile" style="color:#5d6976">الإسراء</div><div class="tx" style="flex:1"><b style="font-size:15px;color:#5d6976">Al-Isra · 1–14</b><p class="muted" style="font-size:13px;color:#5d6976">Youssef Gebril</p></div><div class="play" style="background:var(--s2)"></div></div>`}</div></div></div>
+ ${filled?`<h3>Your links <span>3</span></h3>${rows()}`:""}`;
+}
+if(v==="2"){
+ h=`<h1>Add</h1><p class="muted" style="margin:6px 0 18px;font-size:15px">YouTube · Instagram · TikTok</p>${field(false)}<div class="btn off">Send</div>
+ ${filled?`<h3 style="margin-top:30px">Your links <span>3</span></h3>${rows()}`:`<div class="mini">
+ <div><div class="ic">${link("#34d399",22)}</div>Paste a link</div><s></s>
+ <div><div class="ic"><svg width="24" height="22" viewBox="0 0 24 22">${[6,14,20,10,16].map((b,i)=>`<rect x="${1+i*5}" y="${11-b/2}" width="3" height="${b}" rx="1.5" fill="#34d399"/>`).join("")}</svg></div>Layl listens</div><s></s>
+ <div><div class="ic"><svg width="18" height="18" viewBox="0 0 24 24"><path d="M6 3.500l15 8.500-15 8.500z" fill="#34d399"/></svg></div>Ready to play</div></div>`}`;
+}
+if(v==="3"){
+ const job=(t,s,n,sub)=>`<div class="card job"><div class="row" style="height:auto">${t}<div class="tx">${s}</div>${n===3?`<div class="play">${tri}</div>`:""}</div>${n<0?"":`<div class="prog"><i class="d"></i><u class="${n>1?"d":""}"></u><i class="${n>1?"d":""}"></i><u class="${n>2?"d":""}"></u><i class="${n>2?"d":""}"></i></div><div class="labs"><span class="d">Sent</span><span class="${n>1?"d":""}">Listening</span><span class="${n>2?"d":""}">Ready</span></div>`}</div>`;
+ h=`<h1>Add</h1>`+(filled?
+  job(`<div class="tile">${link("#5d6976")}</div>`,`<b class="muted">tiktok.com/@nasheeds/video/73…</b><p>Not added · Not Qur'an recitation</p>`,-1)+
+  job(`<div class="tile">الإسراء</div>`,`<b>Al-Isra · 1–14</b><p>Youssef Gebril</p>`,3)+
+  job(`<div class="tile">${link()}</div>`,`<b>instagram.com/reel/C9xQ2…</b><p>Sent today</p>`,1)
+  :`<div style="position:absolute;left:0;right:0;top:230px;text-align:center"><div style="width:64px;height:64px;border-radius:50%;background:var(--surface);border:1px solid var(--border);margin:0 auto 16px;display:flex;align-items:center;justify-content:center">${link("#34d399",28)}</div><div style="font-size:19px;font-weight:800">Add your own recitations</div><p class="muted" style="margin-top:6px">YouTube · Instagram · TikTok</p></div>`);
+ extra.innerHTML=`<div class="comp">${field(false).replace('class="card field"','class="card field" style="padding-left:18px"')}<div class="send off">${arrow("#5d6976")}</div></div>`;
+}
+page.innerHTML=h;
+</script>

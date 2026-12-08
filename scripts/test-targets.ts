@@ -353,13 +353,14 @@ async function sweep(page: Page, who: "tester" | "owner") {
     await page.waitForTimeout(1200);
     check("owner: /add goes on to the Add screen", new URL(page.url()).pathname === "/admin", page.url());
   } else {
-    check("tester: the Add tab says Available soon", landed === "/add" && /Available soon/.test(main), `${landed}: ${main.slice(0, 60)}`);
-    // Nothing that adds, and since Nov 24 2026 nothing to press at all: the
-    // five turning cards and their dots became three steps on one line.
-    const controls = await page.locator("main a[href], main input, main textarea, main form, main button").count();
-    check("tester: nothing to add with on it", controls === 0, `${controls} controls`);
-    const steps = await page.locator("main ol > li").count();
-    check("tester: how it works is three steps", steps === 3, `${steps} steps`);
+    // It said "Available soon" until Dec 8 2026; now it is where a tester
+    // sends a link (components/add-links.tsx). One field and Send, and
+    // nothing that uploads, picks a reciter or names a surah.
+    check("tester: the Add tab is theirs to send a link from", landed === "/add" && /YouTube · Instagram · TikTok/.test(main), `${landed}: ${main.slice(0, 60)}`);
+    const fields = await page.locator("main input, main textarea, main select").count();
+    check("tester: one field, the link", fields === 1 && (await page.getByLabel("Link", { exact: true }).count()) === 1, `${fields} fields`);
+    check("tester: no file to choose", (await page.locator('main input[type="file"]').count()) === 0);
+    check("tester: Send waits for a link", await page.getByRole("button", { name: "Send", exact: true }).isDisabled());
     await page.goto(`${BASE}/admin`);
     await page.waitForTimeout(1200);
     check("tester: /admin still goes Home", new URL(page.url()).pathname === "/", page.url());

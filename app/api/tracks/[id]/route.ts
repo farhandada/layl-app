@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { normalizeAyahRange } from "@/lib/parse-title";
 import { prisma } from "@/lib/prisma";
+import { tellAdded } from "@/lib/link-requests";
 import { pruneReciterIfOrphaned } from "@/lib/reciter-cleanup";
 import { deleteObject, storageKeyFor } from "@/lib/storage";
 import { ayahRangeProblem, surahName } from "@/lib/surahs";
@@ -117,6 +118,11 @@ export async function PATCH(req: Request, ctx: Ctx) {
     await pruneReciterIfOrphaned(existing.reciterId).catch((err) => {
       console.error(`failed to prune reciter ${existing.reciterId}`, err);
     });
+  }
+  // A draft just went into the library: anyone who sent its link from their
+  // Add tab is told (lib/link-requests.ts). Never fatal to the save.
+  if (data.publishedAt && track.sourceUrl) {
+    await tellAdded().catch((err) => console.error("link-requests: telling failed", err));
   }
   return NextResponse.json({ ok: true, track });
 }

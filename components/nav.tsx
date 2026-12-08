@@ -24,20 +24,21 @@ const LINKS = [
   { href: "/admin", label: "Add", icon: "add" },
 ] as const;
 
-/** Where a tester's Add tab goes: app/(app)/add, which says it's coming. */
-const ADD_SOON_PATH = "/add";
+/** Where a tester's Add tab goes: app/(app)/add, where they send a link. */
+const TESTER_ADD_PATH = "/add";
 
 /**
  * The tabs this person gets. Everyone has the same five in the same places;
  * only the owner's Add adds anything. A tester had four until Nov 21 2026,
- * when the owner asked for Add to show for them too, as coming soon. Their
+ * when the owner asked for Add to show for them too, as coming soon; since
+ * Dec 8 2026 it is where they send a link for the owner to import. Their
  * tab never points at /admin: proxy.ts would only send them Home from it.
  */
 function useLinks() {
   const canEdit = useCanEdit();
   return canEdit
     ? LINKS
-    : LINKS.map((l) => (l.href === "/admin" ? { ...l, href: ADD_SOON_PATH } : l));
+    : LINKS.map((l) => (l.href === "/admin" ? { ...l, href: TESTER_ADD_PATH } : l));
 }
 
 /**

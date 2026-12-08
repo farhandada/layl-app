@@ -11,6 +11,7 @@
     "test:aameen": "tsx scripts/test-aameen.ts",
     "test:ayah-of-the-day": "tsx scripts/test-ayah-of-the-day.ts",
     "test:drafts": "tsx --conditions=react-server scripts/test-drafts.ts",
+    "test:link-requests": "tsx --conditions=react-server scripts/test-link-requests.ts",
     "test:accounts": "tsx --conditions=react-server scripts/test-accounts.ts",
     "test:detect-truncation": "tsx scripts/test-detect-truncation.ts",
     "test:edit-map": "tsx scripts/test-edit-map.ts",

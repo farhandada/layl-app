@@ -166,6 +166,7 @@ export async function resetIfTutorial(accountId: string): Promise<boolean> {
     prisma.trackState.deleteMany({ where: mine }),
     prisma.pushSubscription.deleteMany({ where: mine }),
     prisma.feedback.deleteMany({ where: mine }),
+    prisma.linkRequest.deleteMany({ where: mine }),
     prisma.account.updateMany({
       where,
       data: { avatar: null, dailyGoalSeconds: 300, inviteLinkUsedAt: null },

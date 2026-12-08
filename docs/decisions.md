@@ -4082,6 +4082,53 @@ Checked in WebKit at iPhone size on the local copy of that batch: Home said
 New on four rows for a tester and three for the owner (who had played
 Al-Baqarah); Hassan Saleh's page said it on none for either.
 
+### A tester sends a link; the owner's Mac adds it (Dec 8 2026)
+
+The owner, the day they opened Layl to about a hundred new people ("they
+comment layl on my post and I send them an invite code") and wanted them to
+"experience uploading": "in the add part, they basically see links and the
+links come to me. then my mac is the one who uploads it. and they would get a
+notification once it's built… that way we can tweak it out later." Asked
+whether a link should import by itself or wait: **"Wait for my tap."** The
+screen is option 2 of three in `mockups/add` ("field first, then your links").
+
+- **Nothing runs on a tester's word.** A sent link is a `LinkRequest` row
+  (`lib/link-requests.ts`); the worker claims only `ImportJob` rows that are
+  `queued`, so a stranger's address reaches yt-dlp only when the owner taps Add
+  on it under Requests, which opens `/admin?url=` — the owner's own import,
+  recitation gate, draft and review, unchanged. Opening uploads outright was
+  weighed and left: a recitation doesn't record who added it, every upload
+  would queue on one Mac and land as a draft, and it wanted a privacy line, a
+  quota and tests in one evening.
+- **The paste is read by a pure function** (`lib/link-read.ts`): the first
+  thing shaped like an address is taken out of whatever the Share sheet handed
+  over, must be on a site the import reads (`lib/extract-sites.ts`, one list
+  with `lib/extract.ts`) and must name one video — a channel, a profile, a
+  playlist and Instagram's `/share/` addresses are refused with what to paste
+  instead. No probe: the server stores a row and fetches nothing.
+- **Added is read, never written.** A link is added while a *published*
+  recitation carries its address; a draft says nothing, a split answers with
+  its first piece, an unpublished recitation stops saying Added, and a
+  recitation outranks an earlier decline. Stored are only the decline (with a
+  reason from `DECLINE_REASONS`) and that the person was told.
+- **Five links a day per account** (`LINKS_PER_DAY`); a link Layl already has
+  costs none and answers "Already in Layl". The first count used
+  `NOT: { notifiedAt: <date> }`, which in SQL drops every NULL — every link
+  still waiting — so a sixth went through; the test caught it the day it was
+  written.
+- **Telling them** (`tellAdded`): from the owner's save that publishes a draft
+  and from the owner's Add page (the Mac's worker has no push keys). The Add
+  tab's list is the channel that always works; a notification goes too where
+  the phone has them on, **in the 9 AM to 10 PM window and at most one a day
+  per account**. It is *not* one of the timed kinds: it has no switch in
+  Settings and does not take or wait for the day's one daytime turn
+  (`daytimeTurnFree`), being an answer to something that person asked for.
+  That is a departure from "one daytime notification of any other kind per
+  day" made to ship the same night; told to the owner, theirs to reverse.
+- `pnpm test:link-requests` holds every case: 38 pastes, then the rows (two
+  people and one link, two taps at once, the day's five, a draft, a publish, an
+  unpublish, a split, a decline, a failed import, deleting an account).
+
 ## Conventions
 
 - **Comments explain *why*, not *what*.** Most valuable on the non-obvious

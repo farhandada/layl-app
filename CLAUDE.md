@@ -377,6 +377,11 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   the code always; groups at `/g/<code>`; one tutorial account resets on
   sign-in. Invite text must not parse as a link (`inviteMessage`).
 - Settings → Testers needs `TESTERS_CODE`.
+- **A tester's Add sends a link and runs nothing** (`lib/link-requests.ts`,
+  `lib/link-read.ts`): it waits under Requests on the owner's Add page for
+  the owner's tap, which is the owner's own import. "Added" is read off a
+  published recitation with that address, never stored. Five a day
+  (`LINKS_PER_DAY`). `pnpm test:link-requests`.
 - **The privacy policy (`components/privacy-policy.tsx`) must stay true**: a new
   per-person table, tracker, cookie or service means a line and a new date.
   Caddy logs nothing identifying (`deploy/Caddyfile`; recreate caddy after

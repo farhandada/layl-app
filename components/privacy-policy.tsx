@@ -11,7 +11,7 @@
  * prisma/schema.prisma (Account, Favorite, Playlist, ReciterFollow,
  * ListenDay, ReciterListenDay, TrackState, ClipTaste, ClipThemeTaste,
  * PushSubscription,
- * Feedback, CircleMember; a Circle's own row holds its name and who made
+ * Feedback, LinkRequest, CircleMember; a Circle's own row holds its name and who made
  * it); "Storage on your phone" is the session and tz cookies plus
  * lib/downloads.ts and localStorage; "Services" is where the app, database,
  * audio and pushes actually go; "How long" is DELETE in
@@ -19,7 +19,7 @@
  * .github/workflows/backup-db.yml; "no access logs" is deploy/Caddyfile. A
  * new per-person table, tracker or service means a line here first.
  */
-export const POLICY_UPDATED = "5 December 2026";
+export const POLICY_UPDATED = "8 December 2026";
 export const POLICY_CONTACT = "farhanmdada@gmail.com";
 
 const SUMMARY = [
@@ -103,6 +103,10 @@ export default function PrivacyPolicy() {
           have not; it shows what the circle’s board already shows its members.
         </Item>
         <Item title="Feedback.">Anything you choose to send us from the app.</Item>
+        <Item title="Links you send.">
+          The address of any video you send from Add, kept with your account so we can add the recitation and
+          tell you when it is in. We do not open the link until the developer chooses to add it.
+        </Item>
       </Section>
 
       <Section n={3}>
@@ -116,14 +120,14 @@ export default function PrivacyPolicy() {
       <Section n={4}>
         <p className="mb-2.5">
           Only to run Layl for you: to keep your place, count your streak, send the notifications you asked for, suggest
-          passages you may like, and read your feedback.
+          passages you may like, read your feedback, and add the recitations you send links to.
         </p>
         <p className="mb-2.5">
           We do not sell your information, rent it, use it for advertising, or share it with anyone for their own
           purposes.
         </p>
         <p>
-          The developer can see each account’s name and the feedback it sent, and not when it last opened Layl, which is not recorded.
+          The developer can see each account’s name, the feedback it sent and the links it sent from Add, and not when it last opened Layl, which is not recorded.
           The app shows the developer nothing about anyone’s listening: not what you played, not how long, not
           totals across everyone, and not who listened most. How often each recitation is played, and how
           often each reciter’s passages are heard through or skipped in Discover, are counted as totals with
