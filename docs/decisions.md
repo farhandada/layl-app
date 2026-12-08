@@ -4119,12 +4119,13 @@ screen is option 2 of three in `mockups/add` ("field first, then your links").
 - **Telling them** (`tellAdded`): from the owner's save that publishes a draft
   and from the owner's Add page (the Mac's worker has no push keys). The Add
   tab's list is the channel that always works; a notification goes too where
-  the phone has them on, **in the 9 AM to 10 PM window and at most one a day
-  per account**. It is *not* one of the timed kinds: it has no switch in
-  Settings and does not take or wait for the day's one daytime turn
-  (`daytimeTurnFree`), being an answer to something that person asked for.
-  That is a departure from "one daytime notification of any other kind per
-  day" made to ship the same night; told to the owner, theirs to reverse.
+  the phone has them on, **every time and at any hour**. It is not one of the
+  timed kinds: no switch in Settings (the policy says so), no part in the
+  day's one daytime turn (`daytimeTurnFree`). It shipped held to 9 AM to
+  10 PM and one a day per account; asked which rule it should keep, the owner
+  said: "just whenever someone's upload is in the app and ready to play
+  fully, all good, they get a noti." Ready means published: a draft tells no
+  one.
 - `pnpm test:link-requests` holds every case: 38 pastes, then the rows (two
   people and one link, two taps at once, the day's five, a draft, a publish, an
   unpublish, a split, a decline, a failed import, deleting an account).

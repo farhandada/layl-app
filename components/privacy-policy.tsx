@@ -105,7 +105,8 @@ export default function PrivacyPolicy() {
         <Item title="Feedback.">Anything you choose to send us from the app.</Item>
         <Item title="Links you send.">
           The address of any video you send from Add, kept with your account so we can add the recitation and
-          tell you when it is in. We do not open the link until the developer chooses to add it.
+          tell you when it is in, with a notification if you have them on. We do not open the link until the
+          developer chooses to add it.
         </Item>
       </Section>
 
@@ -188,7 +189,7 @@ export default function PrivacyPolicy() {
         </Item>
         <Item title="Turn things off.">
           Each kind of notification can be switched off in Settings → Notifications, or all of them in your phone’s
-          notification settings.
+          notification settings. The one that answers a link you sent has no switch of its own.
         </Item>
         <Item title="Ask us.">
           For a copy of your data, a correction, or any other request, write to the address below. We answer within

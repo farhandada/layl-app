@@ -26,7 +26,8 @@ import type { PlayerTrack } from "@/lib/types";
 
 /**
  * `notifiedAt` for a link Layl already had when it was sent: there was never
- * anything to tell, and it must not count as the day's one notification.
+ * anything to tell. A date, not null, so it is never picked up as waiting,
+ * and one no real telling can have, so the day's five can leave it out.
  */
 const NOTHING_TO_TELL = new Date(0);
 
@@ -236,8 +237,9 @@ export function addedText(titles: string[]) {
  *
  * Marked told before anything is sent, so a send that hangs can't repeat,
  * and marked whether or not a notification goes: the Add tab is what tells
- * a person without notifications. One notification a day per account — the
- * rest of that day's are in the list they will open from the first.
+ * a person without notifications. Everything of one person's published in
+ * the same save goes as one notification; otherwise each has its own, at
+ * whatever hour it is ready (the owner's word, Dec 8 2026).
  */
 export async function tellAdded(now = new Date()): Promise<number> {
   const waiting = await prisma.linkRequest.findMany({
@@ -271,16 +273,8 @@ export async function tellAdded(now = new Date()): Promise<number> {
   }
   let sent = 0;
   for (const [accountId, mine] of byAccount) {
-    const toldToday = await prisma.linkRequest.count({
-      where: {
-        accountId,
-        // Before this call's own marks, and after NOTHING_TO_TELL.
-        notifiedAt: { gt: new Date(now.getTime() - 20 * 3_600_000), lt: now },
-      },
-    });
-    if (toldToday > 0) continue;
     try {
-      sent += await pushLinksAdded(accountId, addedText(mine), now);
+      sent += await pushLinksAdded(accountId, addedText(mine));
     } catch (err) {
       console.error(`link-requests: telling ${accountId} failed`, err);
     }

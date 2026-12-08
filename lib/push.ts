@@ -9,8 +9,6 @@ import { addDays, met } from "@/lib/streak";
 import type { ScheduleSub } from "@/lib/push-schedule";
 import {
   daytimeTurnFree,
-  DAYTIME_FROM_MINUTES,
-  DAYTIME_UNTIL_MINUTES,
   type NotifyKind,
   circleDue,
   circleText,
@@ -348,15 +346,16 @@ async function push(
  *
  * Not one of the passes above: it answers something this person asked for,
  * at the moment the owner publishes it, so it is sent from that request
- * rather than found on a timer, and it reads no schedule. It keeps the
- * daytime window all the same — a link added at 2 AM lights nobody's
- * nightstand; their Add tab says Added whenever they next look — and the
- * caller sends at most one a day per account.
+ * rather than found on a timer, and it reads no schedule.
+ *
+ * Every time, at any hour (the owner, Dec 8 2026: "whenever someone's upload
+ * is in the app and ready to play fully, all good, they get a noti"). It was
+ * first held to the daytime window and one a day per account, which left a
+ * link published in the evening with no notification at all.
  */
 export async function pushLinksAdded(
   accountId: string,
   payload: { title: string; body: string },
-  now = new Date(),
 ): Promise<number> {
   if (!configure()) return 0;
   const subs = await prisma.pushSubscription.findMany({
@@ -364,8 +363,6 @@ export async function pushLinksAdded(
   });
   let sent = 0;
   for (const sub of subs) {
-    const minutesNow = minutesIn(sub.timeZone, now);
-    if (minutesNow === null || minutesNow < DAYTIME_FROM_MINUTES || minutesNow >= DAYTIME_UNTIL_MINUTES) continue;
     if (await push(sub, { ...payload, url: "/add", tag: "added" })) sent++;
   }
   return sent;
