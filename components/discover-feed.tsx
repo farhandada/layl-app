@@ -53,6 +53,7 @@ import { emitStreakEarned, type StreakEarned } from "@/lib/streak-event";
 import type { PlayerTrack } from "@/lib/types";
 import { wordIndexAt } from "@/lib/word-light";
 import { WordPatch } from "@/lib/word-patch";
+import { ayahMark, hueOf } from "@/lib/ayah-mark";
 
 /** Same pace the player reports at; /api/plays caps a report at 30s. */
 const REPORT_EVERY_MS = 15_000;
@@ -1322,15 +1323,6 @@ const TWINKLES: readonly (readonly [x: number, y: number, delay: number, turn: n
 ];
 
 /**
- * A surah's own colour, for the glow behind its words: the same surah is the
- * same colour every time, and neighbours in the feed differ. The golden
- * angle spreads 114 of them round the wheel without two alike in a row.
- */
-function hueOf(surahNumber: number | null): number {
-  return ((surahNumber ?? 1) * 137.5) % 360;
-}
-
-/**
  * Writes what the player's own element does after "Continue full surah" on
  * the diagnostics panel, for a minute and a half. On the owner's phone the
  * hand-over had "like a one minute pause", and the mini player showed for
@@ -1381,12 +1373,6 @@ function watchHandOver(from: number): void {
 function clock(seconds: number): string {
   const s = Math.max(0, Math.round(seconds));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-}
-
-/** The end-of-ayah mark; its number goes inside it, as a mushaf has it. */
-const END_OF_AYAH = "\u06DD";
-function arabicDigits(n: number): string {
-  return String(n).replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩"[Number(d)]);
 }
 
 /** One ayah large and centred: a first size by length; `fitAyah` makes it fit. */
@@ -1692,7 +1678,7 @@ function Slide({
                 {/* The mark with its number inside, in the app's green, as
                     Follow along has it. One string: as two text nodes the
                     number is drawn beside the mark, not inside it. */}
-                <span className="ms-[0.2em] text-accent">{`${END_OF_AYAH}${arabicDigits(ayah.ayah)}`}</span>
+                <span className="ms-[0.2em] text-accent">{ayahMark(ayah.ayah)}</span>
               </span>
               {ayah.translation && (
                 <span

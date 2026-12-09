@@ -2965,6 +2965,35 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   `min-h-fit`, or inside the welcome's fixed box it shrank and cut the water
   off. Turned down on the way: the ayah under the moon, Arabic alone with the
   meaning on a tap, a gold arch, a sheet on the water, a Home-style card.
+- **In iPhone Safari, Add to Home Screen comes right after Get started**
+  (`components/first-open.tsx`, `InstallWalkStep`; the owner, Dec 9 2026:
+  "add the add to home screen much earlier ... at the beginning", then
+  "whatever ... is easiest for the user ... a new user [who] doesn't know
+  ... how to put stuff on home screen"). The Home Screen app signs in again
+  with the code, so everything after the install (tour, picture, reciters,
+  notifications) is done once, there; done in Safari first, a new tester
+  went through it all and then started over in the app. Where it runs is
+  read on the client (`placeNow`: standalone, Safari 26+ on an iPhone, or
+  other), null on the server so nothing hydrates wrong; one frame of sky
+  only. Later carries on in Safari and asks again at the end; Done carries
+  on and doesn't. The Home Screen app opens on the tour, and leaving the
+  flow there marks reminders asked (`layl:reminders-asked`) so Home's
+  one-time ask doesn't come straight after. `pnpm test:targets` holds all
+  of it.
+- **The tour's Discover page is the feed, small; word by word has its own
+  page after it** (`components/tour-feed.tsx`, `components/tour-follow.tsx`;
+  the owner, Dec 9 2026: the reels "don't look how it does now", then "word
+  for word and discover to be different aspects ... the next one would be
+  word for word follow along"). Both are the real screens laid out at 375pt
+  and drawn at 0.56, so sizes are the feed's and Follow along's own: night
+  scene from `sceneFor`/`noSceneTwice` (worked out once, themes being
+  server-only; shown from the top, or the moon was cropped away), reciter
+  row from the library's most played (none, no row), Continue full surah;
+  then Al-Ikhlas one ayah in focus with the feed's `WordPatch` on each word
+  and English and Word by word on. Pace, the owner's "more fast paced ...
+  from the beginning": first swipe at 1.1s, then 1.9s a slide (was 2.6s);
+  520ms a word (was 620). The "For you" row is its own layer: on the strip's,
+  Safari dropped it for frames while a scene faded in.
 - **A new tester's first open is a welcome, then their picture**
   (`components/first-open.tsx`, the owner's ask Nov 22 2026: "some type of
   logo screen … pick their own logo … is the best part"). The sign-in

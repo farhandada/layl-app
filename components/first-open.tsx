@@ -28,7 +28,7 @@ import type { ReciterSuggestion } from "@/lib/types";
 /** A reciter to follow, with how many recitations of theirs are here. */
 type PickableReciter = ReciterSuggestion & { trackCount?: number };
 
-type Step = "welcome" | "tour" | "picture" | "reciters" | "setup";
+type Step = "welcome" | "install" | "tour" | "picture" | "reciters" | "setup";
 
 /**
  * A new tester's first open: the sign-in scene with their name on it, what
@@ -88,6 +88,29 @@ export default function FirstOpen({
 
 const noSubscribe = () => () => {};
 const REMINDERS_ASKED = "layl:reminders-asked";
+
+/**
+ * Where first-open is running, which decides where it starts (the owner,
+ * Dec 9 2026: Add to Home Screen "much earlier … at the beginning", for
+ * someone who "doesn't know anything … or even how to put stuff on home
+ * screen"):
+ *  - "safari": an iPhone Safari tab, where the step-by-step plays. Add to
+ *    Home Screen comes first, straight after Get started, and the rest is
+ *    done in the app. The app keeps its own sign-in and storage, so what was
+ *    done in Safari before it stayed behind there, and its reminders (which
+ *    only the app can send) had to be asked for separately (RemindersOnce).
+ *  - "app": the Home Screen app. The welcome was Safari's; after the code,
+ *    straight into the tour, ending on Notifications.
+ *  - "other": Android, an app's own browser, a computer. As before.
+ * Known only in the browser: null on the server and in hydration's first
+ * render, which draws the sky alone for that one render.
+ */
+type Place = "safari" | "app" | "other";
+function placeNow(): Place {
+  if (isStandalone()) return "app";
+  return safariLikeRecording(navigator.userAgent) ? "safari" : "other";
+}
+const noPlace = () => null;
 
 /**
  * The reminders step, once, in the Home Screen app. The welcome runs in
@@ -159,7 +182,16 @@ function Flow({
   // a reciter (seen walking a new tester through, Nov 26 2026).
   const [reciters] = useState(recitersNow);
   const [code] = useState(codeNow);
-  const [step, setStep] = useState<Step | null>(firstStep);
+  const place = useSyncExternalStore(noSubscribe, placeNow, noPlace);
+  // Where this phone starts (`Place`); undefined until a step is taken.
+  const [chosen, setStep] = useState<Step | null | undefined>(undefined);
+  const start: Step =
+    place === "safari" ? (firstStep === "welcome" ? "welcome" : "install") : place === "app" ? "tour" : firstStep;
+  // Undefined only before the browser has said where it is: the sky alone.
+  const step = chosen === undefined ? (place === null ? undefined : start) : chosen;
+  // Done on Add to Home Screen at the start: not asked again at the end.
+  // Later is: they get the step once more after the reciters.
+  const [installDone, setInstallDone] = useState(false);
   // A step is left, not replaced: the one before stays drawn for a moment,
   // sliding off the way you are going while the next comes in from the
   // other side (the owner, Nov 26 2026: "super seamless"). Each step used to
@@ -169,7 +201,7 @@ function Flow({
   const [moved, setMoved] = useState(false);
   const gone = useRef(0);
   const go = (next: Step) => {
-    if (step === null || next === step) return;
+    if (!step || next === step) return;
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     window.clearTimeout(gone.current);
     setDir(ORDER.indexOf(next) > ORDER.indexOf(step) ? 1 : -1);
@@ -194,6 +226,16 @@ function Flow({
   // Back from the picture lands on the tour's last page, not its first.
   const [tourAtEnd, setTourAtEnd] = useState(false);
   const open = step !== null && !leaving;
+  const leave = () => {
+    // The app's own end is the reminders: asked here, so RemindersOnce
+    // doesn't ask again on the next open.
+    if (place === "app") {
+      try {
+        localStorage.setItem(REMINDERS_ASKED, "1");
+      } catch {}
+    }
+    setLeaving(true);
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -201,6 +243,13 @@ function Flow({
   }, [open]);
 
   if (step === null) return null;
+  if (step === undefined) {
+    return (
+      <div role="dialog" aria-modal="true" aria-label={LABELS.welcome} className="fixed inset-0 z-[75] overflow-hidden bg-bg">
+        <SkyBackdrop />
+      </div>
+    );
+  }
 
   // The picture step's own: Done keeps what was picked (the default, if
   // nothing was), Skip the default. Either way the account now has a
@@ -214,9 +263,9 @@ function Flow({
   const androidTab = typeof window !== "undefined" && isAndroid() && !isStandalone();
   const setupNeeded =
     androidTab ||
-    notify.kind === "install" ||
+    (notify.kind === "install" && !(place === "safari" && installDone)) ||
     (notify.kind === "ready" && !(subscribed && notify.prefs.remindAt !== null));
-  const finish = () => (setupNeeded ? go("setup") : setLeaving(true));
+  const finish = () => (setupNeeded ? go("setup") : leave());
   const nextAfterPicture = () => {
     if (reciters.length > 0) go("reciters");
     else finish();
@@ -243,16 +292,30 @@ function Flow({
               "Welcome."
             )}
           </h1>
-          <PrimaryButton onClick={() => go("tour")}>Get started</PrimaryButton>
+          <PrimaryButton onClick={() => go(place === "safari" ? "install" : "tour")}>Get started</PrimaryButton>
         </div>
       </>
+    ) : s === "install" ? (
+      <InstallWalkStep
+        code={code}
+        onDone={() => {
+          setInstallDone(true);
+          go("tour");
+        }}
+        onLater={() => go("tour")}
+        onBack={firstStep === "welcome" ? () => go("welcome") : undefined}
+      />
     ) : s === "tour" ? (
       <FirstOpenTour
         key={tourAtEnd ? "end" : "start"}
         startAtEnd={tourAtEnd}
+        reciters={reciters}
         onDone={() => go("picture")}
-        // Arriving by invite link skipped the welcome: nothing before the tour.
-        onBack={welcomed ? undefined : () => go("welcome")}
+        // Arriving by invite link skipped the welcome, and the app's welcome
+        // was Safari's: nothing before the tour but Safari's install step.
+        onBack={
+          place === "safari" ? () => go("install") : place === "app" || welcomed ? undefined : () => go("welcome")
+        }
       />
     ) : s === "picture" ? (
       <PictureStep
@@ -268,7 +331,7 @@ function Flow({
       <SetupStep
         notifications={notifications}
         code={code}
-        onDone={() => setLeaving(true)}
+        onDone={leave}
         onBack={() => go(reciters.length > 0 ? "reciters" : "picture")}
       />
     );
@@ -304,12 +367,13 @@ function Flow({
 }
 
 /** The steps in the order they come, for which way a move between two goes. */
-const ORDER: Step[] = ["welcome", "tour", "picture", "reciters", "setup"];
+const ORDER: Step[] = ["welcome", "install", "tour", "picture", "reciters", "setup"];
 /** How long the step being left stays drawn: step-out's length, and a frame. */
 const STEP_OUT_MS = 240;
 
 const LABELS: Record<Step, string> = {
   welcome: "Welcome",
+  install: "Add to Home Screen",
   tour: "What's here",
   picture: "Pick your icon",
   reciters: "Pick reciters",
@@ -511,6 +575,65 @@ function cq(units: number): string {
   return `calc(${units} * min(100cqw / ${FIELD_WIDTH}, (100dvh - 330px) / ${FIELD_HEIGHT}))`;
 }
 
+/** The tester's code, to paste into the Home Screen app, which keeps its own sign-in. */
+function CodeToCopy({ code, compact }: { code: string | null; compact: boolean }) {
+  const toast = useToast();
+  if (!code) return null;
+  return (
+    <button
+      type="button"
+      onClick={() =>
+        navigator.clipboard
+          .writeText(code)
+          .then(() => toast("Code copied"))
+          .catch(() => toast("Couldn't copy", { failed: true }))
+      }
+      className={`flex w-full items-center gap-3 rounded-2xl border border-dashed border-white/20 px-4 text-left transition active:scale-[0.98] ${compact ? "mt-4 min-h-12" : "mt-3 min-h-14"}`}
+    >
+      <span className="min-w-0 flex-1">
+        <span className={`block text-muted ${compact ? "text-[12px]" : "text-[13px]"}`}>It asks for your code once. Tap to copy.</span>
+        <span className={`block font-mono tracking-[0.12em] ${compact ? "text-[16px]" : "text-lg"}`}>{code}</span>
+      </span>
+      <Copy size={18} className="text-muted" />
+    </button>
+  );
+}
+
+/**
+ * Add to Home Screen as Safari's own screens play it (components/install-walk,
+ * the owner's pick, Dec 1 2026), the code under it, and "Start here" pointing
+ * at Safari's ≡. Drawn whatever the notifications state says: as the first
+ * step it comes before that is known, and "loading" fell through to the
+ * notification switches.
+ */
+function InstallWalkStep({
+  code,
+  onDone,
+  onLater,
+  onBack,
+}: {
+  code: string | null;
+  onDone: () => void;
+  onLater: () => void;
+  onBack?: () => void;
+}) {
+  return (
+    <StepFrame
+      title="Add Layl to your Home Screen"
+      onBack={onBack}
+      footer={
+        <>
+          <Footer done="Done" onDone={onDone} onSkip={onLater} skip="Later" />
+          <StartHere />
+        </>
+      }
+    >
+      <InstallWalk />
+      <CodeToCopy code={code} compact />
+    </StepFrame>
+  );
+}
+
 /**
  * The last step, setting the phone up for the streak: the tour's option B
  * (`mockups/tour`, Nov 25 2026). An invite opens in Safari, where iOS sends
@@ -591,44 +714,12 @@ function SetupStep({
     );
   }
 
-  const copyCode = (compact: boolean) =>
-    code && (
-      <button
-        type="button"
-        onClick={() =>
-          navigator.clipboard
-            .writeText(code)
-            .then(() => toast("Code copied"))
-            .catch(() => toast("Couldn't copy", { failed: true }))
-        }
-        className={`flex w-full items-center gap-3 rounded-2xl border border-dashed border-white/20 px-4 text-left transition active:scale-[0.98] ${compact ? "mt-4 min-h-12" : "mt-3 min-h-14"}`}
-      >
-        <span className="min-w-0 flex-1">
-          <span className={`block text-muted ${compact ? "text-[12px]" : "text-[13px]"}`}>It asks for your code once. Tap to copy.</span>
-          <span className={`block font-mono tracking-[0.12em] ${compact ? "text-[16px]" : "text-lg"}`}>{code}</span>
-        </span>
-        <Copy size={18} className="text-muted" />
-      </button>
-    );
+  const copyCode = (compact: boolean) => <CodeToCopy code={code} compact={compact} />;
 
   // Safari 26+ on an iPhone: Safari's own recording, played (the owner's
   // pick, Dec 1 2026). Anywhere its buttons sit elsewhere, the written steps.
   if (state.kind === "install" && typeof navigator !== "undefined" && safariLikeRecording(navigator.userAgent)) {
-    return (
-      <StepFrame
-        title="Add Layl to your Home Screen"
-        onBack={onBack}
-        footer={
-          <>
-            <Footer done="Done" onDone={onDone} onSkip={onDone} skip="Later" />
-            <StartHere />
-          </>
-        }
-      >
-        <InstallWalk />
-        {copyCode(true)}
-      </StepFrame>
-    );
+    return <InstallWalkStep code={code} onDone={onDone} onLater={onDone} onBack={onBack} />;
   }
 
   if (state.kind === "install") {

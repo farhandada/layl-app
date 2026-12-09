@@ -425,7 +425,6 @@ html[data-keyboard] [data-bottom-stack] {
   70% { opacity: 1; }
   100% { top: 72%; opacity: 0; transform: translateX(-50%) scale(0.9); }
 }
-@keyframes tour-progress { from { width: 0; } to { width: 70%; } }
 @keyframes tour-scan {
   0% { left: -30%; }
   55%, 100% { left: 105%; }
@@ -530,7 +529,6 @@ html[data-keyboard] [data-bottom-stack] {
 @media (prefers-reduced-motion: no-preference) {
   .tour-finger-up { animation: tour-finger-up 560ms ease-out both; }
   .tour-finger-down { animation: tour-finger-down 560ms ease-out both; }
-  .tour-progress { animation: tour-progress 2s linear both; }
   .tour-scan { animation: tour-scan 5s ease-in-out infinite; }
   .tour-reveal { animation: tour-reveal 5s ease-out infinite; }
   .tour-reveal-late { animation: tour-reveal-late 5s cubic-bezier(0.3, 1.4, 0.5, 1) infinite; }

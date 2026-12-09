@@ -112,7 +112,7 @@ async function firstOpen(page: Page) {
     await page.waitForTimeout(500);
     check("tester: Get started shows what's here", (await page.getByRole("dialog", { name: "What's here" }).count()) === 1);
     await screen(page, "tester", "what's here: the streak", '[role="dialog"]');
-    // Three pages, a title and one line each, since Nov 27 2026 (the tour on
+    // Four pages (three until Dec 9 2026), a title and one line each, since Nov 27 2026 (the tour on
     // one night sky). Pages off screen are inert, so a heading counts only
     // while its page is the one shown.
     check("tester: the streak comes first", (await page.getByRole("heading", { name: "5 minutes a day" }).count()) === 1);
@@ -123,6 +123,12 @@ async function firstOpen(page: Page) {
     await screen(page, "tester", "what's here: discover", '[role="dialog"]');
     await page.getByRole("dialog", { name: "What's here" }).getByRole("button", { name: "Next", exact: true }).click();
     await page.waitForTimeout(700);
+    // Word by word, its own page after Discover (the owner, Dec 9 2026:
+    // "word for word and discover to be different aspects").
+    check("tester: then word by word", (await page.getByRole("heading", { name: "Word by word" }).count()) === 1);
+    await screen(page, "tester", "what's here: word by word", '[role="dialog"]');
+    await page.getByRole("dialog", { name: "What's here" }).getByRole("button", { name: "Next", exact: true }).click();
+    await page.waitForTimeout(700);
     // Circles came in and "Paste a link" went out, Nov 25 2026 (B of
     // mockups/tour): a circle is how Layl travels, adding isn't open yet.
     check("tester: then circles, last", (await page.getByRole("heading", { name: "Listen together" }).count()) === 1);
@@ -131,7 +137,7 @@ async function firstOpen(page: Page) {
     // Back, which there was none of until Nov 23 2026.
     await page.getByRole("button", { name: "Back", exact: true }).click();
     await page.waitForTimeout(700);
-    check("tester: Back goes to the page before", (await page.getByRole("heading", { name: "Find your reciters" }).count()) === 1);
+    check("tester: Back goes to the page before", (await page.getByRole("heading", { name: "Word by word" }).count()) === 1);
     await page.getByRole("dialog", { name: "What's here" }).getByRole("button", { name: "Next", exact: true }).click();
     await page.waitForTimeout(700);
     await page.getByRole("dialog", { name: "What's here" }).getByRole("button", { name: "Continue", exact: true }).click();
@@ -174,10 +180,13 @@ async function firstOpen(page: Page) {
   // The last step, setting the phone up (Nov 25 2026). Development has no
   // service worker, so the walk above finds nothing to set up and skips it;
   // each version is reached here on purpose. `welcomed=1` starts at the tour.
-  const toSetup = async (on: Page, url: string) => {
-    await post(null);
-    await on.goto(url);
-    await on.waitForTimeout(1500);
+  // `here`: already on the tour, so neither reset nor reload.
+  const toSetup = async (on: Page, url: string, here = false) => {
+    if (!here) {
+      await post(null);
+      await on.goto(url);
+      await on.waitForTimeout(1500);
+    }
     await on.getByRole("dialog", { name: "What's here" }).getByRole("button", { name: "Skip", exact: true }).click();
     await on.waitForTimeout(400);
     await on.getByRole("button", { name: "Skip", exact: true }).click();
@@ -225,26 +234,64 @@ async function firstOpen(page: Page) {
     // Safari 26+ on an iPhone (Dec 1 2026): Safari's own screens play
     // instead of the written steps, with the arrow at Safari's ≡ (components/install-walk.tsx). The dev tester
     // has no invite code, so no code box shows here.
+    // Since Dec 9 2026 it comes first, before the tour (the owner: "add the
+    // add to home screen much earlier ... at the beginning"): everything after
+    // it is done once, in the Home Screen app. Later goes on in Safari and
+    // asks again at the end; Done goes on and doesn't.
+    const iphone = () => "Mozilla/5.0 (iPhone; CPU iPhone OS 27_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Mobile/15E148 Safari/604.1";
     const ios = await page.context().newPage();
-    await ios.addInitScript(() => {
+    await ios.addInitScript((ua) => {
       delete (window as { PushManager?: unknown }).PushManager;
-      Object.defineProperty(navigator, "userAgent", {
-        get: () => "Mozilla/5.0 (iPhone; CPU iPhone OS 27_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Mobile/15E148 Safari/604.1",
-      });
-    });
-    const setup = await toSetup(ios, `${BASE}/?welcomed=1`);
+      Object.defineProperty(navigator, "userAgent", { get: () => ua });
+    }, iphone());
+    await post(null);
+    await ios.goto(`${BASE}/?welcomed=1`);
+    await ios.waitForTimeout(1500);
+    const first = ios.getByRole("dialog", { name: "Add to Home Screen" });
     const walk = [
-      await setup.getByRole("heading", { name: "Add Layl to your Home Screen" }).count(),
-      await setup.locator('img[src="/install/step-1.jpg"]').count(),
-      await setup.locator(".install-start-here").count(),
-      await setup.getByText("Tap Share").count(),
+      await first.getByRole("heading", { name: "Add Layl to your Home Screen" }).count(),
+      await first.locator('img[src="/install/step-1.jpg"]').count(),
+      await first.locator(".install-start-here").count(),
+      await first.getByText("Tap Share").count(),
+      await ios.getByRole("dialog", { name: "What's here" }).count(),
     ];
-    check("tester: Safari 27 walks through Safari's own screens", walk.join() === "1,1,1,0", `heading, Safari's screens, arrow, written steps: ${walk.join()}`);
-    await screen(ios, "tester", "set up: Safari walk", '[role="dialog"]');
-    await setup.getByRole("button", { name: "Done", exact: true }).click();
+    check("tester: in iPhone Safari, Add to Home Screen comes first, as Safari's own screens", walk.join() === "1,1,1,0,0", `heading, Safari's screens, arrow, written steps, tour: ${walk.join()}`);
+    await screen(ios, "tester", "Safari: Home Screen first", '[role="dialog"]');
+    await first.getByRole("button", { name: "Later", exact: true }).click();
+    await ios.waitForTimeout(800);
+    check("tester: Later goes on to the tour", (await ios.getByRole("dialog", { name: "What's here" }).count()) === 1);
+    const later = await toSetup(ios, `${BASE}/?welcomed=1`, true);
+    check("tester: after Later, the Home Screen is asked again at the end",
+      (await later.getByRole("heading", { name: "Add Layl to your Home Screen" }).count()) === 1);
+    await later.getByRole("button", { name: "Done", exact: true }).click();
     await ios.waitForTimeout(800);
     check("tester: Safari 27, Done leaves for Home", (await ios.locator('[role="dialog"]').count()) === 0);
+    // Done at the start: the tour, and no second ask at the end.
+    await post(null);
+    await ios.goto(`${BASE}/?welcomed=1`);
+    await ios.waitForTimeout(1500);
+    await ios.getByRole("dialog", { name: "Add to Home Screen" }).getByRole("button", { name: "Done", exact: true }).click();
+    await ios.waitForTimeout(800);
+    await toSetup(ios, `${BASE}/?welcomed=1`, true);
+    check("tester: after Done, the end doesn't ask again", (await ios.getByRole("heading", { name: "Add Layl to your Home Screen" }).count()) === 0);
     await ios.close();
+  }
+  {
+    // The Home Screen app, opened for the first time after the code: the
+    // tour, never the Home Screen step again.
+    const app = await page.context().newPage();
+    await app.addInitScript((ua) => {
+      Object.defineProperty(navigator, "userAgent", { get: () => ua });
+      Object.defineProperty(navigator, "standalone", { get: () => true });
+    }, "Mozilla/5.0 (iPhone; CPU iPhone OS 27_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Mobile/15E148 Safari/604.1");
+    await post(null);
+    await app.goto(`${BASE}/`);
+    await app.waitForTimeout(1500);
+    check("tester: the Home Screen app opens on the tour",
+      (await app.getByRole("dialog", { name: "What's here" }).count()) === 1 &&
+        (await app.getByRole("dialog", { name: "Add to Home Screen" }).count()) === 0 &&
+        (await app.getByRole("dialog", { name: "Welcome" }).count()) === 0);
+    await app.close();
   }
   {
     // Android in Chrome (Nov 27 2026, the owner's parents): push works in a
