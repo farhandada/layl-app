@@ -4591,3 +4591,28 @@ have it". A recording someone made at their masjid has no link.
   available and nothing is on; Not now and Turn on both end it. Checked in
   WebKit with `?reminder-demo` and display-mode standalone; a Safari tab never
   shows it. A dev server registers no worker, so the Simulator can't show it.
+
+### The Add queue and Your contributions (Dec 9 2026)
+
+The owner, looking at a tester's Add: "it looks like u can add it." The steps
+read "Link or file → Layl listens → Ready to play", as if sending added it,
+and they vanish after the first send. Asked for: a queue at the bottom, a
+line that it is added when there is room and they will be told, and "a ur
+contribution section in library". The owner's own words for the workflow:
+nothing happens until their go; it is "just a storage till i actually get
+to it".
+
+- **The list was already there** ("Your links") and so was the
+  notification (`tellAdded`). What changed: the list is headed **Queue**
+  with one grey line under it ("Added when there's room · you'll get a
+  notification"), waiting rows read "Waiting · Sent today", and the steps
+  say "Link or file → Waits its turn → You're told". No hour is promised:
+  declines exist and the owner taps when they get to it.
+- **Added moves to Library, one home per list.** The queue keeps waiting and
+  Not added; added recitations are Library's "Your contributions"
+  (`myContributions`, read off the same `myLinks` answer, so the two never
+  disagree), a slim row like Downloaded, hidden at none, opening
+  `/library/contributions` (laid out like Favorites). The Add queue ends in
+  the same row while any are added. The "is in Layl" notification now opens
+  `/library/contributions`, not `/add`, since the recitation is no longer
+  listed there.

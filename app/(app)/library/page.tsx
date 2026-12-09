@@ -5,18 +5,23 @@ import NewPlaylistButton from "@/components/new-playlist-form";
 import AccountAvatar from "@/components/account-avatar";
 import LibraryList from "@/components/library-list";
 import { getFavorites, getLibraryItems, getTracksNeedingReview } from "@/lib/queries";
+import { currentAccount } from "@/lib/account";
+import { myContributions } from "@/lib/link-requests";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Library · Layl" };
 
 export default async function LibraryPage() {
   const canEdit = (await getRole()) === "admin";
-  const [favorites, items, untagged] = await Promise.all([
+  const { accountId } = await currentAccount();
+  const [favorites, items, untagged, contributed] = await Promise.all([
     getFavorites(),
     // Each account's own: a tester's playlists and follows are theirs.
     getLibraryItems(),
     // Drafts are the owner's to confirm; a tester never sees them.
     canEdit ? getTracksNeedingReview() : [],
+    // What a tester sent from Add that is now in; the owner sends nothing.
+    canEdit ? [] : myContributions(accountId),
   ]);
 
   return (
@@ -47,7 +52,7 @@ export default async function LibraryPage() {
         </section>
       )}
 
-      <LibraryList items={items} favorites={favorites} />
+      <LibraryList items={items} favorites={favorites} contributions={contributed.length} />
     </div>
   );
 }

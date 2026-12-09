@@ -1,12 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link2, Music2, Upload } from "lucide-react";
+import { Bell, Clock, Link2, Music2, Sparkles, Upload } from "lucide-react";
 import BottomSheet from "@/components/bottom-sheet";
-import TrackArt from "@/components/track-art";
-import { usePlayer } from "@/components/player-provider";
+import PrefetchLink from "@/components/prefetch-link";
 import { useToast } from "@/components/toast-provider";
-import { trackDisplayTitle, type PlayerTrack } from "@/lib/types";
 import { FILE_ACCEPT, fileSize, MAX_NOTE_LENGTH, TESTER_MAX_FILE_BYTES } from "@/lib/link-read";
 import type { MyLink } from "@/lib/link-requests";
 
@@ -195,7 +193,8 @@ export default function AddLinks({ initial }: { initial: MyLink[] }) {
     input.current?.focus();
   }
 
-  const added = links.flatMap((l) => (l.state === "added" && l.track ? [l.track] : []));
+  const queue = links.filter((l) => !(l.state === "added" && l.track));
+  const added = new Set(links.flatMap((l) => (l.state === "added" && l.track ? [l.track.id] : []))).size;
   const ready = text.trim().length > 0 && !sending;
   // The file on its way, as the row it is sent in.
   const going = file && progress !== null ? { name: file.name, done: progress } : null;
@@ -373,9 +372,15 @@ export default function AddLinks({ initial }: { initial: MyLink[] }) {
         <Steps />
       ) : (
         <section className="mt-7">
+          {/* The queue (the owner, Dec 9 2026): what was sent and is still
+              waiting, or wasn't added. Nothing runs until the owner's tap, so
+              the line under the heading says it waits its turn and promises
+              no hour; what is added moves to Library's Your contributions,
+              where the notification opens, so each list has one home. */}
           <h2 className="flex items-baseline justify-between text-[13px] font-bold tracking-[0.02em] text-muted">
-            Your links <span>{links.length + (going ? 1 : 0)}</span>
+            Queue <span>{queue.length + (going ? 1 : 0)}</span>
           </h2>
+          <p className="mt-0.5 text-[13px] text-muted">Added when there&apos;s room · you&apos;ll get a notification</p>
           <ul className="mt-1">
             {going && (
               <li className="flex h-[68px] items-center gap-3 [animation:wait-show_240ms_ease-out]">
@@ -386,30 +391,36 @@ export default function AddLinks({ initial }: { initial: MyLink[] }) {
                 </span>
               </li>
             )}
-            {links.map((link) => (
-              <li key={link.id}>
-                {link.state === "added" && link.track ? (
-                  <AddedRow track={link.track} queue={added} />
-                ) : (
-                  <div className="flex h-[68px] items-center gap-3">
-                    <span className="flex size-12 shrink-0 items-center justify-center rounded-lg bg-surface-2">
-                      {link.file ? (
-                        <Music2 size={18} aria-hidden className={link.state === "declined" ? "text-muted/50" : "text-muted"} />
-                      ) : (
-                        <Link2 size={18} aria-hidden className={link.state === "declined" ? "text-muted/50" : "text-muted"} />
-                      )}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className={`block truncate text-[15.5px] font-bold ${link.state === "declined" ? "text-muted" : ""}`}>
-                        {link.label}
-                      </span>
-                      <span className="mt-px block truncate text-[13px] text-muted">{link.line}</span>
-                    </span>
-                  </div>
-                )}
+            {queue.map((link) => (
+              <li key={link.id} className="flex h-[68px] items-center gap-3">
+                <span className="flex size-12 shrink-0 items-center justify-center rounded-lg bg-surface-2">
+                  {link.file ? (
+                    <Music2 size={18} aria-hidden className={link.state === "declined" ? "text-muted/50" : "text-muted"} />
+                  ) : (
+                    <Link2 size={18} aria-hidden className={link.state === "declined" ? "text-muted/50" : "text-muted"} />
+                  )}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className={`block truncate text-[15.5px] font-bold ${link.state === "declined" ? "text-muted" : ""}`}>
+                    {link.label}
+                  </span>
+                  <span className="mt-px block truncate text-[13px] text-muted">
+                    {link.state === "sent" ? `Waiting · ${link.line}` : link.line}
+                  </span>
+                </span>
               </li>
             ))}
           </ul>
+          {added > 0 && (
+            <PrefetchLink
+              href="/library/contributions"
+              className="mt-3 flex min-h-14 items-center gap-3 rounded-2xl bg-surface px-4 text-[15px] font-semibold"
+            >
+              <Sparkles size={19} className="text-accent" />
+              Your contributions
+              <span className="ml-auto text-sm font-medium text-muted tabular-nums">{added}</span>
+            </PrefetchLink>
+          )}
         </section>
       )}
     </div>
@@ -508,48 +519,11 @@ const SITES = [
   },
 ];
 
-/** A link that is in the library: a recitation row, the whole of it one button. */
-function AddedRow({ track, queue }: { track: PlayerTrack; queue: PlayerTrack[] }) {
-  const { playQueue, current, isPlaying, toggle, lastPositionOf } = usePlayer();
-  const isCurrent = current?.id === track.id;
-  const title = trackDisplayTitle(track);
-  return (
-    <button
-      onClick={() =>
-        isCurrent
-          ? toggle()
-          : playQueue(
-              queue,
-              Math.max(queue.findIndex((t) => t.id === track.id), 0),
-              lastPositionOf(track.id) ?? track.resumePositionSeconds ?? 0,
-            )
-      }
-      aria-label={isCurrent && isPlaying ? `Pause ${title}` : `Play ${title}`}
-      className="flex h-[68px] w-full items-center gap-3 text-left transition active:opacity-70"
-    >
-      <TrackArt track={track} small className="size-12 shrink-0 rounded-lg" />
-      <span className="min-w-0 flex-1">
-        <span className={`block truncate text-[15.5px] font-bold ${isCurrent ? "text-accent" : ""}`}>{title}</span>
-        <span className="mt-px block truncate text-[13px] text-muted">
-          {track.reciterName} · <span className="font-bold text-accent">Added</span>
-        </span>
-      </span>
-      <span aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-full bg-accent">
-        {isCurrent && isPlaying ? (
-          <svg width="13" height="13" viewBox="0 0 24 24">
-            <path d="M6 4h4v16H6zM14 4h4v16h-4z" fill="black" />
-          </svg>
-        ) : (
-          <svg width="13" height="13" viewBox="0 0 24 24" className="ml-0.5">
-            <path d="M6 3.5l15 8.5-15 8.5z" fill="black" />
-          </svg>
-        )}
-      </span>
-    </button>
-  );
-}
-
-/** How it works, once: shown until the first link is sent. */
+/**
+ * How it works, once: shown until the first link is sent. "Layl listens →
+ * Ready to play" read as if sending added it (the owner, Dec 9 2026); it
+ * waits for the owner's tap, so the steps say it waits and you're told.
+ */
 function Steps() {
   const ring = "mx-auto mb-2 flex size-[52px] items-center justify-center rounded-full border border-border bg-surface";
   const rule = <span aria-hidden className="mt-[26px] h-0.5 flex-1 rounded-full bg-border" />;
@@ -564,22 +538,16 @@ function Steps() {
       {rule}
       <li className="w-24">
         <span className={ring}>
-          <svg aria-hidden width="24" height="22" viewBox="0 0 24 22">
-            {[6, 14, 20, 10, 16].map((h, i) => (
-              <rect key={i} x={1 + i * 5} y={11 - h / 2} width="3" height={h} rx="1.5" className="fill-accent" />
-            ))}
-          </svg>
+          <Clock size={22} aria-hidden className="text-accent" />
         </span>
-        Layl listens
+        Waits its turn
       </li>
       {rule}
       <li className="w-24">
         <span className={ring}>
-          <svg aria-hidden width="18" height="18" viewBox="0 0 24 24" className="ml-0.5">
-            <path d="M6 3.5l15 8.5-15 8.5z" className="fill-accent" />
-          </svg>
+          <Bell size={21} aria-hidden className="text-accent" />
         </span>
-        Ready to play
+        You&apos;re told
       </li>
     </ol>
   );

@@ -1,7 +1,7 @@
 "use client";
 /* eslint-disable @next/next/no-img-element */
 
-import { ArrowDownToLine, Heart, ListMusic, Plus, Search } from "lucide-react";
+import { ArrowDownToLine, Heart, ListMusic, Plus, Search, Sparkles } from "lucide-react";
 import PrefetchLink from "@/components/prefetch-link";
 import ReciterAvatar from "@/components/reciter-avatar";
 import { useDownloads } from "@/components/use-downloads";
@@ -30,7 +30,16 @@ const FIND_RECITERS_UNDER = 4;
  * The card has no play button, as the picked mock-up had none: Favorites'
  * own page plays it.
  */
-export default function LibraryList({ items, favorites }: { items: LibraryItem[]; favorites: PlayerTrack[] }) {
+export default function LibraryList({
+  items,
+  favorites,
+  contributions = 0,
+}: {
+  items: LibraryItem[];
+  favorites: PlayerTrack[];
+  /** How many of this person's Add links are in the library; the row hides at none. */
+  contributions?: number;
+}) {
   const { saved } = useDownloads();
   const byRecent = (a: LibraryItem, b: LibraryItem) => b.recent - a.recent;
   const playlists = items.filter((i) => i.kind === "playlist").sort(byRecent);
@@ -49,6 +58,18 @@ export default function LibraryList({ items, favorites }: { items: LibraryItem[]
           <ArrowDownToLine size={19} className="text-accent" />
           Downloaded
           <span className="ml-auto text-sm font-medium text-muted tabular-nums">{saved.size}</span>
+        </PrefetchLink>
+      )}
+
+      {/* Downloaded's slim row, so Library's tiles stay the owner's pick. */}
+      {contributions > 0 && (
+        <PrefetchLink
+          href="/library/contributions"
+          className="mt-3 flex min-h-14 items-center gap-3 rounded-2xl bg-surface px-4 text-[15px] font-semibold"
+        >
+          <Sparkles size={19} className="text-accent" />
+          Your contributions
+          <span className="ml-auto text-sm font-medium text-muted tabular-nums">{contributions}</span>
         </PrefetchLink>
       )}
 

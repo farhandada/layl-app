@@ -136,6 +136,21 @@ export async function myLinks(accountId: string, now = new Date()): Promise<MyLi
   });
 }
 
+/**
+ * What this person sent that is in the library now: Library's "Your
+ * contributions" (Dec 9 2026, the owner's ask). Read off the same answer as
+ * the Add tab's list, so the two never disagree; one recitation once, even
+ * if two of their links became it.
+ */
+export async function myContributions(accountId: string): Promise<PlayerTrack[]> {
+  const seen = new Set<string>();
+  return (await myLinks(accountId)).flatMap((l) => {
+    if (l.state !== "added" || !l.track || seen.has(l.track.id)) return [];
+    seen.add(l.track.id);
+    return [l.track];
+  });
+}
+
 export type SendResult =
   | { ok: true; note: string | null }
   | { ok: false; status: number; error: string };

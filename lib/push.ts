@@ -363,7 +363,7 @@ export async function pushLinksAdded(
   });
   let sent = 0;
   for (const sub of subs) {
-    if (await push(sub, { ...payload, url: "/add", tag: "added" })) sent++;
+    if (await push(sub, { ...payload, url: "/library/contributions", tag: "added" })) sent++;
   }
   return sent;
 }
