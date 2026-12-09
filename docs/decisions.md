@@ -4462,3 +4462,14 @@ have it". A recording someone made at their masjid has no link.
   the Mac's long runs against production (word times reads every timeline;
   the Dec 7-8 graph was awake about 85% of the day, through the night) and
   the nightly dump are the other suspects, unmeasured per source.
+- **Inside Instagram, the invite page offers Safari first** (Dec 8 2026,
+  the owner: "I thought there was a step by step that shows exactly how").
+  The step-by-step is Safari's own recording, played only in Safari 26+
+  (`safariLikeRecording`), so a DM'd invite tapped in Instagram never showed
+  it. The join page there leads with Open in Safari, an `x-safari-https:`
+  link to the same unspent invite, so Get started, first-open and the
+  recording all happen in Safari; the ⋯ menu is named under it, and Continue
+  here keeps the old path (with the Instagram steps above). Its bars leave
+  about 660pt and the sky keeps its height, so the page starts at its foot
+  (`ScrollToEnd`). `x-safari-https:` is unverified on a phone here: the
+  Simulator has no Instagram.
