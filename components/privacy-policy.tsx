@@ -19,7 +19,7 @@
  * .github/workflows/backup-db.yml; "no access logs" is deploy/Caddyfile. A
  * new per-person table, tracker or service means a line here first.
  */
-export const POLICY_UPDATED = "8 December 2026";
+export const POLICY_UPDATED = "9 December 2026";
 export const POLICY_CONTACT = "farhanmdada@gmail.com";
 
 const SUMMARY = [
@@ -135,8 +135,10 @@ export default function PrivacyPolicy() {
         </p>
         <p>
           The developer can see each account’s name, the feedback it sent and the links it sent from Add, and not when it last opened Layl, which is not recorded.
-          The app shows the developer nothing about anyone’s listening: not what you played, not how long, not
-          totals across everyone, and not who listened most. How often each recitation is played, and how
+          The app shows the developer nothing about anyone’s listening: not what you played, not how long, and
+          not who listened most. The developer may look at totals for everyone together, such as how many hours
+          have been listened to on Layl, but never anything about one person, and never a total over so few
+          people that it could point to someone. How often each recitation is played, and how
           often each reciter’s passages are heard through or skipped in Discover, are counted as totals with
           no account attached, to decide what Layl puts first; they are not shown as figures. The subjects you
           stay on in Discover are never totalled across people at all.
