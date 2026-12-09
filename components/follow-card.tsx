@@ -88,6 +88,7 @@ export default function FollowCard({ timeline, focus, lit, onOpen }: Props) {
 
   return (
     <button
+      data-usage="tap:follow"
       onClick={onOpen}
       className="relative mx-auto mt-6 block w-full max-w-sm shrink-0 overflow-hidden rounded-[20px] bg-[linear-gradient(165deg,#0d3a2c_0%,#0a2a21_55%,#0b1d19_100%)] px-[18px] pt-3.5 pb-3 text-left transition-transform duration-150 active:scale-[0.985]"
     >

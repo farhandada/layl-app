@@ -42,6 +42,7 @@ export default function OnRepeatSeeAll({ tracks }: { tracks: PlayerTrack[] }) {
       </button>
       {open && (
         <BottomSheet
+      usage="sheet:on-repeat"
           title="On repeat"
           onClose={() => setOpen(false)}
           header={

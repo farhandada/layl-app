@@ -1,5 +1,6 @@
 "use client";
 
+import { countUsage } from "@/lib/usage-client";
 import { NOW_PLAYING_RELEASED, nowPlayingArtwork, nowPlayingHeld } from "@/lib/now-playing";
 import {
   createContext,
@@ -879,6 +880,7 @@ export default function PlayerProvider({
     // the host down) used to fail in silence. Say so, and move on.
     const onError = () => {
       if (!audio.src || audio.src === window.location.href) return;
+      countUsage("error:audio");
       setIsPlaying(false);
       // No signal is not a broken recording. Moving on used to run through
       // the whole queue (or round it forever under Repeat all) on a train,

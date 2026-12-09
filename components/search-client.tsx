@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { onLibraryChanged } from "@/lib/streak-event";
+import { countUsage } from "@/lib/usage-client";
 import { Search as SearchIcon, X } from "lucide-react";
 import TrackList from "@/components/track-list";
 import ReciterList from "@/components/reciter-list";
@@ -206,6 +207,21 @@ export default function SearchClient({
   const failed = hasQuery && !loading && failedFor === query.trim();
   const noResults =
     hasQuery && !loading && !failed && tracks.length === 0 && reciters.length === 0 && surahs.length === 0;
+
+  // A search counted once it settles (typing stopped 1.5s, results in), and
+  // whether it found nothing, for everyone at once; never the words typed
+  // (lib/usage-events.ts).
+  const searchCounted = useRef("");
+  useEffect(() => {
+    const q = query.trim();
+    if (!q || loading || failed || searchCounted.current === q) return;
+    const t = setTimeout(() => {
+      searchCounted.current = q;
+      countUsage("search:typed");
+      if (noResults) countUsage("search:empty");
+    }, 1500);
+    return () => clearTimeout(t);
+  }, [query, loading, failed, noResults]);
 
   // Split back out so each half can be drawn by the list component the
   // results already use. That costs strict interleaving — a reciter tapped

@@ -9,6 +9,7 @@ import { findInviteGroup } from "@/lib/invite-group";
 import { clientKey, rateLimit } from "@/lib/rate-limit";
 import OpenInSafari from "@/components/open-in-safari";
 import { inAppBrowser } from "@/lib/install-walk";
+import { countUsage } from "@/lib/usage-store";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Join · Layl" };
@@ -44,6 +45,7 @@ export default async function GroupInvitePage({
 
   if (group.spotsLeft !== null) {
     if (session?.role === "listener") redirect("/");
+    countUsage("join:page");
     const inApp = inAppBrowser(h.get("user-agent") ?? "");
     const host = h.get("x-forwarded-host") ?? h.get("host") ?? "";
     return (

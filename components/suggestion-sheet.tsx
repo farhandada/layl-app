@@ -219,7 +219,7 @@ export default function SuggestionBox() {
       {/* Unmounted while closed, so each opening starts on a blank note rather
           than whatever was half-typed and dismissed days ago. */}
       {open && (
-        <BottomSheet title="Suggest a feature" onClose={() => setOpen(false)}>
+        <BottomSheet usage="sheet:suggest" title="Suggest a feature" onClose={() => setOpen(false)}>
           <SuggestionForm onClose={() => setOpen(false)} />
         </BottomSheet>
       )}

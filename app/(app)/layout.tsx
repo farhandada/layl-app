@@ -11,6 +11,7 @@ import GapSkipLoader from "@/components/gap-skip-loader";
 import DiscoverWarm from "@/components/discover-warm";
 import DiscoverHost from "@/components/discover-host";
 import ScrollTopOnPush from "@/components/scroll-top-on-push";
+import UsageWatch from "@/components/usage-watch";
 import { BottomNav, Sidebar } from "@/components/nav";
 import { RoleProvider } from "@/components/role-provider";
 import { currentProfile } from "@/lib/account";
@@ -43,6 +44,7 @@ export default async function AppLayout({
         <DiscoverWarm />
         <DiscoverHost />
         <ScrollTopOnPush />
+        <UsageWatch />
 
         <div className="flex min-h-dvh">
           <Sidebar />

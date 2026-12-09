@@ -165,12 +165,13 @@ export default function TrackMenu({
       </button>
 
       {panel === "menu" && (
-        <BottomSheet title={trackTitle} onClose={() => setPanel(null)}>
+        <BottomSheet usage="sheet:track-menu" title={trackTitle} onClose={() => setPanel(null)}>
           {/* First, and everyone's: the queue lives on this phone and writes
               nothing to the library, so a listener can use it as well. */}
           <SheetRow
             icon={<ListEnd size={18} />}
             label="Add to queue"
+            usage="menu:queue"
             onClick={() => {
               addToQueue(track);
               setPanel(null);
@@ -198,6 +199,7 @@ export default function TrackMenu({
                   ? "Remove download"
                   : "Download"
             }
+            usage={offline.saved ? undefined : "menu:download"}
             hint={offline.saved ? "Saved on this phone for listening offline" : "Save on this phone to listen offline"}
             disabled={offline.progress !== null}
             onClick={() => {
@@ -215,6 +217,7 @@ export default function TrackMenu({
           <SheetRow
             icon={<User size={18} />}
             label="Go to reciter"
+            usage="menu:reciter"
             onClick={() => {
               setPanel(null);
               router.push(`/reciter/${track.reciterId}#track-${track.id}`);
@@ -244,6 +247,7 @@ export default function TrackMenu({
           <SheetRow
             icon={<ListPlus size={18} />}
             label="Add to playlist"
+            usage="menu:playlist"
             onClick={() => setPanel("playlists")}
           />
 

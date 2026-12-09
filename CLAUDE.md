@@ -398,6 +398,10 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   per-person table, tracker, cookie or service means a line and a new date.
   Caddy logs nothing identifying (`deploy/Caddyfile`; recreate caddy after
   changing it).
+- **Usage is totals for everyone, a fixed list, never listening**
+  (`lib/usage-events.ts`, `UsageCount`, Settings → Usage): no account column,
+  no plays, no time of day, no typed words; written only while the DB is
+  awake anyway. A new event goes on the list and through `pnpm test:usage`.
 - **Circles are the only place others' listening shows, only to members**
   (`lib/circles.ts`); no admin view, owner is a member like anyone. Only
   `metGoal` is sent, never the goal's length.

@@ -147,7 +147,7 @@ function StreakSheet({ view, onClose }: { view: StreakView; onClose: () => void 
   const line = toFull === 0 ? "Full moon" : `Full moon in ${toFull} ${toFull === 1 ? "day" : "days"}`;
 
   return (
-    <BottomSheet title="Streak" onClose={onClose}>
+    <BottomSheet usage="sheet:streak" title="Streak" onClose={onClose}>
       <div className="px-5 pb-2">
         <div className="mt-4 flex items-center gap-6 pl-2">
           <span className="relative shrink-0" style={{ width: 72, height: 72 }}>

@@ -171,6 +171,8 @@ export const TESTER_WRITES: readonly RegExp[] = [
   /^\/api\/circles\/[^/]+$/,
   /^\/api\/circles\/[^/]+\/leave$/,
   /^\/api\/circles\/[^/]+\/remove$/,
+  // Taps counted for everyone at once, with no account kept (lib/usage-store.ts).
+  /^\/api\/usage$/,
 ];
 
 /**

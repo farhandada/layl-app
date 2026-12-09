@@ -77,7 +77,7 @@ export default function AvatarPicker({ size }: { size: number }) {
 function PictureSheet({ onClose }: { onClose: () => void }) {
   const { draft, setDraft, changed, save } = useAvatarDraft();
   return (
-    <BottomSheet title="Profile picture" onClose={onClose}>
+    <BottomSheet usage="sheet:picture" title="Profile picture" onClose={onClose}>
       <div className="px-5">
         <AvatarChooser value={draft} onChange={setDraft} previewSize={96} />
       </div>

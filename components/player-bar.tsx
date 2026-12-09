@@ -160,6 +160,7 @@ export default function PlayerBar() {
         <div className="mx-auto flex max-w-5xl items-center gap-3 px-3 py-2.5">
           {/* Tapping anywhere on the track info opens the full player. */}
           <button
+            data-usage="tap:player"
             onClick={() => setSheetOpen(true)}
             aria-label="Open now playing"
             className="flex min-w-0 flex-1 items-center gap-3 text-left"

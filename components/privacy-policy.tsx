@@ -16,7 +16,8 @@
  * lib/downloads.ts and localStorage; "Services" is where the app, database,
  * audio and pushes actually go; "How long" is DELETE in
  * app/api/account/delete plus the 14 encrypted backups in
- * .github/workflows/backup-db.yml; "no access logs" is deploy/Caddyfile. A
+ * .github/workflows/backup-db.yml; "no access logs" is deploy/Caddyfile;
+ * "daily totals for everyone together" is UsageCount (lib/usage-events.ts). A
  * new per-person table, tracker or service means a line here first.
  */
 export const POLICY_UPDATED = "9 December 2026";
@@ -142,6 +143,12 @@ export default function PrivacyPolicy() {
           often each reciter’s passages are heard through or skipped in Discover, are counted as totals with
           no account attached, to decide what Layl puts first; they are not shown as figures. The subjects you
           stay on in Discover are never totalled across people at all.
+        </p>
+        <p className="mt-2.5">
+          To see what to improve, Layl counts how often each screen and button is used, how far people get
+          through setting up, and when something fails or loads slowly. These are daily totals for everyone
+          together, with no account attached, so they cannot show anything about you. They never include what
+          you play, when you listen, or anything you type.
         </p>
         <p className="mt-2.5">
           If you join a circle, its other members see your name, your picture, how many minutes you have

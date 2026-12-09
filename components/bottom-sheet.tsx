@@ -4,6 +4,8 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useSyncExternalStore }
 import { createPortal } from "react-dom";
 import { useSwipeToClose } from "@/components/use-swipe-to-close";
 import { lockScroll } from "@/lib/scroll-lock";
+import type { UsageEvent } from "@/lib/usage-events";
+import { countUsage } from "@/lib/usage-client";
 
 /**
  * A sheet that slides up from the bottom edge.
@@ -26,6 +28,7 @@ export default function BottomSheet({
   onClose,
   busy = false,
   closeRef,
+  usage,
   children,
 }: {
   /** Read out to assistive tech, and shown as a heading when given. */
@@ -52,8 +55,13 @@ export default function BottomSheet({
    * (the Add tab's file sheet, Dec 8 2026).
    */
   closeRef?: React.RefObject<(() => void) | null>;
+  /** Counted once as it opens, for everyone at once (lib/usage-events.ts). */
+  usage?: UsageEvent;
   children: React.ReactNode;
 }) {
+  useEffect(() => {
+    if (usage) countUsage(usage);
+  }, [usage]);
   // It used to appear and vanish in a single frame, and the grab handle
   // promised a drag that did nothing (Nov 2026). Now it rises, follows a
   // finger down, and slides away — the same hook the player's sheet uses —
@@ -243,6 +251,7 @@ export function SheetRow({
   danger,
   disabled,
   trailing,
+  usage,
   onClick,
 }: {
   icon?: React.ReactNode;
@@ -251,11 +260,14 @@ export function SheetRow({
   danger?: boolean;
   disabled?: boolean;
   trailing?: React.ReactNode;
+  /** Counted on each tap, for everyone at once (lib/usage-events.ts). */
+  usage?: UsageEvent;
   onClick: () => void;
 }) {
   return (
     <button
       type="button"
+      data-usage={usage}
       onClick={onClick}
       disabled={disabled}
       className={`flex min-h-12 w-full items-center gap-3 px-5 py-3 text-left transition active:bg-surface-2 disabled:opacity-40 ${

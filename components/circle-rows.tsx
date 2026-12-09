@@ -104,7 +104,7 @@ export default function CircleRows({ circles }: { circles: CircleSummary[] }) {
         )
       )}
       {listing && (
-        <BottomSheet title="Circles" onClose={() => setListing(false)}>
+        <BottomSheet usage="sheet:circles" title="Circles" onClose={() => setListing(false)}>
           <div className="space-y-2 px-4 pb-3">
             {circles.map((c) => (
               <CircleRow key={c.id} circle={c} />

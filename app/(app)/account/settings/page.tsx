@@ -11,6 +11,7 @@ import {
   Trash2,
   Shield,
   Users,
+  BarChart3,
 } from "lucide-react";
 import BackButton from "@/components/back-button";
 import DeleteMyData from "@/components/delete-my-data";
@@ -89,6 +90,13 @@ export default async function SettingsPage() {
                 {recentNotes} new
               </span>
             )}
+            <ChevronRight size={18} className="text-muted" />
+          </PrefetchLink>
+          {/* Taps and screens for everyone at once, never anyone's own
+              (app/(app)/account/usage); the owner's ask, Dec 9 2026. */}
+          <PrefetchLink href="/account/usage" className={row}>
+            <SettingsIcon icon={BarChart3} />
+            <span className="flex-1 text-base">Usage</span>
             <ChevronRight size={18} className="text-muted" />
           </PrefetchLink>
           <PrefetchLink href="/account/testers" className={row}>

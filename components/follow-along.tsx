@@ -931,6 +931,7 @@ export default function FollowAlong({
           <button
             type="button"
             onClick={toggleWords}
+            data-usage="tap:word-by-word"
             disabled={!hasWords}
             aria-pressed={hasWords && wordsOn}
             aria-label={wordsOn ? "Stop lighting each word" : "Light each word"}
@@ -943,7 +944,7 @@ export default function FollowAlong({
       </footer>
 
       {sheet === "repeat" && (
-        <BottomSheet title={`Repeat ${loopName.toLowerCase().replace("basmala", "the Basmala")}`} onClose={() => setSheet("none")}>
+        <BottomSheet usage="sheet:repeat" title={`Repeat ${loopName.toLowerCase().replace("basmala", "the Basmala")}`} onClose={() => setSheet("none")}>
           <div className="flex gap-2 px-5 pt-1 pb-3">
             {(["off", ...LOOP_CHOICES] as const).map((choice) => {
               const on = ayahLoop ? choice === ayahLoop.times : choice === "off";
@@ -967,7 +968,7 @@ export default function FollowAlong({
       )}
 
       {sheet === "text" && (
-        <BottomSheet title="Text" onClose={() => setSheet("none")}>
+        <BottomSheet usage="sheet:text" title="Text" onClose={() => setSheet("none")}>
           {preview && (
             // The padding outside the clamp: inside it, the clipped box
             // reached into the padding and a third line's marks showed under

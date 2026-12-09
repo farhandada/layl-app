@@ -11,6 +11,20 @@
  */
 export async function register() {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
+
+  // Usage counts are held in memory and written now and then
+  // (lib/usage-store.ts); a deploy stops this process with SIGTERM, so write
+  // what is held first.
+  const stopFlag = globalThis as unknown as { __laylUsageStop?: boolean };
+  if (!stopFlag.__laylUsageStop) {
+    stopFlag.__laylUsageStop = true;
+    const { flushUsage } = await import("@/lib/usage-store");
+    for (const signal of ["SIGTERM", "SIGINT"] as const) {
+      process.once(signal, () => {
+        void flushUsage().finally(() => process.exit(0));
+      });
+    }
+  }
   if (!process.env.VAPID_PRIVATE_KEY) return;
   if (process.env.NODE_ENV !== "production" && !process.env.PUSH_IN_DEV) return;
 

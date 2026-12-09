@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { countUsage } from "@/lib/usage-store";
 import { crossSite } from "@/lib/cross-site";
 import { z } from "zod";
 import {
@@ -82,6 +83,7 @@ export async function POST(req: Request) {
       ? ({ role: "listener", accountId: tester.id } as const)
       : null;
   if (!session) {
+    countUsage("signin:fail");
     // Blunt throttle: makes a brute-force attempt over the network impractical
     // without any extra state to keep.
     await new Promise((r) => setTimeout(r, 600));
@@ -91,7 +93,9 @@ export async function POST(req: Request) {
   }
 
   // The tutorial account starts over on every sign-in (resetIfTutorial).
-  if (tester) await resetIfTutorial(tester.id);
+  // Counted for everyone at once (lib/usage-events.ts); the tutorial
+  // account's sign-ins are the owner checking first-open, so not counted.
+  if (tester && !(await resetIfTutorial(tester.id))) countUsage("signin:ok");
 
   const res = fromForm
     ? seeOther(next)

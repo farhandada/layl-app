@@ -1,5 +1,6 @@
 "use client";
 
+import { countUsage } from "@/lib/usage-client";
 import { holdNowPlaying, releaseNowPlaying } from "@/lib/now-playing";
 import { Fragment, lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
@@ -573,6 +574,7 @@ function Feed({ mode }: { mode: FeedMode }) {
     const to = Math.min(clipsRef.current.length - 1, Math.max(0, from + by));
     if (to === from || !pager) return;
     touched(`swipe ${by > 0 ? "down" : "up"} to passage ${to + 1}`);
+    countUsage("discover:swipe");
     if (!swipedOnce()) markSwiped();
     // The picture first, by CSS alone: the slides as they are, pushed one
     // screen along. React is only told once that has finished, so nothing

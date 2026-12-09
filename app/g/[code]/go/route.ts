@@ -4,6 +4,7 @@ import { findInviteGroup, joinOpenGroup, openName } from "@/lib/invite-group";
 import { joinedAs, seeOther } from "@/lib/join-session";
 import { crossSite } from "@/lib/cross-site";
 import { spendInviteLink } from "@/lib/testers";
+import { countUsage } from "@/lib/usage-store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -47,9 +48,16 @@ export async function POST(req: Request, ctx: Ctx) {
 async function joinOpen(req: Request, groupId: string, code: string, form: FormData | null) {
   const back = `/g/${formatInviteCode(code)}`;
   const name = openName(form?.get("f"), form?.get("l"));
-  if (!name) return seeOther(`${back}?error=name`);
+  if (!name) {
+    countUsage("join:bad-name");
+    return seeOther(`${back}?error=name`);
+  }
   if (!rateLimit(`open-join:${clientKey(req)}`, 3, 86_400).ok) return seeOther("/login?error=limited");
   const joined = await joinOpenGroup(groupId, name);
-  if (!joined) return seeOther(back);
+  if (!joined) {
+    countUsage("join:full");
+    return seeOther(back);
+  }
+  countUsage("join:done");
   return joinedAs(joined.id, "/joined?greet=1");
 }

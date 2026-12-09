@@ -726,3 +726,16 @@ model LinkRequest {
   @@index([status, createdAt])
   @@index([sourceUrl])
 }
+
+/// How often each part of the app is used, summed per day for everyone at
+/// once (the owner, Dec 9 2026: "see what they click... just dont wanna see
+/// individual peoples info"). No account, no time of day, nothing about
+/// listening: a tap only adds one to its day's row (lib/usage-store.ts). The
+/// events are a fixed list (lib/usage-events.ts), so no free text is kept.
+model UsageCount {
+  day   String
+  event String
+  count Int    @default(0)
+
+  @@id([day, event])
+}

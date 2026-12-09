@@ -62,7 +62,7 @@ export default function StopAfterSheet({ onClose }: { onClose: () => void }) {
   const on = sleepEndsAt !== null || sleepAfterId !== null;
 
   return (
-    <BottomSheet title="Stop after" onClose={onClose}>
+    <BottomSheet usage="sheet:timer" title="Stop after" onClose={onClose}>
       {rows.map((t, i) => {
         const picked = sleepAfterId === t.id;
         return (

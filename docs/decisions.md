@@ -2892,6 +2892,23 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   phone already signed in goes home. Inside Instagram it sends itself to
   Safari like a tester's own invite. Made by
   `npx tsx --conditions=react-server scripts/open-invite.ts "<label>" <spots>`.
+- **Usage is counted for everyone at once, never per person, never
+  listening** (`UsageCount`, `lib/usage-events.ts`, `lib/usage-store.ts`,
+  Settings → Usage; Dec 9 2026). The owner asked to track how often people
+  listen, when, hours listened "like everyone... an average", and where each
+  person stops; that was declined under the Nov 25 rule, quoted to them.
+  They then asked for what people tap and type "in general... i just dont
+  wanna see individual peoples info", plus anything else that would help.
+  Built: a fixed list of events (screens by kind, opens, setup steps, sheet
+  and menu taps, searches and empty searches but never the words, Discover
+  swipes, join/sign-in outcomes, page and audio errors, first-load speed),
+  summed per Dallas day with no account column. Not on the list and never
+  to be: plays, what played, how long, time of day. The owner's own taps are
+  left out (they'd drown testers). Held in memory and written only while
+  the database is awake for someone else, at most every 30 min, and on
+  SIGTERM, so it never wakes Neon. The privacy policy says so (9 Dec 2026);
+  it promises to tell people in the app before a change, and nothing in the
+  app does that yet. `pnpm test:usage`.
 - **One tester account starts over on every sign-in** (`Account.resetsOnSignIn`,
   `resetIfTutorial` in `lib/testers.ts`; the owner's ask, Nov 27 2026). Its
   code, typed or as a link, wipes every row under it and its picture first,

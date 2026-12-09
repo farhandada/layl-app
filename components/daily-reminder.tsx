@@ -1,5 +1,6 @@
 "use client";
 
+import { countUsage } from "@/lib/usage-client";
 import { useEffect, useRef, useState } from "react";
 import { ChevronRight } from "lucide-react";
 import PrefetchLink from "@/components/prefetch-link";
@@ -164,11 +165,13 @@ export function useNotifications() {
     }
 
     // The prompt first, before any other await: iOS asks only from a tap.
+    const askedNow = Notification.permission !== "granted";
     const permission = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
     if (permission !== "granted") {
       if (permission === "denied") setState({ kind: "denied" });
       return false;
     }
+    if (askedNow) countUsage("reminders:on");
     setSaving(true);
     setState({ ...state, prefs: next });
     try {

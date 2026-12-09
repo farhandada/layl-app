@@ -1,5 +1,6 @@
 "use client";
 
+import { countUsage } from "@/lib/usage-client";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Copy, Plus } from "lucide-react";
@@ -189,6 +190,18 @@ function Flow({
     place === "safari" ? (firstStep === "welcome" ? "welcome" : "install") : place === "app" ? "tour" : firstStep;
   // Undefined only before the browser has said where it is: the sky alone.
   const step = chosen === undefined ? (place === null ? undefined : start) : chosen;
+  // Each step counted as it shows, and the end once reached, for everyone
+  // at once (lib/usage-events.ts): where new people stop, never who.
+  const counted = useRef<Step | null>(null);
+  useEffect(() => {
+    if (step === undefined) return;
+    if (step === null) {
+      if (counted.current) countUsage("setup:done");
+    } else if (step !== counted.current) {
+      countUsage(`setup:${step}`);
+    }
+    counted.current = step;
+  }, [step]);
   // Done on Add to Home Screen at the start: not asked again at the end.
   // Later is: they get the step once more after the reciters.
   const [installDone, setInstallDone] = useState(false);
