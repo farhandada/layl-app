@@ -394,9 +394,22 @@ async function main() {
     // refuses on purpose; this one starts with a full bucket.
     resetListeningGuard();
     await plays.POST(req("/api/plays", "POST", ta, { trackId: track.id, event: "start", localDate: today }));
+    // Every report's write to the recitation is asked to send back its id
+    // and nothing else: without a select, Postgres returns the whole row,
+    // ayahTimings included (up to 81 KB on Al-Baqarah), four times a minute
+    // per listener, and Neon's free plan counts every byte (Dec 8 2026).
+    const trackWrite = prisma.track.update.bind(prisma.track);
+    let reportSelect: unknown = "no write seen";
+    (prisma.track as { update: unknown }).update = (args: Parameters<typeof trackWrite>[0]) => {
+      reportSelect = args.select;
+      return trackWrite(args);
+    };
     await plays.POST(req("/api/plays", "POST", ta, {
       trackId: track.id, event: "progress", positionSeconds: 95, localDate: today, elapsedSeconds: 20,
     }));
+    (prisma.track as { update: unknown }).update = trackWrite;
+    check("a report's write to the recitation sends back only its id",
+      JSON.stringify(reportSelect) === JSON.stringify({ id: true }), JSON.stringify(reportSelect));
     const stateA = await prisma.trackState.findUnique({
       where: { accountId_trackId: { accountId: a.id, trackId: track.id } },
     });

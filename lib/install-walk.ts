@@ -128,7 +128,18 @@ export function walkCamera(t: number, h: number, scale: number): number {
  */
 export function safariLikeRecording(ua: string): boolean {
   if (!/iPhone|iPod/.test(ua)) return false;
-  if (/CriOS|FxiOS|EdgiOS|OPiOS|GSA\/|Instagram|FBAN|FBAV|TikTok|Snapchat|Line\//.test(ua)) return false;
+  if (inAppBrowser(ua) || /CriOS|FxiOS|EdgiOS|OPiOS|GSA\//.test(ua)) return false;
   const v = /Version\/(\d+)/.exec(ua);
   return !!v && Number(v[1]) >= 26;
+}
+
+/**
+ * An app's own browser on an iPhone: Instagram's, Facebook's, TikTok's,
+ * Snapchat's, LINE's. The launch went out as Instagram DMs (Dec 8 2026), and
+ * an invite tapped there opens inside Instagram, which has no Share button
+ * and no Add to Home Screen: the steps must first send it to Safari, where
+ * the tester's code signs them in again (the link is spent by then).
+ */
+export function inAppBrowser(ua: string): boolean {
+  return /iPhone|iPod/.test(ua) && /Instagram|FBAN|FBAV|TikTok|Snapchat|Line\//.test(ua);
 }

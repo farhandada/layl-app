@@ -1,4 +1,4 @@
-import { Ellipsis, EllipsisVertical, Menu, Share, SquarePlus } from "lucide-react";
+import { Compass, Ellipsis, EllipsisVertical, Menu, Share, SquarePlus } from "lucide-react";
 
 /**
  * How to add Layl to the Home Screen, as three rows. iOS delivers web push to
@@ -17,7 +17,8 @@ import { Ellipsis, EllipsisVertical, Menu, Share, SquarePlus } from "lucide-reac
  * the hint names both. The same Safari keeps Add to Home Screen behind the
  * share sheet's View More, not further down a list, so step 2 names both.
  */
-export default function InstallStepList({ glass = false }: { glass?: boolean }) {
+export default function InstallStepList({ glass = false, inApp = false }: { glass?: boolean; inApp?: boolean }) {
+  if (inApp) return <InAppStepList glass={glass} />;
   return (
     <ol className={glass ? "overflow-hidden rounded-[24px] border border-white/10 bg-white/[0.055]" : "space-y-2.5"}>
       <Step
@@ -33,6 +34,40 @@ export default function InstallStepList({ glass = false }: { glass?: boolean }) 
         icon={<Share size={22} />}
       />
       <Step glass={glass} n={2} label="Add to Home Screen" hint="Scroll down the list, or tap View More, to find it." icon={<SquarePlus size={22} />} />
+      <Step
+        glass={glass}
+        n={3}
+        label="Open Layl from your Home Screen"
+        // eslint-disable-next-line @next/next/no-img-element
+        icon={<img src="/icons/icon-192.png" alt="" className="size-full rounded-[10px]" />}
+        plain
+      />
+    </ol>
+  );
+}
+
+/**
+ * Inside an app's own browser (`inAppBrowser`, lib/install-walk.ts): an
+ * invite sent as an Instagram DM opens there (the launch, Dec 8 2026), and
+ * Instagram's browser has no Share and no Add to Home Screen. So step 1 is
+ * leaving for Safari, by the ⋯ at the top right; Safari opens signed out,
+ * and the code shown under these rows signs them in.
+ */
+function InAppStepList({ glass }: { glass: boolean }) {
+  return (
+    <ol className={glass ? "overflow-hidden rounded-[24px] border border-white/10 bg-white/[0.055]" : "space-y-2.5"}>
+      <Step
+        glass={glass}
+        n={1}
+        label="Open in Safari"
+        hint={
+          <>
+            Tap <Ellipsis size={15} className="-mt-0.5 inline" aria-label="the three dots" /> at the top right, then Open in external browser.
+          </>
+        }
+        icon={<Compass size={22} />}
+      />
+      <Step glass={glass} n={2} label="Add to Home Screen" hint="In Safari: Share, then Add to Home Screen." icon={<SquarePlus size={22} />} />
       <Step
         glass={glass}
         n={3}

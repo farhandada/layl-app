@@ -4440,3 +4440,25 @@ have it". A recording someone made at their masjid has no link.
   finished before the slide did and took the sheet away in one frame, and a
   send that failed that fast could have its file let go by the sheet's own
   closing. The first run missed it: its stub held the PUT open.
+
+- **An invite opened inside Instagram is sent to Safari first** (Dec 8
+  2026). The launch went out as Instagram DMs ("DM me layl", capped at 40,
+  one invite per DM: the owner's pick). Walked live in Playwright WebKit with
+  Instagram's user agent on a throwaway tester: the link, Get started and
+  first-open all worked, but the last step said "Tap Share at the bottom of
+  Safari", and Instagram's own browser has neither Share nor Add to Home
+  Screen. `inAppBrowser` (`lib/install-walk.ts`) now gives that step "Open in
+  Safari" (⋯ at the top right, Open in external browser) first, and the code
+  takes the icon's place, since it sat under Done at that height and Safari
+  opens signed out with the link already spent. The menu wording is
+  Instagram's as remembered, not seen on a phone: check it on one.
+- **A listening report asks for the recitation's id back, nothing else**
+  (Dec 8 2026). Neon's free plan stops the database at 5 GB of transfer a
+  month as well as at 100 CU-hours; December read 1.92 GB and 25.96 CU-h by
+  the evening of Dec 8 (pace ≈7.6 GB). The plays route's `track.update` had
+  no select, so every report (four a minute per listener) carried
+  `ayahTimings` back: 9 KB on average, 81 KB on Al-Baqarah. Proved in
+  `pnpm test:accounts` (fails without the select). Not the bulk on its own:
+  the Mac's long runs against production (word times reads every timeline;
+  the Dec 7-8 graph was awake about 85% of the day, through the night) and
+  the nightly dump are the other suspects, unmeasured per source.

@@ -178,6 +178,11 @@ export async function POST(req: Request) {
         lastPlayedAt: now,
         ...backfill,
       },
+      // Nothing is read off it. Without a select Postgres sends the whole row
+      // back, ayahTimings and all (9 KB on average, 81 KB on Al-Baqarah),
+      // on every report four times a minute per listener; Neon's free plan
+      // counts each byte (Dec 8 2026, test:accounts).
+      select: { id: true },
     }),
     prisma.trackState.upsert({
       where: { accountId_trackId: { accountId, trackId } },

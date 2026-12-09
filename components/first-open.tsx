@@ -21,7 +21,7 @@ import { followPending, forget } from "@/lib/clip-audio";
 import { writeFollow } from "@/lib/follow-state";
 import { REMIND_AT_PRESETS } from "@/lib/push-rules";
 import { canPromptInstall, isAndroid, isStandalone, promptInstall, subscribeInstall } from "@/lib/install-prompt";
-import { safariLikeRecording } from "@/lib/install-walk";
+import { inAppBrowser, safariLikeRecording } from "@/lib/install-walk";
 import { lockScroll } from "@/lib/scroll-lock";
 import type { ReciterSuggestion } from "@/lib/types";
 
@@ -576,6 +576,10 @@ function SetupStep({
   }
 
   if (state.kind === "install") {
+    // Instagram's own browser, where a DM'd invite opens: its bars leave
+    // less height, and the code matters more (Safari opens signed out), so
+    // the icon gives its place to the code, which sat under Done.
+    const inApp = typeof navigator !== "undefined" && inAppBrowser(navigator.userAgent);
     return (
       <StepFrame
         title="Add Layl to your phone"
@@ -586,13 +590,15 @@ function SetupStep({
         {/* What they are making, before how: Layl's icon as it will sit
             among their apps. The steps alone named three things to tap and
             never said what for. */}
-        <div className="mb-3 flex flex-col items-center gap-1">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/icons/icon-192.png" alt="" className="size-[58px] rounded-[15px] shadow-[0_10px_30px_rgba(0,0,0,0.5)]" />
-          <span className="text-[12px] font-medium">Layl</span>
-        </div>
-        <InstallStepList glass />
-        {copyCode(false)}
+        {!inApp && (
+          <div className="mb-3 flex flex-col items-center gap-1">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/icons/icon-192.png" alt="" className="size-[58px] rounded-[15px] shadow-[0_10px_30px_rgba(0,0,0,0.5)]" />
+            <span className="text-[12px] font-medium">Layl</span>
+          </div>
+        )}
+        <InstallStepList glass inApp={inApp} />
+        {copyCode(inApp)}
       </StepFrame>
     );
   }
