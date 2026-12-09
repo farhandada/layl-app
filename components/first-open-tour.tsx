@@ -148,7 +148,9 @@ export default function FirstOpenTour({
               <div className="px-7 text-center" style={{ height: WORDS }}>
                 <p className="text-[12px] font-bold tracking-[0.22em] text-accent uppercase">{label}</p>
                 <h1 className="mt-2.5 text-[34px] leading-[1.05] font-black tracking-[-0.03em]">{title}</h1>
-                <p className="mx-auto mt-3 max-w-[300px] text-[16px] leading-snug text-[#c0c9d3]">{line}</p>
+                {/* New York, the iPhone's own serif (option 3 of four, the
+                    owner's pick, Dec 9 2026; it was Geist). */}
+                <p className="mx-auto mt-3 max-w-[300px] font-[ui-serif,'New_York',Georgia,serif] text-[17px] leading-[1.35] text-[#c0c9d3]">{line}</p>
               </div>
             </section>
           ))}

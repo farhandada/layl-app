@@ -2994,6 +2994,9 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   from the beginning": first swipe at 1.1s, then 1.9s a slide (was 2.6s);
   520ms a word (was 620). The "For you" row is its own layer: on the strip's,
   Safari dropped it for frames while a scene faded in.
+  The line under each title is New York (`ui-serif`, the iPhone's own
+  serif, 17px), option 3 of four the owner picked Dec 9 2026 (Geist, Iowan
+  italic, New York, Avenir Next; `layl-tour-line-fonts.png`).
 - **A new tester's first open is a welcome, then their picture**
   (`components/first-open.tsx`, the owner's ask Nov 22 2026: "some type of
   logo screen … pick their own logo … is the best part"). The sign-in
