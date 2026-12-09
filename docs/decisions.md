@@ -3470,6 +3470,19 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   `accountId`, unless the file is on its short list — and nothing on that
   list may draw for the owner. "Opened 4 min ago" came off Testers on Nov
   24 and `Account.lastSeenAt` was dropped, so it is not recorded.
+  **Reworked by the owner, Dec 9 2026.** Asked for total hours listened, I
+  declined under the line above; the owner: "dude i can have general info
+  just not about a specific individual … 'yo can i see Basil's info, hours,
+  how much he listens', stuff like that. rework the rule". So app-wide
+  aggregates through Claude are allowed (total hours, accounts that
+  listened); anything about one person stays refused, even on the owner's
+  ask. I added the small-crowd guard myself: with a handful of testers a
+  total (or "all but me") can be one person's number, so a figure over
+  fewer than 5 accounts is not reported. The app is unchanged (no owner
+  screen of listening, `pnpm test:listening-private` as before), which keeps
+  the privacy policy's "the app shows the developer nothing … not totals
+  across everyone" literally true; whether to reword it for totals read
+  through Claude is the owner's call.
 - **Circles are the one place someone else's listening is shown, and only
   to a member** (`lib/circles.ts`, Nov 24 2026). The owner asked for a daily
   leaderboard like the step-count apps, then: "it shouldn't be where everyone

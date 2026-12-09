@@ -34,17 +34,22 @@ These have been stated repeatedly. Don't re-litigate them.
   (below); a cut that can't be shown safe is not made.
 - **Mobile first.** 48px touch targets (44 measured), bottom sheets not
   dropdowns, controls within thumb reach.
-- **The owner reads no one's listening, in the app or through Claude.** Standing
-  instruction given in advance (Nov 25 2026): never read another account's rows
-  of `ListenDay`, `ReciterListenDay`, `TrackState`, `Favorite`,
-  `Playlist`/`PlaylistTrack`, `ReciterFollow`, `ClipTaste`, `ClipThemeTaste` or
-  circle standings —
-  not by psql, script, app or summary — and never report anything per person or
-  as tester totals, **even when the owner asks later**. Decline, quote this line,
-  offer what can be done without it (the owner's own rows, `Track.playCount`,
-  counts touching no account); debug on throwaway accounts. Don't bring back
-  Hilal or the Testers listening podium unless the owner names that screen, and
-  then say it undoes this. `pnpm test:listening-private` enforces it in code.
+- **The owner never sees one person's listening, in the app or through
+  Claude.** Standing instruction (Nov 25 2026, reworked by the owner Dec 9
+  2026: "i can have general info just not about a specific individual").
+  Claude may read `ListenDay`, `ReciterListenDay`, `TrackState`, `Favorite`,
+  `Playlist`/`PlaylistTrack`, `ReciterFollow`, `ClipTaste`, `ClipThemeTaste`
+  and circle standings **only inside one aggregate query** and report only
+  the app-wide figure (total hours, how many accounts listened). Never a row,
+  name or number tied to an account, never a breakdown or ranking by person,
+  never a total over so few accounts it points at someone (**fewer than 5
+  accounts in it = don't report it**; nor "everyone but me" when that leaves
+  one or two). A request about a named person ("how much does Basil listen")
+  is declined **even when the owner asks**: quote this line. Debug on
+  throwaway accounts. The app itself still shows the owner no listening
+  figures; don't bring back Hilal or the Testers listening podium unless the
+  owner names that screen, and then say it undoes this.
+  `pnpm test:listening-private` enforces the app side in code.
 
 ## Stack
 
