@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { newInviteCode } from "@/lib/invite-code";
+import { createTester } from "@/lib/testers";
 
 /**
  * A group invite (app/g/[code]): one link, and a name to tap for each tester
@@ -23,6 +24,7 @@ export async function findInviteGroup(code: string) {
     select: {
       id: true,
       name: true,
+      spots: true,
       members: {
         where: { role: "listener" },
         orderBy: { createdAt: "asc" },
@@ -37,12 +39,65 @@ export async function findInviteGroup(code: string) {
     // Switched off reads the same as taken: nothing to sign in to.
     joined: m.inviteLinkUsedAt !== null || m.disabledAt !== null,
   }));
-  return { id: group.id, name: group.name, members };
+  // An open link's page never lists who joined: they are strangers to each
+  // other, and the names are only for the owner's Testers screen.
+  if (group.spots !== null) {
+    return { id: group.id, name: group.name, members: [], spotsLeft: Math.max(0, group.spots - (await listenersOnLayl())) };
+  }
+  return { id: group.id, name: group.name, members, spotsLeft: null };
 }
 
-/** Made by script for now (there is one group); no screen makes them. */
-export async function createInviteGroup(name: string, accountIds: string[]) {
-  const group = await prisma.inviteGroup.create({ data: { name, code: newInviteCode() } });
+/**
+ * Everyone on Layl so far, against an open link's spots: the owner, Dec 9
+ * 2026, "we alr have a good amt o users... we just want 40", so the 40 is
+ * the whole app, not this link's joiners, and the page says only what is
+ * left ("28 spots left", never "12/40"). Not the owner, not the one
+ * tutorial account, not anyone switched off (switching one off frees a spot).
+ */
+export async function listenersOnLayl(db: Pick<typeof prisma, "account"> = prisma) {
+  return db.account.count({ where: { role: "listener", resetsOnSignIn: false, disabledAt: null } });
+}
+
+/**
+ * What an open link's two boxes make: "Farah D.", the way a friend sees you
+ * on a circle (the owner's pick, Dec 9 2026: mock-up 1's boxes, worded "As
+ * friends will see you"). Letters of any script, spaces, hyphens and
+ * apostrophes in the first name (Abdur-Rahman, Mu'adh); one letter for the
+ * initial. Null for anything else, which the page asks for again.
+ */
+export function openName(first: unknown, initial: unknown): string | null {
+  if (typeof first !== "string" || typeof initial !== "string") return null;
+  const f = first.trim().replace(/\s+/g, " ");
+  const i = initial.trim().replace(/\.$/, "");
+  if (!/^\p{L}[\p{L}\p{M}' -]{0,23}$/u.test(f)) return null;
+  if (!/^\p{L}$/u.test(i)) return null;
+  const cap = f.charAt(0).toLocaleUpperCase() + f.slice(1);
+  return `${cap} ${i.toLocaleUpperCase()}.`;
+}
+
+/**
+ * A new listener on an open link, or null once its spots are gone. The count
+ * and the create happen under one lock, so two taps on the last spot can't
+ * both get it. The link is spent as they join, like a group
+ * name's tap: their code is what signs the Home Screen app in.
+ */
+export async function joinOpenGroup(groupId: string, name: string) {
+  return prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('open-join'))`;
+    const group = await tx.inviteGroup.findUnique({ where: { id: groupId }, select: { spots: true } });
+    if (!group || group.spots === null || (await listenersOnLayl(tx)) >= group.spots) return null;
+    const account = await createTester(name, tx);
+    return tx.account.update({
+      where: { id: account.id },
+      data: { inviteGroupId: groupId, inviteLinkUsedAt: new Date() },
+      select: { id: true },
+    });
+  });
+}
+
+/** Made by script for now (`scripts/open-invite.ts` for an open one); no screen makes them. */
+export async function createInviteGroup(name: string, accountIds: string[], spots: number | null = null) {
+  const group = await prisma.inviteGroup.create({ data: { name, code: newInviteCode(), spots } });
   await prisma.account.updateMany({ where: { id: { in: accountIds }, role: "listener" }, data: { inviteGroupId: group.id } });
   return group;
 }

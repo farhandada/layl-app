@@ -7,6 +7,8 @@ import { SESSION_COOKIE, sessionFrom } from "@/lib/auth";
 import { inviteCodeFromLink } from "@/lib/invite-code";
 import { findInviteGroup } from "@/lib/invite-group";
 import { clientKey, rateLimit } from "@/lib/rate-limit";
+import OpenInSafari from "@/components/open-in-safari";
+import { inAppBrowser } from "@/lib/install-walk";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Join · Layl" };
@@ -21,7 +23,13 @@ export const metadata = { title: "Join · Layl" };
  * A member already signed in on this phone goes home; one whose name was
  * taken still sees it, greyed, with sign-in by code under the list.
  */
-export default async function GroupInvitePage({ params }: { params: Promise<{ code: string }> }) {
+export default async function GroupInvitePage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ code: string }>;
+  searchParams: Promise<{ error?: string }>;
+}) {
   const h = await headers();
   if (!rateLimit(`login:${clientKey(new Request("http://join", { headers: h }))}`, 10, 600).ok) {
     redirect("/login?error=limited");
@@ -33,6 +41,20 @@ export default async function GroupInvitePage({ params }: { params: Promise<{ co
 
   const session = await sessionFrom((await cookies()).get(SESSION_COOKIE)?.value);
   if (session && group.members.some((m) => m.id === session.accountId)) redirect("/");
+
+  if (group.spotsLeft !== null) {
+    if (session?.role === "listener") redirect("/");
+    const inApp = inAppBrowser(h.get("user-agent") ?? "");
+    const host = h.get("x-forwarded-host") ?? h.get("host") ?? "";
+    return (
+      <OpenJoin
+        code={typed!}
+        spotsLeft={group.spotsLeft}
+        error={(await searchParams).error === "name"}
+        inSafari={inApp ? `x-safari-https://${host}/g/${typed}` : null}
+      />
+    );
+  }
 
   return (
     <main className="relative flex min-h-dvh flex-col overflow-hidden bg-bg">
@@ -66,6 +88,80 @@ export default async function GroupInvitePage({ params }: { params: Promise<{ co
           )}
         </div>
         <a href="/login" className="mt-4 flex h-12 items-center justify-center text-sm font-semibold text-muted">
+          Have a code? Sign in
+        </a>
+      </div>
+    </main>
+  );
+}
+
+const BOX =
+  "h-14 w-full rounded-2xl border-[1.5px] border-white/12 bg-white/[0.07] text-center text-xl font-semibold text-text outline-none placeholder:text-[#5d6a78] focus:border-accent";
+
+/**
+ * An open link (InviteGroup.spots): two boxes, first name and last initial,
+ * and Join (the owner's pick, Dec 9 2026: mock-up 1's boxes, worded "As
+ * friends will see you", with 2's spots left and 1's code line under it).
+ * No word "name" on a box: iOS offers Contact AutoFill for it (CLAUDE.md).
+ * Inside Instagram it sends itself to Safari first, as a tester's own invite
+ * does (app/join/[code]/page.tsx), so the sign-in lands where Add to Home
+ * Screen is.
+ */
+function OpenJoin({ code, spotsLeft, error, inSafari }: { code: string; spotsLeft: number; error: boolean; inSafari: string | null }) {
+  const full = spotsLeft === 0;
+  return (
+    <main className="relative flex min-h-dvh flex-col overflow-hidden bg-bg">
+      <SkyBackdrop />
+      <Stars className="absolute inset-x-0 top-0 h-[55%] w-full" />
+      {inSafari && !full && <OpenInSafari href={inSafari} />}
+      <div className="relative mx-auto flex w-full max-w-md flex-1 flex-col justify-center px-7 pt-[calc(env(safe-area-inset-top)+2rem)] pb-[calc(2rem+env(safe-area-inset-bottom))] text-center">
+        <p className="text-[15px] font-bold tracking-[0.25em] text-accent">LAYL</p>
+        <h1 className="mt-3 text-[40px] leading-[1.05] font-black tracking-[-0.04em]">Join Layl</h1>
+        <p className="mt-3 mb-7 text-[17px] text-muted">{full ? "Full for now" : "As friends will see you"}</p>
+        {!full && (
+          <form method="post" action={`/g/${code}/go`} className={`${GLASS} p-4`}>
+            <div className="flex gap-2.5">
+              <label className="min-w-0 flex-1 text-left">
+                <span className="mb-2 block pl-1 text-[13px] font-semibold text-muted">First</span>
+                <input
+                  name="f"
+                  required
+                  maxLength={24}
+                  autoComplete="off"
+                  autoCapitalize="words"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  enterKeyHint="next"
+                  className={BOX}
+                />
+              </label>
+              <label className="w-[84px] shrink-0 text-left">
+                <span className="mb-2 block pl-1 text-[13px] font-semibold text-muted">Initial</span>
+                <input
+                  name="l"
+                  required
+                  maxLength={1}
+                  autoComplete="off"
+                  autoCapitalize="characters"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  enterKeyHint="go"
+                  className={BOX}
+                />
+              </label>
+            </div>
+            {error && <p className="mt-3 text-[14px] font-medium text-red-400">Letters only</p>}
+            <JoinSubmit className="mt-4 h-14 w-full rounded-full bg-accent text-lg font-bold text-black transition active:scale-[0.98]">
+              Join
+            </JoinSubmit>
+          </form>
+        )}
+        {!full && (
+          <p className="mt-4 text-[14px] font-semibold text-accent">
+            {spotsLeft} {spotsLeft === 1 ? "spot" : "spots"} left
+          </p>
+        )}
+        <a href="/login" className="mt-1 flex h-12 items-center justify-center text-sm font-semibold text-muted">
           Have a code? Sign in
         </a>
       </div>

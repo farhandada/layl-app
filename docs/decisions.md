@@ -2877,6 +2877,21 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   four names left one above Safari's bar. It greets by name after
   (`/joined?greet=1`), since the names page said no one's. Groups are made
   by script (`createInviteGroup`); no screen makes them yet.
+- **An open link: anyone with it types a first name and last initial**
+  (`InviteGroup.spots`, `/g/<code>`, `openName`, `joinOpenGroup`; Dec 9
+  2026, the owner's ask ten minutes after the Instagram story, with 10 DMs
+  waiting: "1 link... they put their own name. first name and last
+  initial"). Look picked from three mock-ups (`mockups/open-join`): mock-up
+  1's two boxes (First, a one-letter Initial), worded "As friends will see
+  you", with 2's "N spots left" and 1's "Have a code? Sign in". Stored as
+  "Farah D.". Its spots count everyone already on Layl, not just its own
+  joiners (the owner, same day: "we just want 40... dont show 12/40 say
+  like 28 left"): listeners not switched off, the tutorial account aside
+  (`listenersOnLayl`). Counted under one lock so two taps can't take the
+  last spot; three joins a day per address. The page never lists who joined (strangers to each other); a
+  phone already signed in goes home. Inside Instagram it sends itself to
+  Safari like a tester's own invite. Made by
+  `npx tsx --conditions=react-server scripts/open-invite.ts "<label>" <spots>`.
 - **One tester account starts over on every sign-in** (`Account.resetsOnSignIn`,
   `resetIfTutorial` in `lib/testers.ts`; the owner's ask, Nov 27 2026). Its
   code, typed or as a link, wipes every row under it and its picture first,

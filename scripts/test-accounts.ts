@@ -54,7 +54,7 @@ import * as feedback from "../app/api/feedback/route";
 import * as login from "../app/api/auth/login/route";
 import * as join from "../app/join/[code]/go/route";
 import * as groupGo from "../app/g/[code]/go/route";
-import { createInviteGroup, findInviteGroup } from "@/lib/invite-group";
+import { createInviteGroup, findInviteGroup, listenersOnLayl, openName } from "@/lib/invite-group";
 
 let failures = 0;
 function check(label: string, ok: boolean, detail = "") {
@@ -538,6 +538,55 @@ async function main() {
         && (await prisma.account.findUnique({ where: { id: stranger.id } }))?.inviteLinkUsedAt === null);
     const wrongGroup = await tap(e.id, "10.9.10.4", "ZZZZZZZZ");
     check("a wrong group code signs nobody in", wrongGroup.headers.get("location") === "/login?error=invite");
+
+    console.log("\n=== an open link ===");
+    // The Instagram launch, Dec 9 2026: one link, a first name and last
+    // initial typed, capped at its spots.
+    check("names are made as friends see them",
+      openName(" farah ", "d") === "Farah D." && openName("Abdur-Rahman", "s.") === "Abdur-Rahman S." && openName("عائشة", "م") === "عائشة م.");
+    check("…and junk is refused",
+      openName("", "D") === null && openName("Farah", "") === null && openName("Farah", "DD") === null
+        && openName("<b>", "D") === null && openName("https://x.co", "D") === null && openName("a".repeat(30), "D") === null);
+    // Spots count everyone on Layl (the owner, Dec 9 2026), so two left here.
+    const openGroup = await createInviteGroup("test-accounts open", [], (await listenersOnLayl()) + 2);
+    const joinOpen = (f: string, l: string, from: string) => {
+      const body = new FormData();
+      body.set("f", f);
+      body.set("l", l);
+      return groupGo.POST(new Request("http://localhost:3000/g/x/go", { method: "POST", headers: { "x-forwarded-for": from }, body }), {
+        params: Promise.resolve({ code: formatInviteCode(openGroup.code) }),
+      });
+    };
+    const openBack = `/g/${formatInviteCode(openGroup.code)}`;
+    const bad = await joinOpen("<script>", "D", "10.9.12.1");
+    check("a bad name goes back to the boxes, nobody made",
+      bad.headers.get("location") === `${openBack}?error=name` && (await prisma.account.count({ where: { inviteGroupId: openGroup.id } })) === 0);
+    const one = await joinOpen("test-accounts", "o", "10.9.12.2");
+    const oneAcc = await prisma.account.findFirst({ where: { inviteGroupId: openGroup.id } });
+    check("Join makes a listener named as typed, signed in and greeted",
+      one.headers.get("location") === "/joined?greet=1" && oneAcc?.name === "Test-accounts O." && oneAcc.role === "listener"
+        && oneAcc.inviteLinkUsedAt !== null && (one.headers.get("set-cookie") ?? "").includes(`.t.${oneAcc.id}.`));
+    check("the open page lists nobody and counts down", (await findInviteGroup(openGroup.code))?.members.length === 0
+      && (await findInviteGroup(openGroup.code))?.spotsLeft === 1);
+    const both = await Promise.all([joinOpen("test-accounts", "p", "10.9.12.3"), joinOpen("test-accounts", "q", "10.9.12.4")]);
+    check("two taps on the last spot: exactly one gets it",
+      both.filter((r) => r.headers.get("location") === "/joined?greet=1").length === 1
+        && (await prisma.account.count({ where: { inviteGroupId: openGroup.id } })) === 2);
+    const late = await joinOpen("test-accounts", "r", "10.9.12.5");
+    check("full: nobody made, back to the page", late.headers.get("location") === openBack
+      && (await findInviteGroup(openGroup.code))?.spotsLeft === 0);
+    const big = await createInviteGroup("test-accounts open big", [], (await listenersOnLayl()) + 10);
+    const spam = [];
+    for (let i = 0; i < 4; i++) {
+      const body = new FormData();
+      body.set("f", "test-accounts");
+      body.set("l", "s");
+      spam.push(await groupGo.POST(new Request("http://localhost:3000/g/x/go", { method: "POST", headers: { "x-forwarded-for": "10.9.12.9" }, body }), {
+        params: Promise.resolve({ code: formatInviteCode(big.code) }),
+      }));
+    }
+    check("one address makes three a day, not more",
+      spam[3].headers.get("location") === "/login?error=limited" && (await prisma.account.count({ where: { inviteGroupId: big.id } })) === 3);
     const eCode = await login.POST(new Request("http://localhost:3000/api/auth/login", {
       method: "POST",
       headers: { "content-type": "application/json", "x-forwarded-for": "10.9.10.5" },
@@ -635,12 +684,13 @@ async function main() {
     await prisma.feedback.deleteMany({ where: { fromName: { startsWith: "test-accounts" } } });
     await prisma.circle.deleteMany({ where: { name: { startsWith: "test-accounts" } } });
     await prisma.inviteGroup.deleteMany({ where: { name: { startsWith: "test-accounts" } } });
-    await prisma.account.deleteMany({ where: { name: { startsWith: "test-accounts" } } });
+    // An open link's joiners are named "Test-accounts O.", capitalised.
+    await prisma.account.deleteMany({ where: { name: { startsWith: "test-accounts", mode: "insensitive" } } });
     await prisma.track.update({
       where: { id: track.id },
       data: { playCount: track.playCount, lastPlayedAt: track.lastPlayedAt },
     });
-    const left = await prisma.account.count({ where: { name: { startsWith: "test-accounts" } } });
+    const left = await prisma.account.count({ where: { name: { startsWith: "test-accounts", mode: "insensitive" } } });
     const orphans = await prisma.listenDay.count({ where: { date: { in: ["2099-01-01", "2099-01-02"] } } });
     check("cleanup: no test accounts or days left", left === 0 && orphans === 0);
     await prisma.$disconnect();

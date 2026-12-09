@@ -1,6 +1,6 @@
 import { clientKey, rateLimit } from "@/lib/rate-limit";
 import { formatInviteCode, inviteCodeFromLink } from "@/lib/invite-code";
-import { findInviteGroup } from "@/lib/invite-group";
+import { findInviteGroup, joinOpenGroup, openName } from "@/lib/invite-group";
 import { joinedAs, seeOther } from "@/lib/join-session";
 import { crossSite } from "@/lib/cross-site";
 import { spendInviteLink } from "@/lib/testers";
@@ -24,6 +24,7 @@ export async function POST(req: Request, ctx: Ctx) {
   const typed = inviteCodeFromLink(code);
   const group = typed ? await findInviteGroup(typed) : null;
   const form = await req.formData().catch(() => null);
+  if (group && group.spotsLeft !== null) return joinOpen(req, group.id, typed!, form);
   const who = form?.get("who");
   const member = group?.members.find((m) => m.id === who);
   if (!group || !member) {
@@ -36,4 +37,19 @@ export async function POST(req: Request, ctx: Ctx) {
   // `greet`: the names page said no one's name, so first-open's own
   // "Welcome, Farah." comes first, which a single invite's page already was.
   return joinedAs(member.id, "/joined?greet=1");
+}
+
+/**
+ * Join on an open link (app/g/[code]/page.tsx): a new listener named as
+ * typed. Three new accounts a day from one address, on top of sign-in's own
+ * limit, so a script can't take every spot.
+ */
+async function joinOpen(req: Request, groupId: string, code: string, form: FormData | null) {
+  const back = `/g/${formatInviteCode(code)}`;
+  const name = openName(form?.get("f"), form?.get("l"));
+  if (!name) return seeOther(`${back}?error=name`);
+  if (!rateLimit(`open-join:${clientKey(req)}`, 3, 86_400).ok) return seeOther("/login?error=limited");
+  const joined = await joinOpenGroup(groupId, name);
+  if (!joined) return seeOther(back);
+  return joinedAs(joined.id, "/joined?greet=1");
 }

@@ -671,6 +671,10 @@ model InviteGroup {
   id        String    @id @default(cuid())
   code      String    @unique
   name      String
+  /// Set: an open link (the Instagram launch, Dec 9 2026). Anyone with it
+  /// types a first name and last initial and is in, until this many have.
+  /// Null: a family's names to tap (app/g/[code]).
+  spots     Int?
   createdAt DateTime  @default(now())
   members   Account[]
 }

@@ -48,10 +48,10 @@ export async function spendInviteLink(accountId: string): Promise<boolean> {
  * 31^8 is not going to happen, but the retry costs nothing and means a
  * database error is never what the owner sees for it.
  */
-export async function createTester(name: string) {
+export async function createTester(name: string, db: Pick<typeof prisma, "account"> = prisma) {
   for (let attempt = 0; ; attempt++) {
     try {
-      return await prisma.account.create({
+      return await db.account.create({
         data: { name, role: "listener", inviteCode: newInviteCode() },
       });
     } catch (err) {

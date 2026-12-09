@@ -374,7 +374,8 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   `ownerOnly(req)` (`pnpm test:owner-only`). Dev sign-in:
   `localhost:3000/api/dev/as?role=tester|owner`.
 - Invites: a link works once (spent by the Get started POST, never by opening),
-  the code always; groups at `/g/<code>`; one tutorial account resets on
+  the code always; groups at `/g/<code>` (an open one, `spots` set, takes a
+  typed first name + initial up to its spots); one tutorial account resets on
   sign-in. Invite text must not parse as a link (`inviteMessage`).
 - Settings → Testers needs `TESTERS_CODE`.
 - **A tester's Add sends a link and runs nothing** (`lib/link-requests.ts`,
