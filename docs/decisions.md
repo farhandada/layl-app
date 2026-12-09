@@ -4473,3 +4473,18 @@ have it". A recording someone made at their masjid has no link.
   about 660pt and the sky keeps its height, so the page starts at its foot
   (`ScrollToEnd`). `x-safari-https:` is unverified on a phone here: the
   Simulator has no Instagram.
+- **Inside Instagram the invite page sends itself to Safari** (Dec 8 2026,
+  the owner: "can we auto redirect to safari?"): `OpenInSafari` sets the
+  `x-safari-https:` address once per tab as the page opens. Where iOS
+  doesn't follow it the page simply stays (checked in WebKit: no error, the
+  buttons remain, a reload doesn't try again). Still unseen on a phone.
+- **The Home Screen app asks for reminders once** (`RemindersOnce`,
+  `components/first-open.tsx`). Walked from a fresh invite in the
+  Simulator: Safari → welcome → icon → reciters → the step-by-step → Add to
+  Home Screen → the app → code → Home, and nothing ever offered the streak's
+  reminder: first-open ends once a picture is picked, which happens in
+  Safari, and push only works in the app. Now the app shows first-open's own
+  Notifications step once per phone (`layl:reminders-asked`) while push is
+  available and nothing is on; Not now and Turn on both end it. Checked in
+  WebKit with `?reminder-demo` and display-mode standalone; a Safari tab never
+  shows it. A dev server registers no worker, so the Simulator can't show it.

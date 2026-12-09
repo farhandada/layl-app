@@ -81,8 +81,63 @@ export default function FirstOpen({
   );
   // Mounted only for an account that will see it, so every later open of
   // Home asks nothing of the notifications endpoint.
-  if (first === null) return null;
+  const homeScreenApp = useSyncExternalStore(noSubscribe, isStandalone, () => false);
+  if (first === null) return role !== "admin" && homeScreenApp ? <RemindersOnce /> : null;
   return <Flow first={first} welcomed={welcomed} reciters={reciters} code={code} />;
+}
+
+const noSubscribe = () => () => {};
+const REMINDERS_ASKED = "layl:reminders-asked";
+
+/**
+ * The reminders step, once, in the Home Screen app. The welcome runs in
+ * Safari, where an invite opens, and ends on Add to Home Screen; it is over
+ * once a picture is picked, so the Home Screen app, the one place iOS sends
+ * notifications, never offered the streak's reminder (walked in the
+ * Simulator from a fresh invite to the Home Screen app, Dec 8 2026). The
+ * same step as first-open's last, shown only while push is available and
+ * nothing is on, and asked once per phone.
+ */
+function RemindersOnce() {
+  const notifications = useNotifications();
+  const [asked, setAsked] = useState(() => {
+    try {
+      return localStorage.getItem(REMINDERS_ASKED) === "1";
+    } catch {
+      return true;
+    }
+  });
+  const [leaving, setLeaving] = useState(false);
+  const { state, subscribed } = notifications;
+  const wanted = state.kind === "ready" && !(subscribed && state.prefs.remindAt !== null);
+  const open = !asked && wanted;
+  useEffect(() => {
+    if (!open) return;
+    return lockScroll();
+  }, [open]);
+  if (!open) return null;
+  const done = () => {
+    try {
+      localStorage.setItem(REMINDERS_ASKED, "1");
+    } catch {}
+    setLeaving(true);
+  };
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={LABELS.setup}
+      onTransitionEnd={(e) => e.target === e.currentTarget && leaving && setAsked(true)}
+      className={`fixed inset-0 z-[75] overflow-hidden bg-bg transition-opacity duration-500 ease-out ${
+        leaving ? "pointer-events-none opacity-0" : "opacity-100"
+      }`}
+    >
+      <SkyBackdrop />
+      <div className="absolute inset-0 flex flex-col overflow-x-hidden overflow-y-auto">
+        <SetupStep notifications={notifications} code={null} onDone={done} />
+      </div>
+    </div>
+  );
 }
 
 function Flow({
@@ -478,7 +533,8 @@ function SetupStep({
   notifications: ReturnType<typeof useNotifications>;
   code: string | null;
   onDone: () => void;
-  onBack: () => void;
+  /** None where nothing came before (the Home Screen app's own ask). */
+  onBack?: () => void;
 }) {
   const { state, saving, update } = notifications;
   const toast = useToast();

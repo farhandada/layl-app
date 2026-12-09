@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import NightSky from "@/components/night-sky";
 import JoinSubmit from "@/components/join-submit";
 import ScrollToEnd from "@/components/scroll-to-end";
+import OpenInSafari from "@/components/open-in-safari";
 import { SESSION_COOKIE, sessionFrom } from "@/lib/auth";
 import { inviteCodeFromLink } from "@/lib/invite-code";
 import { clientKey, rateLimit } from "@/lib/rate-limit";
@@ -77,6 +78,7 @@ export default async function JoinPage({ params }: { params: Promise<{ code: str
         {inApp ? (
           <>
             <ScrollToEnd />
+            <OpenInSafari href={inSafari} />
             <a
               href={inSafari}
               className="flex h-14 w-full items-center justify-center rounded-full bg-accent text-base font-semibold text-black transition active:scale-[0.98]"
