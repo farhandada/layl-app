@@ -4616,3 +4616,6 @@ to it".
   the same row while any are added. The "is in Layl" notification now opens
   `/library/contributions`, not `/add`, since the recitation is no longer
   listed there.
+- **Its picture is the sound wave** (`AudioLines`; the owner's pick, Dec 9
+  2026, option 2 of six). Sparkles were turned down ("its ahh"), and so were
+  a hand with a heart, an up arrow, a gift and an inbox tray.

@@ -1,7 +1,7 @@
 "use client";
 /* eslint-disable @next/next/no-img-element */
 
-import { ArrowDownToLine, Heart, ListMusic, Plus, Search, Sparkles } from "lucide-react";
+import { ArrowDownToLine, Heart, ListMusic, Plus, Search, AudioLines } from "lucide-react";
 import PrefetchLink from "@/components/prefetch-link";
 import ReciterAvatar from "@/components/reciter-avatar";
 import { useDownloads } from "@/components/use-downloads";
@@ -67,7 +67,7 @@ export default function LibraryList({
           href="/library/contributions"
           className="mt-3 flex min-h-14 items-center gap-3 rounded-2xl bg-surface px-4 text-[15px] font-semibold"
         >
-          <Sparkles size={19} className="text-accent" />
+          <AudioLines size={19} className="text-accent" />
           Your contributions
           <span className="ml-auto text-sm font-medium text-muted tabular-nums">{contributions}</span>
         </PrefetchLink>

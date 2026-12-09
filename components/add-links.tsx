@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Bell, Clock, Link2, Music2, Sparkles, Upload } from "lucide-react";
+import { Bell, Clock, Link2, Music2, AudioLines, Upload } from "lucide-react";
 import BottomSheet from "@/components/bottom-sheet";
 import PrefetchLink from "@/components/prefetch-link";
 import { useToast } from "@/components/toast-provider";
@@ -416,7 +416,7 @@ export default function AddLinks({ initial }: { initial: MyLink[] }) {
               href="/library/contributions"
               className="mt-3 flex min-h-14 items-center gap-3 rounded-2xl bg-surface px-4 text-[15px] font-semibold"
             >
-              <Sparkles size={19} className="text-accent" />
+              <AudioLines size={19} className="text-accent" />
               Your contributions
               <span className="ml-auto text-sm font-medium text-muted tabular-nums">{added}</span>
             </PrefetchLink>

@@ -1,5 +1,5 @@
 import BackButton from "@/components/back-button";
-import { Sparkles } from "lucide-react";
+import { AudioLines } from "lucide-react";
 import TrackList from "@/components/track-list";
 import PlayAllButton from "@/components/play-all-button";
 import ShuffleButton from "@/components/shuffle-button";
@@ -24,7 +24,7 @@ export default async function ContributionsPage() {
       <BackButton fallback="/library" />
       <header className="mb-6 flex flex-col items-center gap-5 text-center sm:flex-row sm:items-end sm:text-left">
         <div className="flex h-36 w-36 shrink-0 items-center justify-center rounded-xl bg-[linear-gradient(180deg,#0c1e33_0%,#0a1524_100%)] text-accent shadow-2xl sm:h-44 sm:w-44">
-          <Sparkles size={48} />
+          <AudioLines size={48} />
         </div>
         <div className="min-w-0 flex-1">
           <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">Your contributions</h1>
