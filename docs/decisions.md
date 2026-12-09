@@ -3500,6 +3500,13 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   the privacy policy's "the app shows the developer nothing … not totals
   across everyone" literally true; whether to reword it for totals read
   through Claude is the owner's call.
+  **The owner's own listening is theirs, Dec 9 2026.** Asked "how many do i
+  have?" after a total, I declined (the line said no figure tied to *an*
+  account); the owner: "bra js pull mine". The rule protects other people,
+  not the owner from their own data, so their own rows (`accountId
+  'owner'`) may be read and reported to them on request. Today's total minus
+  theirs still covers 12 accounts, so it points at no one; with fewer than
+  5 others in a total, don't give both figures together.
 - **Circles are the one place someone else's listening is shown, and only
   to a member** (`lib/circles.ts`, Nov 24 2026). The owner asked for a daily
   leaderboard like the step-count apps, then: "it shouldn't be where everyone

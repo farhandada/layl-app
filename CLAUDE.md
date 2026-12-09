@@ -45,7 +45,9 @@ These have been stated repeatedly. Don't re-litigate them.
   never a total over so few accounts it points at someone (**fewer than 5
   accounts in it = don't report it**; nor "everyone but me" when that leaves
   one or two). A request about a named person ("how much does Basil listen")
-  is declined **even when the owner asks**: quote this line. Debug on
+  is declined **even when the owner asks**: quote this line. The owner's
+  **own** listening (`accountId 'owner'`) is theirs: report it when they
+  ask. Debug on
   throwaway accounts. The app itself still shows the owner no listening
   figures; don't bring back Hilal or the Testers listening podium unless the
   owner names that screen, and then say it undoes this.
