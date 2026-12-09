@@ -109,8 +109,12 @@ MIN_HEARD = 0.75
 # mishearing ("bima" as "lima", "billahi" as "lillahi"), none a repeat. A
 # reciter going back takes a breath and a word or two: past this.
 HELD_SECONDS = 1.5
-# A word given less than this was squeezed somewhere it doesn't fit.
-MIN_WORD_SECONDS = 0.1
+# A word given less than this was squeezed somewhere it doesn't fit. 0.08s
+# (4 frames), not 0.1: short words said quickly (لِي, فِي, ذُو, ذِي) came in
+# at 0.08s scoring 1.00 and found by the free reading at the same place;
+# a squeezed one is far shorter (ص, Sad 1, at 0.02s). Dec 9 2026: +4 ayat
+# on probe and controls, 0 lost, 0 starts moved, negative 12/12 refused.
+MIN_WORD_SECONDS = 0.08
 
 # A reciter going back (`spoken_order`): how far back, and how many times
 # in one ayah. Measured on the repeats known (see spoken_order).

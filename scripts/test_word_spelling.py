@@ -37,5 +37,10 @@ text = "إِنَّ فِى ذَٰلِكَ لَءَايَٰتٍ لِّقَوْمٍ
 same = len([wt.model_spelling(w) for w in text.split()]) == len(text.split())
 fails += not same
 print(f"{'ok  ' if same else 'FAIL'}  one word for one")
+# The shortest word kept (Dec 9): لِي at 0.08s, heard whole, is a word;
+# ص squeezed into 0.02s is not.
+bar = 0.02 < wt.MIN_WORD_SECONDS <= 0.08
+fails += not bar
+print(f"{'ok  ' if bar else 'FAIL'}  a 0.08s word is kept, a 0.02s one refused (MIN_WORD_SECONDS {wt.MIN_WORD_SECONDS})")
 print(f"\n{fails} failed" if fails else "\nall passed")
 sys.exit(1 if fails else 0)

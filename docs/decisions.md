@@ -4002,6 +4002,22 @@ Measured with it (probe, four controls, negative, against 2d40962): Yusuf 36
 gained, nothing lost, 0 of 2,785 starts moved, negative 12 of 12 refused.
 `pnpm test:word-spelling` holds two such words and fails on the old code.
 
+### Word by word keeps a 0.08s word (Dec 9 2026)
+
+Rule 1 refused any word given under 0.1s. The refusals it made at 0.08s in
+the probe and controls were all short words said quickly and heard whole:
+ذِي (Al-Kahf 83), ذُو (Ar-Rahman 12), فِي (Ar-Rahman 29), لِي (Maryam 10),
+each scoring 1.00 and found by the free reading at the same place. The
+owner left the bar to me ("up to u", Dec 8). MIN_WORD_SECONDS is now 0.08.
+
+Measured (probe, four controls, negative, against the ىٰ change): those 4
+gained, nothing lost, no start moved, negative 12 of 12 refused, and Sad 1's
+ص, squeezed into 0.02s, still refused. `pnpm test:word-spelling` holds the
+bar between the two and fails at 0.1.
+
+Library before it (Dec 9, `pnpm words:audit`): 71,286 of 81,468 served ayat
+word by word, 87.5%.
+
 ### Pictures are asked for at this site's address (Dec 4 2026)
 
 A tester said they couldn't see the pictures in Most listened. Their Home
