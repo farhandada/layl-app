@@ -351,6 +351,16 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   flags them.
   Applied through the edit route; backups in
   ~/.cache/layl-cuts/backups/editmap-join12-*.txt.
+  109:6 (Abualnaja's Al-Kafirun) closed Dec 9: his "dīn" runs straight
+  into the Fatihah's "bismi" with no breath, the nūn turned to mīm before
+  the bā' (iqlab). CTC free decode wrote "wa liya dī" ending 75.49 and gave
+  the nasal to "bismi" (read alone: a lone م at 76.75, then "sm"), so the
+  stored cut at 76.11 sat a whole word early, and the loudness offered no
+  quiet. Nor after the Basmala ("raḥīm" runs into "alḥamdu"). The owner
+  picked by ear from frame-exact endings 50ms apart: 76.78 (76.98 and
+  77.02 still held "bism"). A final nūn before a joined Basmala hides its
+  own end from both the words and the loudness; only an ear settles it.
+  Backup ~/.cache/layl-cuts/backups/kafirun-cmwtd4d36-*.json.
 - **A rakah's rukuh and sujood go with its Fatihah on import**
   (`lib/rukuh-cuts.ts`, Nov 30 2026, the owner's "Yes, cut them" and their
   verdicts on real joins). Each Fatihah cut is extended back to just after
