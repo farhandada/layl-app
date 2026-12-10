@@ -493,7 +493,7 @@ def measure(proc, model, corpus, job):
     # Some entries only (`only`: [[ayah, startSeconds]]), every entry still
     # there to bound its neighbours' windows as in a full run.
     only = {(a, round(at, 2)) for a, at in spec["only"]} if spec.get("only") is not None else None
-    out, checked = [], 0
+    out, checked, refused = [], 0, []
     for k, t in enumerate(timings):
         if only is not None and (t["ayah"], round(t["startSeconds"], 2)) not in only:
             continue
@@ -509,6 +509,8 @@ def measure(proc, model, corpus, job):
         end = min(total, max(t["endSeconds"], nxt) + TAIL)
         seg = wave[int(start * SR):int(end * SR)]
         if seg.numel() < SR // 2 or end - start > 300:
+            refused.append({"ayah": t["ayah"], "at": t["startSeconds"],
+                            "why": [{"rule": "window", "seconds": round(end - start, 2)}]})
             continue
         with torch.inference_mode():
             logits = run(model, seg)
@@ -532,6 +534,7 @@ def measure(proc, model, corpus, job):
             for w in said:
                 own = [vocab[ch] for ch in w if ch in vocab and vocab[ch] != delim]
                 if not own:
+                    why.append({"rule": 1, "fault": "no letters", "word": w})
                     return None
                 spans_of.append((len(ids), len(ids) + len(own) - 1))
                 ids.extend(own)
@@ -540,9 +543,11 @@ def measure(proc, model, corpus, job):
                 aligned, scores = torchaudio.functional.forced_align(
                     lp, torch.tensor([ids], dtype=torch.int32), blank=blank)
             except Exception:
+                why.append({"rule": 1, "fault": "align failed"})
                 return None
             spans = torchaudio.functional.merge_tokens(aligned[0], scores[0].exp())
             if len(spans) != len(ids):
+                why.append({"rule": 1, "fault": "spans"})
                 return None
             starts = []
             for a, b in spans_of:
@@ -552,7 +557,8 @@ def measure(proc, model, corpus, job):
                 s0 = offset + spans[a].start * r
                 s1 = offset + spans[b].end * r
                 if score < MIN_SCORE or s1 - s0 < MIN_WORD_SECONDS:
-                    why.append(f"rule 1 at {said[len(starts)]} ({score:.2f}, {s1 - s0:.2f}s)")
+                    why.append({"rule": 1, "word": said[len(starts)], "score": round(float(score), 3),
+                                "seconds": round(float(s1 - s0), 3)})
                     return None
                 starts.append(s0)
             return starts
@@ -561,10 +567,10 @@ def measure(proc, model, corpus, job):
             """Rules 2 and 3 over the words said in `order`."""
             said = [words[i] for i in order]
             if not agree(said, starts, heard):
-                why.append("rule 2: " + " ".join(f"{w}@{x:.1f}" for w, x in zip(said, starts)))
+                why.append({"rule": 2, "said": " ".join(f"{w}@{x:.1f}" for w, x in zip(said, starts))})
                 return None
             if held_holds_another(proc, model, wave, words, starts, nxt, order):
-                why.append("rule 3")
+                why.append({"rule": 3})
                 return None
             return starts
 
@@ -596,7 +602,7 @@ def measure(proc, model, corpus, job):
             for (i, a, _), (j, _, b) in zip(cuts, cuts[1:]):
                 a = max(start, a)
                 if b - a < 0.3:
-                    why.append("run too short")
+                    why.append({"rule": "run", "fault": "too short"})
                     return None
                 lp, r, h = frames(a, b)
                 run_words = order[i:j]
@@ -666,16 +672,20 @@ def measure(proc, model, corpus, job):
                     if starts is not None:
                         break
         if DEBUG:
-            print(f"  {t['ayah']}: {'pass' if starts else 'refused ' + '; '.join(why)}"
+            print(f"  {t['ayah']}: {'pass' if starts else 'refused ' + '; '.join(json.dumps(w, ensure_ascii=False) for w in why)}"
                   f"{' order ' + str(order) if starts and order != list(range(len(words))) else ''}"
                   f" | free: {' '.join(f'{w}@{x:.1f}' for w, x in free)}", flush=True)
         if starts is None:
+            # Why, kept for the next run (scripts/word-times.ts, the refusal
+            # ledger): a change that loosens one check need only read again
+            # the ayat that check refused. Empty = not known: read again.
+            refused.append({"ayah": t["ayah"], "at": t["startSeconds"], "why": why})
             continue
         entry = {"ayah": t["ayah"], "at": t["startSeconds"], "starts": [round(s, 2) for s in starts]}
         if order != list(range(len(words))):
             entry["order"] = order
         out.append(entry)
-    json.dump({"ayat": out, "checked": checked, "passed": len(out)}, open(job["out"], "w"))
+    json.dump({"ayat": out, "checked": checked, "passed": len(out), "refused": refused}, open(job["out"], "w"))
     print(f"words {len(out)}/{checked} {job['audio']}", flush=True)
 
 

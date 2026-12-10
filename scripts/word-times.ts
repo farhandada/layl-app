@@ -42,10 +42,12 @@ import path from "node:path";
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@/app/generated/prisma/client";
 import { localCopy, type LocalCopy } from "@/lib/align-track";
+import { partialCopy } from "@/lib/partial-copy";
 import { parseAyahTimeline } from "@/lib/ayah-timeline";
 import { WORDS_VERSION, parseWords } from "@/lib/word-light";
 import {
   jobSeconds,
+  measuredWindows,
   measureWordTimes,
   mergedWords,
   reuseMeasured,
@@ -64,10 +66,52 @@ type CacheFile = WordTimesResult | { only: [number, number][]; result: WordTimes
  * before it refused, without WORDS_VERSION moving (that would light every
  * row whole until it was measured again).
  */
-const MEASURER = createHash("sha1")
+const OWN_MEASURER = createHash("sha1")
   .update(readFileSync(path.join(process.cwd(), "scripts", "word_times.py")))
   .digest("hex")
   .slice(0, 8);
+/**
+ * A measurer shown to give every verdict the one before it gave reads and
+ * writes that one's cache, so a change that only adds to what it reports
+ * doesn't throw away hours measured. Keyed by the exact hash: any later edit
+ * is a new measurer again. Each entry names its proof.
+ *
+ * 206be55d → 56d6f911 (Dec 9 2026): writes why each entry was refused. 9
+ * real recordings (88 ayat, 23 passing, 3 reciters going back), old
+ * measurer twice then new once on CPU: `ayat`, `checked`, `passed` equal
+ * byte for byte, old against old equal too (the baseline), and every
+ * refused entry given a reason.
+ */
+const SAME_VERDICTS: Record<string, string> = { "206be55d": "56d6f911" };
+const MEASURER = SAME_VERDICTS[OWN_MEASURER] ?? OWN_MEASURER;
+
+/**
+ * Why each entry lit whole, by recording, as last measured: keyed by the
+ * row's timings (a re-timed row starts again), not by the measurer, so a
+ * later run can ask which ayat a given check refused. On this Mac only.
+ */
+const LEDGER = path.join(CACHE, "refusals");
+
+async function keepRefusals(
+  id: string,
+  timings: unknown,
+  read: [number, number][],
+  refused: NonNullable<WordTimesResult["refused"]>,
+): Promise<void> {
+  const key = createHash("sha1").update(JSON.stringify(timings)).digest("hex").slice(0, 16);
+  const file = path.join(LEDGER, `${id}.json`);
+  type Ledger = { timings: string; entries: Record<string, Record<string, unknown>[]> };
+  const prior = await fs
+    .readFile(file, "utf8")
+    .then((s) => JSON.parse(s) as Ledger)
+    .catch(() => null);
+  const ledger: Ledger = prior && prior.timings === key ? prior : { timings: key, entries: {} };
+  const at = (ayah: number, start: number) => `${ayah}@${start.toFixed(2)}`;
+  for (const [ayah, start] of read) delete ledger.entries[at(ayah, start)];
+  for (const r of refused) ledger.entries[at(r.ayah, r.at)] = r.why;
+  await fs.mkdir(LEDGER, { recursive: true });
+  await fs.writeFile(file, JSON.stringify(ledger));
+}
 
 function flag(args: string[], name: string, fallback: number): number {
   const at = args.indexOf(name);
@@ -211,71 +255,113 @@ async function main() {
   // was measured, and exit non-zero; a rerun reads the cache.
   let deadChunks = 0;
   let stopped = false;
-  for (let i = 0; i < todo.length && !stopped; i += chunk) {
-    const group = todo.slice(i, i + chunk);
-    // One recording's failed download is that recording's: a dropped
-    // connection (ECONNRESET) once threw out of here and ended the run
-    // before its write pass.
-    const copies: LocalCopy[] = await Promise.all(
+  // One recording's failed download is that recording's: a dropped
+  // connection (ECONNRESET) once threw out of here and ended the run
+  // before its write pass.
+  //
+  // A row read only in some ayat fetches only those stretches when its file
+  // allows (lib/partial-audio.ts: constant bitrate; the rest of the file
+  // silent frames, every window decoded sample for sample as the original,
+  // `pnpm test:partial-audio`). Dec 9 2026: a few percent of each file, at
+  // the ~200 KB/s this Mac gets. Anything it refuses is fetched whole.
+  const fetchOne = async (d: (typeof todo)[number]): Promise<LocalCopy> => {
+    const url = d.t.originalAudioUrl ?? d.t.audioUrl;
+    if (d.only) {
+      const part = await partialCopy(url, measuredWindows(d.timings, d.only));
+      if ("filePath" in part) {
+        fetchedMB += part.fetchedBytes / 1e6;
+        wholeMB += part.sizeBytes / 1e6;
+        return part;
+      }
+      console.log(`${d.t.reciter?.name ?? "?"} · ${d.t.title}: fetched whole (${part.reason})`);
+    }
+    return localCopy(url);
+  };
+  let fetchedMB = 0;
+  let wholeMB = 0;
+  const fetchGroup = (group: typeof todo): Promise<LocalCopy[]> =>
+    Promise.all(
       group.map((d) =>
-        localCopy(d.t.originalAudioUrl ?? d.t.audioUrl).catch(
-          (err): LocalCopy => ({ reason: err instanceof Error ? err.message : String(err) }),
-        ),
+        fetchOne(d).catch((err): LocalCopy => ({ reason: err instanceof Error ? err.message : String(err) })),
       ),
     );
-    const ready = group.flatMap((d, k) => {
-      const c = copies[k];
-      if ("reason" in c) {
-        failed++;
-        console.log(`${d.t.reciter?.name ?? "?"} · ${d.t.title}: couldn't fetch — ${c.reason}`);
-        return [];
-      }
-      return [{ d, c }];
-    });
-    try {
-      const out = await measureWordTimes(
-        ready.map(({ d, c }) => ({
-          audioPath: c.filePath,
-          surahNumber: d.timeline.surahNumber,
-          timings: d.timings,
-          ...(d.only ? { only: d.only } : {}),
-        })),
-      );
-      for (let k = 0; k < ready.length; k++) {
-        const { d } = ready[k];
-        const r = out[k];
-        const label = `${i + k + 1}/${todo.length} ${d.t.reciter?.name ?? "?"} · ${d.t.title}`;
-        if (!r) {
+  const cleanupAll = (copies: LocalCopy[]) => Promise.all(copies.map((c) => ("cleanup" in c ? c.cleanup() : null)));
+  // The next chunk downloads while the model reads this one (Dec 9 2026:
+  // sampled over three chunks of a --refused rerun, each spent ~2 min
+  // fetching with the model idle, then 1-3 min measuring with the network
+  // idle; whole recordings are fetched for a few ayat each). One chunk
+  // ahead only: the same six downloads at once, one more chunk of temp files.
+  let ahead: Promise<LocalCopy[]> | null = todo.length ? fetchGroup(todo.slice(0, chunk)) : null;
+  try {
+    for (let i = 0; i < todo.length && !stopped; i += chunk) {
+      const group = todo.slice(i, i + chunk);
+      const copies: LocalCopy[] = await ahead!;
+      ahead = i + chunk < todo.length ? fetchGroup(todo.slice(i + chunk, i + 2 * chunk)) : null;
+      const ready = group.flatMap((d, k) => {
+        const c = copies[k];
+        if ("reason" in c) {
           failed++;
-          console.log(`${label}: not measured`);
-          continue;
+          console.log(`${d.t.reciter?.name ?? "?"} · ${d.t.title}: couldn't fetch — ${c.reason}`);
+          return [];
         }
-        results.set(d.t.id, r);
-        sinceWrite++;
-        await fs.writeFile(d.cache, JSON.stringify(d.only ? { only: d.only, result: r } : r));
-        console.log(`${label}: ${r.passed}/${r.checked} ayat word by word`);
-      }
-      deadChunks = out.some(Boolean) ? 0 : deadChunks + 1;
-    } finally {
-      await Promise.all(copies.map((c) => ("cleanup" in c ? c.cleanup() : null)));
-    }
-    if (sinceWrite >= writeEvery) {
-      sinceWrite = 0;
-      // A write that fails here is tried again at the end (and the rows stay
-      // measured in the cache); measuring carries on.
+        return [{ d, c }];
+      });
       try {
-        await writePass();
-        console.log(`written so far: ${written}`);
-        await prisma.$disconnect();
-      } catch (err) {
-        console.log(`write failed, kept for later: ${err instanceof Error ? err.message.split("\n").pop() : String(err)}`);
+        const out = await measureWordTimes(
+          ready.map(({ d, c }) => ({
+            audioPath: c.filePath,
+            surahNumber: d.timeline.surahNumber,
+            timings: d.timings,
+            ...(d.only ? { only: d.only } : {}),
+          })),
+        );
+        for (let k = 0; k < ready.length; k++) {
+          const { d } = ready[k];
+          const r = out[k];
+          const label = `${i + k + 1}/${todo.length} ${d.t.reciter?.name ?? "?"} · ${d.t.title}`;
+          if (!r) {
+            failed++;
+            console.log(`${label}: not measured`);
+            continue;
+          }
+          results.set(d.t.id, r);
+          sinceWrite++;
+          await fs.writeFile(d.cache, JSON.stringify(d.only ? { only: d.only, result: r } : r));
+          if (r.refused) {
+            const read = d.only ?? d.timings.map((e): [number, number] => [e.ayah, e.startSeconds]);
+            await keepRefusals(d.t.id, (d.t.ayahTimings as Record<string, unknown>).timings, read, r.refused).catch(
+              () => {},
+            );
+          }
+          console.log(`${label}: ${r.passed}/${r.checked} ayat word by word`);
+        }
+        deadChunks = out.some(Boolean) ? 0 : deadChunks + 1;
+      } finally {
+        await cleanupAll(copies);
+      }
+      if (wholeMB) console.log(`  fetched ${fetchedMB.toFixed(1)} MB for ${wholeMB.toFixed(1)} MB of recordings read in part`);
+      if (sinceWrite >= writeEvery) {
+        sinceWrite = 0;
+        // A write that fails here is tried again at the end (and the rows stay
+        // measured in the cache); measuring carries on.
+        try {
+          await writePass();
+          console.log(`written so far: ${written}`);
+          await prisma.$disconnect();
+        } catch (err) {
+          console.log(`write failed, kept for later: ${err instanceof Error ? err.message.split("\n").pop() : String(err)}`);
+        }
+      }
+      if (deadChunks >= 2) {
+        stopped = true;
+        failed++;
+        console.log(`nothing fetched or measured in two chunks: stopping at ${i + group.length}/${todo.length} to write`);
       }
     }
-    if (deadChunks >= 2) {
-      stopped = true;
-      failed++;
-      console.log(`nothing fetched or measured in two chunks: stopping at ${i + group.length}/${todo.length} to write`);
-    }
+  } finally {
+    // A chunk fetched ahead and never measured (stopped, or a throw) would
+    // leave its temp files behind.
+    if (ahead) await ahead.then(cleanupAll).catch(() => {});
   }
 
   // Whatever is still unwritten (all of it, without --write-every).

@@ -37,7 +37,19 @@ export type WordTimesJob = {
   only?: [number, number][];
 };
 
-export type WordTimesResult = { ayat: MeasuredAyahWords[]; checked: number; passed: number };
+/**
+ * Why an entry lit whole: the checks scripts/word_times.py found failing, in
+ * the order it tried them (rule 1, 2 or 3, "run", "window"; rule 1 carries
+ * the word, its score and its seconds). Empty = not known.
+ */
+export type RefusedAyah = { ayah: number; at: number; why: Record<string, unknown>[] };
+export type WordTimesResult = {
+  ayat: MeasuredAyahWords[];
+  checked: number;
+  passed: number;
+  /** Absent from measurers before Dec 9 2026. Kept on this Mac only, never stored on the row. */
+  refused?: RefusedAyah[];
+};
 
 export function wordTimesAvailable(): boolean {
   return Boolean(PYTHON);
@@ -90,6 +102,26 @@ export async function measureWordTimes(jobs: WordTimesJob[]): Promise<(WordTimes
   } finally {
     await fs.rm(dir, { recursive: true, force: true }).catch(() => {});
   }
+}
+
+/**
+ * The stretches of audio a job with `only` reads, in seconds: each chosen
+ * entry from a little before its start to the next entry's start (or its
+ * own end, if later), as scripts/word_times.py cuts its window (LEAD, TAIL
+ * 0.4s there; everything it reads again is inside that window). The last
+ * entry reads to the end. What `partialCopy` fetches for an --only run.
+ */
+export function measuredWindows(
+  timings: { ayah: number; startSeconds: number; endSeconds: number }[],
+  only: [number, number][],
+): [number, number][] {
+  const chosen = new Set(only.map(([a, at]) => `${a}@${at.toFixed(2)}`));
+  const sorted = [...timings].sort((a, b) => a.startSeconds - b.startSeconds);
+  return sorted.flatMap((t, k) => {
+    if (!chosen.has(`${t.ayah}@${t.startSeconds.toFixed(2)}`)) return [];
+    const next = k + 1 < sorted.length ? sorted[k + 1].startSeconds : Infinity;
+    return [[Math.max(0, t.startSeconds - 0.4), Math.max(t.endSeconds, next) + 0.4] as [number, number]];
+  });
 }
 
 /** Seconds of recitation a job reads: the whole timeline, or only its chosen entries' windows. */

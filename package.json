@@ -92,6 +92,7 @@
     "durations:backfill": "tsx scripts/backfill-durations.ts",
     "lengths:check": "tsx scripts/check-lengths.ts",
     "test:mp3-length": "tsx scripts/test-mp3-length.ts",
+    "test:partial-audio": "tsx scripts/test-partial-audio.ts",
     "images:shrink": "tsx scripts/shrink-images.ts",
     "import:worker": "tsx scripts/import-worker.ts",
     "seed": "tsx scripts/seed.ts",

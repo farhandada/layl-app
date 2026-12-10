@@ -246,7 +246,12 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   words stale: `pnpm words:measure --all --refused`. Starts only,
   served 0.12s early; the patch glides along a line (`lib/word-patch.ts`),
   the "Word by word" chip switches it. `pnpm words:measure`, `pnpm test:word-light`,
-  `pnpm test:words-phone`. The model is told each word in its own spelling
+  `pnpm test:words-phone`. A `--refused` run fetches only the ayat it reads
+  (`lib/partial-audio.ts`: CBR frames, the rest silent, every window
+  sample-equal; `pnpm test:partial-audio`) and keeps why each ayah was
+  refused in `~/.cache/layl-words/refusals`. Never edit
+  `scripts/word_times.py` while a run is live (each chunk loads it fresh;
+  the cache key was hashed at start). The model is told each word in its own spelling
   (`model_spelling`, `pnpm test:word-spelling`); the screen keeps Uthmani.
 - **Follow-along is offered only where reading along agrees**
   (`lib/read-along.ts`, `READ_ALONG_MIN`); missed repeats become passes

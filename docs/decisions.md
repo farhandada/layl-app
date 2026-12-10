@@ -4112,6 +4112,46 @@ bar between the two and fails at 0.1.
 Library before it (Dec 9, `pnpm words:audit`): 71,286 of 81,468 served ayat
 word by word, 87.5%.
 
+### A --refused rerun fetches only the ayat it reads (Dec 9 2026)
+
+The third library rerun (MIN_WORD 0.08) was on course for ~21 hours, not the
+5.5 estimated. Timed over three chunks: each spent ~2 min downloading with
+the model idle, then 1-3 min measuring with the network idle. The Mac got
+~200 KB/s, and every recording was fetched whole for the few ayat a
+--refused run reads in it.
+
+Two changes, both in the driver (`scripts/word-times.ts`), so the cache key
+(the measurer's hash) did not move and nothing measured was thrown away:
+
+- The next chunk downloads while the model reads this one (one ahead).
+- A row read in part fetches only its windows (`lib/partial-audio.ts`,
+  `lib/partial-copy.ts`, `measuredWindows`). In a constant-bitrate MP3 a
+  frame's index is its place in time, so the frames around each window are
+  fetched (2s margin for the bit reservoir and decoder overlap) and every
+  other frame written silent: same frame count, same head (delay, tag),
+  each window the original's samples at the original's times. Refused (the
+  file fetched whole) for Xing heads, mixed bitrates, a frame off its grid
+  by more than 2 bytes, a tag count that disagrees, or a window over half
+  the file.
+
+Proof: `pnpm test:partial-audio` decodes with the measurer's own ffmpeg
+command and holds every sample in every window equal, on made files (96k
+mono Info, 128k stereo with padding, MPEG-2, no tag, cover art) and real
+ones (our storage, two mp3quran servers, archive.org); a copy put one frame
+late fails it every time, a VBR file is refused. Then the measurer itself
+(CPU) on 8 real refused recordings, whole and partial: results identical,
+15 passing ayat and two reciters going back among them. Fetched 6-38% of
+each file in the tests.
+
+Also from it: the measurer now writes why each entry lit whole (rule, word,
+score, seconds; "window"; empty = not known) into a ledger on this Mac,
+`~/.cache/layl-words/refusals/<track>.json`, keyed by the row's timings,
+never on the row. The Dec 6 and Dec 9 reruns read every refused ayah again
+because nothing said which check refused it; a change that loosens one
+check need only read the ayat that check refused. No filter on it yet:
+build `--refused-by` when a check next changes, sound only for a change
+that loosens the named check, and read again any ayah with no reason.
+
 ### Pictures are asked for at this site's address (Dec 4 2026)
 
 A tester said they couldn't see the pictures in Most listened. Their Home
