@@ -242,6 +242,8 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   back). A reciter going back inside an ayah is lit as said
   (`spoken_order`, `order` per start, `wordOrder` served; refused unless it
   covers every word and only steps on or back; `pnpm test:word-order`).
+  Where that lights nothing, a second guess (rule 3's own reading,
+  `choose_copy`) must also pass rule 4: each side of each jump read alone.
   Stored in `ayahTimings.words` (`wordsCheck`), keyed by the ayah start
   measured against; anything else lights the ayah whole. Re-timing leaves
   words stale: `pnpm words:measure --all --refused`. Starts only,

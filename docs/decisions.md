@@ -4112,6 +4112,63 @@ bar between the two and fails at 0.1.
 Library before it (Dec 9, `pnpm words:audit`): 71,286 of 81,468 served ayat
 word by word, 87.5%.
 
+### Repeats in long surahs: a second guess at the order (Dec 10 2026)
+
+After three --refused reruns the library sat at 88.0% (71,673 of 81,476),
+and a fourth would find almost nothing. The owner wants word times at 100%
+by passing more, never by loosening a check. So the question was why the
+rest are refused. Refusal reasons were now logged for rules 2 and 3 as well
+(`LAST_FAULT`; verdict-neutral, the four controls byte-equal to Dec 8). The
+tally over the 8 weakest recordings (6 Al-Baqarahs, Al-Ajmy's An-Nisa,
+Al-Dosari's Aal-E-Imran: 552 unlit ayat):
+
+- **Most are the reciter going back.** Rule 3 refused 317 times, and in 294
+  of them the other word sat mid-stretch, not at its edge: "falamma
+  ada'at ma hawlahu… falamma" (Maher 2:17). Rule 2 heard a word again 160
+  times. The checks were right; the going-back guess never lit them.
+- Widening every window by 0.6s (LEAD 1.0) lit 50 of the sample but lost 35
+  on the controls. Dropped.
+
+**Why the going-back guess failed.** 214 of the 389 repeat refusals got no
+guess at all, and the rest got a guess that rules 1-3 refused. Traced:
+
+- The blank stretch read alone (the step that finds a repeat the whole
+  window hears as nothing) is read 0.2s wider than rule 3 reads it, and a
+  window that little different can hear nothing. Maher's 2:45 read wider
+  is "wa innaha l"; read on rule 3's bounds it is "wa innaha la-kabira…
+  wa innaha".
+- Where the text holds the word gone back to twice, the first copy won.
+  Maher's 2:14 "qalu inna ma'akum", said again, went to the "qalu" of
+  "qalu amanna", because "amanna" passes for "inna" at 0.6.
+
+**The change: a second guess, only where the first lit nothing.** It
+splices in rule 3's own reading of the stretch rule 3 refused. It chooses
+the copy gone back to by how far the words heard next carry on from it
+(`spoken_order(..., choose_copy=True)`), and makes no guess on a tie. Then
+**rule 4**: each side of every jump, read alone, must hold the words said
+again, each within AGREE_SECONDS of where it is lit, and those words must
+be nowhere else in the ayah. It is second, not instead: spliced in where
+the first guess already held, the new reading moved a jump in Al-Ajmy's
+19:67 and lost it. With the first guess unchanged, everything that passed
+before passes identically.
+
+Measured (sample, the four controls, the negative): **+38 of 552** in the
+sample, nothing lost, no start or order moved on the controls, negative
+12/12 refused. Rule 4 refused 7 second-guess passes; on 6 of them a
+separate script reading the same sides alone found one side 0.26-0.30s off
+or not heard. The 38 lit were read each side alone again by that script:
+37 to within 0.04s. The one it disagreed on (Maher 2:188) the measurer's
+own reading heard on all four sides to within 0.02s, and 0.20s on one
+glued word. Two model loads read a borderline stretch differently; the
+measurer's reading is the one that decides, and it repeats between runs.
+`pnpm test:word-order` holds the copy choice (2:14 and its mirror) and the
+tie.
+
+Left after it: repeats whose first pass the model garbles into one glued
+token ("طَعَابَلكُونَا", Al-Ajmy 4:3), about 100 single words under
+MIN_SCORE, and 70 ayat where one word's start disagrees between readings.
+None of these is a fix for loosening.
+
 ### A --refused rerun fetches only the ayat it reads (Dec 9 2026)
 
 The third library rerun (MIN_WORD 0.08) was on course for ~21 hours, not the

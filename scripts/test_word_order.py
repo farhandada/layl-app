@@ -144,5 +144,40 @@ check("39:75 a word the token does not hold has no start in it",
       own("الْعَرْشِ", "مِنحَوْلِ", 101.653) is None)
 wt.TOKEN_LETTERS = {}
 
+print("=== which copy was gone back to (choose_copy, Dec 10 2026) ===")
+# Maher's Al-Baqarah 14, as the model heard it once the blank stretch was
+# read alone: "...qalu inna ma'akum" (150.9s), back to "qalu" (154.4s).
+# The text holds "qalu" twice (4: "qalu amanna", 10: "qalu inna").
+BAQARAH_14 = [("وَإِذَا", 141.9), ("لَقُوا", 142.6), ("الَّذِينَ", 143.0), ("آمَنُوا", 143.8), ("قَالُوا", 144.6),
+              ("آمَنَّا", 146.0), ("وَإِذَا", 147.9), ("خَلَوْا", 148.5), ("إِلَىٰ", 149.0),
+              ("شَيَاطِينِهِمْ", 149.5), ("قَالُوا", 150.9), ("إِنَّا", 152.2), ("مَعَكُمْ", 153.2),
+              ("قَالُوا", 154.4), ("إِنَّا", 155.9), ("مَعَكُمْ", 156.8), ("إِنَّمَا", 157.6), ("نَحْنُ", 158.9),
+              ("مُسْتَهْزِئُونَ", 159.3)]
+words14 = [wt.model_spelling(w) for w in corpus[(2, 14)]]
+got = wt.spoken_order(words14, BAQARAH_14)
+check("2:14 without choose_copy: the first copy, as before",
+      got is not None and got[0][13] == 4, str(got[0] if got else None))
+got = wt.spoken_order(words14, BAQARAH_14, choose_copy=True)
+check("2:14 choose_copy goes back to 'qalu inna', the copy heard next",
+      got is not None and got[0] == list(range(13)) + list(range(10, 16)), str(got[0] if got else None))
+# The mirror: what is heard next carries on from the first copy instead
+# ("qalu amanna" said again), so that one is chosen.
+MIRROR = BAQARAH_14[:13] + [("قَالُوا", 154.4), ("آمَنَّا", 155.9), ("وَإِذَا", 156.8), ("خَلَوْا", 157.6),
+                              ("إِلَىٰ", 158.0), ("شَيَاطِينِهِمْ", 158.4), ("قَالُوا", 159.5), ("إِنَّا", 160.2),
+                              ("مَعَكُمْ", 160.9), ("إِنَّمَا", 161.6), ("نَحْنُ", 162.4), ("مُسْتَهْزِئُونَ", 162.8)]
+got = wt.spoken_order(words14, MIRROR, choose_copy=True)
+check("2:14 mirrored: back to 'qalu amanna' when that is what follows",
+      got is not None and got[0][13] == 4, str(got[0] if got else None))
+# A tie: the text holds "qalu inna" twice and the reciter says it again at
+# the end, so either copy fits what follows as far: no guess, and the ayah
+# is left whole (a wrong copy lights one "qalu" for the other).
+w = ["قَالُوا", "إِنَّا", "مَعَكُمْ", "قَالُوا", "إِنَّا", "نَحْنُ"]
+TIE = [("قَالُوا", 1.0), ("إِنَّا", 1.6), ("مَعَكُمْ", 2.2), ("قَالُوا", 3.0), ("إِنَّا", 3.6),
+       ("قَالُوا", 5.0), ("إِنَّا", 5.6)]
+check("a tie without choose_copy: a guess, as before", wt.spoken_order(w, TIE) is not None,
+      str(wt.spoken_order(w, TIE)))
+check("a tie with choose_copy: no guess", wt.spoken_order(w, TIE, choose_copy=True) is None,
+      str(wt.spoken_order(w, TIE, choose_copy=True)))
+
 print(f"\n{fails} failed" if fails else "\nall passed")
 sys.exit(1 if fails else 0)

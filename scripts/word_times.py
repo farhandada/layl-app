@@ -209,6 +209,10 @@ def sim(a, b):
 # Each free token's letters and when each was heard, keyed by (token, start):
 # where a word's own letters start inside a token that holds more than it.
 TOKEN_LETTERS = {}
+# Why the last rule 2 or 3 refused, for the refusal ledger: no verdict reads it.
+LAST_FAULT = {}
+# What rule 3 heard in the stretch it refused: (from, to, [(word, time)]).
+HELD_HEARD = []
 
 
 def free_tokens(decoded, offset, ratio):
@@ -301,17 +305,20 @@ def agree(text_words, forced_starts, free):
     if any(len(norm(x)) >= 2 and max(sim(x, t) for t in text_words) >= 0.8 for x in extra):
         if DEBUG:
             print(f"    rule 2: heard again {extra}", flush=True)
+        LAST_FAULT["fault"] = {"again": extra}
         return False  # a text word heard twice: a repeat
     if len(matched) < len(text_words) * MIN_HEARD:
         if DEBUG:
             print(f"    rule 2: heard {len(matched)}/{len(text_words)}", flush=True)
+        LAST_FAULT["fault"] = {"heard": len(matched), "of": len(text_words)}
         return False
     if DEBUG and max(matched, default=9.0) > AGREE_SECONDS:
         print(f"    rule 2: off by {max(matched, default=9.0):.2f}s", flush=True)
+    LAST_FAULT["fault"] = {"off": [round(float(x), 2) for x in matched]}
     return max(matched, default=9.0) <= AGREE_SECONDS
 
 
-def spoken_order(words, free, drop_faint=False):
+def spoken_order(words, free, drop_faint=False, choose_copy=False):
     """The ayah's words in the order the reciter said them, going back, or None.
 
     Returns (order, jumps): text indices in the order said, and for each jump
@@ -329,6 +336,12 @@ def spoken_order(words, free, drop_faint=False):
     the whole window's reading garbles it (Maher's 55:33 "as-samawati" as
     "التُمْ", 0.6 alike). Said whole or broken off? `drop_faint` is the
     second guess, leaving it to the star; the caller tries both.
+
+    `choose_copy` (Dec 10 2026): where more than one word behind the cursor
+    could be the one gone back to, the copy the words heard next carry on
+    from furthest, and no guess at all on a tie. Without it the first copy
+    wins: Maher's 2:14 "qalu inna ma'akum", said again, went back to the
+    "qalu" of "qalu amanna" ("amanna" passes for "inna" at 0.6).
     """
     heard = [(w, t) for w, t in join_vocative(free) if len(norm(w)) >= 2]
     n = len(words)
@@ -355,20 +368,32 @@ def spoken_order(words, free, drop_faint=False):
             order.extend(range(cur + 1, ahead + 1))
             cur = ahead
             continue
-        for m in range(max(0, cur - MAX_BACK_WORDS), cur + 1):
-            if (sim(words[m], w) >= 0.8 and after is not None and m + 1 < n
-                    and sim(words[m + 1], after) >= 0.6):
-                if step is not None and step[2] < 0.8 and step[0] >= m:
-                    faint = True
-                    if drop_faint:
-                        cur = step[0]
-                        del order[step[1]:]
-                jumps.append((len(order), at))
-                order.append(m)
-                cur = m
-                back += 1
-                step = None
-                break
+        cands = [m for m in range(max(0, cur - MAX_BACK_WORDS), cur + 1)
+                 if sim(words[m], w) >= 0.8 and after is not None and m + 1 < n
+                 and sim(words[m + 1], after) >= 0.6]
+        if choose_copy and len(cands) > 1:
+            def carries(m):
+                run = 0
+                for q, (hw, _) in enumerate(heard[i:i + 8]):
+                    if m + q >= n or sim(words[m + q], hw) < 0.6:
+                        break
+                    run += 1
+                return run
+            cands.sort(key=carries, reverse=True)
+            if carries(cands[0]) == carries(cands[1]):
+                return None  # two copies fit what was heard next alike
+        if cands:
+            m = cands[0]
+            if step is not None and step[2] < 0.8 and step[0] >= m:
+                faint = True
+                if drop_faint:
+                    cur = step[0]
+                    del order[step[1]:]
+            jumps.append((len(order), at))
+            order.append(m)
+            cur = m
+            back += 1
+            step = None
     order.extend(range(cur + 1, n))
     if back == 0 or back > MAX_GOING_BACK or (drop_faint and not faint):
         return None
@@ -432,6 +457,7 @@ def held_holds_another(proc, model, wave, words, starts, next_start, order=None)
         with torch.inference_mode():
             logits = run(model, seg)
         heard = proc.decode(logits[0].argmax(-1), output_word_offsets=True).word_offsets
+        ratio = seg.numel() / logits.shape[1] / SR
         for h in heard:
             w = h["word"]
             if len(norm(w)) < 2 or sim(w, word) >= 0.8:
@@ -439,6 +465,8 @@ def held_holds_another(proc, model, wave, words, starts, next_start, order=None)
             if any(sim(w, other) >= 0.8 for j, other in enumerate(words) if j != k):
                 if DEBUG:
                     print(f"    rule 3: {word} {a:.1f}-{b:.1f}s holds {w}", flush=True)
+                LAST_FAULT["fault"] = {"word": word, "from": round(float(a), 2), "to": round(float(b), 2), "holds": w}
+                HELD_HEARD.append((a, b, [(x["word"], a + x["start_offset"] * ratio) for x in heard]))
                 return True
     return False
 
@@ -566,11 +594,14 @@ def measure(proc, model, corpus, job):
         def holds_up(order, starts, heard):
             """Rules 2 and 3 over the words said in `order`."""
             said = [words[i] for i in order]
+            LAST_FAULT.clear()
             if not agree(said, starts, heard):
-                why.append({"rule": 2, "said": " ".join(f"{w}@{x:.1f}" for w, x in zip(said, starts))})
+                why.append({"rule": 2, "said": " ".join(f"{w}@{x:.1f}" for w, x in zip(said, starts)),
+                            **LAST_FAULT})
                 return None
+            LAST_FAULT.clear()
             if held_holds_another(proc, model, wave, words, starts, nxt, order):
-                why.append({"rule": 3})
+                why.append({"rule": 3, **LAST_FAULT})
                 return None
             return starts
 
@@ -583,6 +614,41 @@ def measure(proc, model, corpus, job):
             lp = torch.cat([lp, torch.full((1, lp.shape[1], 1), STAR_LOGP)], dim=-1)
             heard = free_tokens(proc.decode(lg[0].argmax(-1), output_word_offsets=True, output_char_offsets=True), a, r)
             return lp, r, heard
+
+        def jumps_hold(order, starts):
+            """Rule 4, for the second guess only: each side of every jump back,
+            read alone, holds the words said again, each within AGREE_SECONDS
+            of where it was lit; and those words are nowhere else in the ayah
+            (a copy elsewhere could be the one said). On the Dec 10 sample 39
+            of 44 second-guess passes held to 0.04s; the 5 others were heard
+            0.26-0.30s off, or not at all, on one side."""
+            for i in range(1, len(order)):
+                if order[i] > order[i - 1]:
+                    continue
+                lo, hi = order[i], order[i - 1]
+                said = [words[k] for k in range(lo, hi + 1)]
+                if any(words[k:k + len(said)] == said for k in range(len(words)) if k != lo):
+                    why.append({"rule": 4, "fault": "copy elsewhere", "at": round(starts[i], 2)})
+                    return False
+                first = [p for p in range(i) if lo <= order[p] <= hi][-len(said):]
+                second = list(range(i, min(i + len(said), len(order))))
+                nxt_at = starts[second[-1] + 1] if second[-1] + 1 < len(starts) else min(end, starts[second[-1]] + 2.0)
+                for side, a, b in ((first, starts[first[0]] - 0.3, starts[i] - 0.05),
+                                   (second, starts[i] - 0.3, nxt_at - 0.05)):
+                    a = max(start, a)
+                    if b - a < 0.3:
+                        why.append({"rule": 4, "fault": "side too short", "at": round(starts[i], 2)})
+                        return False
+                    heard = frames(a, b)[2]
+                    j = 0
+                    for w, p in zip(said, side):
+                        m = next((k for k in range(j, len(heard)) if sim(w, heard[k][0]) >= 0.6), None)
+                        if m is None or abs(heard[m][1] - starts[p]) > AGREE_SECONDS:
+                            why.append({"rule": 4, "word": w, "at": round(starts[p], 2),
+                                        "heard": None if m is None else round(heard[m][1], 2)})
+                            return False
+                        j = m + 1
+            return True
 
         def placed_in_runs(order, jumps):
             """A reciter going back: each run of the order aligned in its own
@@ -627,6 +693,7 @@ def measure(proc, model, corpus, job):
             return holds_up(said, starts, heard)
 
         order = list(range(len(words)))
+        HELD_HEARD.clear()
         starts = aligned_starts(words, logp, start, ratio)
         if starts is not None:
             starts = holds_up(order, starts, free)
@@ -648,29 +715,58 @@ def measure(proc, model, corpus, job):
                     _, _, again = frames(max(start, a - 0.2), min(end, b + 0.2))
                     inside = [(w, x) for w, x in again if a + 0.15 < x < b - 0.15]
                     heard_as = sorted([*heard_as, *inside], key=lambda wx: wx[1])
-            for _ in range(MAX_GOING_BACK):
-                guess = spoken_order(words, heard_as)
-                if guess is None:
-                    break
-                spliced = heard_as
-                for _, at in guess[1]:
-                    a, b = max(start, at - REREAD_BEFORE), min(end, at + REREAD_AFTER)
-                    _, _, again = frames(a, b)
-                    inside = [(w, x) for w, x in again if a + 0.3 <= x <= b - 0.3]
-                    spliced = ([(w, x) for w, x in spliced if x < a + 0.3]
-                               + inside + [(w, x) for w, x in spliced if x > b - 0.3])
-                if spliced == heard_as:
-                    break
-                heard_as = spliced
-            if DEBUG:
-                print("    heard as: " + json.dumps(heard_as, ensure_ascii=False), flush=True)
-            for drop in (False, True):
-                spoken = spoken_order(words, heard_as, drop)
-                if spoken is not None:
-                    order = spoken[0]
-                    starts = placed_in_runs(*spoken)
-                    if starts is not None:
+            blank_heard = heard_as
+            # First as before, unchanged; then, only where that lit nothing, a
+            # second guess (Dec 10 2026, docs/decisions.md "Repeats in long
+            # surahs"): the copy gone back to chosen by what was heard next
+            # (`choose_copy`), over the stretch rule 3 refused as rule 3 itself
+            # read it, and every jump then read alone each side (rule 4).
+            # Second, not instead: spliced in where the first guess already
+            # held, it moved a jump in Al-Ajmy's 19:67 and lost it.
+            for copy in (False, True):
+                heard_as = blank_heard
+                if copy:
+                    # Rule 3's stretch is read on exactly its bounds; the blank
+                    # stretch above is read 0.2s wider, between free starts, and
+                    # a window that little different can hear nothing: Maher's
+                    # 2:45 "wa innaha la-kabira... wa innaha" (702.2-706.4s),
+                    # read wider, is "wa innaha l".
+                    for a, b, held in HELD_HEARD[:1]:
+                        inside = [(w, x) for w, x in held if a + 0.15 < x < b - 0.15]
+                        if inside:
+                            heard_as = sorted([(w, x) for w, x in heard_as if not a + 0.15 < x < b - 0.15]
+                                              + inside, key=lambda wx: wx[1])
+                    if heard_as == blank_heard and all(
+                            spoken_order(words, heard_as, d, True) == spoken_order(words, heard_as, d)
+                            for d in (False, True)):
+                        break  # the same guess over the same reading: nothing new
+                for _ in range(MAX_GOING_BACK):
+                    guess = spoken_order(words, heard_as, choose_copy=copy)
+                    if guess is None:
                         break
+                    spliced = heard_as
+                    for _, at in guess[1]:
+                        a, b = max(start, at - REREAD_BEFORE), min(end, at + REREAD_AFTER)
+                        _, _, again = frames(a, b)
+                        inside = [(w, x) for w, x in again if a + 0.3 <= x <= b - 0.3]
+                        spliced = ([(w, x) for w, x in spliced if x < a + 0.3]
+                                   + inside + [(w, x) for w, x in spliced if x > b - 0.3])
+                    if spliced == heard_as:
+                        break
+                    heard_as = spliced
+                if DEBUG:
+                    print("    heard as: " + json.dumps(heard_as, ensure_ascii=False), flush=True)
+                for drop in (False, True):
+                    spoken = spoken_order(words, heard_as, drop, copy)
+                    if spoken is not None:
+                        order = spoken[0]
+                        starts = placed_in_runs(*spoken)
+                        if starts is not None and copy and not jumps_hold(order, starts):
+                            starts = None
+                        if starts is not None:
+                            break
+                if starts is not None:
+                    break
         if DEBUG:
             print(f"  {t['ayah']}: {'pass' if starts else 'refused ' + '; '.join(json.dumps(w, ensure_ascii=False) for w in why)}"
                   f"{' order ' + str(order) if starts and order != list(range(len(words))) else ''}"
