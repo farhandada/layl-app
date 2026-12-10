@@ -67,7 +67,9 @@ if [ -n "$changed" ] && [ "$changed" = "$seen" ] && [ $(( $(date +%s) - last_dra
 fi
 
 echo "--- $(stamp) drain start (queue changed ${changed:-?}, last seen ${seen:-none})" >> "$LOG"
-pnpm import:worker --drain >> "$LOG" 2>&1
+# The site, so a tester's recitation the worker posts is told to its sender
+# (lib/tester-post.ts: the Mac has no notification keys; the site does).
+LAYL_SITE_URL="$SITE_URL" pnpm import:worker --drain >> "$LOG" 2>&1
 status=$?
 echo "--- $(stamp) exit $status" >> "$LOG"
 if [ "$status" -eq 0 ]; then

@@ -45,6 +45,7 @@ import { AudioExtractionError, extractAudioTrack } from "@/lib/video-audio";
 import { probe } from "@/lib/extract";
 import { prisma } from "@/lib/prisma";
 import { failAbandoned } from "@/lib/abandoned-jobs";
+import { askSiteToTell, postIfClean } from "@/lib/tester-post";
 
 const POLL_INTERVAL_MS = 20_000;
 // A worker that died mid-job leaves its claim behind; see lib/abandoned-jobs.ts.
@@ -198,6 +199,27 @@ async function alignAll(tracks: { id: string; title: string }[]) {
   for (const t of tracks) await alignImported(t.id, t.title);
 }
 
+/**
+ * A recitation a tester sent with its reciter goes up now if every check
+ * passed, and keeps its draft for the owner if any didn't
+ * (lib/tester-post.ts). After the timeline: the partial-ayat trim may still
+ * have sent it to Needs tagging. Never fatal: the import is done either way.
+ */
+async function postForTester(job: Job, tracks: { id: string; title: string }[]) {
+  try {
+    const check = await postIfClean(job, tracks);
+    if (!check) return;
+    if (check.post) {
+      console.log(`[tester] posted "${tracks[0].title}"`);
+      await askSiteToTell();
+    } else {
+      console.log(`[tester] kept as a draft for a look — ${check.why}`);
+    }
+  } catch (err) {
+    console.error("[tester] couldn't decide whether to post", err);
+  }
+}
+
 async function runJob(job: Job): Promise<void> {
   // An uploaded file and a link are the same job to the queue and different
   // work to do: one is already bytes in storage, the other has to be fetched
@@ -274,6 +296,7 @@ async function runJob(job: Job): Promise<void> {
     await settle(job, { status: "done", trackId: result.track.id, error: null });
     console.log(`[import] done — "${result.track.title}" (${result.track.id})`);
     await alignAll(result.tracks);
+    await postForTester(job, result.tracks);
   } catch (err) {
     // The reason travels with the failure, as uploads' already does: an An-Naml
     // import in Nov 2026 said only "Import failed" on the phone while the
@@ -378,6 +401,7 @@ async function runUploadJob(job: Job): Promise<void> {
     }
     console.log(`[upload] done — "${result.track.title}" (${result.track.id})`);
     await alignAll(result.tracks);
+    await postForTester(job, result.tracks);
   } catch (err) {
     const expected = isExpected(err);
     deleteStaged = expected;

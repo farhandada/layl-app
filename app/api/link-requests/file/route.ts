@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requestAccount } from "@/lib/account";
-import { confirmFile, myLinks, signFile } from "@/lib/link-requests";
+import { confirmFile, myLinks, namesReciter, readTesterReciter, signFile } from "@/lib/link-requests";
 import { TESTER_MAX_FILE_BYTES } from "@/lib/link-read";
 import { rateLimit } from "@/lib/rate-limit";
 import { STAGED_KEY, stagedContentType } from "@/lib/staged-upload";
@@ -33,12 +33,21 @@ export async function POST(req: Request) {
 
   const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
   if (body?.step === "sign") {
+    // The reciter is asked before a byte goes up, so a name refused is put
+    // right in the sheet rather than after a hundred megabytes.
+    if (namesReciter(body)) {
+      const chosen = await readTesterReciter(body);
+      if (!chosen.ok) return NextResponse.json({ error: chosen.error }, { status: chosen.status });
+    }
     const result = await signFile(accountId, body.name, body.size);
     if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
     return NextResponse.json({ key: result.key, url: result.url, contentType: result.contentType });
   }
   if (body?.step === "done") {
-    const result = await confirmFile(accountId, body.key, body.name, body.note);
+    const result = await confirmFile(accountId, body.key, body.name, body.note, {
+      reciterId: body.reciterId,
+      reciterName: body.reciterName,
+    });
     if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
     return NextResponse.json({ links: await myLinks(accountId) });
   }

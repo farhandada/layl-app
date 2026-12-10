@@ -24,6 +24,8 @@ import { createSessionToken, SESSION_COOKIE } from "@/lib/auth";
 import { createTester } from "@/lib/testers";
 import { validateSourceUrl } from "@/lib/extract";
 import { declineLabel, linkLabel, LINKS_PER_DAY, MAX_PASTE_LENGTH, readLink } from "@/lib/link-read";
+import { mayPostUnattended, postIfClean } from "@/lib/tester-post";
+import { cleanReciterName, likelyReciters, sameReciter } from "@/lib/tester-reciter";
 import {
   addedText,
   addFile,
@@ -33,6 +35,7 @@ import {
   FILE_WAIT_DAYS,
   myLinks,
   openRequests,
+  readTesterReciter,
   sendLink,
   settleFiles,
   signFile,
@@ -165,7 +168,7 @@ async function rows() {
     const first = await sendLink(a.id, `https://youtu.be/${ID(1)}?si=abc`);
     check("A sends a link", first.ok && first.note === null);
     const l1 = await one(a.id, 1);
-    check("…and it reads Sent today", l1?.state === "sent" && l1.line === "Sent today" && l1.track === null, JSON.stringify(l1));
+    check("…and it reads In line, Sent today", l1?.state === "line" && l1.line === "Sent today" && l1.track === null, JSON.stringify(l1));
     const again = await sendLink(a.id, yt(ID(1)) + "&t=10s");
     check("the same video in another spelling is the same link", again.ok && again.note === "Already in your links" && (await myLinks(a.id)).length === 1, await of(a.id));
     const twoAtOnce = await Promise.all([sendLink(c.id, yt(ID(9))), sendLink(c.id, yt(ID(9)))]);
@@ -190,11 +193,11 @@ async function rows() {
     const peek = await owners.GET(req("/api/admin/link-requests", "GET", await cookie(a.id)));
     check("a tester can't read the owner's Requests", peek.status === 403);
     const strike = await owners.POST(req("/api/admin/link-requests", "POST", await cookie(a.id), { sourceUrl: yt(ID(1)) }));
-    check("…nor decline anyone's link", strike.status === 403 && (await one(b.id, 1))?.state === "sent");
+    check("…nor decline anyone's link", strike.status === 403 && (await one(b.id, 1))?.state === "line");
 
     // -- a draft says nothing; a publish says Added
     const t1 = await track(1);
-    check("a draft with that link still reads Sent", (await one(a.id, 1))?.state === "sent");
+    check("a draft with that link reads Waiting for a look, never Added", (await one(a.id, 1))?.state === "waiting");
     check("…and the owner is shown it is in drafts", (await openRequests()).find((r) => r.sourceUrl === yt(ID(1)))?.progress === "draft");
     check("nobody is told about a draft", (await tellAdded()) === 0 && (await prisma.linkRequest.count({ where: { sourceUrl: yt(ID(1)), notifiedAt: { not: null } } })) === 0);
     await prisma.track.update({ where: { id: t1.id }, data: { publishedAt: new Date() } });
@@ -211,7 +214,7 @@ async function rows() {
     check("…once: a second pass tells no one again", JSON.stringify(before) === JSON.stringify(after));
 
     await prisma.track.update({ where: { id: t1.id }, data: { publishedAt: null } });
-    check("unpublished again: it stops saying Added by itself", (await one(a.id, 1))?.state === "sent");
+    check("unpublished again: it stops saying Added by itself", (await one(a.id, 1))?.state === "waiting");
     await prisma.track.update({ where: { id: t1.id }, data: { publishedAt: new Date() } });
 
     // -- a split import answers with its first piece
@@ -315,7 +318,7 @@ async function sentFiles() {
     const done = await confirmFile(a.id, signed.key, "../../Taraweeh night 3.m4a", "  Imam   Yusuf  ");
     check("the file is filed", done.ok);
     const mineRow = await mineOf(a.id, signed.key);
-    check("…and reads as its own name, Sent today", mineRow?.label === "Taraweeh night 3.m4a" && mineRow.file && mineRow.state === "sent" && mineRow.line === "Sent today", JSON.stringify(mineRow));
+    check("…and reads as its own name, In line", mineRow?.label === "Taraweeh night 3.m4a" && mineRow.file && mineRow.state === "line" && mineRow.line === "Sent today", JSON.stringify(mineRow));
     check("asked again, it is still one row", (await confirmFile(a.id, signed.key, "x.m4a", null)).ok && (await myLinks(a.id)).length === 1);
     const steal = await confirmFile(b.id, signed.key, "x.m4a", null);
     check("someone else can't claim it", !steal.ok && (await myLinks(b.id)).length === 0);
@@ -362,7 +365,7 @@ async function sentFiles() {
     await prisma.importJob.update({ where: { id: jobs[0].id }, data: { status: "done", trackId: made.id, claimedAt: null } });
     await settleFiles();
     check("the finished job hands its recitation to the request", (await row(signed.key))?.trackId === made.id);
-    check("a draft says nothing to the sender", (await mineOf(a.id, signed.key))?.state === "sent" && (await openOf(signed.key))?.progress === "draft");
+    check("a draft is Waiting for a look to the sender", (await mineOf(a.id, signed.key))?.state === "waiting" && (await openOf(signed.key))?.progress === "draft");
     await prisma.importJob.delete({ where: { id: jobs[0].id } });
     await settleFiles(new Date(Date.now() + 3_600_000));
     check("the job's row may go once its recitation is known", (await row(signed.key))?.status === "sent");
@@ -438,10 +441,137 @@ async function sentFiles() {
   }
 }
 
+/**
+ * Since Dec 10 2026 the sender names the reciter, and what they send is
+ * queued at once and may go up on its own (lib/tester-post.ts). TikTok
+ * addresses here: a YouTube one asks YouTube for a preview as it queues.
+ */
+async function testerSends() {
+  console.log("\n=== the sender names the reciter ===");
+  // Queueing kicks the worker; never a real dispatch from a test.
+  delete process.env.GITHUB_DISPATCH_TOKEN;
+  const tt = (n: number) => `https://www.tiktok.com/@zzlayltst/video/77000000000000000${String(n).padStart(2, "0")}`;
+  const [e, f] = await Promise.all(["E", "F"].map((n) => createTester(`test-link-requests ${n}`)));
+  const listed = await prisma.reciter.create({ data: { name: "Zz Tester Reciter" } });
+  const hidden = await prisma.reciter.create({ data: { name: "Zz Hidden Reciter" } });
+  const keys: string[] = [];
+  const own = await prisma.track.create({
+    data: { reciterId: listed.id, title: "Zz listed", audioUrl: `/api/files/zz-listed-${Date.now()}.mp3`, durationSeconds: 60, publishedAt: new Date() },
+  });
+  const jobFor = (url: string) => prisma.importJob.findUnique({ where: { sourceUrl: url } });
+  const stateOf = async (who: string, url: string) => (await myLinks(who)).find((l) => l.label === linkLabel(url));
+
+  try {
+    // -- the name rules, pure
+    check("a name in small letters is given its capitals", cleanReciterName("abdul basit").ok && (cleanReciterName("abdul basit") as { name: string }).name === "Abdul Basit");
+    check("digits, links and one letter are not a name", !cleanReciterName("Qari 2").ok && !cleanReciterName("http://x").ok && !cleanReciterName("a").ok);
+    check("Arabic is a name", cleanReciterName("عبد الباسط").ok);
+    const R = [{ id: "1", name: "Abdulbasit Abdulsamad" }, { id: "2", name: "Hassan Saleh" }, { id: "3", name: "Majid Rahman" }];
+    check("another spelling of someone here is them", sameReciter("Abdel Basset Abdel Samad", R)?.id === "1" && sameReciter("hasan saleh", R)?.id === "2");
+    check("…and a title in front doesn't make a new one", sameReciter("Sheikh Majid Rahman", R)?.id === "3");
+    check("'abdul basit' is offered Abdulbasit Abdulsamad", likelyReciters("abdul basit", R)[0]?.id === "1");
+    check("a new name is nobody", sameReciter("Yusuf Ali", R) === null);
+
+    // -- reading the choice on the server
+    check("an existing reciter the library shows is taken", (await readTesterReciter({ reciterId: listed.id })).ok);
+    const ghost = await readTesterReciter({ reciterId: hidden.id });
+    check("…one with nothing in the library is not", !ghost.ok);
+    const spelled = await readTesterReciter({ reciterName: "zz tester-reciter" });
+    check("a typed name spelling one here is that one, not a second", spelled.ok && spelled.reciter.reciterId === listed.id, JSON.stringify(spelled));
+    const fresh = await readTesterReciter({ reciterName: "  zz brand   new " });
+    check("a new name is kept as a name, tidied", fresh.ok && fresh.reciter.reciterName === "Zz Brand New", JSON.stringify(fresh));
+
+    // -- a link sent with its reciter is queued as it is sent
+    const sent = await sendLink(e.id, tt(1), { reciterId: listed.id });
+    const job = await jobFor(tt(1));
+    const r1 = await prisma.linkRequest.findFirst({ where: { accountId: e.id, sourceUrl: tt(1) } });
+    check("sent with a reciter: queued at once, under it", sent.ok && job?.status === "queued" && job.reciterId === listed.id && r1?.approvedAt !== null, JSON.stringify(job?.status));
+    const l1 = await stateOf(e.id, tt(1));
+    check("…and reads In line, with the reciter", l1?.state === "line" && l1.reciter === "Zz Tester Reciter", JSON.stringify(l1));
+    const badName = await sendLink(e.id, tt(2), { reciterName: "Qari 123" });
+    check("a name that isn't one is refused and nothing is kept", !badName.ok && badName.status === 400 && (await myLinks(e.id)).length === 1);
+    const viaRoute = await mine.POST(req("/api/link-requests", "POST", await cookie(f.id), { text: tt(1), reciterName: "Zz Somebody Else" }));
+    check("someone else sending the same link joins it: one job, their own row", viaRoute.status === 200 && (await prisma.importJob.count({ where: { sourceUrl: tt(1) } })) === 1 && (await myLinks(f.id)).length === 1);
+    const legacy = await sendLink(e.id, tt(3));
+    check("a phone on the old build (no reciter) waits for the owner's tap, no job", legacy.ok && (await jobFor(tt(3))) === null && (await stateOf(e.id, tt(3)))?.state === "line");
+    check("the owner sees the sender's reciter on the request", (await openRequests()).find((o) => o.sourceUrl === tt(1))?.reciter === "Zz Tester Reciter");
+
+    // -- where it stands as the worker goes
+    await prisma.importJob.update({ where: { id: job!.id }, data: { status: "claimed", claimedAt: new Date() } });
+    check("a worker on it: Checking", (await stateOf(e.id, tt(1)))?.state === "checking");
+    await prisma.importJob.update({ where: { id: job!.id }, data: { status: "failed", error: "This isn't Qur'an recitation." } });
+    check("its import failed: Waiting for a look (the owner decides)", (await stateOf(e.id, tt(1)))?.state === "waiting");
+    const draft = await prisma.track.create({
+      data: {
+        reciterId: listed.id, title: "Zz Al-Mulk", audioUrl: `/api/files/zz-mulk-${Date.now()}.mp3`, durationSeconds: 60, sourceUrl: tt(1),
+        surahNumber: 67, ayahStart: 1, ayahEnd: 5, detectionMethod: "audio", detectionConfidence: 0.9, needsReview: true,
+      },
+    });
+    await prisma.importJob.update({ where: { id: job!.id }, data: { status: "done", trackId: draft.id, error: null } });
+    check("done, as a draft: Waiting for a look", (await stateOf(e.id, tt(1)))?.state === "waiting");
+
+    // -- posting only when every check passes
+    const clean = { needsReview: false, surahNumber: 67, ayahStart: 1, ayahEnd: 5, detectionMethod: "audio", detectionConfidence: 0.9, publishedAt: null };
+    const ok = { listed: true, madeByThisImport: false };
+    check("clean, heard, sure, one piece, a listed reciter: posts", mayPostUnattended(clean, 1, ok).post);
+    check("flagged for review: kept", !mayPostUnattended({ ...clean, needsReview: true }, 1, ok).post);
+    check("a surah read off the title: kept (a title is a guess)", !mayPostUnattended({ ...clean, detectionMethod: "title" }, 1, ok).post);
+    check("below the bar: kept", !mayPostUnattended({ ...clean, detectionConfidence: 0.64 }, 1, ok).post);
+    check("no range: kept", !mayPostUnattended({ ...clean, ayahEnd: null }, 1, ok).post);
+    check("a split, several surahs: kept", !mayPostUnattended(clean, 2, ok).post);
+    check("a reciter off the library, not made by it: kept", !mayPostUnattended(clean, 1, { listed: false, madeByThisImport: false }).post);
+    check("…a new reciter this import made: posts", mayPostUnattended(clean, 1, { listed: false, madeByThisImport: true }).post);
+
+    const held = await postIfClean(job!, [draft]);
+    check("on the database: flagged, it stays a draft", held?.post === false && (await prisma.track.findUnique({ where: { id: draft.id } }))?.publishedAt === null, JSON.stringify(held));
+    await prisma.track.update({ where: { id: draft.id }, data: { needsReview: false } });
+    const posted = await postIfClean(job!, [draft]);
+    check("clean: it goes up", posted?.post === true && (await prisma.track.findUnique({ where: { id: draft.id } }))?.publishedAt !== null, JSON.stringify(posted));
+    const added = await stateOf(e.id, tt(1));
+    check("…and the sender reads Added, recent, with it to play", added?.state === "added" && added.recent && added.track?.id === draft.id, JSON.stringify(added?.state));
+    check("…and both senders are told", (await tellAdded()) >= 0 && (await prisma.linkRequest.count({ where: { sourceUrl: tt(1), notifiedAt: { not: null } } })) === 2);
+    check("asked again, nothing more happens", (await postIfClean(job!, [draft]))?.post === false);
+
+    const ownersJob = await prisma.importJob.create({ data: { sourceUrl: tt(4), reciterId: listed.id, status: "done" } });
+    check("the owner's own import is not a tester's: left to the owner", (await postIfClean(ownersJob, [draft])) === null);
+
+    // -- the owner's no takes a queued link out of the queue
+    await sendLink(e.id, tt(5), { reciterId: listed.id });
+    check("queued", (await jobFor(tt(5)))?.status === "queued");
+    await declineLink(tt(5), "not_quran");
+    check("declined: its job is gone, the sender reads why", (await jobFor(tt(5))) === null && (await stateOf(e.id, tt(5)))?.state === "declined");
+
+    // -- a file sent with its reciter
+    const refusedSign = await files.POST(req("/api/link-requests/file", "POST", await cookie(f.id), { step: "sign", name: "a.m4a", size: 100, reciterName: "1" }));
+    check("a file's reciter is asked before a byte goes up", refusedSign.status === 400);
+    const signed = await signFile(f.id, "maghrib.m4a", 1024);
+    if (!signed.ok) throw new Error(signed.error);
+    keys.push(signed.key);
+    await putObject(signed.key, Buffer.alloc(1024, 1), signed.contentType);
+    const done = await confirmFile(f.id, signed.key, "maghrib.m4a", null, { reciterName: "Zz File Reciter" });
+    const fileJob = await prisma.importJob.findFirst({ where: { uploadKey: signed.key } });
+    check("sent with a reciter: queued at once, no tap", done.ok && fileJob?.status === "queued" && fileJob.reciterName === "Zz File Reciter", JSON.stringify(fileJob?.status));
+    check("the worker's sweep leaves it alone", await stagedKeyIsReferenced(signed.key));
+    await dropFilesOf(f.id);
+    check("Delete my data before it begins: the job and the file both go", (await prisma.importJob.count({ where: { uploadKey: signed.key } })) === 0 && (await objectSize(signed.key)) === null);
+  } finally {
+    await prisma.importJob.deleteMany({ where: { OR: [{ sourceUrl: { contains: "zzlayltst" } }, { uploadKey: { in: keys } }] } });
+    await prisma.track.deleteMany({ where: { reciterId: { in: [listed.id, hidden.id] } } });
+    await prisma.account.deleteMany({ where: { name: { startsWith: "test-link-requests" } } });
+    await prisma.reciter.deleteMany({ where: { id: { in: [listed.id, hidden.id] } } });
+    await prisma.reciter.deleteMany({ where: { name: { in: ["Zz File Reciter", "Zz Brand New", "Zz Somebody Else"] } } });
+    const { deleteObject } = await import("@/lib/storage");
+    for (const key of keys) if ((await objectSize(key)) !== null) await deleteObject(key).catch(() => {});
+    check("nothing of the sender's part is left behind", (await prisma.linkRequest.count({ where: { sourceUrl: { contains: "zzlayltst" } } })) === 0);
+    void own;
+  }
+}
+
 async function main() {
   paste();
   await rows();
   await sentFiles();
+  await testerSends();
   console.log(failures === 0 ? "\nAll passed." : `\n${failures} FAILED.`);
   await prisma.$disconnect();
   process.exit(failures === 0 ? 0 : 1);

@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import AddLinks from "@/components/add-links";
 import { currentAccount } from "@/lib/account";
 import { myLinks } from "@/lib/link-requests";
+import { getReciters } from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Add · Layl" };
@@ -25,5 +26,12 @@ export default async function AddPage() {
   const { role, accountId } = await currentAccount();
   if (role === "admin") redirect("/admin");
 
-  return <AddLinks initial={await myLinks(accountId)} />;
+  // The reciters the library shows, for the sheet a sender names theirs in.
+  const [links, reciters] = await Promise.all([myLinks(accountId), getReciters({ withRecitations: true })]);
+  return (
+    <AddLinks
+      initial={links}
+      reciters={reciters.map(({ id, name, photoUrl, trackCount }) => ({ id, name, photoUrl, trackCount }))}
+    />
+  );
 }

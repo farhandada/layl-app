@@ -1,6 +1,9 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
-import { getTracksByIds } from "@/lib/queries";
+import { getReciters, getTracksByIds } from "@/lib/queries";
+import { queueImport } from "@/lib/import-queue";
+import { QueuedImportBody } from "@/lib/import-pipeline";
+import { cleanReciterName, sameReciter } from "@/lib/tester-reciter";
 import { findTrackFromSource } from "@/lib/source-lookup";
 import { pushLinksAdded } from "@/lib/push";
 import {
@@ -55,7 +58,20 @@ import type { PlayerTrack } from "@/lib/types";
  */
 const NOTHING_TO_TELL = new Date(0);
 
-export type LinkState = "sent" | "added" | "declined";
+/**
+ * Where a sent recitation stands, as its row's line of steps says it (the
+ * owner's pick, Dec 10 2026: option 1 of mockups/add/flow-board). Only what
+ * Layl knows: its job waiting (line), a worker on it (checking), a draft or
+ * a failed job, which wait for the owner (waiting), a published recitation
+ * (added), or the owner's no (declined). A request from before testers chose
+ * the reciter, still waiting for the owner's tap, is in line too.
+ */
+export type LinkState = "line" | "checking" | "waiting" | "added" | "declined";
+
+/** Whether a row can still change, so the tab asks again on coming back. */
+export function stillMoving(state: LinkState): boolean {
+  return state === "line" || state === "checking" || state === "waiting";
+}
 
 export type MyLink = {
   id: string;
@@ -66,6 +82,10 @@ export type MyLink = {
   state: LinkState;
   /** The grey line for a link not added: "Sent today", "Not added · …". */
   line: string;
+  /** Who is reciting, as the sender chose or the library now says. */
+  reciter: string | null;
+  /** Sent in the last three days: an added one still shows in the queue then. */
+  recent: boolean;
   track: PlayerTrack | null;
 };
 
@@ -109,31 +129,91 @@ function sentLine(at: Date, now: Date): string {
   return `Sent ${days} days ago`;
 }
 
+/** How long an added recitation keeps its row in the queue before living only in Your contributions. */
+const RECENT_MS = 3 * 86_400_000;
+
 /** One account's links, newest first, each with where it stands now. */
 export async function myLinks(accountId: string, now = new Date()): Promise<MyLink[]> {
   const rows = await prisma.linkRequest.findMany({
     where: { accountId },
     orderBy: { createdAt: "desc" },
     take: 50,
+    include: { reciter: { select: { name: true } } },
   });
-  const added = await publishedFor(rows);
+  const urls = [...new Set(rows.filter((r) => !r.uploadKey).map((r) => r.sourceUrl))];
+  const keys = rows.flatMap((r) => (r.uploadKey ? [r.uploadKey] : []));
+  const [added, jobs, drafts] = await Promise.all([
+    publishedFor(rows),
+    urls.length || keys.length
+      ? prisma.importJob.findMany({
+          where: { OR: [{ sourceUrl: { in: urls } }, { uploadKey: { in: keys } }] },
+          select: { sourceUrl: true, uploadKey: true, status: true, trackId: true },
+        })
+      : [],
+    urls.length
+      ? prisma.track.findMany({ where: { sourceUrl: { in: urls }, publishedAt: null }, select: { sourceUrl: true } })
+      : [],
+  ]);
+  const jobOf = new Map(jobs.map((j) => [j.uploadKey ?? j.sourceUrl, j]));
+  const drafted = new Set(drafts.map((d) => d.sourceUrl));
   // Through the library's own reader, so a row plays exactly what the
   // library would hand this person, and a hidden recitation is not handed.
   const tracks = new Map((await getTracksByIds([...added.values()])).map((t) => [t.id, t]));
   return rows.map((r) => {
     const track = tracks.get(added.get(r.id) ?? "") ?? null;
+    const job = jobOf.get(r.uploadKey ?? r.sourceUrl);
     // A recitation outranks a decline: the owner may add later what they
     // first turned down, and what is in the library is what is true.
-    const state: LinkState = track ? "added" : r.status === "declined" ? "declined" : "sent";
+    const state: LinkState = track
+      ? "added"
+      : r.status === "declined"
+        ? "declined"
+        : (r.uploadKey ? Boolean(r.trackId ?? job?.trackId) : drafted.has(r.sourceUrl)) || job?.status === "failed"
+          ? "waiting"
+          : job?.status === "claimed"
+            ? "checking"
+            : "line";
     return {
       id: r.id,
       label: r.uploadName ?? linkLabel(r.sourceUrl),
       file: r.uploadKey !== null,
       state,
       line: state === "declined" ? declineLabel(r.reason) : sentLine(r.createdAt, now),
+      reciter: track?.reciterName ?? r.reciter?.name ?? r.reciterName ?? null,
+      recent: now.getTime() - r.createdAt.getTime() < RECENT_MS,
       track,
     };
   });
+}
+
+export type TesterReciter = { reciterId: string; reciterName?: undefined } | { reciterId?: undefined; reciterName: string };
+
+/**
+ * The reciter a tester chose, as the server holds it: an existing reciter
+ * with something in the library, or a new name (lib/tester-reciter.ts). A
+ * typed name that spells one already here, or one of their other
+ * spellings, is that reciter, never a second profile.
+ */
+export async function readTesterReciter(input: {
+  reciterId?: unknown;
+  reciterName?: unknown;
+}): Promise<{ ok: true; reciter: TesterReciter } | { ok: false; status: number; error: string }> {
+  if (typeof input.reciterId === "string" && input.reciterId) {
+    const found = await prisma.reciter.findFirst({
+      where: { id: input.reciterId, tracks: { some: { publishedAt: { not: null } } } },
+      select: { id: true },
+    });
+    return found ? { ok: true, reciter: { reciterId: found.id } } : { ok: false, status: 400, error: "Pick a reciter" };
+  }
+  const clean = cleanReciterName(input.reciterName);
+  if (!clean.ok) return { ok: false, status: 400, error: clean.error };
+  const same = sameReciter(clean.name, await getReciters({ withRecitations: true }));
+  return { ok: true, reciter: same ? { reciterId: same.id } : { reciterName: clean.name } };
+}
+
+/** Whether a request's body named a reciter at all: a phone on the build before didn't. */
+export function namesReciter(body: { reciterId?: unknown; reciterName?: unknown }): boolean {
+  return Boolean(body.reciterId || body.reciterName);
 }
 
 /**
@@ -157,11 +237,27 @@ export type SendResult =
 
 /**
  * A tester sends a link. Says only what the text itself decides; whether it
- * is recitation is the import's question, asked when the owner runs it.
+ * is recitation is the import's question.
+ *
+ * With a reciter (Dec 10 2026) the link is queued at once, under that
+ * reciter, and the worker may publish it on its own (lib/tester-post.ts).
+ * Without one, from a phone still on the build before, it waits for the
+ * owner's tap as it always did.
  */
-export async function sendLink(accountId: string, text: unknown, now = new Date()): Promise<SendResult> {
+export async function sendLink(
+  accountId: string,
+  text: unknown,
+  reciterInput: { reciterId?: unknown; reciterName?: unknown } = {},
+  now = new Date(),
+): Promise<SendResult> {
   const read = readLink(text);
   if (!read.ok) return { ok: false, status: 400, error: read.error };
+  let reciter: TesterReciter | null = null;
+  if (namesReciter(reciterInput)) {
+    const chosen = await readTesterReciter(reciterInput);
+    if (!chosen.ok) return chosen;
+    reciter = chosen.reciter;
+  }
 
   const mine = await prisma.linkRequest.findUnique({
     where: { accountId_sourceUrl: { accountId, sourceUrl: read.url } },
@@ -207,15 +303,37 @@ export async function sendLink(accountId: string, text: unknown, now = new Date(
     }
   }
 
+  const queueNow = reciter !== null && !stored;
+  let id: string;
   try {
-    await prisma.linkRequest.create({
+    ({ id } = await prisma.linkRequest.create({
       // Already there: they are looking at it, and no notification follows.
-      data: { accountId, sourceUrl, notifiedAt: stored ? NOTHING_TO_TELL : null },
-    });
+      data: {
+        accountId,
+        sourceUrl,
+        notifiedAt: stored ? NOTHING_TO_TELL : null,
+        reciterId: reciter?.reciterId ?? null,
+        reciterName: reciter?.reciterName ?? null,
+        approvedAt: queueNow ? now : null,
+      },
+      select: { id: true },
+    }));
   } catch (err) {
     // Two taps of Send racing each other: the second finds the first's row.
     if ((err as { code?: string }).code === "P2002") return { ok: true, note: "Already in your links" };
     throw err;
+  }
+  if (queueNow) {
+    const queued = await queueImport(
+      QueuedImportBody.parse({ url: sourceUrl, reciterId: reciter!.reciterId, reciterName: reciter!.reciterName }),
+    );
+    // 409 is a job or a draft already standing for this link (someone else
+    // sent it, or the owner ran it): this row follows that one. Any other
+    // refusal is about the link itself (too long, not a video), said now.
+    if (!queued.ok && queued.status !== 409) {
+      await prisma.linkRequest.delete({ where: { id } }).catch(() => {});
+      return { ok: false, status: queued.status, error: queued.error };
+    }
   }
   return { ok: true, note: stored ? "Already in Layl" : null };
 }
@@ -232,6 +350,8 @@ export type OpenRequest = {
   error: string | null;
   /** A sent file: its request, its size as read, and who the sender says recites. */
   file: { id: string; size: string; note: string | null } | null;
+  /** The reciter the sender chose, when they did; it was queued as they sent it. */
+  reciter: string | null;
 };
 
 /** What waits for the owner: links nobody has declined and no published recitation answers. */
@@ -249,6 +369,8 @@ export async function openRequests(): Promise<OpenRequest[]> {
       note: true,
       approvedAt: true,
       trackId: true,
+      reciterName: true,
+      reciter: { select: { name: true } },
       account: { select: { name: true } },
     },
   });
@@ -287,6 +409,7 @@ export async function openRequests(): Promise<OpenRequest[]> {
                 : null,
           error: j?.status === "failed" ? j.error : null,
           file: r.uploadKey ? { id: r.id, size: fileSize(r.uploadBytes ?? 0), note: r.note } : null,
+          reciter: r.reciter?.name ?? r.reciterName ?? null,
         })
         .get(r.sourceUrl)!;
     if (!open.names.includes(r.account.name)) open.names.push(r.account.name);
@@ -313,6 +436,12 @@ export async function declineLink(sourceUrl: string, reason: string | null): Pro
     }
     await prisma.importJob.deleteMany({ where: { uploadKey: key, status: { not: "claimed" } } });
     await dropStaged(key);
+  }
+  // A link a tester queued as they sent it: its job comes out of the queue
+  // with the no, unless a worker already has it.
+  if (!sourceUrl.startsWith("upload:")) {
+    if (await prisma.importJob.findFirst({ where: { sourceUrl, status: "claimed" }, select: { id: true } })) return null;
+    await prisma.importJob.deleteMany({ where: { sourceUrl, status: "queued" } });
   }
   const { count } = await prisma.linkRequest.updateMany({
     where: { sourceUrl, status: "sent" },
@@ -493,9 +622,18 @@ export async function confirmFile(
   key: unknown,
   name: unknown,
   note: unknown,
+  reciterInput: { reciterId?: unknown; reciterName?: unknown } = {},
   now = new Date(),
 ): Promise<SendResult> {
   if (typeof key !== "string" || !STAGED_KEY.test(key)) return { ok: false, status: 400, error: "Invalid upload" };
+  // Read before anything is counted: a name refused here leaves the file
+  // where it is, for the sheet to send again with the name put right.
+  let reciter: TesterReciter | null = null;
+  if (namesReciter(reciterInput)) {
+    const chosen = await readTesterReciter(reciterInput);
+    if (!chosen.ok) return chosen;
+    reciter = chosen.reciter;
+  }
 
   // Asked twice (the first answer lost to a dropped connection): theirs
   // already. Anyone else's key, or one the owner's own upload queued, is not
@@ -521,7 +659,16 @@ export async function confirmFile(
   let id: string;
   try {
     ({ id } = await prisma.linkRequest.create({
-      data: { accountId, sourceUrl: `upload:${key}`, uploadKey: key, uploadName, uploadBytes: size, note: said || null },
+      data: {
+        accountId,
+        sourceUrl: `upload:${key}`,
+        uploadKey: key,
+        uploadName,
+        uploadBytes: size,
+        note: said || null,
+        reciterId: reciter?.reciterId ?? null,
+        reciterName: reciter?.reciterName ?? null,
+      },
       select: { id: true },
     }));
   } catch (err) {
@@ -537,6 +684,11 @@ export async function confirmFile(
       return { ok: false, status: 507, error: "Files are full for now. Try again later." };
     }
     throw err;
+  }
+  // Chosen by the sender (Dec 10 2026): queued now, as the owner's tap would.
+  if (reciter) {
+    const queued = await queueFile(id, reciter, now);
+    if (!queued.ok) return queued;
   }
   return { ok: true, note: null };
 }
@@ -576,6 +728,18 @@ export async function addFile(
     return { ok: false, status: 410, error: "The file is no longer in storage" };
   }
 
+  return queueFile(id, { reciterId, reciterName } as TesterReciter, now);
+}
+
+/**
+ * A waiting file into the import queue under a reciter: the owner's tap
+ * (addFile), or the sender's own choice as they sent it (confirmFile).
+ */
+async function queueFile(id: string, reciter: TesterReciter, now: Date): Promise<{ ok: true } | FileRefusal> {
+  const request = await prisma.linkRequest.findUnique({ where: { id } });
+  if (!request?.uploadKey) return { ok: false, status: 404, error: "Not found" };
+  const read = readUploadOptions((k) => (reciter as Record<string, unknown>)[k]);
+  if (!read.ok) return { ok: false, status: 400, error: read.error };
   // Marked first, and only by one caller: two taps must not make two jobs.
   const mine = await prisma.linkRequest.updateMany({ where: { id, approvedAt: null }, data: { approvedAt: now } });
   if (mine.count === 0) return { ok: true };
@@ -654,8 +818,17 @@ export async function settleFiles(now = new Date()): Promise<void> {
  */
 export async function dropFilesOf(accountId: string): Promise<void> {
   const rows = await prisma.linkRequest.findMany({
-    where: { accountId, status: "sent", uploadKey: { not: null }, approvedAt: null },
-    select: { uploadKey: true },
+    where: { accountId, status: "sent", uploadKey: { not: null }, trackId: null },
+    select: { uploadKey: true, approvedAt: true },
   });
-  for (const r of rows) await dropStaged(r.uploadKey!);
+  for (const r of rows) {
+    const key = r.uploadKey!;
+    if (r.approvedAt) {
+      // Queued as they sent it (Dec 10 2026) and not yet begun: theirs still,
+      // so it leaves with them. A job a worker has is left to finish.
+      const { count } = await prisma.importJob.deleteMany({ where: { uploadKey: key, status: "queued" } });
+      if (count === 0) continue;
+    }
+    await dropStaged(key);
+  }
 }

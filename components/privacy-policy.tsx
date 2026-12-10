@@ -20,7 +20,7 @@
  * "daily totals for everyone together" is UsageCount (lib/usage-events.ts). A
  * new per-person table, tracker or service means a line here first.
  */
-export const POLICY_UPDATED = "9 December 2026";
+export const POLICY_UPDATED = "10 December 2026";
 export const POLICY_CONTACT = "farhanmdada@gmail.com";
 
 const SUMMARY = [
@@ -105,14 +105,15 @@ export default function PrivacyPolicy() {
         </Item>
         <Item title="Feedback.">Anything you choose to send us from the app.</Item>
         <Item title="Links you send.">
-          The address of any video you send from Add, kept with your account so we can add the recitation and
-          tell you when it is in, with a notification if you have them on. We do not open the link until the
-          developer chooses to add it.
+          The address of any video you send from Add and the reciter you name for it, kept with your account so we
+          can add the recitation and tell you when it is in, with a notification if you have them on. Our own
+          computer opens the link as you send it, checks that it is Qur’an recitation and which passage it is,
+          and adds it when every check passes; otherwise it waits for the developer.
         </Item>
         <Item title="Files you send.">
-          A recording you choose to send from Add, with its file name and the reciter if you type one, kept with
-          your account for the same purpose. It is stored on Cloudflare until the developer adds it or decides not
-          to, and is deleted if it is not added. A recording that is added becomes part of the library
+          A recording you choose to send from Add, with its file name and the reciter you name, kept with
+          your account for the same purpose and checked the same way. It is stored on Cloudflare until it is
+          added or the developer decides not to, and is deleted if it is not added. A recording that is added becomes part of the library
           everyone hears, without your name on it.
         </Item>
       </Section>

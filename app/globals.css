@@ -200,6 +200,21 @@ label,
  */
 @keyframes wait-spin { to { transform: rotate(360deg); } }
 @keyframes wait-show { from { opacity: 0; } to { opacity: 1; } }
+/* The step under way on an Add row (components/add-links.tsx): a light
+   sweeping along it, slow, so the row reads as working, not alarming. */
+.step-now::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  border-radius: 9999px;
+  background: linear-gradient(90deg, transparent, var(--color-accent), transparent);
+  animation: step-sweep 2.2s ease-in-out infinite;
+}
+@keyframes step-sweep { from { transform: translateX(-110%); } to { transform: translateX(240%); } }
+@media (prefers-reduced-motion: reduce) {
+  .step-now::after { animation: none; transform: none; width: 100%; opacity: 0.5; }
+}
 .wait-ring {
   position: absolute; inset: -4px; pointer-events: none;
   animation: wait-show 200ms ease 350ms both, wait-spin 900ms linear infinite;

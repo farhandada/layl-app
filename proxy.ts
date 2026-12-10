@@ -37,6 +37,9 @@ const PUBLIC_PATHS = [
   // When the import queue last changed, for the Mac's import agent, which has
   // no session; a time and nothing else (app/api/worker/queue).
   "/api/worker/queue",
+  // The worker asking the site to tell a tester their recitation is up;
+  // takes nothing, says nothing, once in 20s at most (app/api/worker/published).
+  "/api/worker/published",
   // Which build the server runs, asked on every return to the app
   // (lib/build-check.ts). Behind the gate a tester's ask reads their account
   // row, waking Neon; the answer is the version Settings already shows.

@@ -1,12 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Bell, Clock, Link2, Music2, AudioLines, Upload } from "lucide-react";
-import BottomSheet from "@/components/bottom-sheet";
+import { Bell, Clock, Link2, Music2, AudioLines, Play, Upload } from "lucide-react";
 import PrefetchLink from "@/components/prefetch-link";
+import ReciterSheet, { type ReciterChoice, type ReciterOption } from "@/components/reciter-sheet";
+import TrackArt from "@/components/track-art";
+import { usePlayer } from "@/components/player-provider";
 import { useToast } from "@/components/toast-provider";
-import { FILE_ACCEPT, fileSize, MAX_NOTE_LENGTH, TESTER_MAX_FILE_BYTES } from "@/lib/link-read";
-import type { MyLink } from "@/lib/link-requests";
+import { FILE_ACCEPT, fileSize, linkLabel, readLink, TESTER_MAX_FILE_BYTES } from "@/lib/link-read";
+import type { LinkState, MyLink } from "@/lib/link-requests";
+import { trackDisplayTitle } from "@/lib/types";
 
 /**
  * A tester's Add tab: paste a link, send it, and see what became of each
@@ -38,8 +41,17 @@ import type { MyLink } from "@/lib/link-requests";
  * the list, a ring closing round its mark, so the list is where a file is
  * from the moment it leaves. It was a card under a dead grey Send, its
  * progress written black on dark.
+ *
+ * Since Dec 10 2026 the sender names the reciter (the owner: pick an
+ * existing one, or make a new one and put it in), in a sheet after Send
+ * (components/reciter-sheet.tsx), and what they send goes straight into the
+ * import queue: it goes up by itself when every check passes and waits for
+ * the owner when any doesn't (lib/tester-post.ts). Each row says where it
+ * stands with a line of three steps under it (option 1 of
+ * mockups/add/flow-board, the owner's pick): In line, Checking, Added, or
+ * Waiting for a look.
  */
-export default function AddLinks({ initial }: { initial: MyLink[] }) {
+export default function AddLinks({ initial, reciters }: { initial: MyLink[]; reciters: ReciterOption[] }) {
   const [links, setLinks] = useState(initial);
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -47,8 +59,11 @@ export default function AddLinks({ initial }: { initial: MyLink[] }) {
   const input = useRef<HTMLInputElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
-  const [note, setNote] = useState("");
   const [fileError, setFileError] = useState<string | null>(null);
+  // The reciter sheet for a pasted link, and what it says when refused.
+  const [linkSheet, setLinkSheet] = useState(false);
+  const [linkError, setLinkError] = useState<string | null>(null);
+  const closeLinkSheet = useRef<(() => void) | null>(null);
   // Null when nothing is on its way; else how much of the file has gone, 0 to 1.
   const [progress, setProgress] = useState<number | null>(null);
   // The sheet a chosen file is confirmed in. Apart from `file`, which stays
@@ -74,11 +89,11 @@ export default function AddLinks({ initial }: { initial: MyLink[] }) {
       /* offline: what is on screen stays */
     }
   }, []);
-  // Only while something is still waiting: a list that is all Added or
+  // Only while something is still on its way: a list that is all Added or
   // Not added has nothing left to change, and every ask wakes the database
   // (lib/db-activity.ts), which a hundred people coming back to the app
   // would otherwise do for nothing.
-  const waiting = links.some((l) => l.state === "sent");
+  const waiting = links.some((l) => MOVING.has(l.state));
   useEffect(() => {
     if (!waiting) return;
     const onShow = () => {
@@ -88,28 +103,46 @@ export default function AddLinks({ initial }: { initial: MyLink[] }) {
     return () => document.removeEventListener("visibilitychange", onShow);
   }, [refresh, waiting]);
 
-  async function send(e: React.FormEvent) {
+  // Send asks who is reciting first; the link is read here so a mistyped
+  // one is said under the field, before any sheet.
+  function send(e: React.FormEvent) {
     e.preventDefault();
     if (sending || !text.trim()) return;
-    setSending(true);
+    const read = readLink(text);
+    if (!read.ok) {
+      setError(read.error);
+      return;
+    }
     setError(null);
+    setLinkError(null);
+    setLinkSheet(true);
+  }
+
+  async function sendLinkAs(choice: ReciterChoice) {
+    if (sending) return;
+    setSending(true);
+    setLinkError(null);
     try {
       const res = await fetch("/api/link-requests", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text }),
+        body: JSON.stringify({ text, ...choice }),
       });
       const data = (await res.json().catch(() => null)) as { links?: MyLink[]; note?: string | null; error?: string } | null;
       if (!res.ok || !data?.links) {
-        setError(data?.error ?? "Couldn't send. Try again.");
+        setLinkError(data?.error ?? "Couldn't send. Try again.");
         return;
       }
       setLinks(data.links);
       setText("");
       toast(data.note ?? "Sent");
+      // Released first: a busy sheet has no slide to give (use-swipe-to-close.ts).
+      setSending(false);
+      setTimeout(() => closeLinkSheet.current?.(), 0);
+      return;
     } catch {
       // The field keeps what was typed: nothing is lost to a dropped signal.
-      setError("No connection. Try again.");
+      setLinkError("No connection. Try again.");
     } finally {
       setSending(false);
     }
@@ -118,7 +151,6 @@ export default function AddLinks({ initial }: { initial: MyLink[] }) {
   function pick(chosen: File | undefined) {
     if (!chosen) return;
     setFileError(null);
-    setNote("");
     // Said before a byte is sent: the server says it again.
     if (chosen.size > TESTER_MAX_FILE_BYTES) {
       setFile(null);
@@ -129,7 +161,7 @@ export default function AddLinks({ initial }: { initial: MyLink[] }) {
     setSheet(true);
   }
 
-  async function sendFile() {
+  async function sendFile(choice: ReciterChoice) {
     if (!file || asking || progress !== null) return;
     setAsking(true);
     setFileError(null);
@@ -146,7 +178,7 @@ export default function AddLinks({ initial }: { initial: MyLink[] }) {
       return data;
     };
     try {
-      const signed = await ask({ step: "sign", name: file.name, size: file.size });
+      const signed = await ask({ step: "sign", name: file.name, size: file.size, ...choice });
       // It may go: the sheet slides away and the file's row takes over.
       onItsWay.current = true;
       setProgress(0);
@@ -162,10 +194,9 @@ export default function AddLinks({ initial }: { initial: MyLink[] }) {
         setTimeout(() => (closeSheet.current ? closeSheet.current() : gone()), 60);
       });
       await putFile(signed.url!, file, signed.contentType!, setProgress);
-      const done = await ask({ step: "done", key: signed.key, name: file.name, note });
+      const done = await ask({ step: "done", key: signed.key, name: file.name, ...choice });
       if (done.links) setLinks(done.links);
       setFile(null);
-      setNote("");
       toast("Sent");
     } catch (err) {
       // The file stays chosen and its sheet comes back with why: trying
@@ -193,9 +224,11 @@ export default function AddLinks({ initial }: { initial: MyLink[] }) {
     input.current?.focus();
   }
 
-  const queue = links.filter((l) => !(l.state === "added" && l.track));
+  // An added one keeps its row for three days, with Play, then lives only
+  // in Your contributions.
+  const queue = links.filter((l) => !(l.state === "added" && l.track && !l.recent));
   const added = new Set(links.flatMap((l) => (l.state === "added" && l.track ? [l.track.id] : []))).size;
-  const ready = text.trim().length > 0 && !sending;
+  const ready = text.trim().length > 0 && !sending && !linkSheet;
   // The file on its way, as the row it is sent in.
   const going = file && progress !== null ? { name: file.name, done: progress } : null;
 
@@ -315,10 +348,14 @@ export default function AddLinks({ initial }: { initial: MyLink[] }) {
       )}
 
       {file && sheet && (
-        <BottomSheet
-          title="Upload a file"
+        <ReciterSheet
+          reciters={reciters}
+          source={{ label: file.name, file: true, detail: fileSize(file.size) }}
+          sendLabel="Send file"
           busy={asking}
+          error={fileError}
           closeRef={closeSheet}
+          onSend={sendFile}
           onClose={() => {
             setSheet(false);
             // Closed by hand, the file is let go; closed by Send, it is on its way.
@@ -329,43 +366,22 @@ export default function AddLinks({ initial }: { initial: MyLink[] }) {
             whenClosed.current?.();
             whenClosed.current = null;
           }}
-        >
-          <div className="px-5 pt-1 pb-3">
-            <div className="flex items-center gap-3">
-              <span className="flex size-12 shrink-0 items-center justify-center rounded-lg bg-surface-2">
-                <Music2 size={18} aria-hidden className="text-muted" />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-[15.5px] font-bold">{file.name}</span>
-                <span className="mt-px block text-[13px] text-muted">{fileSize(file.size)}</span>
-              </span>
-            </div>
-            <input
-              value={note}
-              onChange={(e) => setNote(e.target.value.slice(0, MAX_NOTE_LENGTH))}
-              disabled={asking}
-              type="text"
-              autoComplete="off"
-              autoCorrect="off"
-              enterKeyHint="done"
-              aria-label="Reciter"
-              placeholder="Reciter"
-              className="mt-4 h-12 w-full rounded-xl bg-surface-2 px-3.5 text-[16px] outline-none placeholder:text-muted disabled:opacity-60"
-            />
-            {/* Kept in the layout when empty, so a refusal never moves the button. */}
-            <p role="alert" className="mt-1.5 min-h-5 px-1 text-[13px] text-red-400">
-              {fileError}
-            </p>
-            <button
-              type="button"
-              onClick={sendFile}
-              disabled={asking}
-              className="mt-1 flex h-[52px] w-full items-center justify-center rounded-full bg-accent text-[16px] font-extrabold text-black transition-colors duration-200 active:scale-[0.99] disabled:bg-surface-2 disabled:text-muted"
-            >
-              {asking ? "Sending" : "Send file"}
-            </button>
-          </div>
-        </BottomSheet>
+        />
+      )}
+
+      {linkSheet && (
+        <ReciterSheet
+          reciters={reciters}
+          source={{ label: sourceLabel(text), file: false }}
+          busy={sending}
+          error={linkError}
+          closeRef={closeLinkSheet}
+          onSend={sendLinkAs}
+          onClose={() => {
+            setLinkSheet(false);
+            setLinkError(null);
+          }}
+        />
       )}
 
       {links.length === 0 && !going ? (
@@ -380,7 +396,7 @@ export default function AddLinks({ initial }: { initial: MyLink[] }) {
           <h2 className="flex items-baseline justify-between text-[13px] font-bold tracking-[0.02em] text-muted">
             Queue <span>{queue.length + (going ? 1 : 0)}</span>
           </h2>
-          <p className="mt-0.5 text-[13px] text-muted">Added when there&apos;s room · you&apos;ll get a notification</p>
+          <p className="mt-0.5 text-[13px] text-muted">You&apos;ll get a notification when it&apos;s up</p>
           <ul className="mt-1">
             {going && (
               <li className="flex h-[68px] items-center gap-3 [animation:wait-show_240ms_ease-out]">
@@ -392,23 +408,7 @@ export default function AddLinks({ initial }: { initial: MyLink[] }) {
               </li>
             )}
             {queue.map((link) => (
-              <li key={link.id} className="flex h-[68px] items-center gap-3">
-                <span className="flex size-12 shrink-0 items-center justify-center rounded-lg bg-surface-2">
-                  {link.file ? (
-                    <Music2 size={18} aria-hidden className={link.state === "declined" ? "text-muted/50" : "text-muted"} />
-                  ) : (
-                    <Link2 size={18} aria-hidden className={link.state === "declined" ? "text-muted/50" : "text-muted"} />
-                  )}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className={`block truncate text-[15.5px] font-bold ${link.state === "declined" ? "text-muted" : ""}`}>
-                    {link.label}
-                  </span>
-                  <span className="mt-px block truncate text-[13px] text-muted">
-                    {link.state === "sent" ? `Waiting · ${link.line}` : link.line}
-                  </span>
-                </span>
-              </li>
+              <QueueRow key={link.id} link={link} />
             ))}
           </ul>
           {added > 0 && (
@@ -424,6 +424,99 @@ export default function AddLinks({ initial }: { initial: MyLink[] }) {
         </section>
       )}
     </div>
+  );
+}
+
+/** States a row can still leave, so the tab asks again on coming back. */
+const MOVING = new Set<LinkState>(["line", "checking", "waiting"]);
+
+/** A pasted link as the sheet's second line shows it. */
+function sourceLabel(text: string): string {
+  const read = readLink(text);
+  return read.ok ? linkLabel(read.url) : text.trim();
+}
+
+/**
+ * The three steps under a row (option 1 of mockups/add/flow-board): filled
+ * where it has been, the step under way glowing along (`step-now` in
+ * globals.css), grey and still where it waits for the owner.
+ */
+const STEPS: Record<"line" | "checking" | "added" | "waiting", readonly ("on" | "now" | "wait" | "")[]> = {
+  line: ["on", "now", ""],
+  checking: ["on", "on", "now"],
+  added: ["on", "on", "on"],
+  waiting: ["wait", "wait", ""],
+};
+
+function Steps3({ at }: { at: keyof typeof STEPS }) {
+  return (
+    <span aria-hidden className="mt-[7px] flex w-[132px] gap-1">
+      {STEPS[at].map((c, i) => (
+        <i
+          key={i}
+          className={`relative h-[3px] flex-1 overflow-hidden rounded-full transition-colors duration-500 ${
+            c === "on" ? "bg-accent" : c === "now" ? "step-now bg-[#1c3a31]" : c === "wait" ? "bg-[#3a4654]" : "bg-surface-2"
+          }`}
+        />
+      ))}
+    </span>
+  );
+}
+
+/** One thing sent: where it stands, said in words and in the steps. Added, it plays. */
+function QueueRow({ link }: { link: MyLink }) {
+  const { playQueue } = usePlayer();
+  const who = link.reciter ? ` · ${link.reciter}` : ` · ${link.line}`;
+  if (link.state === "added" && link.track) {
+    const track = link.track;
+    // A recitation row is one button: the whole row plays.
+    return (
+      <li>
+        <button type="button" onClick={() => playQueue([track], 0)} className="flex h-[68px] w-full items-center gap-3 text-left">
+          <TrackArt track={track} small className="size-12 shrink-0 rounded-lg" />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-[15.5px] font-bold">{trackDisplayTitle(track)}</span>
+            <span className="mt-px block truncate text-[13px] text-muted">
+              <span className="font-bold text-accent">Added</span> · {track.reciterName}
+            </span>
+            <Steps3 at="added" />
+          </span>
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-accent text-black">
+            <Play size={15} fill="currentColor" aria-hidden className="ml-0.5" />
+          </span>
+        </button>
+      </li>
+    );
+  }
+  const declined = link.state === "declined";
+  return (
+    <li className="flex h-[68px] items-center gap-3">
+      <span className="flex size-12 shrink-0 items-center justify-center rounded-lg bg-surface-2">
+        {link.file ? (
+          <Music2 size={18} aria-hidden className={declined ? "text-muted/50" : "text-muted"} />
+        ) : (
+          <Link2 size={18} aria-hidden className={declined ? "text-muted/50" : "text-muted"} />
+        )}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className={`block truncate text-[15.5px] font-bold ${declined ? "text-muted" : ""}`}>{link.label}</span>
+        <span className="mt-px block truncate text-[13px] text-muted">
+          {declined ? (
+            link.line
+          ) : link.state === "checking" ? (
+            <>
+              <span className="font-bold text-accent">Checking</span>
+              {who}
+            </>
+          ) : link.state === "waiting" ? (
+            `Waiting for a look${who}`
+          ) : (
+            `In line${who}`
+          )}
+        </span>
+        {link.state !== "declined" && <Steps3 at={link.state} />}
+      </span>
+    </li>
   );
 }
 

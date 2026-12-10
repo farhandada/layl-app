@@ -11,8 +11,10 @@ export const runtime = "nodejs";
  *
  * Personal, so it is in TESTER_WRITES (proxy.ts): each call reads and writes
  * only the rows of whoever is signed in, never an account the request names.
- * Nothing here fetches the link or runs anything on it (lib/link-requests.ts)
- * — a hundred people pasting cost the server a row each.
+ * Nothing here fetches the link (lib/link-requests.ts). Since Dec 10 2026 a
+ * link sent with its reciter goes into the import queue as it is sent, for
+ * the Mac at home to run; a hundred people pasting still cost the server a
+ * row and a job each.
  */
 export async function GET(req: Request) {
   const { accountId } = await requestAccount(req);
@@ -33,9 +35,11 @@ export async function POST(req: Request) {
     );
   }
 
-  const body = (await req.json().catch(() => null)) as { text?: unknown } | null;
+  const body = (await req.json().catch(() => null)) as
+    | { text?: unknown; reciterId?: unknown; reciterName?: unknown }
+    | null;
   const text = typeof body?.text === "string" ? body.text.slice(0, MAX_PASTE_LENGTH) : null;
-  const result = await sendLink(accountId, text);
+  const result = await sendLink(accountId, text, { reciterId: body?.reciterId, reciterName: body?.reciterName });
   if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
   return NextResponse.json({ note: result.note, links: await myLinks(accountId) });
 }

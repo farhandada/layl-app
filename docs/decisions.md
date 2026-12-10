@@ -4280,6 +4280,46 @@ screen is option 2 of three in `mockups/add` ("field first, then your links").
   people and one link, two taps at once, the day's five, a draft, a publish, an
   unpublish, a split, a decline, a failed import, deleting an account).
 
+### A tester names the reciter; a clean recitation goes up by itself (Dec 10 2026)
+
+The owner, Dec 10: make sending a recitation better for the tester. They
+picked status option 1 (a step line under each queue row), then: "why don't
+we actually have things post when it's like it's good to go … word for word
+stuff unavailable for that time", and the tester puts in the reciter: pick an
+existing one, or "make a new one" by typing the name; "I'm the one who puts
+the profile picture". Approved the plan ("Yes, go") and the redrawn option 1
+("Yes, build it").
+
+- **Queued as sent.** A link or file sent with a reciter gets
+  `approvedAt` and an ImportJob at once (`queueImport` /
+  `queueStagedUpload`). A refusal other than "already queued" (409) deletes
+  the row, so nothing half-sent is left. Old builds send no reciter and keep
+  the Dec 8 path (owner's tap): `test:link-requests` holds both.
+- **States** (`myLinks`): no job or not claimed = In line; claimed =
+  Checking; a draft or a failed job = Waiting for a look (the owner decides,
+  never "Not added" on a guess); published = Added (recent 3 days on the
+  queue, playable from the row); declined = the reason.
+- **Posting unasked** needs all of `mayPostUnattended`; each condition has a
+  test that fails with it removed (shown for the title rule and the hidden
+  reciter rule). The listed-or-new reciter rule exists because Mishary is
+  hidden (Dec 4): a tester naming him must not bring him back.
+- **Real run, local DB, Dec 10:** a TikTok recitation sent as a tester
+  under a new name went In line → import → talk-trim → "Al-Furqan" 61-68,
+  method audio, confidence 0.789, needsReview false → aligned (forced,
+  coverage 1.000) → `[tester] posted` → the tester's row read Added and
+  played from a tap. Deleted after.
+- **Notifications:** the worker can't sign pushes (no VAPID keys on the
+  Mac), so it POSTs `/api/worker/published` (public, empty body, 204,
+  `tellAdded` at most every 20s); only senders already owed a notice are
+  told.
+- **The sheet, in the Simulator:** eight reciter rows put Send under the
+  home indicator, six half under Safari's floating bar; five clears both.
+  "New reciter" first shrank the sheet so its field sat where the keys would
+  stand, and tapping it scrolled the page behind ~290pt; now the sheet keeps
+  the list's height and the field takes focus in the same tap (keyboard at
+  once, page still). Typed "abdul basit" offers Abdulbasit Abdulsamad;
+  "hasan saleh" offers Hassan Saleh and sends as him.
+
 ## Conventions
 
 - **Comments explain *why*, not *what*.** Most valuable on the non-obvious

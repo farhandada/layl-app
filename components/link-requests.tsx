@@ -126,6 +126,7 @@ export default function LinkRequests({ initial, reciters }: { initial: OpenReque
                 <span className="block truncate text-[14.5px] font-semibold">{r.label}</span>
                 <span className="mt-px block truncate text-[12.5px] text-muted">
                   {who(r.names)}
+                  {r.reciter && ` · ${r.reciter}`}
                   {r.file && ` · ${r.file.size}`}
                   {r.progress && (
                     <>
@@ -145,9 +146,10 @@ export default function LinkRequests({ initial, reciters }: { initial: OpenReque
               <p className="mt-2 truncate text-[12.5px] text-muted">Reciter: {r.file.note}</p>
             )}
             <div className="mt-2.5 flex gap-2">
-              {/* A file already queued or drafted has had its tap; a failed
-                  one is retried from the queue below, where its job is. */}
-              {!(r.file && r.progress) && (
+              {/* Anything already queued or drafted has had its tap (since
+                  Dec 10 2026 a tester's own, as they sent it with a reciter);
+                  a failed one is retried from the queue below, where its job is. */}
+              {!r.progress && (
                 <button
                   type="button"
                   onClick={() => {

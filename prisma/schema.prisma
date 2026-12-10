@@ -57,6 +57,7 @@ model Reciter {
   reciterListenDays ReciterListenDay[]
   follows           ReciterFollow[]
   clipTastes        ClipTaste[]
+  linkRequests      LinkRequest[]
 
   @@index([name])
 }
@@ -721,6 +722,16 @@ model LinkRequest {
   /// The recitation the worker made of it, copied from its job so the answer
   /// outlives the job's row.
   trackId     String?
+  /// The reciter the sender chose (Dec 10 2026, the owner: "if it's an
+  /// existing one, they can just pick the name… make a new one, and then they
+  /// can put it in"). An existing reciter's id, or a new name as typed; set,
+  /// the request was queued the moment it was sent (approvedAt) and may be
+  /// published by the worker on its own when every check passes
+  /// (lib/tester-post.ts). Null on requests from before, which wait for the
+  /// owner's tap as they always did.
+  reciterId   String?
+  reciter     Reciter?  @relation(fields: [reciterId], references: [id], onDelete: SetNull)
+  reciterName String?
 
   @@unique([accountId, sourceUrl])
   @@index([status, createdAt])

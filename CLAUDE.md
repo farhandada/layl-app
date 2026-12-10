@@ -394,17 +394,27 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   nothing to continue with there; Instagram blocks the auto-jump
   (`pnpm test:phone ingate`).
 - Settings → Testers needs `TESTERS_CODE`.
-- **A tester's Add sends a link and runs nothing** (`lib/link-requests.ts`,
-  `lib/link-read.ts`): it waits under Requests on the owner's Add page for
-  the owner's tap, which is the owner's own import. "Added" is read off a
-  published recitation with that address, never stored. Five a day
-  (`LINKS_PER_DAY`). `pnpm test:link-requests`.
-- **A tester's file waits the same way, with no job until the owner's tap**
-  (`signFile`, `confirmFile`, `addFile`): the owner hears it and picks the
-  reciter. Bounded by size, two a day, 1GB waiting and seven days. Any path
-  that removes a waiting row deletes its file first (`dropFilesOf`,
-  `declineLink`); the worker's sweep asks `stagedKeyIsReferenced`
-  (`lib/staged-upload.ts`).
+- **A tester names the reciter, and what they send is queued as it is sent**
+  (the owner, Dec 10 2026; `lib/link-requests.ts` `sendLink`/`confirmFile`,
+  `components/reciter-sheet.tsx`): an existing reciter by tap, a new one by
+  typed name (`lib/tester-reciter.ts`: letters only, a spelling of one here
+  is that one, never a second profile). The owner adds the photo. Sent with
+  no reciter (an old build), it waits under Requests for the owner's tap as
+  before. "Added" is read off a published recitation with that address,
+  never stored. Five links, two files a day. `pnpm test:link-requests`.
+- **A tester's recitation goes up unasked only when every check passes**
+  (`lib/tester-post.ts` `mayPostUnattended`, run by the worker after
+  alignment): one piece, not needsReview, a full range heard from the audio
+  (never a title), confidence ≥ `AUTO_APPLY_CONFIDENCE`, and a reciter the
+  library lists or this import made (a hidden reciter is never republished
+  by a stranger). Anything else stays a draft: "Waiting for a look". Follow
+  along and word by word come later as usual. The Mac has no VAPID keys, so
+  it asks `/api/worker/published` (public, says nothing) and the server
+  sends the notification.
+- **A tester's file is bounded** by size, two a day, 1GB waiting and seven
+  days. Any path that removes a waiting row deletes its file first, and its
+  queued job if not yet claimed (`dropFilesOf`, `declineLink`); the worker's
+  sweep asks `stagedKeyIsReferenced` (`lib/staged-upload.ts`).
 - **The privacy policy (`components/privacy-policy.tsx`) must stay true**: a new
   per-person table, tracker, cookie or service means a line and a new date.
   Caddy logs nothing identifying (`deploy/Caddyfile`; recreate caddy after
@@ -426,7 +436,8 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
 ### Import pipeline and worker
 - **Where work runs is stated** (`shouldQueueWork()`, `PIPELINE_MODE=queue` in
   prod). `scripts/import-worker.ts` runs the same pipeline
-  (`lib/import-pipeline.ts`, `lib/upload-pipeline.ts`). Queued work is drafted.
+  (`lib/import-pipeline.ts`, `lib/upload-pipeline.ts`). Queued work is drafted
+  (a tester's may then be posted by `postIfClean`, above).
 - Uploads go phone → R2 direct (`app/api/admin/upload/direct`), staged objects
   deleted by the worker.
 - A stale claim is **failed with a reason, never re-run**
