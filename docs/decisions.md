@@ -4309,15 +4309,22 @@ the profile picture". Approved the plan ("Yes, go") and the redrawn option 1
   coverage 1.000) → `[tester] posted` → the tester's row read Added and
   played from a tap. Deleted after.
 - **Notifications:** the worker can't sign pushes (no VAPID keys on the
-  Mac), so it POSTs `/api/worker/published` (public, empty body, 204,
-  `tellAdded` at most every 20s); only senders already owed a notice are
-  told.
+  Mac), so it POSTs `/api/worker/published`; `tellAdded` at most every 20s,
+  a call inside the wait run once at its end (not dropped). Public in
+  proxy.ts but it reads the DB, and every other public route reads none: a
+  stranger calling it could keep Neon awake. So it takes only
+  `x-layl-worker`, an HMAC of the DB password the VM and `.env.worker` share
+  (checked equal, Nov 21 backup), and refuses before any query. A local DB
+  with no password has no key: a dev server takes nobody.
 - **The sheet, in the Simulator:** eight reciter rows put Send under the
   home indicator, six half under Safari's floating bar; five clears both.
   "New reciter" first shrank the sheet so its field sat where the keys would
   stand, and tapping it scrolled the page behind ~290pt; now the sheet keeps
   the list's height and the field takes focus in the same tap (keyboard at
-  once, page still). Typed "abdul basit" offers Abdulbasit Abdulsamad;
+  once, page still). On a 659pt screen (Playwright's iPhone 15, Safari's
+  bars out) Send went below the sheet's fold, so the rows scroll and Send
+  stays (`pnpm test:phone reciter`, both checks shown failing on the old
+  code). Typed "abdul basit" offers Abdulbasit Abdulsamad;
   "hasan saleh" offers Hassan Saleh and sends as him.
 
 ## Conventions

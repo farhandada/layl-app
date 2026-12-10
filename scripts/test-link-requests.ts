@@ -48,6 +48,8 @@ import * as files from "../app/api/link-requests/file/route";
 import * as removeMe from "../app/api/account/delete/route";
 import * as mine from "../app/api/link-requests/route";
 import * as owners from "../app/api/admin/link-requests/route";
+import * as published from "../app/api/worker/published/route";
+import { WORKER_KEY_HEADER, workerKey } from "@/lib/worker-key";
 
 let failures = 0;
 function check(label: string, ok: boolean, detail = "") {
@@ -531,6 +533,22 @@ async function testerSends() {
     check("…and the sender reads Added, recent, with it to play", added?.state === "added" && added.recent && added.track?.id === draft.id, JSON.stringify(added?.state));
     check("…and both senders are told", (await tellAdded()) >= 0 && (await prisma.linkRequest.count({ where: { sourceUrl: tt(1), notifiedAt: { not: null } } })) === 2);
     check("asked again, nothing more happens", (await postIfClean(job!, [draft]))?.post === false);
+
+    // -- the worker asks the site to tell; a stranger can't wake the database
+    const post = (headers: Record<string, string>) => published.POST(new Request("http://localhost/api/worker/published", { method: "POST", headers }));
+    check("a stranger asking the site to tell is turned away", (await post({})).status === 401);
+    check("…a wrong key too", (await post({ [WORKER_KEY_HEADER]: "0".repeat(64) })).status === 401);
+    // The key is a hash of the database password; the local database has
+    // none (no key, so the route refuses everyone), production's has one.
+    const realUrl = process.env.DATABASE_URL;
+    process.env.DATABASE_URL = "postgresql://u:zz-test-password@db.example.test/x";
+    try {
+      check("no password, no key: a dev server takes nobody", (() => { process.env.DATABASE_URL = realUrl; const k = workerKey(); process.env.DATABASE_URL = "postgresql://u:zz-test-password@db.example.test/x"; return k === null || new URL(realUrl!).password !== ""; })());
+      check("the worker's key is taken", workerKey() !== null && (await post({ [WORKER_KEY_HEADER]: workerKey()! })).status === 204);
+      check("…and again at once, still taken (told at the end of the wait)", (await post({ [WORKER_KEY_HEADER]: workerKey()! })).status === 204);
+    } finally {
+      process.env.DATABASE_URL = realUrl;
+    }
 
     const ownersJob = await prisma.importJob.create({ data: { sourceUrl: tt(4), reciterId: listed.id, status: "done" } });
     check("the owner's own import is not a tester's: left to the owner", (await postIfClean(ownersJob, [draft])) === null);

@@ -1612,6 +1612,53 @@ async function checkKeyboardLift(browser: Browser) {
 }
 
 /**
+ * A tester's Send opens the reciter sheet (components/reciter-sheet.tsx).
+ * Two phone bugs found in the Simulator, Dec 10 2026: with eight rows, Send
+ * went under the sheet's fold (here, on a 659pt screen) and under Safari's
+ * bar; and "New reciter" shrank the sheet so its field sat where the keys
+ * would stand, unfocused, and tapping it made iOS scroll the page ~290pt.
+ * Held: Send is what a finger on it touches; after New reciter the field
+ * has focus at once and sits above where the keyboard will stand
+ * (KEYBOARD_GUESS, 0.42 of the screen, components/keyboard-watch.tsx).
+ */
+async function checkReciterSheet(browser: Browser) {
+  const context = await browser.newContext(DEVICE);
+  await context.addInitScript({ content: "window.__name = (f) => f;" });
+  const page = await context.newPage();
+  const res = await page.request.get(`${BASE}/api/dev/as?role=tester`, { maxRedirects: 0 });
+  if (res.status() >= 400) throw new Error(`Couldn't sign in as a tester (${res.status()})`);
+  await page.goto(`${BASE}/add`);
+  // Typed before React takes the page over, the field's text never reaches
+  // its state and Send stays off.
+  await page.waitForLoadState("networkidle");
+  await page.waitForTimeout(1000);
+  await page.getByRole("textbox", { name: "Link" }).fill("https://www.tiktok.com/@zzlayltst/video/7700000000000000066");
+  await page.getByRole("button", { name: "Send", exact: true }).tap();
+  const dialog = page.locator('[role="dialog"]');
+  await dialog.getByRole("button", { name: "New reciter" }).waitFor();
+  await page.waitForTimeout(700);
+  const send = await dialog.getByRole("button", { name: "Send", exact: true }).evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return { touched: !!hit && el.contains(hit), bottom: Math.round(r.bottom), screen: window.innerHeight };
+  });
+  check("reciter sheet: Send is in view, under the finger", send.touched, `Send's foot at ${send.bottom}px of ${send.screen}`);
+  await dialog.getByRole("button", { name: "New reciter" }).tap();
+  await page.waitForTimeout(100);
+  const field = await page.evaluate(() => {
+    const el = document.querySelector('[role="dialog"] input[aria-label="Reciter"]');
+    if (!el) return null;
+    return { focused: document.activeElement === el, bottom: Math.round(el.getBoundingClientRect().bottom), keys: Math.round(window.innerHeight * (1 - 0.42)) };
+  });
+  check(
+    "reciter sheet: New reciter focuses its field above where the keys will stand",
+    !!field && field.focused && field.bottom <= field.keys,
+    field ? `focused ${field.focused}, field's foot ${field.bottom}px, keys from ${field.keys}px` : "no field",
+  );
+  await context.close();
+}
+
+/**
  * A reciter's photo runs up behind the clock while their page is at its top.
  * The layout's status-bar fade sat over it in the Home Screen app: the
  * owner's screenshot (Nov 30 2026) had the picture starting under a dark
@@ -2376,6 +2423,7 @@ async function main() {
     if (want("seeall")) await checkSeeAllLands(browser);
     if (want("fullheight")) await checkFullHeight(browser);
     if (want("keyboard")) await checkKeyboardLift(browser);
+    if (want("keyboard") || want("reciter")) await checkReciterSheet(browser);
     if (want("band")) await checkBand(browser);
     if (want("pushtop")) await checkPushStartsAtTop(browser);
     if (want("popularnum")) await checkPopularNumbers(browser);

@@ -396,7 +396,8 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
 - Settings → Testers needs `TESTERS_CODE`.
 - **A tester names the reciter, and what they send is queued as it is sent**
   (the owner, Dec 10 2026; `lib/link-requests.ts` `sendLink`/`confirmFile`,
-  `components/reciter-sheet.tsx`): an existing reciter by tap, a new one by
+  `components/reciter-sheet.tsx`, `pnpm test:phone reciter`): an existing
+  reciter by tap, a new one by
   typed name (`lib/tester-reciter.ts`: letters only, a spelling of one here
   is that one, never a second profile). The owner adds the photo. Sent with
   no reciter (an old build), it waits under Requests for the owner's tap as
@@ -409,8 +410,10 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   library lists or this import made (a hidden reciter is never republished
   by a stranger). Anything else stays a draft: "Waiting for a look". Follow
   along and word by word come later as usual. The Mac has no VAPID keys, so
-  it asks `/api/worker/published` (public, says nothing) and the server
-  sends the notification.
+  it asks `/api/worker/published` and the server sends the notification;
+  that route is public but takes only the worker key (`lib/worker-key.ts`,
+  a hash of the shared DB password) before any query, or a stranger could
+  keep Neon awake.
 - **A tester's file is bounded** by size, two a day, 1GB waiting and seven
   days. Any path that removes a waiting row deletes its file first, and its
   queued job if not yet claimed (`dropFilesOf`, `declineLink`); the worker's

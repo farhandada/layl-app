@@ -28,6 +28,7 @@
  * worker imports it.
  */
 import { prisma } from "@/lib/prisma";
+import { WORKER_KEY_HEADER, workerKey } from "@/lib/worker-key";
 import { AUTO_APPLY_CONFIDENCE } from "@/lib/detect-chain";
 
 export type PostCheck = { post: true } | { post: false; why: string };
@@ -134,7 +135,14 @@ export async function askSiteToTell(): Promise<void> {
   const site = process.env.LAYL_SITE_URL;
   if (!site) return;
   try {
-    await fetch(`${site.replace(/\/$/, "")}/api/worker/published`, { method: "POST", signal: AbortSignal.timeout(10_000) });
+    const key = workerKey();
+    if (!key) return;
+    const res = await fetch(`${site.replace(/\/$/, "")}/api/worker/published`, {
+      method: "POST",
+      headers: { [WORKER_KEY_HEADER]: key },
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!res.ok) console.warn(`[tester-post] the site wouldn't tell: ${res.status}`);
   } catch (err) {
     console.warn(`[tester-post] couldn't ask the site to tell: ${(err as Error).message}`);
   }

@@ -13,8 +13,8 @@ export type ReciterChoice = { reciterId: string } | { reciterName: string };
 /**
  * How many reciters the list shows at once: those with the most in the
  * library, or the best matches for what is typed. Five keeps Send clear of
- * Safari's floating toolbar on an iPhone 17 (six put Send half under it,
- * eight under the home indicator even in the Home Screen app).
+ * Safari's floating toolbar on an iPhone 17 in the Simulator (six put Send
+ * half under it, eight lower still). Shorter screens scroll the rows.
  */
 const FIRST_ROWS = 5;
 
@@ -108,7 +108,14 @@ export default function ReciterSheet({
                 className="h-full min-w-0 flex-1 bg-transparent text-[16px] text-text outline-none placeholder:text-muted"
               />
             </label>
-            <ul className="mt-1.5">
+            {/* The rows scroll and Send stays: the sheet's own height
+                (bottom-sheet.tsx) less ~17.5rem for its handle, title,
+                search, Send and the home indicator. On a 659pt screen
+                (Safari's bars out) Send had gone below the sheet's fold. */}
+            <ul
+              className="mt-1.5 overflow-y-auto overscroll-contain"
+              style={{ maxHeight: "max(7rem, calc(min(80dvh, 100dvh - var(--keyboard-inset, 0px) - 5rem) - 17.5rem))" }}
+            >
               {rows.map((r) => (
                 <li key={r.id}>
                   <button

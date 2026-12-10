@@ -79,8 +79,8 @@ type Handler = (req: Request, ctx: { params: Promise<Record<string, string>> }) 
 
   // Every route file that writes, or reads owner-only data, must be on the list
   // or be one of the routes a tester may use (or, like worker/queue, anyone:
-  // a time from memory, no data; worker/published, which takes and says
-  // nothing and only tells senders already owed a notification).
+  // a time from memory, no data; worker/published, which takes only the
+  // worker key, lib/worker-key.ts, and says nothing).
   const testerRoutes = /^(account|auth|circles|clips|dev|favorites|feedback|files|follows|link-requests|playlists|plays|push|search|streak|suggestions|usage|artwork|build|worker\/(queue|published)|tracks\/by-audio|tracks\/refresh|tracks\/\[id\]\/(ayat|map))/;
   const unguarded: string[] = [];
   const walk = (dir: string) => {
