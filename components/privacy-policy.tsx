@@ -12,7 +12,8 @@
  * ListenDay, ReciterListenDay, TrackState, ClipTaste, ClipThemeTaste,
  * PushSubscription,
  * Feedback, LinkRequest, CircleMember; a Circle's own row holds its name and who made
- * it); "Storage on your phone" is the session and tz cookies plus
+ * it), plus RightsRequest, which has no account but keeps a sender's email
+ * ("Is this yours?", app/claim); "Storage on your phone" is the session and tz cookies plus
  * lib/downloads.ts and localStorage; "Services" is where the app, database,
  * audio and pushes actually go; "How long" is DELETE in
  * app/api/account/delete plus the 14 encrypted backups in
@@ -25,7 +26,7 @@ export const POLICY_CONTACT = "farhanmdada@gmail.com";
 
 const SUMMARY = [
   "What we keep: what you listen to, your lists and your settings.",
-  "What we never ask for: your email, phone number, location or contacts.",
+  "What we never ask for: your phone number, location or contacts, or your email unless you tell us a recitation is yours.",
   "You can delete your account, and everything in it, from the app at any time.",
 ]
 
@@ -116,12 +117,20 @@ export default function PrivacyPolicy() {
           added or the developer decides not to, and is deleted if it is not added. A recording that is added becomes part of the library
           everyone hears, without your name on it.
         </Item>
+        <Item title="A recitation that is yours.">
+          If you recited a recitation on Layl, or it was posted on your channel, you can ask us to change its
+          credit or take it down, from Credits in the app or from a page anyone can open. We keep what you send:
+          the link, whether you are the reciter or the channel, what you asked for, your channel or account so we
+          can check it is yours, and your email so we can reply. It is not tied to a Layl account, and we keep it
+          as the record of what was asked and what we did.
+        </Item>
       </Section>
 
       <Section n={3}>
         <p>
           Your email address, phone number, password, location, contacts, photos, camera, microphone, health data or
-          payment details. The one exception is a file you pick yourself to send from Add. No advertising identifiers, and no third-party analytics, tracking or advertising code of
+          payment details. The exceptions are a file you pick yourself to send from Add, and the email you give
+          if you tell us a recitation is yours. No advertising identifiers, and no third-party analytics, tracking or advertising code of
           any kind.
         </p>
       </Section>
@@ -174,6 +183,10 @@ export default function PrivacyPolicy() {
         <p className="mt-4">
           When your phone loads audio from Cloudflare, mp3quran.net or archive.org, those services see your device’s network
           (IP) address, as any website you visit does. Each is covered by its own privacy policy.
+        </p>
+        <p className="mt-2.5">
+          Credits links each recitation to where it was first posted, such as YouTube or Instagram. Opening one
+          takes you to that site, under its own privacy policy.
         </p>
       </Section>
 

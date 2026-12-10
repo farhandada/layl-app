@@ -750,3 +750,59 @@ model UsageCount {
 
   @@id([day, event])
 }
+
+/// Who first posted a recording, for Credits (components/credits-sheet.tsx).
+/// One row per source link, so every recitation cut from one long video
+/// shares it. Filled by the worker after an import and by
+/// `pnpm sources:credits` (lib/source-credit.ts), on this Mac, with yt-dlp.
+///
+/// `channel` is the account the source sits on, shown as that and nothing
+/// else: it is never read as a reciter's name (CLAUDE.md, "No reciter name is
+/// inferred from video metadata").
+model SourceCredit {
+  /// Track.sourceUrl, canonical (lib/source-url.ts). No relation: that column
+  /// isn't unique on Track, a split shares it.
+  sourceUrl String    @id
+  channel   String?
+  postedAt  DateTime?
+  /// Where Credits opens when it isn't the link itself: a full mushaf's page
+  /// on the site that publishes it, checked to exist when written.
+  pageUrl   String?
+  /// False when the source no longer answers (a deleted video): Credits still
+  /// names the platform but offers nothing to open.
+  reachable Boolean   @default(true)
+  checkedAt DateTime  @default(now())
+}
+
+/// "Is this yours?" (Dec 10 2026, the owner's pick): a reciter or the channel
+/// that posted a recording asks for the credit to be changed or the
+/// recitation taken down. Sent from a public page (app/claim) or from Credits
+/// in the app; read by the owner under Requests on Add. Holds the sender's
+/// email, which the privacy policy names.
+model RightsRequest {
+  id        String    @id @default(cuid())
+  createdAt DateTime  @default(now())
+  /// The recording, as typed on the public page (their video, or a Layl
+  /// link); matched to tracks when the owner opens Requests, never in the
+  /// public request, so a stranger's POST runs one insert and nothing else.
+  link      String
+  /// Set when sent from Credits, which knows the recitation.
+  trackId   String?
+  /// "reciter" | "channel"
+  role      String
+  /// "credit" | "takedown"
+  wants     String
+  /// Their channel or account, as typed: how the owner checks it is theirs.
+  account   String
+  email     String
+  doneAt    DateTime?
+  /// Set when the owner took it down: the source link (or "track:<id>" for a
+  /// recitation with none) whose recitations were unpublished. Saving
+  /// details and a tester's auto-post both refuse to publish anything it
+  /// names (lib/rights-requests.ts `takenDown`), so nothing puts it back by
+  /// accident.
+  takenDown String?
+
+  @@index([doneAt, createdAt])
+  @@index([takenDown])
+}

@@ -4327,6 +4327,57 @@ the profile picture". Approved the plan ("Yes, go") and the redrawn option 1
   code). Typed "abdul basit" offers Abdulbasit Abdulsamad;
   "hasan saleh" offers Hassan Saleh and sends as him.
 
+### Credits, and "Is this yours?" (Dec 10 2026)
+
+- **Why.** The owner: "linking the original recitation and giving rights to
+  them". Ten ways were offered; the owner picked 3 (a credits sheet), 4 (open
+  the original at the moment the clip starts) and 8 (a way for a reciter or
+  channel to claim or remove a recitation). Of three placements drawn
+  (`mockups/credits/board-1-where.png`), "whatever is best" went to 1: a
+  Credits row in ⋮, as Spotify keeps credits, which leaves the player and the
+  menu (both the owner's earlier picks) as they were.
+- **Rows, not pills.** The first sheet had a full-width green "Watch on
+  YouTube" pill with the platform icon in it and a grey "Is this yours?"
+  under it; the owner: "dont make the buttons look AI tho cuz it does".
+  Redrawn as rows: the original is a row with ↗ at its end (and "from 7:20"
+  before it on a clip), "Is this yours?" a row with a flag. The form's one
+  filled button is 12px like Add's Paste, no icon.
+- **Who posted it is its own table** (`SourceCredit`, one row per source
+  link, so every piece of a split long video shares it), filled by the
+  worker after each import and by `pnpm sources:credits` at home with
+  yt-dlp, no proxy. The uploader comes first (Instagram's `channel` is the
+  handle, `uploader` the display name: "Tajweed Institute"). It is a credit:
+  no code reads it as a reciter's name. A source that answers "unavailable"
+  is kept unreachable (named, nothing to open); any other failure writes
+  nothing and is asked again.
+- **Full mushafs open their page where one exists**, checked when written:
+  mp3quran answers 404 for a made-up reciter, so `/eng/<slug>` is kept only on
+  a 200. Hassan Saleh's mushaf is on `cdn.mp3quran.net/audio/hassan-saleh/…`
+  and mp3quran has no page for him, so his rows open the published file.
+  archive.org opens `/details/<item>`, Quran Central `/audio/<reciter>/`.
+- **"from 7:20" is measured, floored.** `opensAtSeconds` = the stored start
+  (a split piece's) plus the first kept stretch of the edit map (a Fatihah
+  or part-ayah cut off the front), rounded down so the link never opens
+  after the first word. Proven on Ahmed Ali's An-Nahl (stored start 440.2 in
+  Irving Masjid's Juz 14 video): the stored recitation's first 20s,
+  correlated against the whole video downloaded and cut on this Mac, sits at
+  440.25s (0.995), against -0.06 to -0.08 at wrong offsets. A first try with
+  `yt-dlp --download-sections "*400-500"` put it at 450.23: the section cut
+  is ~10s off, so never time anything against a section download. Only
+  YouTube takes a start (`t=`); Shorts, Instagram and TikTok open whole.
+- **"Is this yours?" is public**, because a reciter or a masjid has no
+  invite (`app/claim`, linked from Support; the same form opens from
+  Credits). The route refuses on size, 3 an hour per caller, 40 a day across
+  the site and the body's shape before any query, then makes one insert; the
+  typed link is matched to recitations only when the owner opens Add. It
+  keeps an email, so the privacy policy gained a line.
+- **Take down unpublishes, never deletes,** every recitation cut from that
+  source, after a confirm, and marks it (`RightsRequest.takenDown`). The two
+  paths that publish, saving details (which publishes a draft) and a
+  tester's auto-post, refuse anything marked (`pnpm test:rights`, the save
+  check shown failing without the guard). The file stays in R2 and a phone
+  that downloaded it keeps its copy.
+
 ## Conventions
 
 - **Comments explain *why*, not *what*.** Most valuable on the non-obvious

@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { lazy, Suspense, useState } from "react";
-import { ArrowDownToLine, AudioLines, BookOpen, CircleCheck, Heart, ListChecks, ListEnd, ListMinus, ListPlus, MoreVertical, Pencil, Scissors, Share, Trash2, User } from "lucide-react";
+import { ArrowDownToLine, AudioLines, BookOpen, CircleCheck, Heart, Info, ListChecks, ListEnd, ListMinus, ListPlus, MoreVertical, Pencil, Scissors, Share, Trash2, User } from "lucide-react";
 import { useCanEdit } from "@/components/role-provider";
 import { useDownloadState } from "@/components/use-downloads";
 import { download, removeDownload } from "@/lib/downloads";
@@ -32,6 +32,8 @@ const TrackEditDialog = lazy(() => import("@/components/track-edit-dialog"));
 const TrackTrimSheet = lazy(() => import("@/components/track-trim-sheet"));
 const TrackSplitDialog = lazy(() => import("@/components/track-split-dialog"));
 const ReviewSheet = lazy(() => import("@/components/review-sheet"));
+const CreditsSheet = lazy(() => import("@/components/credits-sheet"));
+const ClaimSheet = lazy(() => import("@/components/claim-sheet"));
 
 /**
  * Warms all four while the menu itself is on screen. Fire-and-forget: a
@@ -44,6 +46,7 @@ function openPanels() {
   void import("@/components/track-trim-sheet");
   void import("@/components/track-split-dialog");
   void import("@/components/review-sheet");
+  void import("@/components/credits-sheet");
 }
 
 /** Which panel is open. Only ever one at a time. */
@@ -55,6 +58,8 @@ type Panel =
   | "trim"
   | "split"
   | "review"
+  | "credits"
+  | "claim"
   | "confirmDelete";
 
 /**
@@ -235,6 +240,10 @@ export default function TrackMenu({
             />
           )}
 
+          {/* Everyone's: who recited it and where it was first posted
+              (components/credits-sheet.tsx, the owner's pick Dec 10 2026). */}
+          <SheetRow icon={<Info size={18} />} label="Credits" onClick={() => setPanel("credits")} />
+
           {/* Shown and greyed out, at the owner's word (Nov 2026): Share is
               coming, but a link only plays for someone with a Layl invite,
               and until the app is open to more than testers it would mostly
@@ -393,6 +402,12 @@ export default function TrackMenu({
             }}
           />
         )}
+
+        {panel === "credits" && (
+          <CreditsSheet track={track} onClose={() => setPanel(null)} onClaim={() => setPanel("claim")} />
+        )}
+
+        {panel === "claim" && <ClaimSheet track={track} onClose={() => setPanel(null)} />}
 
         {panel === "split" && (
           <TrackSplitDialog

@@ -1,5 +1,7 @@
 import AdminClient from "@/components/admin-client";
 import LinkRequests from "@/components/link-requests";
+import RightsRequests from "@/components/rights-requests";
+import { openRightsRequests } from "@/lib/rights-requests";
 import { openRequests, tellAdded } from "@/lib/link-requests";
 import StorageLine from "@/components/storage-line";
 import { getReciters } from "@/lib/queries";
@@ -12,7 +14,7 @@ export const metadata = { title: "Add recitation · Layl" };
 type Props = { searchParams: Promise<{ reciter?: string; url?: string; n?: string }> };
 
 export default async function AdminPage({ searchParams }: Props) {
-  const [reciters, { reciter: requested, url: shared, n: tap }, usedBytes, queueMode, requests] = await Promise.all([
+  const [reciters, { reciter: requested, url: shared, n: tap }, usedBytes, queueMode, requests, rights] = await Promise.all([
     getReciters(),
     searchParams,
     // A failed read must not cost the form: the line simply isn't drawn.
@@ -25,6 +27,8 @@ export default async function AdminPage({ searchParams }: Props) {
       .catch((err) => console.error("link-requests: telling failed", err))
       .then(() => openRequests())
       .catch(() => []),
+    // "Is this yours?" (lib/rights-requests.ts); never costs the form either.
+    openRightsRequests().catch(() => []),
   ]);
 
   // Checked against the list rather than trusted: a link kept from before a
@@ -50,6 +54,7 @@ export default async function AdminPage({ searchParams }: Props) {
       )}
 
       {/* Links testers sent; nothing is drawn when none wait. */}
+      <RightsRequests initial={rights} />
       <LinkRequests initial={requests} reciters={reciters} />
 
       <AdminClient

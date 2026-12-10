@@ -49,6 +49,12 @@ const PUBLIC_PATHS = [
   "/privacy",
   // Support, the other address the App Store asks for (app/support/page.tsx).
   "/support",
+  // "Is this yours?": a reciter or the channel that posted a recording asks
+  // for the credit to change or for it to be taken down. They have no
+  // invite, so the page and its one write are open; the page reads nothing,
+  // the write refuses before any query (app/api/claim, lib/rights-requests.ts).
+  "/claim",
+  "/api/claim",
   // Carved out deliberately: a way for someone other than the admin to leave
   // a note without the rest of the library — a password-gated single-user
   // app — ever opening up. See app/suggest/page.tsx.

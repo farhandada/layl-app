@@ -28,7 +28,8 @@ These have been stated repeatedly. Don't re-litigate them.
   tagging", never auto-applied. Same for reciter names, ayah ranges, honorifics.
 - **No reciter *name* is inferred from video metadata.** Honorifics are the one
   exception: a title directly in front of the source's name, written only when a
-  new reciter is created (`honorificInFrontOf`, `lib/honorifics.ts`).
+  new reciter is created (`honorificInFrontOf`, `lib/honorifics.ts`). The
+  channel Credits shows (`SourceCredit.channel`) is a credit, never a name.
 - **Only Qur'an recitation goes in the library**, gated at upload and import.
 - **An ayah must never be cut off.** Every automatic cut passes the cut gate
   (below); a cut that can't be shown safe is not made.
@@ -418,6 +419,15 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   days. Any path that removes a waiting row deletes its file first, and its
   queued job if not yet claimed (`dropFilesOf`, `declineLink`); the worker's
   sweep asks `stagedKeyIsReferenced` (`lib/staged-upload.ts`).
+- **Credits names who posted a source, never a reciter** (`lib/credits.ts`,
+  `components/credits-sheet.tsx`, `SourceCredit` per source link, filled by
+  the worker and `pnpm sources:credits` at home, no proxy). A clip opens at
+  `opensAtSeconds` (stored start + front cut, floored, never late); a
+  mushaf's page is kept only once it answers. `pnpm test:credits`.
+- **"Is this yours?" is public** (`app/claim`, `app/api/claim`: refuses
+  before any query, then one insert; matched on Add). Take down unpublishes
+  every recitation from that source and `takenDown` keeps the details save
+  and the tester auto-post from republishing it (`pnpm test:rights`).
 - **The privacy policy (`components/privacy-policy.tsx`) must stay true**: a new
   per-person table, tracker, cookie or service means a line and a new date.
   Caddy logs nothing identifying (`deploy/Caddyfile`; recreate caddy after

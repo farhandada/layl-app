@@ -27,6 +27,7 @@ const GUARDED: Record<string, string[]> = {
   "admin/upload/direct": ["POST"],
   "admin/testers/[id]": ["PATCH", "DELETE"],
   "admin/testers/unlock": ["POST"],
+  "admin/rights-requests": ["POST"],
   "reciters/[id]/photo": ["POST", "DELETE"],
   "reciters/[id]": ["PATCH", "DELETE"],
   "reciters": ["POST"],
@@ -80,8 +81,9 @@ type Handler = (req: Request, ctx: { params: Promise<Record<string, string>> }) 
   // Every route file that writes, or reads owner-only data, must be on the list
   // or be one of the routes a tester may use (or, like worker/queue, anyone:
   // a time from memory, no data; worker/published, which takes only the
-  // worker key, lib/worker-key.ts, and says nothing).
-  const testerRoutes = /^(account|auth|circles|clips|dev|favorites|feedback|files|follows|link-requests|playlists|plays|push|search|streak|suggestions|usage|artwork|build|worker\/(queue|published)|tracks\/by-audio|tracks\/refresh|tracks\/\[id\]\/(ayat|map))/;
+  // worker key, lib/worker-key.ts, and says nothing; claim, the public
+  // "Is this yours?" form, one insert after its own limits, app/api/claim).
+  const testerRoutes = /^(account|auth|circles|clips|dev|favorites|feedback|files|follows|link-requests|playlists|plays|push|search|streak|suggestions|usage|artwork|build|worker\/(queue|published)|claim|tracks\/by-audio|tracks\/refresh|tracks\/\[id\]\/(ayat|map|credits))/;
   const unguarded: string[] = [];
   const walk = (dir: string) => {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {

@@ -5,6 +5,7 @@ import { normalizeAyahRange } from "@/lib/parse-title";
 import { prisma } from "@/lib/prisma";
 import { tellAdded } from "@/lib/link-requests";
 import { pruneReciterIfOrphaned } from "@/lib/reciter-cleanup";
+import { takenDown } from "@/lib/rights-requests";
 import { deleteObject, storageKeyFor } from "@/lib/storage";
 import { ayahRangeProblem, surahName } from "@/lib/surahs";
 
@@ -41,6 +42,7 @@ export async function PATCH(req: Request, ctx: Ctx) {
     select: {
       id: true,
       publishedAt: true,
+      sourceUrl: true,
       reciterId: true,
       surahNumber: true,
       ayahStart: true,
@@ -86,7 +88,10 @@ export async function PATCH(req: Request, ctx: Ctx) {
     // Only when it isn't published yet: an edit to a track that has been in
     // the library for months shouldn't move it to the top of "recently
     // added". This marks the first confirmation, not the latest edit.
-    if (existing.publishedAt === null) data.publishedAt = new Date();
+    //
+    // Never one taken down at its reciter's or channel's request ("Is this
+    // yours?", lib/rights-requests.ts): fixing its details mustn't put it back.
+    if (existing.publishedAt === null && !(await takenDown({ id, sourceUrl: existing.sourceUrl }))) data.publishedAt = new Date();
   }
 
   if (body.ayahStart !== undefined || body.ayahEnd !== undefined) {

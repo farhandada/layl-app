@@ -30,6 +30,7 @@
 import { prisma } from "@/lib/prisma";
 import { WORKER_KEY_HEADER, workerKey } from "@/lib/worker-key";
 import { AUTO_APPLY_CONFIDENCE } from "@/lib/detect-chain";
+import { takenDown } from "@/lib/rights-requests";
 
 export type PostCheck = { post: true } | { post: false; why: string };
 
@@ -93,6 +94,7 @@ export async function postIfClean(
       where: { id: tracks[0].id },
       select: {
         id: true,
+        sourceUrl: true,
         needsReview: true,
         surahNumber: true,
         ayahStart: true,
@@ -117,6 +119,10 @@ export async function postIfClean(
     madeByThisImport: queued ? track.reciter.createdAt >= queued.createdAt : false,
   });
   if (!check.post) return check;
+
+  // Never one its reciter or channel asked to have taken down
+  // (lib/rights-requests.ts), even if a tester sends its link again.
+  if (await takenDown({ id: track.id, sourceUrl: track.sourceUrl })) return { post: false, why: "taken down at its owner's request" };
 
   // Only a draft: the owner may have published or changed it meanwhile.
   const { count } = await prisma.track.updateMany({ where: { id: track.id, publishedAt: null }, data: { publishedAt: now } });

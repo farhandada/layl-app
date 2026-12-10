@@ -46,6 +46,7 @@ import { probe } from "@/lib/extract";
 import { prisma } from "@/lib/prisma";
 import { failAbandoned } from "@/lib/abandoned-jobs";
 import { askSiteToTell, postIfClean } from "@/lib/tester-post";
+import { recordSourceCredit } from "@/lib/source-credit";
 
 const POLL_INTERVAL_MS = 20_000;
 // A worker that died mid-job leaves its claim behind; see lib/abandoned-jobs.ts.
@@ -195,6 +196,21 @@ async function alignImported(trackId: string, title: string) {
  * aligned, so every other surah of a split import had no follow-along until
  * someone ran the backfill by hand. One at a time: each is a whole whisper run.
  */
+/**
+ * Who posted it, for Credits (lib/source-credit.ts). Best effort, like
+ * alignment: a failure leaves Credits naming the platform alone until
+ * `pnpm sources:credits` asks again.
+ */
+async function creditSource(sourceUrl: string) {
+  try {
+    // Keyed by the track's own stored link, which Credits looks it up by.
+    const credit = await recordSourceCredit(sourceUrl);
+    console.log(`[credit] ${credit.channel ?? "(no account)"}${credit.reachable ? "" : " — unreachable"}`);
+  } catch (err) {
+    console.warn(`[credit] skipped — ${(err as Error).message}`);
+  }
+}
+
 async function alignAll(tracks: { id: string; title: string }[]) {
   for (const t of tracks) await alignImported(t.id, t.title);
 }
@@ -295,6 +311,7 @@ async function runJob(job: Job): Promise<void> {
     });
     await settle(job, { status: "done", trackId: result.track.id, error: null });
     console.log(`[import] done — "${result.track.title}" (${result.track.id})`);
+    if (result.track.sourceUrl) await creditSource(result.track.sourceUrl);
     await alignAll(result.tracks);
     await postForTester(job, result.tracks);
   } catch (err) {

@@ -42,6 +42,13 @@ export default function SupportPage() {
         <Question title="Can you add a reciter?">
           Tap Request a reciter at the top of Home and tell us who.
         </Question>
+        <Question title="Is a recitation on Layl yours?">
+          If you recited it, or it was posted on your channel, you can ask for the credit to be changed or for it to
+          be taken down.{" "}
+          <Link href="/claim" className="font-medium text-text underline decoration-muted underline-offset-4">
+            Send a request
+          </Link>
+        </Question>
         <Question title="How do I delete my account?">
           Settings → Privacy → Delete my data removes your account and everything in it at once. You can also write
           to us and we’ll do it for you.
