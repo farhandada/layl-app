@@ -389,6 +389,10 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   the code always; groups at `/g/<code>` (an open one, `spots` set, takes a
   typed first name + initial up to its spots); one tutorial account resets on
   sign-in. Invite text must not parse as a link (`inviteMessage`).
+- **An invite opened inside Instagram (any app's browser) is walled off**
+  until opened in the phone's own browser (`InAppGate`, the owner's pick):
+  nothing to continue with there; Instagram blocks the auto-jump
+  (`pnpm test:phone ingate`).
 - Settings → Testers needs `TESTERS_CODE`.
 - **A tester's Add sends a link and runs nothing** (`lib/link-requests.ts`,
   `lib/link-read.ts`): it waits under Requests on the owner's Add page for

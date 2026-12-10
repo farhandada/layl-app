@@ -2333,11 +2333,45 @@ async function checkScreenAwake(browser: Browser) {
   await page.context().close();
 }
 
+/**
+ * An open invite tapped inside Instagram (Dec 9 2026): walled off with the
+ * arrow to ••• (`InAppGate`) and nothing under it takes a tap; the same link
+ * in Safari has no wall. A throwaway group, deleted after.
+ */
+async function checkInAppGate(browser: Browser) {
+  await import("dotenv/config");
+  const { formatInviteCode, newInviteCode } = await import("../lib/invite-code");
+  const { prisma } = await import("../lib/prisma");
+  const group = await prisma.inviteGroup.create({ data: { name: "test-phone ingate", code: newInviteCode(), spots: 100000 } });
+  const IG = "Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 400.0.0.0 (iPhone17,1; iOS 26_1; en_US; en; scale=3.00; 1206x2622; 0)";
+  try {
+    for (const inApp of [true, false]) {
+      // Its own address each run: the join page allows ten opens per address
+      // in ten minutes, and a rerun would land on sign-in instead.
+      const from = `10.77.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}`;
+      const context = await browser.newContext({ ...DEVICE, ...(inApp ? { userAgent: IG } : {}), extraHTTPHeaders: { "x-forwarded-for": from } });
+      const page = await context.newPage();
+      await page.goto(`${BASE}/g/${formatInviteCode(group.code)}`, { waitUntil: "networkidle" });
+      const walled = await page.locator('[role="dialog"][aria-label="Open in your browser"]').count();
+      const underFinger = await page.evaluate(() => {
+        const box = document.querySelector('input[name="f"]')!.getBoundingClientRect();
+        return document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)?.closest('[role="dialog"]') ? "gate" : "page";
+      });
+      if (inApp) check("ingate: Instagram is walled off, form untouchable", walled === 1 && underFinger === "gate", `${walled} gate, finger on ${underFinger}`);
+      else check("ingate: Safari sees no wall", walled === 0 && underFinger === "page", `${walled} gate, finger on ${underFinger}`);
+      await context.close();
+    }
+  } finally {
+    await prisma.inviteGroup.delete({ where: { id: group.id } });
+  }
+}
+
 async function main() {
   const browser = await launchWebKit({ headless: !headed });
   const want = (name: string) => only.length === 0 || only.includes(name);
   try {
     console.log(`WebKit ${browser.version()} as ${DEVICE.viewport.width}x${DEVICE.viewport.height}, ${BASE}, surah ${SURAH}\n`);
+    if (want("ingate")) await checkInAppGate(browser);
     if (want("streak")) await checkStreakFirstPaint(browser);
     if (want("seeall")) await checkSeeAllLands(browser);
     if (want("fullheight")) await checkFullHeight(browser);

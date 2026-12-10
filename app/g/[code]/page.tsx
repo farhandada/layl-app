@@ -7,7 +7,7 @@ import { SESSION_COOKIE, sessionFrom } from "@/lib/auth";
 import { inviteCodeFromLink } from "@/lib/invite-code";
 import { findInviteGroup } from "@/lib/invite-group";
 import { clientKey, rateLimit } from "@/lib/rate-limit";
-import OpenInSafari from "@/components/open-in-safari";
+import InAppGate from "@/components/in-app-gate";
 import { inAppBrowser } from "@/lib/install-walk";
 import { countUsage } from "@/lib/usage-store";
 
@@ -105,9 +105,9 @@ const BOX =
  * and Join (the owner's pick, Dec 9 2026: mock-up 1's boxes, worded "As
  * friends will see you", with 2's spots left and 1's code line under it).
  * No word "name" on a box: iOS offers Contact AutoFill for it (CLAUDE.md).
- * Inside Instagram it sends itself to Safari first, as a tester's own invite
- * does (app/join/[code]/page.tsx), so the sign-in lands where Add to Home
- * Screen is.
+ * Inside Instagram it is walled off until opened in the phone's own browser
+ * (InAppGate), as a tester's own invite is (app/join/[code]/page.tsx), so the
+ * sign-in lands where Add to Home Screen is.
  */
 function OpenJoin({ code, spotsLeft, error, inSafari }: { code: string; spotsLeft: number; error: boolean; inSafari: string | null }) {
   const full = spotsLeft === 0;
@@ -115,7 +115,6 @@ function OpenJoin({ code, spotsLeft, error, inSafari }: { code: string; spotsLef
     <main className="relative flex min-h-dvh flex-col overflow-hidden bg-bg">
       <SkyBackdrop />
       <Stars className="absolute inset-x-0 top-0 h-[55%] w-full" />
-      {inSafari && !full && <OpenInSafari href={inSafari} />}
       <div className="relative mx-auto flex w-full max-w-md flex-1 flex-col justify-center px-7 pt-[calc(env(safe-area-inset-top)+2rem)] pb-[calc(2rem+env(safe-area-inset-bottom))] text-center">
         <p className="text-[15px] font-bold tracking-[0.25em] text-accent">LAYL</p>
         <h1 className="mt-3 text-[40px] leading-[1.05] font-black tracking-[-0.04em]">Join Layl</h1>
@@ -167,6 +166,7 @@ function OpenJoin({ code, spotsLeft, error, inSafari }: { code: string; spotsLef
           Have a code? Sign in
         </a>
       </div>
+      {inSafari && !full && <InAppGate safariHref={inSafari} />}
     </main>
   );
 }

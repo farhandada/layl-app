@@ -4666,3 +4666,18 @@ to it".
 - **Its picture is the sound wave** (`AudioLines`; the owner's pick, Dec 9
   2026, option 2 of six). Sparkles were turned down ("its ahh"), and so were
   a hand with a heart, an up arrow, a gift and an inbox tray.
+- **Inside Instagram an invite is walled off until it is opened in the
+  phone's own browser** (Dec 9 2026, the owner: "it only works properly if
+  you go to external browser first"). `x-safari-https:` stopped getting out
+  of Instagram on iPhone around March 2026 by public reports (inapp-debugger
+  issue #16 and two 2026 write-ups), so the auto-jump did nothing and
+  Continue here led into a browser with no Add to Home Screen. Three looks
+  drawn (`mockups/open-safari/board.png`); the owner picked 2: the page
+  dimmed behind, a white arrow up to Instagram's ••• and "Tap ••• then Open
+  in external browser" (`components/in-app-gate.tsx`, on `/join/<code>` and
+  an open `/g/<code>`). "External browser" because the phone's default may
+  be Chrome, which also adds to the Home Screen. Checked in WebKit with
+  Instagram's user agent: the gate covers the form (nothing under it takes a
+  tap) and Safari's user agent never sees it. The ••• position and menu row
+  are from memory; the owner's phone is the check. Backdrop blur doesn't
+  show in Playwright's WebKit, so the dim alone was judged (0.92).
