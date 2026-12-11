@@ -192,15 +192,28 @@ export function isMilestone(streakDays: number): boolean {
   return streakDays === 7 || streakDays % FULL_MOON_DAYS === 0 || streakDays % 30 === 0;
 }
 
-/** A calendar day on the account screen: a streak day, or one still to come. */
-export type MonthDayStatus = DayStatus | "future";
+/** A calendar day on the account screen: a streak day, one still to come, or one before you joined. */
+export type MonthDayStatus = DayStatus | "future" | "before";
 
 export type StreakRecord = {
   /** The longest the streak has ever been, counted by the same rules. */
   bestDays: number;
   /** Every day of today's month, the 1st first. */
   month: { date: string; status: MonthDayStatus }[];
+  /**
+   * Every month from the one you joined in to today's, oldest first, each
+   * as `month` is (the owner, Dec 11 2026: swipe back "up until the
+   * beginning of your account"). Absent from a server older than that.
+   */
+  months?: { date: string; status: MonthDayStatus }[][];
+  /** The day you joined, ringed gold on the calendar (pick 2 of mockups/month-swipe). */
+  joined?: string;
 };
+
+function nextMonth(first: string): string {
+  const [y, m] = first.split("-").map(Number);
+  return m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, "0")}-01`;
+}
 
 /** The account screen's streak: as Home has it, plus its record and month. */
 export type ProfileStreak = { streakDays: number; record: StreakRecord };
@@ -215,7 +228,7 @@ export type ProfileStreak = { streakDays: number; record: StreakRecord };
  * beside "5 days" — the gap was a grace day. So a grace is drawn as one, and
  * the best is the longest a streak ever stood on any day it was met.
  */
-export function streakRecord(days: Day[], today: string, goalToday: number): StreakRecord {
+export function streakRecord(days: Day[], today: string, goalToday: number, joinedOn?: string): Required<StreakRecord> {
   const todayN = dayNumber(today);
   const metDays = new Set<number>();
   let oldest = todayN;
@@ -239,25 +252,45 @@ export function streakRecord(days: Day[], today: string, goalToday: number): Str
   // the walk from its far end; today's run is walked from today.
   bestDays = Math.max(bestDays, runEndingAt(isMet, todayN, oldest));
 
-  const [y, m] = today.split("-").map(Number);
-  const first = `${today.slice(0, 7)}-01`;
-  const length = new Date(Date.UTC(y, m, 0)).getUTCDate();
-  const firstN = dayNumber(first);
-
   // A miss is a grace only when today's streak forgave it, as Home's week
   // strip has it (computeStreak): one walk, from today. A miss a streak
   // forgave before it broke is drawn missed, or the calendar and Home would
   // draw the same day two ways (a dashed ring here, an empty dot there).
+  // Every month, back to the first, is drawn by this same walk.
   const graces = new Set<number>();
   runEndingAt(isMet, todayN, oldest, (n, s) => {
     if (s === "grace") graces.add(n);
   });
 
-  const month = Array.from({ length }, (_, i) => {
-    const n = firstN + i;
-    const status: MonthDayStatus =
-      n > todayN ? "future" : isMet(n) ? "met" : n === todayN ? "today" : graces.has(n) ? "grace" : "missed";
-    return { date: addDays(first, i), status };
-  });
-  return { bestDays, month };
+  // Joined: the account's own date if given, else the first day on record,
+  // whichever is earlier (the owner's listening predates the Account table).
+  const firstKey = days.reduce((a, d) => (d.date < a ? d.date : a), today);
+  const joined = joinedOn && joinedOn < firstKey ? joinedOn : firstKey;
+  const joinedN = dayNumber(joined);
+
+  const monthFrom = (first: string) => {
+    const [y, m] = first.split("-").map(Number);
+    const length = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    const firstN = dayNumber(first);
+    return Array.from({ length }, (_, i) => {
+      const n = firstN + i;
+      const status: MonthDayStatus =
+        n > todayN
+          ? "future"
+          : isMet(n)
+            ? "met"
+            : n === todayN
+              ? "today"
+              : graces.has(n)
+                ? "grace"
+                : n < joinedN
+                  ? "before"
+                  : "missed";
+      return { date: addDays(first, i), status };
+    });
+  };
+  const months: { date: string; status: MonthDayStatus }[][] = [];
+  for (let first = `${joined.slice(0, 7)}-01`; first <= today; first = nextMonth(first)) months.push(monthFrom(first));
+  const month = months[months.length - 1];
+  return { bestDays, month, months, joined };
 }

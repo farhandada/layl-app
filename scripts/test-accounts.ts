@@ -290,6 +290,9 @@ async function main() {
     check("…nor finds it among their circles", !(await getMyCircles("owner", circleDay)).some((c) => c.id === circle.id));
     const ownerRename = await circleOne.PATCH(req(`/api/circles/${circle.id}`, "PATCH", owner, { name: "Owner's now" }), { params: Promise.resolve({ id: circle.id }) });
     check("…nor renames it", ownerRename.status === 404);
+    const outsiderDays = await circleOne.GET(req(`/api/circles/${circle.id}?date=${circleDay}`, "GET", tb), { params: Promise.resolve({ id: circle.id }) });
+    const ownerDays = await circleOne.GET(req(`/api/circles/${circle.id}?date=${circleDay}`, "GET", owner), { params: Promise.resolve({ id: circle.id }) });
+    check("…nor reads its days, nor does B", ownerDays.status === 404 && outsiderDays.status === 404);
     const wrongCode = await circleJoin.POST(req("/api/circles/join", "POST", tb, { code: "ZZZZZZZZ" }));
     check("a wrong code joins nothing", wrongCode.status === 404);
     const joined = await circleJoin.POST(req("/api/circles/join", "POST", tb, { code: circle.code }));
@@ -297,6 +300,24 @@ async function main() {
     check("B joins with the code and sees A's minutes for the day",
       joined.status === 200 && boardForB?.ranked.find((r) => r.accountId === a.id)?.seconds === 600);
     const circleParams = { params: Promise.resolve({ id: circle.id }) };
+    // Day by day's history (Dec 11 2026): members only, from the circle's
+    // first day, and each member only from the day they joined.
+    const daysOf = async (who: typeof ta) =>
+      circleOne.GET(req(`/api/circles/${circle.id}?date=${circleDay}`, "GET", who), { params: Promise.resolve({ id: circle.id }) });
+    const preCircle = "2026-01-02";
+    await prisma.listenDay.create({ data: { accountId: a.id, date: preCircle, secondsListened: 777 } });
+    await prisma.circleMember.update({ where: { circleId_accountId: { circleId: circle.id, accountId: b.id } }, data: { joinedAt: new Date("2098-06-10T12:00:00Z") } });
+    await prisma.listenDay.createMany({ data: [
+      { accountId: b.id, date: "2098-06-01", secondsListened: 1111 },
+      { accountId: b.id, date: "2098-06-11", secondsListened: 222 },
+    ] });
+    const history = (await (await daysOf(ta)).json()) as { days: { accountId: string; date: string; seconds: number }[]; members: { accountId: string; from: string }[] };
+    const has = (id: string, date: string) => history.days.some((d) => d.accountId === id && d.date === date);
+    check("A reads the circle's days: A's day and B's after joining", has(a.id, circleDay) && has(b.id, "2098-06-11"), JSON.stringify(history.days));
+    check("…but none of B's from before B joined", !has(b.id, "2098-06-01"));
+    check("…nor anything from before the circle was made", !has(a.id, preCircle));
+    check("…and B is listed from the day B joined", history.members.find((m) => m.accountId === b.id)?.from === "2098-06-10");
+    await prisma.listenDay.deleteMany({ where: { OR: [{ accountId: a.id, date: preCircle }, { accountId: b.id, date: { in: ["2098-06-01", "2098-06-11"] } }] } });
     const renamed = await circleOne.PATCH(req(`/api/circles/${circle.id}`, "PATCH", tb, { name: "  Fajr   crew " }), circleParams);
     check("B, a member, renames it, tidied",
       renamed.status === 200 && (await getCircleBoard(a.id, circle.id, circleDay))?.name === "Fajr crew");

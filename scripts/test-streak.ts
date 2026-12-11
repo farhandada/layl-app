@@ -107,16 +107,16 @@ check("1,100 days: under 200 ms", Date.now() - t0 < 200 ? "ok" : `${Date.now() -
 const best = (days: Day[]) => streakRecord(days, TODAY, 300).bestDays;
 const month = (days: Day[]) =>
   streakRecord(days, TODAY, 300)
-    .month.map((d) => ({ met: "M", grace: "g", missed: ".", today: "t", future: "f" })[d.status])
+    .month.map((d) => ({ met: "M", grace: "g", missed: ".", today: "t", future: "f", before: "b" })[d.status])
     .join("");
 check("best: nothing ever", best([]), 0);
 check("best: a forgiven miss doesn't end the run", best(hist("M".repeat(13) + "." + "MMM")), 16);
 check("best: two missed days end it", best(hist("M".repeat(14) + ".." + "MMM")), 14);
 check("best: today's run when it is the longest", best(hist("MM.." + "MMMMM")), 5);
 check("best: today not yet met still counts yesterday's run", best(hist("MMMM.")), 4);
-check("month: November to the 17th, then days to come", month(hist("MMsMM")), "." .repeat(12) + "MMgMM" + "f".repeat(13));
-check("month: today pending is today, not a miss", month(hist("MMM.")), ".".repeat(13) + "MMMt" + "f".repeat(13));
-check("month: a grace in a run that broke is drawn missed", month(hist("MM.MM..MM")), ".".repeat(8) + "MM.MM..MM" + "f".repeat(13));
+check("month: November to the 17th, then days to come", month(hist("MMsMM")), "b".repeat(12) + "MMgMM" + "f".repeat(13));
+check("month: today pending is today, not a miss", month(hist("MMM.")), "b".repeat(13) + "MMMt" + "f".repeat(13));
+check("month: a grace in a run that broke is drawn missed", month(hist("MM.MM..MM")), "b".repeat(8) + "MM.MM..MM" + "f".repeat(13));
 // The calendar and Home's week strip draw every shared day alike: the
 // first draft walked from every met day, and rang a day Home drew empty.
 for (const [label, pattern] of [
@@ -129,12 +129,30 @@ for (const [label, pattern] of [
   const strip = week(days);
   const fromMonth = streakRecord(days, TODAY, 300)
     .month.filter((d) => d.date > addDays(TODAY, -7) && d.date <= TODAY)
-    .map((d) => ({ met: "M", grace: "g", missed: ".", today: "t", future: "f" })[d.status])
+    // Home draws a day before you started as an empty dot, as a miss.
+    .map((d) => ({ met: "M", grace: "g", missed: ".", today: "t", future: "f", before: "." })[d.status])
     .join("");
   check(`month agrees with Home's week: ${label}`, fromMonth, strip.slice(-fromMonth.length));
 }
 check("month: 30 days in November", streakRecord([], TODAY, 300).month.length, 30);
 check("month: starts on the 1st", streakRecord([], TODAY, 300).month[0].date, "2026-11-01");
+// Every month back to the one joined in (the owner, Dec 11 2026), each by
+// the same rules as this month, the day joined given or the first on record.
+{
+  const days = hist("M".repeat(40));
+  const r = streakRecord(days, TODAY, 300);
+  check("months: from the first day's month", r.months?.map((m) => m[0].date).join(" "), "2026-10-01 2026-11-01");
+  check("months: the last is this month", JSON.stringify(r.months?.at(-1)), JSON.stringify(r.month));
+  check("joined: the first day on record", r.joined, addDays(TODAY, -39));
+  const early = streakRecord(days, TODAY, 300, "2026-08-18");
+  check("joined: the account's own day when earlier", early.joined, "2026-08-18");
+  check("months: back to August", early.months?.length, 4);
+  check("months: before joining is its own", early.months?.[0].slice(15, 18).map((d) => d.status).join(" "), "before before missed");
+  check("joined: a later account day loses to listening", streakRecord(days, TODAY, 300, "2026-11-10").joined, addDays(TODAY, -39));
+  const yearEnd = streakRecord([], "2027-01-03", 300, "2026-12-20");
+  check("months: across the new year", yearEnd.months?.map((m) => m[0].date).join(" "), "2026-12-01 2027-01-01");
+  check("months: none joined = this month only", streakRecord([], TODAY, 300).months?.length, 1);
+}
 const t1 = Date.now();
 check("best: 1,100 days", streakRecord(hist("M".repeat(1100)), TODAY, 300).bestDays, 1100);
 check("record: 1,100 days under 200 ms", Date.now() - t1 < 200 ? "ok" : `${Date.now() - t1} ms`, "ok");

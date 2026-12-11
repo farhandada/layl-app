@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { useSidewaysPager } from "@/components/use-sideways-pager";
 import { localDateKey } from "@/lib/local-date";
 import { useToast } from "@/components/toast-provider";
 import { GOAL_MINUTES, type MonthDayStatus, type ProfileStreak } from "@/lib/streak";
@@ -74,7 +76,9 @@ export function ListeningCard({
           </span>
         </div>
       </section>
-      {streak && <MonthCalendar month={streak.record.month} />}
+      {streak && (
+        <MonthCalendar months={streak.record.months ?? [streak.record.month]} joined={streak.record.joined ?? null} />
+      )}
     </>
   );
 }
@@ -85,22 +89,62 @@ function dayCount(n: number): string {
 
 const WEEKDAYS = ["M", "T", "W", "T", "F", "S", "S"];
 
-/** The month, Monday first, as a grid of days. */
-function MonthCalendar({ month }: { month: ProfileStreak["record"]["month"] }) {
+/**
+ * The month, Monday first, as a grid of days; swiped sideways or by its
+ * arrows, every month back to the one you joined in (the owner's pick 2 of
+ * `mockups/month-swipe`, Dec 11 2026). The day you joined is ringed gold,
+ * and the left arrow goes grey on its month: nothing before it.
+ */
+function MonthCalendar({ months, joined }: { months: ProfileStreak["record"]["month"][]; joined: string | null }) {
+  const [back, setBack] = useState(0);
+  // A refetch can bring a month more or fewer; stay inside what there is.
+  const shown = Math.min(back, months.length - 1);
+  const month = months[months.length - 1 - shown];
+  const grid = useRef<HTMLDivElement>(null);
+  const turn = useSidewaysPager(grid, {
+    canEarlier: shown < months.length - 1,
+    canLater: shown > 0,
+    onTurn: (dir) => setBack((b) => Math.min(b, months.length - 1) - dir),
+  });
   const first = new Date(`${month[0].date}T12:00:00`);
-  const name = first.toLocaleDateString("en-GB", { month: "long" });
+  const name = first.toLocaleDateString("en-GB", {
+    month: "long",
+    ...(first.getFullYear() !== new Date().getFullYear() ? { year: "numeric" } : {}),
+  });
   // getDay() is Sunday 0; the week here starts on Monday.
   const lead = (first.getDay() + 6) % 7;
   const metCount = month.filter((d) => d.status === "met").length;
+  const joinedHere = joined !== null && joined.slice(0, 7) === month[0].date.slice(0, 7);
   return (
     <section className="mt-7" aria-label={`${name}: ${dayCount(metCount)}`}>
-      <div className="flex items-baseline justify-between">
-        <h2 className="text-lg font-bold tracking-tight">{name}</h2>
-        <span className="text-[13px] text-muted">
-          <b className="font-semibold text-text tabular-nums">{metCount}</b> {metCount === 1 ? "day" : "days"}
-        </span>
+      <div className="-mx-1.5 flex items-center justify-between">
+        <button
+          type="button"
+          onClick={() => turn(-1)}
+          disabled={shown >= months.length - 1}
+          aria-label="Month before"
+          className="grid size-12 place-items-center transition active:opacity-60 disabled:text-[#2a3542]"
+        >
+          <ChevronLeft size={22} />
+        </button>
+        <div className="text-center leading-tight">
+          <h2 className="text-lg font-bold tracking-tight">{name}</h2>
+          <p className="text-[13px] text-muted">
+            <b className="font-semibold text-text tabular-nums">{metCount}</b> {metCount === 1 ? "day" : "days"}
+            {joinedHere && ` · Joined ${ordinal(Number(joined.slice(8)))}`}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => turn(1)}
+          disabled={shown === 0}
+          aria-label="Month after"
+          className="grid size-12 place-items-center transition active:opacity-60 disabled:text-[#2a3542]"
+        >
+          <ChevronRight size={22} />
+        </button>
       </div>
-      <div aria-hidden className="mt-3 grid grid-cols-7 text-center">
+      <div ref={grid} aria-hidden className="mt-3 grid touch-pan-y grid-cols-7 text-center">
         {WEEKDAYS.map((d, i) => (
           <span key={i} className="pb-1 text-[11px] text-muted">
             {d}
@@ -112,16 +156,30 @@ function MonthCalendar({ month }: { month: ProfileStreak["record"]["month"] }) {
         {month.map((d) => (
           <span key={d.date} className="grid h-[38px] place-items-center">
             <span
-              className={`grid size-[34px] place-items-center rounded-full text-sm tabular-nums ${DAY_STYLE[d.status]}`}
+              className={`grid size-[34px] place-items-center rounded-full text-sm tabular-nums ${
+                d.date === joined ? JOINED_STYLE : DAY_STYLE[d.status]
+              }`}
             >
               {Number(d.date.slice(8))}
             </span>
           </span>
         ))}
+        {/* Six rows always, so turning to a month of five doesn't move History. */}
+        {Array.from({ length: 42 - lead - month.length }, (_, i) => (
+          <span key={`tail-${i}`} className="h-[38px]" />
+        ))}
       </div>
     </section>
   );
 }
+
+/** "18th". */
+function ordinal(n: number): string {
+  const tail = n % 100 >= 11 && n % 100 <= 13 ? "th" : (["th", "st", "nd", "rd"][n % 10] ?? "th");
+  return `${n}${tail}`;
+}
+
+const JOINED_STYLE = "font-bold text-[#e8c26a] ring-[1.5px] ring-[#e8c26a] ring-inset";
 
 const DAY_STYLE: Record<MonthDayStatus, string> = {
   met: "bg-accent/15 font-bold text-accent",
@@ -129,6 +187,7 @@ const DAY_STYLE: Record<MonthDayStatus, string> = {
   missed: "text-muted",
   today: "text-text ring-[1.5px] ring-accent ring-inset",
   future: "text-[#3a4652]",
+  before: "text-[#232d38]",
 };
 
 /**

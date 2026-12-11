@@ -1,0 +1,250 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import BottomSheet from "@/components/bottom-sheet";
+import { AccountPicture } from "@/components/account-avatar";
+import { useSidewaysPager } from "@/components/use-sideways-pager";
+import { minutesOf, weekStartKey, type Ranked } from "@/lib/circle-sky";
+import { parseAvatar } from "@/lib/account-identity";
+import { listenParts } from "@/lib/listen-time";
+import type { CircleDays } from "@/lib/circles";
+import type { Role } from "@/lib/auth";
+
+/**
+ * Day by day: a week's days as chips, one picked, and everyone's time that
+ * day under it, most first (the owner's pick 3 of `mockups/circle-days-2`,
+ * Dec 11 2026, after the table of bare minutes read "very vague"). Whoever
+ * listened most that day wears a crown (3A, theirs too), everyone tied for
+ * it, no one at nothing. That is the one place a day's "winner" is marked:
+ * the board itself still marks none (Nov 29 2026).
+ *
+ * Swiped sideways, or by its arrows, it goes back a week at a time to the
+ * week the circle was made, and no further (`getCircleDays`, which also
+ * leaves each member out of the days before they joined).
+ *
+ * It opens at once on this week from the board's own figures and the
+ * history comes in behind them, so the sheet never waits on the network.
+ */
+const DAY_LETTERS = ["S", "S", "M", "T", "W", "T", "F"];
+const ROW_PX = 62;
+
+export default function CircleDaysSheet({
+  circleId,
+  weekRanked,
+  today,
+  onClose,
+}: {
+  circleId: string;
+  weekRanked: Ranked[];
+  today: string;
+  onClose: () => void;
+}) {
+  const [data, setData] = useState<CircleDays>(() => fromBoard(weekRanked, today));
+  const [weeksBack, setWeeksBack] = useState(0);
+  const [picked, setPicked] = useState(() => dayIndex(weekStartKey(today), today));
+
+  useEffect(() => {
+    let off = false;
+    fetch(`/api/circles/${circleId}?date=${today}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((d: CircleDays | null) => {
+        if (!off && d && Array.isArray(d.days)) setData(d);
+      })
+      .catch(() => {});
+    return () => {
+      off = true;
+    };
+  }, [circleId, today]);
+
+  const firstWeek = weekStartKey(data.start);
+  const thisWeek = weekStartKey(data.today);
+  const weekStart = addDays(thisWeek, -7 * weeksBack);
+  const canEarlier = weekStart > firstWeek;
+  const canLater = weeksBack > 0;
+  // The days a week may be picked on: not before the circle, not after today.
+  const lo = weekStart === firstWeek ? dayIndex(weekStart, data.start) : 0;
+  const hi = weekStart === thisWeek ? dayIndex(weekStart, data.today) : 6;
+  const day = Math.min(hi, Math.max(lo, picked));
+  const date = addDays(weekStart, day);
+
+  const body = useRef<HTMLDivElement>(null);
+  const turn = useSidewaysPager(body, {
+    canEarlier,
+    canLater,
+    onTurn: (dir) => setWeeksBack((w) => w - dir),
+  });
+
+  const seconds = new Map(data.days.filter((d) => d.date === date).map((d) => [d.accountId, d.seconds]));
+  const rows = data.members
+    .filter((m) => m.from <= date)
+    .map((m) => ({ ...m, minutes: minutesOf(seconds.get(m.accountId) ?? 0) }))
+    .sort((a, b) => b.minutes - a.minutes || Number(b.me) - Number(a.me) || a.name.localeCompare(b.name));
+  const most = rows[0]?.minutes ?? 0;
+
+  return (
+    <BottomSheet
+      title="Day by day"
+      header={<h2 className="px-5 pt-2 text-[22px] font-bold tracking-tight">Day by day</h2>}
+      onClose={onClose}
+    >
+      <div className="pb-4">
+        <div className="mx-3 flex h-12 items-center justify-between">
+          <button
+            type="button"
+            onClick={() => turn(-1)}
+            disabled={!canEarlier}
+            aria-label="Week before"
+            className="grid size-12 place-items-center transition active:opacity-60 disabled:text-[#2a3542]"
+          >
+            <ChevronLeft size={22} />
+          </button>
+          <div className="text-center leading-tight">
+            <p className="text-[15px] font-bold">{weekTitle(weeksBack, weekStart)}</p>
+            <p className="text-[12.5px] font-semibold text-muted">
+              {weeksBack < 2 ? weekRange(weekStart) : weekStart === firstWeek ? "Circle started" : " "}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => turn(1)}
+            disabled={!canLater}
+            aria-label="Week after"
+            className="grid size-12 place-items-center transition active:opacity-60 disabled:text-[#2a3542]"
+          >
+            <ChevronRight size={22} />
+          </button>
+        </div>
+
+        <div ref={body} className="touch-pan-y">
+          <div className="mt-3 flex justify-between px-4">
+            {DAY_LETTERS.map((letter, i) => {
+              const out = i < lo || i > hi;
+              return (
+                <button
+                  key={i}
+                  type="button"
+                  disabled={out}
+                  onClick={() => setPicked(i)}
+                  aria-pressed={i === day}
+                  aria-label={longDate(addDays(weekStart, i))}
+                  className={`flex h-[58px] w-11 flex-col items-center justify-center gap-0.5 rounded-[14px] transition active:opacity-60 ${
+                    i === day ? "bg-[#1c2632]" : ""
+                  }`}
+                >
+                  <span className={`text-[11px] font-bold ${i === day ? "text-muted" : "text-[#6b7785]"}`}>{letter}</span>
+                  <span
+                    className={`text-[16px] font-bold tabular-nums ${
+                      out ? "text-[#2a3542]" : i === day ? "text-text" : "text-[#b7c2cf]"
+                    }`}
+                  >
+                    {Number(addDays(weekStart, i).slice(8))}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <p className="px-5 pt-[18px] pb-1.5 text-[13px] font-semibold text-muted">{longDate(date)}</p>
+          {/* Held at everyone's height, so a day before someone joined doesn't shrink the sheet. */}
+          <ol style={{ minHeight: data.members.length * ROW_PX }}>
+            {rows.map((r) => (
+              <li
+                key={r.accountId}
+                className={`flex items-center gap-3 border-t border-border px-5 ${r.me ? "bg-accent/[0.07]" : ""}`}
+                style={{ height: ROW_PX }}
+              >
+                <AccountPicture size={36} role={r.role as Role} name={r.name} avatar={parseAvatar(r.avatar)} />
+                <div className="min-w-0 flex-1">
+                  <p className={`flex items-center gap-1.5 text-[15px] font-semibold ${r.me ? "text-accent" : ""}`}>
+                    <span className="truncate">{r.me ? "You" : r.name}</span>
+                    {r.minutes > 0 && r.minutes === most && <Crown />}
+                  </p>
+                  <div className="mt-[7px] h-[5px] rounded-full bg-[#1a2430]">
+                    <div
+                      className={`h-full rounded-full ${r.me ? "bg-accent" : "bg-[#cfd8e3]"}`}
+                      style={{ width: most ? `${(100 * r.minutes) / most}%` : 0 }}
+                    />
+                  </div>
+                </div>
+                <span className="w-[74px] text-right text-[16px] font-extrabold tabular-nums">
+                  {r.minutes === 0 ? (
+                    <span className="text-[#3a4652]">–</span>
+                  ) : (
+                    listenParts(r.minutes).map((p, i) => (
+                      <span key={p.unit}>
+                        {i > 0 && " "}
+                        {p.value}
+                        <span className="ml-0.5 text-[12px] font-semibold text-muted">{p.unit === "h" ? "h" : "m"}</span>
+                      </span>
+                    ))
+                  )}
+                </span>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </div>
+    </BottomSheet>
+  );
+}
+
+/** The day's most, gold as the board's leader is. */
+function Crown() {
+  return (
+    <svg viewBox="0 0 16 12" width={16} height={12} aria-label="Most this day" role="img" className="shrink-0">
+      <path d="M1 3l3.6 3L8 1l3.4 5L15 3l-1.6 8H2.6z" fill="#e8c26a" />
+    </svg>
+  );
+}
+
+/** This week from the board, before the history arrives. */
+function fromBoard(weekRanked: Ranked[], today: string): CircleDays {
+  const start = weekStartKey(today);
+  return {
+    start,
+    today,
+    members: weekRanked.map((r) => ({
+      accountId: r.accountId,
+      name: r.name,
+      role: r.role,
+      avatar: r.avatar,
+      me: r.me,
+      from: start,
+    })),
+    days: weekRanked.flatMap((r) =>
+      r.weekDays.map((seconds, i) => ({ accountId: r.accountId, date: addDays(start, i), seconds })),
+    ),
+  };
+}
+
+function addDays(key: string, n: number): string {
+  const d = new Date(`${key}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+function dayIndex(weekStart: string, key: string): number {
+  return Math.round((Date.parse(`${key}T12:00:00Z`) - Date.parse(`${weekStart}T12:00:00Z`)) / 86_400_000);
+}
+
+const fmt = (key: string, opts: Intl.DateTimeFormatOptions) =>
+  new Date(`${key}T12:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", ...opts });
+
+/** "Dec 6 – 12", or "Nov 29 – Dec 5" across a month. */
+function weekRange(start: string): string {
+  const end = addDays(start, 6);
+  const a = fmt(start, { month: "short", day: "numeric" });
+  return start.slice(5, 7) === end.slice(5, 7) ? `${a} – ${Number(end.slice(8))}` : `${a} – ${fmt(end, { month: "short", day: "numeric" })}`;
+}
+
+function weekTitle(weeksBack: number, start: string): string {
+  if (weeksBack === 0) return "This week";
+  if (weeksBack === 1) return "Last week";
+  return weekRange(start);
+}
+
+/** "Sunday, Dec 7". */
+function longDate(key: string): string {
+  return fmt(key, { weekday: "long", month: "short", day: "numeric" });
+}

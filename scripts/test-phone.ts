@@ -2464,6 +2464,139 @@ async function checkInAppGate(browser: Browser) {
   }
 }
 
+/**
+ * Sideways by finger: synthetic touches on `selector`, from x0 to x1 at y,
+ * through the pointer events use-sideways-pager.ts listens to.
+ */
+async function sideSwipe(page: Page, selector: string, x0: number, x1: number, dy = 0) {
+  await page.evaluate(
+    ([sel, a, b, dy]) => {
+      const el = document.querySelector(sel as string) as HTMLElement;
+      const r = el.getBoundingClientRect();
+      const y = r.top + Math.min(r.height / 2, 120);
+      const at = (type: string, x: number, yy: number) =>
+        el.dispatchEvent(new PointerEvent(type, { pointerId: 7, pointerType: "touch", isPrimary: true, clientX: x, clientY: yy, bubbles: true }));
+      at("pointerdown", a as number, y);
+      for (let i = 1; i <= 8; i++) at("pointermove", (a as number) + (((b as number) - (a as number)) * i) / 8, y + ((dy as number) * i) / 8);
+      at("pointerup", b as number, y + (dy as number));
+    },
+    [selector, x0, x1, dy] as const,
+  );
+  await page.waitForTimeout(700);
+}
+
+/**
+ * The account calendar turns back a month at a time to the month joined,
+ * and no further (the owner's pick 2, Dec 11 2026): swiped right it shows the
+ * month before, the left arrow greys out on the first month, which says
+ * "Joined" and rings that day gold; a vertical drag turns nothing.
+ */
+async function checkMonthSwipe(browser: Browser) {
+  const page = await signedInPage(browser);
+  await page.goto(`${BASE}/account`);
+  const title = page.locator('section[aria-label*="day"] h2');
+  await title.waitFor({ timeout: 15_000 });
+  const now = await title.textContent();
+  const grid = 'section[aria-label*="day"] div.grid';
+  await sideSwipe(page, grid, 120, 130, 160);
+  check("a vertical drag doesn't turn the month", (await title.textContent()) === now, `${now} → ${await title.textContent()}`);
+  const earlier = page.getByRole("button", { name: "Month before" });
+  if (await earlier.isDisabled()) {
+    check("the calendar swipes back a month", false, "only one month on record for the owner");
+    await page.context().close();
+    return;
+  }
+  const height = async () => page.evaluate((g) => Math.round(document.querySelector(g)!.getBoundingClientRect().height), grid);
+  const h0 = await height();
+  await sideSwipe(page, grid, 60, 330);
+  const before = await title.textContent();
+  check("swiped right, the month before", before !== now, `${now} → ${before}`);
+  check("…at the same height", (await height()) === h0, `${h0} → ${await height()}px`);
+  let turns = 0;
+  while (!(await earlier.isDisabled()) && turns++ < 36) {
+    await earlier.tap();
+    await page.waitForTimeout(600);
+  }
+  const sub = await page.locator('section[aria-label*="day"] h2 + p').textContent();
+  const ring = await page.locator('section[aria-label*="day"] span[class*="e8c26a"]').count();
+  check("the first month says Joined and rings the day", /Joined \d+/.test(sub ?? "") && ring === 1, `${await title.textContent()}: "${sub}", ${ring} ringed`);
+  const first = await title.textContent();
+  await sideSwipe(page, grid, 60, 330);
+  check("…and goes no further back", (await title.textContent()) === first, `${await title.textContent()}`);
+  await sideSwipe(page, grid, 330, 40);
+  check("swiped left, forward again", (await title.textContent()) !== first, `${first} → ${await title.textContent()}`);
+  await page.context().close();
+}
+
+/**
+ * A circle's Day by day (the owner's pick 3 with a crown, Dec 11 2026): day
+ * chips, a picked day's list most first, the day's most crowned, and swiped
+ * right the week before, back to the circle's first week and no further.
+ */
+async function checkWeekSwipe(browser: Browser) {
+  const page = await signedInPage(browser);
+  await page.goto(`${BASE}/`);
+  const row = page.locator('a[href^="/circles/"]').first();
+  if (!(await row.waitFor({ timeout: 15_000 }).then(() => true, () => false))) {
+    check("Day by day swipes back a week", false, "no circle row: the owner needs a circle locally");
+    await page.context().close();
+    return;
+  }
+  // The first circle with someone else in it: Day by day shows only then.
+  // Home folds all but one circle behind See all, so read their links there.
+  const seeAll = page.getByText(/more circles?/).first();
+  if (await seeAll.isVisible().catch(() => false)) await seeAll.tap();
+  await page.waitForTimeout(600);
+  const hrefs = await page.locator('a[href^="/circles/"]').evaluateAll((as) => [...new Set(as.map((a) => a.getAttribute("href")!))]);
+  let found = false;
+  for (const href of hrefs) {
+    await page.goto(`${BASE}${href}`, { waitUntil: "networkidle" });
+    await page.getByText("This week", { exact: true }).first().tap();
+    if (await page.getByRole("button", { name: "Day by day", exact: true }).waitFor({ timeout: 6000 }).then(() => true, () => false)) {
+      found = true;
+      break;
+    }
+  }
+  if (!found) {
+    check("Day by day swipes back a week", false, `no circle with anyone else in it locally (${hrefs.join(" ")})`);
+    await page.context().close();
+    return;
+  }
+  await page.getByRole("button", { name: "Day by day", exact: true }).tap();
+  const sheet = page.locator('[role="dialog"]').last();
+  const titleOf = () => sheet.locator("p.text-\\[15px\\]").first().textContent();
+  await sheet.getByText("This week").waitFor();
+  await page.waitForTimeout(800);
+  const chips = await sheet.locator("button[aria-pressed]").count();
+  check("seven day chips, today picked", chips === 7 && (await sheet.locator('button[aria-pressed="true"]').count()) === 1, `${chips} chips`);
+  // Saturday, the week's first day: today may have no listening yet.
+  await sheet.locator("button[aria-pressed]").first().tap();
+  await page.waitForTimeout(300);
+  const crowns = await sheet.locator('[aria-label="Most this day"]').count();
+  const times = await sheet.locator("li span.w-\\[74px\\]").allTextContents();
+  const lit = times.filter((t) => t !== "–").length;
+  check("the day's most wears the crown, no one at nothing", lit ? crowns >= 1 : crowns === 0, `${crowns} crowned, ${lit} listened: ${times.join(" | ")}`);
+  check("times read as hours past an hour", times.every((t) => t === "–" || /^\d+m$|^\d+h( \d+m)?$/.test(t)), times.join(" | "));
+  const body = '[role="dialog"] div.touch-pan-y';
+  const earlier = sheet.getByRole("button", { name: "Week before" });
+  if (await earlier.isDisabled()) {
+    check("Day by day swipes back a week", true, "circle made this week: left arrow off, as it should be");
+    await page.context().close();
+    return;
+  }
+  await sideSwipe(page, body, 60, 330);
+  check("swiped right, last week", (await titleOf()) === "Last week", `${await titleOf()}`);
+  let turns = 0;
+  while (!(await earlier.isDisabled()) && turns++ < 60) {
+    await earlier.tap();
+    await page.waitForTimeout(500);
+  }
+  const first = await titleOf();
+  await sideSwipe(page, body, 60, 330);
+  check("…back to the circle's first week and no further", (await titleOf()) === first, `${first}`);
+  await page.context().close();
+}
+
 async function main() {
   const browser = await launchWebKit({ headless: !headed });
   const want = (name: string) => only.length === 0 || only.includes(name);
@@ -2479,6 +2612,8 @@ async function main() {
     if (want("pushtop")) await checkPushStartsAtTop(browser);
     if (want("popularnum")) await checkPopularNumbers(browser);
     if (want("sheets")) await checkHeaderSheets(browser);
+    if (want("monthswipe")) await checkMonthSwipe(browser);
+    if (want("weekswipe")) await checkWeekSwipe(browser);
     if (want("surahs")) await checkSurahOrder(browser);
     if (want("breaks")) await checkBreaks(browser);
     if (want("from")) await checkPlayingFrom(browser);

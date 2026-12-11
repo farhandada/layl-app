@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getProfileStreak, getStreak } from "@/lib/listen-days";
 import { requestAccount } from "@/lib/account";
+import { TIME_ZONE_COOKIE } from "@/lib/time-zone";
 
 export const runtime = "nodejs";
 
@@ -19,7 +20,8 @@ export async function GET(req: Request) {
   }
   const { accountId } = await requestAccount(req);
   if (new URL(req.url).searchParams.get("record") === "1") {
-    return NextResponse.json(await getProfileStreak(accountId, date));
+    const zone = new RegExp(`(?:^|;\\s*)${TIME_ZONE_COOKIE}=([^;]+)`).exec(req.headers.get("cookie") ?? "")?.[1];
+    return NextResponse.json(await getProfileStreak(accountId, date, zone));
   }
   return NextResponse.json(await getStreak(accountId, date));
 }

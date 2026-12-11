@@ -447,8 +447,11 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   awake anyway. A new event goes on the list and through `pnpm test:usage`.
 - **Circles are the only place others' listening shows, only to members**
   (`lib/circles.ts`); no admin view, owner is a member like anyone. Only
-  `metGoal` is sent, never the goal's length. This week's minutes go day by
-  day too (Day by day sheet, `weekDays`); never earlier weeks or time of day.
+  `metGoal` is sent, never the goal's length. Day by day (`getCircleDays`,
+  `components/circle-days-sheet.tsx`) goes back week by week to the
+  circle's first day, each member only from the day they joined (the
+  owner, Dec 11 2026); never time of day. The day's most wears a crown there
+  only, never on the board.
 - **Push** (`lib/push.ts`, rules `lib/push-rules.ts`): streak reminder daily at
   its time while the goal is unmet; one daytime notification of any other kind
   per day (`daytimeTurnFree`). `pnpm test:push`, `pnpm test:push-send`.
@@ -517,7 +520,8 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   0, 1)` (`sheet-rise`, `use-swipe-to-close.ts`); the dim is its own layer.
   A field labelled "name" gets AutoFill Contact — avoid the word.
 - The account screen repeats nothing on Home: sky header, one numbers card,
-  this month's calendar, History (`components/profile-sky.tsx`,
+  a calendar that swipes back month by month to the day joined (ringed
+  gold; `streakRecord` `months`, `use-sideways-pager.ts`), History (`components/profile-sky.tsx`,
   `ListeningCard`). Its best streak and lit days follow the streak's own
   rules (`streakRecord`, `pnpm test:streak`), never days in a row.
   Settings rows lead with grey line icons (`SettingsIcon`), no coloured squares.

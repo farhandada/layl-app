@@ -1,0 +1,49 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Layl — months back</title><style>
+:root{--bg:#080d13;--border:#1c2632;--text:#f4f4f5;--muted:#97a3b0;--accent:#34d399;--gold:#e8c26a}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#03060a;color:var(--text);font-family:-apple-system,"SF Pro Text",system-ui,sans-serif;padding:36px 24px}
+.grid{display:flex;gap:28px;justify-content:center}.col{width:390px;display:flex;flex-direction:column;gap:12px}
+.label b{display:block;font-size:22px;margin-bottom:4px}.label b small{font-size:14px;color:var(--muted);font-weight:600;margin-left:6px}
+.label span{font-size:13px;color:var(--muted);line-height:1.45;display:block;min-height:40px}
+.card{width:390px;background:var(--bg);border-radius:28px;border:10px solid #1a1f26;padding:22px 14px 22px;overflow:hidden;position:relative}
+.cap{font-size:11px;font-weight:700;letter-spacing:.08em;color:#4d5966;margin:0 6px 10px}
+.hd{display:flex;align-items:baseline;justify-content:space-between;padding:0 6px}
+.hd h2{font-size:18px;font-weight:700}.hd span{font-size:13px;color:var(--muted)}.hd span b{color:var(--text)}
+.hd2{display:flex;align-items:center;justify-content:space-between}
+.arr{width:44px;height:44px;display:grid;place-items:center;font-size:22px}.arr.off{color:#2a3542}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);text-align:center;margin-top:12px}
+.cal .w{font-size:11px;color:var(--muted);padding-bottom:4px}
+.d{height:38px;display:grid;place-items:center}
+.d i{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:14px;color:var(--muted);font-variant-numeric:tabular-nums;position:relative}
+.d i.met{background:rgba(52,211,153,.15);color:var(--accent);font-weight:700}
+.d i.grace{border:1.5px dashed rgba(52,211,153,.45)}
+.d i.before{color:#232d38}
+.d i.start::after{content:"";position:absolute;bottom:1px;left:50%;width:4px;height:4px;margin-left:-2px;border-radius:50%;background:var(--gold)}
+.d i.start2{box-shadow:inset 0 0 0 1.5px var(--gold);color:var(--gold);font-weight:700}
+.joined{margin:12px 6px 0;font-size:12.5px;color:var(--muted);display:flex;align-items:center;gap:6px}
+.joined i{width:6px;height:6px;border-radius:50%;background:var(--gold)}
+.dots{display:flex;gap:5px;justify-content:center;margin-top:14px}.dots i{width:5px;height:5px;border-radius:50%;background:#2a3542}.dots i.on{background:var(--text)}
+.strip{display:flex;gap:6px;margin:0 0 4px;overflow:hidden}
+.strip b{height:34px;padding:0 13px;border-radius:99px;display:grid;place-items:center;font-size:13px;font-weight:600;color:var(--muted);background:#121a23;white-space:nowrap}
+.strip b.on{background:var(--text);color:#000}
+.peek{position:absolute;top:96px;right:-26px;opacity:.25;font-size:14px;color:var(--muted)}
+.sub{font-size:12.5px;color:var(--muted);font-weight:600;margin-top:2px}
+</style></head><body><div class="grid" id="g"></div><script>
+// August 2026: account made Aug 18 (a Tuesday). Aug 1 is a Saturday.
+const MET=[18,19,20,22,23,24,25,26,29,30,31], GRACE=[21];
+function cal(startCls){
+  let h=["M","T","W","T","F","S","S"].map(w=>`<span class="w">${w}</span>`).join("")+"<span></span>".repeat(5);
+  for(let d=1;d<=31;d++){const c=d<18?"before":MET.includes(d)?"met":GRACE.includes(d)?"grace":"";
+    h+=`<span class="d"><i class="${c} ${d===18?startCls:""}">${d}</i></span>`}
+  return `<div class="cal">${h}</div>`;
+}
+const opts=[
+ ["1","Swipe, dot on the day","Swipe the month sideways. Dots say where you are; a small gold dot sits under the day you joined. Nothing before it.",
+  `<div class="cap">SWIPED BACK TO YOUR FIRST MONTH</div><div class="hd"><h2>August</h2><span><b>11</b> days</span></div>${cal("start")}<div class="joined"><i></i>Joined Aug 18</div><div class="dots"><i class="on"></i><i></i><i></i><i></i><i></i></div>`],
+ ["2","Arrows too, ringed day","Swipe, or tap ‹ ›. The day you joined is ringed gold; the left arrow greys out there.",
+  `<div class="cap">SWIPED BACK TO YOUR FIRST MONTH</div><div class="hd2"><span class="arr off">‹</span><div style="text-align:center"><h2 style="font-size:18px">August</h2><div class="sub">11 days · Joined 18th</div></div><span class="arr">›</span></div>${cal("start2")}`],
+ ["3","Month chips","A row of months to tap, newest at the right; swipe works too. Gold dot on the day you joined.",
+  `<div class="cap">SWIPED BACK TO YOUR FIRST MONTH</div><div class="strip"><b class="on">Aug</b><b>Sep</b><b>Oct</b><b>Nov</b><b>Dec</b></div><div class="hd" style="margin-top:12px"><h2>August</h2><span><b>11</b> days</span></div>${cal("start")}<div class="joined"><i></i>Joined Aug 18</div>`],
+];
+document.getElementById("g").innerHTML=opts.map(([n,t,d,c])=>`<div class="col"><div class="label"><b>${n}<small>${t}</small></b><span>${d}</span></div><div class="card">${c}</div></div>`).join("");
+</script></body></html>

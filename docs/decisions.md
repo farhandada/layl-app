@@ -1241,6 +1241,18 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   on the first build). Painted with the page from the
   time-zone cookie like Home's streak (`getAccountStreak`), else fetched
   from `/api/plays/stats?record=1`, kept off Home's half-minute refresh.
+  **The calendar swipes back to the day you joined** (the owner, Dec 11
+  2026: "slide left or right … up until the beginning of your account
+  made", with a marker for it). Pick 2 of `mockups/month-swipe` (arrows
+  and swipe; 1 was dots, 3 month chips): the day joined ringed gold, "N
+  days · Joined 18th" on its month, the left arrow grey there. Joined is
+  the account's own `createdAt` on the phone's date, or the first day
+  listened where that is earlier (the owner's listening predates the
+  Account table, Nov 18). Every month is drawn by the same one walk from
+  today, so a grace is ringed only where today's streak forgave it, as on
+  this month; days before joining are their own status, dimmer than a
+  miss. Six rows always, so History doesn't move as months turn.
+  `pnpm test:streak`, `pnpm test:phone monthswipe`.
   **History is a heading that links** (Dec 6, pick 2 of
   `mockups/profile/board-history-row-2.png`): "History" at the calendar's
   heading size under a hairline, "N today" and an arrow at the right, the
@@ -3603,6 +3615,30 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   (`weekDayKeys`, Saturday to today) is this week only: no earlier weeks
   leave the server. Privacy policy updated the same day. Names placed over a star stop 8px over
   `STARS_TOP`, under the switch's line. `pnpm test:circles`.
+  **Day by day, again: a day at a time, and every week back** (Dec 11
+  2026). The owner: the table "very vague" (bare numbers, no dates), past an
+  hour it should read hours ("61 minutes would be an hour or 1 minute"),
+  and sideways to earlier weeks "all the way up until … the circle was
+  created". Mock-ups in `mockups/circle-days-2`: 1, the table with dates and
+  stacked "1h / 1m"; 2, seven bars per person; 3, day chips, one picked,
+  everyone that day most first (picked). Then a crown "for the days that
+  you listen the most": `crown.png` showed it by the day's top name (3A,
+  picked) or over your own winning days (3B). The crown supersedes the
+  Nov 29 "no mark for a winner" for this sheet only; the board marks none.
+  Everyone tied for the most wears it; nobody at nothing. **This undoes
+  "no earlier weeks leave the server"** at the owner's ask:
+  `getCircleDays` sends every current member's days from the circle's first
+  day (clamped on the server), each member only from the day they joined
+  (a member's days before joining were never shared with the circle; on
+  those days they are left out, not shown "–", which would say they didn't
+  listen). Joining is read on the viewer's dates, as "today" is. A member
+  who joins later still sees the weeks before they came in. Read only on
+  the sheet's opening, one query, behind `GET /api/circles/[id]`, a 404 to
+  anyone not in it (`pnpm test:accounts`, which fails with the join filter
+  taken out). The sheet paints this week from the board first. Swipe by
+  `components/use-sideways-pager.ts` (taken only once clearly sideways, so
+  the sheet's pull-down and scrolling are untouched), arrows the same.
+  `pnpm test:phone weekswipe`. Privacy policy updated the same day.
   **The streak reminder is outside that turn and goes every day** at the time
   set, while the goal is unmet: the owner restated it the same day ("that way
   they don't lose their streak") and it was already so (`streakPass` takes no

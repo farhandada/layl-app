@@ -699,7 +699,7 @@ export async function getAccountStreak(): Promise<ProfileStreak | null> {
   const today = dateKeyIn(zone);
   if (!today) return null;
   const { accountId } = await currentAccount();
-  return getProfileStreak(accountId, today);
+  return getProfileStreak(accountId, today, zone);
 }
 
 /**

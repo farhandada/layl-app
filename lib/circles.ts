@@ -8,8 +8,10 @@
  * What is shown is a name, a picture, today's minutes and this week's
  * (Saturday to today, the owner's ask, Dec 4 2026: a day missed can be made
  * up over the week), and this week's minutes a day at a time (Day by day,
- * the owner's pick Dec 10 2026). No earlier weeks, no time of day, no
- * recitations, no streak.
+ * the owner's pick Dec 10 2026), and since Dec 11 2026 the weeks before
+ * it back to the circle's first day (`getCircleDays`, the owner's ask), each
+ * member's only from the day they joined. No time of day, no recitations,
+ * no streak.
  *
  * **Today is the viewer's date** (the `tz` cookie, as Home's streak). Each
  * person's ListenDay is keyed by their own phone's date, and a member's zone
@@ -35,6 +37,7 @@ import {
   type Standing,
 } from "@/lib/circle-sky";
 import type { Role } from "@/lib/auth";
+import { dateKeyIn } from "@/lib/time-zone";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -163,6 +166,8 @@ export type CircleBoard = {
   ranked: Ranked[];
   /** The same members on the week's minutes, Saturday to today. */
   weekRanked: Ranked[];
+  /** The viewer's today, which Day by day's weeks are counted from. */
+  today: string;
 };
 
 /** The board, or null for anyone who isn't a member: they learn nothing, not even that it exists. */
@@ -182,8 +187,80 @@ export async function getCircleBoard(accountId: string, circleId: string, today:
     canRemove: circle.createdById === accountId,
     ranked: rankStandings(standings.get(circleId) ?? [], accountId),
     weekRanked: rankStandings(weekStandings(standings.get(circleId) ?? []), accountId),
+    today,
   };
 }
+
+/**
+ * The Day by day sheet's history: every member's minutes a day at a time,
+ * from the circle's first day to today (the owner's pick 3, Dec 11 2026,
+ * `mockups/circle-days-2`). Null for anyone not in it, as the board is.
+ *
+ * Only current members, and each only from the day they joined: what someone
+ * listened to before they were in the circle was never shared with it. A day
+ * before someone joined leaves them out of that day altogether, since a "–"
+ * would say they didn't listen. Joining is a moment and a ListenDay is the
+ * member's own date; the date is read in the viewer's zone, the same
+ * stand-in for a member's zone the board's "today" uses (see the top of the
+ * file). This week's total on the board still counts the whole week.
+ *
+ * The circle's start is clamped here, never taken from the client. Rows are
+ * at most 12 members times the circle's age in days: one query.
+ */
+export type CircleDays = {
+  /** The circle's first day, on the viewer's dates. */
+  start: string;
+  today: string;
+  members: { accountId: string; name: string; role: string; avatar: string | null; me: boolean; from: string }[];
+  /** Days with listening, each on or after its member's `from`. */
+  days: { accountId: string; date: string; seconds: number }[];
+};
+
+export async function getCircleDays(
+  accountId: string,
+  circleId: string,
+  today: string,
+  zone: string | undefined,
+): Promise<CircleDays | null> {
+  if (!(await membership(accountId, circleId))) return null;
+  const circle = await prisma.circle.findUnique({
+    where: { id: circleId },
+    select: {
+      createdAt: true,
+      members: {
+        select: {
+          joinedAt: true,
+          account: { select: { id: true, name: true, role: true, avatar: true, disabledAt: true } },
+        },
+      },
+    },
+  });
+  if (!circle) return null;
+  const dateOf = (d: Date) => dateKeyIn(zone, d) ?? d.toISOString().slice(0, 10);
+  const start = minKey(dateOf(circle.createdAt), today);
+  const members = circle.members
+    .filter((m) => !m.account.disabledAt)
+    .map((m) => ({
+      accountId: m.account.id,
+      name: displayName(m.account),
+      role: m.account.role,
+      avatar: m.account.avatar,
+      me: m.account.id === accountId,
+      from: maxKey(dateOf(m.joinedAt), start),
+    }));
+  const rows = await prisma.listenDay.findMany({
+    where: { accountId: { in: members.map((m) => m.accountId) }, date: { gte: start, lte: today }, secondsListened: { gt: 0 } },
+    select: { accountId: true, date: true, secondsListened: true },
+  });
+  const from = new Map(members.map((m) => [m.accountId, m.from]));
+  const days = rows
+    .filter((r) => r.date >= (from.get(r.accountId) ?? today))
+    .map((r) => ({ accountId: r.accountId, date: r.date, seconds: r.secondsListened }));
+  return { start, today, members, days };
+}
+
+const minKey = (a: string, b: string) => (a < b ? a : b);
+const maxKey = (a: string, b: string) => (a > b ? a : b);
 
 export type CircleSummary = {
   id: string;

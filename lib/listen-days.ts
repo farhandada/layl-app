@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { dateKeyIn } from "@/lib/time-zone";
 import { computeStreak, DEFAULT_GOAL_SECONDS, GOAL_MINUTES, streakRecord, type ProfileStreak, type StreakView } from "@/lib/streak";
 
 /**
@@ -125,13 +126,18 @@ export async function getStreak(accountId: string, today: string): Promise<Strea
 }
 
 /** One read of the days for both, so the two can never disagree. */
-export async function getProfileStreak(accountId: string, today: string): Promise<ProfileStreak> {
-  const [days, goal] = await Promise.all([
+export async function getProfileStreak(accountId: string, today: string, zone?: string): Promise<ProfileStreak> {
+  const [days, goal, account] = await Promise.all([
     prisma.listenDay.findMany({
       where: { accountId },
       select: { date: true, secondsListened: true, goalSeconds: true },
     }),
     getGoalSeconds(accountId),
+    prisma.account.findUnique({ where: { id: accountId }, select: { createdAt: true } }),
   ]);
-  return { streakDays: computeStreak(days, today, goal).streakDays, record: streakRecord(days, today, goal) };
+  // The calendar goes back to the day the account was made (the owner,
+  // Dec 11 2026), on the phone's dates; streakRecord takes the first day
+  // listened instead where that is earlier.
+  const joined = account ? (dateKeyIn(zone, account.createdAt) ?? account.createdAt.toISOString().slice(0, 10)) : undefined;
+  return { streakDays: computeStreak(days, today, goal).streakDays, record: streakRecord(days, today, goal, joined) };
 }
