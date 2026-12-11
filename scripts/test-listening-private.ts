@@ -48,7 +48,7 @@ const READS = ["findMany", "findFirst", "findUnique", "findFirstOrThrow", "findU
 const ALLOWED: Record<string, { models: string[]; why: string }> = {
   "lib/circles.ts": {
     models: ["listenDay"],
-    why: "a circle's board: today's minutes of its members, read only for a viewer who is a member (lib/circles.ts)",
+    why: "a circle's board: today's and this week's minutes of its members, read only for a viewer who is a member (lib/circles.ts)",
   },
   "lib/clip-feed.ts": {
     models: ["clipTaste", "favorite"],

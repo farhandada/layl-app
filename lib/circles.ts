@@ -7,7 +7,9 @@
  * CircleMember rows. `pnpm test:listening-private` names this file and why.
  * What is shown is a name, a picture, today's minutes and this week's
  * (Saturday to today, the owner's ask, Dec 4 2026: a day missed can be made
- * up over the week): no day-by-day history, no recitations, no streak.
+ * up over the week), and this week's minutes a day at a time (Day by day,
+ * the owner's pick Dec 10 2026). No earlier weeks, no time of day, no
+ * recitations, no streak.
  *
  * **Today is the viewer's date** (the `tz` cookie, as Home's streak). Each
  * person's ListenDay is keyed by their own phone's date, and a member's zone
@@ -27,6 +29,7 @@ import {
   minutesOf,
   rankStandings,
   weekStandings,
+  weekDayKeys,
   weekStartKey,
   type Ranked,
   type Standing,
@@ -270,7 +273,7 @@ async function membership(accountId: string, circleId: string): Promise<boolean>
 /**
  * Today's and this week's minutes for every member of these circles. Only
  * ever called with circles the caller has already shown the viewer is in.
- * The week is summed here and only the sum leaves: no member's day by day.
+ * The week leaves as a total and as this week's days; nothing older.
  */
 async function standingsFor(circleIds: string[], today: string): Promise<Map<string, Standing[]>> {
   const members = await prisma.circleMember.findMany({
@@ -292,6 +295,8 @@ async function standingsFor(circleIds: string[], today: string): Promise<Map<str
   const seconds = new Map(days.map((d) => [d.accountId, d.secondsListened]));
   const weekSeconds = new Map<string, number>();
   for (const d of week) weekSeconds.set(d.accountId, (weekSeconds.get(d.accountId) ?? 0) + d.secondsListened);
+  const dayKeys = weekDayKeys(today);
+  const daySeconds = new Map(week.map((d) => [`${d.accountId} ${d.date}`, d.secondsListened]));
   // The goal in force today is on the day's own row (lib/listen-days.ts).
   const dayGoal = new Map(days.map((d) => [d.accountId, d.goalSeconds]));
   const out = new Map<string, Standing[]>();
@@ -307,6 +312,7 @@ async function standingsFor(circleIds: string[], today: string): Promise<Map<str
       avatar: m.account.avatar,
       seconds: seconds.get(m.account.id) ?? 0,
       weekSeconds: weekSeconds.get(m.account.id) ?? 0,
+      weekDays: dayKeys.map((k) => daySeconds.get(`${m.account.id} ${k}`) ?? 0),
       // A day from joining, and not whoever made the circle as they made
       // it: on a new circle everyone would be new, which says nothing.
       isNew: Date.now() - m.joinedAt.getTime() < DAY_MS && m.joinedAt.getTime() - m.circle.createdAt.getTime() > 5000,

@@ -16,6 +16,7 @@ import {
   skyPlaces,
   type Standing,
   weekStandings,
+  weekDayKeys,
   weekStartKey,
   yToPx,
 } from "@/lib/circle-sky";
@@ -29,7 +30,7 @@ function check(label: string, ok: boolean, detail = "") {
   }
 }
 
-const p = (accountId: string, name: string, seconds: number): Standing => ({ accountId, name, role: "listener", avatar: null, seconds, weekSeconds: seconds, metGoal: seconds >= 300, isNew: false });
+const p = (accountId: string, name: string, seconds: number): Standing => ({ accountId, name, role: "listener", avatar: null, seconds, weekSeconds: seconds, weekDays: [seconds], metGoal: seconds >= 300, isNew: false });
 const people = [p("y", "Yusuf", 1560), p("a", "Abdullah", 2520), p("m", "Musa", 1140), p("me", "Farhan", 190), p("b", "Bilal", 0)];
 const ranked = rankStandings(people, "me");
 
@@ -106,6 +107,11 @@ check("a Saturday starts its own week", weekStartKey("2026-12-05") === "2026-12-
 check("a Friday belongs to the Saturday before", weekStartKey("2026-12-11") === "2026-12-05", weekStartKey("2026-12-11"));
 check("a Wednesday too", weekStartKey("2026-12-09") === "2026-12-05", weekStartKey("2026-12-09"));
 check("a week crosses a month and a year", weekStartKey("2027-01-01") === "2026-12-26", weekStartKey("2027-01-01"));
+// Day by day: one column per day so far, Saturday first.
+check("a Saturday is one day", weekDayKeys("2026-12-05").join() === "2026-12-05", weekDayKeys("2026-12-05").join());
+check("a Thursday is six days, Saturday first", weekDayKeys("2026-12-10").join() === "2026-12-05,2026-12-06,2026-12-07,2026-12-08,2026-12-09,2026-12-10", weekDayKeys("2026-12-10").join());
+check("a Friday is the whole week", weekDayKeys("2026-12-11").length === 7 && weekDayKeys("2026-12-11")[6] === "2026-12-11", weekDayKeys("2026-12-11").join());
+check("days cross a year", weekDayKeys("2027-01-01").join() === "2026-12-26,2026-12-27,2026-12-28,2026-12-29,2026-12-30,2026-12-31,2027-01-01", weekDayKeys("2027-01-01").join());
 // Bilal missed two days and caught up: today he leads, the week he is near the top.
 const wk = [
   { ...p("me", "Farhan", 720), weekSeconds: 5820 },

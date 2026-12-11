@@ -19,6 +19,12 @@ export type Standing = {
   seconds: number;
   /** This week's listening, Saturday to today, on the viewer's dates (`weekStartKey`). */
   weekSeconds: number;
+  /**
+   * The same week a day at a time, Saturday first, one entry per day so far
+   * (`weekDayKeys`): the board's Day by day sheet (the owner's pick 2, Dec 10
+   * 2026: a friend wanted to see the week per day). Members only, as the rest.
+   */
+  weekDays: number[];
   /** Whether they have met their own goal today. The goal's size never leaves the server. */
   metGoal: boolean;
   /** Joined in the last day: "New" beside their name on the board. */
@@ -83,6 +89,19 @@ export function weekStartKey(today: string): string {
   // getUTCDay: Saturday 6, Sunday 0 … Friday 5. Days since Saturday:
   d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 1) % 7));
   return d.toISOString().slice(0, 10);
+}
+
+/** Every date key from the week's Saturday to `today`, in order. */
+export function weekDayKeys(today: string): string[] {
+  const keys: string[] = [];
+  const d = new Date(`${weekStartKey(today)}T12:00:00Z`);
+  for (let i = 0; i < 7; i++) {
+    const key = d.toISOString().slice(0, 10);
+    keys.push(key);
+    if (key >= today) break;
+    d.setUTCDate(d.getUTCDate() + 1);
+  }
+  return keys;
 }
 
 /**

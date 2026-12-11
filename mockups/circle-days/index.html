@@ -1,0 +1,296 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Layl — a circle's days</title>
+<style>
+  @font-face { font-family:"Amiri"; src:url(../circle-home/amiri-arabic.woff2) format("woff2"); }
+  :root { --bg:#080d13; --border:#1c2632; --text:#f4f4f5; --muted:#97a3b0; --accent:#34d399; --gold:#e8c26a; --sub:#b7c2cf; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { background:#03060a; color:var(--text); font-family:-apple-system,"SF Pro Text",system-ui,sans-serif; padding:36px 24px 40px; }
+  .grid { display:flex; gap:28px; justify-content:center; }
+  .col { width:390px; display:flex; flex-direction:column; gap:12px; }
+  .label b { display:block; font-size:22px; margin-bottom:4px; }
+  .label b small { font-size:14px; color:var(--muted); font-weight:600; margin-left:6px; }
+  .label span { font-size:13px; color:var(--muted); line-height:1.45; display:block; min-height:58px; }
+  .phone { width:390px; height:844px; border-radius:54px; background:var(--bg); border:10px solid #1a1f26; overflow:hidden; position:relative; }
+  .island { position:absolute; top:11px; left:50%; transform:translateX(-50%); width:124px; height:36px; border-radius:20px; background:#000; z-index:50; }
+  .clock { position:absolute; top:17px; left:34px; font-size:16px; font-weight:600; z-index:50; }
+  .bat { position:absolute; top:19px; right:30px; width:25px; height:12px; border-radius:4px; border:1.5px solid #cfd6dd; z-index:50; }
+  .bat::after { content:""; position:absolute; inset:1.5px; right:5px; background:#cfd6dd; border-radius:1.5px; }
+  .scroll { position:absolute; inset:0; }
+
+  .sky { position:relative; height:470px; overflow:hidden; background:linear-gradient(#060b19,#0b1630 70%,#0e1d3a); padding-top:50px; }
+  .dust i { position:absolute; border-radius:50%; background:#fff; opacity:.5; }
+  .moon { position:absolute; top:110px; right:20px; width:66px; height:66px; border-radius:50%; background:radial-gradient(circle at 38% 36%, #f6fbf8, #d3ebe0 55%, #a9d3c2); box-shadow:0 0 34px rgba(200,240,225,.38); }
+  .bar { position:relative; z-index:2; display:flex; justify-content:space-between; align-items:center; padding:4px 16px 0; }
+  .back { width:44px; height:44px; border-radius:50%; background:rgba(255,255,255,.1); display:grid; place-items:center; font-size:22px; }
+  .invite { height:44px; border-radius:99px; background:rgba(255,255,255,.1); padding:0 16px; display:flex; align-items:center; gap:6px; font-size:14px; font-weight:600; }
+  .title { position:relative; z-index:2; padding:12px 20px 0; }
+  .title h1 { font-size:28px; font-weight:800; letter-spacing:-.01em; display:flex; align-items:center; gap:8px; }
+  .title h1 span { font-size:15px; color:var(--sub); }
+  .when { margin-top:4px; font-size:13px; color:var(--sub); display:flex; gap:12px; align-items:center; }
+  .when .live { display:flex; align-items:center; gap:5px; } .when .live i { width:6px; height:6px; border-radius:50%; background:var(--accent); }
+  /* The switch the owner picked for Most listened (Dec 4): words, a green line under the one in view. */
+  .sw { display:flex; gap:22px; margin-top:6px; height:34px; align-items:flex-end; }
+  .sw b { font-size:15px; font-weight:700; color:var(--muted); padding-bottom:7px; position:relative; }
+  .sw b.on { color:var(--text); }
+  .sw b.on::after { content:""; position:absolute; left:0; right:0; bottom:0; height:2px; border-radius:2px; background:var(--accent); }
+  .sw-note { font-size:12.5px; color:var(--sub); margin-top:8px; }
+  .goal { position:absolute; left:20px; right:20px; border-top:1px dashed rgba(52,211,153,.45); }
+  .goal span { position:absolute; font-size:11px; font-weight:700; letter-spacing:.08em; color:var(--accent); white-space:nowrap; text-shadow:0 1px 6px #000; }
+  .star { position:absolute; border-radius:50%; transform:translate(-50%,-50%); }
+  .slabel { position:absolute; transform:translateX(-50%); font-size:12px; font-weight:700; white-space:nowrap; text-shadow:0 1px 6px #000; }
+  .slabel em { font-style:normal; font-weight:600; color:var(--sub); margin-left:4px; }
+  .water { position:absolute; left:0; right:0; bottom:0; height:46px; background:linear-gradient(#0d2040,#080d13); border-top:1px solid rgba(160,190,230,.25); }
+
+  ol { list-style:none; padding:0 20px; }
+  li { height:64px; display:flex; align-items:center; gap:12px; border-bottom:1px solid var(--border); }
+  li:last-child { border-bottom:0; }
+  li.me { margin:0 -20px; padding:0 20px; background:rgba(52,211,153,.07); }
+  .rk { width:20px; text-align:center; font-size:15px; font-weight:800; color:var(--muted); font-variant-numeric:tabular-nums; }
+  .rk.g { color:var(--gold); }
+  .av { width:42px; height:42px; border-radius:50%; display:grid; place-items:center; font-family:Amiri,serif; font-size:22px; padding-bottom:4px; flex:none; }
+  .gold { background:#2a2010; color:#e6c46a; } .skyc { background:#10233a; color:#7cc4f5; } .green { background:#0c2a20; color:#34d399; } .sand { background:#2a241a; color:#d9c7a3; } .rose { background:#2c1620; color:#e79ab0; }
+  .nm { flex:1; min-width:0; display:flex; align-items:center; gap:6px; font-size:16px; font-weight:600; }
+  .nm .sm { display:block; font-size:12px; color:var(--muted); font-weight:500; margin-top:1px; }
+  .tick { width:17px; height:17px; border-radius:50%; background:var(--accent); color:#000; display:grid; place-items:center; font-size:11px; font-weight:900; flex:none; }
+  .val { font-size:17px; font-weight:800; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .val u { text-decoration:none; font-size:12px; font-weight:600; color:var(--muted); margin-left:1px; }
+
+  /* Option 2: the week as seven small moons. */
+  .wk { padding:26px 20px 0; }
+  .wk h2 { font-size:20px; font-weight:800; display:flex; justify-content:space-between; align-items:baseline; }
+  .wk h2 span { font-size:13px; font-weight:600; color:var(--muted); }
+  .days { display:flex; gap:5px; margin-top:4px; }
+  .d { width:13px; height:13px; border-radius:50%; background:#1a2430; position:relative; }
+  .d.some { background:#2d4a5e; }
+  .d.met { background:#d9eee5; box-shadow:0 0 6px rgba(217,238,229,.45); }
+  .d.met.me { background:var(--accent); box-shadow:0 0 6px rgba(52,211,153,.5); }
+  .d.later { background:none; box-shadow:inset 0 0 0 1px #26313d; }
+  .d.today::after { content:""; position:absolute; left:3px; right:3px; bottom:-6px; height:2px; border-radius:1px; background:var(--muted); }
+  .dayhead { display:flex; gap:5px; font-size:9.5px; font-weight:700; color:#6b7785; margin:14px 0 0 74px; }
+  .dayhead i { width:13px; text-align:center; font-style:normal; }
+  .wkrow { height:64px; display:flex; align-items:center; gap:12px; border-bottom:1px solid var(--border); }
+  .wkrow:last-child { border-bottom:0; }
+  .wkrow.me { margin:0 -20px; padding:0 20px; background:rgba(52,211,153,.07); }
+  .wkrow .nm { flex-direction:column; align-items:flex-start; gap:0; }
+  .wkrow .nm b { font-weight:600; }
+
+  /* Option 3: the week as a share of each person's own goal. */
+  .pct { width:64px; height:4px; border-radius:2px; background:#1a2430; margin-top:6px; overflow:hidden; }
+  .pct i { display:block; height:100%; background:#cfd8e3; border-radius:2px; }
+  .pct i.me { background:var(--accent); }
+  .fade { position:absolute; left:0; right:0; bottom:0; height:60px; background:linear-gradient(transparent,var(--bg)); z-index:20; }
+  .home-ind { position:absolute; bottom:8px; left:50%; transform:translateX(-50%); width:134px; height:5px; border-radius:3px; background:#e5e7eb; z-index:30; }
+  .dim { position:absolute; inset:0; background:rgba(0,0,0,.55); z-index:40; }
+  .sheet { position:absolute; left:0; right:0; bottom:0; z-index:45; background:#0f161e; border-top:1px solid var(--border); border-radius:16px 16px 0 0; padding:8px 20px 40px; }
+  .grab { width:36px; height:5px; border-radius:3px; background:#2a3542; margin:0 auto 14px; }
+  .sh-h { display:flex; align-items:center; gap:12px; }
+  .sh-h b { font-size:18px; font-weight:800; display:block; }
+  .sh-h small { font-size:13px; color:var(--muted); font-weight:600; }
+  .bars { display:flex; justify-content:space-between; align-items:flex-end; height:150px; margin-top:22px; }
+  .bcol { width:38px; display:flex; flex-direction:column; align-items:center; gap:6px; }
+  .bpair { display:flex; gap:3px; align-items:flex-end; height:118px; }
+  .bpair i { width:11px; border-radius:3px 3px 1px 1px; background:#cfd8e3; display:block; }
+  .bpair i.me { background:var(--accent); }
+  .bpair i.zero { height:2px !important; background:#26313d; }
+  .bcol em { font-style:normal; font-size:11px; font-weight:700; color:#6b7785; }
+  .bcol em.t { color:var(--text); }
+  .bcol.later .bpair i { background:none; box-shadow:inset 0 0 0 1px #26313d; height:2px; }
+  .legend { display:flex; gap:16px; font-size:12.5px; color:var(--sub); margin-top:14px; }
+  .legend span { display:flex; align-items:center; gap:6px; }
+  .legend i { width:9px; height:9px; border-radius:2px; background:#cfd8e3; }
+  .legend i.me { background:var(--accent); }
+  .passed { margin-top:16px; padding:12px 14px; border-radius:12px; background:#161f2a; font-size:14px; font-weight:600; display:flex; justify-content:space-between; }
+  .passed span { color:var(--muted); font-weight:600; }
+  .daylist { margin-top:14px; }
+  .dl { display:flex; justify-content:space-between; height:40px; align-items:center; border-bottom:1px solid var(--border); font-size:15px; }
+  .dl:last-child { border:0; }
+  .dl b { font-weight:600; } .dl span { font-variant-numeric:tabular-nums; font-weight:700; }
+  .dl span u { text-decoration:none; color:var(--muted); font-size:12px; font-weight:600; }
+  .dl.later { color:#4d5966; }
+  table.grid7 { width:100%; border-collapse:collapse; margin-top:16px; font-variant-numeric:tabular-nums; }
+  .grid7 th { font-size:11px; color:#6b7785; font-weight:700; height:26px; text-align:center; }
+  .grid7 th:first-child { text-align:left; }
+  .grid7 th:not(:first-child), .grid7 td:not(:first-child) { width:40px; }
+  .grid7 th.t { color:var(--text); }
+  .grid7 td { height:48px; text-align:center; font-size:13.5px; font-weight:700; border-top:1px solid var(--border); }
+  .grid7 td:first-child { text-align:left; font-size:15px; font-weight:600; width:82px; }
+  .grid7 td.z { color:#3a4652; font-weight:600; }
+  .grid7 td.lead { color:var(--gold); }
+  .grid7 td.later { color:#2a3542; }
+  .grid7 tr.me td { background:rgba(52,211,153,.07); }
+  .grid7 tr.me td:first-child { color:var(--accent); }
+  .seeday { display:flex; justify-content:space-between; align-items:center; height:52px; margin:6px 20px 0; border-top:1px solid var(--border); font-size:15px; font-weight:600; }
+  .seeday span { color:var(--muted); font-size:20px; }
+  li.open { height:auto; flex-wrap:wrap; padding-top:12px; padding-bottom:14px; }
+  .inl { width:100%; display:flex; justify-content:space-between; padding:10px 0 0 32px; }
+  .inl div { display:flex; flex-direction:column; align-items:center; gap:4px; width:34px; }
+  .inl i { width:8px; border-radius:2px; background:#cfd8e3; display:block; }
+  .inl i.zero { height:2px !important; background:#26313d; }
+  .inl i.later { height:2px !important; background:none; box-shadow:inset 0 0 0 1px #26313d; }
+  .inl b { font-size:10.5px; font-weight:700; color:var(--sub); font-variant-numeric:tabular-nums; }
+  .inl em { font-style:normal; font-size:10px; font-weight:700; color:#6b7785; }
+  .inl-passed { width:100%; padding:10px 0 0 32px; font-size:12.5px; color:var(--sub); }
+</style>
+</head>
+<body>
+<div class="grid" id="grid"></div>
+<script>
+// Five people in one circle, Wednesday evening, a Saturday–Friday week (it ends on Jumu'ah).
+// Bilal missed Monday and Tuesday and caught up tonight; Amina was strong early and has gone quiet.
+const DAYS = ["S","S","M","T","W","T","F"];
+const TODAY = 4; // Wednesday
+const P = [
+  { n:"You",    me:true, av:["green","ف"], goal:15, d:[20,22,18,25,12] },
+  { n:"Amina",  av:["rose","ع"],  goal:20, d:[30,35,28,0,0] },
+  { n:"Bilal",  av:["skyc","ب"],  goal:10, d:[10,15,0,0,80] },
+  { n:"Yusuf",  av:["gold","ي"],  goal:5,  d:[8,0,12,10,6] },
+  { n:"Maryam", av:["sand","م"],  goal:10, d:[5,0,0,7,0] },
+];
+P.forEach(p => { p.today = p.d[TODAY]; p.week = p.d.reduce((a,b)=>a+b,0); p.pct = Math.round(100*p.week/(p.goal*7)); });
+const fmt = m => m >= 60 ? `${Math.floor(m/60)}<u>h</u> ${m%60}<u>m</u>` : `${m}<u>m</u>`;
+const short = m => m >= 60 ? `${Math.floor(m/60)}h ${m%60}m` : `${m}m`;
+const COLS = [0.6, 0.24, 0.82, 0.42, 0.14];
+
+function rank(list, key) {
+  const s = [...list].sort((a,b) => b[key]-a[key] || a.n.localeCompare(b.n));
+  s.forEach((p,i) => p.rank = i && s[i-1][key] === p[key] ? s[i-1].rank : i+1);
+  return s;
+}
+// The board's own scale, moved down by the status bar this mock-up draws inside the sky.
+const yPx = y => Math.round((470-46-26) - y*((470-46-26)-228));
+
+function sky({ list, key, top, goal, goalText, goalSide, labelOf, sw, note }) {
+  const h = v => 0.14 + 0.86*Math.sqrt(Math.min(v, top)/top);
+  const dust = [[12,18,1],[72,9,1],[40,30,1.5],[88,34,1],[25,52,1],[60,47,1],[8,70,1.5],[50,64,1],[33,12,1],[94,58,1]]
+    .map(([x,y,s]) => `<i style="left:${x}%;top:${y}%;width:${s}px;height:${s}px"></i>`).join("");
+  let stars = "";
+  list.forEach((p,i) => {
+    const v = p[key], dark = v === 0, lead = !dark && p.rank === 1;
+    const kind = lead ? "lead" : p.me ? "me" : dark ? "dark" : "lit";
+    const fill = { lead:"#e8c26a", me:"#34d399", lit:"#fff", dark:"#97a3b0" }[kind];
+    const glow = { lead:"0 0 22px 8px rgba(232,194,106,.55)", me:"0 0 16px 6px rgba(52,211,153,.5)", lit:"0 0 12px 4px rgba(255,255,255,.5)", dark:"none" }[kind];
+    const size = lead ? 14 : dark ? 5 : 9;
+    const y = yPx(dark ? 0.03 : h(v));
+    const x = COLS[i]*370;
+    stars += `<span class="star" style="left:${x}px;top:${y}px;width:${size}px;height:${size}px;background:${fill};box-shadow:${glow};opacity:${dark?.5:1}"></span>`;
+    const [t, m] = labelOf(p);
+    const ly = p.labelUp ? y - 24 : y + 10;
+    stars += `<span class="slabel" style="left:${x}px;top:${ly}px;opacity:${dark?.5:1}">${t}${m?`<em>${m}</em>`:""}</span>`;
+  });
+  const gy = yPx(h(goal));
+  return `<div class="sky"><div class="dust">${dust}</div><div class="moon"></div>
+    <div class="bar"><div class="back">‹</div><div class="invite">＋ Invite</div></div>
+    <div class="title"><h1>Family <span>✎</span></h1>${sw}${note?`<div class="sw-note">${note}</div>`:""}</div>
+    ${goalText ? `<div class="goal" style="top:${gy}px"><span style="${goalSide==="right"?"right:0":"left:0"};top:-22px">${goalText}</span></div>` : ""}
+    ${stars}<div class="water"></div></div>`;
+}
+const switchHtml = (week) => `<div class="sw"><b class="${week?"":"on"}">Today</b><b class="${week?"on":""}">This week</b></div>`;
+const row = (p, valHtml, extra="", gold=true) =>
+  `<li class="${p.me?"me":""}"><span class="rk ${p.rank===1&&gold?"g":""}">${p.rank}</span>
+   <span class="av ${p.av[0]}">${p.av[1]}</span>
+   <span class="nm"><span>${p.n}${extra}</span></span><span class="val">${valHtml}</span></li>`;
+const phone = inner => `<div class="phone"><div class="island"></div><div class="clock">9:41</div><div class="bat"></div>${inner}<div class="fade"></div><div class="home-ind"></div></div>`;
+
+// Now — today's board as it is.
+function now(withSwitch) {
+  const list = rank(P, "today");
+  // You sit just under the goal line: every name goes under its star (the options share P, so clear the others).
+  list.forEach(p => p.labelUp = false);
+  const s = sky({ list, key:"today", top:62, goal:15, goalText:"YOUR 15 MIN GOAL", goalSide:"left",
+    labelOf:p => [p.me?"You":p.n, p.today?short(p.today):""],
+    sw: withSwitch ? switchHtml(false) : `<div class="when"><span>Today</span><span class="live"><i></i>Live</span></div>` });
+  const rows = list.map(p => row(p, p.today?fmt(p.today):`0<u>m</u>`, p.today >= p.goal ? ` <span class="tick">✓</span>` : "", p.today>0)).join("");
+  return phone(`<div class="scroll">${s}<ol>${rows}</ol></div>`);
+}
+
+// 1 — Today | This week. Same sky, same list; This week ranks the week's minutes.
+function one() {
+  const list = rank(P, "week");
+  list.find(p=>p.n==="You").labelUp = true; list.find(p=>p.n==="Bilal").labelUp = true;
+  const s = sky({ list, key:"week", top:140, goal:0, goalText:null, goalSide:"left",
+    labelOf:p => [p.me?"You":p.n, p.week?short(p.week):""], sw:switchHtml(true), note:"Ends Friday" });
+  // The owner, Dec 4: no goal met on the week, just the minutes.
+  const rows = list.map(p => row(p, fmt(p.week), "", true)).join("");
+  return phone(`<div class="scroll">${s}<ol>${rows}</ol></div>`);
+}
+
+
+const DAYN = ["Sat","Sun","Mon","Tue","Wed","Thu","Fri"];
+const ME = P.find(p=>p.me);
+// The day someone's running total last went past yours this week.
+function passedOn(p) {
+  let a=0,b=0,on=-1;
+  for (let i=0;i<=TODAY;i++){ const was=b>a; a+=ME.d[i]; b+=p.d[i]; if(b>a && !was) on=i; if(b<=a) on=-1; }
+  return on;
+}
+function weekBoard(extraBelow="", openName=null) {
+  const list = rank(P, "week");
+  list.forEach(p=>p.labelUp=false); list.find(p=>p.n==="You").labelUp = true; list.find(p=>p.n==="Bilal").labelUp = true;
+  const s = sky({ list, key:"week", top:140, goal:0, goalText:null, goalSide:"left",
+    labelOf:p => [p.me?"You":p.n, p.week?short(p.week):""], sw:switchHtml(true), note:"Ends Friday" });
+  const rows = list.map(p => {
+    if (p.n !== openName) return row(p, fmt(p.week), "", true) .replace('<span class="val">', '<span class="val">') ;
+    const max = Math.max(...p.d, ...ME.d);
+    const cols = DAYS.map((d,i) => i>TODAY ? `<div><i class="later"></i><b>&nbsp;</b><em>${d}</em></div>`
+      : `<div><i class="${p.d[i]?"":"zero"}" style="height:${Math.round(44*p.d[i]/max)}px"></i><b>${p.d[i]?p.d[i]+"m":"–"}</b><em>${d}</em></div>`).join("");
+    const pi = passedOn(p);
+    return row(p, fmt(p.week), "", true).replace('<li class="', '<li class="open ')
+      .replace("</li>", `<div class="inl">${cols}</div>${pi>=0?`<div class="inl-passed">Passed you ${DAYN[pi]}</div>`:""}</li>`);
+  }).join("");
+  return {s, rows};
+}
+
+// 1 — tap a name: a sheet with their week beside yours.
+function one1() {
+  const {s, rows} = weekBoard();
+  const p = P.find(q=>q.n==="Bilal");
+  const max = Math.max(...p.d, ...ME.d);
+  const bars = DAYS.map((d,i) => {
+    if (i>TODAY) return `<div class="bcol later"><div class="bpair"><i></i><i></i></div><em>${d}</em></div>`;
+    const h = m => m ? `style="height:${Math.round(110*m/max)}px"` : `class="zero"`;
+    return `<div class="bcol"><div class="bpair"><i class="me ${ME.d[i]?"":"zero"}" ${ME.d[i]?`style="height:${Math.round(110*ME.d[i]/max)}px"`:""}></i><i ${h(p.d[i])}></i></div><em class="${i===TODAY?"t":""}">${d}</em></div>`;
+  }).join("");
+  const pi = passedOn(p);
+  const sheet = `<div class="dim"></div><div class="sheet"><div class="grab"></div>
+    <div class="sh-h"><span class="av ${p.av[0]}">${p.av[1]}</span><div><b>Bilal</b><small>${short(p.week)} this week</small></div></div>
+    <div class="bars">${bars}</div>
+    <div class="legend"><span><i class="me"></i>You</span><span><i></i>Bilal</span></div>
+    ${pi>=0?`<div class="passed">Passed you<span>${DAYN[pi]}</span></div>`:""}</div>`;
+  return phone(`<div class="scroll" style="top:-120px">${s}<ol>${rows}</ol></div>${sheet}`);
+}
+
+// 2 — "Day by day" under the week: everyone, every day, in one table.
+function two2() {
+  const {s, rows} = weekBoard();
+  const list = rank(P, "week");
+  const lead = DAYS.map((_,i)=> Math.max(...P.map(p=>p.d[i]??0)));
+  const head = `<tr><th></th>${DAYS.map((d,i)=>`<th class="${i===TODAY?"t":""}">${d}</th>`).join("")}</tr>`;
+  const body = list.map(p=>`<tr class="${p.me?"me":""}"><td>${p.n}</td>${DAYS.map((_,i)=>{
+    if(i>TODAY) return `<td class="later">·</td>`;
+    const m=p.d[i]; return `<td class="${m===0?"z":m===lead[i]?"lead":""}">${m||"–"}</td>`;}).join("")}</tr>`).join("");
+  const sheet = `<div class="dim"></div><div class="sheet"><div class="grab"></div>
+    <div class="sh-h"><div><b>Day by day</b><small>Minutes · Sat to Fri</small></div></div>
+    <table class="grid7">${head}${body}</table></div>`;
+  return phone(`<div class="scroll" style="top:-260px">${s}<ol>${rows}</ol><div class="seeday">Day by day<span>›</span></div></div>${sheet}`);
+}
+
+// 3 — tap a name: the row opens in place to show their seven days.
+function three3() {
+  const {s, rows} = weekBoard("", "Bilal");
+  return phone(`<div class="scroll" style="top:-300px">${s}<ol>${rows}</ol></div>`);
+}
+
+const cols = [
+  ["Now", "", "This week as it is.", one()],
+  ["1", "Tap a name", "Their week next to yours, day by day.", one1()],
+  ["2", "Day by day", "One row under the week. Everyone, every day.", two2()],
+  ["3", "Row opens", "Tap a name, the row opens in place.", three3()],
+];
+document.getElementById("grid").innerHTML = cols.map(([n, t, d, ph]) =>
+  `<div class="col"><div class="label"><b>${n}${t?`<small>${t}</small>`:""}</b><span>${d}</span></div>${ph}</div>`).join("");
+</script>
+</body>
+</html>

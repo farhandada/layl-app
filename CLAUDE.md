@@ -440,7 +440,8 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   awake anyway. A new event goes on the list and through `pnpm test:usage`.
 - **Circles are the only place others' listening shows, only to members**
   (`lib/circles.ts`); no admin view, owner is a member like anyone. Only
-  `metGoal` is sent, never the goal's length.
+  `metGoal` is sent, never the goal's length. This week's minutes go day by
+  day too (Day by day sheet, `weekDays`); never earlier weeks or time of day.
 - **Push** (`lib/push.ts`, rules `lib/push-rules.ts`): streak reminder daily at
   its time while the goal is unmet; one daytime notification of any other kind
   per day (`daytimeTurnFree`). `pnpm test:push`, `pnpm test:push-send`.

@@ -162,8 +162,9 @@ export default function PrivacyPolicy() {
         </p>
         <p className="mt-2.5">
           If you join a circle, its other members see your name, your picture, how many minutes you have
-          listened today and this week (Saturday to Friday, as one total), and a tick once you have met your own
-          goal for the day (not how long that goal is). Nothing else: not what you listened to, not day by day.
+          listened today and this week (Saturday to Friday, as a total and day by day), and a tick once you have
+          met your own goal for the day (not how long that goal is). Nothing else: not what you listened to, not
+          when in the day, not earlier weeks.
           Only someone with a circle’s invite link can
           join it, and leaving takes you off its board at once. Whoever started a circle can remove someone
           from it.

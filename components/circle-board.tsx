@@ -2,7 +2,7 @@
 
 import { Fragment, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, LogOut, MoreVertical, Pencil, UserPlus } from "lucide-react";
+import { Check, ChevronRight, LogOut, MoreVertical, Pencil, UserPlus } from "lucide-react";
 import BackButton from "@/components/back-button";
 import BottomSheet from "@/components/bottom-sheet";
 import LiveRefresh from "@/components/live-refresh";
@@ -59,6 +59,7 @@ export default function CircleBoard({
   const [leaving, setLeaving] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [removing, setRemoving] = useState<Ranked | null>(null);
+  const [byDay, setByDay] = useState(false);
   const [busy, setBusy] = useState(false);
   // Today, or the week so far (the owner's ask, Dec 4 2026: someone who
   // misses a day can catch up over the week). The week is minutes only: no
@@ -338,6 +339,19 @@ export default function CircleBoard({
         ))}
       </ol>
 
+      {/* The week a day at a time, one tap away and only on the week (the
+          owner's pick 2, Dec 10 2026: "just stats per day", kept small). */}
+      {week && !alone && (
+        <button
+          type="button"
+          onClick={() => setByDay(true)}
+          className="mx-5 mt-1 flex min-h-13 w-[calc(100%-40px)] items-center justify-between border-t border-border text-[15px] font-semibold transition active:opacity-60"
+        >
+          Day by day
+          <ChevronRight size={18} className="text-muted" aria-hidden />
+        </button>
+      )}
+
       <div className="mt-6 space-y-3 px-5">
         {alone && (
           <button
@@ -359,6 +373,11 @@ export default function CircleBoard({
         </button>
       </div>
 
+      {byDay && (
+        <BottomSheet title="Day by day" onClose={() => setByDay(false)}>
+          <DayByDay ranked={weekRanked} />
+        </BottomSheet>
+      )}
       {renaming && <RenameSheet id={id} name={name} onClose={() => setRenaming(false)} />}
       {inviting && <InviteSheet name={name} code={code} onClose={closeInvite} />}
       {removing && (
@@ -409,6 +428,55 @@ export default function CircleBoard({
           </div>
         </BottomSheet>
       )}
+    </div>
+  );
+}
+
+const DAY_LETTERS = ["S", "S", "M", "T", "W", "T", "F"];
+
+/**
+ * Everyone's minutes, Saturday to Friday, in the week's order. Each day's
+ * most is gold, as the week's leader is; a day not come yet is a dot.
+ */
+function DayByDay({ ranked }: { ranked: Ranked[] }) {
+  const daysSoFar = Math.max(0, ...ranked.map((r) => r.weekDays.length));
+  const top = DAY_LETTERS.map((_, i) => Math.max(0, ...ranked.map((r) => minutesOf(r.weekDays[i] ?? 0))));
+  return (
+    <div className="px-5 pb-4">
+      <p className="-mt-1 text-[13px] font-semibold text-muted">Minutes · Sat to Fri</p>
+      <table className="mt-3 w-full border-collapse text-center tabular-nums">
+        <thead>
+          <tr className="h-7 text-[11px] font-bold">
+            <th className="text-left" aria-label="Name" />
+            {DAY_LETTERS.map((d, i) => (
+              <th key={i} className={`w-9 ${i === daysSoFar - 1 ? "text-text" : "text-[#6b7785]"}`}>
+                {d}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {ranked.map((r) => (
+            <tr key={r.accountId} className={`h-12 border-t border-border ${r.me ? "bg-accent/[0.07]" : ""}`}>
+              <td className={`max-w-0 truncate pl-1 text-left text-[15px] font-semibold ${r.me ? "text-accent" : ""}`}>
+                {r.me ? "You" : r.name}
+              </td>
+              {DAY_LETTERS.map((_, i) => {
+                if (i >= r.weekDays.length) return <td key={i} className="text-[13px] text-[#2a3542]">·</td>;
+                const m = minutesOf(r.weekDays[i]);
+                return (
+                  <td
+                    key={i}
+                    className={`text-[13.5px] ${m === 0 ? "font-semibold text-[#3a4652]" : m === top[i] ? "font-bold text-[#e8c26a]" : "font-bold"}`}
+                  >
+                    {m === 0 ? "–" : m}
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }

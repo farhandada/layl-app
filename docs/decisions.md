@@ -3587,9 +3587,21 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   listened's words-and-green-line (`components/word-switch.tsx`); the board
   opens on Today. **A week is Saturday to Friday** (`weekStartKey`), so it
   ends on Jumu'ah ("Ends Friday", "Ends today" on a Friday), on the viewer's
-  dates as today is. `standingsFor` reads the week's ListenDay rows and sends
-  only their sum: no member's day by day. Home's row stays on today. The
-  privacy policy says so (Dec 5 2026). Names placed over a star stop 8px over
+  dates as today is. `standingsFor` reads the week's ListenDay rows and sent
+  only their sum until Dec 10 (below). Home's row stays on today. The
+  privacy policy says so (Dec 5 2026).
+  **Day by day** (Dec 10 2026): a friend of the owner's couldn't tell when
+  someone had overtaken him. Asked whether to start keeping time of day, the
+  owner picked days only (nothing new stored; morning or night is not kept
+  and not shown). Mock-ups in `mockups/circle-days`: 1, tap a name for their
+  bars beside yours with "Passed you Wed"; 2, a Day by day row under the
+  week opening a table of everyone's minutes (picked); 3, the row opening in
+  place. The owner: "not necessarily wanna see when passed but just stats
+  per day", so no "passed you" anywhere. The row shows only on This week and
+  only with someone else in the circle; the sheet is the week's order, each
+  day's most in gold, a day not come yet a dot. `Standing.weekDays`
+  (`weekDayKeys`, Saturday to today) is this week only: no earlier weeks
+  leave the server. Privacy policy updated the same day. Names placed over a star stop 8px over
   `STARS_TOP`, under the switch's line. `pnpm test:circles`.
   **The streak reminder is outside that turn and goes every day** at the time
   set, while the goal is unmet: the owner restated it the same day ("that way
