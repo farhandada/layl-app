@@ -33,7 +33,8 @@ const API_URL = "https://mp3quran.net/api/v3/reciters?language=eng";
 /** Names verified present in the API. Matched case-insensitively as substrings. */
 const CURATED = [
   "Abdulbasit Abdulsamad",
-  "Mishary Alafasi",
+  // Mishary Alafasi was here: deleted from the library at the owner's word
+  // (Dec 11 2026). Kept off this list so a seed never brings him back.
   "Maher Al-Muaiqly",
   "Saud Al-Shuraim",
   "Saad Al-Ghamdi",
