@@ -352,9 +352,16 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   measured through `zoom` (`pnpm test:discover-words`). **Short ayat are
   favoured by weight, never by a bar** (`lengthWeight`, `LONG_SURAH_FLOOR`):
   no passage is kept out of Discover for its length of ayah.
-  Passages lit word by word all the way are favoured the same way
-  (`wordWeight`), never cut to suit;
-  the owner wants word times at 100%: pass more, never loosen a check.
+  **Only passages lit word by word all the way are offered** (the owner,
+  Dec 11 2026; `litAllTheWay`, recordings with no words skipped up front by
+  `wordedTracks`): a whole passage kept or left, never cut to suit. A
+  reciter with no words measured is out of Discover until
+  `pnpm words:measure` reaches them. The owner wants word times at 100%:
+  pass more, never loosen a check. `pnpm test:clip-feed-fill`.
+- The first slide's night scene is fetched and decoded with the feed
+  (`holdScenes` in `warm()`, one `feedScenes` for slides and fetch): drawn
+  before its picture was in, the glow showed and the scene faded in over it
+  (`pnpm test:discover-arrive`).
 - A night scene sits behind each passage (`lib/clip-scene.ts`: what it
   names, else its theme's mood; pictures from `pnpm scenes:build`). Sky, land
   and water only — never Paradise, the Fire, people, animals or angels; no

@@ -1843,6 +1843,32 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
     Going back (rule 3 and "heard again") is the largest class. No check
     loosened; work on passing more stays in scratch until proven.
   - `pnpm test:clips`.
+- **Discover offers only passages lit word by word all the way** (Dec 11
+  2026). The owner: "for discover only put ayahs that we have the word for
+  word follow along good to go". Until then `wordWeight` drew a passage
+  not lit all the way a twentieth as often; now `litAllTheWay`
+  (lib/clips.ts) leaves it out, whole: still never cut to the ayat that
+  light. Production that day: 2,063 of 7,350 passages lit all the way, in
+  1,052 of 2,439 recordings; 19 of 28 reciters. The 9 left out were the
+  mp3quran reciters published that morning, with no words measured at all
+  (0%, not low). Asked, the owner picked "strict now + measure them": a
+  `words:measure --all --write-every 50` run (1,127 recordings, ~18.5h,
+  log `~/.cache/layl-words/new-reciters-dec11.log`) brings them back as
+  it writes. Drawn blind, every pick of those reciters came back empty
+  until `noPassage` learnt it, so `wordedTracks` (lib/clip-feed.ts) leaves
+  recordings with no words out of the draw: ids only, 8 MB read in 95 ms
+  on production, kept two minutes. `pnpm test:clip-feed-fill` now carries
+  a recording with no words and one with its last ayah unlit (fails 10/10
+  pages with the rule off).
+- **The night scene is there from the first frame** (Dec 11 2026). The
+  owner: opening Discover it showed a background "then switches like 0.5
+  seconds later". Read frame by frame: one picture, at opacity 0 for the
+  first frame and fading for 37 of 77 frames over the plain glow; the
+  picture was asked for only once the slide was drawn. `warm()` now
+  fetches and decodes the first passage's picture with the feed
+  (`holdScenes`, the same `feedScenes` as the slides), the next slides'
+  come with their audio, and the worker keeps /discover-scenes/ per build.
+  After: 0 of 81 frames without it.
 - **The first passage is seated before the Discover tab is tapped**
   (`seat` in `lib/clip-stream.ts`, Nov 20 2026), so the tap is play() alone.
   It began as an experiment, because the panel could not say whether the

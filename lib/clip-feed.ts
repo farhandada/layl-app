@@ -5,7 +5,7 @@ import "server-only";
 import { Prisma } from "@/app/generated/prisma/client";
 import { currentAccount } from "@/lib/account";
 import { followAlongOffered, MEASURED_METHODS, parseAyahTimeline } from "@/lib/ayah-timeline";
-import { lengthWeight, makeClips, noneBackToBack, pickWeighted, runWeight, SHORT_AYAH_LETTERS, tasteWeight, themeWeight, wordWeight } from "@/lib/clips";
+import { lengthWeight, litAllTheWay, makeClips, noneBackToBack, pickWeighted, runWeight, SHORT_AYAH_LETTERS, tasteWeight, themeWeight } from "@/lib/clips";
 import { prisma } from "@/lib/prisma";
 import { ayahOwnText, loadBySurah } from "@/lib/quran-corpus";
 import { getTracksByIds } from "@/lib/queries";
@@ -81,6 +81,28 @@ const noPassage = new Map<string, number>();
 const NO_PASSAGE_MS = 6 * 3_600_000;
 /** 4 × SPARE × count recordings read at most: past any one reciter's library. */
 const MAX_DRAWS = 4;
+
+/**
+ * Recordings with any word measured. One with none holds no passage lit all
+ * the way (litAllTheWay), and drawn anyway it costs a page its pick: on Dec
+ * 11 2026 nine reciters (1,026 recordings) had none yet, and a page drawn
+ * blind came back short until noPassage had learnt each one. Only ids come
+ * back; on production that day the query read 8 MB of timelines in 95 ms,
+ * so it is kept two minutes, and not at all in development (a test's
+ * throwaway recordings are new each run).
+ */
+let worded: { ids: Set<string>; until: number } | null = null;
+const WORDED_MS = 2 * 60_000;
+async function wordedTracks(): Promise<Set<string>> {
+  if (worded && worded.until > Date.now() && process.env.NODE_ENV === "production") return worded.ids;
+  const rows = await prisma.$queryRaw<{ id: string }[]>`
+    SELECT id FROM "Track"
+    WHERE "publishedAt" IS NOT NULL
+      AND jsonb_typeof("ayahTimings"->'words') = 'array'
+      AND jsonb_array_length("ayahTimings"->'words') > 0`;
+  worded = { ids: new Set(rows.map((r) => r.id)), until: Date.now() + WORDED_MS };
+  return worded.ids;
+}
 
 /**
  * What counts as newly added, and how much of a page it gets. The owner, Nov
@@ -210,7 +232,7 @@ async function drawClipFeed({
   pick?: { surah: number; ayah: number };
 }): Promise<FeedClip[]> {
   const { accountId } = await currentAccount();
-  const [candidates, follows, listened, tastes, crowd, hearts, themeTastes] = await Promise.all([
+  const [candidates, follows, listened, tastes, crowd, hearts, themeTastes, withWords] = await Promise.all([
     prisma.track.findMany({
       where: { publishedAt: { not: null }, surahNumber: { not: null }, ayahTimings: { not: Prisma.DbNull } },
       select: { id: true, reciterId: true, surahNumber: true, publishedAt: true },
@@ -222,6 +244,7 @@ async function drawClipFeed({
     prisma.favorite.groupBy({ by: ["trackId"], _count: { _all: true } }),
     // This account's own rows only: a theme's weight is never a crowd's.
     prisma.clipThemeTaste.findMany({ where: { accountId }, select: { theme: true, heard: true, skipped: true, liked: true } }),
+    wordedTracks(),
   ]);
   // What this listener's own likes and stays say about each theme
   // (themeWeight): favoured or eased, never removed.
@@ -245,7 +268,10 @@ async function drawClipFeed({
   const followedIds = new Set(follows.map((f) => f.reciterId));
   const now = Date.now();
   const eligible = candidates.filter(
-    (c) => (!following || followedIds.has(c.reciterId)) && !((noPassage.get(c.id) ?? 0) > now),
+    (c) =>
+      (!following || followedIds.has(c.reciterId)) &&
+      withWords.has(c.id) &&
+      !((noPassage.get(c.id) ?? 0) > now),
   );
   if (eligible.length === 0) return [];
 
@@ -404,9 +430,16 @@ async function drawClipFeed({
       const n = a.text.split(/\s+/).filter(Boolean).length;
       return a.wordOrder ? a.wordOrder.every((k) => k < n) : a.wordStarts.length === n;
     };
+    // By time, not by number: a reciter who goes back has an ayah twice.
+    const insideOf = (c: { startSeconds: number; endSeconds: number }) =>
+      ayat.filter((a) => a.ayah > 0 && a.startSeconds >= c.startSeconds - 0.01 && a.endSeconds <= c.endSeconds + 0.01);
     // Whole sections of the surah only (lib/clips.ts): a passage that makes
-    // sense on its own, or none from this recording.
-    const clips = makeClips(ayat, sectionEnds(row.surahNumber));
+    // sense on its own, or none from this recording. And only one lit word
+    // by word all the way (litAllTheWay, the owner's ask Dec 11 2026).
+    const clips = makeClips(ayat, sectionEnds(row.surahNumber)).filter((c) => {
+      const inside = insideOf(c);
+      return litAllTheWay(inside.filter(litByWord).length, inside.length);
+    });
     if (clips.length === 0) { none(); continue; }
     const holding = pick && row.surahNumber === pick.surah
       ? clips.find((c) => c.ayahFrom <= pick.ayah && c.ayahTo >= pick.ayah)
@@ -414,12 +447,8 @@ async function drawClipFeed({
     // Only the first asked-for recording that has the ayah leads; the rest
     // fall back to the ordinary draw.
     if (pick && row.surahNumber === pick.surah && !holding) continue;
-    // By time, not by number: a reciter who goes back has an ayah twice.
-    const insideOf = (c: (typeof clips)[number]) =>
-      ayat.filter((a) => a.ayah > 0 && a.startSeconds >= c.startSeconds - 0.01 && a.endSeconds <= c.endSeconds + 0.01);
     // Which passage of the recitation: mostly one of short ayat (lengthWeight)
-    // that follows along word by word all the way (wordWeight) and runs no
-    // more than two minutes (runWeight).
+    // that runs no more than two minutes (runWeight).
     const clip =
       holding && feed.length === 0
         ? holding
@@ -427,7 +456,6 @@ async function drawClipFeed({
             clips,
             (c) =>
               lengthWeight(Math.max(0, ...insideOf(c).map((a) => a.text.length))) *
-              wordWeight(insideOf(c).filter(litByWord).length, insideOf(c).length) *
               runWeight(c.endSeconds - c.startSeconds) *
               leanOf(row.surahNumber ? themeOfPassage(row.surahNumber, c.ayahFrom, c.ayahTo) : null),
             Math.random(),

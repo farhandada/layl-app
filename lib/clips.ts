@@ -99,7 +99,7 @@ export const MAX_JOIN_SECONDS = 4;
  * inside stretches of ayat lit word by word, to raise how much of the feed
  * follows along all the way. It made passages out of whichever ayat happened
  * to have measured words — most of the lone ayat above — and is gone: word by
- * word is a weight among whole passages (wordWeight), never a place to cut.
+ * word decides which whole passages are offered (litAllTheWay), never where to cut.
  */
 export function makeClips(ayat: ClipAyah[], sectionEnds: number[]): Clip[] {
   const clips: Clip[] = [];
@@ -204,22 +204,19 @@ export function lengthWeight(longestAyahLetters: number): number {
 }
 
 /**
- * How often a passage comes up, by how many of its ayat light word by word.
- * The owner, Dec 5 2026, asked "yes" to favouring passages that follow
- * along all the way: a passage that opens on an ayah lit whole (every word
- * white) and then one lit word by word reads as white, then grey, then the
- * glow. Measured on production that day, inside each recording: 31% of
- * what was drawn lit word by word throughout; with this weight, 45%.
- * A weight and never a bar, as lengthWeight: a passage with no measured
- * words still turns up (a twentieth as often), so no part of the Qur'an
- * leaves the feed because its words haven't passed yet. It is also the only
- * thing word by word does to the feed: no passage is cut to suit it
- * (makeClips).
+ * Whether a passage may be offered: every ayah in it lit word by word.
+ * The owner, Dec 11 2026: "for discover only put ayahs that we have the
+ * word for word follow along good to go". Until then (Dec 5) this was a
+ * weight, passages lit all the way drawn more often and the rest a
+ * twentieth as often; now the rest are not drawn at all. Measured on
+ * production that day: 2,063 of 7,350 passages lit all the way, in 1,052
+ * of 2,439 recordings; the 9 reciters added that day had no words measured
+ * yet and were out of Discover until they were. Whole passages are kept or
+ * left, never cut to the ayat that light (makeClips): the rule that a clip
+ * is whole sections stands above this one.
  */
-export const WORDS_UNLIT_FLOOR = 0.05;
-export function wordWeight(litAyat: number, ayat: number): number {
-  if (ayat === 0 || litAyat >= ayat) return 1;
-  return WORDS_UNLIT_FLOOR + 0.2 * (litAyat / ayat);
+export function litAllTheWay(litAyat: number, ayat: number): boolean {
+  return ayat > 0 && litAyat === ayat;
 }
 
 /**

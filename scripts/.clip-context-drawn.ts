@@ -25,7 +25,7 @@ import { timedAyat } from "../lib/track-ayat";
     withClip++; total += clips.length;
     surahs.set(tl.surahNumber, surahs.get(tl.surahNumber)! + 1); reciters.set(r.reciterId, reciters.get(r.reciterId)! + 1);
     const inside = (c: C.Clip) => ayat.filter((a) => a.ayah > 0 && a.startSeconds >= c.startSeconds - 0.01 && a.endSeconds <= c.endSeconds + 0.01);
-    const w = clips.map((c) => C.lengthWeight(Math.max(0, ...inside(c).map((a) => a.text.length))) * C.wordWeight(inside(c).filter(lit).length, inside(c).length) * ((C as any).runWeight ? (C as any).runWeight(c.endSeconds - c.startSeconds) : 1));
+    const w = clips.map((c) => C.lengthWeight(Math.max(0, ...inside(c).map((a) => a.text.length))) * ((C as any).wordWeight ? (C as any).wordWeight(inside(c).filter(lit).length, inside(c).length) : 1) * ((C as any).runWeight ? (C as any).runWeight(c.endSeconds - c.startSeconds) : 1));
     const sum = w.reduce((a, b) => a + b, 0);
     clips.forEach((c, i) => {
       const p = w[i] / sum; const s = starts.has(c.ayahFrom), e = endSet.has(c.ayahTo);
