@@ -42,16 +42,18 @@ export async function findInviteGroup(code: string) {
   // An open link's page never lists who joined: they are strangers to each
   // other, and the names are only for the owner's Testers screen.
   if (group.spots !== null) {
-    return { id: group.id, name: group.name, members: [], spotsLeft: Math.max(0, group.spots - (await listenersOnLayl())) };
+    const taken = await listenersOnLayl();
+    return { id: group.id, name: group.name, members: [], spots: group.spots, taken, spotsLeft: Math.max(0, group.spots - taken) };
   }
-  return { id: group.id, name: group.name, members, spotsLeft: null };
+  return { id: group.id, name: group.name, members, spots: null, taken: null, spotsLeft: null };
 }
 
 /**
  * Everyone on Layl so far, against an open link's spots: the owner, Dec 9
  * 2026, "we alr have a good amt o users... we just want 40", so the 40 is
- * the whole app, not this link's joiners, and the page says only what is
- * left ("28 spots left", never "12/40"). Not the owner, not the one
+ * the whole app, not this link's joiners. The page said only what was left
+ * ("28 spots left") until Dec 11 2026, when the owner raised the link to 45
+ * and asked for the count out of the total ("41 out of 45"). Not the owner, not the one
  * tutorial account, not anyone switched off (switching one off frees a spot).
  */
 export async function listenersOnLayl(db: Pick<typeof prisma, "account"> = prisma) {

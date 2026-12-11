@@ -52,6 +52,8 @@ export default async function GroupInvitePage({
       <OpenJoin
         code={typed!}
         spotsLeft={group.spotsLeft}
+        taken={group.taken!}
+        spots={group.spots!}
         error={(await searchParams).error === "name"}
         inSafari={inApp ? `x-safari-https://${host}/g/${typed}` : null}
       />
@@ -103,13 +105,14 @@ const BOX =
 /**
  * An open link (InviteGroup.spots): two boxes, first name and last initial,
  * and Join (the owner's pick, Dec 9 2026: mock-up 1's boxes, worded "As
- * friends will see you", with 2's spots left and 1's code line under it).
+ * friends will see you", with 2's spots line and 1's code line under it;
+ * since Dec 11 the line reads "41 of 45 spots taken", the owner's ask).
  * No word "name" on a box: iOS offers Contact AutoFill for it (CLAUDE.md).
  * Inside Instagram it is walled off until opened in the phone's own browser
  * (InAppGate), as a tester's own invite is (app/join/[code]/page.tsx), so the
  * sign-in lands where Add to Home Screen is.
  */
-function OpenJoin({ code, spotsLeft, error, inSafari }: { code: string; spotsLeft: number; error: boolean; inSafari: string | null }) {
+function OpenJoin({ code, spotsLeft, taken, spots, error, inSafari }: { code: string; spotsLeft: number; taken: number; spots: number; error: boolean; inSafari: string | null }) {
   const full = spotsLeft === 0;
   return (
     <main className="relative flex min-h-dvh flex-col overflow-hidden bg-bg">
@@ -159,7 +162,7 @@ function OpenJoin({ code, spotsLeft, error, inSafari }: { code: string; spotsLef
         )}
         {!full && (
           <p className="mt-4 text-[14px] font-semibold text-accent">
-            {spotsLeft} {spotsLeft === 1 ? "spot" : "spots"} left
+            {Math.min(taken, spots)} of {spots} spots taken
           </p>
         )}
         <a href="/login" className="mt-1 flex h-12 items-center justify-center text-sm font-semibold text-muted">
