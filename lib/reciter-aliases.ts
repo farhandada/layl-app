@@ -28,6 +28,18 @@ export const RECITER_ALSO_KNOWN_AS: Readonly<Record<string, readonly string[]>> 
   "Abu Bakr Al Shatri": ["أبو بكر الشاطري"],
   "Hani Arrifai": ["Hani Ar-Rifai", "هاني الرفاعي"],
   "Ahmad Al-Ajmy": ["أحمد العجمي"],
+  // Seeded from mp3quran Dec 10 2026 under the spellings in wide use; the
+  // first alias of each is mp3quran's own.
+  "Abdul Rahman Al-Sudais": ["Abdulrahman Alsudaes", "Sudais", "Abdurrahman As-Sudais", "عبدالرحمن السديس", "عبد الرحمن السديس"],
+  "Mahmoud Khalil Al-Husary": ["Mahmoud Khalil Al-Hussary", "Husary", "Hussary", "Al-Husari", "محمود خليل الحصري"],
+  "Muhammad Ayyub": ["Mohammed Ayyub", "Ayoub", "محمد أيوب"],
+  "Ali Jaber": ["Ali Jabir", "علي جابر"],
+  "Raad Al-Kurdi": ["Raad Al Kurdi", "Raad Muhammad Al-Kurdi", "رعد الكردي", "رعد محمد الكردي"],
+  "Idrees Abkar": ["Idrees Abkr", "Idris Abkar", "إدريس أبكر"],
+  "Nasser Al-Qatami": ["Nasser Alqatami", "Qatami", "ناصر القطامي"],
+  "Bandar Baleela": ["Bandar Balilah", "Bandar Balila", "بندر بليله", "بندر بليلة"],
+  "Khalid Al-Jalil": ["Khalid Al-Jileel", "Khalid Al-Jaleel", "خالد الجليل"],
+  "Fares Abbad": ["Faris Abbad", "فارس عباد"],
   "Saad Al-Ghamdi": ["سعد الغامدي"],
   "Youssef Gebril": ["Jibril", "Jibreel"],
   // Seeded Dec 3 2026 from mp3quran, which spells him "Hasan Saleh".

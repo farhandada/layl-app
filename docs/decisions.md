@@ -3829,6 +3829,39 @@ his alone. mp3quran's timings for him were taken where the audio after the
 published end is measured silent (his files close on 60-110s of it); his
 timeline for At-Tawbah ends inside 9:129 and stays refused.
 
+### Ten more streamed reciters (Dec 10 2026)
+
+The owner: more reciters, "free for me to host… nothing we have to scrape".
+mp3quran's API is free and its CDN serves Range and `Access-Control-Allow-Origin: *`,
+so these stream like the first ten, nothing in R2. Picked from the 115 reads
+mp3quran publishes ayah timings for, so each has follow-along on arrival:
+Sudais, Husary (Hafs murattal, r1), Muhammad Ayyub (murattal, r1), Ali Jaber,
+Raad Al-Kurdi, Idrees Abkar, Nasser Al-Qatami, Bandar Baleela, Khalid Al-Jalil,
+Fares Abbad.
+
+- *Checked before seeding, all 1,140 files* (first 400 KB of each, Range): one
+  bitrate in every frame and no Xing/VBRI header (CBR, which iOS seeking and
+  Discover's byte cuts need), and the left channel within 6 dB of the mono mix
+  (Hassan Saleh's flipped files read tens of dB apart). All passed.
+  **Abdullah Al-Juhani was dropped**: his files carry a Xing header and mixed
+  frame rates (128 mostly, 32/160/192 in places), i.e. VBR, and the fix (a
+  CBR copy in R2) is the storage this was meant not to spend. Khalid Al-Jalil
+  took his place.
+- *Seeded as drafts under the spelling in wide use* (`seed.ts --draft --as=`),
+  mp3quran's spelling kept as an alias. A bare `pnpm seed` against production
+  would have duplicated the first ten: they sit at the old serverN addresses
+  and the API now answers with cdn.mp3quran.net ones.
+- *Honorifics* by `backfill-honorifics.ts`'s bar (formal position or scholarly
+  standing, else Qari): Sheikh for Sudais (imam of the Haram, head of its
+  presidency), Husary (Shaykh al-Maqari' of Egypt), Ayyub (imam of the
+  Prophet's Mosque, professor), Ali Jaber and Bandar Baleela (imams of the
+  Haram, doctorates); the other five Qari.
+- *Lengths*: `lengths:check` 0 wrong of 1,140. *Timings*: `ayat:published`
+  wrote 1,127 and refused 13 (published end past our file, a voiced tail, or
+  Al-Fatihah published as 6 ayat). With nothing stored to agree with, the
+  check is the publisher's own read for that exact folder plus the length and
+  tail rules, as for Hassan Saleh.
+
 ### Link imports are stored 96k mono (Dec 1 2026)
 
 `lib/extract.ts` encoded 160k stereo CBR and kept stereo on purpose (a

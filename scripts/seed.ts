@@ -7,6 +7,19 @@
  *   pnpm seed                 curated set of well-known reciters
  *   pnpm seed --all           every reciter the API lists (241, very large)
  *   pnpm seed --reciter=Ajmy  only reciters whose name contains "Ajmy"
+ *   pnpm seed --reciter="Idrees Abkr" --as="Idrees Abkar" --draft
+ *
+ * --as names a new reciter in the spelling in wide use rather than
+ * mp3quran's own ("Abkr", "Alsudaes"); the API's name goes into
+ * lib/reciter-aliases.ts for search. It needs exactly one match.
+ * --draft leaves the tracks unpublished: a seed lands with no length, no
+ * loudness and no timings, so a new reciter is published once those are in
+ * and his files have been checked (CBR, both channels the right way round).
+ *
+ * Never run a bare `pnpm seed` against production: the library holds the
+ * curated ten under the old serverN.mp3quran.net addresses and the API now
+ * answers with cdn.mp3quran.net ones, so nothing would be skipped as a
+ * duplicate and every surah would arrive a second time.
  *
  * Re-running is safe: tracks are keyed on their source URL and skipped if present.
  */
@@ -65,6 +78,8 @@ async function main() {
   const all = args.includes("--all");
   const filterArg = args.find((a) => a.startsWith("--reciter="));
   const filter = filterArg?.slice("--reciter=".length).toLowerCase();
+  const asArg = args.find((a) => a.startsWith("--as="))?.slice("--as=".length).trim();
+  const draft = args.includes("--draft");
 
   console.log("Fetching reciter list…");
   const res = await fetch(API_URL, { redirect: "follow" });
@@ -91,6 +106,10 @@ async function main() {
     return;
   }
 
+  if (asArg && selected.length !== 1) {
+    throw new Error(`--as needs exactly one reciter; --reciter matched ${selected.length}`);
+  }
+
   console.log(`Seeding ${selected.length} reciter(s)…\n`);
   let totalAdded = 0;
 
@@ -102,8 +121,8 @@ async function main() {
     }
 
     const reciter = await prisma.reciter.upsert({
-      where: { name: entry.name },
-      create: { name: entry.name, bio: moshaf.name },
+      where: { name: asArg ?? entry.name },
+      create: { name: asArg ?? entry.name, bio: moshaf.name },
       update: {},
     });
 
@@ -125,7 +144,7 @@ async function main() {
       // Published as it lands: the surah is mp3quran's own label for the
       // file, not a guess. Without it every seeded track was a draft, out of
       // every list — Hassan Saleh's 114 sat unseen for a day (Dec 4 2026).
-      publishedAt: new Date(),
+      publishedAt: draft ? null : new Date(),
     }));
 
     const { count } = await prisma.track.createMany({
@@ -135,7 +154,7 @@ async function main() {
 
     totalAdded += count;
     console.log(
-      `  ${entry.name}: ${count} added${
+      `  ${reciter.name}: ${count} added${draft ? " as drafts" : ""} from ${moshaf.server}${
         count < rows.length ? ` (${rows.length - count} already present)` : ""
       }`,
     );

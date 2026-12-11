@@ -73,6 +73,18 @@ const READS: Record<string, number> = {
   shatri: 4,
   // Hassan Saleh, seeded Dec 3 2026: folder_url hassan-saleh/r1/ is read 299.
   "hassan-saleh/r1": 299,
+  // Seeded Dec 10 2026, each the read whose folder_url is the very folder
+  // seeded (api/v3/ayat_timing/reads), as Hassan Saleh's was.
+  "abdulrahman-sudais/r1": 54,
+  "mahmoud-husary/r1": 118,
+  "muhammad-ayyub/r1": 109,
+  "ali-jaber/r1": 76,
+  "raad-kurdi/r1": 221,
+  "idrees-abkar/r1": 12,
+  "nasser-qatami/r1": 86,
+  "bandar-baleela/r1": 217,
+  "khalid-jalil/r1": 20,
+  "fares-abbad/r1": 81,
 };
 
 /**
