@@ -428,6 +428,11 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   the worker and `pnpm sources:credits` at home, no proxy). A clip opens at
   `opensAtSeconds` (stored start + front cut, floored, never late); a
   mushaf's page is kept only once it answers. `pnpm test:credits`.
+  **Who posted it shows under the reciter** in the player and on Discover
+  (`components/credit-line.tsx`, `creditLine`; the owner's pick Dec 11
+  2026, Credits behind ⋮ wasn't found): one tap to the original, a Discover
+  passage at its own moment (`sourceSecondsAt`); the line's height is held
+  so nothing moves (`pnpm test:phone credit`).
 - **"Is this yours?" is public** (`app/claim`, `app/api/claim`: refuses
   before any query, then one insert; matched on Add). Take down unpublishes
   every recitation from that source and `takenDown` keeps the details save

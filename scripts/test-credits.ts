@@ -4,7 +4,7 @@
  * rounded down so the link never opens after the recitation has begun.
  * The links are real ones from production, Dec 10 2026.
  */
-import { describeSource, formatOpensAt, mushafPage, opensAtSeconds, platformOf } from "../lib/credits";
+import { creditLine, describeSource, formatOpensAt, mushafPage, opensAtSeconds, platformOf, sourceSecondsAt } from "../lib/credits";
 
 let fail = 0;
 const check = (label: string, got: unknown, want: unknown) => {
@@ -49,6 +49,26 @@ check("mushaf, page not checked yet: the file itself", [unchecked?.who, unchecke
 check("quran central", describeSource({ sourceUrl: "https://podcasts.qurancentral.com/sajjad-gul/018.mp3", sourceStartSeconds: 0, editMap: null }, null)?.who, "Quran Central");
 check("a sent file has no source", describeSource({ sourceUrl: null, sourceStartSeconds: 0, editMap: null }, null), null);
 check("an upload key has no source", describeSource({ sourceUrl: "upload:abc", sourceStartSeconds: 0, editMap: null }, null), null);
+
+console.log("\n=== a Discover passage opens where it starts ===");
+// The passage's start is in edited time; the source time is the stored
+// audio's start plus the edited time put back where the cuts were.
+check("no edits: start plus the moment", sourceSecondsAt(440.2, null, 600, 95.9), 536);
+check("a Fatihah cut off the front is added back", sourceSecondsAt(100, v2([{ start: 0, end: 41.5, keep: false }, { start: 41.5, end: 200, keep: true }]), 200, 10), 151);
+check("past a cut in the middle, the cut is added back", sourceSecondsAt(0, v2([{ start: 0, end: 50, keep: true }, { start: 50, end: 60, keep: false }, { start: 60, end: 200, keep: true }]), 200, 70), 80);
+check("before that cut, nothing added", sourceSecondsAt(0, v2([{ start: 0, end: 50, keep: true }, { start: 50, end: 60, keep: false }, { start: 60, end: 200, keep: true }]), 200, 40), 40);
+const passage = describeSource({ sourceUrl: "https://www.youtube.com/watch?v=-2FxQeERZlU", sourceStartSeconds: 440.2, editMap: null, durationSeconds: 600 }, credit, 95.9);
+check("passage link opens at its moment", [passage?.opensAt, passage?.href], [536, "https://www.youtube.com/watch?v=-2FxQeERZlU&t=536s"]);
+const reelPassage = describeSource({ sourceUrl: "https://www.instagram.com/reel/DBccIbxJ51j/", sourceStartSeconds: 0, editMap: null, durationSeconds: 60 }, credit, 20);
+check("a reel passage opens whole", [reelPassage?.opensAt, reelPassage?.href], [null, "https://www.instagram.com/reel/DBccIbxJ51j/"]);
+
+console.log("\n=== the line under the reciter ===");
+check("names who posted it", creditLine(clip!, "Ahmed Ali"), "Irving Masjid on YouTube");
+check("the reciter's own channel: platform alone", creditLine({ ...clip!, who: "Hassan Saleh" }, "Hassan Saleh"), "YouTube");
+check("own channel, spelled with a dash", creditLine({ ...clip!, who: "hassan-saleh" }, "Hassan Saleh"), "YouTube");
+check("no account fetched: platform alone", creditLine(whole!, "Hassan Saleh"), "YouTube");
+check("a reel names its account", creditLine(reel!, "Abdullah Abualnaja"), "Tajweed Institute on Instagram");
+check("a mushaf is its site", creditLine(mushaf!, "Maher Al-Muaiqly"), "mp3quran.net");
 
 console.log("\n=== mushaf pages ===");
 check("mp3quran", mushafPage("https://server12.mp3quran.net/maher/004.mp3"), "https://mp3quran.net/eng/maher");

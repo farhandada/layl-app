@@ -10,6 +10,7 @@ import { prisma } from "@/lib/prisma";
 import { ayahOwnText, loadBySurah } from "@/lib/quran-corpus";
 import { getTracksByIds } from "@/lib/queries";
 import { timedAyat } from "@/lib/track-ayat";
+import { describeSource, type CreditSource } from "@/lib/credits";
 import type { PlayerTrack } from "@/lib/types";
 
 /**
@@ -47,6 +48,12 @@ export type FeedClip = {
    * theme itself stays on the server; it is not a label to show.
    */
   scene: SceneChoice;
+  /**
+   * Who posted the recitation, opening the original where this passage
+   * starts (lib/credits.ts, components/credit-line.tsx); null for a file
+   * with no link.
+   */
+  credit: CreditSource | null;
 };
 
 /**
@@ -357,7 +364,15 @@ async function drawClipFeed({
   const [timings, tracks] = await Promise.all([
     prisma.track.findMany({
       where: { id: { in: ids }, publishedAt: { not: null } },
-      select: { id: true, ayahTimings: true, editMap: true, durationSeconds: true, surahNumber: true },
+      select: {
+        id: true,
+        ayahTimings: true,
+        editMap: true,
+        durationSeconds: true,
+        surahNumber: true,
+        sourceUrl: true,
+        sourceStartSeconds: true,
+      },
     }),
     getTracksByIds(ids),
   ]);
@@ -435,6 +450,7 @@ async function drawClipFeed({
         ...(a.wordOrder ? { wordOrder: a.wordOrder } : {}),
       })),
       following: followedIds.has(track.reciterId),
+      credit: null,
       scene: sceneFor({
         id: `${id}:${clip.ayahFrom}-${clip.ayahTo}`,
         theme: row.surahNumber ? themeOfPassage(row.surahNumber, clip.ayahFrom, clip.ayahTo) : null,
@@ -442,6 +458,20 @@ async function drawClipFeed({
         longestAyahLetters: Math.max(0, ...inside.map((a) => a.text.length)),
       }),
     });
+  }
+  // Who posted each, in one query for the page (what the Credits sheet asks
+  // one at a time), each opening its video where the passage starts.
+  const urls = [...new Set(feed.map((c) => timingOf.get(c.track.id)?.sourceUrl).filter((u): u is string => !!u))];
+  const credits = urls.length
+    ? await prisma.sourceCredit.findMany({
+        where: { sourceUrl: { in: urls } },
+        select: { sourceUrl: true, channel: true, postedAt: true, pageUrl: true, reachable: true },
+      })
+    : [];
+  const creditOf = new Map(credits.map((c) => [c.sourceUrl, c]));
+  for (const c of feed) {
+    const row = timingOf.get(c.track.id)!;
+    c.credit = describeSource(row, row.sourceUrl ? (creditOf.get(row.sourceUrl) ?? null) : null, c.startSeconds);
   }
   // Again on what survived: a recitation with no usable passage drops out
   // and can leave two by one reciter side by side.

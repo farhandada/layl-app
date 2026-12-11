@@ -36,6 +36,7 @@ import WaitRing from "@/components/wait-ring";
 import { queueSource } from "@/lib/play-queue";
 import { emitFavoriteChanged, onFavoriteChanged } from "@/lib/streak-event";
 import { scrollBehavior } from "@/lib/motion";
+import CreditLine, { useTrackCredit } from "@/components/credit-line";
 import { SleepLabel } from "@/components/sleep-timer";
 import StopAfterSheet from "@/components/stop-after-sheet";
 import { useScreenAwake } from "@/lib/screen-awake";
@@ -168,6 +169,8 @@ export default function NowPlayingSheet({
   // The screen stays on while the player is open and playing: its card (and
   // follow-along, drawn inside this sheet) is read along (lib/screen-awake.ts).
   useScreenAwake(open && !!current && isPlaying);
+  // Asked only while the player is open: most plays never open it.
+  const credit = useTrackCredit(open && current ? current.id : null);
 
   if (!open || !current) return null;
 
@@ -295,6 +298,8 @@ export default function NowPlayingSheet({
           >
             {current.reciterName}
           </Link>
+          {/* Who posted it, one tap to the original (components/credit-line.tsx). */}
+          <CreditLine source={credit} reciterName={current.reciterName} usage="credits:player" className="mt-1 text-sm text-muted" />
           </div>
           {/* Favourite what's playing without leaving the player. Each
               account's own hearts, testers included. */}

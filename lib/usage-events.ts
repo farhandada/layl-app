@@ -65,6 +65,8 @@ export const USAGE_EVENTS = {
   "sheet:credits": { group: "Features", label: "Opened Credits" },
   "credits:original": { group: "Features", label: "Opened an original" },
   "credits:claim": { group: "Features", label: "Opened Is this yours?" },
+  "credits:player": { group: "Features", label: "Opened an original from the player" },
+  "credits:discover": { group: "Features", label: "Opened an original from Discover" },
   "sheet:streak": { group: "Features", label: "Opened Streak" },
   "sheet:circles": { group: "Features", label: "Opened Circles" },
   "sheet:picture": { group: "Features", label: "Opened Profile picture" },

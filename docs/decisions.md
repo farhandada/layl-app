@@ -4452,6 +4452,31 @@ the profile picture". Approved the plan ("Yes, go") and the redrawn option 1
   no code reads it as a reciter's name. A source that answers "unavailable"
   is kept unreachable (named, nothing to open); any other failure writes
   nothing and is asked again.
+- **Who posted it, under the reciter** (Dec 11 2026). The owner couldn't
+  find Credits behind ⋮: "make it a lil more obvious… maybe not even go
+  onto the 3 dots". Four placements drawn over the real player
+  (`mockups/credits/board-obvious.png`: a line under the reciter, a tag on
+  the cover, "Original" beside Timer, a card under the controls); asked
+  what I thought, I said 1 and the owner said build it. The cover tag
+  covers the reciter's photo, "Original" says nothing of whose, and the
+  card made the player scroll. `components/credit-line.tsx` in the full
+  player and on Discover, under the passage line. It reads "Irving Masjid
+  on YouTube"; where the reciter's own channel posted it, the platform
+  alone (his name is on the line above); no account fetched, the platform
+  alone; a mushaf, its site (`creditLine`). One tap opens the original (the
+  ↗ promises leaving), Credits in ⋮ keeps the date and "Is this yours?".
+  The line's height is held even for a sent file with nothing to credit, so
+  the controls stand still while it loads and from track to track
+  (`pnpm test:phone credit` fails with the height dropped: scrubber 72 →
+  100). The player asks `/api/tracks/[id]/credits` only while open, once
+  per recitation per load; Discover's page brings every passage's credit in
+  one `SourceCredit` query. **A Discover passage opens its video where the
+  passage starts**: its edited start put back through the keep ranges
+  (`sourceSecondsAt`, the inverse of what moved the ayat), plus the stored
+  start. Proven on Abdullah Abualnaja's passage at 446.38s served: matched
+  against the whole YouTube audio (20ms energy, 20s), it sits at 477.34s
+  (0.985; 446.38 scores 0.08); the link opens at 477. Without the cuts put
+  back it would have opened 31s early.
 - **Full mushafs open their page where one exists**, checked when written:
   mp3quran answers 404 for a made-up reciter, so `/eng/<slug>` is kept only on
   a 200. Hassan Saleh's mushaf is on `cdn.mp3quran.net/audio/hassan-saleh/…`

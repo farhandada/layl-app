@@ -1180,6 +1180,57 @@ async function checkPlayingFrom(browser: Browser) {
 }
 
 /**
+ * The credit line under the reciter (components/credit-line.tsx, the owner's
+ * pick Dec 11 2026: Credits behind ⋮ wasn't found). In the player it names
+ * who posted the recitation, opens the original in a new tab, is a 44px
+ * target, and holds its height, so nothing under it moves when it answers.
+ * On Discover every passage carries one, and a YouTube passage opens where
+ * the passage starts, not where the recitation does.
+ */
+async function checkCreditLine(browser: Browser) {
+  const page = await signedInPage(browser);
+  await page.goto(`${BASE}/surah/${process.env.PHONE_CREDIT_SURAH ?? 50}`);
+  await page.locator("button", { hasText: /^Play$/ }).first().tap();
+  await page.waitForFunction(() => {
+    const a = document.querySelector<HTMLAudioElement>("audio:not([data-clip-audio])");
+    return a && !a.paused;
+  }, null, { timeout: 30_000 });
+  await page.evaluate(() => {
+    document.querySelector<HTMLAudioElement>("audio:not([data-clip-audio])")!.muted = true;
+  });
+  await page.locator('button[aria-label="Open now playing"]').tap();
+  const seek = page.locator('.sheet-rise.z-50 input[aria-label="Seek"]');
+  await seek.waitFor();
+  // From the title, not the screen: the sheet is still rising as this reads.
+  const fromTitle = () =>
+    seek.evaluate((e) => Math.round(e.getBoundingClientRect().top - e.closest(".sheet-rise")!.querySelector("h2")!.getBoundingClientRect().top));
+  const before = await fromTitle();
+  const line = page.locator(".sheet-rise.z-50 [data-credit-line]").first();
+  const shown = await line.waitFor({ timeout: 10_000 }).then(() => true).catch(() => false);
+  check("the player credits who posted it", shown, shown ? `"${(await line.innerText()).trim()}"` : "no line (a sent file?)");
+  if (shown) {
+    const after = await fromTitle();
+    check("nothing under it moves as it answers", before === after, `scrubber ${before} → ${after}`);
+    const box = (await line.boundingBox())!;
+    check("the line is a thumb's target", box.height >= 44, `${Math.round(box.height)}px tall`);
+    const [href, target] = await line.evaluate((e) => [e.getAttribute("href"), e.getAttribute("target")]);
+    check("it opens the original, in a new tab", /^https?:\/\//.test(href ?? "") && target === "_blank", `${href} ${target}`);
+  }
+
+  const res = await page.request.get(`${BASE}/api/clips`);
+  const body = (await res.json()) as { clips?: { credit?: { platform: string; opensAt: number | null; href: string | null } | null; startSeconds: number }[] };
+  const clips = body.clips ?? [];
+  check("every Discover passage carries its credit", clips.length > 0 && clips.every((c) => c.credit !== undefined), `${clips.filter((c) => c.credit).length} of ${clips.length} credited`);
+  const yt = clips.filter((c) => c.credit?.platform === "youtube" && c.credit.opensAt !== null);
+  check(
+    "a YouTube passage opens at its own moment",
+    yt.every((c) => c.credit!.opensAt! >= Math.floor(c.startSeconds) && c.credit!.href!.includes(`t=${c.credit!.opensAt}s`)),
+    yt.length ? yt.slice(0, 3).map((c) => `${Math.floor(c.startSeconds)}s → ${c.credit!.opensAt}s`).join(", ") : "none in this draw",
+  );
+  await page.context().close();
+}
+
+/**
  * When a recitation ends, the next one is already loading in that same
  * moment, not a render later. With the phone locked, iOS may freeze a page
  * the instant its sound stops, and the owner's queue stopped there between
@@ -2431,6 +2482,7 @@ async function main() {
     if (want("surahs")) await checkSurahOrder(browser);
     if (want("breaks")) await checkBreaks(browser);
     if (want("from")) await checkPlayingFrom(browser);
+    if (want("credit")) await checkCreditLine(browser);
     if (want("next")) await checkNextOnEnd(browser);
     if (want("sleep")) await checkSleepTimer(browser);
     if (want("wake")) await checkHeldOverPlay(browser);

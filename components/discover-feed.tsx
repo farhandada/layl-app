@@ -7,6 +7,7 @@ import { flushSync } from "react-dom";
 import { Bookmark, Check, Heart, Play } from "lucide-react";
 import IconSwap from "@/components/icon-swap";
 import PrefetchLink from "@/components/prefetch-link";
+import CreditLine from "@/components/credit-line";
 import ReciterAvatar from "@/components/reciter-avatar";
 import SurahArabic from "@/components/surah-arabic";
 import { OPEN_PLAYER_EVENT, PLAYER_CLOSED_EVENT } from "@/components/player-bar";
@@ -32,8 +33,8 @@ import {
   hushClips,
   keepClips,
   nextPlayIs,
-  loadFeed,
   holdScenes,
+  loadFeed,
   moreFeed,
   playClip,
   prepareClip,
@@ -490,8 +491,8 @@ function Feed({ mode }: { mode: FeedMode }) {
     // the openings of the next three, so a thumb moving through them finds
     // each one ready. Only the passage that is sounding is fetched whole.
     for (const c of clips.slice(active + 1, active + 4)) prepareClip(c);
-    keepClips(clips.slice(Math.max(0, active - 1), active + 4));
     holdScenes(clips, active + 1, active + 3);
+    keepClips(clips.slice(Math.max(0, active - 1), active + 4));
     // `sound` reads refs; a slide or a new page is the trigger.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active, clips]);
@@ -1802,6 +1803,16 @@ function Slide({
           </span>
           <SurahArabic number={track.surahNumber} className="text-[17px] text-text/70" />
         </p>
+        {/* Who posted it, opening the original where this passage starts
+            (components/credit-line.tsx, the owner's pick Dec 11 2026). A
+            feed kept from before it was sent has no credit: the line's
+            height alone. */}
+        <CreditLine
+          source={clip.credit ?? null}
+          reciterName={track.reciterName}
+          usage="credits:discover"
+          className="pointer-events-auto text-[13px] text-text/75"
+        />
         <button
           type="button"
           onClick={onContinue}

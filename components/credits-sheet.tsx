@@ -2,10 +2,11 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { ArrowUpRight, ChevronRight, Flag, Globe, Smartphone } from "lucide-react";
+import { ArrowUpRight, ChevronRight, Flag, Smartphone } from "lucide-react";
 import BottomSheet from "@/components/bottom-sheet";
+import { PlatformMark } from "@/components/credit-line";
 import ReciterAvatar from "@/components/reciter-avatar";
-import { formatOpensAt, type CreditSource, type Platform } from "@/lib/credits";
+import { formatOpensAt, type CreditSource } from "@/lib/credits";
 import type { PlayerTrack } from "@/lib/types";
 
 /**
@@ -23,31 +24,6 @@ import type { PlayerTrack } from "@/lib/types";
  */
 
 type Credits = { source: CreditSource | null };
-
-/** Monochrome platform marks, sized to the 44px column the avatar sets. */
-function PlatformMark({ platform }: { platform: Platform }) {
-  if (platform === "youtube")
-    return (
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
-        <path d="M23 7.2a3 3 0 0 0-2.1-2.1C19 4.6 12 4.6 12 4.6s-7 0-8.9.5A3 3 0 0 0 1 7.2 31 31 0 0 0 .5 12a31 31 0 0 0 .5 4.8 3 3 0 0 0 2.1 2.1c1.9.5 8.9.5 8.9.5s7 0 8.9-.5a3 3 0 0 0 2.1-2.1c.4-1.6.5-4.8.5-4.8s0-3.2-.5-4.8zM9.8 15V9l5.7 3-5.7 3z" />
-      </svg>
-    );
-  if (platform === "instagram")
-    return (
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
-        <rect width="20" height="20" x="2" y="2" rx="5" />
-        <circle cx="12" cy="12" r="4.2" />
-        <circle cx="17.6" cy="6.4" r=".6" fill="currentColor" />
-      </svg>
-    );
-  if (platform === "tiktok")
-    return (
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
-        <path d="M16.6 2h-3.4v13.3a2.9 2.9 0 1 1-2.9-2.9c.3 0 .6 0 .8.1V9a6.4 6.4 0 1 0 5.5 6.3V8.6a8 8 0 0 0 4.4 1.4V6.6A4.6 4.6 0 0 1 16.6 2z" />
-      </svg>
-    );
-  return <Globe size={22} aria-hidden />;
-}
 
 const dateFormat = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 

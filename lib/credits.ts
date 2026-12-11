@@ -12,7 +12,7 @@
  * shows the platform alone, a source that stopped answering offers nothing to
  * open, and a start that can't be placed links the whole video.
  */
-import { parseEditMap } from "./edit-map";
+import { isNoOp, keepRanges, parseEditMap, toOriginalTime } from "./edit-map";
 
 export type Platform = "youtube" | "instagram" | "tiktok" | "facebook" | "web";
 
@@ -104,6 +104,26 @@ export function opensAtSeconds(sourceStartSeconds: number, editMap: unknown): nu
   return Math.floor(at);
 }
 
+/**
+ * Where a moment of the recitation as the phone plays it (edited time) is in
+ * the source, in whole seconds, rounded down: a Discover passage opens its
+ * video where the passage starts, not where the recitation does. Edited time
+ * goes back to the stored audio's own offsets through the same keep ranges
+ * lib/track-ayat.ts moved the ayat by, then on by where the stored audio
+ * starts in the source.
+ */
+export function sourceSecondsAt(
+  sourceStartSeconds: number,
+  editMap: unknown,
+  durationSeconds: number,
+  editedSeconds: number,
+): number {
+  const map = parseEditMap(editMap);
+  const original = isNoOp(map) ? editedSeconds : toOriginalTime(keepRanges(map, durationSeconds), editedSeconds);
+  const start = Number.isFinite(sourceStartSeconds) ? Math.max(0, sourceStartSeconds) : 0;
+  return Math.floor(start + Math.max(0, original));
+}
+
 /** The YouTube link at a moment. Shorts take no start, so they're left whole. */
 export function youtubeAt(url: string, seconds: number): string {
   let u: URL;
@@ -131,8 +151,10 @@ export type SourceCreditRow = {
 const MIN_OPENS_AT_SECONDS = 2;
 
 export function describeSource(
-  track: { sourceUrl: string | null; sourceStartSeconds: number; editMap: unknown },
+  track: { sourceUrl: string | null; sourceStartSeconds: number; editMap: unknown; durationSeconds?: number },
   credit: SourceCreditRow | null,
+  /** A moment in edited time to open at instead of the recitation's start (a Discover passage). */
+  atEditedSeconds?: number,
 ): CreditSource | null {
   const url = track.sourceUrl;
   // No link (a file sent from a phone stores none, or an upload: key).
@@ -143,7 +165,12 @@ export function describeSource(
   const reachable = credit?.reachable !== false;
 
   if (platform !== "web") {
-    const at = platform === "youtube" ? opensAtSeconds(track.sourceStartSeconds, track.editMap) : 0;
+    const at =
+      platform !== "youtube"
+        ? 0
+        : atEditedSeconds !== undefined && track.durationSeconds !== undefined
+          ? sourceSecondsAt(track.sourceStartSeconds, track.editMap, track.durationSeconds, atEditedSeconds)
+          : opensAtSeconds(track.sourceStartSeconds, track.editMap);
     const opensAt = at >= MIN_OPENS_AT_SECONDS ? at : null;
     return {
       platform,
@@ -176,4 +203,20 @@ export function formatOpensAt(seconds: number): string {
   const h = Math.floor(seconds / 3600);
   const ss = String(s).padStart(2, "0");
   return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${m}:${ss}`;
+}
+
+/**
+ * The credit line under the reciter, in the player and on Discover (the
+ * owner's pick 1, Dec 11 2026: Credits behind ⋮ wasn't found). It names who
+ * posted it, "Irving Masjid on YouTube", since thanking them is its point.
+ * Where the reciter posted it himself his name is already on the line above,
+ * so the platform alone; with no account fetched, the platform alone too,
+ * never a guess. A published mushaf is its site.
+ */
+export function creditLine(source: CreditSource, reciterName: string): string {
+  if (source.platform === "web") return source.who ?? source.where;
+  if (!source.who) return source.where;
+  const same = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+  if (same(source.who) === same(reciterName)) return source.where;
+  return `${source.who} on ${source.where}`;
 }
