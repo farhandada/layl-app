@@ -9,6 +9,7 @@
  * comment on `findFatihahRecitations` for what these are used for.
  */
 import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
 import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -23,6 +24,20 @@ const MIN_TIMEOUT_MS = 5 * 60_000;
 const TIMEOUT_PER_SECOND_MS = 1_500;
 /** How the words are grouped into lines. Nothing reads the grouping. */
 const LINE_SECONDS = 30;
+
+/**
+ * Words already measured in this process, keyed by the audio's exact bytes.
+ *
+ * The worker measures an upload's words in the pipeline (for the Fatihah and
+ * talk cuts) and the partial-ayat check then measured the same stored file
+ * again, now on the way to posting it: ~21s per 10 min of audio on this Mac
+ * (Dec 11 2026). Same bytes, same model, same answer, so it is kept. Keyed by
+ * a hash of the bytes, never by a name: an import measures its download and
+ * stores a transcode, and those are different bytes and must be measured
+ * separately. A few entries, since a worker handles one recording at a time.
+ */
+const measuredByBytes = new Map<string, TranscriptSegment[]>();
+const MEASURED_KEPT = 4;
 
 /** What scripts/ctc_words.py writes: a word and the seconds it was said in. */
 export type CtcWord = { text: string; start: number; end: number };
@@ -70,6 +85,10 @@ export async function measureWords(
 ): Promise<TranscriptSegment[] | null> {
   if (!PYTHON) return null;
 
+  const key = createHash("sha256").update(await fs.readFile(audioPath)).digest("hex");
+  const known = measuredByBytes.get(key);
+  if (known) return structuredClone(known);
+
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "quran-words-"));
   const outPath = path.join(dir, "words.json");
   const script = path.join(process.cwd(), "scripts", "ctc_words.py");
@@ -86,7 +105,12 @@ export async function measureWords(
     const raw = JSON.parse(await fs.readFile(outPath, "utf8")) as CtcWord[];
 
     const lines = wordsToLines(raw);
-    return lines.length > 0 ? lines : null;
+    if (lines.length === 0) return null;
+    measuredByBytes.set(key, structuredClone(lines));
+    if (measuredByBytes.size > MEASURED_KEPT) {
+      measuredByBytes.delete(measuredByBytes.keys().next().value!);
+    }
+    return lines;
   } catch (err) {
     // Named for the reason lib/forced-align.ts gives: "it quietly didn't run"
     // is the failure that looks like success.

@@ -20,11 +20,13 @@
   <key>WorkingDirectory</key>
   <string>__REPO__</string>
 
-  <!-- Every 5 minutes. Not shorter: each wake-up opens a connection to the
-       production database, and "within five minutes" is already indistinguishable
-       from instant for something that then spends a minute downloading. -->
+  <!-- Every 30 seconds. A wake-up only asks the site whether the queue
+       changed (scripts/import-worker-agent.sh), which the site answers from
+       memory without touching the database, so it costs Neon nothing; only a
+       real change opens a connection. Was 300 (Dec 11 2026): five minutes was
+       most of the wait on a short clip that now goes up in about two. -->
   <key>StartInterval</key>
-  <integer>300</integer>
+  <integer>30</integer>
 
   <!-- Catch up on anything queued while the Mac was off, rather than waiting
        out a full interval after every login. -->

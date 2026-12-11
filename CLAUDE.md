@@ -407,8 +407,10 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   before. "Added" is read off a published recitation with that address,
   never stored. Five links, two files a day. `pnpm test:link-requests`.
 - **A tester's recitation goes up unasked only when every check passes**
-  (`lib/tester-post.ts` `mayPostUnattended`, run by the worker after
-  alignment): one piece, not needsReview, a full range heard from the audio
+  (`lib/tester-post.ts` `mayPostUnattended`, run by the worker after the
+  partial-ayat trim and **before** alignment, which waits until nothing is
+  left to import; `pnpm import:worker` order is import → trim → post, then
+  follow-along): one piece, not needsReview, a full range heard from the audio
   (never a title), confidence ≥ `AUTO_APPLY_CONFIDENCE`, and a reciter the
   library lists or this import made (a hidden reciter is never republished
   by a stranger). Anything else stays a draft: "Waiting for a look". Follow

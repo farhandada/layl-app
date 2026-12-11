@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-# What the launchd agent runs every few minutes. See README's "The import
+# What the launchd agent runs every 30 seconds. See README's "The import
 # queue" section for the install command.
 #
 # A wrapper rather than pointing launchd straight at pnpm, because launchd
@@ -66,10 +66,47 @@ if [ -n "$changed" ] && [ "$changed" = "$seen" ] && [ $(( $(date +%s) - last_dra
   exit 0
 fi
 
+# Blind drains (the site couldn't be asked: a deploy, the VM down, no
+# network) keep the old five-minute pace. Each opens the database, and one
+# every 30 seconds through a long outage would keep Neon awake all the while.
+BLIND_FILE="$LOG_DIR/.last-blind-drain"
+if [ -z "$changed" ]; then
+  last_blind="$(cat "$BLIND_FILE" 2>/dev/null || echo 0)"
+  [ $(( $(date +%s) - last_blind )) -lt 300 ] && exit 0
+  date +%s > "$BLIND_FILE"
+fi
+
 echo "--- $(stamp) drain start (queue changed ${changed:-?}, last seen ${seen:-none})" >> "$LOG"
 # The site, so a tester's recitation the worker posts is told to its sender
 # (lib/tester-post.ts: the Mac has no notification keys; the site does).
-LAYL_SITE_URL="$SITE_URL" pnpm import:worker --drain >> "$LOG" 2>&1
+#
+# Watched until it says it has started. On Dec 10 2026 a drain loaded its
+# env and then sat for ~48 minutes without ever printing "starting", and
+# launchd starts no second copy while one runs, so a tester's link waited 31
+# minutes for pickup. A run that hasn't started within STARTUP_SECONDS is
+# stopped (its own process group only: other tsx jobs on this Mac are left
+# alone) and the next wake-up, 30 seconds on, tries again. Only the start is
+# timed: a real drain prints nothing for many minutes inside one whisper run.
+STARTUP_SECONDS=180
+log_start=$(wc -c < "$LOG")
+set -m
+LAYL_SITE_URL="$SITE_URL" pnpm import:worker --drain >> "$LOG" 2>&1 &
+pid=$!
+set +m
+waited=0
+while kill -0 "$pid" 2>/dev/null; do
+  if tail -c +$((log_start + 1)) "$LOG" | grep -q "\[import-worker\] starting"; then break; fi
+  if [ "$waited" -ge "$STARTUP_SECONDS" ]; then
+    echo "--- $(stamp) stalled before starting after ${STARTUP_SECONDS}s; stopped" >> "$LOG"
+    kill -TERM -- "-$pid" 2>/dev/null
+    sleep 5
+    kill -KILL -- "-$pid" 2>/dev/null
+    break
+  fi
+  sleep 2
+  waited=$((waited + 2))
+done
+wait "$pid"
 status=$?
 echo "--- $(stamp) exit $status" >> "$LOG"
 if [ "$status" -eq 0 ]; then
@@ -94,7 +131,7 @@ if [ "$status" -ne 0 ]; then
   fi
 fi
 
-# Keep the log from growing without bound — this runs every few minutes
+# Keep the log from growing without bound — this runs every 30 seconds
 # forever. Trim to the last 2000 lines, which is a few weeks of quiet runs.
 if [ "$(wc -l < "$LOG")" -gt 4000 ]; then
   tail -n 2000 "$LOG" > "$LOG.tmp" && mv "$LOG.tmp" "$LOG"

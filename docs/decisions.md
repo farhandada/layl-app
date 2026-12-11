@@ -4881,3 +4881,56 @@ to it".
   tap) and Safari's user agent never sees it. The ••• position and menu row
   are from memory; the owner's phone is the check. Backdrop blur doesn't
   show in Playwright's WebKit, so the dim alone was judged (0.92).
+
+### A recitation goes up before its follow-along (Dec 11 2026)
+
+The owner, Dec 11: review the path from putting audio in to it being on the
+app, and make it faster; "users will be able to use that audio much quicker
+before you do the word-for-word … we could do all that stuff later on". Shown
+the review, they picked options 1 and 2 ("Yes, build 1 and 2").
+
+What was measured. The last tester send (Ta-Ha, 21 min, Dec 10): queued
+18:50, claimed 19:21 (31 min wait), track stored 19:41 (19.5 min pipeline),
+drain ended 20:18, so 36.5 min of partial-ayat trim and alignment ran before
+`postForTester`, which sat after `alignAll`, and every job behind it waited
+too. A 1.7-min clip (Dec 9): 26.5 min wait, 1.5 min pipeline, 3.3 min of
+alignment before it went up. On a 10-min file on this Mac (others' runs
+loading it): gate 6s, whisper transcript 146s, CTC words 21s; alignment's
+own whisper pass (`fine`) 114s. All 402 queue jobs in 60 days were links; no
+file upload had been through the queue, so the file path is unmeasured.
+
+1. **Import, trim, post; follow-along after** (`scripts/import-worker.ts`).
+   `afterImport` runs the partial-ayat trim (it can re-render, refile or pull
+   a clip to Needs tagging, so it stays ahead of posting), then
+   `postForTester`, then queues the tracks; `main` aligns one at a time only
+   when nothing is waiting to import, asking the queue again after each.
+   alignTrack writes only `ayahTimings`, so nothing posting checks moves.
+   Proven on the local DB with two tester uploads (Al-Kawthar, Al-Falaq)
+   through the real worker: post decisions at 51s and 94s, alignments at
+   163s and 257s; before, the first decision waited on its own alignment.
+   A drain that stops before its second pass leaves follow-along for
+   `pnpm ayat:align`.
+2. **Same bytes are measured once** (`lib/measured-words.ts`): words kept in
+   the process by a sha256 of the audio. An upload's stored file is the bytes
+   the pipeline measured, so the trim reuses them (under a second in the test
+   above). An import measures its download and stores a transcode: different
+   bytes, measured again, deliberately: no offset is assumed between them.
+3. **Pickup every 30 seconds** (`scripts/com.quran-app.import-worker.plist`).
+   A wake-up only asks the site, which answers from memory, so Neon is not
+   touched. A drain run blind (site unreachable) keeps the old five-minute
+   pace (`.last-blind-drain`), or an outage would keep Neon awake.
+4. **A drain that never starts is stopped** (`import-worker-agent.sh`,
+   `STARTUP_SECONDS` 180). The Dec 10 wait: a drain at 18:33 loaded its env
+   and printed nothing for ~48 min (the Mac was awake, per `pmset`; the cause
+   is not found), and launchd starts no second copy while one runs. Only the
+   start is timed, since a real drain is silent for minutes inside whisper;
+   only its own process group is killed. Tested with stand-ins: a hung run
+   stopped at the limit with its child, a normal one left alone.
+
+Not done, and why. Alignment's second whisper pass could reuse the import's
+transcript (~2 min per 10 min of audio) but it transcribes `fine`, so that
+needs a timing comparison first. With the Mac asleep nothing runs; the
+GitHub worker has been `disabled_manually` since Nov 24 (three runs cancelled
+at the 100-min limit) and could not measure words anyway (no torch). Seen in
+passing: Ta-Ha and the test's Al-Falaq (detected at 0.742) both stayed drafts
+for "no surah and range", a hold rule, not speed; the owner's call.

@@ -863,8 +863,10 @@ way and still import directly on the server.
 Running the worker by hand is fine when you're the only one queueing. Once
 anyone else shares the password it isn't: they have no idea whether "queued"
 means five minutes or Thursday, and a link that sits for days reads as one that
-vanished. A launchd agent drains the queue every 5 minutes whenever the Mac is
-awake, which makes the wait short enough to stop being a question:
+vanished. A launchd agent asks the site every 30 seconds whenever the Mac is awake
+and drains the queue when it changed. A job is imported and, for a tester,
+posted before any follow-along is measured; alignment runs once nothing is
+waiting:
 
 ```bash
 mkdir -p ~/Library/LaunchAgents && sed "s|__REPO__|$PWD|g" scripts/com.quran-app.import-worker.plist > ~/Library/LaunchAgents/com.quran-app.import-worker.plist && launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.quran-app.import-worker.plist

@@ -141,24 +141,19 @@ function isExpected(err: unknown): err is ImportRejectedError | ExtractError | S
 
 
 /**
- * Aligns the ayat of a freshly imported track, best effort.
+ * An ayah only partly recited at either end comes off (lib/trim-partial-ayat.ts),
+ * best effort.
  *
- * Called after the job is already marked done, and swallows everything it can
- * go wrong with. The import has succeeded by this point — the audio is stored
- * and the track is in the library — and a follow-along timeline is an extra,
- * not part of what was asked for. It sits inside the job's try block, so if it
- * threw, a completed import would be rewritten as a failed one and retried:
- * the download and the transcode are the expensive parts and they are already
- * paid for. Hence the catch, which is load-bearing rather than defensive.
+ * Before a tester's recitation is posted, because it can change what is
+ * posted: it re-renders the audio, refiles the range, or takes a clip with no
+ * whole ayah out to Needs tagging. And before alignment, so the timeline is
+ * measured on the ayat that stay.
  *
- * Runs here rather than inside the pipelines because the pipelines are also
- * called from request handlers, where this would hold an HTTP connection open
- * for minutes of whisper. Anything it skips is recoverable with
- * `pnpm ayat:align <trackId>`.
+ * Called after the job is already marked done, and swallows everything, like
+ * alignment below: it sits inside the job's try block, and a throw would turn
+ * a completed import into a failed one to be retried.
  */
-async function alignImported(trackId: string, title: string) {
-  // An ayah only partly recited at either end comes off first, so the
-  // timeline is measured on the ayat that stay (lib/trim-partial-ayat.ts).
+async function trimImported(trackId: string, title: string) {
   try {
     const trimmed = await trimPartialAyat(trackId);
     if (trimmed.kind === "trimmed") {
@@ -175,6 +170,26 @@ async function alignImported(trackId: string, title: string) {
   } catch (err) {
     console.error(`[partial-ayat] "${title}" — errored`, err);
   }
+}
+
+/**
+ * Follow-along for a track that is already in the library, best effort.
+ *
+ * Its own pass, after every waiting job has been imported and posted
+ * (`main`), not inside the job: a recitation is something to listen to the
+ * moment it is stored, and follow-along and word by word are a plus that
+ * arrives later (Dec 11 2026, the owner's pick). Run inside the job it was
+ * ~65% of the worker's time on the job measured (Ta-Ha, 21 min: 19.5 min to
+ * import, then 36.5 min of trim and alignment before the post decision), and
+ * every job behind it waited too.
+ *
+ * Swallows everything: the import has succeeded and the timeline is an extra.
+ * Runs here rather than inside the pipelines because they are also called
+ * from request handlers, where this would hold an HTTP connection open for
+ * minutes of whisper. Anything it skips, including a drain that stops before
+ * reaching it, is recoverable with `pnpm ayat:align <trackId>`.
+ */
+async function alignImported(trackId: string, title: string) {
   try {
     const result = await alignTrack(trackId);
     if (result.ok) {
@@ -191,12 +206,6 @@ async function alignImported(trackId: string, title: string) {
 }
 
 /**
- * Every track an import made, not only the first. A split recording comes back
- * as several, and until Nov 2026 only `result.track` — the first piece — was
- * aligned, so every other surah of a split import had no follow-along until
- * someone ran the backfill by hand. One at a time: each is a whole whisper run.
- */
-/**
  * Who posted it, for Credits (lib/source-credit.ts). Best effort, like
  * alignment: a failure leaves Credits naming the platform alone until
  * `pnpm sources:credits` asks again.
@@ -211,15 +220,32 @@ async function creditSource(sourceUrl: string) {
   }
 }
 
-async function alignAll(tracks: { id: string; title: string }[]) {
-  for (const t of tracks) await alignImported(t.id, t.title);
+/**
+ * Tracks imported this run that still want follow-along, aligned by `main`
+ * once nothing is waiting to be imported. Every track an import made, not
+ * only the first: a split recording comes back as several, and until Nov 2026
+ * only the first piece was aligned. One at a time: each is a whole whisper run.
+ */
+const awaitingAlignment: { id: string; title: string }[] = [];
+
+/**
+ * What a finished job does next, in the order that gets a recitation to
+ * listeners soonest: trim partial ayat (it can change what is posted), post
+ * it, and leave follow-along for the second pass.
+ */
+async function afterImport(job: Job, tracks: { id: string; title: string }[]) {
+  for (const t of tracks) await trimImported(t.id, t.title);
+  await postForTester(job, tracks);
+  awaitingAlignment.push(...tracks);
 }
 
 /**
  * A recitation a tester sent with its reciter goes up now if every check
  * passed, and keeps its draft for the owner if any didn't
- * (lib/tester-post.ts). After the timeline: the partial-ayat trim may still
- * have sent it to Needs tagging. Never fatal: the import is done either way.
+ * (lib/tester-post.ts). After the partial-ayat trim, which may have sent it
+ * to Needs tagging; before follow-along, which changes nothing it checks
+ * (alignTrack writes only `ayahTimings`). Never fatal: the import is done
+ * either way.
  */
 async function postForTester(job: Job, tracks: { id: string; title: string }[]) {
   try {
@@ -312,8 +338,7 @@ async function runJob(job: Job): Promise<void> {
     await settle(job, { status: "done", trackId: result.track.id, error: null });
     console.log(`[import] done — "${result.track.title}" (${result.track.id})`);
     if (result.track.sourceUrl) await creditSource(result.track.sourceUrl);
-    await alignAll(result.tracks);
-    await postForTester(job, result.tracks);
+    await afterImport(job, result.tracks);
   } catch (err) {
     // The reason travels with the failure, as uploads' already does: an An-Naml
     // import in Nov 2026 said only "Import failed" on the phone while the
@@ -417,8 +442,7 @@ async function runUploadJob(job: Job): Promise<void> {
       deleteStaged = false;
     }
     console.log(`[upload] done — "${result.track.title}" (${result.track.id})`);
-    await alignAll(result.tracks);
-    await postForTester(job, result.tracks);
+    await afterImport(job, result.tracks);
   } catch (err) {
     const expected = isExpected(err);
     deleteStaged = expected;
@@ -446,7 +470,21 @@ async function main() {
     if (job) {
       await runJob(job);
       ran += 1;
-      if (ONCE) break;
+      if (ONCE) {
+        while (awaitingAlignment.length > 0) {
+          const t = awaitingAlignment.shift()!;
+          await alignImported(t.id, t.title);
+        }
+        break;
+      }
+      continue;
+    }
+    // Follow-along only once nothing is waiting to be imported, one track at
+    // a time and the queue asked again after each: a link sent meanwhile
+    // waits for at most one alignment, never for a whole backlog of them.
+    if (awaitingAlignment.length > 0) {
+      const t = awaitingAlignment.shift()!;
+      await alignImported(t.id, t.title);
       continue;
     }
     // Both one-shot modes stop on an empty queue; they differ only in whether
