@@ -175,11 +175,15 @@ export default function NightSky({ className = "" }: { className?: string }) {
 const SCENE = { w: 390, h: 260 };
 const MOON = { cx: 195, cy: 124, r: 64 };
 const WATER = 158;
-const CRATERS: [number, number, number][] = [
-  [-0.42, -0.38, 0.17], [0.3, -0.55, 0.11], [0.05, -0.18, 0.08], [0.52, -0.12, 0.14],
-  [-0.68, 0.05, 0.09], [-0.15, -0.7, 0.07], [0.7, -0.42, 0.06], [-0.3, 0.22, 0.12],
-  [-0.05, -0.48, 0.05], [-0.55, -0.62, 0.05], [0.12, -0.85, 0.045], [-0.82, -0.25, 0.04],
-];
+/**
+ * The icon's own moon face (public/icons/icon.svg, scripts/build-icon-svg.ts):
+ * its soft seas, faint craters, darkened limb and the soft shadow of a day
+ * short of full, at the icon's own places, drawn in its 100-unit box and
+ * scaled from its r33 moon onto this one. The owner, Dec 11 2026: the moon
+ * on the invite and sign-in screens "doesn't look like the moon we've been
+ * using"; it had kept the round dotted craters of the icon before Nov 30.
+ */
+const FACE = `translate(${MOON.cx} ${MOON.cy}) scale(${MOON.r / 33}) translate(-50 -50)`;
 const WAVES = [
   { top: WATER, amp: 2.5, len: 130, phase: 0.4, fill: "#13243a", drift: 26 },
   { top: WATER + 24, amp: 4, len: 170, phase: 1.8, fill: "#0f1e31", drift: 21 },
@@ -206,6 +210,21 @@ function MoonOverWater() {
           <stop offset="0" stopColor="#f0fdf6" />
           <stop offset="1" stopColor="#a7d9c2" />
         </radialGradient>
+        <radialGradient id="night-limb" cx="38%" cy="34%" r="70%">
+          <stop offset="0.55" stopColor="#3d6b5c" stopOpacity="0" />
+          <stop offset="1" stopColor="#3d6b5c" stopOpacity="0.38" />
+        </radialGradient>
+        <radialGradient id="night-phase" gradientUnits="userSpaceOnUse" cx="34" cy="50" r="52">
+          <stop offset="0.66" stopColor="#0a1422" stopOpacity="0" />
+          <stop offset="0.86" stopColor="#0a1422" stopOpacity="0.5" />
+          <stop offset="1" stopColor="#0a1422" stopOpacity="0.62" />
+        </radialGradient>
+        <filter id="night-soft" x="-50%" y="-50%" width="200%" height="200%">
+          <feGaussianBlur stdDeviation="0.8" />
+        </filter>
+        <filter id="night-softer" x="-50%" y="-50%" width="200%" height="200%">
+          <feGaussianBlur stdDeviation="1.6" />
+        </filter>
         <clipPath id="night-disc">
           <circle cx={MOON.cx} cy={MOON.cy} r={MOON.r} />
         </clipPath>
@@ -221,24 +240,22 @@ function MoonOverWater() {
         <circle cx={MOON.cx} cy={MOON.cy} r={MOON.r * 1.55} fill="url(#night-glow)" className="login-glow" />
         <g clipPath="url(#night-disc)">
           <circle cx={MOON.cx} cy={MOON.cy} r={MOON.r} fill="url(#night-sphere)" />
-          {CRATERS.map(([dx, dy, size]) => {
-            const x = MOON.cx + dx * MOON.r;
-            const y = MOON.cy + dy * MOON.r;
-            const r = size * MOON.r;
-            return (
-              <g key={`${dx},${dy}`}>
-                <circle cx={x} cy={y} r={r} fill="#86b8a1" opacity="0.6" />
-                <path
-                  d={`M${x - r * 0.95} ${y + r * 0.3}A${r} ${r} 0 0 0 ${x + r * 0.3} ${y + r * 0.95}`}
-                  fill="none"
-                  stroke="#ffffff"
-                  strokeWidth={Math.max(0.8, r * 0.22)}
-                  strokeLinecap="round"
-                  opacity="0.7"
-                />
-              </g>
-            );
-          })}
+          <g transform={FACE} fill="#86b8a1">
+            <g filter="url(#night-softer)">
+              <ellipse cx="40" cy="38" rx="11" ry="9" opacity=".34" />
+              <ellipse cx="57" cy="47" rx="9" ry="11" opacity=".3" />
+              <ellipse cx="44" cy="62" rx="8" ry="6" opacity=".26" />
+              <ellipse cx="64" cy="66" rx="6" ry="5" opacity=".24" />
+            </g>
+            <g filter="url(#night-soft)">
+              <circle cx="30" cy="54" r="3" opacity=".3" />
+              <circle cx="56" cy="27" r="2.6" opacity=".28" />
+              <circle cx="70" cy="40" r="2.2" opacity=".26" />
+              <circle cx="52" cy="73" r="2.4" opacity=".26" />
+            </g>
+            <circle cx="50" cy="50" r="33" fill="url(#night-limb)" opacity=".8" />
+            <circle cx="50" cy="50" r="33" fill="url(#night-phase)" opacity=".75" />
+          </g>
         </g>
       </g>
       {WAVES.map((wave, i) => (
