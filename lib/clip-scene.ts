@@ -131,3 +131,16 @@ export function noSceneTwice(choice: SceneChoice, before: { scene: Scene; varian
 export function sceneUrl(s: { scene: Scene; variant: number }): string {
   return `/discover-scenes/${s.scene}-${s.variant + 1}.webp`;
 }
+
+/**
+ * Every passage's scene, in the feed's order: each its own, stepped aside
+ * from the slide before it (`noSceneTwice`). One function for the slides and
+ * for the pictures fetched ahead of them (lib/clip-audio.ts `holdScenes`),
+ * so what is fetched is what is drawn. A passage kept from before scenes has
+ * none: the glow alone.
+ */
+export function feedScenes(clips: { scene?: SceneChoice | null }[]): ({ scene: Scene; variant: number } | null)[] {
+  const scenes: ({ scene: Scene; variant: number } | null)[] = [];
+  for (const c of clips) scenes.push(c.scene ? noSceneTwice(c.scene, scenes[scenes.length - 1] ?? null) : null);
+  return scenes;
+}

@@ -33,6 +33,7 @@ import {
   keepClips,
   nextPlayIs,
   loadFeed,
+  holdScenes,
   moreFeed,
   playClip,
   prepareClip,
@@ -46,7 +47,7 @@ import {
 import { noteAudio } from "@/lib/audio-session";
 import { framesStart, framesStop, heard, mark, note, report, thirdTap, timed, waited } from "@/lib/clip-diag";
 import type { FeedClip } from "@/lib/clip-feed";
-import { noSceneTwice, sceneUrl, SKY_LIGHT, type Scene } from "@/lib/clip-scene";
+import { feedScenes, sceneUrl, SKY_LIGHT, type Scene } from "@/lib/clip-scene";
 import { fitAyah } from "@/lib/fit-ayah";
 import { followingSurahs } from "@/lib/following-surahs";
 import { localDateKey } from "@/lib/local-date";
@@ -490,6 +491,7 @@ function Feed({ mode }: { mode: FeedMode }) {
     // each one ready. Only the passage that is sounding is fetched whole.
     for (const c of clips.slice(active + 1, active + 4)) prepareClip(c);
     keepClips(clips.slice(Math.max(0, active - 1), active + 4));
+    holdScenes(clips, active + 1, active + 3);
     // `sound` reads refs; a slide or a new page is the trigger.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active, clips]);
@@ -1131,8 +1133,7 @@ function Feed({ mode }: { mode: FeedMode }) {
   const paused = rest === "user" || rest === "blocked";
   // Each passage's night scene, never the one the slide before it has
   // (lib/clip-scene.ts). A page kept from before scenes has none: the glow alone.
-  const scenes: ({ scene: Scene; variant: number } | null)[] = [];
-  for (const c of clips) scenes.push(c.scene ? noSceneTwice(c.scene, scenes[scenes.length - 1] ?? null) : null);
+  const scenes = feedScenes(clips);
   return (
     <div ref={setBox} data-feed className={`fixed inset-x-0 top-0 bottom-16 z-20 bg-bg md:left-[14rem]`}>
       <div

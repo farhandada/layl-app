@@ -26,6 +26,7 @@
  * recitation's. Everything outside this file thinks in recitation time.
  */
 import type { FeedClip } from "@/lib/clip-feed";
+import { feedScenes, sceneUrl } from "@/lib/clip-scene";
 import { clipRange, cutClip } from "@/lib/clip-bytes";
 import { headOf, rangeOf } from "@/lib/clip-fetch";
 import { createStream, streamSupported, type ClipStream } from "@/lib/clip-stream";
@@ -563,6 +564,35 @@ export function hushClips(): void {
   for (const el of clipAudio()) el.pause();
 }
 
+// ---- the night scenes -------------------------------------------------------
+
+/** Pictures fetched ahead of their slides, by address, held so they stay decoded. */
+const scenePictures = new Map<string, HTMLImageElement>();
+
+/**
+ * Fetches and decodes the night scenes of the passages `from` to `to`
+ * (inclusive), the very pictures their slides will draw (`feedScenes`).
+ * The owner, Dec 11 2026: opening Discover it showed one background "then
+ * switches like 0.5 seconds later". The picture was asked for only when the
+ * slide was drawn, so the plain glow showed while it came, then the scene
+ * faded in over it (37 frames, read in pnpm test:discover-arrive). A
+ * picture already in memory is shown at once (`sceneIn`).
+ */
+export function holdScenes(clips: FeedClip[], from: number, to: number): void {
+  if (typeof Image === "undefined") return;
+  const scenes = feedScenes(clips);
+  for (let i = Math.max(0, from); i <= to && i < clips.length; i++) {
+    const s = scenes[i];
+    if (!s) continue;
+    const url = sceneUrl(s);
+    if (scenePictures.has(url)) continue;
+    const img = new Image();
+    img.src = url;
+    img.decode().catch(() => scenePictures.delete(url));
+    scenePictures.set(url, img);
+  }
+}
+
 // ---- before the screen exists ---------------------------------------------
 
 /**
@@ -581,6 +611,9 @@ export function warm(): void {
       // readied when the feed is on screen.
       const first = clips[feed().position];
       if (!first) return;
+      // …and its night scene, decoded, so the slide is drawn with it in
+      // place rather than the glow and then the picture fading in over it.
+      holdScenes(clips, feed().position, feed().position);
       const engine = streamFor(first);
       if (!engine) return void sourceFor(first);
       // …and the element is put at its start, so the tab's tap has only to

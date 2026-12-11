@@ -517,10 +517,16 @@ self.addEventListener("fetch", (event) => {
   if (url.pathname.startsWith("/api/")) return;
 
   // Hashed build output and icons are immutable — serve from cache first.
+  // Discover's night scenes too (public/discover-scenes): the feed's first
+  // slide is drawn with its picture already in hand, and a phone that has
+  // to ask the VM again for it shows the plain glow first (Dec 11 2026).
+  // Kept per build, like the rest of this cache, so a redrawn scene arrives
+  // with the next deploy.
   const isStatic =
     url.pathname.startsWith("/_next/static/") ||
     url.pathname.startsWith("/icons/") ||
-    url.pathname.startsWith("/fonts/");
+    url.pathname.startsWith("/fonts/") ||
+    url.pathname.startsWith("/discover-scenes/");
 
   if (isStatic) {
     event.respondWith(

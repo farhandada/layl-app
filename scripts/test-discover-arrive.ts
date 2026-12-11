@@ -27,14 +27,14 @@ function check(label: string, ok: boolean, detail: string) {
   console.log(`${ok ? "ok  " : "FAIL"}  ${label.padEnd(58)} ${detail}`);
 }
 
-type Frame = { ms: number; bar: number; gap: number | null; op: number | null; white: number | null; words: boolean | null; lit: boolean };
+type Frame = { ms: number; bar: number; gap: number | null; op: number | null; white: number | null; words: boolean | null; lit: boolean; scene: string | null; sceneOp: number | null };
 
 /** Starts writing down every frame from now: the bar's height, the feed's foot against the tabs, the words' colours. */
 async function record(page: Page) {
   await page.evaluate(() => {
     const frames: Frame[] = [];
     (window as unknown as { __frames: Frame[] }).__frames = frames;
-    type Frame = { ms: number; bar: number; gap: number | null; op: number | null; white: number | null; words: boolean | null; lit: boolean };
+    type Frame = { ms: number; bar: number; gap: number | null; op: number | null; white: number | null; words: boolean | null; lit: boolean; scene: string | null; sceneOp: number | null };
     const t0 = performance.now();
     const f = () => {
       const feed = document.querySelector<HTMLElement>("[data-feed]");
@@ -42,6 +42,10 @@ async function record(page: Page) {
       const words = [...document.querySelectorAll<HTMLElement>("section[data-index] [data-word]")].filter(
         (w) => w.closest("section")!.getBoundingClientRect().top === feed?.getBoundingClientRect().top,
       );
+      const shown = [...document.querySelectorAll<HTMLElement>("section[data-index]")].find(
+        (x) => feed && Math.abs(x.getBoundingClientRect().top - feed.getBoundingClientRect().top) < 1,
+      );
+      const img = shown?.querySelector<HTMLImageElement>("img[data-scene]") ?? null;
       frames.push({
         ms: performance.now() - t0,
         bar: document.querySelector<HTMLElement>("[data-player-bar]")?.getBoundingClientRect().height ?? 0,
@@ -51,6 +55,8 @@ async function record(page: Page) {
         white: words.length ? words.filter((w) => !/\/|rgba/.test(getComputedStyle(w).color)).length : null,
         words: words.length ? words[0].parentElement!.hasAttribute("data-words") : null,
         lit: !!document.querySelector("section[data-index] [data-lit]"),
+        scene: img ? img.getAttribute("src") : null,
+        sceneOp: img ? Number(getComputedStyle(img).opacity) : null,
       });
       requestAnimationFrame(f);
     };
@@ -115,6 +121,16 @@ async function main() {
   const faint = fed.filter((f) => (f.op ?? 1) < 0.999).length;
   check("the feed is whole from its first frame, nothing showing through", fed.length > 0 && faint === 0,
     `${faint} of ${fed.length} frames see-through`);
+  // The night scene is the passage's own from the feed's first frame (the
+  // owner, Dec 11 2026: opening Discover it showed one background "then
+  // switches like 0.5 seconds later"). The picture was asked for only once
+  // the slide was drawn, so the plain glow sat there while it loaded and the
+  // scene faded in over it, 700ms.
+  const sceneFrames = fed.filter((f) => f.scene !== null);
+  const srcs = new Set(sceneFrames.map((f) => f.scene));
+  const dim = sceneFrames.filter((f) => (f.sceneOp ?? 0) < 0.99).length;
+  check("the scene is there whole from the feed's first frame", sceneFrames.length > 0 && sceneFrames.length === fed.length && dim === 0 && srcs.size === 1,
+    `${dim} of ${fed.length} frames without it whole, ${srcs.size} picture(s), first ${sceneFrames[0]?.sceneOp?.toFixed(2) ?? "none"}`);
   // Folding: heights strictly between open and shut are frames of it moving.
   const between = seen.filter((f) => f.bar > 1 && f.bar < barBefore - 1).length;
   const shut = seen[seen.length - 1].bar;
