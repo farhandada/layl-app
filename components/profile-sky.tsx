@@ -1,4 +1,8 @@
 import TopFadeAtRest from "@/components/top-fade-at-rest";
+import { scenePlaceholder, sceneUrl } from "@/lib/clip-scene";
+
+/** Discover's "still" night, first picture. */
+const STILL = { scene: "still", variant: 0 } as const;
 
 /**
  * The top of the account screen: a night sky behind the picture, which sits
@@ -21,13 +25,17 @@ export default function ProfileSky() {
       className="pointer-events-none absolute inset-x-0 top-[calc(-1*env(safe-area-inset-top,0px))] h-[calc(17.25rem+env(safe-area-inset-top,0px))] overflow-hidden md:rounded-b-3xl"
     >
       <TopFadeAtRest />
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src="/discover-scenes/still-1.webp"
-        alt=""
-        decoding="async"
-        className="absolute inset-0 h-full w-full object-cover opacity-90"
-      />
+      {/* The same sky small and inline, so the header is the sky from its
+          first frame, the picture drawn over it when in (the scenes' address
+          is kept across deploys: lib/clip-scene.ts `sceneUrl`). */}
+      <div className="absolute inset-0 overflow-hidden opacity-90">
+        <span
+          className="absolute -inset-6 bg-cover bg-center blur-lg"
+          style={{ backgroundImage: `url(${scenePlaceholder(STILL)})` }}
+        />
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={sceneUrl(STILL)} alt="" decoding="async" className="absolute inset-0 h-full w-full object-cover" />
+      </div>
       <div className="absolute inset-0 bg-[linear-gradient(rgb(8_13_19/0.15),rgb(8_13_19/0.2)_45%,var(--color-bg))]" />
     </div>
   );

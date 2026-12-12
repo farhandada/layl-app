@@ -51,7 +51,7 @@ import { atPassageEnd, autoScrollOn, useAutoScroll } from "@/lib/auto-scroll";
 import { useScreenAwake } from "@/lib/screen-awake";
 import { framesStart, framesStop, heard, mark, note, report, thirdTap, timed, waited } from "@/lib/clip-diag";
 import type { FeedClip } from "@/lib/clip-feed";
-import { feedScenes, sceneUrl, SKY_LIGHT, type Scene } from "@/lib/clip-scene";
+import { feedScenes, scenePlaceholder, sceneUrl, SKY_LIGHT, type Scene } from "@/lib/clip-scene";
 import { fitAyah } from "@/lib/fit-ayah";
 import { followingSurahs } from "@/lib/following-surahs";
 import { localDateKey } from "@/lib/local-date";
@@ -501,7 +501,10 @@ function Feed({ mode }: { mode: FeedMode }) {
     // the openings of the next three, so a thumb moving through them finds
     // each one ready. Only the passage that is sounding is fetched whole.
     for (const c of clips.slice(active + 1, active + 4)) prepareClip(c);
-    holdScenes(clips, active + 1, active + 3);
+    // The slide on screen's own too: only `warm()` held it before, so the
+    // Following tab, a list fetched again, or a tap before warm() had its
+    // answer drew the slide without it.
+    holdScenes(clips, active, active + 3);
     keepClips(clips.slice(Math.max(0, active - 1), active + 4));
     // `sound` reads refs; a slide or a new page is the trigger.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1328,11 +1331,31 @@ function announce(clip: FeedClip | undefined, playing: boolean): void {
  */
 function sceneIn(img: HTMLImageElement | null) {
   if (!img) return;
-  const show = () => {
+  // The small inline copy under it is let go once the picture covers it: a
+  // blurred layer per slide drawn, moved by every turn, for nothing.
+  const small = img.parentElement?.querySelector<HTMLElement>("[data-scene-small]");
+  const drop = () => small && (small.hidden = true);
+  // On the panel: whether a phone draws its slides with the picture in hand
+  // (nothing on this Mac is that phone's network).
+  const name = img.dataset.scene;
+  if (img.complete && img.naturalWidth > 0) {
+    note(`  scene ${name} in hand`);
     img.dataset.in = "";
-  };
-  if (img.complete && img.naturalWidth > 0) show();
-  else img.addEventListener("load", show, { once: true });
+    drop();
+    return;
+  }
+  const asked = performance.now();
+  img.addEventListener(
+    "load",
+    () => {
+      note(`  scene ${name} came ${Math.round(performance.now() - asked)} ms after its slide`);
+      img.dataset.in = "";
+      img.addEventListener("transitionend", drop, { once: true });
+      // A slide moved away mid-fade may never finish it.
+      window.setTimeout(drop, 1000);
+    },
+    { once: true },
+  );
 }
 
 /**
@@ -1549,13 +1572,15 @@ function Slide({
           muddy behind half the library, and the face is in the corner
           anyway. Two soft lights over the app's night blue, drawn once and
           still — nothing here repaints while the words change. */}
-      <div
-        aria-hidden
-        className="absolute inset-0"
-        style={{
-          background: `radial-gradient(120% 70% at 85% 8%, hsl(${hue} 55% 34% / 0.55), transparent 60%), radial-gradient(110% 60% at 5% 78%, hsl(${(hue + 40) % 360} 50% 26% / 0.5), transparent 62%), linear-gradient(180deg, #0b1220 0%, #070b14 100%)`,
-        }}
-      />
+      {!scene && (
+        <div
+          aria-hidden
+          className="absolute inset-0"
+          style={{
+            background: `radial-gradient(120% 70% at 85% 8%, hsl(${hue} 55% 34% / 0.55), transparent 60%), radial-gradient(110% 60% at 5% 78%, hsl(${(hue + 40) % 360} 50% 26% / 0.5), transparent 62%), linear-gradient(180deg, #0b1220 0%, #070b14 100%)`,
+          }}
+        />
+      )}
       {/* The night scene, over the glow it replaces once it has loaded (the
           owner, Dec 4 2026: the feed "looks the same every single time";
           drawn night scenes "look fantastic", alternating, matched to "the
@@ -1565,6 +1590,15 @@ function Slide({
       {scene && (
         <div aria-hidden className="scene absolute inset-0 overflow-clip" data-still={playing ? undefined : ""}>
           <div className="scene-drift absolute inset-0">
+            {/* The scene itself, small and inline, until its picture is in:
+                the glow under a scene was "another background for a sec"
+                (the owner, Dec 12 2026) whenever the picture was still on
+                its way. Blurred, it reads as the picture coming into focus. */}
+            <span
+              data-scene-small
+              className="absolute -inset-6 bg-cover bg-top blur-lg"
+              style={{ backgroundImage: `url(${scenePlaceholder(scene)})` }}
+            />
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               ref={sceneIn}
@@ -1575,7 +1609,7 @@ function Slide({
               data-scene={scene.scene}
               // Held by its top: on a shorter slide (Safari's bars) the ground
               // is what is cut, never the sky pushed up under the tabs.
-              className="h-full w-full object-cover object-top opacity-0 transition-opacity duration-700 data-[in]:opacity-100"
+              className="relative h-full w-full object-cover object-top opacity-0 transition-opacity duration-700 data-[in]:opacity-100"
             />
             {/* What moves over the picture. On every slide drawn, held
                 still (`data-still`) until it is the one being recited: put

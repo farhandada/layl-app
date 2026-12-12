@@ -516,17 +516,36 @@ self.addEventListener("fetch", (event) => {
   // Everything else under /api/ is data, and always answered by the network.
   if (url.pathname.startsWith("/api/")) return;
 
+  // Discover's night scenes (public/discover-scenes): kept across deploys,
+  // with the photographs. Kept per build until Dec 12 2026, every deploy
+  // emptied them, and the first Discover after it drew its slide before the
+  // picture had come down again ("another background for a sec", the owner).
+  // Their address carries what they are as drawn (`?v=`, lib/clip-scene.ts
+  // `sceneUrl`), so a redraw is a new address, never a stale picture.
+  if (url.pathname.startsWith("/discover-scenes/")) {
+    event.respondWith(
+      caches.open(MEDIA_CACHE).then((cache) =>
+        cache.match(request).then(
+          (hit) =>
+            hit ||
+            fetch(request).then((res) => {
+              if (res.ok && res.status === 200) {
+                const copy = res.clone();
+                event.waitUntil(cache.put(request, copy).then(() => trimMedia(cache)));
+              }
+              return res;
+            }),
+        ),
+      ),
+    );
+    return;
+  }
+
   // Hashed build output and icons are immutable — serve from cache first.
-  // Discover's night scenes too (public/discover-scenes): the feed's first
-  // slide is drawn with its picture already in hand, and a phone that has
-  // to ask the VM again for it shows the plain glow first (Dec 11 2026).
-  // Kept per build, like the rest of this cache, so a redrawn scene arrives
-  // with the next deploy.
   const isStatic =
     url.pathname.startsWith("/_next/static/") ||
     url.pathname.startsWith("/icons/") ||
-    url.pathname.startsWith("/fonts/") ||
-    url.pathname.startsWith("/discover-scenes/");
+    url.pathname.startsWith("/fonts/");
 
   if (isStatic) {
     event.respondWith(

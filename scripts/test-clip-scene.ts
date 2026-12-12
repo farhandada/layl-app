@@ -7,7 +7,7 @@
  */
 import { existsSync } from "node:fs";
 import path from "node:path";
-import { noSceneTwice, sceneFor, scenesFor, sceneUrl, SCENES, SCENE_VARIANTS, SKY_LIGHT, type Scene } from "../lib/clip-scene";
+import { noSceneTwice, sceneFor, scenesFor, scenePlaceholder, sceneUrl, SCENES, SCENE_VARIANTS, SKY_LIGHT, type Scene } from "../lib/clip-scene";
 import { THEMES, themeOf, themeOfPassage } from "../lib/quran-themes";
 import { loadBySurah } from "../lib/quran-corpus";
 
@@ -57,9 +57,13 @@ check("every scene turns up", SCENES.every((s) => run.some((r) => r.scene === s)
 // A picture for every scene and variant.
 const missing = SCENES.flatMap((scene) =>
   Array.from({ length: SCENE_VARIANTS }, (_, variant) => sceneUrl({ scene, variant })).filter(
-    (u) => !existsSync(path.join(process.cwd(), "public", u)),
+    (u) => !existsSync(path.join(process.cwd(), "public", u.split("?")[0])),
   ),
 );
+const small = SCENES.flatMap((scene) => Array.from({ length: SCENE_VARIANTS }, (_, variant) => ({ scene, variant }))).filter(
+  (s) => !scenePlaceholder(s)?.startsWith("data:image/webp;base64,"),
+);
+check("every picture has its small copy inline", small.length === 0, small.map((s) => `${s.scene}-${s.variant + 1}`).join(" ") || "all");
 check("every picture is on disk", missing.length === 0, missing.join(" ") || `${SCENES.length * SCENE_VARIANTS} pictures`);
 
 // The theme file: known surahs and ayat, no ayah in two stretches, and no

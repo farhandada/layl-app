@@ -21,6 +21,8 @@
  * same picture.
  */
 
+import { SCENE_PLACEHOLDERS, SCENES_DRAWN } from "@/lib/scene-placeholders";
+
 export const SCENES = ["water", "ridges", "dunes", "twilight", "dawn", "deep", "star", "crescent", "still"] as const;
 export type Scene = (typeof SCENES)[number];
 /** How many pictures of each scene were drawn. */
@@ -128,8 +130,24 @@ export function noSceneTwice(choice: SceneChoice, before: { scene: Scene; varian
   return { scene: choice.scene, variant: (before.variant + 1) % SCENE_VARIANTS };
 }
 
+/**
+ * The picture's address. `?v=` is what the pictures are as drawn
+ * (`SCENES_DRAWN`, a hash written by pnpm scenes:placeholders): public/sw.js
+ * keeps them across deploys, which kept per build left every first open
+ * after a deploy without its scene (Dec 12 2026), and a redraw is a new
+ * address, never a stale picture.
+ */
 export function sceneUrl(s: { scene: Scene; variant: number }): string {
-  return `/discover-scenes/${s.scene}-${s.variant + 1}.webp`;
+  return `/discover-scenes/${s.scene}-${s.variant + 1}.webp?v=${SCENES_DRAWN}`;
+}
+
+/**
+ * The same scene a few hundred bytes small, inline: drawn under the picture
+ * so a slide is its own scene from its first frame, never the glow and then
+ * the scene fading in over it (scripts/build-scene-placeholders.ts says why).
+ */
+export function scenePlaceholder(s: { scene: Scene; variant: number }): string | undefined {
+  return SCENE_PLACEHOLDERS[`${s.scene}-${s.variant + 1}`];
 }
 
 /**

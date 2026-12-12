@@ -358,10 +358,12 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   reciter with no words measured is out of Discover until
   `pnpm words:measure` reaches them. The owner wants word times at 100%:
   pass more, never loosen a check. `pnpm test:clip-feed-fill`.
-- The first slide's night scene is fetched and decoded with the feed
-  (`holdScenes` in `warm()`, one `feedScenes` for slides and fetch): drawn
-  before its picture was in, the glow showed and the scene faded in over it
-  (`pnpm test:discover-arrive`).
+- **A slide is its own scene from its first frame**: a 16px inline copy
+  (`scenePlaceholder`, `pnpm scenes:placeholders`) under the picture, the
+  glow only where there is no scene; the pictures kept across deploys by
+  `?v=` (`SCENES_DRAWN`, `public/sw.js`). Fetching ahead (`holdScenes`)
+  alone lost on a phone's network and after every deploy
+  (`pnpm test:discover-arrive`, `pnpm test:sw`).
 - A night scene sits behind each passage (`lib/clip-scene.ts`: what it
   names, else its theme's mood; pictures from `pnpm scenes:build`). Sky, land
   and water only — never Paradise, the Fire, people, animals or angels; no

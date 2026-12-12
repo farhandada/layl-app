@@ -18,6 +18,7 @@ import path from "node:path";
 import { webkit } from "playwright";
 import sharp from "sharp";
 import { SCENES, SCENE_VARIANTS, SKY_LIGHT } from "../lib/clip-scene";
+import { buildScenePlaceholders } from "./build-scene-placeholders";
 
 /** One seed per picture of a scene; any two give different stars and ridgelines. */
 const SEEDS = [3, 11];
@@ -50,6 +51,8 @@ const SEEDS = [3, 11];
   }
   await browser.close();
   console.log(`\n${SCENES.length * SCENE_VARIANTS} pictures, ${(total / 1024).toFixed(1)} MB`);
+  // Their small inline copies and the hash on their address, from what was just drawn.
+  await buildScenePlaceholders();
 })().catch((e) => {
   console.error(e);
   process.exit(1);

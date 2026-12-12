@@ -5,7 +5,7 @@ import { Bookmark, Heart, Play } from "lucide-react";
 import { GLASS } from "@/components/first-open-sky";
 import ReciterAvatar from "@/components/reciter-avatar";
 import { ayahMark, hueOf } from "@/lib/ayah-mark";
-import { sceneUrl, type Scene } from "@/lib/clip-scene";
+import { scenePlaceholder, sceneUrl, type Scene } from "@/lib/clip-scene";
 import type { ReciterSuggestion } from "@/lib/types";
 
 /**
@@ -181,6 +181,14 @@ function Slide({
         style={{
           background: `radial-gradient(120% 70% at 85% 8%, hsl(${hue} 55% 34% / 0.55), transparent 60%), radial-gradient(110% 60% at 5% 78%, hsl(${(hue + 40) % 360} 50% 26% / 0.5), transparent 62%), linear-gradient(180deg, #0b1220 0%, #070b14 100%)`,
         }}
+      />
+      {/* The scene itself, small and inline, over the glow at once: the
+          glow under it read as another background until the picture came
+          (the owner, Dec 12 2026, of Discover; the same here). */}
+      <span
+        aria-hidden
+        className="absolute -inset-6 bg-cover bg-top blur-lg"
+        style={{ backgroundImage: `url(${scenePlaceholder(passage.scene)})` }}
       />
       {/* Over the glow once it has loaded, with the feed's fade: never popped
           in. From its top, as a phone shows it: the moon or star is drawn in

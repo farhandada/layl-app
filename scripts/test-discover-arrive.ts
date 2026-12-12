@@ -17,6 +17,7 @@
  * page.
  */
 import { devices, type Page } from "playwright";
+import sharp from "sharp";
 import { launchWebKit } from "./webkit-ready";
 
 const BASE = process.env.PHONE_BASE_URL ?? "http://localhost:3000";
@@ -250,6 +251,55 @@ async function main() {
   const arrived = left.find((f) => f.path === "/library");
   check("leaving, the tab lights and the bar opens before the page is in", !!ack && !!arrived,
     ack ? `at ${ack.ms.toFixed(0)}ms, the page at ${arrived?.ms.toFixed(0)}ms` : `nothing moved in ${waiting.length} frames before the page (at ${arrived?.ms.toFixed(0) ?? "never"}ms)`);
+
+  // ---- the picture still on its way --------------------------------------
+  // The owner, Dec 12 2026, the day after the scene was fetched ahead: "it
+  // shows another background for a sec before getting to the background
+  // that's set". Ahead is not enough on a phone's network or the first open
+  // after a deploy: the slide showed the surah's glow and the scene faded in
+  // a second or more later. Here the pictures take 2.5s; the sky above the
+  // words, read the moment the slide is drawn, must already be the scene's.
+  // Before the inline copy: 6.7 and 10.3 of 255 apart; with it, 0.4 to 0.8.
+  {
+    const cold = await browser.newContext({ ...devices["iPhone 15"] });
+    await cold.addInitScript({ content: "window.__name = (f) => f; try { localStorage.setItem('layl:discover-swiped', '1') } catch {}" });
+    await cold.route("**/discover-scenes/**", async (r) => {
+      await new Promise((x) => setTimeout(x, 2500));
+      await r.continue();
+    });
+    const p = await cold.newPage();
+    await p.request.get(`${BASE}/api/dev/as?role=owner`, { maxRedirects: 0 });
+    await p.goto(`${BASE}/`);
+    await p.waitForTimeout(1200);
+    await p.locator("nav a[href='/discover']").first().tap();
+    await p.waitForSelector("section[data-index] [data-word]", { timeout: 20_000 });
+    // The background alone: the words are drawn after the slide, and a long
+    // ayah reaching up into the sky read as a different background.
+    const bare = "[data-feed] section[data-index] > :not([aria-hidden]) { visibility: hidden !important }";
+    const shot = async () => {
+      const tag = await p.addStyleTag({ content: bare });
+      const png = await p.screenshot();
+      await tag.evaluate((t) => (t as Element).remove());
+      return png;
+    };
+    const early = await shot();
+    await p.waitForTimeout(4000);
+    const late = await shot();
+    const sky = async (buf: Buffer) => {
+      const img = sharp(buf);
+      const m = await img.metadata();
+      const { data } = await img
+        .extract({ left: 0, top: Math.round(m.height! * 0.12), width: m.width!, height: Math.round(m.height! * 0.5) })
+        .resize(8, 4, { fit: "fill" })
+        .raw()
+        .toBuffer({ resolveWithObject: true });
+      return [...data];
+    };
+    const [a, b] = [await sky(early), await sky(late)];
+    const apart = a.reduce((sum, v, i) => sum + Math.abs(v - b[i]), 0) / a.length;
+    check("the scene is the slide's own before its picture is in", apart < 3, `${apart.toFixed(1)} of 255 apart, drawn vs 4s later`);
+    await cold.close();
+  }
 
   await browser.close();
   console.log(failed ? `\n${failed} failed` : "\nall passed");

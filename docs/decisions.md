@@ -1882,6 +1882,28 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   (`holdScenes`, the same `feedScenes` as the slides), the next slides'
   come with their audio, and the worker keeps /discover-scenes/ per build.
   After: 0 of 81 frames without it.
+- **A slide is its own scene before its picture is in** (Dec 12 2026). The
+  owner, a day later: "its still doing the thing… it shows another
+  background for a sec before getting to the background that's set".
+  Fetching ahead only wins when the picture has arrived, and the Dec 11
+  test ran on a Mac with it already there. Two ways it hadn't, on a phone:
+  (1) the scenes sat in the per-build cache in public/sw.js, so **every
+  deploy emptied them** and the next Discover was cold; (2) `warm()` waits
+  for /api/clips first (Neon may be asleep), then ~170-440 KB of picture on
+  a phone's network. Reproduced in WebKit with the pictures held 2.5s: the
+  surah's glow for ~1.4s, then the scene fading in; the sky 6.7 to 10.3 of
+  255 apart from the scene at rest. Now: each scene is also inline, 16px
+  wide and lossless (~400 bytes, `lib/scene-placeholders.ts`, written by
+  `pnpm scenes:placeholders`, which `scenes:build` runs), drawn blurred
+  under its picture, and the glow is drawn only where a passage has no
+  scene; 0.4 to 0.8 apart. Lossy at 12px lost the ridges' teal sky to navy
+  (4.2 at worst against 1.1). The pictures' address carries a hash of them
+  (`?v=`, `SCENES_DRAWN`) and the worker keeps them with the photographs
+  across deploys (`pnpm test:sw`). The feed holds its own slide's picture
+  too, not only warm()'s first. The tour's slides and the account sky draw
+  the same small copy. The panel says per slide whether the picture was in
+  hand or how long it came after. `pnpm test:discover-arrive` ("the scene
+  is the slide's own before its picture is in").
 - **The first passage is seated before the Discover tab is tapped**
   (`seat` in `lib/clip-stream.ts`, Nov 20 2026), so the tap is play() alone.
   It began as an experiment, because the panel could not say whether the

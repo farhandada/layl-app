@@ -575,6 +575,33 @@ async function main() {
     check("photos go to the build-independent cache", calls.putTo[0], MEDIA_CACHE);
   }
 
+  /*
+   * Discover's night scenes go there too (Dec 12 2026). Kept in the build's
+   * cache, every deploy emptied them, and the first Discover after one drew
+   * its slide before the picture had come down again: the owner saw
+   * "another background for a sec". Their address names what they are as
+   * drawn (`?v=`), so keeping them past a deploy can't keep a stale one.
+   */
+  {
+    const { listeners, calls } = load({ netResponse: response("SCENE") });
+    const event = imageLoad("https://app.test/discover-scenes/water-1.webp?v=12f7ca5c");
+    listeners.fetch(event);
+    check("a night scene is fetched once", await bodyOf(await event.responded()!), "SCENE");
+    await event.settled();
+    check("and kept where a deploy doesn't reach", calls.putTo[0], MEDIA_CACHE);
+  }
+  {
+    const { listeners, calls } = load({
+      cachedMedia: { "/discover-scenes/water-1.webp": response("SCENE") },
+      netResponse: response("FROM NETWORK"),
+    });
+    const event = imageLoad("https://app.test/discover-scenes/water-1.webp?v=12f7ca5c");
+    listeners.fetch(event);
+    check("a kept night scene is drawn from the phone", await bodyOf(await event.responded()!), "SCENE");
+    await settle();
+    check("and costs no request", calls.fetches, 0);
+  }
+
   // The other half of that: the deploy sweep has to spare it.
   {
     const { listeners, calls } = load({
