@@ -42,20 +42,34 @@ const SILENCE_LUFS = -70;
 /**
  * Loudness and true peak in one pass, or null when it can't be measured.
  *
- * Both come out of the same loudnorm analysis, so measuring the peak is free —
- * and it has to be measured, or a quiet-but-peaky recording gets boosted into
+ * Both come out of the same ebur128 pass, so measuring the peak is free — and
+ * it has to be measured, or a quiet-but-peaky recording gets boosted into
  * clipping. `input` may be a local path or a URL: ffmpeg reads both, so a track
  * that streams from elsewhere is measurable without ever storing it.
+ *
+ * ebur128, not loudnorm's analysis pass. loudnorm resamples everything to
+ * 192 kHz before it measures; on Sudais's Al-Mulk (5.1 MB, 5:20) under the
+ * word-by-word run's load that took 794 s against ebur128's 14 s, and the
+ * Dec 11 backfill of 1,140 recitations was set to take ~15 h. The readings
+ * agree (-7.61 vs -7.6 LUFS, 3.51 vs 3.5 dBTP there; more in
+ * docs/decisions.md). ebur128 prints one decimal, finer than the 1.5 dB step
+ * mp3gain levels in, so nothing it decides changes.
  */
 export async function measureLoudness(input: string): Promise<LoudnessReading | null> {
-  // loudnorm's analysis pass prints JSON to stderr; -f null discards the audio.
+  const remote = /^https?:\/\//i.test(input);
   const args = [
     "-hide_banner",
     "-nostats",
+    // A stalled download otherwise waits forever: on Dec 11 ffmpeg sat 5 h 42 m
+    // at 0% CPU on one mp3quran file and froze the whole backfill. 30 s with no
+    // bytes = give up (microseconds). Network inputs only.
+    ...(remote ? ["-rw_timeout", "30000000"] : []),
     "-i",
     input,
     "-af",
-    `loudnorm=I=${TARGET_LUFS}:TP=-1.5:LRA=11:print_format=json`,
+    // framelog=verbose keeps the per-100ms lines out of stderr; the summary
+    // still prints.
+    "ebur128=peak=true:framelog=verbose",
     "-f",
     "null",
     "-",
@@ -65,7 +79,10 @@ export async function measureLoudness(input: string): Promise<LoudnessReading | 
   try {
     const result = await execFileAsync(FFMPEG, args, {
       timeout: 10 * 60_000,
-      maxBuffer: 32 * 1024 * 1024,
+      // SIGTERM asks ffmpeg to finish cleanly, which it can't while blocked on
+      // a read; the stalled run above outlived its timeout by hours.
+      killSignal: "SIGKILL",
+      maxBuffer: 64 * 1024 * 1024,
     });
     stderr = result.stderr ?? "";
   } catch (err) {
@@ -74,25 +91,25 @@ export async function measureLoudness(input: string): Promise<LoudnessReading | 
     stderr = String((err as { stderr?: string }).stderr ?? "");
     if (!stderr) return null;
   }
+  return parseEbur128Summary(stderr);
+}
 
-  // The JSON block is the last thing printed; take the final one in case a
-  // warning above it also happens to contain braces.
-  const match = stderr.match(/\{[^{}]*"input_i"[\s\S]*?\}/g)?.at(-1);
-  if (!match) return null;
-
-  try {
-    const parsed = JSON.parse(match) as { input_i?: string; input_tp?: string };
-    const lufs = Number(parsed.input_i);
-    if (!Number.isFinite(lufs) || lufs <= SILENCE_LUFS) return null;
-
-    const tp = Number(parsed.input_tp);
-    return {
-      lufs: Number(lufs.toFixed(2)),
-      truePeakDb: Number.isFinite(tp) ? Number(tp.toFixed(2)) : null,
-    };
-  } catch {
-    return null;
-  }
+/**
+ * The integrated loudness and true peak from ebur128's closing summary, or
+ * null. Only text after the last "Summary:" is read: the per-frame lines above
+ * it carry their own running "I:" values.
+ */
+export function parseEbur128Summary(stderr: string): LoudnessReading | null {
+  const at = stderr.lastIndexOf("Summary:");
+  if (at < 0) return null;
+  const summary = stderr.slice(at);
+  const lufs = Number(summary.match(/^\s*I:\s*(-?[\d.]+|-inf)\s*LUFS/m)?.[1]);
+  if (!Number.isFinite(lufs) || lufs <= SILENCE_LUFS) return null;
+  const tp = Number(summary.match(/^\s*Peak:\s*(-?[\d.]+)\s*dBFS/m)?.[1]);
+  return {
+    lufs: Number(lufs.toFixed(2)),
+    truePeakDb: Number.isFinite(tp) ? Number(tp.toFixed(2)) : null,
+  };
 }
 
 /**

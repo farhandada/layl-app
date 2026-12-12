@@ -11,6 +11,7 @@
  *   pnpm loudness:measure --limit 200
  *   pnpm loudness:measure --local        # only our own files, which are quick
  *   pnpm loudness:measure --dry-run
+ *   pnpm loudness:measure --jobs 4       # at once (default 4)
  */
 import "dotenv/config";
 import { promises as fs } from "node:fs";
@@ -30,6 +31,9 @@ const value = (name: string, fallback: number) => {
 };
 
 const LIMIT = value("limit", 25);
+// Several at once: one ebur128 pass keeps one core busy and spends part of
+// its time waiting on mp3quran, so four together run about four times as fast.
+const JOBS = value("jobs", 4);
 const LOCAL_ONLY = flag("local");
 const DRY_RUN = flag("dry-run");
 
@@ -113,10 +117,9 @@ async function main() {
     for (;;) {
       const page = measured < LIMIT ? await nextPage() : [];
       if (page.length === 0) break;
-      for (const track of page) {
-        if (measured >= LIMIT) break;
+      const one = async (track: (typeof page)[number]) => {
         tried.push(track.id);
-        i++;
+        const n = ++i + 1;
         const label = `${track.reciter.name} — ${track.title}`
           .slice(0, 46)
           .padEnd(46);
@@ -124,24 +127,24 @@ async function main() {
 
         if (input === null) {
           console.log(
-            `${String(i + 1).padStart(4)}  ${label} skipped (stored file missing)`,
+            `${String(n).padStart(4)}  ${label} skipped (stored file missing)`,
           );
           skipped++;
-          continue;
+          return;
         }
 
         const reading = await measureLoudness(input);
         if (input.startsWith(tmp)) await fs.rm(input, { force: true });
         if (reading === null) {
-          console.log(`${String(i + 1).padStart(4)}  ${label} FAILED`);
+          console.log(`${String(n).padStart(4)}  ${label} FAILED`);
           failed++;
-          continue;
+          return;
         }
 
         const gain = gainDbFor(reading.lufs, reading.truePeakDb);
         const wanted = gainDbFor(reading.lufs, -Infinity);
         console.log(
-          `${String(i + 1).padStart(4)}  ${label} ${String(reading.lufs).padStart(7)} LUFS  ` +
+          `${String(n).padStart(4)}  ${label} ${String(reading.lufs).padStart(7)} LUFS  ` +
             `peak ${String(reading.truePeakDb ?? "?").padStart(6)} dBTP  ` +
             `gain ${gain > 0 ? "+" : ""}${gain} dB` +
             (wanted > gain + 0.01
@@ -159,6 +162,10 @@ async function main() {
           });
         }
         measured++;
+      };
+      const batch = page.slice(0, LIMIT - measured);
+      for (let at = 0; at < batch.length; at += JOBS) {
+        await Promise.all(batch.slice(at, at + JOBS).map(one));
       }
     }
   } finally {

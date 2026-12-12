@@ -436,7 +436,7 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   grid across a cut rather than laid out range by range, which leaves a seam.
 - **Volume is levelled in the bytes as they're served, never baked into the
   file.** `Track.loudnessLufs` and `truePeakDb` are measured
-  (`lib/audio-loudness.ts`, ffmpeg `loudnorm`); `gainDbFor` in `lib/loudness.ts`
+  (`lib/audio-loudness.ts`, ffmpeg `ebur128`, was `loudnorm`); `gainDbFor` in `lib/loudness.ts`
   turns them into a gain toward -16 LUFS, a lift capped at the headroom to -1
   dBTP; `stepsForGain` (`lib/mp3-gain.ts`) makes that whole 1.5 dB steps of
   every frame's `global_gain`, the mp3gain technique — no decode, no
@@ -457,6 +457,18 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   with `RANGE_PAD` either side or its edge frames level differently
   (`pnpm test:mp3-gain`, `pnpm test:level-audio`). Null loudness still means
   "play it as it is"; backfill with `pnpm loudness:measure`.
+  **Measured with `ebur128`, not `loudnorm` (Dec 11 2026).** The backfill of
+  the ten mp3quran reciters (1,140 recitations) was on course for ~15 h, then
+  froze: ffmpeg sat 5 h 42 m at 0% CPU on one stalled download (Sudais,
+  Al-Hajj), and the 10-minute timeout's SIGTERM never landed. `loudnorm`
+  resamples to 192 kHz first; on Sudais's Al-Mulk (5.1 MB) under the
+  word-by-word run's load it took 794 s against `ebur128=peak=true`'s 14 s,
+  same reading (-7.61/-7.6 LUFS, 3.51/3.5 dBTP). Eight recitations the old run
+  had measured, re-read with ebur128: seven within 0.06 LUFS and 0.15 dBTP,
+  Al-Kawthar (the shortest) 0.31 LUFS apart, all far inside mp3gain's 1.5 dB
+  step. A local file: -19.27/-19.2. Network input now has `-rw_timeout` 30 s
+  and the kill is SIGKILL; the script measures four at a time (`--jobs`).
+  Eight took 15 s; the remaining 1,091 ~35 min.
 - **Nothing may route the `<audio>` element through Web Audio.** This is the one
   rule that outranks levelling quality. iOS suspends an AudioContext the moment
   Safari is backgrounded or the phone locks, and an element routed through a
