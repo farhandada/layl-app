@@ -6,6 +6,7 @@
  *   pnpm words:measure --all [--dry-run] [--force] [--chunk N] [--limit N]
  *   pnpm words:measure <trackId…> [--dry-run]
  *   pnpm words:measure --all --refused [--dry-run] [--write-every N]
+ *   pnpm words:measure … --shortest     (shortest recordings first)
  *
  * With track ids, each row is measured whole if it never was, and only in
  * the ayat that light whole if it was (what lib/words-after.ts asks after a
@@ -127,6 +128,7 @@ async function main() {
   const chunk = flag(args, "--chunk", 6);
   const limit = flag(args, "--limit", Infinity);
   const writeEvery = flag(args, "--write-every", Infinity);
+  const shortest = args.includes("--shortest");
   const ids = args.filter((a, i) => !a.startsWith("--") && !["--chunk", "--limit", "--write-every"].includes(args[i - 1]));
   if (!all && ids.length === 0) {
     console.error("usage: pnpm words:measure <trackId…> | --all  [--dry-run] [--force] [--chunk N] [--limit N]");
@@ -179,6 +181,9 @@ async function main() {
       const seconds = jobSeconds({ audioPath: "", surahNumber: timeline.surahNumber, timings, only });
       return [{ t, timeline, timings, only, cache: path.join(CACHE, `${t.id}-${key}.json`), seconds }];
     })
+    // --shortest: shortest first, so a run brings back the most recordings
+    // soonest (Dec 11 2026: nine reciters out of Discover until measured).
+    .sort((a, b) => (shortest ? a.seconds - b.seconds : 0))
     .slice(0, limit);
   const hours = due.reduce((s, d) => s + d.seconds, 0) / 3600;
   console.log(

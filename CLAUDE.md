@@ -612,3 +612,10 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
 Dec 6 2026). Prefers being asked about genuine forks, wants the reasoning behind a
 recommendation, expects claims backed by evidence. Ship milestones and check in
 between them.
+
+**Always take the fastest way, and call out slowness** (standing rule, Dec 12
+2026): before a long run, estimate it and pick the fastest plan that keeps the
+rules (one heavy job at a time, what matters first, only the part needed,
+cache and batch); while it runs, say so unasked when something is slow (the Mac
+on battery or asleep, two heavy jobs at once, batches timing out). No paid
+compute, no loosened checks.
