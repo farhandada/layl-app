@@ -468,7 +468,8 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   Al-Kawthar (the shortest) 0.31 LUFS apart, all far inside mp3gain's 1.5 dB
   step. A local file: -19.27/-19.2. Network input now has `-rw_timeout` 30 s
   and the kill is SIGKILL; the script measures four at a time (`--jobs`).
-  Eight took 15 s; the remaining 1,091 ~35 min.
+  Eight took 15 s in the dry run; the live run, on longer surahs alongside
+  word by word, went ~7 a minute (2-3 h for 1,091, against ~15 h).
 - **Nothing may route the `<audio>` element through Web Audio.** This is the one
   rule that outranks levelling quality. iOS suspends an AudioContext the moment
   Safari is backgrounded or the phone locks, and an element routed through a
