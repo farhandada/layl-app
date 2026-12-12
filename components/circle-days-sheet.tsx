@@ -101,8 +101,8 @@ export default function CircleDaysSheet({
 
   return (
     <BottomSheet
-      title="Daily"
-      header={<h2 className="px-5 pt-2 text-[22px] font-bold tracking-tight">Daily</h2>}
+      title="Past days"
+      header={<h2 className="px-5 pt-2 text-[22px] font-bold tracking-tight">Past days</h2>}
       onClose={onClose}
     >
       <div className="pb-4">

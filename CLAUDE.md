@@ -463,7 +463,7 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
 - **Circles are the only place others' listening shows, only to members**
   (`lib/circles.ts`); 8 people a circle, 3 circles a person (`MAX_MEMBERS`,
   `MAX_CIRCLES`, the owner Dec 11 2026); no admin view, owner is a member like anyone. Only
-  `metGoal` is sent, never the goal's length. Daily (`getCircleDays`,
+  `metGoal` is sent, never the goal's length. Past days (`getCircleDays`,
   `components/circle-days-sheet.tsx`): the list swiped goes a day at a
   time, the chips and arrows a week, back to the circle's first day, each member only from the day they joined (the
   owner, Dec 11 2026); never time of day. The day's most wears a crown there

@@ -2553,7 +2553,7 @@ async function checkWeekSwipe(browser: Browser) {
   for (const href of hrefs) {
     await page.goto(`${BASE}${href}`, { waitUntil: "networkidle" });
     await page.getByText("This week", { exact: true }).first().tap();
-    if (await page.getByRole("button", { name: "Daily", exact: true }).waitFor({ timeout: 6000 }).then(() => true, () => false)) {
+    if (await page.getByRole("button", { name: "Past days", exact: true }).waitFor({ timeout: 6000 }).then(() => true, () => false)) {
       found = true;
       break;
     }
@@ -2563,7 +2563,7 @@ async function checkWeekSwipe(browser: Browser) {
     await page.context().close();
     return;
   }
-  await page.getByRole("button", { name: "Daily", exact: true }).tap();
+  await page.getByRole("button", { name: "Past days", exact: true }).tap();
   const sheet = page.locator('[role="dialog"]').last();
   const titleOf = () => sheet.locator("p.text-\\[15px\\]").first().textContent();
   await sheet.getByText("This week").waitFor();
