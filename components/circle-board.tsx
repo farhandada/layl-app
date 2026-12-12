@@ -350,7 +350,8 @@ export default function CircleBoard({
           onClick={() => setByDay(true)}
           className="mx-5 mt-1 flex min-h-13 w-[calc(100%-40px)] items-center justify-between border-t border-border text-[15px] font-semibold transition active:opacity-60"
         >
-          Day by day
+          {/* "Daily" (Dec 11 2026, the owner: "lock in"): true of today and every day back. */}
+          Daily
           <ChevronRight size={18} className="text-muted" aria-hidden />
         </button>
       )}

@@ -3698,6 +3698,9 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   nothing, members only from joining). "Day to day" turned down; redrawn
   as Daily, Daily board, Days. `pnpm test:phone weekswipe` checks the
   crown sits over exactly the days the picked list crowns "You".
+  Named **Daily** (the owner: "cant u jst be like previous days or sum? idk
+  lock in"): "Previous days" would be wrong on the day it opens to, today;
+  Daily is true of today and every day back, one word, a label.
   **The streak reminder is outside that turn and goes every day** at the time
   set, while the goal is unmet: the owner restated it the same day ("that way
   they don't lose their streak") and it was already so (`streakPass` takes no
