@@ -17,7 +17,8 @@ import type { Role } from "@/lib/auth";
  * Dec 11 2026, after the table of bare minutes read "very vague"). Whoever
  * listened most that day wears a crown (3A, theirs too), everyone tied for
  * it, no one at nothing. That is the one place a day's "winner" is marked:
- * the board itself still marks none (Nov 29 2026).
+ * the board itself still marks none (Nov 29 2026). The days you were the
+ * most wear one over their date, the date gold (pick 2, Dec 11).
  *
  * The list swiped sideways goes back a day at a time (the owner, Dec 11
  * 2026: a swipe "goes to the previous day, not week"), from Saturday into
@@ -86,12 +87,17 @@ export default function CircleDaysSheet({
     onTurn: (dir) => setPicked((d) => clamp(addDays(clamp(d), 7 * dir))),
   });
 
-  const seconds = new Map(data.days.filter((d) => d.date === date).map((d) => [d.accountId, d.seconds]));
-  const rows = data.members
-    .filter((m) => m.from <= date)
-    .map((m) => ({ ...m, minutes: minutesOf(seconds.get(m.accountId) ?? 0) }))
-    .sort((a, b) => b.minutes - a.minutes || Number(b.me) - Number(a.me) || a.name.localeCompare(b.name));
+  const rows = standings(data, date);
   const most = rows[0]?.minutes ?? 0;
+
+  // Your #1 days this week: a crown over the date (the owner's pick 2 of
+  // `mockups/circle-days-3`, Dec 11 2026), on the same rule as the crown on
+  // the name: the most that day, ties too, never at nothing.
+  const mine = DAY_LETTERS.map((_, i) => {
+    const r = standings(data, addDays(weekStart, i));
+    const me = r.find((x) => x.me);
+    return !!me && me.minutes > 0 && me.minutes === r[0].minutes;
+  });
 
   return (
     <BottomSheet
@@ -128,7 +134,7 @@ export default function CircleDaysSheet({
         </div>
 
         <div ref={strip} className="touch-pan-y">
-          <div className="mt-3 flex justify-between px-4">
+          <div className="mt-4 flex justify-between px-4">
             {DAY_LETTERS.map((letter, i) => {
               const out = i < lo || i > hi;
               return (
@@ -138,15 +144,20 @@ export default function CircleDaysSheet({
                   disabled={out}
                   onClick={() => setPicked(addDays(weekStart, i))}
                   aria-pressed={i === day}
-                  aria-label={longDate(addDays(weekStart, i))}
-                  className={`flex h-[58px] w-11 flex-col items-center justify-center gap-0.5 rounded-[14px] transition active:opacity-60 ${
+                  aria-label={`${longDate(addDays(weekStart, i))}${mine[i] && !out ? ", you listened the most" : ""}`}
+                  className={`relative flex h-[58px] w-11 flex-col items-center justify-center gap-0.5 rounded-[14px] transition active:opacity-60 ${
                     i === day ? "bg-[#1c2632]" : ""
                   }`}
                 >
+                  {mine[i] && !out && (
+                    <span className="absolute -top-[11px] left-1/2 -translate-x-1/2" data-my-day>
+                      <Crown label="" />
+                    </span>
+                  )}
                   <span className={`text-[11px] font-bold ${i === day ? "text-muted" : "text-[#6b7785]"}`}>{letter}</span>
                   <span
                     className={`text-[16px] font-bold tabular-nums ${
-                      out ? "text-[#2a3542]" : i === day ? "text-text" : "text-[#b7c2cf]"
+                      out ? "text-[#2a3542]" : mine[i] ? "text-[#e8c26a]" : i === day ? "text-text" : "text-[#b7c2cf]"
                     }`}
                   >
                     {Number(addDays(weekStart, i).slice(8))}
@@ -203,12 +214,21 @@ export default function CircleDaysSheet({
 }
 
 /** The day's most, gold as the board's leader is. */
-function Crown() {
+function Crown({ label = "Most this day" }: { label?: string }) {
   return (
-    <svg viewBox="0 0 16 12" width={16} height={12} aria-label="Most this day" role="img" className="shrink-0">
+    <svg viewBox="0 0 16 12" width={16} height={12} aria-label={label || undefined} aria-hidden={!label || undefined} role={label ? "img" : undefined} className="shrink-0">
       <path d="M1 3l3.6 3L8 1l3.4 5L15 3l-1.6 8H2.6z" fill="#e8c26a" />
     </svg>
   );
+}
+
+/** Everyone in the circle on a day, most first, members only from the day they joined. */
+function standings(data: CircleDays, date: string) {
+  const seconds = new Map(data.days.filter((d) => d.date === date).map((d) => [d.accountId, d.seconds]));
+  return data.members
+    .filter((m) => m.from <= date)
+    .map((m) => ({ ...m, minutes: minutesOf(seconds.get(m.accountId) ?? 0) }))
+    .sort((a, b) => b.minutes - a.minutes || Number(b.me) - Number(a.me) || a.name.localeCompare(b.name));
 }
 
 /** This week from the board, before the history arrives. */

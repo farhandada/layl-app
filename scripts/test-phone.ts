@@ -2578,6 +2578,22 @@ async function checkWeekSwipe(browser: Browser) {
   const lit = times.filter((t) => t !== "–").length;
   check("the day's most wears the crown, no one at nothing", lit ? crowns >= 1 : crowns === 0, `${crowns} crowned, ${lit} listened: ${times.join(" | ")}`);
   check("times read as hours past an hour", times.every((t) => t === "–" || /^\d+m$|^\d+h( \d+m)?$/.test(t)), times.join(" | "));
+  // Your #1 days (the owner's pick 2, Dec 11 2026): a crown over the date
+  // exactly where, picked, the day's crown is on "You".
+  const chipsAll = sheet.locator("button[aria-pressed]");
+  const marks: string[] = [];
+  for (let i = 0; i < 7; i++) {
+    const chip = chipsAll.nth(i);
+    if (await chip.isDisabled()) continue;
+    await chip.tap();
+    await page.waitForTimeout(250);
+    const youTop = (await sheet.locator("li").filter({ has: page.getByText("You", { exact: true }) }).locator('[aria-label="Most this day"]').count()) > 0;
+    const marked = (await chip.locator("[data-my-day]").count()) > 0;
+    if (youTop !== marked) marks.push(`day ${i}: you top ${youTop}, marked ${marked}`);
+  }
+  check("a crown over the date on your #1 days, nowhere else", marks.length === 0, marks.join("; ") || "all agree");
+  await chipsAll.first().tap();
+  await page.waitForTimeout(250);
   const list = '[role="dialog"] [data-day-list]';
   const pressed = () => sheet.locator("button[aria-pressed]").evaluateAll((bs) => bs.findIndex((b) => b.getAttribute("aria-pressed") === "true"));
   const earlier = sheet.getByRole("button", { name: "Week before" });

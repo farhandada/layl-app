@@ -3693,6 +3693,11 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   better name than "Day by day": mock-ups in `mockups/circle-days-3`
   (`marks.png`: 1 gold date, 2 crown over the date, 3 a gold 1;
   `names.png`: Daily, Each day, Day to day), waiting on the owner's picks.
+  The owner picked **2**: a crown over the date, the date gold, on each day
+  you were the most (same rule as the name's crown: ties too, never at
+  nothing, members only from joining). "Day to day" turned down; redrawn
+  as Daily, Daily board, Days. `pnpm test:phone weekswipe` checks the
+  crown sits over exactly the days the picked list crowns "You".
   **The streak reminder is outside that turn and goes every day** at the time
   set, while the goal is unmet: the owner restated it the same day ("that way
   they don't lose their streak") and it was already so (`streakPass` takes no

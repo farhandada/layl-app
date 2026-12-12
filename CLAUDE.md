@@ -467,7 +467,7 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   `components/circle-days-sheet.tsx`): the list swiped goes a day at a
   time, the chips and arrows a week, back to the circle's first day, each member only from the day they joined (the
   owner, Dec 11 2026); never time of day. The day's most wears a crown there
-  only, never on the board.
+  only, never on the board; your own #1 days a crown over the date chip.
 - **Push** (`lib/push.ts`, rules `lib/push-rules.ts`): streak reminder daily at
   its time while the goal is unmet; one daytime notification of any other kind
   per day (`daytimeTurnFree`). `pnpm test:push`, `pnpm test:push-send`.

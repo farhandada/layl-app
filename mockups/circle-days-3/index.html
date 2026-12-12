@@ -251,10 +251,10 @@ const cols = board === "marks" ? [
   ["2", "Crown on the date", "A small crown over each of your #1 days, date gold.", sheet("crown")],
   ["3", "Gold 1", "A gold 1 on the corner of each of your #1 days.", sheet("one")],
 ] : [
-  ["Now", "", "", sheet("none", "Day by day"), "Day by day"],
-  ["1", "", "", sheet("none", "Daily"), "Daily"],
-  ["2", "", "", sheet("none", "Each day"), "Each day"],
-  ["3", "", "", sheet("none", "Day to day"), "Day to day"],
+  ["Now", "", "", sheet("crown", "Day by day"), "Day by day"],
+  ["1", "", "", sheet("crown", "Daily"), "Daily"],
+  ["2", "", "", sheet("crown", "Daily board"), "Daily board"],
+  ["3", "", "", sheet("crown", "Days"), "Days"],
 ];
 document.getElementById("grid").innerHTML = cols.map(([n, t, d, ph, row]) =>
   `<div class="col"><div class="label"><b>${n}${t?`<small>${t}</small>`:""}</b>${board==="marks"?`<span>${d}</span>`:`<span style="min-height:0">On the board:</span><div class="brow" style="margin:0;background:#080d13;padding:0 16px;border-radius:12px;border:1px solid var(--border)">${row}<i>›</i></div>`}</div>${ph}</div>`).join("");
