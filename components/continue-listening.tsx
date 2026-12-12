@@ -48,7 +48,7 @@ const ROWS_UP_TO = 2;
 /**
  * One of the others in progress, as a row. The whole row is the target.
  */
-function ResumeRow({
+export function ResumeRow({
   track,
   heard,
   playing,

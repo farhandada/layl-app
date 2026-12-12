@@ -547,6 +547,12 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   rules (`streakRecord`, `pnpm test:streak`), never days in a row.
   Settings rows lead with grey line icons (`SettingsIcon`), no coloured squares.
 - A recitation row is one button (whole row plays, only ⋮ at the right).
+- **A reciter's page has Up next, your bookmark in them** (the owner's
+  pick, Dec 12 2026; `lib/reciter-place.ts`, `components/reciter-place.tsx`):
+  the one after the last you finished, in the page's order, or the one left
+  partway. `TrackState.resumePositionSeconds` null means **heard to the
+  end**: a "start" writes 0 and a reset writes 0, never null
+  (`pnpm test:reciter-place`).
 - **"New" is green at the end of a row's grey line** (the owner's pick):
   three days from `publishedAt`, gone once you've played it, none where a
   list or a reciter's page holds more than 5 new (`lib/new-track.ts`,

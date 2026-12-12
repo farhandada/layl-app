@@ -20,12 +20,14 @@ import {
   getReciter,
   getReciterCoverage,
   getReciterDeleteCount,
+  getReciterLastPlayed,
   getReciterMinutesThisMonth,
   getPopularReciterTracks,
   getReciterTracks,
   isFollowing,
 } from "@/lib/queries";
 import FollowButton from "@/components/follow-button";
+import ReciterPlace from "@/components/reciter-place";
 
 export const dynamic = "force-dynamic";
 
@@ -45,7 +47,7 @@ export default async function ReciterPage({ params }: Props) {
   const { id } = await params;
   const canEdit = (await getRole()) === "admin";
 
-  const [reciter, tracks, coverage, minutesThisMonth, deleteCount, following, popular] = await Promise.all([
+  const [reciter, tracks, coverage, minutesThisMonth, deleteCount, following, popular, lastPlayed] = await Promise.all([
     getReciter(id),
     getReciterTracks(id),
     getReciterCoverage(id),
@@ -54,6 +56,8 @@ export default async function ReciterPage({ params }: Props) {
     canEdit ? getReciterDeleteCount(id) : null,
     isFollowing(id),
     getPopularReciterTracks(id),
+    // Your own last recitation of theirs, for Up next.
+    getReciterLastPlayed(id),
   ]);
 
   if (!reciter) notFound();
@@ -181,6 +185,9 @@ export default async function ReciterPage({ params }: Props) {
         <ShuffleButton tracks={tracks} quiet />
         <PlayAllButton tracks={tracks} round className="ml-auto" />
       </div>
+
+      {/* Your bookmark in this reciter (components/reciter-place.tsx). */}
+      <ReciterPlace tracks={tracks} last={lastPlayed} />
 
       <ScrollToHash />
       {/* Popular, then everything, the way an artist's page opens in Spotify

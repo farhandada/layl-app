@@ -17,6 +17,7 @@ import { sunsetMinutes } from "@/lib/sunset";
 import { getMyCircles, type CircleSummary } from "@/lib/circles";
 import { clockIn } from "@/lib/time-zone";
 import type { LibraryItem, PlayerTrack, ReciterSummary, SurahMatch } from "@/lib/types";
+import type { LastPlayed } from "@/lib/reciter-place";
 
 /** Everything a track row needs to become a PlayerTrack. */
 /**
@@ -575,6 +576,25 @@ export async function getContinueListening(limit = 6): Promise<PlayerTrack[]> {
     .filter((r) => !isFinishedAt(r.trackStates[0]?.resumePositionSeconds ?? 0, r.durationSeconds))
     .slice(0, limit)
     .map(toPlayerTrack);
+}
+
+/**
+ * The listener's last recitation of this reciter, for the reciter page's Up
+ * next (lib/reciter-place.ts). Their own row only. `null` position means it
+ * ended; a "start" writes 0 since Dec 12 2026, so a row with only a start is
+ * told apart from one heard to the end (older such rows read as finished).
+ */
+export async function getReciterLastPlayed(reciterId: string): Promise<LastPlayed | null> {
+  const { accountId } = await currentAccount();
+  const row = await prisma.trackState.findFirst({
+    where: { accountId, track: { reciterId, ...publishedWhere() } },
+    orderBy: { lastPlayedAt: "desc" },
+    select: { trackId: true, resumePositionSeconds: true, track: { select: { durationSeconds: true } } },
+  });
+  if (!row) return null;
+  const at = row.resumePositionSeconds;
+  const finished = at === null || isFinishedAt(at, row.track.durationSeconds);
+  return { trackId: row.trackId, finished, atSeconds: finished ? 0 : at };
 }
 
 /** Whether a recitation stopped `at` seconds in counts as heard to the end. */

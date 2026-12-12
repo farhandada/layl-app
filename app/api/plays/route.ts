@@ -191,7 +191,10 @@ export async function POST(req: Request) {
         trackId,
         lastPlayedAt: now,
         playCount: event === "start" ? 1 : 0,
-        ...position,
+        // A first "start" writes 0, not nothing: null means heard to the
+        // end, and the reciter page's Up next (lib/reciter-place.ts) must not
+        // skip past one only tapped (Dec 12 2026).
+        ...(event === "start" ? { resumePositionSeconds: 0 } : position),
       },
       update: {
         lastPlayedAt: now,

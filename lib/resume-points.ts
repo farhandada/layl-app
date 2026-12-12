@@ -7,7 +7,9 @@ import { prisma } from "@/lib/prisma";
  */
 export async function clearResumePoints(trackId: string): Promise<void> {
   await prisma.trackState.updateMany({
-    where: { trackId },
-    data: { resumePositionSeconds: null },
+    // A place goes back to the start (0), never to null: null means heard
+    // to the end, and the reciter page's Up next would skip it.
+    where: { trackId, resumePositionSeconds: { not: null } },
+    data: { resumePositionSeconds: 0 },
   });
 }

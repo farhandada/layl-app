@@ -5133,3 +5133,34 @@ GitHub worker has been `disabled_manually` since Nov 24 (three runs cancelled
 at the 100-min limit) and could not measure words anyway (no torch). Seen in
 passing: Ta-Ha and the test's Al-Falaq (detected at 0.742) both stayed drafts
 for "no surah and range", a hold rule, not speed; the owner's call.
+
+### Up next on a reciter's page (Dec 12 2026)
+
+Haaris A. (a tester, via the owner) is listening to every one of Abdullah
+Abualnaja's recitations in order. Playing Youssef Gebril or Yasser
+Al-Dosari in between, he lost his place: Home's resume shows only the last
+thing played, and only while unfinished, and he couldn't remember which
+surah came next. He asked for a bookmark per reciter. Asked where, the
+owner picked the reciter page (over a Home section, or both).
+
+The row reads off the listener's own last `TrackState` for that reciter:
+finished → the next in the page's list (`TRACK_ORDER`, the Qur'an's
+order); left partway → that one from where they stopped; only tapped →
+that one from the top; the reciter's last one finished → no row. A tap
+queues the rest of the page's list after it. Checked in WebKit at iPhone
+size through the real page and `/api/plays` (all five cases, and a tap
+resuming at 10:00).
+
+"Only tapped" needed a fix: a first "start" created the row with a null
+position, the same as "heard to the end", so a recitation tapped and left
+would be skipped. A start now writes 0, and `clearResumePoints` (an edit
+moves the audio) resets a place to 0 instead of null, leaving finished
+ones null. Rows from before stay ambiguous and read as finished.
+`getKahfDue` gains from the same fix: an Al-Kahf only tapped no longer
+counts as heard.
+
+Why Haaris never had Home's "Also in progress", found on the way (one
+check on his account at his own ask, the exception added that day): none
+of his recitations was left partway; each was played to the end, left in
+the first 30 seconds, or left within sight of the end.
+
