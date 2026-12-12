@@ -76,6 +76,8 @@ export const USAGE_EVENTS = {
   "search:typed": { group: "Features", label: "Searched" },
   "search:empty": { group: "Features", label: "Search found nothing" },
   "discover:swipe": { group: "Features", label: "Swiped in Discover" },
+  "discover:auto-on": { group: "Features", label: "Auto scroll on" },
+  "discover:auto-off": { group: "Features", label: "Auto scroll off" },
 
   // What went wrong, counted so a broken step shows up without asking anyone.
   "join:bad-name": { group: "Problems", label: "Join: name refused" },

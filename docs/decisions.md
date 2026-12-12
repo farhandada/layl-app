@@ -4567,6 +4567,47 @@ the profile picture". Approved the plan ("Yes, go") and the redrawn option 1
   check shown failing without the guard). The file stays in R2 and a phone
   that downloaded it keeps its copy.
 
+### Discover: Auto scroll (Dec 11 2026)
+
+The owner: "some people like to just leave it & explore all the different
+recitations". Three mock-ups on the real screen (an "Auto" word, a round
+button opening a sheet, "Auto" with a who's-next pill); the owner asked for
+the words "Auto scroll" and a switch, and picked the plain one (1, no glass
+pill) beside For you / Following. They asked for the switch's motion to be
+"hella good", with outside tools.
+
+- **What it does.** Off is unchanged: a passage goes round until a swipe. On,
+  the clock that would restart a passage at its end turns the page instead
+  (`atPassageEnd`), only with a next passage in hand and never while a finger
+  is down or a turn is settling. The next passage is started in the same
+  call, before the glide: the stream runs on past a passage's last ayah, and
+  the swipe's one-frame deferral would let the next ayah, which isn't in the
+  passage, be heard. Not counted as a swipe or logged as one ("auto scroll to
+  passage N" in the audio log), and the passage heard through is signalled
+  "heard", never "skipped".
+- **The phone locking.** Leaving the app stops the feed (the owner's Nov 2026
+  pick, kept), so a phone auto-locking 30s in would end the run. The screen
+  is held awake while Auto scroll is on and a passage sounds
+  (`useScreenAwake`, as the full player does).
+- **The switch.** A real `<input type="checkbox" switch>` covers the row,
+  invisible: iOS 18 Safari plays its haptic for its own switch, and it is a
+  switch to VoiceOver (`role="switch"` said too: Playwright's WebKit reported
+  a checkbox). The drawn one: thumb on a solved damped spring (k=440, c=30,
+  ζ 0.72) baked into CSS `linear()`, measured every frame in WebKit: lands at
+  arrives in ~180ms, 0.6px past its 16, still by ~560ms; k=520 overshot 6%
+  and read as a bounce.
+  The thumb stretches 20 → 25px under the finger in 120ms (first version
+  stretched in one frame on the first press, motion being gated on a tap:
+  the stretch now always animates). The green is clipped to the thumb's far
+  edge so it is pulled along, folded 1px inside the resting thumb when off,
+  never faded: a fade as well left a mint ring round an off thumb for ~250ms
+  and a murky teal going on, seen frame by frame by a motion review. Nothing animates until a tap,
+  so a phone with it saved on arrives on.
+- `pnpm test:auto-scroll`: off loops, on turns and sounds, logged as auto,
+  target 136×48 inside 393, kept over a reload with no slide. With the
+  end-of-passage branch taken out, "on: the next passage" and the log check
+  fail.
+
 ## Conventions
 
 - **Comments explain *why*, not *what*.** Most valuable on the non-obvious

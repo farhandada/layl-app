@@ -374,6 +374,14 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   weight by theme without the owner.
 - The pager is turned by hand (pointer events, transform per slide, no CSS var
   on the parent); taps read off the finger (`PAUSE_AFTER_MS`).
+- **Auto scroll** (the owner's pick 1, Dec 11 2026; `lib/auto-scroll.ts`,
+  `components/auto-scroll-switch.tsx`): off, a passage goes round; on, one
+  heard to its end turns to the next (`atPassageEnd`), never under a finger
+  or mid-turn, sound started before the slide moves, not counted as a
+  swipe. Kept on the phone; the screen held awake only while on and
+  sounding (leaving the app still stops the feed). The switch is a real
+  `<input switch>` (iOS haptic) under a drawn one on a solved spring.
+  `pnpm test:auto-scroll`.
 - **Ask for the diagnostics panel paste (triple-tap "For you") before any
   speed fix**; nothing on this Mac is that phone. `pnpm test:phone discover`.
 - The feed holds the Now Playing tile while it sounds (`lib/now-playing.ts`);

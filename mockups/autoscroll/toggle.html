@@ -1,0 +1,46 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+@font-face{font-family:Geist;src:url(geist.woff2)}
+*{box-sizing:border-box;margin:0}
+body{background:#05080c;font-family:Geist,-apple-system,sans-serif;color:#fff}
+#board{display:grid;grid-template-columns:repeat(3,393px);gap:56px;padding:48px 56px 56px;width:max-content}
+.h{text-align:center;margin-bottom:18px}.h b{font-size:34px;display:block}.h span{font-size:19px;color:rgb(255 255 255/.6)}
+.row2{font-size:17px;color:rgb(255 255 255/.5);text-align:center;margin:14px 0 0}
+.ph{position:relative;width:393px;height:713px;border-radius:44px;overflow:hidden;background:url(now.png) 0 54px/393px 659px no-repeat;outline:2px solid #1c2530}
+.ph::before{content:'';position:absolute;left:0;right:0;top:0;height:54px;background:url(now.png) 0 0/393px 65900px no-repeat}
+.clock{position:absolute;top:17px;left:44px;font-weight:600;font-size:16px;z-index:9}
+.island{position:absolute;top:10px;left:50%;width:120px;height:34px;margin-left:-60px;background:#000;border-radius:20px;z-index:9}
+/* header row sits at top: 6px..60px; clock shifts it in the real Home Screen app — screenshot already has it */
+.tr{position:absolute;right:12px;top:61px;height:48px;display:flex;align-items:center;gap:6px;font-weight:700;font-size:17px;text-shadow:0 1px 8px rgb(0 0 0/.5)}
+.dim{color:rgb(255 255 255/.5)}.on{color:#34d399}
+.round{position:absolute;right:14px;top:64px;width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:rgb(255 255 255/.14)}
+.round.lit{background:#34d399}
+.empty{background:#080d13}
+.gap{height:24px}
+.progress{position:absolute;left:0;right:0;top:643px;height:3px;background:rgb(255 255 255/.25)}
+.progress i{display:block;height:100%;background:#34d399}
+.knob{position:absolute;top:638px;width:12px;height:12px;border-radius:50%;background:#fff;margin-left:-6px}
+.cover{position:absolute;left:0;right:0;top:638px;height:14px;background:linear-gradient(#2a2733,#2a2733)}
+.pill{position:absolute;right:12px;top:112px;height:46px;border-radius:23px;padding:0 8px 0 14px;display:flex;align-items:center;gap:10px;background:rgb(20 26 34/.88);backdrop-filter:blur(12px);font-size:15px}
+.pill img{width:28px;height:28px;border-radius:50%}
+.x{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;color:rgb(255 255 255/.7)}
+.dimall{position:absolute;inset:0;background:rgb(0 0 0/.5)}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:#121821;border-radius:22px 22px 0 0;padding:8px 0 26px}
+.grab{width:36px;height:5px;border-radius:3px;background:rgb(255 255 255/.25);margin:0 auto 14px}
+.sheet h3{font-size:19px;padding:0 20px 8px}
+.r{height:56px;display:flex;align-items:center;justify-content:space-between;padding:0 20px;font-size:17px;border-top:1px solid rgb(255 255 255/.06)}
+.r small{display:block;font-size:13px;color:rgb(255 255 255/.5);margin-top:2px}
+.ring{position:absolute}
+
+.as{position:absolute;right:12px;top:61px;height:48px;display:flex;align-items:center;gap:8px;font-weight:700;font-size:15px;text-shadow:0 1px 8px rgb(0 0 0/.5)}
+.sw{width:38px;height:23px;border-radius:12px;background:rgb(255 255 255/.22);position:relative;box-shadow:inset 0 0 0 1px rgb(255 255 255/.08)}
+.sw::after{content:'';position:absolute;top:2px;left:2px;width:19px;height:19px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgb(0 0 0/.4)}
+.sw.on{background:#34d399}.sw.on::after{left:17px}
+.glass{background:rgb(255 255 255/.12);backdrop-filter:blur(10px);height:36px;top:67px;padding:0 6px 0 12px;border-radius:18px}
+</style></head><body><div id="board">
+<div class="h"><b>Off</b><span>Passage repeats until you swipe</span></div>
+<div class="h"><b>On</b><span>Turns to the next when it ends</span></div>
+<div class="h"><b>Same, in a glass pill</b><span>If the plain one reads too loose</span></div>
+<div><div class="ph"><div class="island"></div><div class="clock">9:41</div><div class="as"><span style="color:rgb(255 255 255/.6)">Auto scroll</span><div class="sw"></div></div></div><p class="row2">1 · plain, grey text + switch</p></div>
+<div><div class="ph"><div class="island"></div><div class="clock">9:41</div><div class="as"><span>Auto scroll</span><div class="sw on"></div></div><div class="cover"></div><div class="progress"><i style="width:96%"></i></div><div class="knob" style="left:96%"></div></div><p class="row2">1 · on: white text, green switch</p></div>
+<div><div class="ph"><div class="island"></div><div class="clock">9:41</div><div class="as glass"><span>Auto scroll</span><div class="sw on"></div></div><div class="cover"></div><div class="progress"><i style="width:96%"></i></div><div class="knob" style="left:96%"></div></div><p class="row2">2 · on, in a glass pill</p></div>
+</div></body></html>

@@ -83,6 +83,7 @@
     "test:discover-words": "tsx scripts/test-discover-words.ts",
     "test:discover-arrive": "tsx scripts/test-discover-arrive.ts",
     "test:discover-return": "tsx scripts/test-discover-return.ts",
+    "test:auto-scroll": "tsx scripts/test-auto-scroll.ts",
     "scenes:build": "tsx scripts/build-discover-scenes.ts",
     "test:clip-scene": "tsx scripts/test-clip-scene.ts",
     "test:word-spelling": "sh -c '\"${FORCED_ALIGN_PYTHON:-$HOME/.cache/forced-align/venv/bin/python}\" scripts/test_word_spelling.py'",

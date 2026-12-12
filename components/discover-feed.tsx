@@ -5,6 +5,7 @@ import { holdNowPlaying, releaseNowPlaying } from "@/lib/now-playing";
 import { Fragment, lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Bookmark, Check, Heart, Play } from "lucide-react";
+import AutoScrollSwitch from "@/components/auto-scroll-switch";
 import IconSwap from "@/components/icon-swap";
 import PrefetchLink from "@/components/prefetch-link";
 import CreditLine from "@/components/credit-line";
@@ -46,6 +47,8 @@ import {
   type FeedMode,
 } from "@/lib/clip-audio";
 import { noteAudio } from "@/lib/audio-session";
+import { atPassageEnd, autoScrollOn, useAutoScroll } from "@/lib/auto-scroll";
+import { useScreenAwake } from "@/lib/screen-awake";
 import { framesStart, framesStop, heard, mark, note, report, thirdTap, timed, waited } from "@/lib/clip-diag";
 import type { FeedClip } from "@/lib/clip-feed";
 import { feedScenes, sceneUrl, SKY_LIGHT, type Scene } from "@/lib/clip-scene";
@@ -212,6 +215,7 @@ export default function DiscoverFeed() {
             {label}
           </button>
         ))}
+        <AutoScrollSwitch />
       </div>
       {panel !== null && (
         <div className="fixed inset-0 z-[60] flex flex-col bg-black/95 p-4 pt-[calc(env(safe-area-inset-top)+1rem)]">
@@ -258,6 +262,12 @@ function Feed({ mode }: { mode: FeedMode }) {
     return !!el && !el.paused && !el.dataset.priming && currentClipId() === feed().clips[feed().position]?.id;
   });
   const [rest, setRest] = useState<Rest>(null);
+  // Left to scroll by itself, the phone must not lock under it: leaving the
+  // app stops the feed (below), so a lock 30s into a 2-minute passage would
+  // end Auto scroll's run. Held only while it is on and sounding, as the
+  // full player holds it (lib/screen-awake.ts).
+  const autoScroll = useAutoScroll();
+  useScreenAwake(autoScroll && playing);
   /** Asked to play and waiting on audio: at the start, or having outrun it. */
   const [stalled, setStalled] = useState(false);
   /** The ayah lit, and the passage it belongs to — see where it's passed down. */
@@ -571,14 +581,27 @@ function Feed({ mode }: { mode: FeedMode }) {
   };
   /** Ends a turn: the slides are told which of them is on screen. */
   const settleRef = useRef<{ timer: number; finish: () => void } | null>(null);
-  const turn = (by: number) => {
+  /**
+   * `auto` is Auto scroll turning the page at a passage's end
+   * (lib/auto-scroll.ts): not a swipe, so not counted or logged as one, and
+   * the next passage is started before the slide moves, in this call. The
+   * stream runs on past the passage's last ayah, and a frame's wait would
+   * let the start of the next ayah, which isn't in the passage, be heard.
+   * playClip asks healClip and guardClip as every play does.
+   */
+  const turn = (by: number, how: "swipe" | "auto" = "swipe") => {
     const pager = pagerRef.current;
     const from = activeRef.current;
     const to = Math.min(clipsRef.current.length - 1, Math.max(0, from + by));
     if (to === from || !pager) return;
-    touched(`swipe ${by > 0 ? "down" : "up"} to passage ${to + 1}`);
-    countUsage("discover:swipe");
-    if (!swipedOnce()) markSwiped();
+    if (how === "auto") {
+      touched(`auto scroll to passage ${to + 1}`);
+      sound(to);
+    } else {
+      touched(`swipe ${by > 0 ? "down" : "up"} to passage ${to + 1}`);
+      countUsage("discover:swipe");
+      if (!swipedOnce()) markSwiped();
+    }
     // The picture first, by CSS alone: the slides as they are, pushed one
     // screen along. React is only told once that has finished, so nothing
     // it has to do — a new slide, the effects below — can sit between the
@@ -594,7 +617,7 @@ function Feed({ mode }: { mode: FeedMode }) {
     // keeps moving. The element was started by a tap long before, so iOS
     // does not need this play() to be inside the gesture.
     activeRef.current = to;
-    nextPlayIs("swipe");
+    if (how === "swipe") nextPlayIs("swipe");
     requestAnimationFrame(() =>
       window.setTimeout(() => {
         // Unless another swipe has gone past it, or the next touch settled
@@ -611,6 +634,10 @@ function Feed({ mode }: { mode: FeedMode }) {
     };
     settleRef.current = { timer: window.setTimeout(finish, TURN_MS), finish };
   };
+  const autoTurnRef = useRef(() => turn(1, "auto"));
+  useEffect(() => {
+    autoTurnRef.current = () => turn(1, "auto");
+  });
   useEffect(
     () => () => {
       if (settleRef.current) window.clearTimeout(settleRef.current.timer);
@@ -829,6 +856,12 @@ function Feed({ mode }: { mode: FeedMode }) {
         if (!heardRef.current.signalled) {
           heardRef.current.signalled = true;
           signal(clip, "heard");
+        }
+        // Or on to the next, with Auto scroll on (lib/auto-scroll.ts).
+        const busy = !!dragRef.current || !!settleRef.current;
+        if (atPassageEnd({ auto: autoScrollOn(), at: activeRef.current, count: clipsRef.current.length, busy }) === "next") {
+          autoTurnRef.current();
+          return;
         }
         restartClip();
         return;

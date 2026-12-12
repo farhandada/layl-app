@@ -996,3 +996,80 @@ html[data-surah-order="desc"] .surah-flip-arrows { transform: rotate(180deg); }
 @media (prefers-reduced-motion: reduce) {
   .install-start-here { animation: none; }
 }
+/*
+ * Discover's Auto scroll switch (components/auto-scroll-switch.tsx). 40×24,
+ * a 20px thumb 2px in, so it sits a size under the 19px tabs beside it.
+ *
+ * The thumb moves on a solved spring, not a bezier: x'' = -440(x-1) - 30x'
+ * (damping ratio 0.72), solved at 1/60 s and thinned to 25 stops over
+ * 560ms in `linear()`. Measured every frame in WebKit: the thumb arrives in
+ * ~180ms, gives 0.6px past its 16 and is still by ~560ms, so it lands with
+ * no wobble (k=520 overshot 6%, which read as a bounce). Under the finger the thumb
+ * stretches 20 → 25px toward where it is going, as iOS's own switch does,
+ * and lets go on the same spring. The green is a layer clipped to end at
+ * the thumb's far edge, so it is pulled along behind it; off, it is folded
+ * up 1px inside the resting thumb, at full colour always. It was faded as
+ * well at first, and frame by frame that left a mint ring round an off
+ * thumb for ~250ms and a murky teal going on (the motion review, Dec 11). Where `linear()` is missing, a bezier with a touch of overshoot.
+ * Nothing moves until a finger has moved it ([data-moved]): a phone with it
+ * saved on arrives showing on.
+ */
+.auto-switch { --spring: cubic-bezier(0.3, 1.25, 0.6, 1); }
+@supports (transition-timing-function: linear(0, 1)) {
+  .auto-switch {
+    --spring: linear(0, 0.183, 0.338, 0.495, 0.638, 0.759, 0.854, 0.926, 0.976, 1.008, 1.027, 1.035, 1.037, 1.034, 1.029, 1.024, 1.018, 1.013, 1.008, 1.005, 1.002, 1.001, 1, 0.999, 1);
+  }
+}
+.auto-switch-label { color: rgb(255 255 255 / 0.6); }
+.auto-switch[data-on="true"] .auto-switch-label { color: #fff; }
+.auto-switch-track {
+  position: relative;
+  display: block;
+  width: 40px;
+  height: 24px;
+  border-radius: 12px;
+  background: rgb(255 255 255 / 0.22);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08);
+  overflow: hidden;
+}
+.auto-switch-fill {
+  position: absolute;
+  inset: 0;
+  border-radius: 12px;
+  background: var(--color-accent);
+  clip-path: inset(3px calc(100% - 21px) 3px 3px round 9px);
+}
+.auto-switch[data-on="true"] .auto-switch-fill { clip-path: inset(0 0 0 0 round 12px); }
+.auto-switch-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 20px;
+  height: 20px;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.35), 0 0 0 0.5px rgb(0 0 0 / 0.06);
+  transform: translateX(0);
+}
+.auto-switch[data-on="true"] .auto-switch-thumb { transform: translateX(16px); }
+.auto-switch:active .auto-switch-thumb { width: 25px; }
+.auto-switch[data-on="true"]:active .auto-switch-thumb { transform: translateX(11px); }
+.auto-switch[data-moved] .auto-switch-label { transition: color 200ms ease; }
+.auto-switch[data-moved] .auto-switch-thumb {
+  transition: transform 560ms var(--spring), width 560ms var(--spring);
+}
+/* The stretch is the finger's own, from the first touch: in quickly, 120ms,
+   out on the spring when it lets go. Never a flip, so safe before a move. */
+.auto-switch .auto-switch-thumb { transition: width 560ms var(--spring); }
+.auto-switch:active .auto-switch-thumb {
+  transition: width 120ms cubic-bezier(0.2, 0.8, 0.2, 1), transform 120ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.auto-switch[data-moved] .auto-switch-fill { transition: clip-path 560ms var(--spring); }
+@media (prefers-reduced-motion: reduce) {
+  .auto-switch .auto-switch-thumb,
+  .auto-switch:active .auto-switch-thumb,
+  .auto-switch[data-moved] .auto-switch-thumb,
+  .auto-switch[data-moved] .auto-switch-fill { transition-duration: 1ms; }
+  .auto-switch:active .auto-switch-thumb { width: 20px; }
+  .auto-switch[data-on="true"]:active .auto-switch-thumb { transform: translateX(16px); }
+}
