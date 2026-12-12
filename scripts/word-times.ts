@@ -7,6 +7,7 @@
  *   pnpm words:measure <trackId…> [--dry-run]
  *   pnpm words:measure --all --refused [--dry-run] [--write-every N]
  *   pnpm words:measure … --shortest     (shortest recordings first)
+ *   pnpm words:measure --all --passages (never-measured rows: Discover's passages only)
  *
  * With track ids, each row is measured whole if it never was, and only in
  * the ayat that light whole if it was (what lib/words-after.ts asks after a
@@ -45,6 +46,8 @@ import { Prisma } from "@/app/generated/prisma/client";
 import { localCopy, type LocalCopy } from "@/lib/align-track";
 import { partialCopy } from "@/lib/partial-copy";
 import { parseAyahTimeline } from "@/lib/ayah-timeline";
+import { makeClips } from "@/lib/clips";
+import { sectionEnds } from "@/lib/quran-sections";
 import { WORDS_VERSION, parseWords } from "@/lib/word-light";
 import {
   jobSeconds,
@@ -129,6 +132,7 @@ async function main() {
   const limit = flag(args, "--limit", Infinity);
   const writeEvery = flag(args, "--write-every", Infinity);
   const shortest = args.includes("--shortest");
+  const passages = args.includes("--passages");
   const ids = args.filter((a, i) => !a.startsWith("--") && !["--chunk", "--limit", "--write-every"].includes(args[i - 1]));
   if (!all && ids.length === 0) {
     console.error("usage: pnpm words:measure <trackId…> | --all  [--dry-run] [--force] [--chunk N] [--limit N]");
@@ -169,7 +173,22 @@ async function main() {
       // Words are measured against the entries as served: the timings with
       // the passes merged in (a pass is an ayah recited again).
       const timings = wordEntries(timeline.timings, timeline.passes);
-      const only = onlyUnlit ? unlitEntries(timings, parseWords(row) ?? []) : undefined;
+      // --passages: a row never measured reads only the ayat of its Discover
+      // passages (lib/clips.ts, whole sections), fetched in part. Dec 12
+      // 2026: 100h of the 272h left were inside passages, so Discover came
+      // back whole in about a third of the time; a later --refused run
+      // reads the rest of each row as ayat that light whole.
+      const inPassages = () => {
+        const clips = makeClips(timings, sectionEnds(timeline.surahNumber));
+        return timings
+          .filter((e) => e.ayah > 0 && clips.some((c) => e.startSeconds >= c.startSeconds - 0.01 && e.endSeconds <= c.endSeconds + 0.01))
+          .map((e): [number, number] => [e.ayah, e.startSeconds]);
+      };
+      const only = onlyUnlit
+        ? unlitEntries(timings, parseWords(row) ?? [])
+        : passages && !measured
+          ? inPassages()
+          : undefined;
       if (only && only.length === 0) return [];
       const key = createHash("sha1")
         .update(`${WORDS_VERSION}|${MEASURER}|${t.originalAudioUrl ?? t.audioUrl}|${JSON.stringify(row.timings)}`)
