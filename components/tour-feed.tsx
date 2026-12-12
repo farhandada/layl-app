@@ -187,6 +187,7 @@ function Slide({
           (the owner, Dec 12 2026, of Discover; the same here). */}
       <span
         aria-hidden
+        data-scene-small
         className="absolute -inset-6 bg-cover bg-top blur-lg"
         style={{ backgroundImage: `url(${scenePlaceholder(passage.scene)})` }}
       />
@@ -200,9 +201,16 @@ function Slide({
         alt=""
         src={sceneUrl(passage.scene)}
         ref={(img) => {
-          if (img?.complete) img.style.opacity = "1";
+          if (!img?.complete) return;
+          img.style.opacity = "1";
+          smallOf(img)?.setAttribute("hidden", "");
         }}
-        onLoad={(e) => (e.currentTarget.style.opacity = "1")}
+        onLoad={(e) => {
+          const img = e.currentTarget;
+          img.style.opacity = "1";
+          // The small copy is let go once the picture covers it (its fade is 700ms).
+          window.setTimeout(() => smallOf(img)?.setAttribute("hidden", ""), 900);
+        }}
         className="absolute inset-0 h-full w-full object-cover object-top opacity-0 transition-opacity duration-700"
       />
       <div aria-hidden className="absolute inset-x-0 bottom-0 h-2/5 bg-gradient-to-t from-black/55 to-transparent" />
@@ -254,4 +262,9 @@ function Slide({
       </span>
     </div>
   );
+}
+
+/** The scene's small inline copy beside its picture. */
+function smallOf(img: HTMLImageElement): HTMLElement | null {
+  return img.parentElement?.querySelector<HTMLElement>("[data-scene-small]") ?? null;
 }

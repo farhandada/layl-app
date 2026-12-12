@@ -602,6 +602,18 @@ async function main() {
     check("and costs no request", calls.fetches, 0);
   }
 
+  // Signed out, the scene's address answers the sign-in page (proxy.ts),
+  // followed to a 200. Kept, it would stand in for the scene past every
+  // deploy, where the build's cache used to drop it with the next one.
+  {
+    const { listeners, calls } = load({ netResponse: response("LOGIN", { redirected: true, type: "text/html; charset=utf-8" }) });
+    const event = imageLoad("https://app.test/discover-scenes/water-1.webp?v=12f7ca5c");
+    listeners.fetch(event);
+    await event.responded();
+    await event.settled();
+    check("a sign-in page in place of a scene is never kept", calls.cached.length, 0);
+  }
+
   // The other half of that: the deploy sweep has to spare it.
   {
     const { listeners, calls } = load({

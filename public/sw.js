@@ -529,7 +529,10 @@ self.addEventListener("fetch", (event) => {
           (hit) =>
             hit ||
             fetch(request).then((res) => {
-              if (res.ok && res.status === 200) {
+              // Only a picture: signed out, this address answers the sign-in
+              // page, and kept here it would outlive every deploy.
+              const type = res.headers.get("content-type") || "";
+              if (res.ok && res.status === 200 && !res.redirected && type.startsWith("image/")) {
                 const copy = res.clone();
                 event.waitUntil(cache.put(request, copy).then(() => trimMedia(cache)));
               }
