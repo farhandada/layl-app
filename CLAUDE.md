@@ -461,10 +461,11 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   no plays, no time of day, no typed words; written only while the DB is
   awake anyway. A new event goes on the list and through `pnpm test:usage`.
 - **Circles are the only place others' listening shows, only to members**
-  (`lib/circles.ts`); no admin view, owner is a member like anyone. Only
+  (`lib/circles.ts`); 8 people a circle, 3 circles a person (`MAX_MEMBERS`,
+  `MAX_CIRCLES`, the owner Dec 11 2026); no admin view, owner is a member like anyone. Only
   `metGoal` is sent, never the goal's length. Day by day (`getCircleDays`,
-  `components/circle-days-sheet.tsx`) goes back week by week to the
-  circle's first day, each member only from the day they joined (the
+  `components/circle-days-sheet.tsx`): the list swiped goes a day at a
+  time, the chips and arrows a week, back to the circle's first day, each member only from the day they joined (the
   owner, Dec 11 2026); never time of day. The day's most wears a crown there
   only, never on the board.
 - **Push** (`lib/push.ts`, rules `lib/push-rules.ts`): streak reminder daily at

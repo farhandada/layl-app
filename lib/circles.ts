@@ -205,7 +205,7 @@ export async function getCircleBoard(accountId: string, circleId: string, today:
  * file). This week's total on the board still counts the whole week.
  *
  * The circle's start is clamped here, never taken from the client. Rows are
- * at most 12 members times the circle's age in days: one query.
+ * at most MAX_MEMBERS (8; up to 12 in a circle from before Dec 11) members times the circle's age in days: one query.
  */
 export type CircleDays = {
   /** The circle's first day, on the viewer's dates. */

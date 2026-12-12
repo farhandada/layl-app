@@ -356,7 +356,11 @@ export function circleCodeFrom(raw: string): string {
   return (linked ? linked[1] : raw).trim();
 }
 
-export const MAX_MEMBERS = 12;
-/** Three, down from five (the owner's pick, Nov 29 2026): circles are family and close friends. */
+/**
+ * Eight, down from twelve (the owner, Dec 11 2026: "cap it at 8"). Lowering
+ * it only stops new joins: a circle already past eight keeps everyone in it.
+ */
+export const MAX_MEMBERS = 8;
+/** Three, down from five (the owner's pick, Nov 29 2026; kept Dec 11): circles are family and close friends. */
 export const MAX_CIRCLES = 3;
 export const MAX_NAME_LENGTH = 40;

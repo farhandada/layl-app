@@ -2530,8 +2530,9 @@ async function checkMonthSwipe(browser: Browser) {
 
 /**
  * A circle's Day by day (the owner's pick 3 with a crown, Dec 11 2026): day
- * chips, a picked day's list most first, the day's most crowned, and swiped
- * right the week before, back to the circle's first week and no further.
+ * chips, a picked day's list most first, the day's most crowned; the list
+ * swiped right is the day before (across Saturday into last week), the
+ * arrows a week, back to the circle's first day and no further.
  */
 async function checkWeekSwipe(browser: Browser) {
   const page = await signedInPage(browser);
@@ -2577,23 +2578,33 @@ async function checkWeekSwipe(browser: Browser) {
   const lit = times.filter((t) => t !== "–").length;
   check("the day's most wears the crown, no one at nothing", lit ? crowns >= 1 : crowns === 0, `${crowns} crowned, ${lit} listened: ${times.join(" | ")}`);
   check("times read as hours past an hour", times.every((t) => t === "–" || /^\d+m$|^\d+h( \d+m)?$/.test(t)), times.join(" | "));
-  const body = '[role="dialog"] div.touch-pan-y';
+  const list = '[role="dialog"] [data-day-list]';
+  const pressed = () => sheet.locator("button[aria-pressed]").evaluateAll((bs) => bs.findIndex((b) => b.getAttribute("aria-pressed") === "true"));
   const earlier = sheet.getByRole("button", { name: "Week before" });
   if (await earlier.isDisabled()) {
-    check("Day by day swipes back a week", true, "circle made this week: left arrow off, as it should be");
+    check("Day by day swipes back a day", true, "circle made this week: left arrow off, as it should be");
     await page.context().close();
     return;
   }
-  await sideSwipe(page, body, 60, 330);
-  check("swiped right, last week", (await titleOf()) === "Last week", `${await titleOf()}`);
+  // The owner, Dec 11 2026: a swipe "goes to the previous day, not week".
+  // From Saturday, a swipe on the list is last week's Friday, not last Saturday.
+  await sideSwipe(page, list, 60, 330);
+  check("swiped right from Saturday, last week's Friday", (await titleOf()) === "Last week" && (await pressed()) === 6, `${await titleOf()}, chip ${await pressed()}`);
+  await sideSwipe(page, list, 330, 60);
+  check("swiped left, Saturday again", (await titleOf()) === "This week" && (await pressed()) === 0, `${await titleOf()}, chip ${await pressed()}`);
+  await earlier.tap();
+  await page.waitForTimeout(500);
+  check("the arrow still goes a week", (await titleOf()) === "Last week" && (await pressed()) === 0, `${await titleOf()}, chip ${await pressed()}`);
   let turns = 0;
   while (!(await earlier.isDisabled()) && turns++ < 60) {
     await earlier.tap();
     await page.waitForTimeout(500);
   }
-  const first = await titleOf();
-  await sideSwipe(page, body, 60, 330);
-  check("…back to the circle's first week and no further", (await titleOf()) === first, `${first}`);
+  // The first week: step back by days to the circle's first day, then once more.
+  for (let i = 0; i < 7; i++) await sideSwipe(page, list, 60, 330);
+  const first = `${await titleOf()} ${await pressed()}`;
+  await sideSwipe(page, list, 60, 330);
+  check("…back to the circle's first day and no further", `${await titleOf()} ${await pressed()}` === first, first);
   await page.context().close();
 }
 

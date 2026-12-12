@@ -3678,6 +3678,21 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   `components/use-sideways-pager.ts` (taken only once clearly sideways, so
   the sheet's pull-down and scrolling are untouched), arrows the same.
   `pnpm test:phone weekswipe`. Privacy policy updated the same day.
+  **A swipe is a day, and eight to a circle** (Dec 11 2026, the owner:
+  "cap it at 8 … an individual user can be in 3 circles"; "if you were to
+  swipe left it actually goes to the previous day, not week").
+  `MAX_MEMBERS` 12 → 8 (only new joins are stopped; a circle already past
+  eight keeps everyone); `MAX_CIRCLES` was already 3. The sheet now holds
+  one picked date and reads its week off it: the list (`data-day-list`)
+  swiped steps a day, Saturday into the Friday before with the chips
+  following; the chip strip swiped, or the arrows, step a week, as a
+  calendar's week strip does. Right is still earlier, as on the account
+  calendar approved the same day (Photos' way). `pnpm test:phone weekswipe`
+  fails on the old sheet ("Last week, chip 0": it kept Saturday). Also asked
+  for: a gold mark on the date chips for the days you were the most, and a
+  better name than "Day by day": mock-ups in `mockups/circle-days-3`
+  (`marks.png`: 1 gold date, 2 crown over the date, 3 a gold 1;
+  `names.png`: Daily, Each day, Day to day), waiting on the owner's picks.
   **The streak reminder is outside that turn and goes every day** at the time
   set, while the goal is unmet: the owner restated it the same day ("that way
   they don't lose their streak") and it was already so (`streakPass` takes no

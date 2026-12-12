@@ -19,9 +19,13 @@ import type { Role } from "@/lib/auth";
  * it, no one at nothing. That is the one place a day's "winner" is marked:
  * the board itself still marks none (Nov 29 2026).
  *
- * Swiped sideways, or by its arrows, it goes back a week at a time to the
- * week the circle was made, and no further (`getCircleDays`, which also
- * leaves each member out of the days before they joined).
+ * The list swiped sideways goes back a day at a time (the owner, Dec 11
+ * 2026: a swipe "goes to the previous day, not week"), from Saturday into
+ * the Friday before, the chips following; the chips swiped, or the arrows,
+ * go a week, as a calendar's week strip does. Back to the circle's first
+ * day and no further (`getCircleDays`, which also leaves each member out
+ * of the days before they joined). Right is earlier, as on the account
+ * calendar.
  *
  * It opens at once on this week from the board's own figures and the
  * history comes in behind them, so the sheet never waits on the network.
@@ -41,8 +45,9 @@ export default function CircleDaysSheet({
   onClose: () => void;
 }) {
   const [data, setData] = useState<CircleDays>(() => fromBoard(weekRanked, today));
-  const [weeksBack, setWeeksBack] = useState(0);
-  const [picked, setPicked] = useState(() => dayIndex(weekStartKey(today), today));
+  // One picked day; its week is read off it, so a day's step across
+  // Saturday and a week's step can't disagree about where the sheet is.
+  const [picked, setPicked] = useState(today);
 
   useEffect(() => {
     let off = false;
@@ -57,22 +62,28 @@ export default function CircleDaysSheet({
     };
   }, [circleId, today]);
 
+  const clamp = (key: string) => (key < data.start ? data.start : key > data.today ? data.today : key);
+  const date = clamp(picked);
   const firstWeek = weekStartKey(data.start);
   const thisWeek = weekStartKey(data.today);
-  const weekStart = addDays(thisWeek, -7 * weeksBack);
-  const canEarlier = weekStart > firstWeek;
-  const canLater = weeksBack > 0;
+  const weekStart = weekStartKey(date);
+  const weeksBack = dayIndex(weekStart, thisWeek) / 7;
   // The days a week may be picked on: not before the circle, not after today.
   const lo = weekStart === firstWeek ? dayIndex(weekStart, data.start) : 0;
   const hi = weekStart === thisWeek ? dayIndex(weekStart, data.today) : 6;
-  const day = Math.min(hi, Math.max(lo, picked));
-  const date = addDays(weekStart, day);
+  const day = dayIndex(weekStart, date);
 
-  const body = useRef<HTMLDivElement>(null);
-  const turn = useSidewaysPager(body, {
-    canEarlier,
-    canLater,
-    onTurn: (dir) => setWeeksBack((w) => w - dir),
+  const list = useRef<HTMLDivElement>(null);
+  const strip = useRef<HTMLDivElement>(null);
+  useSidewaysPager(list, {
+    canEarlier: date > data.start,
+    canLater: date < data.today,
+    onTurn: (dir) => setPicked((d) => clamp(addDays(clamp(d), dir))),
+  });
+  const turnWeek = useSidewaysPager(strip, {
+    canEarlier: weekStart > firstWeek,
+    canLater: weekStart < thisWeek,
+    onTurn: (dir) => setPicked((d) => clamp(addDays(clamp(d), 7 * dir))),
   });
 
   const seconds = new Map(data.days.filter((d) => d.date === date).map((d) => [d.accountId, d.seconds]));
@@ -92,8 +103,8 @@ export default function CircleDaysSheet({
         <div className="mx-3 flex h-12 items-center justify-between">
           <button
             type="button"
-            onClick={() => turn(-1)}
-            disabled={!canEarlier}
+            onClick={() => turnWeek(-1)}
+            disabled={weekStart <= firstWeek}
             aria-label="Week before"
             className="grid size-12 place-items-center transition active:opacity-60 disabled:text-[#2a3542]"
           >
@@ -107,8 +118,8 @@ export default function CircleDaysSheet({
           </div>
           <button
             type="button"
-            onClick={() => turn(1)}
-            disabled={!canLater}
+            onClick={() => turnWeek(1)}
+            disabled={weekStart >= thisWeek}
             aria-label="Week after"
             className="grid size-12 place-items-center transition active:opacity-60 disabled:text-[#2a3542]"
           >
@@ -116,7 +127,7 @@ export default function CircleDaysSheet({
           </button>
         </div>
 
-        <div ref={body} className="touch-pan-y">
+        <div ref={strip} className="touch-pan-y">
           <div className="mt-3 flex justify-between px-4">
             {DAY_LETTERS.map((letter, i) => {
               const out = i < lo || i > hi;
@@ -125,7 +136,7 @@ export default function CircleDaysSheet({
                   key={i}
                   type="button"
                   disabled={out}
-                  onClick={() => setPicked(i)}
+                  onClick={() => setPicked(addDays(weekStart, i))}
                   aria-pressed={i === day}
                   aria-label={longDate(addDays(weekStart, i))}
                   className={`flex h-[58px] w-11 flex-col items-center justify-center gap-0.5 rounded-[14px] transition active:opacity-60 ${
@@ -144,7 +155,9 @@ export default function CircleDaysSheet({
               );
             })}
           </div>
+        </div>
 
+        <div ref={list} data-day-list className="touch-pan-y">
           <p className="px-5 pt-[18px] pb-1.5 text-[13px] font-semibold text-muted">{longDate(date)}</p>
           {/* Held at everyone's height, so a day before someone joined doesn't shrink the sheet. */}
           <ol style={{ minHeight: data.members.length * ROW_PX }}>
