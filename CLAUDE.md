@@ -48,7 +48,10 @@ These have been stated repeatedly. Don't re-litigate them.
   one or two). A request about a named person ("how much does Basil listen")
   is declined **even when the owner asks**: quote this line. The owner's
   **own** listening (`accountId 'owner'`) is theirs: report it when they
-  ask. Debug on
+  ask. **One exception (the owner, Dec 12 2026):** when the person
+  themself asks for help with a feature, Claude may run one check on their
+  account and report only the answer to the bug (e.g. "2 unfinished, the
+  section should show"), never what they played, when or how much. Debug on
   throwaway accounts. The app itself still shows the owner no listening
   figures; don't bring back Hilal or the Testers listening podium unless the
   owner names that screen, and then say it undoes this.

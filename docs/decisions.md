@@ -3580,6 +3580,15 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   'owner'`) may be read and reported to them on request. Today's total minus
   theirs still covers 12 accounts, so it points at no one; with fewer than
   5 others in a total, don't give both figures together.
+  **A person's own ask, Dec 12 2026.** A tester (Haaris) said he never had
+  Home's "Also in progress"; a WebKit run showed it working for a fresh
+  tester and the live build matched main, but I couldn't see why his was
+  empty without his rows. The owner relayed that he asked for the check
+  himself and added: "Yes, add it". So one check on one account is allowed
+  **only when that person asked for it**, to debug a feature they see, and
+  what comes back is the answer to the bug ("2 unfinished, the section
+  should show"), never which recitations, times, minutes or days. The
+  owner's ask alone still doesn't open anyone's rows.
 - **Circles are the one place someone else's listening is shown, and only
   to a member** (`lib/circles.ts`, Nov 24 2026). The owner asked for a daily
   leaderboard like the step-count apps, then: "it shouldn't be where everyone
