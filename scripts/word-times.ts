@@ -9,6 +9,7 @@
  *   pnpm words:measure … --shortest     (shortest recordings first)
  *   pnpm words:measure --all --passages (never-measured rows: Discover's passages only)
  *   pnpm words:measure --all --refused --listed <file>  (only the ayat a file names)
+ *   pnpm words:measure … --measure-only (measured and cached, nothing written)
  *
  * With track ids, each row is measured whole if it never was, and only in
  * the ayat that light whole if it was (what lib/words-after.ts asks after a
@@ -126,6 +127,7 @@ function flag(args: string[], name: string, fallback: number): number {
 async function main() {
   const args = process.argv.slice(2);
   const dryRun = args.includes("--dry-run");
+  const measureOnly = args.includes("--measure-only");
   const force = args.includes("--force");
   const refused = args.includes("--refused");
   const listedAt = args.indexOf("--listed");
@@ -250,6 +252,9 @@ async function main() {
   let checked = 0;
   let passed = 0;
   async function writePass() {
+    // --measure-only: measured and cached, nothing written. For trying a
+    // measurer change on a sample before any row of the library moves.
+    if (measureOnly) return;
     // Each pass keeps the rows as they were before it touches them, a line
     // per row appended before that row is written.
     const dir = path.join(os.homedir(), ".cache", "forced-align", "backups");

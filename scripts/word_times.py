@@ -267,55 +267,131 @@ def join_vocative(free):
     return joined
 
 
-def agree(text_words, forced_starts, free):
+def agree(text_words, forced_starts, free, own=None):
     """Rule 2: does the free reading find the same words, once, at the same times?
 
     `text_words` is what was said in order: the ayah's words, or with a
     reciter going back, the ayah's words with the stretch said again
     (`spoken_order`), so a word said twice is expected twice there and
-    still refused anywhere else."""
+    still refused anywhere else.
+
+    `own` is (the ayah's stored start, the next entry's start): what the
+    window holds outside them is another ayah's (below).
+
+    Paired by time first (Dec 13 2026). The two readings were paired in
+    order, each word with the first token like it: one garbled token and
+    every pair after it slipped, and the word left over read as "heard
+    again". Ar-Rum 43: "al-qayyimi min" heard "الْقَيِّ" "مِ" "مِنْ", so "min"
+    took the stray "مِ" and the real one was a repeat; then "maradda lahu"
+    glued, "lahu" took "Allahi" 0.78s on, and "mina" was a repeat too. Of
+    85 such refusals re-read with their traces, 21 held no word twice at
+    all. So: a word and a token alike and within AGREE_SECONDS are a pair
+    whatever lies between; only the words left are paired in order, among
+    the tokens between their neighbours' pairs, exactly as before.
+    """
     joined = join_vocative(free)
-    j, used, matched = 0, set(), []
+    n = len(text_words)
+    pair = [None] * n
+    m0 = 0
     for k, word in enumerate(text_words):
-        for m in range(j, min(len(joined), j + 4)):
-            # A word the text holds twice (فِينَا, مِنْ, مَا): heard where
-            # its later copy is placed, it is that copy, and this one went
-            # unheard (Abualnaja's 26:18 paired its first "fina" with the
-            # second, 3.6s on, and every pair after it slipped).
-            if (abs(joined[m][1] - forced_starts[k]) > AGREE_SECONDS
-                    and any(sim(word, text_words[q]) >= 0.8
-                            and abs(joined[m][1] - forced_starts[q]) <= AGREE_SECONDS
-                            for q in range(k + 1, min(len(text_words), k + 5)))):
-                continue
-            if sim(word, joined[m][0]) >= 0.6:
-                used.add(m)
-                off = abs(joined[m][1] - forced_starts[k])
-                if off > AGREE_SECONDS:
-                    own = own_start(word, *joined[m])
-                    if own is not None and abs(own - forced_starts[k]) < off:
-                        if DEBUG:
-                            print(f"    rule 2: {word} own letters at {own:.2f} in {joined[m][0]}@{joined[m][1]:.2f}", flush=True)
-                        off = abs(own - forced_starts[k])
-                matched.append(off)
-                if DEBUG and matched[-1] > AGREE_SECONDS:
-                    print(f"    rule 2: {word} forced {forced_starts[k]:.2f} free {joined[m][1]:.2f}", flush=True)
-                j = m + 1
+        # The likest of the tokens in reach, then the nearest: "مِ" (the end
+        # of "al-qayyimi", 0.18s before) is like "min" at 0.67, and the
+        # "مِنْ" after it is the word.
+        best = None
+        for m in range(m0, len(joined)):
+            if joined[m][1] > forced_starts[k] + AGREE_SECONDS:
                 break
-    extra = [joined[m][0] for m in range(len(joined)) if m not in used]
-    if any(len(norm(x)) >= 2 and max(sim(x, t) for t in text_words) >= 0.8 for x in extra):
+            off = abs(joined[m][1] - forced_starts[k])
+            like = sim(word, joined[m][0])
+            if off <= AGREE_SECONDS and like >= 0.6 and (best is None or (like, -off) > best[:2]):
+                best = (like, -off, m)
+        if best is not None:
+            pair[k] = best[2]
+            m0 = best[2] + 1
+    used = {m for m in pair if m is not None}
+    matched = [None] * n
+    for k in range(n):
+        if pair[k] is not None:
+            matched[k] = abs(joined[pair[k]][1] - forced_starts[k])
+    k = 0
+    while k < n:
+        if pair[k] is not None:
+            k += 1
+            continue
+        # A stretch of words with no pair, and the tokens between the pairs
+        # either side of it.
+        e = k
+        while e < n and pair[e] is None:
+            e += 1
+        lo = pair[k - 1] + 1 if k > 0 else 0
+        hi = pair[e] if e < n else len(joined)
+        j = lo
+        for q in range(k, e):
+            word = text_words[q]
+            for m in range(j, min(hi, j + 4)):
+                # A word the text holds twice (فِينَا, مِنْ, مَا): heard where
+                # its later copy is placed, it is that copy, and this one went
+                # unheard (Abualnaja's 26:18 paired its first "fina" with the
+                # second, 3.6s on, and every pair after it slipped).
+                if any(sim(word, text_words[r]) >= 0.8
+                       and abs(joined[m][1] - forced_starts[r]) <= AGREE_SECONDS
+                       for r in range(q + 1, min(n, q + 5))):
+                    continue
+                if sim(word, joined[m][0]) >= 0.6:
+                    used.add(m)
+                    off = abs(joined[m][1] - forced_starts[q])
+                    own_at = own_start(word, *joined[m])
+                    if own_at is not None and abs(own_at - forced_starts[q]) < off:
+                        if DEBUG:
+                            print(f"    rule 2: {word} own letters at {own_at:.2f} in {joined[m][0]}@{joined[m][1]:.2f}", flush=True)
+                        off = abs(own_at - forced_starts[q])
+                    matched[q] = off
+                    if DEBUG and off > AGREE_SECONDS:
+                        print(f"    rule 2: {word} forced {forced_starts[q]:.2f} free {joined[m][1]:.2f}", flush=True)
+                    j = m + 1
+                    break
+            else:
+                # Glued onto the word before it ("مَرَدَّلَهُ"): its own letters
+                # inside that token, where the model heard them, or unheard.
+                if q > 0 and pair[q - 1] is not None:
+                    own_at = own_start(word, *joined[pair[q - 1]])
+                    if own_at is not None and abs(own_at - forced_starts[q]) <= AGREE_SECONDS:
+                        matched[q] = abs(own_at - forced_starts[q])
+        k = e
+    unheard = [forced_starts[q] for q in range(n) if matched[q] is None]
+    again = []
+    for m in range(len(joined)):
+        x, at = joined[m]
+        if m in used or len(norm(x)) < 2 or max(sim(x, t) for t in text_words) < 0.8:
+            continue
+        # Another ayah's, not this one's said twice: the window opens LEAD
+        # before the stored start and runs TAIL past the next entry's, and
+        # ayat that rhyme end and begin alike (Al-Masad 2 ends "kasab",
+        # heard "هَبٍ" 0.6s before "sayasla... lahab"; Al-Haqqah 18 begins
+        # "yawma'idhin" as 17 holds it).
+        if own is not None and (at < own[0] or at >= own[1]):
+            continue
+        # Heard where a word with no pair was placed: that word, misheard
+        # ("am" as "أَنْ", Al-Anbiya 109, to the hundredth), not one of the
+        # others again. It stays unheard for MIN_HEARD.
+        if any(abs(at - u) <= AGREE_SECONDS for u in unheard):
+            continue
+        again.append(x)
+    if again:
         if DEBUG:
-            print(f"    rule 2: heard again {extra}", flush=True)
-        LAST_FAULT["fault"] = {"again": extra}
+            print(f"    rule 2: heard again {again}", flush=True)
+        LAST_FAULT["fault"] = {"again": again}
         return False  # a text word heard twice: a repeat
-    if len(matched) < len(text_words) * MIN_HEARD:
+    heard = [x for x in matched if x is not None]
+    if len(heard) < n * MIN_HEARD:
         if DEBUG:
-            print(f"    rule 2: heard {len(matched)}/{len(text_words)}", flush=True)
-        LAST_FAULT["fault"] = {"heard": len(matched), "of": len(text_words)}
+            print(f"    rule 2: heard {len(heard)}/{n}", flush=True)
+        LAST_FAULT["fault"] = {"heard": len(heard), "of": n}
         return False
-    if DEBUG and max(matched, default=9.0) > AGREE_SECONDS:
-        print(f"    rule 2: off by {max(matched, default=9.0):.2f}s", flush=True)
-    LAST_FAULT["fault"] = {"off": [round(float(x), 2) for x in matched]}
-    return max(matched, default=9.0) <= AGREE_SECONDS
+    if DEBUG and max(heard, default=9.0) > AGREE_SECONDS:
+        print(f"    rule 2: off by {max(heard, default=9.0):.2f}s", flush=True)
+    LAST_FAULT["fault"] = {"off": [round(float(x), 2) for x in heard]}
+    return max(heard, default=9.0) <= AGREE_SECONDS
 
 
 def spoken_order(words, free, drop_faint=False, choose_copy=False):
@@ -640,7 +716,7 @@ def measure(proc, model, corpus, job):
             """Rules 2 and 3 over the words said in `order`."""
             said = [words[i] for i in order]
             LAST_FAULT.clear()
-            if not agree(said, starts, heard):
+            if not agree(said, starts, heard, (t["startSeconds"], nxt)):
                 why.append({"rule": 2, "said": " ".join(f"{w}@{x:.1f}" for w, x in zip(said, starts)),
                             **LAST_FAULT})
                 return None
