@@ -5302,8 +5302,21 @@ down is not a verdict). A passage that never sounded says nothing. Old
 builds' "heard"/"skipped" are still taken. Themes are untouched: heard to
 the end or swiped past, 0.5 to 2, own rows.
 
-Measured (`pnpm test:clip-feed-share`, eight throwaway reciters beside the
-local library, 320 slides each): one liked 25% of slides (12% before he was
+Three more, from a second read of the diff before it shipped:
+
+- **The Following tab is one draw.** Split in two, a followed reciter
+  swiped past twice was alone among "the others" and took most of the page.
+- **A visit can be told in parts.** Left for another app 20s in and heard
+  out on coming back was scored as 20s, and the theme never heard of the
+  ending: each report now carries what the last said (`sent`) and the
+  server adds the difference.
+- **At most half the reciters in a draw sit out.** With two, sitting out
+  one made them take strict turns and the weights did nothing.
+
+Measured on made-up reciters, not production (`pnpm test:clip-feed-share`,
+eight throwaway reciters of ten whole-passage recordings beside the local
+library, 320 slides each; with one liked reciter given 60 more recordings
+that hold no passage the three still take 69%, he 12% of it): one liked 25% of slides (12% before he was
 liked), three liked 71% (29%), swiped past three times 1.3% (9.4%), someone
 new 11 reciters with the most heard at 12% against an even 9%.
 `pnpm test:clip-rank` is the hand-written listeners. Privacy policy dated
@@ -5319,9 +5332,12 @@ queries. On production that is a Following tab of a reciter with two
 passages keeping Neon awake. Now the same list comes back when nothing was
 added, an empty page is retried `MORE_TRIES` (3) times, and after that only
 a swipe on at the last passage asks again (5 requests in the same minute).
-Not from this change and still failing on this Mac, old code and new
-alike: `test:discover-return` (needs two streamed passages in a row),
+`pnpm test:clip-feed-fill` holds it on a phone-sized WebKit: 4 requests
+in 8s, 229 with the fix taken out.
+Not from this change and failing on this Mac on the commit before it
+(each run there to be sure) as on this one: `test:discover-return` (needs two streamed passages in a row),
 two checks of `test:discover-arrive` (need a fourth passage to turn to) and
 `test:discover-words` (the passage sounds by itself on a direct load in
-Playwright, so the test's tap pauses it) — the local library has held four
-recordings lit word by word since Dec 11.
+Playwright, so the test's tap pauses it) and one of `test:accounts` ("A's
+follow is A's alone") — the local library has held four recordings lit
+word by word since Dec 11.

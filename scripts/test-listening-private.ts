@@ -50,10 +50,6 @@ const ALLOWED: Record<string, { models: string[]; why: string }> = {
     models: ["listenDay"],
     why: "a circle's board: today's and this week's minutes of its members, read only for a viewer who is a member (lib/circles.ts)",
   },
-  "lib/clip-feed.ts": {
-    models: ["clipTaste", "favorite"],
-    why: "Discover's crowd weights: heard/skipped per reciter and hearts per recitation, summed over everyone, no account kept",
-  },
   "lib/queries.ts": {
     models: ["playlistTrack"],
     why: "counts tracks in the caller's own playlists (playlistId in their ids)",

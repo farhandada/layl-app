@@ -68,6 +68,12 @@ check("three months later: most of a turn", muchLater > 0.8, muchLater.toFixed(2
 const forgiven = afterListen(thrice, 50, 90, T0);
 check("one real listen ends the run of swipes", forgiven.quickRun === 0 && otherWeight(forgiven, none) > 0.6, otherWeight(forgiven, none).toFixed(2));
 
+// One visit told in two parts (the app left 20s in, the passage finished
+// on coming back) is one listen to the end, not one and a third.
+const inParts = afterListen(afterListen(NO_TASTE, 20, 90, T0), 90, 90, T0, 20);
+check("a visit reported twice counts once", Math.abs(inParts.stay - 1) < 1e-9 && inParts.pass === 0, inParts.stay.toFixed(2));
+check("…and a repeat of the same report adds nothing", afterListen(inParts, 90, 90, T0, 90).stay === inParts.stay);
+
 // Middling listens are listening: never below a stranger.
 const middling = listens(Array(10).fill(25));
 check("25s on each of ten passages beats a stranger", affinity(middling, none) > 0.5, affinity(middling, none).toFixed(2));

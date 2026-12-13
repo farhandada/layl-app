@@ -13,8 +13,10 @@
  * of it after.
  */
 import "dotenv/config";
+import { devices } from "playwright";
 import { prisma } from "../lib/prisma";
 import { timeline } from "./clip-feed-fixture";
+import { launchWebKit } from "./webkit-ready";
 
 const BASE = process.env.PHONE_BASE_URL ?? "http://localhost:3000";
 const NAME = "Zz Clip Feed Fill Test";
@@ -79,6 +81,28 @@ const check = (label: string, ok: boolean, detail = "") => {
     }
     check("2 passages among 40 recordings: both, every time", short === 0, `${short} of 10 pages short`);
     check("a passage not lit word by word all the way is never offered", unlitShown === 0, `on ${unlitShown} of 10 pages`);
+
+    // The phone, on that Following tab of two passages: a page that brings
+    // nothing new is not asked for again and again (lib/clip-audio.ts
+    // `moreFeed`). It was, for ever: hundreds of requests a minute, each a
+    // draw's worth of queries on a database that is meant to sleep.
+    const browser = await launchWebKit();
+    try {
+      const context = await browser.newContext({ ...devices["iPhone 15"] });
+      const phone = await context.newPage();
+      await phone.request.get(`${BASE}/api/dev/as?role=tester`, { maxRedirects: 0 });
+      let asked = 0;
+      phone.on("request", (r) => {
+        if (r.method() === "GET" && r.url().includes("/api/clips") && r.url().includes("only=following")) asked++;
+      });
+      await phone.goto(`${BASE}/discover`);
+      await phone.getByRole("button", { name: "Following" }).tap();
+      await phone.locator('section[data-index="0"] [data-feed-tap]').waitFor({ timeout: 30_000 });
+      await phone.waitForTimeout(8000);
+      check("two passages: the phone stops asking for more", asked >= 1 && asked <= 5, `${asked} requests in 8s`);
+    } finally {
+      await browser.close();
+    }
   } finally {
     await prisma.reciter.deleteMany({ where: { name: NAME } });
     await prisma.reciterFollow.deleteMany({ where: { accountId: tester.id } });

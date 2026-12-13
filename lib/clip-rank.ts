@@ -100,13 +100,17 @@ export function stayed(seconds: number, lengthSeconds: number): number {
  * for, by how long, and never against: 25s on each of ten passages is
  * someone listening, and scored as part-failures it put the reciter below a
  * stranger. Half a listen or more ends the run of swipes.
+ *
+ * `already` is what an earlier report of the same visit said: the app left
+ * 20s in and the passage finished on coming back is one listen to the end,
+ * so only the difference is added.
  */
-export function afterListen(taste: Taste, seconds: number, lengthSeconds: number, now: number): Taste {
+export function afterListen(taste: Taste, seconds: number, lengthSeconds: number, now: number, already = 0): Taste {
   const t = tasteAt(taste, now);
-  if (!(seconds > 0)) return t;
-  if (seconds < QUICK_SECONDS) return { ...t, pass: t.pass + 1, quickRun: t.quickRun + 1 };
+  if (!(seconds > 0) || !(seconds > already)) return t;
+  if (seconds < QUICK_SECONDS) return already > 0 ? t : { ...t, pass: t.pass + 1, quickRun: t.quickRun + 1 };
   const r = stayed(seconds, lengthSeconds);
-  return { ...t, stay: t.stay + r, quickRun: r >= 0.5 ? 0 : t.quickRun };
+  return { ...t, stay: t.stay + r - stayed(already, lengthSeconds), quickRun: r >= 0.5 ? 0 : t.quickRun };
 }
 
 /** A follow is the surest sign there is. */

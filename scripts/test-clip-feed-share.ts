@@ -49,21 +49,21 @@ const check = (label: string, ok: boolean, detail = "") => {
     await prisma.reciterListenDay.deleteMany({ where: mine });
   };
   /** The reciter of every slide on PAGES first pages. */
-  const draw = async () => {
+  const draw = async (only = "") => {
     const voices: string[] = [];
     for (let n = 0; n < PAGES; n++) {
-      const r = await fetch(`${BASE}/api/clips`, { headers: { cookie } });
+      const r = await fetch(`${BASE}/api/clips${only}`, { headers: { cookie } });
       const clips = ((await r.json()).clips ?? []) as { track: { id: string; reciterId: string } }[];
       voices.push(...clips.map((c) => c.track.reciterId));
     }
     return voices;
   };
   const shareOf = (voices: string[], ids: string[]) => voices.filter((v) => ids.includes(v)).length / Math.max(1, voices.length);
-  const left = (trackId: string, seconds: number) =>
+  const left = (trackId: string, seconds: number, sent?: number) =>
     fetch(`${BASE}/api/clips`, {
       method: "POST",
       headers: { cookie, "content-type": "application/json", origin: BASE },
-      body: JSON.stringify({ trackId, kind: "left", seconds, length: 90 }),
+      body: JSON.stringify({ trackId, kind: "left", seconds, sent, length: 90 }),
     });
 
   await prisma.reciter.deleteMany({ where: { name: { startsWith: NAME } } });
@@ -113,6 +113,50 @@ const check = (label: string, ok: boolean, detail = "") => {
     await prisma.favorite.create({ data: { accountId: tester.id, trackId: await trackOf(c) } });
     const three = shareOf(await draw(), [a, b, c]);
     check("three liked: about 7 slides in 10", three > 0.62 && three < 0.78, `${(100 * three).toFixed(0)}% (was ${(100 * shareOf(fresh, [a, b, c])).toFixed(0)}% new)`);
+
+    // A liked reciter most of whose recordings hold no passage (one
+    // reciter's 114 hold seven): the places are dealt on the finished page,
+    // so he and the other two still get their 7 in 10.
+    await prisma.track.createMany({
+      data: Array.from({ length: 60 }, (_, i) => ({
+        reciterId: a,
+        title: "Al-Mulk",
+        audioUrl: `${SOURCE}empty-${i}.mp3`,
+        sourceUrl: `${SOURCE}empty-${i}`,
+        durationSeconds: 60,
+        surahNumber: 67,
+        publishedAt: new Date(Date.now() - 30 * 86_400_000),
+        // The first five ayat of Al-Mulk: its section runs to 14, so no passage.
+        ayahTimings: timeline(67, 5, 8),
+      })),
+    });
+    const sparse = await draw();
+    check("…with one of them holding a passage in 1 recording of 7", shareOf(sparse, [a, b, c]) > 0.62 && shareOf(sparse, [a, b, c]) < 0.78,
+      `${(100 * shareOf(sparse, [a, b, c])).toFixed(0)}%, the sparse one ${(100 * shareOf(sparse, [a])).toFixed(0)}%`);
+    check("…and every page still 8", sparse.length === PAGES * 8, `${sparse.length} slides`);
+    await prisma.track.deleteMany({ where: { sourceUrl: { startsWith: `${SOURCE}empty-` } } });
+
+    // The Following tab is one draw: a followed reciter being swiped past
+    // comes up less there, not more.
+    await prisma.reciterFollow.create({ data: { accountId: tester.id, reciterId: d } });
+    const evenly = shareOf(await draw("?only=following"), [d]);
+    const dTrack = await trackOf(d);
+    await left(dTrack, 2);
+    await left(dTrack, 2);
+    const refused = shareOf(await draw("?only=following"), [d]);
+    check("Following: two followed, evenly", evenly > 0.4 && evenly < 0.6, `${(100 * evenly).toFixed(0)}%`);
+    check("Following: the one swiped past twice comes up less", refused < 0.3, `${(100 * refused).toFixed(0)}%`);
+    await prisma.reciterFollow.deleteMany({ where: { ...mine, reciterId: d } });
+    await prisma.clipTaste.deleteMany({ where: { ...mine, reciterId: d } });
+
+    // A visit told in two parts is one listen: left for another app 20s
+    // in, come back to and heard out.
+    const e = made[4];
+    const eTrack = await trackOf(e);
+    await left(eTrack, 20);
+    await left(eTrack, 90, 20);
+    const parts = await prisma.clipTaste.findUnique({ where: { accountId_reciterId: { accountId: tester.id, reciterId: e } } });
+    check("a visit reported in two parts is stored as 1", Math.abs((parts?.stay ?? 0) - 1) < 0.01 && parts?.heard === 1, `stay ${parts?.stay.toFixed(2)} heard ${parts?.heard}`);
 
     // Swiped past three times: nearly gone.
     const before = shareOf(fresh, [d]);

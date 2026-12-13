@@ -35,6 +35,8 @@ const Body = z.object({
   /** For "left": seconds of the passage played, and how long it runs. */
   seconds: z.number().min(0).max(3600).optional(),
   length: z.number().min(0).max(3600).optional(),
+  /** What an earlier report of this same visit already said (the app was left and come back to). */
+  sent: z.number().min(0).max(3600).optional(),
   // The passage, so its theme can be counted too; a phone on an older
   // build sends none and only the reciter is counted.
   ayahFrom: z.number().int().min(1).max(286).optional(),
@@ -70,11 +72,19 @@ export async function POST(req: Request) {
   const length = kind === "left" ? (parsed.data.length ?? 0) : FULL_STAY_SECONDS;
   const seconds =
     kind === "left" ? (parsed.data.seconds ?? 0) : kind === "heard" ? FULL_STAY_SECONDS : kind === "skipped" ? 1 : 0;
-  // What the theme is told: the passage to its end, or swiped past.
+  const already = kind === "left" ? (parsed.data.sent ?? 0) : 0;
+  // What the theme is told: the passage to its end, or swiped past — once
+  // a visit, so not again where an earlier report had it at its end.
   const themeKind =
-    kind === "left" ? (seconds < QUICK_SECONDS ? "skipped" : seconds >= length - 1 ? "heard" : null) : kind;
+    kind !== "left"
+      ? kind
+      : seconds < QUICK_SECONDS
+        ? already > 0 ? null : "skipped"
+        : seconds >= length - 1 && already < length - 1
+          ? "heard"
+          : null;
 
-  if (kind !== "liked" && seconds > 0) {
+  if (kind !== "liked" && seconds > already) {
     const where = { accountId_reciterId: { accountId, reciterId: track.reciterId } };
     // Read, score, write under the row's lock: one slide is left at a time,
     // but a swipe and the page hiding can post together.
@@ -85,7 +95,7 @@ export async function POST(req: Request) {
         WHERE "accountId" = ${accountId} AND "reciterId" = ${track.reciterId} FOR UPDATE`;
       if (!row) return;
       const now = Date.now();
-      const next = afterListen({ ...row, at: row.at.getTime() }, seconds, length, now);
+      const next = afterListen({ ...row, at: row.at.getTime() }, seconds, length, now, already);
       await tx.clipTaste.update({
         where,
         data: {
@@ -93,7 +103,7 @@ export async function POST(req: Request) {
           pass: next.pass,
           quickRun: next.quickRun,
           at: new Date(now),
-          ...(seconds < QUICK_SECONDS ? { skipped: { increment: 1 } } : themeKind === "heard" ? { heard: { increment: 1 } } : {}),
+          ...(themeKind === "skipped" ? { skipped: { increment: 1 } } : themeKind === "heard" ? { heard: { increment: 1 } } : {}),
         },
       });
     });

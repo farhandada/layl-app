@@ -125,29 +125,37 @@ const post = (url: string, body: object) =>
  * passage, whose theme the server counts for this listener alone. Never
  * waited on.
  */
-function signal(clip: FeedClip, kind: "left" | "liked", seconds?: number) {
+function signal(clip: FeedClip, kind: "left" | "liked", seconds?: number, sent?: number) {
   post("/api/clips", {
     trackId: clip.track.id,
     kind,
     ayahFrom: clip.ayahFrom,
     ayahTo: clip.ayahTo,
-    ...(kind === "left" ? { seconds, length: clip.endSeconds - clip.startSeconds } : {}),
+    ...(kind === "left" ? { seconds, sent, length: clip.endSeconds - clip.startSeconds } : {}),
   }).catch(() => {});
 }
 
 /**
- * A passage is left: how long it was played, once a visit. The server
- * scores it (lib/clip-rank.ts `afterListen`): a swipe inside QUICK_SECONDS
- * counts against the reciter, staying counts for, by how long. `away` is the
- * app or the tab being left rather than a swipe: putting the phone down
- * three seconds into a passage is not a verdict on the reciter, so a short
- * one says nothing and the visit stays open.
+ * A passage is left: how long it was played. The server scores it
+ * (lib/clip-rank.ts `afterListen`): a swipe inside QUICK_SECONDS counts
+ * against the reciter, staying counts for, by how long. `away` is the app
+ * or the tab being left rather than a swipe: putting the phone down three
+ * seconds into a passage is not a verdict on the reciter, so a short one
+ * says nothing. A visit can be reported more than once — left for another
+ * app 20s in, come back to and heard out — so each report carries what the
+ * last one said (`sent`) and the server adds the difference. Once the whole
+ * passage has been reported there is nothing more to say: the fifth time
+ * round says nothing the first didn't.
  */
-function left(clip: FeedClip, heard: { seconds: number; signalled: boolean }, away = false) {
-  if (heard.signalled || !(heard.seconds > 0)) return;
-  if (away && heard.seconds < QUICK_SECONDS) return;
-  heard.signalled = true;
-  signal(clip, "left", Math.round(heard.seconds * 10) / 10);
+function left(clip: FeedClip, heard: { seconds: number; sent: number }, away = false) {
+  const length = clip.endSeconds - clip.startSeconds;
+  const seconds = Math.round(Math.min(heard.seconds, length) * 10) / 10;
+  if (!(seconds > 0) || heard.sent >= length - 1) return;
+  // A second report needs a second's more to say.
+  if (heard.sent > 0 && seconds < heard.sent + 1) return;
+  if (seconds < QUICK_SECONDS && (away || heard.sent > 0)) return;
+  signal(clip, "left", seconds, heard.sent);
+  heard.sent = seconds;
 }
 
 /** Passages already counted as liked: a heart taken back and given again is one like. */
@@ -327,7 +335,7 @@ function Feed({ mode }: { mode: FeedMode }) {
   /** The slide the three on screen are laid out around: `active`, as rendered. */
   const laidRef = useRef(active);
   /** Seconds of the clip on screen actually played, for heard and skipped. */
-  const heardRef = useRef({ seconds: 0, signalled: false });
+  const heardRef = useRef({ seconds: 0, sent: 0 });
   /** Wall-clock listening not yet reported, and when it last ran. */
   const pendingRef = useRef({ seconds: 0, since: 0 });
   const fetchingRef = useRef(false);
@@ -509,7 +517,7 @@ function Feed({ mode }: { mode: FeedMode }) {
         left(previous, heardRef.current);
       }
       previousRef.current = clip;
-      heardRef.current = { seconds: 0, signalled: false };
+      heardRef.current = { seconds: 0, sent: 0 };
       if (barRef.current) barRef.current.style.width = "0%";
       // Unless a swipe (`sound`) or the tab's tap already has it going. "Has
       // it" is not enough: a remount pauses everything on its way out

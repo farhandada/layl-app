@@ -295,10 +295,15 @@ async function drawClipFeed({
   };
   const byReciter = group(pool);
   const everyTrack = group(eligible);
-  const liked = [...everyTrack.keys()].filter((r) => {
-    const k = known(r);
-    return isLiked(k.taste, k.credit);
-  });
+  // The Following tab is one draw: everyone in it is followed, and split
+  // in two a followed reciter being swiped past was alone among "the
+  // others" and took their 3 places in 10 (more, with one liked) by himself.
+  const liked = following
+    ? []
+    : [...everyTrack.keys()].filter((r) => {
+        const k = known(r);
+        return isLiked(k.taste, k.credit);
+      });
   // A liked reciter with nothing unseen left keeps his place with what was
   // seen before: the owner is fine with repeats, and the 7 in 10 is theirs.
   for (const r of liked) if (!byReciter.has(r)) byReciter.set(r, everyTrack.get(r)!);
@@ -331,8 +336,10 @@ async function drawClipFeed({
     const left = new Map(reciters.map((r) => [r, weightOf(r)]));
     const resting: string[] = [];
     while (n > 0 && left.size > 0) {
-      // slice(-0) is everything: with one reciter nobody sits out.
-      const sitting = Math.min(SIT_OUT, left.size - 1);
+      // At most half the others sit out, or with two reciters they took
+      // strict turns and the weights did nothing. (slice(-0) is everything,
+      // hence the guard.)
+      const sitting = Math.min(SIT_OUT, Math.floor((left.size - 1) / 2));
       const rest = sitting > 0 ? resting.slice(-sitting) : [];
       const open = [...left].filter(([r]) => !rest.includes(r));
       let at = Math.random() * open.reduce((a, [, w]) => a + w, 0);
