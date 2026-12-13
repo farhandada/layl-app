@@ -336,6 +336,18 @@ async function main() {
     check("and offers the way back to Home", html.includes('href="/"'), true);
     check("and is not Home's markup at another address", res.status, 503);
   }
+  // A first open of Home that can't reach the site has no cached Home
+  // either. It answered undefined, and Safari showed "FetchEvent.respondWith
+  // received an error: Returned response is null" (a tester in India, Dec 12
+  // 2026). It gets the offline page.
+  {
+    const { listeners } = load({ netFails: true });
+    const home = pageLoad("https://app.test/");
+    listeners.fetch(home);
+    const res = (await home.responded()) as unknown as Response | undefined;
+    check("a first open of Home offline is answered", res != null, true);
+    check("with the offline page", res ? (await res.text()).includes("You're offline") : false, true);
+  }
 
   /*
    * Carrying the screen across a deploy. The build cache is named after the

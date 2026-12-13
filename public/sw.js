@@ -642,9 +642,12 @@ self.addEventListener("fetch", (event) => {
           // blank under the tab bar, with nothing saying why. Home itself
           // still gets its cached copy; anything else gets a page that says
           // what happened and offers the screens that will open.
+          // A first open with no network has no cached Home either, and
+          // caches.match resolves undefined: Safari then shows "Returned
+          // response is null" (a tester in India, Dec 12 2026). Fall through.
           .catch(() =>
             new URL(request.url).pathname === "/"
-              ? caches.match("/")
+              ? caches.match("/").then((home) => home || offlinePage())
               : offlinePage(),
           );
 
