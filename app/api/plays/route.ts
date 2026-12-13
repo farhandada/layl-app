@@ -104,7 +104,7 @@ export async function POST(req: Request) {
    * threshold. A read-then-compare would let both see the same before-value
    * and both celebrate.
    */
-  const bumpListenDay = async (): Promise<number | null> => {
+  const bumpListenDay = async (): Promise<{ streakDays: number | null; todaySeconds: number } | null> => {
     // Older cached clients won't send this yet, and there's nothing to log
     // without a date to key it on.
     if (!localDate) return null;
@@ -115,7 +115,7 @@ export async function POST(req: Request) {
       ? Math.round(creditableSeconds(accountId, Math.min(elapsedSeconds, MAX_ELAPSED_SECONDS)))
       : 0;
 
-    const [{ crossed }] = await Promise.all([
+    const [{ crossed, secondsListened }] = await Promise.all([
       addListening(accountId, localDate, seconds, event === "start"),
       // Per-reciter breakdown — drives the reciter profile's monthly total
       // and Home's most-listened list, each the listener's own. Skipped when
@@ -135,25 +135,32 @@ export async function POST(req: Request) {
           })
         : null,
     ]);
-    if (!crossed) return null;
+    if (!crossed) return { streakDays: null, todaySeconds: secondsListened };
 
     // Only walked on the one report per day that meets the goal, so the
     // full read this does costs nothing on the common path.
-    return (await getStreak(accountId, localDate)).streakDays;
+    return { streakDays: (await getStreak(accountId, localDate)).streakDays, todaySeconds: secondsListened };
   };
+
+  /**
+   * The answer: the day's listening as the server now has it, which the
+   * phone's streak line, ring and circle row count on from (the owner, Dec
+   * 12 2026: "more live"; it was a stats read every 30s), and the streak
+   * when this report met the goal.
+   */
+  const answer = (day: Awaited<ReturnType<typeof bumpListenDay>>) =>
+    NextResponse.json({
+      ok: true,
+      ...(day ? { todaySeconds: day.todaySeconds, date: localDate } : {}),
+      ...(day?.streakDays != null ? { streakEarned: { streakDays: day.streakDays } } : {}),
+    });
 
   // A clip in Discover's feed is listening, and counts toward the day's goal
   // and the reciter's minutes (the owner's pick, Nov 2026). It is not a play
   // of the recitation: thirty seconds from the middle of Al-Baqarah must not
   // leave it under "Pick up where you left off" at ayah 255, top Recently
   // played, or count toward On repeat. So nothing about the track is written.
-  if (event === "clip") {
-    const streakDays = await bumpListenDay();
-    return NextResponse.json({
-      ok: true,
-      ...(streakDays !== null ? { streakEarned: { streakDays } } : {}),
-    });
-  }
+  if (event === "clip") return answer(await bumpListenDay());
 
   const now = new Date();
   // Where this listener got to, with "ended" clearing it so a finished track
@@ -170,7 +177,7 @@ export async function POST(req: Request) {
   // Once per person per recitation in ten minutes (lib/listening-guard.ts):
   // a loop of starts raised what everyone sees as popular.
   const countedPlay = event === "start" && countsAsPlay(accountId, trackId);
-  const [, , streakDays] = await Promise.all([
+  const [, , day] = await Promise.all([
     prisma.track.update({
       where: { id: trackId },
       data: {
@@ -205,8 +212,5 @@ export async function POST(req: Request) {
     bumpListenDay(),
   ]);
 
-  return NextResponse.json({
-    ok: true,
-    ...(streakDays !== null ? { streakEarned: { streakDays } } : {}),
-  });
+  return answer(day);
 }

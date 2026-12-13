@@ -3,7 +3,7 @@
 import { Pause, Play } from "lucide-react";
 import { usePlayer } from "@/components/player-provider";
 import SurahArabic from "@/components/surah-arabic";
-import { progressOf, TrackCover, TrackShelf, useResumeThenReciter } from "@/components/track-shelf";
+import { progressOf, TrackCover, TrackShelf, useHeardOf, useResumeThenReciter } from "@/components/track-shelf";
 import { trackDisplayTitle, type PlayerTrack } from "@/lib/types";
 
 /**
@@ -12,7 +12,8 @@ import { trackDisplayTitle, type PlayerTrack } from "@/lib/types";
  * Nov 26 2026 it was a full-width card here with these under it.
  */
 export default function AlsoInProgress({ tracks }: { tracks: PlayerTrack[] }) {
-  const { current, isPlaying, lastPositionOf } = usePlayer();
+  const { current, isPlaying } = usePlayer();
+  const heardOf = useHeardOf();
   const play = useResumeThenReciter();
 
   if (tracks.length === 0) return null;
@@ -23,7 +24,7 @@ export default function AlsoInProgress({ tracks }: { tracks: PlayerTrack[] }) {
           <li key={track.id}>
             <ResumeRow
               track={track}
-              heard={lastPositionOf(track.id)}
+              {...heardOf(track)}
               playing={current?.id === track.id && isPlaying}
               onPlay={() => play(track)}
             />
@@ -51,15 +52,18 @@ const ROWS_UP_TO = 2;
 export function ResumeRow({
   track,
   heard,
+  length,
   playing,
   onPlay,
 }: {
   track: PlayerTrack;
-  heard: number | undefined;
+  heard?: number;
+  /** The player's own length, for the one loaded with none stored. */
+  length?: number;
   playing: boolean;
   onPlay: () => void;
 }) {
-  const { partway, percent, label } = progressOf(track, heard);
+  const { partway, percent, label } = progressOf(track, heard, length);
   return (
     <button
       onClick={onPlay}

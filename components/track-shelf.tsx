@@ -40,14 +40,29 @@ export function useResumeThenReciter() {
 }
 
 /**
+ * Where a card should say a recitation is: for the one loaded in the player,
+ * where it is this moment (the context's `currentTime`, a few times a
+ * second); for the rest, where this phone last reported it. The pill on
+ * Home read the reported place for the one playing too, so its "9:51 left"
+ * moved only every 15s (the owner, Dec 12 2026: "more live").
+ */
+export function useHeardOf(): (track: PlayerTrack) => { heard?: number; length?: number } {
+  const { current, currentTime, duration, lastPositionOf } = usePlayer();
+  return (track) =>
+    current?.id === track.id && currentTime > 0
+      ? { heard: currentTime, length: duration || undefined }
+      : { heard: lastPositionOf(track.id) };
+}
+
+/**
  * How far into a track, as a card says it: time left once partway, else its
  * length. From where this phone last heard it when it has, not where Home was
  * drawn: Home stays mounted while you listen, so a card went on saying "9:51
  * left" after the recitation had moved on.
  */
-export function progressOf(track: PlayerTrack, heard?: number) {
+export function progressOf(track: PlayerTrack, heard?: number, length?: number) {
   const position = heard ?? track.resumePositionSeconds ?? 0;
-  const total = track.durationSeconds || 0;
+  const total = track.durationSeconds || length || 0;
   const partway = position >= PARTWAY_FROM_SECONDS;
   const percent = total > 0 ? Math.min((position / total) * 100, 100) : 0;
   const remaining = total > 0 ? Math.max(total - position, 0) : 0;
@@ -109,7 +124,8 @@ export function TrackShelf({
   small?: boolean;
   className?: string;
 }) {
-  const { current, isPlaying, lastPositionOf } = usePlayer();
+  const { current, isPlaying } = usePlayer();
+  const heardOf = useHeardOf();
   const play = useResumeThenReciter();
   return (
     // Horizontal scroll keeps this to one row however many there are.
@@ -124,7 +140,8 @@ export function TrackShelf({
       className={`-mx-4 flex snap-x snap-mandatory scroll-px-4 ${small ? "gap-2.5" : "gap-3"} overflow-x-auto px-4 pb-2 md:-mx-8 md:scroll-px-8 md:px-8 ${className}`}
     >
       {tracks.map((track, i) => {
-        const { partway, percent, label } = progressOf(track, lastPositionOf(track.id));
+        const { heard, length } = heardOf(track);
+        const { partway, percent, label } = progressOf(track, heard, length);
         const isCurrent = current?.id === track.id;
         const title = trackDisplayTitle(track);
         return (

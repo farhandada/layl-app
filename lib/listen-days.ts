@@ -74,7 +74,7 @@ export async function addListening(
   date: string,
   seconds: number,
   started: boolean,
-): Promise<{ crossed: boolean }> {
+): Promise<{ crossed: boolean; secondsListened: number }> {
   const [accountGoal, existing] = await Promise.all([
     getGoalSeconds(accountId),
     prisma.listenDay.findUnique({
@@ -106,7 +106,12 @@ export async function addListening(
   });
 
   const before = day.secondsListened - seconds;
-  return { crossed: before < goalSeconds && day.secondsListened >= goalSeconds };
+  return {
+    crossed: before < goalSeconds && day.secondsListened >= goalSeconds,
+    // Sent back on the report so the phone's figure for today is the
+    // server's own, with nothing read for it (lib/today-listening.ts).
+    secondsListened: day.secondsListened,
+  };
 }
 
 /**

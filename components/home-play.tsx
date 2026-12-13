@@ -5,7 +5,7 @@ import { ChevronRight, Pause, Play } from "lucide-react";
 import SurahArabic from "@/components/surah-arabic";
 import TrackArt from "@/components/track-art";
 import { usePlayer } from "@/components/player-provider";
-import { progressOf, useResumeThenReciter } from "@/components/track-shelf";
+import { progressOf, useHeardOf, useResumeThenReciter } from "@/components/track-shelf";
 import { KAHF } from "@/lib/home-shelves";
 import { trackDisplayTitle, type PlayerTrack } from "@/lib/types";
 
@@ -64,7 +64,8 @@ export const pill =
 export const playCircle = "flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent text-[#04130d]";
 
 function PlayPill({ resume, start }: { resume: PlayerTrack | null; start: PlayerTrack[] }) {
-  const { current, isPlaying, toggle, playQueue, lastPositionOf } = usePlayer();
+  const { current, isPlaying, toggle, playQueue } = usePlayer();
+  const heardOf = useHeardOf();
   const resumeThenReciter = useResumeThenReciter();
   // What is sounding now is what the pill is about, whatever Home was drawn
   // with: Home stays mounted while you listen.
@@ -72,7 +73,8 @@ function PlayPill({ resume, start }: { resume: PlayerTrack | null; start: Player
   if (!track) return null;
 
   const playing = current?.id === track.id && isPlaying;
-  const { partway, label } = progressOf(track, lastPositionOf(track.id));
+  const { heard, length } = heardOf(track);
+  const { partway, label } = progressOf(track, heard, length);
   const title = trackDisplayTitle(track);
   const play = () => {
     if (current?.id === track.id) return toggle();

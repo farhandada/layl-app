@@ -15,6 +15,7 @@ import { levelSteps } from "@/lib/levelled-audio";
 import { localDateKey } from "@/lib/local-date";
 import { useAccountId, useRole } from "@/components/role-provider";
 import { emitStreakEarned, type StreakEarned } from "@/lib/streak-event";
+import { noteTodaySeconds } from "@/lib/today-listening";
 import { shuffled, shuffledFrom } from "@/lib/shuffle";
 import { trackDisplayTitle, type PlayerTrack } from "@/lib/types";
 import { loopStep, msUntilLoopJump, type AyahLoop } from "@/lib/ayah-loop";
@@ -202,6 +203,12 @@ type PlayerContextValue = {
    * follow-along highlight) reads this from its own animation frame.
    */
   readTime: () => number;
+  /**
+   * Seconds played since the last listening report, not yet in the server's
+   * total for today; 0 when paused. What the streak and a circle's board add
+   * on top of that total to count along live (components/use-live-today.ts).
+   */
+  unreportedSeconds: () => number;
 };
 
 const PlayerContext = createContext<PlayerContextValue | null>(null);
@@ -426,12 +433,13 @@ export default function PlayerProvider({
         keepalive: true,
       })
         .then((res) => (res.ok ? res.json() : null))
-        .then((data: { streakEarned?: StreakEarned } | null) => {
+        .then((data: { streakEarned?: StreakEarned; todaySeconds?: number; date?: string } | null) => {
           // The server raises this on exactly the one report that takes the
           // day past the threshold. A report sent from `pagehide` may never
           // settle, so a streak earned as the app closes goes unannounced —
           // the figure in the header still catches up on the next load.
           if (data?.streakEarned) emitStreakEarned(data.streakEarned);
+          noteTodaySeconds(data?.date, data?.todaySeconds);
         })
         .catch(() => {});
     },
@@ -1415,6 +1423,14 @@ export default function PlayerProvider({
 
   const readTime = useCallback(() => audioRef.current?.currentTime ?? 0, []);
 
+  // The same span the next report's elapsedSeconds will carry.
+  const unreportedSeconds = useCallback(() => {
+    const audio = audioRef.current;
+    const at = lastReportAtRef.current;
+    if (!audio || audio.paused || at === null || pausedSinceReportRef.current) return 0;
+    return Math.min(Math.max((Date.now() - at) / 1000, 0), MAX_ELAPSED_SECONDS);
+  }, []);
+
   const lastPositionOf = useCallback(
     (trackId: string) => positionsRef.current.get(trackId),
     [],
@@ -1684,6 +1700,7 @@ export default function PlayerProvider({
       refreshTrack,
       lastPositionOf,
       readTime,
+      unreportedSeconds,
     }),
     [
       queue,
@@ -1725,6 +1742,7 @@ export default function PlayerProvider({
       refreshTrack,
       lastPositionOf,
       readTime,
+      unreportedSeconds,
     ],
   );
 

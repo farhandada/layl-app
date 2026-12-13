@@ -54,6 +54,7 @@ import type { FeedClip } from "@/lib/clip-feed";
 import { feedScenes, scenePlaceholder, sceneUrl, SKY_LIGHT, type Scene } from "@/lib/clip-scene";
 import { fitAyah } from "@/lib/fit-ayah";
 import { followingSurahs } from "@/lib/following-surahs";
+import { noteTodaySeconds } from "@/lib/today-listening";
 import { localDateKey } from "@/lib/local-date";
 import { emitStreakEarned, type StreakEarned } from "@/lib/streak-event";
 import type { PlayerTrack } from "@/lib/types";
@@ -403,8 +404,9 @@ function Feed({ mode }: { mode: FeedMode }) {
         accountId,
       })
         .then((res) => (res.ok ? res.json() : null))
-        .then((data: { streakEarned?: StreakEarned } | null) => {
+        .then((data: { streakEarned?: StreakEarned; todaySeconds?: number; date?: string } | null) => {
           if (data?.streakEarned) emitStreakEarned(data.streakEarned);
+          noteTodaySeconds(data?.date, data?.todaySeconds);
         })
         .catch(() => {});
     },

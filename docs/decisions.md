@@ -3589,6 +3589,30 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   what comes back is the answer to the bug ("2 unfinished, the section
   should show"), never which recitations, times, minutes or days. The
   owner's ask alone still doesn't open anyone's rows.
+- **Today's listening counts along live; a circle's board and Home's row
+  re-read themselves** (`lib/today-listening.ts`,
+  `components/use-live-today.ts`, `withLiveSeconds` in `lib/circle-sky.ts`,
+  `components/use-poll-while-here.ts`, Dec 12 2026). The owner relayed a
+  friend: the board "lags cuz he knows he listened more but it doesn't
+  show", and it had him 2nd when he knew he was 1st; also asked for the
+  Home pill's time left and the streak's "to go" to be "more live". Read
+  off the code, not anyone's rows: a report goes every 15s, the board
+  re-read every 30s (`router.refresh()`), so your own row was up to 45s
+  behind; the streak line re-read stats every 30s; the pill read the
+  position saved at the last 15s report. Ranking is on whole minutes, so
+  45s is enough to show you a place behind. Now: every `/api/plays` answer
+  carries the day's total (`todaySeconds`, read off the upsert it already
+  ran, no extra query, and the 30s stats poll is gone); the phone keeps
+  the largest for the date and adds what has played since the last report
+  (`unreportedSeconds`), ticking each second. "Done" stays the server's:
+  counted along, today stops a second short of the goal until a report
+  says it was met. On the board only your own row is counted on (re-ranked,
+  week too); the others are re-read as JSON every 15s
+  (`/api/circles/[id]/board`), Home's row every 30s (`GET /api/circles`).
+  Both stop after 3 minutes untouched with nothing playing, since an ask on
+  a timer keeps Neon awake; while something plays the reports keep it
+  awake anyway. The pill and the in-progress cards read the player's
+  `currentTime` for the one loaded (`useHeardOf`). `pnpm test:circles`.
 - **Circles are the one place someone else's listening is shown, and only
   to a member** (`lib/circles.ts`, Nov 24 2026). The owner asked for a daily
   leaderboard like the step-count apps, then: "it shouldn't be where everyone

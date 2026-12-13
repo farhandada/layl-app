@@ -1,32 +1,23 @@
 "use client";
 
-import { useEffect } from "react";
-import { useRouter } from "next/navigation";
-
-/** How often an open screen re-reads its data while it's on screen. */
-const EVERY_MS = 30_000;
+import { usePollWhileHere } from "@/components/use-poll-while-here";
 
 /**
- * Keeps a server-rendered screen current while it's open: re-reads every
- * thirty seconds while visible, and at once on coming back to the app — a
- * circle's board, where current is the whole point. router.refresh() drops
- * the client segment cache, which is why refresh-on-open.tsx does it once per
- * open app-wide; here it is one screen, and only while it's open.
+ * How often an open board re-reads the others' minutes: the pace each phone
+ * reports at (REPORT_INTERVAL_MS), so a friend's minute shows within about
+ * 15s of being reported. It was 30s through router.refresh(), which re-drew
+ * the whole screen and emptied the router's cache each time; now it is the
+ * board alone, as JSON (app/api/circles/[id]/board).
  */
-export default function LiveRefresh() {
-  const router = useRouter();
-  useEffect(() => {
-    const tick = () => {
-      if (document.visibilityState === "visible") router.refresh();
-    };
-    const timer = window.setInterval(tick, EVERY_MS);
-    document.addEventListener("visibilitychange", tick);
-    return () => {
-      window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", tick);
-    };
-  }, [router]);
+const EVERY_MS = 15_000;
 
+/**
+ * The board's "Live" mark, and what keeps it true: `load` re-reads the
+ * board while it is on show (usePollWhileHere says when it stops asking).
+ * Your own row counts along between reads (withLiveSeconds).
+ */
+export default function LiveRefresh({ load }: { load: () => void }) {
+  usePollWhileHere(load, EVERY_MS);
   return (
     <span className="flex items-center gap-1.5 text-xs font-semibold text-accent">
       <span className="h-[7px] animate-pulse w-[7px] rounded-full bg-accent" aria-hidden />

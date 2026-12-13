@@ -465,6 +465,11 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   (`lib/usage-events.ts`, `UsageCount`, Settings → Usage): no account column,
   no plays, no time of day, no typed words; written only while the DB is
   awake anyway. A new event goes on the list and through `pnpm test:usage`.
+- **Today's minutes count along live** (`lib/today-listening.ts`,
+  `useLiveToday`): each `/api/plays` answer carries `todaySeconds`, the
+  phone adds what played since; "done" only from the server. A board and
+  Home's circle row re-read on a timer that stops on an idle phone
+  (`usePollWhileHere`; Neon). `pnpm test:circles`.
 - **Circles are the only place others' listening shows, only to members**
   (`lib/circles.ts`); 8 people a circle, 3 circles a person (`MAX_MEMBERS`,
   `MAX_CIRCLES`, the owner Dec 11 2026); no admin view, owner is a member like anyone. Only

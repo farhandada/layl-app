@@ -1,6 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
+import { usePollWhileHere } from "@/components/use-poll-while-here";
+import { localDateKey } from "@/lib/local-date";
 import { ChevronRight, Plus } from "lucide-react";
 import BottomSheet from "@/components/bottom-sheet";
 import PrefetchLink from "@/components/prefetch-link";
@@ -12,14 +14,38 @@ import type { CircleSummary } from "@/lib/circles";
 import type { Role } from "@/lib/auth";
 
 /**
+ * How often Home re-reads where you stand while it is on show: Home stays
+ * mounted while you listen, and "You're 2nd of 5 today" was the place it
+ * was drawn with (the owner, Dec 12 2026: a friend "knows he's first").
+ * Half a minute, not the board's 15s: it is a line under the streak, and
+ * the board itself is one tap away. usePollWhileHere stops asking on an
+ * idle phone.
+ */
+const ROWS_EVERY_MS = 30_000;
+
+/**
  * Home's way into circles, under the streak: the first circle with where you
  * stand today and a line for the rest, or one row offering to start one. A
  * row, not a section, so
  * "Pick up where you left off" keeps its place on the first screen.
  */
-export default function CircleRows({ circles }: { circles: CircleSummary[] }) {
+export default function CircleRows({ circles: drawn }: { circles: CircleSummary[] }) {
   const { ask, sheet } = useNewCircle();
   const [listing, setListing] = useState(false);
+  // As last read; a new draw from the server (a refresh) replaces it.
+  const [read, setRead] = useState<{ from: CircleSummary[]; circles: CircleSummary[] }>({ from: drawn, circles: drawn });
+  const circles = read.from === drawn ? read.circles : drawn;
+  const load = useCallback(() => {
+    // Nothing to keep current on the "Start a circle" row.
+    if (drawn.length === 0) return;
+    fetch(`/api/circles?date=${localDateKey()}`, { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((list: CircleSummary[] | null) => {
+        if (Array.isArray(list) && list.length > 0) setRead({ from: drawn, circles: list });
+      })
+      .catch(() => {});
+  }, [drawn]);
+  usePollWhileHere(load, ROWS_EVERY_MS);
 
   if (circles.length === 0) {
     // Your own picture and empty seats waiting for friends (D of

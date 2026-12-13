@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, ChevronRight, LogOut, MoreVertical, Pencil, UserPlus } from "lucide-react";
 import BackButton from "@/components/back-button";
@@ -22,8 +22,12 @@ import {
   GOAL_OFF,
   SKY_HEIGHT,
   WATER,
+  withLiveSeconds,
   type Ranked,
 } from "@/lib/circle-sky";
+import { useLiveToday } from "@/components/use-live-today";
+import { localDateKey } from "@/lib/local-date";
+import { noteTodaySeconds } from "@/lib/today-listening";
 import { parseAvatar } from "@/lib/account-identity";
 import { listenParts, listenTimeShort } from "@/lib/listen-time";
 import type { Role } from "@/lib/auth";
@@ -41,8 +45,7 @@ export default function CircleBoard({
   code,
   goalSeconds,
   canRemove,
-  ranked: todayRanked,
-  weekRanked,
+  ranked: drawnRanked,
   today,
   inviteOnArrival,
 }: {
@@ -52,7 +55,8 @@ export default function CircleBoard({
   goalSeconds: number;
   canRemove: boolean;
   ranked: Ranked[];
-  weekRanked: Ranked[];
+  /** Re-ranked here from `ranked`, with your own row live (withLiveSeconds). */
+  weekRanked?: Ranked[];
   today: string;
   inviteOnArrival: boolean;
 }) {
@@ -71,6 +75,25 @@ export default function CircleBoard({
   const [span, setSpan] = useState<"today" | "week">("today");
   // The list fades only on a switch, never on the board's first paint.
   const [switched, setSwitched] = useState(false);
+  // The board as last read (the page drew it; LiveRefresh re-reads it), and
+  // your own row counted on from it as you listen (withLiveSeconds).
+  const [read, setRead] = useState<{ from: Ranked[]; ranked: Ranked[] }>({ from: drawnRanked, ranked: drawnRanked });
+  // A new draw from the server (a refresh) replaces what was read.
+  const serverRanked = read.from === drawnRanked ? read.ranked : drawnRanked;
+  const loadBoard = useCallback(() => {
+    const date = localDateKey();
+    fetch(`/api/circles/${id}/board?date=${date}`, { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((board: { ranked?: Ranked[]; today?: string } | null) => {
+        if (!board?.ranked || board.today !== date) return;
+        const ranked = board.ranked;
+        noteTodaySeconds(date, ranked.find((r) => r.me)?.seconds);
+        setRead({ from: drawnRanked, ranked });
+      })
+      .catch(() => {});
+  }, [id, drawnRanked]);
+  const live = useLiveToday(serverRanked.find((r) => r.me)?.seconds ?? null);
+  const { today: todayRanked, week: weekRanked } = withLiveSeconds(serverRanked, live);
   const week = span === "week";
   const ranked = week ? weekRanked : todayRanked;
   const { stars, goalY: weekGoalY } = skyPlaces(ranked, goalSeconds, { week });
@@ -215,7 +238,7 @@ export default function CircleBoard({
                 { value: "week", label: "This week" },
               ]}
             />
-            <LiveRefresh />
+            <LiveRefresh load={loadBoard} />
           </div>
           {/* Home's row says the same until the first minute; the sky alone
               was every star at the water and a list of zeros. */}

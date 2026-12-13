@@ -70,6 +70,33 @@ export function rankStandings(list: Standing[], meId: string): Ranked[] {
 }
 
 /**
+ * The board with your own row counted on to `liveSeconds` (today's listening
+ * as this phone has it, components/use-live-today.ts), ranked again, today
+ * and the week alike. The rest are as the server last read them. Your row
+ * is the one this phone knows better than the server: it was up to 45s
+ * behind (a report every 15s, the board re-read every 30s), so you could
+ * see yourself 2nd on a board where you'd passed them (the owner, Dec 12
+ * 2026). Never lower than the server's figure, and the tick stays the
+ * server's: "met" is said once, by the report that met it.
+ */
+export function withLiveSeconds(today: Ranked[], liveSeconds: number | null): { today: Ranked[]; week: Ranked[] } {
+  const mine = today.find((r) => r.me);
+  const delta = mine && liveSeconds !== null ? Math.max(0, liveSeconds - mine.seconds) : 0;
+  const meId = mine?.accountId ?? "";
+  const list: Standing[] = today.map((r) =>
+    r.me && delta > 0
+      ? {
+          ...r,
+          seconds: r.seconds + delta,
+          weekSeconds: r.weekSeconds + delta,
+          weekDays: r.weekDays.map((s, i) => (i === r.weekDays.length - 1 ? s + delta : s)),
+        }
+      : r,
+  );
+  return { today: rankStandings(list, meId), week: rankStandings(weekStandings(list), meId) };
+}
+
+/**
  * The week's board: the same members ranked on the week's minutes, and no
  * tick. The owner, Dec 4 2026: "No need to show goal met. Maybe just the
  * mins." The week is there so a day missed can be made up, not to grade it.

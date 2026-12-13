@@ -18,8 +18,10 @@ import {
   weekStandings,
   weekDayKeys,
   weekStartKey,
+  withLiveSeconds,
   yToPx,
 } from "@/lib/circle-sky";
+import { knownTodaySeconds, noteTodaySeconds } from "@/lib/today-listening";
 
 let failures = 0;
 function check(label: string, ok: boolean, detail = "") {
@@ -141,6 +143,32 @@ check("after you listen, your place", circleRowLine({ count: 5, listened: 4, ran
 check("nobody yet is not a place", circleRowLine({ count: 5, listened: 0, rank: 1, meListened: false }) === "No one has listened yet");
 check("alone, invite", circleRowLine({ count: 1, listened: 1, rank: 1, meListened: true }) === "Just you · Invite friends");
 check("places read as places", circleRowLine({ count: 12, listened: 12, rank: 11, meListened: true }) === "You're 11th of 12 today");
+
+// Your own row live (withLiveSeconds, the owner Dec 12 2026: a friend saw
+// himself 2nd after passing). Board read with you at 20 min, Yusuf at 21.
+{
+  const read = rankStandings([p("y", "Yusuf", 21 * 60), p("me", "Farhan", 20 * 60 + 30)], "me");
+  check("as read, you are 2nd", read.find((r) => r.me)?.rank === 2);
+  const live = withLiveSeconds(read, 22 * 60 + 5);
+  const me = live.today.find((r) => r.me)!;
+  check("counted on, you pass them", me.rank === 1 && live.today[0].me, JSON.stringify(live.today.map((r) => [r.name, r.rank])));
+  check("the week counts it too", live.week[0].me && live.week.find((r) => r.me)!.seconds === 22 * 60 + 5, JSON.stringify(live.week.map((r) => [r.name, r.seconds])));
+  check("today's day of the week counts it", me.weekDays[me.weekDays.length - 1] === 22 * 60 + 5);
+  check("the tick stays the server's", me.metGoal === read.find((r) => r.me)!.metGoal);
+  check("never below the server's figure", withLiveSeconds(read, 60).today.find((r) => r.me)!.seconds === 20 * 60 + 30);
+  check("nothing live, the board as read", withLiveSeconds(read, null).today.map((r) => r.accountId).join() === "y,me");
+  check("others are untouched", live.today.find((r) => !r.me)!.seconds === 21 * 60);
+}
+
+// Today's total on the phone (lib/today-listening.ts): the largest the server
+// gave for the day, whatever order the answers land in.
+noteTodaySeconds("2026-12-12", 300);
+noteTodaySeconds("2026-12-12", 285);
+check("a late answer never lowers today", knownTodaySeconds("2026-12-12") === 300, String(knownTodaySeconds("2026-12-12")));
+noteTodaySeconds("2026-12-13", 15);
+check("a new day starts from its own", knownTodaySeconds("2026-12-13") === 15 && knownTodaySeconds("2026-12-12") === 0);
+noteTodaySeconds("2026-12-12", 900);
+check("yesterday's answer arriving late is ignored", knownTodaySeconds("2026-12-13") === 15);
 
 console.log(failures === 0 ? "\nall circle checks passed" : `\n${failures} FAILING`);
 process.exitCode = failures === 0 ? 0 : 1;
