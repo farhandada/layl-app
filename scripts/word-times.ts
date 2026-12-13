@@ -8,6 +8,7 @@
  *   pnpm words:measure --all --refused [--dry-run] [--write-every N]
  *   pnpm words:measure … --shortest     (shortest recordings first)
  *   pnpm words:measure --all --passages (never-measured rows: Discover's passages only)
+ *   pnpm words:measure --all --refused --listed <file>  (only the ayat a file names)
  *
  * With track ids, each row is measured whole if it never was, and only in
  * the ayat that light whole if it was (what lib/words-after.ts asks after a
@@ -127,13 +128,16 @@ async function main() {
   const dryRun = args.includes("--dry-run");
   const force = args.includes("--force");
   const refused = args.includes("--refused");
+  const listedAt = args.indexOf("--listed");
+  const listed: Record<string, string[]> | null =
+    listedAt === -1 ? null : JSON.parse(readFileSync(args[listedAt + 1], "utf8"));
   const all = args.includes("--all");
   const chunk = flag(args, "--chunk", 6);
   const limit = flag(args, "--limit", Infinity);
   const writeEvery = flag(args, "--write-every", Infinity);
   const shortest = args.includes("--shortest");
   const passages = args.includes("--passages");
-  const ids = args.filter((a, i) => !a.startsWith("--") && !["--chunk", "--limit", "--write-every"].includes(args[i - 1]));
+  const ids = args.filter((a, i) => !a.startsWith("--") && !["--chunk", "--limit", "--write-every", "--listed"].includes(args[i - 1]));
   if (!all && ids.length === 0) {
     console.error("usage: pnpm words:measure <trackId…> | --all  [--dry-run] [--force] [--chunk N] [--limit N]");
     process.exit(1);
@@ -189,12 +193,25 @@ async function main() {
         : passages && !measured
           ? inPassages()
           : undefined;
+      // --listed: of those, only the entries a file names ({ trackId:
+      // ["ayah@start", …] }, the ledger's own keys). For a measurer change
+      // that can only move ayat one check refused (Dec 13 2026: the 531
+      // rule 3 refused for a piece of the held word itself), so the run
+      // reads those and not every refused ayah of their recordings.
+      const named = listed && only ? only.filter(([a, at]) => listed[t.id]?.includes(`${a}@${at.toFixed(2)}`)) : only;
+      if (listed && !named) return [];
+      return [{ t, row, timeline, timings, measured, only: named }];
+    })
+    .flatMap(({ t, row, timeline, timings, measured, only }) => {
       if (only && only.length === 0) return [];
       const key = createHash("sha1")
         .update(`${WORDS_VERSION}|${MEASURER}|${t.originalAudioUrl ?? t.audioUrl}|${JSON.stringify(row.timings)}`)
         // Not keyed by which entries: a run reads a row's unlit entries and
         // a later one may find fewer (reuseMeasured).
         .update(only ? "|only3" : "")
+        // A listed run's cache holds fewer entries than the row's unlit
+        // ones: never the file a later --refused run reads as its own.
+        .update(listed ? "|listed" : "")
         .digest("hex")
         .slice(0, 16);
       const seconds = jobSeconds({ audioPath: "", surahNumber: timeline.surahNumber, timings, only });

@@ -259,6 +259,10 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   `scripts/word_times.py` while a run is live (each chunk loads it fresh;
   the cache key was hashed at start). The model is told each word in its own spelling
   (`model_spelling`, `pnpm test:word-spelling`); the screen keeps Uthmani.
+  A held word heard in pieces of itself is itself, anything more in the
+  stretch still another word (`only_itself`, `pnpm test:word-held`). A
+  measurer change that can only move ayat one check refused re-reads just
+  those: `--refused --listed <file>` (the ledger's keys).
 - **Follow-along is offered only where reading along agrees**
   (`lib/read-along.ts`, `READ_ALONG_MIN`); missed repeats become passes
   (`lib/missed-passes.ts`).

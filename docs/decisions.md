@@ -4371,6 +4371,51 @@ token ("طَعَابَلكُونَا", Al-Ajmy 4:3), about 100 single words unde
 MIN_SCORE, and 70 ayat where one word's start disagrees between readings.
 None of these is a fix for loosening.
 
+### A held word heard in pieces of itself is itself (Dec 13 2026)
+
+**What was refused wrongly.** Rule 3 reads alone any word lit 1.5s or
+longer and refuses the ayah if the stretch holds another word of it. Read
+alone, a long word often comes back in parts: "يَا" + "أَيُّهَا" for
+يَاأَيُّهَا, "مِنْ" + "هُمْ" for مِنْهُمْ, "وَأَرْجُ" + "لَكُمْ" for وَأَرْجُلَكُمْ,
+only "عل" for a عَلِيمٌ held 3s. A part can pass for another word of the
+ayah ("lakum", "min", "'ala") and the ayah was refused for a word nobody
+said. The ledger (`~/.cache/layl-words/refusals`) held 531 ayat refused
+first by rule 3 with the held "other word" inside the held word's own
+letters, of ~15,800 refused in all (rule 2 first ~6,100, rule 3 ~5,700,
+rule 1 ~4,000).
+
+**The rule (`only_itself`, `another_word_in` in `scripts/word_times.py`).**
+Every piece heard must be found in the word's own letters, in order, each
+after the one before, nothing left over, and together at least half the
+word. Exact letters, no likeness. So "بِالرَّحْمَٰنِ" + "مِن" is still
+another word (the word is spent before "مِن": the next word, مِنكَ, Maryam
+18), a lone "مِن" in it is not the word (2 letters of 7), and Al-Ajmy's
+Maryam 69, the stretch rule 3 was written for, is refused as before. It
+can only turn a rule 3 refusal into a pass: no start moves, nothing that
+passed is read differently.
+
+**Measured before it was written.** 41 of the 531 re-read with the model
+(16 reciters): 24 itself by the rule; the rest stay refused (a piece
+misheard: "كَا" for "يَا", "لَوْلَا" for "أَوْلَا"; لأ written "لَا" + "أَ").
+70 refused for holding a different word, re-read: 1 passes, مِمَّا heard
+as "مَّا" alone (itself). The model's reading of a stretch is not the same
+twice (Maryam 18's stretch re-read gave the word whole and no "مِن"), so
+a count from the ledger is an upper bound.
+
+**The run.** `--refused --listed <file>` (new: only the entries a file
+names, the ledger's keys; its cache is keyed apart) read the 531 ayat of
+396 recordings, 4.4h of recitation, ~40 min on battery: **343 of 531 now
+light word by word**, 396 rows written, none failed. `pnpm test:word-held`
+holds four real refusals that now pass (each shown refused with the rule
+off) and five stretches that must stay refused.
+
+**Next, not done.** A reciter going back that the order guess misses:
+rule 2 "a text word heard twice" (~3,900) and rule 3 holding the next or
+an earlier word (~3,900). The owner's answers (Dec 13): follow him back,
+a repeat lights again, and an ayah that can't be checked gets "a way to
+check it", never a looser check. Other readings (Warsh) want a checked
+text of their own: later.
+
 ### A --refused rerun fetches only the ayat it reads (Dec 9 2026)
 
 The third library rerun (MIN_WORD 0.08) was on course for ~21 hours, not the

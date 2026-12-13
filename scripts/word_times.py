@@ -458,17 +458,62 @@ def held_holds_another(proc, model, wave, words, starts, next_start, order=None)
             logits = run(model, seg)
         heard = proc.decode(logits[0].argmax(-1), output_word_offsets=True).word_offsets
         ratio = seg.numel() / logits.shape[1] / SR
-        for h in heard:
-            w = h["word"]
-            if len(norm(w)) < 2 or sim(w, word) >= 0.8:
-                continue
-            if any(sim(w, other) >= 0.8 for j, other in enumerate(words) if j != k):
-                if DEBUG:
-                    print(f"    rule 3: {word} {a:.1f}-{b:.1f}s holds {w}", flush=True)
-                LAST_FAULT["fault"] = {"word": word, "from": round(float(a), 2), "to": round(float(b), 2), "holds": w}
-                HELD_HEARD.append((a, b, [(x["word"], a + x["start_offset"] * ratio) for x in heard]))
-                return True
+        w = another_word_in(words, k, [h["word"] for h in heard])
+        if w is not None:
+            if DEBUG:
+                print(f"    rule 3: {word} {a:.1f}-{b:.1f}s holds {w}", flush=True)
+            LAST_FAULT["fault"] = {"word": word, "from": round(float(a), 2), "to": round(float(b), 2), "holds": w}
+            HELD_HEARD.append((a, b, [(x["word"], a + x["start_offset"] * ratio) for x in heard]))
+            return True
     return False
+
+
+def only_itself(word, heard):
+    """A held word heard in pieces: do the pieces spell it and nothing more?
+
+    Read alone, a long word often comes back in parts: "يَا" + "أَيُّهَا" for
+    يَاأَيُّهَا, "مِنْ" + "هُمْ" for مِنْهُمْ, only "عل" for a عَلِيمٌ held 3s. A
+    part can pass for another word of the ayah ("مِنْ", "لَكُمْ" in
+    وَأَرْجُلَكُمْ, "عل" for عَلَىٰ) and rule 3 refused the ayah for it: 531
+    ayat in the library's ledger (Dec 13 2026).
+
+    Every piece must be found in the word's own letters, in order, each after
+    the one before, with nothing left over; and together at least half the
+    word. So "بِالرَّحْمَٰنِ" + "مِن" is not itself (the word is spent before
+    "مِن": that is the next word, مِنكَ, Maryam 18), nor a lone "مِن" in it
+    (2 letters of 7), nor Al-Ajmy's Maryam 69. Exact letters, no likeness:
+    a piece misheard ("كَا" for "يَا") leaves the ayah refused as before.
+
+    Re-read with the model (Dec 13 2026, 16 reciters): 24 of 41 such
+    refusals are itself by this; of 70 refused for holding a different
+    word, 1 (مِمَّا heard as "مَّا": itself).
+    """
+    w = norm(word)
+    at = got = 0
+    pieces = [p for p in (norm(h) for h in heard) if p]
+    if not pieces:
+        return False
+    for p in pieces:
+        i = w.find(p, at)
+        if i < 0:
+            return False
+        at = i + len(p)
+        got += len(p)
+    return got * 2 >= len(w)
+
+
+def another_word_in(words, k, heard):
+    """Rule 3's verdict on one held stretch: the token that is another word
+    of the ayah, or None. `heard` is the stretch read alone, in order."""
+    word = words[k]
+    if only_itself(word, heard):
+        return None
+    for w in heard:
+        if len(norm(w)) < 2 or sim(w, word) >= 0.8:
+            continue
+        if any(sim(w, other) >= 0.8 for j, other in enumerate(words) if j != k):
+            return w
+    return None
 
 
 def main():
