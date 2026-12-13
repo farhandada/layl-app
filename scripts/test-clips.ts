@@ -18,7 +18,6 @@ import {
   litAllTheWay,
   makeClips,
   pickWeighted,
-  tasteWeight,
   noneBackToBack,
   type ClipAyah,
   themeWeight,
@@ -206,10 +205,6 @@ check("one reciter alone is left as it is", voices(["a1", "a2", "a3"]) === "a1 a
 const many = Array.from({ length: 40 }, (_, i) => `${"abcde"[i % 3 === 0 ? 0 : i % 5]}${i}`);
 const ordered = noneBackToBack(many, (x) => x[0]);
 check("a long mixed page has no neighbours by one reciter", ordered.every((x, i) => i === 0 || x[0] !== ordered[i - 1][0]), ordered.join(" "));
-check("taste is 1 with nothing seen", tasteWeight(0, 0) === 1);
-check("taste never shuts a reciter out", tasteWeight(0, 500) === 0.25);
-check("taste never lets one take over", tasteWeight(500, 0) === 3);
-check("heard raises, skipped lowers", tasteWeight(4, 0) > 1 && tasteWeight(0, 4) < 1);
 
 // Shorter ayat come up more, and nothing is kept out for its length (the
 // owner, Dec 4 2026: "shorter ayas predominantly").

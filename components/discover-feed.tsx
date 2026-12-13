@@ -51,6 +51,7 @@ import { atPassageEnd, autoScrollOn, useAutoScroll } from "@/lib/auto-scroll";
 import { useScreenAwake } from "@/lib/screen-awake";
 import { framesStart, framesStop, heard, mark, note, report, thirdTap, timed, waited } from "@/lib/clip-diag";
 import type { FeedClip } from "@/lib/clip-feed";
+import { QUICK_SECONDS } from "@/lib/clip-rank";
 import { feedScenes, scenePlaceholder, sceneUrl, SKY_LIGHT, type Scene } from "@/lib/clip-scene";
 import { fitAyah } from "@/lib/fit-ayah";
 import { followingSurahs } from "@/lib/following-surahs";
@@ -64,8 +65,6 @@ import { ayahMark, hueOf } from "@/lib/ayah-mark";
 
 /** Same pace the player reports at; /api/plays caps a report at 30s. */
 const REPORT_EVERY_MS = 15_000;
-/** Leaving a playing clip sooner than this is read as "not this one". */
-const SKIPPED_UNDER_SECONDS = 5;
 /** How close to the end the next page is asked for. */
 const FETCH_WHEN_LEFT = 3;
 /** Two taps this close together are a like. */
@@ -126,8 +125,29 @@ const post = (url: string, body: object) =>
  * passage, whose theme the server counts for this listener alone. Never
  * waited on.
  */
-function signal(clip: FeedClip, kind: "heard" | "skipped" | "liked") {
-  post("/api/clips", { trackId: clip.track.id, kind, ayahFrom: clip.ayahFrom, ayahTo: clip.ayahTo }).catch(() => {});
+function signal(clip: FeedClip, kind: "left" | "liked", seconds?: number) {
+  post("/api/clips", {
+    trackId: clip.track.id,
+    kind,
+    ayahFrom: clip.ayahFrom,
+    ayahTo: clip.ayahTo,
+    ...(kind === "left" ? { seconds, length: clip.endSeconds - clip.startSeconds } : {}),
+  }).catch(() => {});
+}
+
+/**
+ * A passage is left: how long it was played, once a visit. The server
+ * scores it (lib/clip-rank.ts `afterListen`): a swipe inside QUICK_SECONDS
+ * counts against the reciter, staying counts for, by how long. `away` is the
+ * app or the tab being left rather than a swipe: putting the phone down
+ * three seconds into a passage is not a verdict on the reciter, so a short
+ * one says nothing and the visit stays open.
+ */
+function left(clip: FeedClip, heard: { seconds: number; signalled: boolean }, away = false) {
+  if (heard.signalled || !(heard.seconds > 0)) return;
+  if (away && heard.seconds < QUICK_SECONDS) return;
+  heard.signalled = true;
+  signal(clip, "left", Math.round(heard.seconds * 10) / 10);
 }
 
 /** Passages already counted as liked: a heart taken back and given again is one like. */
@@ -311,6 +331,8 @@ function Feed({ mode }: { mode: FeedMode }) {
   /** Wall-clock listening not yet reported, and when it last ran. */
   const pendingRef = useRef({ seconds: 0, since: 0 });
   const fetchingRef = useRef(false);
+  /** Asks for the next page, unless one is already on its way. */
+  const askMoreRef = useRef<() => void>(() => {});
   /** The last tap, while a second one could still make it a like. */
   const tapRef = useRef<{ at: number; timer?: number; again: boolean } | null>(null);
 
@@ -484,8 +506,7 @@ function Feed({ mode }: { mode: FeedMode }) {
     if (previous?.id !== clip.id) {
       if (previous) {
         flush(previous.track.id);
-        const h = heardRef.current;
-        if (!h.signalled && h.seconds > 0 && h.seconds < SKIPPED_UNDER_SECONDS) signal(previous, "skipped");
+        left(previous, heardRef.current);
       }
       previousRef.current = clip;
       heardRef.current = { seconds: 0, signalled: false };
@@ -598,6 +619,10 @@ function Feed({ mode }: { mode: FeedMode }) {
     const pager = pagerRef.current;
     const from = activeRef.current;
     const to = Math.min(clipsRef.current.length - 1, Math.max(0, from + by));
+    // A swipe on at the last passage: ask once more. The page asked for
+    // when it came into view brought nothing new (a small library, a
+    // Following tab of two passages), and nothing else would ask again.
+    if (to === from && by > 0) askMoreRef.current();
     if (to === from || !pager) return;
     if (how === "auto") {
       touched(`auto scroll to passage ${to + 1}`);
@@ -822,14 +847,20 @@ function Feed({ mode }: { mode: FeedMode }) {
 
   // ---- more clips ----------------------------------------------------------
   useEffect(() => {
-    if (clips.length === 0 || clips.length - active > FETCH_WHEN_LEFT || fetchingRef.current) return;
-    fetchingRef.current = true;
-    moreFeed()
-      .then(setClips)
-      .catch(() => {})
-      .finally(() => {
-        fetchingRef.current = false;
-      });
+    askMoreRef.current = () => {
+      if (fetchingRef.current) return;
+      fetchingRef.current = true;
+      moreFeed()
+        .then(setClips)
+        .catch(() => {})
+        .finally(() => {
+          fetchingRef.current = false;
+        });
+    };
+  });
+  useEffect(() => {
+    if (clips.length === 0 || clips.length - active > FETCH_WHEN_LEFT) return;
+    askMoreRef.current();
   }, [active, clips]);
 
   // ---- the clock: loop, lit ayah, progress ---------------------------------
@@ -858,10 +889,10 @@ function Feed({ mode }: { mode: FeedMode }) {
       if (t >= clip.endSeconds - 0.03) {
         // Round again. Heard through once is the signal; the fifth time
         // round says nothing the first didn't.
-        if (!heardRef.current.signalled) {
-          heardRef.current.signalled = true;
-          signal(clip, "heard");
-        }
+        // Reaching the end is the whole passage, a finger on the line or not.
+        const h = heardRef.current;
+        h.seconds = Math.max(h.seconds, clip.endSeconds - clip.startSeconds);
+        left(clip, h);
         // Or on to the next, with Auto scroll on (lib/auto-scroll.ts).
         const busy = !!dragRef.current || !!settleRef.current;
         if (atPassageEnd({ auto: autoScrollOn(), at: activeRef.current, count: clipsRef.current.length, busy }) === "next") {
@@ -933,7 +964,11 @@ function Feed({ mode }: { mode: FeedMode }) {
     const onTime = (e: Event) => {
       if (e.target === current()) tick();
     };
-    const onHide = () => flush(clipsRef.current[activeRef.current]?.track.id);
+    const onHide = () => {
+      const clip = clipsRef.current[activeRef.current];
+      flush(clip?.track.id);
+      if (clip) left(clip, heardRef.current, true);
+    };
     // Leaving the app stops the feed, and it stays stopped on coming back
     // until a tap (the owner's pick, Nov 2026, over carrying on by itself,
     // which shipped for an hour): a reel doesn't play in your pocket, and
@@ -954,6 +989,8 @@ function Feed({ mode }: { mode: FeedMode }) {
       }
       const el = current();
       const wasPlaying = !!el && !el.paused;
+      const leaving = clipsRef.current[activeRef.current];
+      if (leaving) left(leaving, heardRef.current, true);
       hushClips();
       if (wasPlaying) setRest("user");
     };
@@ -987,7 +1024,9 @@ function Feed({ mode }: { mode: FeedMode }) {
       document.removeEventListener("visibilitychange", onVisibility);
       releaseNowPlaying();
       // …and count what was heard.
-      flush(clipsRef.current[activeRef.current]?.track.id);
+      const last = clipsRef.current[activeRef.current];
+      flush(last?.track.id);
+      if (last) left(last, heardRef.current, true);
       // So a remount plays again: without this, React's development
       // double-mount paused the passage here and the effect above, seeing
       // the same slide as before, never restarted it.

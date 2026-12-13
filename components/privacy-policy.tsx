@@ -21,7 +21,7 @@
  * "daily totals for everyone together" is UsageCount (lib/usage-events.ts). A
  * new per-person table, tracker or service means a line here first.
  */
-export const POLICY_UPDATED = "11 December 2026";
+export const POLICY_UPDATED = "13 December 2026";
 export const POLICY_CONTACT = "farhanmdada@gmail.com";
 
 const SUMMARY = [
@@ -88,8 +88,9 @@ export default function PrivacyPolicy() {
           and your sign-in code.
         </Item>
         <Item title="Your listening.">
-          What you play and where you left off, how many minutes you listen each day, and which reciters you listen
-          to or skip in Discover. Discover also counts, for you alone, how often you hear through, skip or like
+          What you play and where you left off, how many minutes you listen each day, and, for each reciter in Discover, how
+          long you stay on their passages, how often you swipe past them and when that was last counted, so it
+          can offer more of the reciters you listen to. Discover also counts, for you alone, how often you hear through, skip or like
           passages on each of ten broad subjects of the Qur’an, so it can offer more of what you stay on; no
           subject is ever removed from what you are offered.
         </Item>
@@ -149,10 +150,10 @@ export default function PrivacyPolicy() {
           The app shows the developer nothing about anyone’s listening: not what you played, not how long, and
           not who listened most. The developer may look at totals for everyone together, such as how many hours
           have been listened to on Layl, but never anything about one person, and never a total over so few
-          people that it could point to someone. How often each recitation is played, and how
-          often each reciter’s passages are heard through or skipped in Discover, are counted as totals with
-          no account attached, to decide what Layl puts first; they are not shown as figures. The subjects you
-          stay on in Discover are never totalled across people at all.
+          people that it could point to someone. How often each recitation is played is counted
+          as a total with no account attached, to decide what Layl puts first; it is not shown as a figure. What
+          you stay on or swipe past in Discover, reciters and subjects alike, shapes only your own Discover and
+          is never totalled across people at all.
         </p>
         <p className="mt-2.5">
           To see what to improve, Layl counts how often each screen and button is used, how far people get

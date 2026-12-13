@@ -231,17 +231,6 @@ export function pickWeighted<T>(items: T[], weight: (item: T) => number, at: num
 }
 
 /**
- * How much more or less often a reciter turns up, from what the feed has
- * quietly seen (the owner's pick: no buttons). A clip heard through counts
- * for its reciter and one swiped past in its first seconds counts against.
- * Bounded both ways so that no reciter is ever shut out by a bad afternoon —
- * a quarter as often at worst — and none takes the feed over.
- */
-export function tasteWeight(heard: number, skipped: number): number {
-  return Math.min(3, Math.max(0.25, (2 + heard) / (2 + skipped)));
-}
-
-/**
  * How much more or less often a theme of the Qur'an turns up for one
  * listener (lib/quran-themes.ts), from what the feed saw of them alone. The
  * owner, Dec 4 2026: if they "stay long, like it", curate not only by

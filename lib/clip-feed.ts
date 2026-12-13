@@ -5,7 +5,8 @@ import "server-only";
 import { Prisma } from "@/app/generated/prisma/client";
 import { currentAccount } from "@/lib/account";
 import { followAlongOffered, MEASURED_METHODS, parseAyahTimeline } from "@/lib/ayah-timeline";
-import { lengthWeight, litAllTheWay, makeClips, noneBackToBack, pickWeighted, runWeight, SHORT_AYAH_LETTERS, tasteWeight, themeWeight } from "@/lib/clips";
+import { creditOf as creditFor, isLiked, likedPlaces, likedShare, likedWeight, NO_TASTE, otherWeight, OUTSIDE_DAYS, tasteAt } from "@/lib/clip-rank";
+import { lengthWeight, litAllTheWay, makeClips, noneBackToBack, pickWeighted, runWeight, SHORT_AYAH_LETTERS, themeWeight } from "@/lib/clips";
 import { prisma } from "@/lib/prisma";
 import { ayahOwnText, loadBySurah } from "@/lib/quran-corpus";
 import { getTracksByIds } from "@/lib/queries";
@@ -105,31 +106,6 @@ async function wordedTracks(): Promise<Set<string>> {
 }
 
 /**
- * What counts as newly added, and how much of a page it gets. The owner, Nov
- * 23 2026: Discover "only has old stuff" after 107 recitations were added that
- * day. They were in it — 7 of 64 passages sampled — at exactly the share two
- * reciters of fifteen get, since the draw is by reciter; nothing in it knew
- * what was new. Spotify answers that with new releases up front. So a quarter
- * of each page, every fourth passage, is drawn from what was published in the
- * last two weeks, one reciter at a time like the rest; with nothing new it is
- * the ordinary draw.
- */
-const NEW_DAYS = 14;
-const NEW_EVERY = 4;
-
-/** The share of a page from reciters this person already knows. */
-const FAMILIAR_SHARE = 0.3;
-
-/**
- * How everyone responds to a reciter in the feed, as a multiplier. The same
- * heard-through against swiped-past as one person's taste, over all accounts,
- * square-rooted so the crowd tilts the draw without drowning out the person.
- */
-function crowdWeight(heard: number, skipped: number): number {
-  return Math.sqrt(tasteWeight(heard, skipped));
-}
-
-/**
  * The share of a surah's ayat short enough to be drawn large
  * (SHORT_AYAH_LETTERS), read once from the corpus. A recitation is drawn
  * before its passages are known, so this is what the draw can lean on:
@@ -156,32 +132,39 @@ function shortShare(surah: number | null): number {
  */
 const LONG_SURAH_FLOOR = 0.3;
 
+/** How many turns a reciter sits out after one of theirs is drawn. */
+const SIT_OUT = 3;
+
+/** A recitation this listener hearted, among its reciter's: half again as often. */
+const OWN_HEART_LIFT = 1.5;
+
 
 /**
  * Clips for the feed, picked fresh on every call.
  *
- * **Ranked the way Instagram ranks Reels** (the owner, Nov 24 2026: "look at
- * how Instagram does … and just copy that"). What Instagram has said about
- * its Reels feed: mostly from accounts you don't follow; ordered by how
- * likely you are to watch to the end, like or share, judged from your own
- * activity *and* from how everyone else responds to that reel and creator;
- * not one creator back to back; fresh posts given a lift. So: about 70% of
- * a page from reciters this person doesn't already know (`FAMILIAR_SHARE`;
- * it was half), each reciter weighted by this person's taste (heard through
- * or swiped past, tasteWeight) and by everyone's (`crowdWeight`, the same
- * signal summed over every account), a recitation inside a reciter weighted
- * by how many accounts hearted it and by how short its surah's ayat are
- * (`shortShare`; then the passage itself by `lengthWeight`: the owner, Dec 4
- * 2026, "shorter ayas predominantly"), no reciter twice running
- * (`noneBackToBack`), and the newly added quarter below. Repeats are fine
- * (the owner: "it can repeat stuff"); what this phone saw lately waits
- * while there is anything else. Familiar is anyone followed, listened to,
- * or heard through in the feed. Within each share a reciter is
- * drawn first and a recitation of theirs second, weighted by tasteWeight and
- * by the square root of how much of them there is: drawn by recitation
- * alone, ten reciters with all 114 surahs would be 99% of the feed and an
- * uploaded recording would never surface; drawn by reciter alone, someone
- * with two recordings would loop the same two.
+ * **Whose voice comes next is lib/clip-rank.ts** (the owner's picks, Dec 13
+ * 2026; it replaces "ranked the way Instagram ranks Reels", Nov 24, which
+ * was mostly reciters the person didn't know). About 7 places in 10 go to
+ * reciters this person likes — listened to in Discover, followed, hearted,
+ * or played elsewhere in Layl (`isLiked`, `likedShare`) — and the rest to
+ * everyone else, each an even turn unless swiped past (`otherWeight`).
+ * Someone new likes nobody yet, so their page is every reciter evenly.
+ * Read from this account's rows alone: nobody's taste shapes anyone else's
+ * feed, so there is no crowd weight, no count of everyone's hearts, and a
+ * reciter with 114 recordings gets the turn of one with five. Newly added
+ * recitations get no lift (the same picks; the Nov 23 quarter is gone).
+ *
+ * The places are dealt on the finished page (`likedPlaces`), each filled
+ * from its own queue: a recording drawn can turn out to hold no passage,
+ * and counted before that a liked reciter with few passages lost his share.
+ * Inside a reciter a recitation is weighted by how short its surah's ayat
+ * are (`shortShare`; the owner, Dec 4 2026, "shorter ayas predominantly"),
+ * by this listener's themes (`themeWeight`, favoured never hidden) and by
+ * their own heart on it; then the passage by `lengthWeight`. No reciter
+ * twice running (`noneBackToBack`). Repeats are fine (the owner: "it can
+ * repeat stuff"); what this phone saw lately waits while there is anything
+ * else, except that a liked reciter all of whose recitations were seen
+ * keeps his place with ones seen before.
  *
  * Only measured timelines (forced or published). Whisper's are right about
  * which ayat and loose about when, and a clip's whole promise is its edges.
@@ -232,17 +215,27 @@ async function drawClipFeed({
   pick?: { surah: number; ayah: number };
 }): Promise<FeedClip[]> {
   const { accountId } = await currentAccount();
-  const [candidates, follows, listened, tastes, crowd, hearts, themeTastes, withWords] = await Promise.all([
+  const now = Date.now();
+  const outsideSince = new Date(now - OUTSIDE_DAYS * 86_400_000).toISOString().slice(0, 10);
+  // This account's rows only, every one of them: see the comment above.
+  const [candidates, follows, listened, tastes, hearts, themeTastes, withWords] = await Promise.all([
     prisma.track.findMany({
       where: { publishedAt: { not: null }, surahNumber: { not: null }, ayahTimings: { not: Prisma.DbNull } },
-      select: { id: true, reciterId: true, surahNumber: true, publishedAt: true },
+      select: { id: true, reciterId: true, surahNumber: true },
     }),
     prisma.reciterFollow.findMany({ where: { accountId }, select: { reciterId: true } }),
-    prisma.reciterListenDay.groupBy({ by: ["reciterId"], where: { accountId } }),
-    prisma.clipTaste.findMany({ where: { accountId }, select: { reciterId: true, heard: true, skipped: true } }),
-    prisma.clipTaste.groupBy({ by: ["reciterId"], _sum: { heard: true, skipped: true } }),
-    prisma.favorite.groupBy({ by: ["trackId"], _count: { _all: true } }),
-    // This account's own rows only: a theme's weight is never a crowd's.
+    // Listening to the reciter anywhere in Layl this last month. Discover's
+    // own minutes are in it too: time listened is the point.
+    prisma.reciterListenDay.groupBy({
+      by: ["reciterId"],
+      where: { accountId, date: { gte: outsideSince } },
+      _sum: { secondsListened: true },
+    }),
+    prisma.clipTaste.findMany({
+      where: { accountId },
+      select: { reciterId: true, stay: true, pass: true, quickRun: true, at: true },
+    }),
+    prisma.favorite.findMany({ where: { accountId }, select: { trackId: true } }),
     prisma.clipThemeTaste.findMany({ where: { accountId }, select: { theme: true, heard: true, skipped: true, liked: true } }),
     wordedTracks(),
   ]);
@@ -261,12 +254,10 @@ async function drawClipFeed({
     }
     return covered > 0 ? lean : 1;
   };
-  const crowdOf = new Map(crowd.map((c) => [c.reciterId, crowdWeight(c._sum.heard ?? 0, c._sum.skipped ?? 0)]));
-  const heartsOf = new Map(hearts.map((h) => [h.trackId, h._count._all]));
   const surahOf = new Map(candidates.map((c) => [c.id, c.surahNumber]));
   const voiceOf = new Map(candidates.map((c) => [c.id, c.reciterId]));
   const followedIds = new Set(follows.map((f) => f.reciterId));
-  const now = Date.now();
+  const hearted = new Set(hearts.map((h) => h.trackId));
   const eligible = candidates.filter(
     (c) =>
       (!following || followedIds.has(c.reciterId)) &&
@@ -275,118 +266,108 @@ async function drawClipFeed({
   );
   if (eligible.length === 0) return [];
 
-  const taste = new Map(tastes.map((t) => [t.reciterId, t]));
-  const familiar = new Set([
-    ...follows.map((f) => f.reciterId),
-    ...listened.map((l) => l.reciterId),
-    ...tastes.filter((t) => t.heard > t.skipped).map((t) => t.reciterId),
-  ]);
+  // What is known of this listener and each reciter (lib/clip-rank.ts).
+  const tasteOf = new Map(tastes.map((t) => [t.reciterId, tasteAt({ ...t, at: t.at.getTime() }, now)]));
+  const heartsOf = new Map<string, number>();
+  for (const id of hearted) {
+    const r = voiceOf.get(id);
+    if (r) heartsOf.set(r, (heartsOf.get(r) ?? 0) + 1);
+  }
+  const outsideOf = new Map(listened.map((l) => [l.reciterId, l._sum.secondsListened ?? 0]));
+  const known = (reciterId: string) => ({
+    taste: tasteOf.get(reciterId) ?? NO_TASTE,
+    credit: creditFor({
+      follows: followedIds.has(reciterId),
+      hearts: heartsOf.get(reciterId) ?? 0,
+      outsideSeconds: outsideOf.get(reciterId) ?? 0,
+    }),
+  });
 
   const seenTracks = new Set(seen);
   const fresh = eligible.filter((c) => !seenTracks.has(c.id));
   // Everything seen: start over rather than show nothing.
   const pool = fresh.length > 0 ? fresh : eligible;
 
-  const byReciter = new Map<string, string[]>();
-  for (const c of pool) byReciter.set(c.reciterId, [...(byReciter.get(c.reciterId) ?? []), c.id]);
-  const weightOf = (reciterId: string) => {
-    const t = taste.get(reciterId);
-    return (
-      tasteWeight(t?.heard ?? 0, t?.skipped ?? 0) *
-      (crowdOf.get(reciterId) ?? 1) *
-      Math.sqrt(byReciter.get(reciterId)?.length ?? 0)
-    );
+  const group = (rows: typeof eligible) => {
+    const by = new Map<string, string[]>();
+    for (const c of rows) by.set(c.reciterId, [...(by.get(c.reciterId) ?? []), c.id]);
+    return by;
   };
-  // A recitation inside a reciter: one hearted by more accounts comes up
-  // more, and one of a surah of short ayat more than one of long.
+  const byReciter = group(pool);
+  const everyTrack = group(eligible);
+  const liked = [...everyTrack.keys()].filter((r) => {
+    const k = known(r);
+    return isLiked(k.taste, k.credit);
+  });
+  // A liked reciter with nothing unseen left keeps his place with what was
+  // seen before: the owner is fine with repeats, and the 7 in 10 is theirs.
+  for (const r of liked) if (!byReciter.has(r)) byReciter.set(r, everyTrack.get(r)!);
+  const likedSet = new Set(liked);
+  const others = [...byReciter.keys()].filter((r) => !likedSet.has(r));
+  const share = likedShare(liked.length, others.length);
+
+  // A recitation inside a reciter: one of a surah of short ayat more than
+  // one of long, one on a theme this listener stays on, one they hearted.
   const pickTrack = (ids: string[]) =>
     pickWeighted(
       ids,
       (id) =>
-        (1 + (heartsOf.get(id) ?? 0)) *
+        (hearted.has(id) ? OWN_HEART_LIFT : 1) *
         (LONG_SURAH_FLOOR + (1 - LONG_SURAH_FLOOR) * shortShare(surahOf.get(id) ?? null)) *
         surahLean(surahOf.get(id) ?? null),
       Math.random(),
     )!;
 
-  const wanted = count * SPARE;
-  const picked: string[] = [];
-  const draw = (reciters: string[], n: number) => {
+  /**
+   * `n` recitations in the order they'd be played, a reciter drawn by weight
+   * each time, sitting out the next few turns so a page is several voices.
+   * Not "everyone once, then round again", as it was: a round hands every
+   * reciter a place whatever his weight, and a page that has to reach past
+   * recordings with no passage got to the end of the round, where the
+   * reciters swiped past were waiting.
+   */
+  const draw = (reciters: string[], weightOf: (reciterId: string) => number, n: number) => {
+    const picked: string[] = [];
     const left = new Map(reciters.map((r) => [r, weightOf(r)]));
-    const used = new Set<string>();
+    const resting: string[] = [];
     while (n > 0 && left.size > 0) {
-      let at = Math.random() * [...left.values()].reduce((a, b) => a + b, 0);
-      let reciter = [...left.keys()][0];
-      for (const [r, w] of left) {
+      // slice(-0) is everything: with one reciter nobody sits out.
+      const sitting = Math.min(SIT_OUT, left.size - 1);
+      const rest = sitting > 0 ? resting.slice(-sitting) : [];
+      const open = [...left].filter(([r]) => !rest.includes(r));
+      let at = Math.random() * open.reduce((a, [, w]) => a + w, 0);
+      let reciter = open[0][0];
+      for (const [r, w] of open) {
         reciter = r;
         if ((at -= w) <= 0) break;
       }
       const tracks = (byReciter.get(reciter) ?? []).filter((id) => !picked.includes(id));
-      // One clip a reciter per pass, so a page is several voices; a second
-      // pass starts once everyone has had a turn.
-      left.delete(reciter);
-      used.add(reciter);
-      if (tracks.length > 0) {
-        picked.push(pickTrack(tracks));
-        n--;
+      if (tracks.length === 0) {
+        left.delete(reciter);
+        continue;
       }
-      if (left.size === 0 && n > 0) {
-        const again = [...used].filter((r) => (byReciter.get(r) ?? []).some((id) => !picked.includes(id)));
-        if (again.length === 0) break;
-        for (const r of again) left.set(r, weightOf(r));
-        used.clear();
-      }
+      picked.push(pickTrack(tracks));
+      resting.push(reciter);
+      n--;
     }
+    return picked;
   };
-  // Newly added first: a reciter at a time, so a day's import of one voice
-  // doesn't take the whole quarter.
-  const since = Date.now() - NEW_DAYS * 86_400_000;
-  const newByReciter = new Map<string, string[]>();
-  for (const c of pool) {
-    if (c.publishedAt && c.publishedAt.getTime() >= since) {
-      newByReciter.set(c.reciterId, [...(newByReciter.get(c.reciterId) ?? []), c.id]);
-    }
-  }
-  const added: string[] = [];
-  const freshWanted = Math.ceil(wanted / NEW_EVERY);
-  const rounds = [...newByReciter.values()].map((ids) => [...ids].sort(() => Math.random() - 0.5));
-  while (added.length < freshWanted && rounds.some((r) => r.length > 0)) {
-    for (const r of rounds.sort(() => Math.random() - 0.5)) {
-      const id = r.pop();
-      if (id && added.length < freshWanted) added.push(id);
-    }
-  }
-  picked.push(...added);
-
-  const all = [...byReciter.keys()];
-  const known = all.filter((r) => familiar.has(r));
-  const unknown = all.filter((r) => !familiar.has(r));
-  // With nobody familiar yet — a new tester — the whole page is discovery,
-  // and the other way round for a library of one reciter.
-  const share = known.length && unknown.length ? Math.round(wanted * FAMILIAR_SHARE) : known.length ? wanted : 0;
-  draw(known, share);
-  draw(unknown, wanted - picked.length);
-  if (picked.length < wanted) draw(known, wanted - picked.length);
-  // The two shares were drawn one after the other; the feed alternates
-  // nothing, it is shuffled — and then the new ones are dealt back in at
-  // every NEW_EVERY-th place, so a page that stops early still holds them.
-  const rest = picked.filter((id) => !added.includes(id));
-  for (let i = rest.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [rest[i], rest[j]] = [rest[j], rest[i]];
-  }
-  picked.length = 0;
-  let f = 0;
-  for (let i = 0; rest.length || f < added.length; i++) {
-    if (i % NEW_EVERY === 1 && f < added.length) picked.push(added[f++]);
-    else if (rest.length) picked.push(rest.shift()!);
-    else picked.push(added[f++]);
-  }
+  // Spare in each queue: about one recording in five holds no passage.
+  const likedQueue = draw(
+    liked,
+    (r) => likedWeight(known(r).taste, known(r).credit),
+    share > 0 ? Math.ceil(count * share) * SPARE + SPARE : 0,
+  );
+  const otherQueue = draw(
+    others,
+    (r) => otherWeight(known(r).taste, known(r).credit),
+    share < 1 ? Math.ceil(count * (1 - share)) * SPARE + SPARE : 0,
+  );
 
   // Asked for (development only): every recording of that surah ahead of
   // the draw, since the first may have no measured timeline.
   const asked = pick ? eligible.filter((c) => c.surahNumber === pick.surah).map((c) => c.id) : [];
-  const ids = [...asked, ...noneBackToBack(picked.filter((id) => !asked.includes(id)), (id) => voiceOf.get(id) ?? id)];
+  const ids = [...new Set([...asked, ...likedQueue, ...otherQueue])];
   const [timings, tracks] = await Promise.all([
     prisma.track.findMany({
       where: { id: { in: ids }, publishedAt: { not: null } },
@@ -406,21 +387,21 @@ async function drawClipFeed({
   const trackOf = new Map(tracks.map((t) => [t.id, t]));
 
   const feed: FeedClip[] = [];
-  for (const id of ids) {
-    if (feed.length >= count) break;
+  /** The passage of this recording for the feed, or null where it holds none. */
+  const passageOf = (id: string): FeedClip | null => {
     const row = timingOf.get(id);
     const track = trackOf.get(id);
-    if (!row || !track) continue;
+    if (!row || !track) return null;
     const timeline = parseAyahTimeline(row.ayahTimings);
     // Same refusal as the follow-along route: a timeline measured for one
     // surah under a track since filed as another would put the old surah's
     // words under the new name.
     const none = () => void noPassage.set(id, now + NO_PASSAGE_MS);
-    if (!timeline || timeline.surahNumber !== row.surahNumber) { none(); continue; }
-    if (!MEASURED_METHODS.includes(timeline.method)) { none(); continue; }
+    if (!timeline || timeline.surahNumber !== row.surahNumber) { none(); return null; }
+    if (!MEASURED_METHODS.includes(timeline.method)) { none(); return null; }
     // A clip is the Arabic lit as it is recited: on a timeline that can't be
     // read along with, it would show the wrong ayah (lib/read-along.ts).
-    if (!followAlongOffered(timeline)) { none(); continue; }
+    if (!followAlongOffered(timeline)) { none(); return null; }
 
     const ayat = timedAyat(timeline, row);
     // An ayah the slide will light word by word: words measured, and as many
@@ -440,13 +421,13 @@ async function drawClipFeed({
       const inside = insideOf(c);
       return litAllTheWay(inside.filter(litByWord).length, inside.length);
     });
-    if (clips.length === 0) { none(); continue; }
+    if (clips.length === 0) { none(); return null; }
     const holding = pick && row.surahNumber === pick.surah
       ? clips.find((c) => c.ayahFrom <= pick.ayah && c.ayahTo >= pick.ayah)
       : undefined;
     // Only the first asked-for recording that has the ayah leads; the rest
     // fall back to the ordinary draw.
-    if (pick && row.surahNumber === pick.surah && !holding) continue;
+    if (pick && row.surahNumber === pick.surah && !holding) return null;
     // Which passage of the recitation: mostly one of short ayat (lengthWeight)
     // that runs no more than two minutes (runWeight).
     const clip =
@@ -461,7 +442,7 @@ async function drawClipFeed({
             Math.random(),
           )!;
     const inside = insideOf(clip);
-    feed.push({
+    return {
       id: `${id}:${clip.ayahFrom}-${clip.ayahTo}`,
       track,
       ayahFrom: clip.ayahFrom,
@@ -485,7 +466,33 @@ async function drawClipFeed({
         meanings: inside.map((a) => a.translation ?? null),
         longestAyahLetters: Math.max(0, ...inside.map((a) => a.text.length)),
       }),
-    });
+    };
+  };
+  // The asked-for passage first, from the first recording that holds it.
+  const used = new Set<string>();
+  for (const id of asked) {
+    if (feed.length > 0) break;
+    const clip = passageOf(id);
+    used.add(id);
+    if (clip) feed.push(clip);
+  }
+  // Then each place from its own queue, and from the other once its own
+  // has run dry (nobody liked yet, or a Following tab of liked reciters).
+  const next = (queue: string[]): FeedClip | null => {
+    while (queue.length) {
+      const id = queue.shift()!;
+      if (used.has(id)) continue;
+      used.add(id);
+      const clip = passageOf(id);
+      if (clip) return clip;
+    }
+    return null;
+  };
+  for (const forLiked of likedPlaces(count - feed.length, share, Math.random())) {
+    const [own, other] = forLiked ? [likedQueue, otherQueue] : [otherQueue, likedQueue];
+    const clip = next(own) ?? next(other);
+    if (!clip) break;
+    feed.push(clip);
   }
   // Who posted each, in one query for the page (what the Credits sheet asks
   // one at a time), each opening its video where the passage starts.

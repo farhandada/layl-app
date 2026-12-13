@@ -1310,21 +1310,12 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   ayat n, n+1, n+2 with at most `MAX_JOIN_SECONDS` between them — a rakah
   break, an Al-Fatihah and a reciter going back all show as a line that
   doesn't follow on, so none can end up inside one. Measured timelines only.
-  `lib/clip-feed.ts` draws a page the way Instagram ranks Reels (the
-  owner, Nov 24 2026: "just copy that"): about 70% from reciters this
-  account doesn't follow or listen to, each weighted by this account's
-  heard-through/swiped-past and everyone's (`crowdWeight`), a recitation by
-  how many accounts hearted it, never one reciter twice running
-  (`noneBackToBack`, `pnpm test:clips`); repeats allowed. Reciter first and
-  recitation second.
-  **A quarter of each page is new** (`NEW_DAYS`, `NEW_EVERY`, Nov 23
-  2026): after 107 recitations were added in a day the owner said Discover
-  "only has old stuff" — they were there, at the share two reciters of
-  fifteen get, since the draw is by reciter. Every fourth passage is now
-  drawn from what was published in the last two weeks, a reciter at a time.
-  **It learns with no buttons** (the owner's pick): heard through once counts
-  for the reciter, swiped past inside five seconds counts against
-  (`ClipTaste`, `tasteWeight`, bounded so nobody is shut out).
+  `lib/clip-feed.ts` drew a page the way Instagram ranks Reels from Nov 24
+  to Dec 13 2026 (about 70% from reciters the account didn't know, a crowd
+  weight, a quarter of each page newly added, heard-through or
+  swiped-past-in-5s as the only signals). **Replaced Dec 13 2026**: see
+  "Discover: whose voice comes next" below. Never one reciter twice running
+  (`noneBackToBack`, `pnpm test:clips`) and repeats allowed both stand.
   **Discover's audio is one stream, and the screen is drawn from the
   layout** — both rebuilt Nov 20 2026 after the owner said to prove each
   cause before fixing it, and both proven first with probe pages run in the
@@ -5233,3 +5224,104 @@ check on his account at his own ask, the exception added that day): none
 of his recitations was left partway; each was played to the end, left in
 the first 30 seconds, or left within sight of the end.
 
+### Discover: whose voice comes next (Dec 13 2026)
+
+The owner: "a friend doesnt get the algoruth for discober… ask me hella
+quetsions and then revamp". By question card the trouble was "Feed isn't
+for him": reciters he doesn't like kept coming, and too many strangers.
+Both were the ranking doing what it was built to do: 70% of a page went to
+reciters the listener did *not* know, a reciter swiped past five hundred
+times still came up a quarter as often (`tasteWeight`'s floor), and only
+two things taught it anything — a swipe inside 5s, or hearing a passage to
+its very end, which runs up to three minutes. Everything between said
+nothing.
+
+The owner's picks, one card at a time:
+
+- **7 in 10 from reciters they like, 3 new** (over half-and-half, over
+  "it adapts", over the 3-and-7 it was).
+- **A swiped-past reciter "fades fast, rare return"** (over gone-until-
+  undone with a Settings list, over fading slowly).
+- **No buttons** (again; "Less from this reciter" behind ⋮ was offered).
+- **Someone new: an even mix** (over what everyone stays on, over picking
+  reciters on first open).
+- **Liking**: the owner said "just how long they listen in discover. what
+  do u think"; I recommended time first plus a follow, a heart and
+  listening outside Discover (a new person has no Discover time, and those
+  are the surest signs), and they picked that.
+- **Stayed = graded, full at 60s** (over Spotify's 30s yes/no, over the
+  whole passage only).
+- **Recent counts more**: halves each month (over forever, over two weeks).
+- **One voice**: the liked share grows with how many are liked — 1 liked is
+  1 in 4, 2 is half, 3+ the full 7 (over always 7 in 10, over a 2-in-10
+  cap each).
+- **New voices: even, every reciter a fair turn** (over leaning to what
+  others stay on). I took "nobody's taste shapes anyone else's feed" at its
+  word: `crowdWeight` is gone, so is the weight by how many accounts
+  hearted a recitation (now only the listener's own heart, ×1.5), and so is
+  the √(library size) weight that gave a reciter with 114 recordings more
+  turns than one with five.
+- **Newly added: no lift.** This withdraws the Nov 23 "a quarter of each
+  page is new" rule (`NEW_DAYS`, `NEW_EVERY`).
+
+Research (a subagent, public sources only): TikTok's leaked scoring and
+Mosseri's Reels posts both rank on expected play time and finishing above
+likes; TikTok says it won't show one creator twice running; Spotify's BaRT
+counts 30s as a stream; Kuaishou's D2Q paper shows "fraction watched"
+punishes long clips (hence against min(length, 60s)); taste that moves is a
+discounted bandit. **No platform publishes a constant** — every number in
+`lib/clip-rank.ts` is ours, set against listeners written out by hand:
+
+- The research recipe's fade floor of 0.03 made a swiped-away reciter one
+  slide in ~2,500: hidden by another name. `FADE_FLOOR` 0.1 is one in ~270
+  with 28 reciters.
+- Scoring a 25s listen as a part-failure put a reciter listened to ten
+  times *below* a stranger (affinity 0.42). Staying never counts against;
+  only a quick swipe does.
+- "Liked" at exactly 2 passages was missed by the seconds of fading between
+  two posts (1.9999999): `LIKED_MIN_CREDIT` 1.8.
+- A followed reciter swiped past twice running leaves the liked share until
+  a real listen, or the share keeps handing him slides.
+- Six weeks after three swipes: 0.57 of a fair turn (`RUN_HALF_LIFE_DAYS`
+  10; at 14 it was 0.49), 0.84 at three months.
+
+Two things found building it:
+
+- **The share is dealt by place on the finished page** (`likedPlaces`), each
+  place filled from its own queue. Counted in the candidate pool, a liked
+  reciter whose recordings mostly hold no passage lost his share silently.
+- **A reciter is drawn by weight each turn, sitting out three** (`SIT_OUT`),
+  not "everyone once, then round again": a round gives every reciter a
+  place whatever his weight, and a page reaching past empty recordings got
+  to the round's end where the swiped-past were waiting.
+
+The phone now says how long a passage was played when it is left (`left`
+in `components/discover-feed.tsx`, kind "left" on `/api/clips`), once a
+visit; leaving the app or the tab inside 5s says nothing (putting the phone
+down is not a verdict). A passage that never sounded says nothing. Old
+builds' "heard"/"skipped" are still taken. Themes are untouched: heard to
+the end or swiped past, 0.5 to 2, own rows.
+
+Measured (`pnpm test:clip-feed-share`, eight throwaway reciters beside the
+local library, 320 slides each): one liked 25% of slides (12% before he was
+liked), three liked 71% (29%), swiped past three times 1.3% (9.4%), someone
+new 11 reciters with the most heard at 12% against an even 9%.
+`pnpm test:clip-rank` is the hand-written listeners. Privacy policy dated
+13 December 2026 (how long you stay per reciter and when; nothing in
+Discover totalled across people any more).
+
+Found on the way, and fixed with it: **a page that brought nothing new was
+asked for again for ever.** `fetchInto` handed back a copy of the list each
+time, the feed asks for more whenever its list changes near the end, and a
+copy with nothing added was a change: 469 `/api/clips` requests in about a
+minute on the local library (a few passages), each a draw's worth of
+queries. On production that is a Following tab of a reciter with two
+passages keeping Neon awake. Now the same list comes back when nothing was
+added, an empty page is retried `MORE_TRIES` (3) times, and after that only
+a swipe on at the last passage asks again (5 requests in the same minute).
+Not from this change and still failing on this Mac, old code and new
+alike: `test:discover-return` (needs two streamed passages in a row),
+two checks of `test:discover-arrive` (need a fourth passage to turn to) and
+`test:discover-words` (the passage sounds by itself on a direct load in
+Playwright, so the test's tap pauses it) — the local library has held four
+recordings lit word by word since Dec 11.

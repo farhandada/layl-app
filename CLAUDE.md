@@ -329,6 +329,16 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
 - A clip is a start and end in a stored recitation (`lib/clips.ts`), up to
   2min (one section alone up to 3, `CLIP_SECTION_MAX_SECONDS`, eased by
   `runWeight`), measured timelines only. Ranking in `lib/clip-feed.ts`.
+- **Whose voice comes next is the owner's picks of Dec 13 2026**
+  (`lib/clip-rank.ts`, drawn in `lib/clip-feed.ts`): 7 places in 10 to
+  reciters the listener likes (time listened in Discover first; a follow, a
+  heart, listening elsewhere add), growing with how many are liked; a
+  reciter swiped past three times is nearly gone, never hidden
+  (`FADE_FLOOR`); halves monthly; someone new and the other 3 in 10 are
+  every reciter evenly. **Own rows only: no crowd weight, no lift for newly
+  added, no buttons.** Don't move a constant without its hand-written
+  listener in `pnpm test:clip-rank`; `pnpm test:clip-feed-share` counts
+  real pages.
 - **A clip is whole sections of the Qur'an or it is not offered** (the
   owner, Dec 6 2026: the ayat "have to connect and make sense, or else just
   don't put it"): it opens on a ruku' section's first ayah and closes on a

@@ -235,6 +235,14 @@ model ClipTaste {
   reciterId String
   heard     Int    @default(0)
   skipped   Int    @default(0)
+  /// What the draw reads since Dec 13 2026 (lib/clip-rank.ts `Taste`):
+  /// listening graded by time, swipes past, the run of swipes, and when
+  /// they were last written, so older listening counts for less. `heard`
+  /// and `skipped` are still counted for a phone on an older build.
+  stay      Float    @default(0)
+  pass      Float    @default(0)
+  quickRun  Float    @default(0)
+  at        DateTime @default(now())
 
   account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
   reciter Reciter @relation(fields: [reciterId], references: [id], onDelete: Cascade)

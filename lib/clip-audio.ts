@@ -110,7 +110,14 @@ function fetchInto(mode: FeedMode, seen: string[]): Promise<FeedClip[]> {
       // that no longer exists.
       if (held[mode] !== into) return held[mode].clips;
       const have = new Set(into.clips.map((c) => c.id));
-      into.clips = [...into.clips, ...clips.filter((c) => !have.has(c.id))];
+      const fresh = clips.filter((c) => !have.has(c.id));
+      // Nothing new (a Following tab of two passages, a small library): the
+      // same list is handed back, not a copy. The feed asks for more
+      // whenever its list changes near the end, and a copy with nothing
+      // added was a change: it asked again at once, for good — 469
+      // requests in the minute it took to find, Dec 13 2026, each one a
+      // draw's worth of queries on a database that is meant to sleep.
+      if (fresh.length > 0) into.clips = [...into.clips, ...fresh];
       return into.clips;
     })
     .finally(() => {
@@ -126,9 +133,19 @@ export function loadFeed(): Promise<FeedClip[]> {
 }
 
 /** Its next page, after everything already shown. */
-export function moreFeed(): Promise<FeedClip[]> {
-  return fetchInto(feedState.mode, [...new Set(feed().clips.map((c) => c.track.id))].slice(-150));
+export async function moreFeed(): Promise<FeedClip[]> {
+  const mode = feedState.mode;
+  const had = held[mode].clips.length;
+  let clips = held[mode].clips;
+  // A page with nothing new is asked for again, MORE_TRIES times in all: a
+  // recording is drawn with one of its passages at random, so the next
+  // answer may hold another. Then no more until the listener swipes.
+  for (let n = 0; n < MORE_TRIES && feedState.mode === mode && clips.length === had; n++) {
+    clips = await fetchInto(mode, [...new Set(held[mode].clips.map((c) => c.track.id))].slice(-150));
+  }
+  return clips;
 }
+const MORE_TRIES = 3;
 
 // ---- the elements ----------------------------------------------------------
 

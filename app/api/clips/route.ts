@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requestAccount } from "@/lib/account";
 import { getClipFeed } from "@/lib/clip-feed";
+import { afterListen, FULL_STAY_SECONDS, QUICK_SECONDS } from "@/lib/clip-rank";
 import { prisma } from "@/lib/prisma";
 import { themeOfPassage } from "@/lib/quran-themes";
 
@@ -28,7 +29,12 @@ export async function GET(req: Request) {
 
 const Body = z.object({
   trackId: z.string().min(1),
-  kind: z.enum(["heard", "skipped", "liked"]),
+  // "left" is the feed since Dec 13 2026: how long the passage was played
+  // when it was left. "heard" and "skipped" are a phone on an older build.
+  kind: z.enum(["left", "heard", "skipped", "liked"]),
+  /** For "left": seconds of the passage played, and how long it runs. */
+  seconds: z.number().min(0).max(3600).optional(),
+  length: z.number().min(0).max(3600).optional(),
   // The passage, so its theme can be counted too; a phone on an older
   // build sends none and only the reciter is counted.
   ayahFrom: z.number().int().min(1).max(286).optional(),
@@ -36,14 +42,16 @@ const Body = z.object({
 });
 
 /**
- * What the feed noticed: a clip heard through, or swiped past in its first
- * seconds. Counted per reciter for the signed-in account only (ClipTaste),
- * and read back by nothing but the feed's own draw. The passage's theme
- * (lib/quran-themes.ts) is counted the same way (ClipThemeTaste), and so is
- * a like — a heart or Continue full surah — which says nothing new about
- * the reciter (the heart is already a Favorite) and is kept for the theme
- * alone. Fire-and-forget, as
- * /api/plays is: the phone doesn't wait on it and a lost one costs nothing.
+ * What the feed noticed of a passage: how long it was played before it was
+ * left. Counted per reciter for the signed-in account only (ClipTaste, as
+ * lib/clip-rank.ts `afterListen` scores it), and read back by nothing but
+ * that account's own draw. The passage's theme (lib/quran-themes.ts) is
+ * counted as it always was (ClipThemeTaste): heard to its end, or swiped
+ * past in its first seconds, and nothing for a listen between. So is a
+ * like — a heart or Continue full surah — which is kept for the theme alone
+ * (the heart is already a Favorite, and the draw reads that). Fire-and-
+ * forget, as /api/plays is: the phone doesn't wait on it and a lost one
+ * costs nothing.
  */
 export async function POST(req: Request) {
   const parsed = Body.safeParse(await req.json().catch(() => null));
@@ -58,23 +66,48 @@ export async function POST(req: Request) {
   });
   if (!track) return NextResponse.json({ error: "Track not found" }, { status: 404 });
 
-  if (kind !== "liked") {
-    await prisma.clipTaste.upsert({
-      where: { accountId_reciterId: { accountId, reciterId: track.reciterId } },
-      create: { accountId, reciterId: track.reciterId, [kind]: 1 },
-      update: { [kind]: { increment: 1 } },
+  // An older build's two events, as the listen they were.
+  const length = kind === "left" ? (parsed.data.length ?? 0) : FULL_STAY_SECONDS;
+  const seconds =
+    kind === "left" ? (parsed.data.seconds ?? 0) : kind === "heard" ? FULL_STAY_SECONDS : kind === "skipped" ? 1 : 0;
+  // What the theme is told: the passage to its end, or swiped past.
+  const themeKind =
+    kind === "left" ? (seconds < QUICK_SECONDS ? "skipped" : seconds >= length - 1 ? "heard" : null) : kind;
+
+  if (kind !== "liked" && seconds > 0) {
+    const where = { accountId_reciterId: { accountId, reciterId: track.reciterId } };
+    // Read, score, write under the row's lock: one slide is left at a time,
+    // but a swipe and the page hiding can post together.
+    await prisma.clipTaste.createMany({ data: [{ accountId, reciterId: track.reciterId }], skipDuplicates: true });
+    await prisma.$transaction(async (tx) => {
+      const [row] = await tx.$queryRaw<{ stay: number; pass: number; quickRun: number; at: Date }[]>`
+        SELECT "stay", "pass", "quickRun", "at" FROM "ClipTaste"
+        WHERE "accountId" = ${accountId} AND "reciterId" = ${track.reciterId} FOR UPDATE`;
+      if (!row) return;
+      const now = Date.now();
+      const next = afterListen({ ...row, at: row.at.getTime() }, seconds, length, now);
+      await tx.clipTaste.update({
+        where,
+        data: {
+          stay: next.stay,
+          pass: next.pass,
+          quickRun: next.quickRun,
+          at: new Date(now),
+          ...(seconds < QUICK_SECONDS ? { skipped: { increment: 1 } } : themeKind === "heard" ? { heard: { increment: 1 } } : {}),
+        },
+      });
     });
   }
   const theme =
-    track.surahNumber && ayahFrom && ayahTo && ayahTo >= ayahFrom
+    themeKind && track.surahNumber && ayahFrom && ayahTo && ayahTo >= ayahFrom
       ? themeOfPassage(track.surahNumber, ayahFrom, ayahTo)
       : null;
   // No theme read with confidence for the passage: nothing is counted.
-  if (theme) {
+  if (theme && themeKind) {
     await prisma.clipThemeTaste.upsert({
       where: { accountId_theme: { accountId, theme } },
-      create: { accountId, theme, [kind]: 1 },
-      update: { [kind]: { increment: 1 } },
+      create: { accountId, theme, [themeKind]: 1 },
+      update: { [themeKind]: { increment: 1 } },
     });
   }
   return NextResponse.json({ ok: true });
