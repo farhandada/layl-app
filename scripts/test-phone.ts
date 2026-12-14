@@ -1211,6 +1211,15 @@ async function checkCreditLine(browser: Browser) {
   if (shown) {
     const after = await fromTitle();
     check("nothing under it moves as it answers", before === after, `scrubber ${before} → ${after}`);
+    // The times belong to the line (Dec 14 2026): the range field is 44px
+    // for a thumb and takes 40 back in margin, but as an inline box its line
+    // put the descender's room under it and the times sat 34px below the
+    // line they count, nearer the transport than the scrubber.
+    const gap = await seek.evaluate((e) => {
+      const s = e.getBoundingClientRect();
+      return Math.round(e.nextElementSibling!.getBoundingClientRect().top - (s.top + s.height / 2));
+    });
+    check("the times sit just under the line they count", gap >= 4 && gap <= 12, `${gap}px under it`);
     const box = (await line.boundingBox())!;
     check("the line is a thumb's target", box.height >= 44, `${Math.round(box.height)}px tall`);
     const [href, target] = await line.evaluate((e) => [e.getAttribute("href"), e.getAttribute("target")]);

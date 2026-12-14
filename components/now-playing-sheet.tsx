@@ -333,7 +333,7 @@ export default function NowPlayingSheet({
             // The line stays 4px (globals.css draws the track); the field
             // around it is 44px, taken back in margin, so there is something
             // to put a thumb on. The field was the line: 4px tall.
-            className="-my-5 h-11 w-full"
+            className="-my-5 block h-11 w-full"
             style={
               {
                 "--range-progress": `${progress}%`,

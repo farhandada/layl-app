@@ -5671,3 +5671,32 @@ colour, hence `@property --profile-accent` and `.profile-ease` in
 Read in WebKit through the real picker: at rest no animation; after Save the
 streak passed through rgb(183, 205, 181) between sky and gold and the sky's
 turn through -81deg; off under reduced motion.
+
+### The rest of the Dec 14 walk: one fix, three that were the owner's own picks or theirs to make (Dec 14 2026)
+
+"do the rest from the walk": the player's empty space, the two play
+buttons, the same photo on a reciter's rows, sends that weren't added
+staying in Add's queue.
+
+- **The player's times sit 8px under the line, not 34** (`block` on the
+  range field, `components/now-playing-sheet.tsx`). The field is 44px tall
+  with 40 taken back in margin; as an inline box its line kept the
+  descender's room below it, so the times were nearer the transport than
+  the line they count. `pnpm test:phone credit` holds it (34px on the old
+  code, 4 runs of 4; 8px on the new). The 26px given back sits under the
+  Timer row; nothing else in the player was moved. "Nothing under it moves"
+  failed twice in eleven runs with the fix, both the first run after the
+  file was saved (dev recompiling), never in the nine after.
+- **The photo on every row of a reciter's page is the owner's pick 3 of
+  Nov 30** (and "shouldn't you also switch that as well" for Popular). Not
+  changed. `mockups/walk-dec-14b/board.png` draws it without a picture (1)
+  beside it, should they want it back on the table.
+- **The white play in the mini and full player beside green ones
+  elsewhere**: no entry records a pick of its colour. Left: green starts
+  something on a page, white is the transport of what is already playing,
+  as in Spotify, whose way of working the owner asked to follow.
+- **Not added stays in Add's queue at the owner's Dec 9 word.** An × is
+  drawn on the board, not built. If picked: the day's five links and two
+  files must not come back by clearing a row (hide it, or count apart), and
+  a row cleared loses a later "Added".
+
