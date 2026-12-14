@@ -263,6 +263,9 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   stretch still another word (`only_itself`, `pnpm test:word-held`). A
   measurer change that can only move ayat one check refused re-reads just
   those: `--refused --listed <file>` (the ledger's keys).
+  The two readings are paired by time first, by order only between pairs
+  (`agree`, `pnpm test:word-agree`); try a measurer change with
+  `--measure-only` before it writes.
 - **Follow-along is offered only where reading along agrees**
   (`lib/read-along.ts`, `READ_ALONG_MIN`); missed repeats become passes
   (`lib/missed-passes.ts`).

@@ -4419,6 +4419,30 @@ token ("طَعَابَلكُونَا", Al-Ajmy 4:3), about 100 single words unde
 MIN_SCORE, and 70 ayat where one word's start disagrees between readings.
 None of these is a fix for loosening.
 
+### The two readings are paired by time, then by order (Dec 13 2026)
+
+**What was refused wrongly.** Rule 2 (`agree`) walked the free reading in
+order, four tokens ahead. One slip (a short word glued into its neighbour,
+a token of the ayah before) shifted every pair after it, and the ayah was
+refused as "heard again". Of 85 traced "again" refusals, 21 were only this,
+13 more held a token outside the ayah's own stretch; 42 were real repeats.
+
+**The rule now.** Each word first takes the likest (then nearest) token
+within `AGREE_SECONDS` of its measured start, in order; only the stretches
+left between pairs use the old in-order walk. A token before the ayah's
+stored start or at/after the next entry's start is not "heard again". A
+token beside an unpaired word's start is that word misheard: it stays
+unheard for `MIN_HEARD`, never a repeat. No constant moved.
+
+**Proof.** Dec 10 controls: +35 ayat, 0 lost, 0 starts moved, the
+wrong-text negative 0 of 12. 22 sample passes checked by hand against both
+readings. Library re-run of the rule-2 refusals (`--refused --listed`,
+54h of audio): 1,152 of about 5,950 ayat now lit; Discover 3,552 to 3,877
+passages of 7,350; 90.2% of ayat lit. `pnpm test:word-agree` (each fixture
+a real refusal, plus a true repeat and a word a second off that stay
+refused). `--measure-only` measures and caches without writing, for
+sampling a measurer change before it touches the library.
+
 ### A held word heard in pieces of itself is itself (Dec 13 2026)
 
 **What was refused wrongly.** Rule 3 reads alone any word lit 1.5s or
