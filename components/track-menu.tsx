@@ -1,8 +1,8 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { lazy, Suspense, useState } from "react";
-import { ArrowDownToLine, AudioLines, BookOpen, CircleCheck, Heart, Info, ListChecks, ListEnd, ListMinus, ListPlus, MoreVertical, Pencil, Scissors, Share, Trash2, User } from "lucide-react";
+import { ArrowDownToLine, AudioLines, BookOpen, CircleCheck, Heart, Info, ListChecks, ListEnd, ListMinus, ListPlus, MoreVertical, Pencil, Scissors, Trash2, User } from "lucide-react";
 import { useCanEdit } from "@/components/role-provider";
 import { useDownloadState } from "@/components/use-downloads";
 import { download, removeDownload } from "@/lib/downloads";
@@ -87,6 +87,7 @@ export default function TrackMenu({
   favorite?: { on: boolean; toggle: () => void };
 }) {
   const router = useRouter();
+  const pathname = usePathname();
   const { removeFromQueue, addToQueue, refreshTrack } = usePlayer();
   const canEdit = useCanEdit();
   const offline = useDownloadState(track.audioUrl);
@@ -219,17 +220,22 @@ export default function TrackMenu({
                 .catch((err: Error) => toast(err.message));
             }}
           />
-          <SheetRow
-            icon={<User size={18} />}
-            label="Go to reciter"
-            usage="menu:reciter"
-            onClick={() => {
-              setPanel(null);
-              router.push(`/reciter/${track.reciterId}#track-${track.id}`);
-            }}
-          />
+          {/* Nowhere you already are: on the reciter's own page this row
+              went to the page it was opened on (Dec 14 2026), and the same
+              for the surah's below. */}
+          {pathname !== `/reciter/${track.reciterId}` && (
+            <SheetRow
+              icon={<User size={18} />}
+              label="Go to reciter"
+              usage="menu:reciter"
+              onClick={() => {
+                setPanel(null);
+                router.push(`/reciter/${track.reciterId}#track-${track.id}`);
+              }}
+            />
+          )}
           {/* Every reciter's recording of this surah (app/(app)/surah). */}
-          {track.surahNumber && (
+          {track.surahNumber && pathname !== `/surah/${track.surahNumber}` && (
             <SheetRow
               icon={<BookOpen size={18} />}
               label="Go to surah"
@@ -244,12 +250,10 @@ export default function TrackMenu({
               (components/credits-sheet.tsx, the owner's pick Dec 10 2026). */}
           <SheetRow icon={<Info size={18} />} label="Credits" onClick={() => setPanel("credits")} />
 
-          {/* Shown and greyed out, at the owner's word (Nov 2026): Share is
-              coming, but a link only plays for someone with a Layl invite,
-              and until the app is open to more than testers it would mostly
-              send people to a sign-in screen. Disabled, so a tap does
-              nothing rather than half-working. */}
-          <SheetRow icon={<Share size={18} />} label="Share" hint="Coming soon" disabled onClick={() => {}} />
+          {/* No Share row. It sat here greyed out, "Coming soon", from Nov
+              2026 at the owner's word (a link only plays for someone with a
+              Layl invite); on Dec 14 2026 they had it taken out as a row
+              that does nothing. It comes back when a link can be opened. */}
 
           {/* Playlists are each account's own, so these are everyone's. */}
           <div className="my-1 h-px bg-border/60" />

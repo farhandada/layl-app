@@ -1,4 +1,5 @@
 import PrefetchLink from "@/components/prefetch-link";
+import { repeatTiles } from "@/lib/home-shelves";
 import AccountAvatar from "@/components/account-avatar";
 import FeedbackButton from "@/components/feedback-button";
 import FirstOpen from "@/components/first-open";
@@ -85,6 +86,8 @@ export default async function HomePage({
   // down. Gone once Pick up or On repeat has something to show.
   const isNew = continueListening.length === 0 && onRepeat.length < 2;
   const inProgress = continueListening.slice(1);
+  // Not what the card and Also in progress already show (lib/home-shelves.ts).
+  const repeats = repeatTiles(onRepeat, continueListening, ON_REPEAT_TILES);
 
   return (
     <div className="mx-auto max-w-5xl px-4 pt-4 md:px-8 md:pt-10">
@@ -172,10 +175,10 @@ export default async function HomePage({
         </section>
       )}
 
-      {onRepeat.length >= 2 && (
+      {repeats.length >= 2 && (
         <section className="mb-8 md:mb-10">
           <SectionHeading action={<OnRepeatSeeAll tracks={onRepeat} />}>On repeat</SectionHeading>
-          <OnRepeat tracks={onRepeat.slice(0, ON_REPEAT_TILES)} />
+          <OnRepeat tracks={repeats} />
         </section>
       )}
 

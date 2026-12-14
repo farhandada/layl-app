@@ -44,3 +44,17 @@ export function kahfIsDue({ weekday, minutes, sunset }: PhoneClock): boolean {
 export function minutesSinceJumuahBegan({ weekday, minutes, sunset }: PhoneClock): number {
   return (weekday === FRIDAY ? minutes + 24 * 60 - sunset : minutes - sunset) + 15;
 }
+
+/**
+ * On repeat's tiles on Home: the most played, less whatever the screen
+ * already shows above them. Until Dec 14 2026 a light listener's Home was
+ * one recitation four times: the card's Resume, Also in progress and both
+ * On repeat tiles were Al-Kahf (seen on the test account, and what a new
+ * tester's Home looks like in their first week). What you are partway
+ * through is already the card and the shelf under it; the tiles are for
+ * the rest. The sheet behind See all still ranks every one.
+ */
+export function repeatTiles<T extends { id: string }>(mostPlayed: T[], shownAbove: { id: string }[], tiles: number): T[] {
+  const above = new Set(shownAbove.map((t) => t.id));
+  return mostPlayed.filter((t) => !above.has(t.id)).slice(0, tiles);
+}

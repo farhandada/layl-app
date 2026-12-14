@@ -4,7 +4,7 @@
  *
  *   pnpm test:home-shelves
  */
-import { kahfIsDue, minutesSinceJumuahBegan } from "../lib/home-shelves";
+import { kahfIsDue, minutesSinceJumuahBegan, repeatTiles } from "../lib/home-shelves";
 import { sunsetMinutes } from "../lib/sunset";
 import { clockIn } from "../lib/time-zone";
 
@@ -69,6 +69,13 @@ check("clockIn reads Riyadh as Friday 05:00", riyadh?.weekday === 5 && riyadh.ho
 const midnight = clockIn("UTC", new Date("2026-11-20T00:15:00Z"));
 check("clockIn says hour 0 at midnight, not 24", midnight?.hour === 0, JSON.stringify(midnight));
 check("clockIn refuses a zone it doesn't know", clockIn("Not/AZone", instant) === null);
+
+// On repeat's tiles leave out what Home already shows above them.
+const ids = (xs: { id: string }[]) => xs.map((x) => x.id).join("");
+const played = ["a", "b", "c", "d", "e", "f", "g", "h"].map((id) => ({ id }));
+check("nothing in progress: the six most played", ids(repeatTiles(played, [], 6)) === "abcdef", ids(repeatTiles(played, [], 6)));
+check("what is in progress is left out, the next ones move up", ids(repeatTiles(played, [{ id: "a" }, { id: "c" }], 6)) === "bdefgh", ids(repeatTiles(played, [{ id: "a" }, { id: "c" }], 6)));
+check("a listener whose only two are both in progress has no tiles", repeatTiles(played.slice(0, 2), played.slice(0, 2), 6).length === 0);
 
 console.log(failed ? `\n${failed} failed` : "\nall passed");
 process.exit(failed ? 1 : 0);

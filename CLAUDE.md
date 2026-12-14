@@ -591,6 +591,9 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   partway. `TrackState.resumePositionSeconds` null means **heard to the
   end**: a "start" writes 0 and a reset writes 0, never null
   (`pnpm test:reciter-place`).
+- **A failed picture is drawn by a style rule, never by changing the
+  `<img>`** (`lib/picture-fallback.ts`): a changed `src` before hydration
+  is React's mismatch dialog in dev (`pnpm test:phone brokenpic`).
 - **Follow is one button** (`components/follow-button.tsx`; the tour draws
   its `FollowFace`): as wide as "✓ Following" in both states so nothing
   beside it moves, one write at a time, a haptic on the tap

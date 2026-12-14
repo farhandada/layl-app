@@ -2808,6 +2808,55 @@ async function checkFollow(browser: Browser) {
   await page.context().close();
 }
 
+/**
+ * A reciter's picture that can't be fetched is drawn as their initials, not
+ * left as a hole (lib/picture-fallback.ts, Dec 14 2026). Every reciter
+ * picture is refused here, as a phone that can't reach them would have it.
+ */
+async function checkBrokenPictures(browser: Browser) {
+  const page = await signedInPage(browser);
+  await page.route("**/api/files/reciters/**", (route) => route.abort());
+  await page.goto(`${BASE}/reciters`);
+  await page.waitForTimeout(2500);
+  // The <img> is left as the server drew it (a changed src is a hydration
+  // mismatch); the initials are its CSS `content`.
+  const seen = await page.evaluate(() => {
+    const failed = [...document.querySelectorAll<HTMLImageElement>("main img")].filter((i) => i.complete && i.naturalWidth === 0);
+    const drawn = failed.filter((i) => getComputedStyle(i).content.startsWith("url(\"data:image/svg"));
+    return { holes: failed.length - drawn.length, initials: drawn.length, dialogs: document.querySelectorAll('[role="dialog"]').length };
+  });
+  check("a picture that fails is drawn as initials", seen.holes === 0 && seen.initials > 0, `${seen.holes} holes, ${seen.initials} drawn as initials`);
+  check("…with no complaint that the page changed under React", seen.dialogs === 0, `${seen.dialogs} dialog`);
+  await page.screenshot({ path: process.env.PHONE_SHOT ?? "/dev/null" }).catch(() => {});
+  await page.context().close();
+}
+
+/**
+ * The ⋮ menu offers nowhere you already are: no "Go to reciter" on that
+ * reciter's page, no "Go to surah" on that surah's, and no row that does
+ * nothing (Share sat greyed out, "Coming soon", until Dec 14 2026).
+ */
+async function checkMenuRows(browser: Browser) {
+  const page = await signedInPage(browser);
+  // On a reciter's page the first ⋮ is the reciter's own.
+  const rows = async (nth = 0) => {
+    await page.locator('main button[aria-label^="More options for"]').nth(nth).tap();
+    await page.waitForTimeout(900);
+    const labels = await page.locator(".sheet-rise button").evaluateAll((bs) => bs.map((b) => b.textContent?.trim() ?? ""));
+    return labels.join(" | ");
+  };
+  await page.goto(`${BASE}/reciters`);
+  const href = await page.locator('a[href^="/reciter/"]').first().getAttribute("href");
+  await page.goto(`${BASE}${href}`);
+  const onReciter = await rows(1);
+  check("a reciter's page: no Go to reciter, Go to surah stays", !onReciter.includes("Go to reciter") && onReciter.includes("Go to surah"), onReciter);
+  check("no row that does nothing", !/Coming soon/.test(onReciter), onReciter);
+  await page.goto(`${BASE}/surah/${SURAH}`);
+  const onSurah = await rows();
+  check("a surah's page: no Go to surah, Go to reciter stays", !onSurah.includes("Go to surah") && onSurah.includes("Go to reciter"), onSurah);
+  await page.context().close();
+}
+
 async function main() {
   const browser = await launchWebKit({ headless: !headed });
   const want = (name: string) => only.length === 0 || only.includes(name);
@@ -2824,6 +2873,8 @@ async function main() {
     if (want("pushtop")) await checkPushStartsAtTop(browser);
     if (want("popularnum")) await checkPopularNumbers(browser);
     if (want("follow")) await checkFollow(browser);
+    if (want("brokenpic")) await checkBrokenPictures(browser);
+    if (want("menurows")) await checkMenuRows(browser);
     if (want("sheets")) await checkHeaderSheets(browser);
     if (want("monthswipe")) await checkMonthSwipe(browser);
     if (want("weekswipe")) await checkWeekSwipe(browser);

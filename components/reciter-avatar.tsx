@@ -1,4 +1,5 @@
 import { initials } from "@/lib/avatar";
+import { INITIALS_ATTR } from "@/lib/picture-fallback";
 import { pictureSrc } from "@/lib/picture-src";
 
 /**
@@ -50,6 +51,9 @@ export default function ReciterAvatar({
         // decode, and on a phone a batch of them in one frame is visible.
         decoding="async"
         className={`object-cover ${className}`}
+        // If it can't be fetched it is redrawn as the initials below
+        // (lib/picture-fallback.ts), not left as a hole.
+        {...{ [INITIALS_ATTR]: initials(name) }}
       />
     );
   }

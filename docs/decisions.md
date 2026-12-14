@@ -5558,3 +5558,37 @@ in Search, the player and ⋮.
 - `pnpm test:phone follow` holds all of it, the answer held back 700ms so a
   second tap lands mid-write. Seen failing on the old code: 7 of 10.
 
+### Walked as a tester: four fixes asked for, two made, two were the owner's own picks (Dec 14 2026)
+
+Claude walked the app at phone size as the dev tester and listed eleven
+things; the owner asked for 1 to 4 fixed and stills for 5 to 7.
+
+- **On repeat's tiles on Home leave out what is in progress**
+  (`repeatTiles`, `lib/home-shelves.ts`). The test account's Home was
+  Al-Kahf five times: the card's Resume, Also in progress, both On repeat
+  tiles, Recently added. The card and Also in progress already hold what
+  you are partway through; the tiles show the rest, and the section goes
+  when fewer than two are left. The sheet behind See all still ranks all
+  ten. The owner's rule of Nov 2026 allowed a recitation in two sections of
+  one screen; it still may be (Recently added is untouched: it answers
+  "what is new"). `pnpm test:home-shelves`.
+- **The ⋮ menu offers nowhere you already are, and no dead row.** "Go to
+  reciter" is gone on that reciter's page and "Go to surah" on that
+  surah's (`usePathname`). **Share, greyed out with "Coming soon" at the
+  owner's word in Nov 2026, is out at their word now**; it returns when a
+  link can be opened without an invite. `pnpm test:phone menurows`.
+- **A reciter's picture that fails is drawn as their initials**
+  (`lib/picture-fallback.ts`, mounted with the press handler). Seen as
+  holes on the Mac, where one reciter's photo isn't on disk. The first
+  version set the `<img>`'s `src`, and a picture that failed before its
+  part of the page hydrated then mismatched the server's HTML: React's dev
+  dialog, which failed seven `test:targets` checks ("… leaves for Home").
+  Now a style rule keyed on the failed address sets the image's `content`,
+  in a constructed stylesheet, and the element is never touched. Checked in
+  WebKit by screenshot. Covers (`CoverArt`) and surah tiles have no
+  fallback still. `pnpm test:phone brokenpic`.
+- **Not changed: the surah page "saying it three times".** That was
+  Al-Kahf's page only, whose pill at the top is the owner's pick (look 1 of
+  `part-kahf-page`); other surahs have Play and Shuffle there. Left as is
+  and reported back.
+
