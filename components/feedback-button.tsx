@@ -1,45 +1,39 @@
 "use client";
 
 import { useState } from "react";
-import { MessageSquarePlus, Mic } from "lucide-react";
+import { MessageSquarePlus } from "lucide-react";
 import FeedbackSheet from "@/components/feedback-sheet";
-import type { FeedbackKind } from "@/lib/feedback";
 
 /**
- * A tester's two buttons, top right of Home: Request a reciter and Feedback.
+ * A tester's Feedback button, top right of Home.
  *
- * Feedback was the owner's ask the day the first tester was invited ("it's
- * hard to find … put maybe on like the top right"); it had been one row on
- * the account screen, two taps and a scroll from where anyone is when they
- * have something to say. Reciter was the next day's ("another one, that
- * would say like request a reciter"): a request for a reciter is the note a
- * listener is likeliest to have, and the app's library is what a test round
- * most needs told about. It opens the same sheet straight on that field.
+ * The owner's ask the day the first tester was invited ("it's hard to find
+ * … put maybe on like the top right"); it had been one row on the account
+ * screen, two taps and a scroll from where anyone is when they have
+ * something to say. A word and not an icon alone, the way a test build of
+ * most apps carries a labelled Feedback button on its main screen: its whole
+ * job in a test round is to be found, and a speech bubble in a corner reads
+ * as messages. Home renders this for a tester only; the owner's notes
+ * arrive under Settings → Feedback. A 32px pill inside a 48px target.
  *
- * Words and not icons alone, the way a test build of most apps carries a
- * labelled Feedback button on its main screen: these are the controls whose
- * whole job in a test round is to be found, and a speech bubble in a corner
- * reads as messages. It was "Reciter" for a day, to fit beside the name; the
- * owner found it unclear ("make the recital button a little more
- * intuitive"), so it says what it does and the name gave way on a tester's
- * Home. Home renders this for a tester only; the owner's notes arrive under
- * Settings → Feedback. 32px pills inside 48px targets.
+ * "Request a reciter" stood beside it from the next day until Dec 14 2026,
+ * when the owner picked Home 1 of `mockups/walk-dec-14/board.png`: the two
+ * pills had pushed the app's name off a tester's Home, and a request is
+ * made where a reciter is looked for (components/request-reciter.tsx, in
+ * Search and Library).
  *
  * Outlined since Nov 22 2026 (the owner's pick, B of three mock-ups): filled
- * green they were the loudest thing on Home, above the streak and the
- * recitation they were there to serve. Outlined like Follow, so the app has
+ * green it was the loudest thing on Home, above the streak and the
+ * recitation it was there to serve. Outlined like Follow, so the app has
  * one secondary button.
  */
 export default function FeedbackButton() {
-  const [open, setOpen] = useState<{ startOn: FeedbackKind | null } | null>(null);
+  const [open, setOpen] = useState(false);
   return (
     <>
-      <div className="flex shrink-0 items-center gap-2">
-        <Pill icon={<Mic size={14} />} label="Request a reciter" onClick={() => setOpen({ startOn: "reciter" })} />
-        <Pill icon={<MessageSquarePlus size={14} />} label="Feedback" onClick={() => setOpen({ startOn: null })} />
-      </div>
-      {/* Unmounted while closed, so each opening starts where its button says. */}
-      {open && <FeedbackSheet startOn={open.startOn} onClose={() => setOpen(null)} />}
+      <Pill icon={<MessageSquarePlus size={14} />} label="Feedback" onClick={() => setOpen(true)} />
+      {/* Unmounted while closed, so each opening starts afresh. */}
+      {open && <FeedbackSheet onClose={() => setOpen(false)} />}
     </>
   );
 }

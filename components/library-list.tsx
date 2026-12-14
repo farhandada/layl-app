@@ -2,9 +2,10 @@
 /* eslint-disable @next/next/no-img-element */
 
 import FavoritesNight, { favoriteCovers, NIGHT_CARD } from "@/components/favorites-night";
-import { ArrowDownToLine, ListMusic, Plus, Search, AudioLines } from "lucide-react";
+import { ArrowDownToLine, Heart, ListMusic, Plus, Search, AudioLines } from "lucide-react";
 import PrefetchLink from "@/components/prefetch-link";
 import ReciterAvatar from "@/components/reciter-avatar";
+import RequestReciter from "@/components/request-reciter";
 import { useDownloads } from "@/components/use-downloads";
 import { useNewPlaylist } from "@/components/new-playlist-form";
 import { pictureSrc } from "@/lib/picture-src";
@@ -140,6 +141,8 @@ export default function LibraryList({
               </PrefetchLink>
             </li>
           )}
+          {/* Its twin, while there is room for both (Library 1, Dec 14 2026). */}
+          {reciters.length < FIND_RECITERS_UNDER - 1 && <RequestReciter as="chip" />}
         </ul>
       </section>
     </>
@@ -152,11 +155,28 @@ export default function LibraryList({
  * opens the list.
  */
 function FavoritesCard({ tracks }: { tracks: PlayerTrack[] }) {
+  // With nothing in it, Downloaded's slim row: the night card is drawn for
+  // covers fanned across it, and empty it was 156px of sky over "Nothing
+  // yet" (the owner's pick, Library 1 of mockups/walk-dec-14, Dec 14 2026).
+  // The card is back with the first heart.
+  if (tracks.length === 0) {
+    return (
+      <PrefetchLink
+        href="/library/favorites"
+        aria-label="Favorites"
+        className="flex min-h-14 items-center gap-3 rounded-2xl bg-surface px-4 text-[15px] font-semibold"
+      >
+        <Heart size={19} className="text-accent" fill="currentColor" />
+        Favorites
+        <span className="ml-auto text-sm font-medium text-muted">Nothing yet</span>
+      </PrefetchLink>
+    );
+  }
   return (
     <PrefetchLink href="/library/favorites" aria-label="Favorites" className={`block h-[156px] ${NIGHT_CARD}`}>
       <FavoritesNight
         covers={favoriteCovers(tracks)}
-        line={tracks.length === 0 ? "Nothing yet" : `${tracks.length} ${tracks.length === 1 ? "recitation" : "recitations"}`}
+        line={`${tracks.length} ${tracks.length === 1 ? "recitation" : "recitations"}`}
       />
     </PrefetchLink>
   );

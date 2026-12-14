@@ -5592,3 +5592,27 @@ things; the owner asked for 1 to 4 fixed and stills for 5 to 7.
   `part-kahf-page`); other surahs have Play and Shuffle there. Left as is
   and reported back.
 
+### Home's name back, a search that found nothing, an empty Library (Dec 14 2026)
+
+Stills in `mockups/walk-dec-14/board.png` (real screens in WebKit, only the
+named part redrawn; `make.ts` shoots them). The owner said "up to u", was
+asked again with the recommendation, and said ok to Home 1, Search 1 and
+Library 1. Turned down: Search 2 (three Popular faces under the row).
+
+- **Home: LAYL in the middle for everyone, Feedback alone at a tester's
+  right.** "Request a reciter" left Home, which undoes half of the owner's
+  Nov 2026 ask (both pills at the top right). The name is centred on the
+  screen, not between its neighbours.
+- **Search with no match: "No results for …" centred and one Request a
+  reciter row** (`components/request-reciter.tsx`, a tester's only, the
+  Feedback sheet opened on the reciter field as the pill did).
+- **Library: Favorites with nothing in it is Downloaded's slim row**, the
+  night card back with the first heart; "Request a reciter" is a dashed
+  chip beside Find reciters while fewer than three are followed. Not the
+  still's border and chevron on the Favorites row: it is drawn as the
+  Downloaded and contributions rows under it are. The loading screen still
+  draws the card's height, so someone with no favourites sees the page
+  settle 100px shorter on a cold load.
+- `pnpm test:targets` holds the header, the no-match screen and the sheet
+  from its new place.
+

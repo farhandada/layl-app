@@ -458,13 +458,13 @@ async function sweep(page: Page, who: "tester" | "owner") {
     // takes a scrollbar's width out of it.
     const wide = await page.evaluate(() => document.documentElement.clientWidth);
     check("tester: it is at the top right", !!at && at.x + at.width > wide - 24 && at.y < 90, JSON.stringify(at));
-    check("tester: and a Request a reciter button beside it", (await reciterAsk.count()) === 1);
-    const rat = await reciterAsk.boundingBox();
-    // No name on a tester's Home: the two buttons take the right, in order.
+    // Home 1 (Dec 14 2026): the name in the middle for everyone, Feedback
+    // alone at the right; Request a reciter is in Search and Library.
+    check("tester: Request a reciter is no longer on Home", (await reciterAsk.count()) === 0);
     check(
-      "tester: Request a reciter, then Feedback, at the right",
-      !!rat && !!at && at.x >= rat.x + rat.width && rat.x > 60 && !name,
-      `Request from ${rat?.x}, Feedback from ${at?.x}, name ${JSON.stringify(name)}`,
+      "tester: the name is centred, clear of Feedback",
+      !!name && !!at && Math.abs(name.x + name.width / 2 - wide / 2) < 6 && name.x + name.width < at.x - 8,
+      `name ${JSON.stringify(name)}, Feedback from ${at?.x}, screen ${wide}`,
     );
     // The narrowest iPhone in use: nothing may run off the edge or wrap.
     await page.setViewportSize({ width: 375, height: 812 });
@@ -475,11 +475,17 @@ async function sweep(page: Page, who: "tester" | "owner") {
       const kids = [...h.querySelectorAll("button, p")].map((e) => e.getBoundingClientRect());
       return { ok: kids.every((k) => k.right <= r.right + 0.5 && k.height <= 49), header: r.height };
     });
-    check("tester: at 375pt both buttons still fit on the one row", narrow.ok && narrow.header <= 49, JSON.stringify(narrow));
+    check("tester: at 375pt the name and Feedback still fit on the one row", narrow.ok && narrow.header <= 49, JSON.stringify(narrow));
     await page.setViewportSize({ width: 390, height: 844 });
     // F (Nov 23 2026): a full-screen note, Cancel / title / Send along the
     // top, the three kinds as a switch under them.
-    await reciterAsk.click();
+    // Asked for where one is looked for: under a search that found nothing.
+    await page.goto(`${BASE}/search`);
+    await page.waitForTimeout(1200);
+    await page.getByRole("searchbox").fill("zzzq");
+    await page.waitForTimeout(1500);
+    check("tester: a search with no match says so", (await page.getByText("No results for “zzzq”").count()) === 1);
+    await page.getByRole("button", { name: "Request a reciter" }).click();
     await page.waitForTimeout(800);
     {
       const sheet = page.getByRole("dialog", { name: "Request a reciter" });
@@ -499,6 +505,8 @@ async function sweep(page: Page, who: "tester" | "owner") {
       await page.waitForTimeout(700);
       check("tester: Cancel puts it away", (await page.locator('[role="dialog"]').count()) === 0);
     }
+    await page.goto(`${BASE}/`);
+    await page.waitForTimeout(1500);
     await feedback.click();
     await page.waitForTimeout(800);
     {

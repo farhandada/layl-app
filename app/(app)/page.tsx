@@ -115,27 +115,19 @@ export default async function HomePage({
         {/* The account, top left, where Spotify's Home has it. */}
         <AccountAvatar />
         {/* The name, small, where Spotify keeps its logo: spaced green
-            capitals, the same as on the sign-in screen. The owner's only: a
-            tester's Home carries "Request a reciter" and "Feedback" there,
-            and at 375pt the two fit beside the picture with 5px to spare and
-            not at all beside the name too (measured Nov 22 2026). A spacer
-            keeps the buttons on the right. */}
-        {tester ? (
-          <span aria-hidden className="min-w-0 flex-1" />
-        ) : (
-          <p aria-hidden className="min-w-0 flex-1 text-center text-[15px] font-bold tracking-[0.25em] text-accent">
-            LAYL
-          </p>
-        )}
-        {tester ? (
-          // Request a reciter and Feedback (components/feedback-button.tsx).
-          <FeedbackButton />
-        ) : (
-          // As wide as the picture opposite, so the name stays centred. The
-          // header keeps the 48px the Shuffle button gave it, which the
-          // loading skeleton and the launch screen are drawn to.
-          <span aria-hidden className="w-8 shrink-0" />
-        )}
+            capitals, the same as on the sign-in screen. Centred on the
+            screen, not between its neighbours: a tester has Feedback at the
+            right and the owner nothing, and the name stands in the same
+            place for both. Everyone's since Dec 14 2026 (the owner's pick,
+            Home 1 of mockups/walk-dec-14): a tester's Home had "Request a
+            reciter" and Feedback here and no room for it. At 375pt the
+            name ends 31px short of the pill (measured). */}
+        <p aria-hidden className="pointer-events-none absolute inset-x-0 text-center text-[15px] font-bold tracking-[0.25em] text-accent">
+          LAYL
+        </p>
+        <span aria-hidden className="min-w-0 flex-1" />
+        {/* Feedback, a tester's (components/feedback-button.tsx). */}
+        {tester && <FeedbackButton />}
       </header>
 
       {/* The top of Home is one night card: the streak, and inside it the

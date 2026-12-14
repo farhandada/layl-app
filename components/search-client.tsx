@@ -5,6 +5,7 @@ import { onLibraryChanged } from "@/lib/streak-event";
 import { countUsage } from "@/lib/usage-client";
 import { Search as SearchIcon, X } from "lucide-react";
 import TrackList from "@/components/track-list";
+import RequestReciter from "@/components/request-reciter";
 import ReciterList from "@/components/reciter-list";
 import {
   clearRecentSearches,
@@ -449,10 +450,16 @@ export default function SearchClient({
         </section>
       )}
 
+      {/* Said in the middle, with the one thing left to do under it (the
+          owner's pick, Search 1 of mockups/walk-dec-14, Dec 14 2026). It was
+          one grey line at the top left of an empty screen. */}
       {noResults && (
-        <p className="px-1 text-sm text-muted">
-          Nothing matched “{query.trim()}”.
-        </p>
+        <div>
+          <p className="px-2 pt-11 text-center text-xl font-bold tracking-tight [overflow-wrap:anywhere]">
+            No results for “{query.trim()}”
+          </p>
+          <RequestReciter as="row" />
+        </div>
       )}
 
       {failed && (
