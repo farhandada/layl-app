@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Bookmark, Heart, Play } from "lucide-react";
 import { GLASS } from "@/components/first-open-sky";
+import { FollowFace } from "@/components/follow-button";
 import ReciterAvatar from "@/components/reciter-avatar";
 import { ayahMark, hueOf } from "@/lib/ayah-mark";
 import { scenePlaceholder, sceneUrl, type Scene } from "@/lib/clip-scene";
@@ -243,8 +244,8 @@ function Slide({
           <div className="flex min-h-12 items-center gap-2.5">
             <ReciterAvatar name={reciter.name} src={reciter.photoUrl} className="h-10 w-10 shrink-0 rounded-full ring-2 ring-white/60" />
             <span className="truncate text-[15px] font-semibold">{reciter.name}</span>
-            <span className="flex h-8 shrink-0 items-center rounded-full border border-white/70 px-3.5 text-[13px] font-semibold text-white">
-              Follow
+            <span className="shrink-0">
+              <FollowFace following={false} place="scene" />
             </span>
           </div>
         )}

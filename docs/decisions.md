@@ -5524,3 +5524,37 @@ stop at 50; the open link's row was raised to 50 too.
   (14 Dec 2026).
 - Walked in the Simulator: link → boxes → Join → "Welcome, Simjoin.".
 
+### One Follow button, and nothing moves when it is tapped (Dec 14 2026)
+
+The owner asked for Follow to be "better everywhere" and picked five of
+eight findings (1, 3, 4, 7, 8). Left for stills first: the grey "✓ Following"
+reading like Shuffle's twin, unfollowing from the Reciters list, and Follow
+in Search, the player and ⋮.
+
+- **The pill is as wide as "✓ Following" in both states.** Measured in
+  WebKit at iPhone size before the change: on a reciter's page the pill went
+  78.3 → 119.9px and Shuffle moved 41.6px; on a Discover slide it went 71.1
+  → 107.3px and the reciter's name lost 25.4px. Now 111.9px and 95.3px,
+  the same either way. The cost, shown to the owner: a long name on a slide
+  is cut a little shorter always (it has 12px more than the old
+  followed state had, 24px less than the old unfollowed one). The width is
+  held by an unseen "Following" drawn by CSS (`FollowFace`), so the
+  button's text is still one word for anything reading it.
+- **Discover draws `FollowButton`** (`place="scene"`) instead of its own
+  pill and its own POST. Its copy had no guard: two taps 120ms apart sent
+  two writes and left the reciter followed when the second tap meant not.
+  The feed still empties the Following tab and waits on the write
+  (`onWrite` → `forget`, `followPending`). The tour draws `FollowFace`.
+- **A tap is felt** (`lib/haptic.ts`): Safari's switch taps the haptic
+  engine when flipped through its label, so an unseen one is made and
+  clicked inside the tap. Also on first open's faces. **Not confirmed on a
+  phone when written**: nothing on the Mac has a haptic engine. If the
+  owner feels nothing, the fallback is a real switch under the finger as
+  Auto scroll has, which makes the pill a switch and needs `PRESSABLE`
+  (`lib/press.ts`) and the phone test's selector changed with it.
+- **Screen readers hear "Follow <reciter>"** in both states, `aria-pressed`
+  saying which. Not "Following <reciter>": `test:clip-feed-fill` finds the
+  tab by a button called "Following".
+- `pnpm test:phone follow` holds all of it, the answer held back 700ms so a
+  second tap lands mid-write. Seen failing on the old code: 7 of 10.
+

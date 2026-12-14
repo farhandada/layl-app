@@ -20,6 +20,7 @@ import { useAccountName, useAvatar, useRole } from "@/components/role-provider";
 import { defaultColor, formatAvatar } from "@/lib/account-identity";
 import { followPending, forget } from "@/lib/clip-audio";
 import { writeFollow } from "@/lib/follow-state";
+import { tapHaptic } from "@/lib/haptic";
 import { REMIND_AT_PRESETS } from "@/lib/push-rules";
 import { canPromptInstall, isAndroid, isStandalone, promptInstall, subscribeInstall } from "@/lib/install-prompt";
 import { inAppBrowser, safariLikeRecording } from "@/lib/install-walk";
@@ -455,6 +456,7 @@ function PickReciters({
 
   const toggle = (id: string) => {
     const on = !picked.has(id);
+    tapHaptic();
     setPicked((was) => {
       const next = new Set(was);
       if (on) next.add(id);

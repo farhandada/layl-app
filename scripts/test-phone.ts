@@ -2752,6 +2752,62 @@ async function checkWeekSwipe(browser: Browser) {
   await page.context().close();
 }
 
+/**
+ * Follow, on a reciter's page and on a Discover slide: nothing beside it
+ * moves when it is tapped, and two quick taps are one follow. Until Dec 14
+ * 2026 the pill was as wide as its word, so Shuffle slid right as "Follow"
+ * became "Following" and a slide's reciter was cut shorter; Discover's own
+ * copy of the button sent a second write on a fast second tap
+ * (components/follow-button.tsx is now the one button). The answer is held
+ * back here so the second tap lands while the first is still on its way.
+ * Leaves each reciter as it found them.
+ */
+async function checkFollow(browser: Browser) {
+  const page = await signedInPage(browser);
+  let posts = 0;
+  await page.route("**/api/follows", async (route) => {
+    posts++;
+    await new Promise((r) => setTimeout(r, 700));
+    await route.continue();
+  });
+  const box = async (sel: string) => {
+    const b = await page.locator(sel).first().boundingBox();
+    return b ? `${b.x.toFixed(1)} ${b.width.toFixed(1)}` : "none";
+  };
+  const run = async (where: string, scope: string, beside: string, besideName: string) => {
+    const pill = `${scope} button[aria-pressed]:has-text("Follow")`;
+    const follow = page.locator(pill).first();
+    await follow.waitFor({ timeout: 15000 });
+    const word = async () => (await follow.textContent())?.trim();
+    const was = await word();
+    const before = { pill: await box(pill), beside: await box(beside) };
+    await follow.tap();
+    await page.waitForTimeout(1200);
+    const flipped = (await word()) !== was;
+    const after = { pill: await box(pill), beside: await box(beside) };
+    check(`${where}: Follow answers the tap`, flipped, `${was} → ${await word()}`);
+    check(`${where}: the pill keeps its place and width`, before.pill === after.pill, `${before.pill} → ${after.pill}`);
+    check(`${where}: ${besideName} doesn't move`, before.beside === after.beside && before.beside !== "none", `${before.beside} → ${after.beside}`);
+    const name = await follow.getAttribute("aria-label");
+    check(`${where}: it says whom`, /^Follow \S/.test(name ?? ""), name ?? "no label");
+    // Two taps inside the 700ms the answer is held for.
+    posts = 0;
+    await follow.tap();
+    await page.waitForTimeout(120);
+    await follow.tap();
+    await page.waitForTimeout(1800);
+    check(`${where}: two quick taps are one write`, posts === 1 && (await word()) === was, `${posts} sent, reads ${await word()}, was ${was}`);
+  };
+  await page.goto(`${BASE}/reciters`);
+  const href = await page.locator('a[href^="/reciter/"]').first().getAttribute("href");
+  await page.goto(`${BASE}${href}`);
+  await run("reciter page", "main", 'main button:has-text("Shuffle")', "Shuffle");
+  await page.goto(`${BASE}/discover`);
+  await page.waitForSelector("section[data-index='0'] a[href^='/reciter/']", { timeout: 15000 });
+  await run("Discover", "section[data-index='0']", "section[data-index='0'] a[href^='/reciter/'] span.truncate", "the reciter's name");
+  await page.context().close();
+}
+
 async function main() {
   const browser = await launchWebKit({ headless: !headed });
   const want = (name: string) => only.length === 0 || only.includes(name);
@@ -2767,6 +2823,7 @@ async function main() {
     if (want("band")) await checkBand(browser);
     if (want("pushtop")) await checkPushStartsAtTop(browser);
     if (want("popularnum")) await checkPopularNumbers(browser);
+    if (want("follow")) await checkFollow(browser);
     if (want("sheets")) await checkHeaderSheets(browser);
     if (want("monthswipe")) await checkMonthSwipe(browser);
     if (want("weekswipe")) await checkWeekSwipe(browser);

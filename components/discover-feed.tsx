@@ -4,7 +4,7 @@ import { countUsage } from "@/lib/usage-client";
 import { holdNowPlaying, releaseNowPlaying } from "@/lib/now-playing";
 import { Fragment, lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { Bookmark, Check, Heart, Play } from "lucide-react";
+import { Bookmark, Heart, Play } from "lucide-react";
 import AutoScrollSwitch from "@/components/auto-scroll-switch";
 import IconSwap from "@/components/icon-swap";
 import PrefetchLink from "@/components/prefetch-link";
@@ -15,7 +15,7 @@ import { OPEN_PLAYER_EVENT, PLAYER_CLOSED_EVENT } from "@/components/player-bar"
 import { usePlayer } from "@/components/player-provider";
 import { useAccountId } from "@/components/role-provider";
 import { useToast } from "@/components/toast-provider";
-import { followedNow, setFollowed } from "@/lib/follow-state";
+import FollowButton from "@/components/follow-button";
 import {
   clipAudio,
   clipElement,
@@ -302,7 +302,6 @@ function Feed({ mode }: { mode: FeedMode }) {
   /** The ayah lit, and the passage it belongs to — see where it's passed down. */
   const [lit, setLit] = useState<{ clip: string; index: number }>({ clip: "", index: -1 });
   const [hearts, setHearts] = useState<Record<string, boolean>>({});
-  const [follows, setFollows] = useState<Record<string, boolean>>({});
   /** Bumped by a double tap, to draw the heart again each time. */
   const [burst, setBurst] = useState<{ clip: string; n: number }>({ clip: "", n: 0 });
   /** The recitation being saved to a playlist, while its sheet is open. */
@@ -1044,10 +1043,6 @@ function Feed({ mode }: { mode: FeedMode }) {
 
   // ---- hearts and follows ----------------------------------------------
   const hearted = (t: PlayerTrack) => hearts[t.id] ?? t.isFavorite ?? false;
-  // Its own taps, then a tap on another screen since the app opened
-  // (lib/follow-state.ts), then what the page of clips was drawn with.
-  const followed = (c: FeedClip) =>
-    follows[c.track.reciterId] ?? followedNow(c.track.reciterId) ?? c.following;
 
   const setHeart = (t: PlayerTrack, next: boolean) => {
     if (hearted(t) === next) return;
@@ -1061,24 +1056,12 @@ function Feed({ mode }: { mode: FeedMode }) {
         toast("Couldn't update. Check your connection and try again.", { failed: true });
       });
   };
-  const setFollow = (c: FeedClip) => {
-    const id = c.track.reciterId;
-    const next = !followed(c);
-    setFollows((f) => ({ ...f, [id]: next }));
-    setFollowed(id, next);
+  // The pill itself follows and puts it back (components/follow-button.tsx);
+  // the feed only has to know a write is on its way.
+  const onFollowWrite = (write: Promise<unknown>) => {
     // The other tab's list was drawn from who was followed then.
     if (mode === "forYou") forget("following");
-    const write = post("/api/follows", { reciterId: id, follow: next });
     followPending(write);
-    write
-      .then((res) => {
-        if (!res.ok) throw new Error();
-      })
-      .catch(() => {
-        setFollows((f) => ({ ...f, [id]: !next }));
-        setFollowed(id, !next);
-        toast("Couldn't update. Check your connection and try again.", { failed: true });
-      });
   };
 
   // ---- taps ----------------------------------------------------------------
@@ -1264,13 +1247,12 @@ function Feed({ mode }: { mode: FeedMode }) {
                 // after a swipe ("the like is still flashing", the owner).
                 burst={burst.clip === clip.id ? burst.n : 0}
                 hearted={hearted(clip.track)}
-                following={followed(clip)}
                 onToggle={onToggle}
                 onHeart={() => {
                   if (!hearted(clip.track)) liked(clip);
                   setHeart(clip.track, !hearted(clip.track));
                 }}
-                onFollow={() => setFollow(clip)}
+                onFollow={onFollowWrite}
                 onSave={() => setSaving(clip.track.id)}
                 onContinue={() => continueSurah(clip)}
               />
@@ -1501,7 +1483,6 @@ function Slide({
   lit,
   burst,
   hearted,
-  following,
   onToggle,
   onHeart,
   onFollow,
@@ -1515,17 +1496,14 @@ function Slide({
   lit: number;
   burst: number;
   hearted: boolean;
-  following: boolean;
   onToggle: () => void;
   onHeart: () => void;
-  onFollow: () => void;
+  onFollow: (write: Promise<unknown>) => void;
   onSave: () => void;
   onContinue: () => void;
 }) {
   // Bumped by a tap that hearts: one beat and a ring on that tap only.
   const [heartBeat, setHeartBeat] = useState(0);
-  // Same for Follow's tick: popped in on the tap, not on a slide that opens followed.
-  const [followTap, setFollowTap] = useState(false);
   const { track } = clip;
   const range = clip.ayahFrom === clip.ayahTo ? `${clip.ayahFrom}` : `${clip.ayahFrom}–${clip.ayahTo}`;
   // Before anything is lit, the passage's first ayah: the screen is never
@@ -1892,25 +1870,16 @@ function Slide({
             />
             <span className="truncate text-[15px] font-semibold">{track.reciterName}</span>
           </PrefetchLink>
-          {/* A 32px pill inside a 48px target. */}
-          <button
-            type="button"
-            onClick={() => {
-              if (!following) setFollowTap(true);
-              onFollow();
-            }}
-            aria-pressed={following}
-            className="pointer-events-auto flex h-12 shrink-0 items-center active:scale-95"
-          >
-            <span
-              className={`flex h-8 items-center gap-1 rounded-full border px-3.5 text-[13px] font-semibold ${
-                following ? "border-transparent text-white/70" : "border-white/70 text-white"
-              }`}
-            >
-              {following && <Check size={13} strokeWidth={3} className={followTap ? "tick-in" : undefined} />}
-              {following ? "Following" : "Follow"}
-            </span>
-          </button>
+          {/* The app's one Follow: its own taps, then a tap on another
+              screen since the app opened, then what this page of clips was
+              drawn with (lib/follow-state.ts). */}
+          <FollowButton
+            reciterId={track.reciterId}
+            reciterName={track.reciterName}
+            initial={clip.following}
+            place="scene"
+            onWrite={onFollow}
+          />
         </div>
         {/* Which passage, where a reel has its caption. */}
         <p className="mt-0.5 flex items-baseline gap-2 text-[14px] text-text/85">

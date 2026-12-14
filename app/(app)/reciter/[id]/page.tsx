@@ -181,7 +181,7 @@ export default async function ReciterPage({ params }: Props) {
           does, no longer the row's widest thing. It was a wide green Play
           all, then Shuffle and Follow outlined. */}
       <div className="relative z-10 mb-5 flex items-center gap-1">
-        <FollowButton reciterId={reciter.id} initial={following} compact />
+        <FollowButton reciterId={reciter.id} reciterName={reciter.name} initial={following} />
         <ShuffleButton tracks={tracks} quiet />
         <PlayAllButton tracks={tracks} round className="ml-auto" />
       </div>

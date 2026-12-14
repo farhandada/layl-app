@@ -591,6 +591,10 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   partway. `TrackState.resumePositionSeconds` null means **heard to the
   end**: a "start" writes 0 and a reset writes 0, never null
   (`pnpm test:reciter-place`).
+- **Follow is one button** (`components/follow-button.tsx`; the tour draws
+  its `FollowFace`): as wide as "✓ Following" in both states so nothing
+  beside it moves, one write at a time, a haptic on the tap
+  (`lib/haptic.ts`). Never a second copy (`pnpm test:phone follow`).
 - **"New" is green at the end of a row's grey line** (the owner's pick):
   three days from `publishedAt`, gone once you've played it, none where a
   list or a reciter's page holds more than 5 new (`lib/new-track.ts`,
