@@ -3701,6 +3701,15 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   Saturday of that previous week". From midweek it does the same (my
   reading; the card asking was closed unanswered). `pnpm test:circles`,
   `pnpm test:phone weekswipe` (fails with the old step: "Last week, chip 0").
+  **A reminder follows a phone that travels** (same day; a tester in India):
+  a subscription's `timeZone` was written only when a switch in
+  Notifications was touched, so a phone that flew went on being reminded on
+  its old zone's clock. `components/time-zone-cookie.tsx` now sends a zone
+  the phone hasn't sent yet as `zoneOnly`, which moves the zone of that
+  account's own subscription and nothing else (never makes one, never takes
+  a phone over). `pnpm test:accounts` ("a travelled phone…"; fails without
+  the branch). Circle days on one zone were asked for the same day and are
+  not built: ListenDay is keyed by each phone's own date with no time kept.
   **Day by day** (Dec 10 2026): a friend of the owner's couldn't tell when
   someone had overtaken him. Asked whether to start keeping time of day, the
   owner picked days only (nothing new stored; morning or night is not kept

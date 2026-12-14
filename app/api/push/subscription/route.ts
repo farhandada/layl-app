@@ -56,6 +56,8 @@ type Body = {
   subscription?: { endpoint?: string; keys?: { p256dh?: string; auth?: string } };
   remindAt?: number | null;
   timeZone?: string;
+  /** The phone moved zones (components/time-zone-cookie.tsx): nothing else changes. */
+  zoneOnly?: boolean;
 } & Partial<Record<NotifyKind, unknown>>;
 
 /**
@@ -98,6 +100,17 @@ export async function POST(req: Request) {
   }
   if (!timeZone || !dateKeyIn(timeZone)) {
     return NextResponse.json({ error: "Unknown time zone" }, { status: 400 });
+  }
+  // Sent unasked when a phone finds itself in a new zone, so it may only
+  // move the zone of a subscription this account already has: never make
+  // one, and never take a phone over for whoever is signed in on it now.
+  if (body.zoneOnly) {
+    const moved = await prisma.pushSubscription.updateMany({
+      where: { endpoint, accountId, NOT: { timeZone } },
+      data: { timeZone },
+    });
+    if (moved.count) markPushScheduleStale();
+    return NextResponse.json({ ok: true });
   }
   const switches: Partial<Record<NotifyKind, boolean>> = {};
   for (const kind of NOTIFY_KINDS) {

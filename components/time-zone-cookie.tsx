@@ -12,13 +12,41 @@ import { TIME_ZONE_COOKIE } from "@/lib/time-zone";
  * evening of a month in the US that was already next month, and every
  * figure emptied for hours; east of UTC the new month opened on the old one.
  * Written on every open rather than once, so travelling updates it.
+ *
+ * A phone with notifications keeps its zone on its subscription too, "so 9
+ * PM is the phone's 9 PM" (lib/push.ts), and that was written only when a
+ * switch in Notifications was touched: a tester who flew to India went on
+ * being reminded at 9 PM Central, 8:30 in the morning there (the owner's
+ * ask, Dec 13 2026). So a zone this phone hasn't sent yet is sent, once,
+ * as `zoneOnly`: the route moves the zone of this account's own
+ * subscription and touches nothing else.
  */
+const SENT_ZONE_KEY = "layl-push-zone";
+
+async function tellReminders(zone: string) {
+  if (localStorage.getItem(SENT_ZONE_KEY) === zone) return;
+  // Not `ready`: no worker registers in development, and it would wait forever.
+  const reg = await navigator.serviceWorker?.getRegistration();
+  const sub = await reg?.pushManager?.getSubscription();
+  if (sub) {
+    const res = await fetch("/api/push/subscription", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ subscription: sub.toJSON(), timeZone: zone, zoneOnly: true }),
+    });
+    if (!res.ok) return;
+  }
+  // No subscription: turning one on sends the zone itself (daily-reminder.tsx).
+  localStorage.setItem(SENT_ZONE_KEY, zone);
+}
+
 export default function TimeZoneCookie() {
   useEffect(() => {
     try {
       const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
       if (!zone) return;
       document.cookie = `${TIME_ZONE_COOKIE}=${encodeURIComponent(zone)}; path=/; max-age=31536000; samesite=lax`;
+      void tellReminders(zone).catch(() => {});
     } catch {
       // No Intl zone: the server's clock stands, as before.
     }

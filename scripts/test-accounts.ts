@@ -49,6 +49,7 @@ import * as clips from "../app/api/clips/route";
 import * as plays from "../app/api/plays/route";
 import * as avatar from "../app/api/account/avatar/route";
 import * as goal from "../app/api/streak/goal/route";
+import * as push from "../app/api/push/subscription/route";
 import * as removeSelf from "../app/api/account/delete/route";
 import * as feedback from "../app/api/feedback/route";
 import * as login from "../app/api/auth/login/route";
@@ -266,6 +267,23 @@ async function main() {
     });
     check("A's picture and daily goal are set on A", rowA?.avatar === "emblem:crescent:gold" && rowA.dailyGoalSeconds === 900, JSON.stringify(rowA));
     check("…and B's and the owner's are exactly as they were", JSON.stringify(othersAfter) === JSON.stringify(othersBefore));
+
+    // A phone that travelled (components/time-zone-cookie.tsx) moves the
+    // zone of its own reminder and nothing else; signed in as someone else,
+    // or with no reminder, it changes and makes nothing.
+    const endpoint = `https://web.push.apple.com/test-zone-${a.id}`;
+    const subscription = { endpoint, keys: { p256dh: "p", auth: "a" } };
+    await prisma.pushSubscription.create({
+      data: { accountId: a.id, endpoint, p256dh: "p", auth: "a", timeZone: "America/Chicago", remindAt: 21 * 60, weekly: true, kahf: false },
+    });
+    const subRow = () => prisma.pushSubscription.findUnique({ where: { endpoint }, select: { accountId: true, timeZone: true, remindAt: true, weekly: true, kahf: true } });
+    await push.POST(req("/api/push/subscription", "POST", tb, { subscription, timeZone: "Asia/Kolkata", zoneOnly: true }));
+    check("a travelled phone signed in as B leaves A's reminder alone", JSON.stringify(await subRow()) === JSON.stringify({ accountId: a.id, timeZone: "America/Chicago", remindAt: 1260, weekly: true, kahf: false }), JSON.stringify(await subRow()));
+    await push.POST(req("/api/push/subscription", "POST", ta, { subscription, timeZone: "Asia/Kolkata", zoneOnly: true }));
+    check("A's travelled phone moves its reminder's zone, the time and switches kept", JSON.stringify(await subRow()) === JSON.stringify({ accountId: a.id, timeZone: "Asia/Kolkata", remindAt: 1260, weekly: true, kahf: false }), JSON.stringify(await subRow()));
+    await prisma.pushSubscription.delete({ where: { endpoint } });
+    await push.POST(req("/api/push/subscription", "POST", ta, { subscription, timeZone: "Asia/Kolkata", zoneOnly: true }));
+    check("…and with no reminder on the phone, makes none", (await subRow()) === null);
 
     const followId = (await prisma.track.findUnique({ where: { id: track.id }, select: { reciterId: true } }))!.reciterId;
     await follows.POST(req("/api/follows", "POST", ta, { reciterId: followId, follow: true }));
