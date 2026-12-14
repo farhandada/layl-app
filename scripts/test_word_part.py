@@ -75,6 +75,35 @@ check("a word held long that holds an earlier word: one group back to it",
 everything = lambda lo, hi, a, b: [w for w in words]  # noqa: E731
 check("every group holding the rest: the ayah whole, nothing stored",
       wt.groups_in_part(words, at, [True, True, False, True, True], [], 9.8, 15.0, everything) is None)
+# Every reading stands (the proof, Dec 14 2026: 64 of 151 ayat whose order is
+# known had a word said while another group was lit). Aal-E-Imran 8: "min"
+# held and read alone is "min ladunka rahmatan wahab lana min"; the wider
+# stretch read again hears "min ladunka rahmatan" only.
+w8 = ["هَدَيْتَنَا", "وَهَبْ", "لَنَا", "مِنْ", "لَدُنْكَ", "رَحْمَةً", "إِنَّكَ"]
+t8 = [143.6, 144.8, 145.4, 145.9, 150.8, 152.0, 152.9]
+
+
+def reads8(lo, hi, a, b):
+    if (lo, hi) == (3, 3):
+        return ["مِنْ", "لَدُنّاكَ", "رَحْمَةً", "وَهَبْ", "لَنَا", "مِن"]
+    return ["مِنْ", "لَدُنَّاكَ", "رَحْمَةً"]
+
+
+got = wt.groups_in_part(w8, t8, [True] * 7, [], 143.4, 153.9, reads8)
+check("what a narrower reading heard stands for the wider group",
+      shape(got) == [(0, 0, 143.6), (1, 5, 144.8), (6, 6, 152.9)], str(got))
+# Aal-E-Imran 16: back to the ayah's first word, the two glued into one token.
+w16 = ["الَّذِينَ", "يَقُولُونَ", "رَبَّنَا", "إِنَّنَا", "آمَنَّا", "فَاغْفِرْ"]
+t16 = [335.9, 336.9, 338.1, 341.1, 353.5, 355.7]
+got = wt.groups_in_part(w16, t16, [True] * 6, [("آَنَّاالَّذِينَ", 344.1), ("يَقولُونَ", 347.9)], 335.5, 359.7, nothing)
+check("two words glued into one token are both heard there",
+      shape(got) == [(0, 4, 335.9), (5, 5, 355.7)], str(got))
+check("two words in a row heard as one token are both that token",
+      wt.words_in_token(["أَنْ", "يَأْتِيَكُمُ", "التَّابُوتُ"], "أَنْييَكُمْ") == [{0}, {1}],
+      str(wt.words_in_token(["أَنْ", "يَأْتِيَكُمُ", "التَّابُوتُ"], "أَنْييَكُمْ")))
+check("a token of one word is one piece", wt.words_in_token(w16, "رَبَّنَا") == [{2}])
+check("a token of no word here is nothing", wt.words_in_token(w16, "غَفُورٌ") == [])
+
 check("a group that cannot be shown to be its words: the ayah whole",
       wt.groups_in_part(words, at, [True, True, False, True, True], [], 9.8, 15.0, lambda lo, hi, a, b: None) is None)
 # The last group runs to the next ayah's start, and is read that far.

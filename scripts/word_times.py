@@ -400,6 +400,10 @@ def agree(text_words, forced_starts, free, own=None):
     # and the tokens heard again with their times.
     LAST_PAIRS["matched"] = list(matched)
     LAST_PAIRS["again"] = list(zip(again, again_at))
+    # Every token that is no word's pair, inside the ayah's own window:
+    # heard, and not where any word was placed.
+    LAST_PAIRS["loose"] = [(joined[m][0], float(joined[m][1])) for m in range(len(joined))
+                           if m not in used and (own is None or own[0] <= joined[m][1] < own[1])]
     if again:
         if DEBUG:
             print(f"    rule 2: heard again {again} at {again_at}", flush=True)
@@ -538,14 +542,61 @@ def a_word_further(words, start, order, jumps, fault):
     return None
 
 
-def groups_in_part(words, at, proven, again, ayah_start, nxt, holds):
+def words_in_token(words, token):
+    """Which words of the ayah a heard token is: one set of indices per
+    piece of it. Usually one piece, the words it is like (0.8). A greedy
+    reading also glues two words into one token, and across a jump back
+    they are the word he stopped on and the word he went back to:
+    "آَنَّاالَّذِينَ" is "amanna" and "alladhina" (Aal-E-Imran 16, where he
+    goes back to the ayah's first word). A token holding a whole word of
+    the ayah (three letters or more) is that word, and what is left of it,
+    if it is like another, is that one too."""
+    t = norm(token)
+    if len(t) < 2:
+        return []
+    whole = {j for j, w in enumerate(words) if sim(token, w) >= 0.8}
+    if whole:
+        return [whole]
+    out = []
+    for j, w in enumerate(words):
+        n = norm(w)
+        if len(n) >= 3 and n in t:
+            out.append({k for k, x in enumerate(words) if norm(x) == n})
+            rest = t.replace(n, "", 1)
+            if len(rest) >= 2:
+                left = {k for k, x in enumerate(words) if sim(rest, x) >= 0.8}
+                if left:
+                    out.append(left)
+            break
+    if not out:
+        # Two words in a row as one token, neither whole in it: "أَنْييَكُمْ"
+        # is "an ya'tiyakumu" said again (Al-Baqarah 248).
+        for j in range(len(words) - 1):
+            if sim(token, words[j] + words[j + 1]) >= 0.8:
+                out = [{j}, {j + 1}]
+                break
+    return out
+
+
+def groups_in_part(words, at, proven, loose, ayah_start, nxt, holds):
     """The spans an ayah is lit in, in part: [[first word, last word, when
     lit]], or None where that is the whole ayah. The rules are
     `lit_in_part`'s (in `measure`), which gives this each word's start
-    (`at`), whether it is proven, the tokens rule 2 heard again with their
-    times, and `holds(lo, hi, a, b)`: what the stretch a-b, read alone,
-    holds that could be another word, or None where it cannot be shown to
-    be these words at all."""
+    (`at`), whether it is proven, the tokens of the free reading that are
+    no word's pair, with their times (`loose`), and `holds(lo, hi, a, b)`:
+    what the stretch a-b, read alone, holds that could be another word, or
+    None where it cannot be shown to be these words at all.
+
+    Every reading is kept and none overrules another (Dec 14 2026, the
+    proof on 151 ayat whose order is known: 64 had a word said while
+    another group was lit). The model reads a stretch differently in each
+    window: Aal-E-Imran 8's "min", held 145.9-150.8s, read alone is "min
+    ladunka rahmatan wahab lana min"; widened to "min ladunka rahmatan"
+    (to 152.9s) and read again it is "min ladunka rahmatan" alone, and the
+    "wahab lana" he went back to was gone. So a group takes in every word
+    any reading inside its stretch heard, not the first, and what a
+    narrower reading heard still stands for the wider group.
+    """
     n = len(words)
     spans = []
     for q in range(n):
@@ -560,46 +611,45 @@ def groups_in_part(words, at, proven, again, ayah_start, nxt, holds):
     if len(spans) > 1 and spans[1][2] <= spans[0][2] + MIN_WORD_SECONDS:
         spans[1][0] = 0
         del spans[0]
-    read = {}
-
-    def outside(i, token):
-        # The word of the ayah outside span i that `token` is, nearest
-        # first; None if it is one of the span's own, or no word of the ayah.
-        lo, hi = spans[i][0], spans[i][1]
-        if len(norm(token)) < 2 or any(sim(token, words[j]) >= 0.8 for j in range(lo, hi + 1)):
-            return None
-        near = [j for j in range(n) if not lo <= j <= hi and sim(token, words[j]) >= 0.8]
-        return min(near, key=lambda j: min(abs(j - lo), abs(j - hi))) if near else None
+    # (from, to, tokens): what was heard, and in which stretch.
+    heard = [(x, x, [token]) for token, x in loose]
+    read = set()
 
     while len(spans) > 1:
         ends = [sp[2] for sp in spans[1:]] + [nxt]
         found = None
-        for token, x in again:
-            i = next((i for i, sp in enumerate(spans) if sp[2] <= x < ends[i]), None)
-            j = None if i is None else outside(i, token)
-            if j is not None:
-                found = (i, j)
+        for i, sp in enumerate(spans):
+            a, b = sp[2], ends[i]
+            key = (sp[0], sp[1], round(a, 2), round(b, 2))
+            if key not in read and not ((sp[0] == sp[1] and b - a < HELD_SECONDS) or b - a < 0.3):
+                read.add(key)
+                tokens = holds(sp[0], sp[1], a, b)
+                if tokens is None:
+                    return None  # not shown to be these words: the ayah whole
+                heard.append((a, b, tokens))
+            need = set()
+            for x, y, tokens in heard:
+                if x < a - 0.01 or y > b + 0.01 or (x == y and not a <= x < b):
+                    continue
+                for token in tokens:
+                    for piece in words_in_token(words, token):
+                        # A piece like two different words ("انا" of the
+                        # glued token is "innana" as much as "amanna") is
+                        # taken for each: wider is the safe side. Of one
+                        # word's copies, the nearest: the smallest group.
+                        for spelt in {norm(words[j]) for j in piece}:
+                            copies = [j for j in piece if norm(words[j]) == spelt]
+                            if not any(sp[0] <= j <= sp[1] for j in copies):
+                                need.add(min(copies, key=lambda j: min(abs(j - sp[0]), abs(j - sp[1]))))
+            if need:
+                found = (i, need)
                 break
         if found is None:
-            for i, sp in enumerate(spans):
-                a, b = sp[2], ends[i]
-                if (sp[0] == sp[1] and b - a < HELD_SECONDS) or b - a < 0.3:
-                    continue
-                key = (sp[0], sp[1], round(a, 2), round(b, 2))
-                if key not in read:
-                    read[key] = holds(sp[0], sp[1], a, b)
-                if read[key] is None:
-                    return None  # not shown to be these words: the ayah whole
-                j = next((j for j in (outside(i, w) for w in read[key]) if j is not None), None)
-                if j is not None:
-                    found = (i, j)
-                    break
-        if found is None:
             break
-        # The span takes in that word and everything between.
-        i, j = found
-        k = next(x for x, sp in enumerate(spans) if sp[0] <= j <= sp[1])
-        a, b = min(i, k), max(i, k)
+        # The span takes in those words and everything between.
+        i, need = found
+        ks = [next(x for x, sp in enumerate(spans) if sp[0] <= j <= sp[1]) for j in need] + [i]
+        a, b = min(ks), max(ks)
         spans[a:b + 1] = [[spans[a][0], spans[b][1], spans[a][2]]]
     return spans if len(spans) > 1 else None
 
@@ -1062,15 +1112,20 @@ def measure(proc, model, corpus, job):
             LAST_PAIRS.clear()
             agree(words, at, free, (t["startSeconds"], nxt))
             matched = LAST_PAIRS.get("matched") or [None] * n
-            again = LAST_PAIRS.get("again") or []
+            again = LAST_PAIRS.get("loose") or []
             if sum(m is not None for m in matched) < n * MIN_HEARD:
                 return None
             proven = [marks[q] and matched[q] is not None and matched[q] <= AGREE_SECONDS for q in range(n)]
+            if DEBUG:
+                print("    in part: proven " + " ".join(f"{'+' if p else '-'}{w}@{x:.1f}" for p, w, x in zip(proven, words, at))
+                      + f" | again {again}", flush=True)
 
             def holds(lo, hi, a, b):
                 """The stretch a-b read alone: the tokens that could be another word."""
                 lp, _, heard = frames(a, min(b, end))
                 tokens = [w for w, _ in heard]
+                if DEBUG:
+                    print(f"    in part: {' '.join(words[lo:hi + 1])} {a:.1f}-{b:.1f}s read alone: {' '.join(tokens)}", flush=True)
                 if lo != hi:
                     # Mostly something that is no word of this ayah: not
                     # shown to be these words at all. A Basmala stored from
@@ -1089,7 +1144,8 @@ def measure(proc, model, corpus, job):
                 if w is not None and not frames_hold_another(
                         lp.cpu(), words, lo, lambda f, said: path_nats(f, said, vocab, delim, blank, star)):
                     w = None
-                return [] if w is None else [w]
+                # Another word there: everything heard counts, not that one alone.
+                return [] if w is None else tokens
 
             spans = groups_in_part(words, [float(x) for x in at], proven, again, float(t["startSeconds"]), float(nxt), holds)
             if spans is None:
