@@ -166,7 +166,7 @@ export async function getProfileStreak(accountId: string, today: string, zone?: 
     // day sheet keeps exactly the rows that route then fills.
     prisma.reciterListenDay.groupBy({
       by: ["date"],
-      where: { accountId, secondsListened: { gt: 0 }, reciter: { hiddenAt: null } },
+      where: { accountId, ...DAY_RECITER },
       _count: { _all: true },
     }),
   ]);
@@ -179,17 +179,26 @@ export async function getProfileStreak(accountId: string, today: string, zone?: 
   return { streakDays: computeStreak(days, today, goal).streakDays, record: streakRecord(days, today, goal, joined) };
 }
 
+/**
+ * A reciter counts toward a day once heard for a minute, as Most listened
+ * ranks no one under one (lib/queries.ts): a recitation skipped past showed
+ * as a row of "1 sec". One filter for the rows and for their count, which
+ * must agree or the sheet's kept height is wrong. A reciter since taken off
+ * the library is left out.
+ */
+const DAY_RECITER = { secondsListened: { gte: 60 }, reciter: { hiddenAt: null } } as const;
+
 export type DayReciter = { id: string; name: string; photoUrl: string | null; seconds: number };
 
 /**
  * Whose recitation one day's listening was, most first: the account
  * calendar's day sheet (components/day-sheet.tsx). This account's own rows
- * for that one date. A reciter since taken off the library is left out; the
- * day's total, which is ListenDay's, still counts their time.
+ * for that one date, by DAY_RECITER; the day's total, which is ListenDay's,
+ * still counts everyone's time.
  */
 export async function getDayReciters(accountId: string, date: string): Promise<DayReciter[]> {
   const rows = await prisma.reciterListenDay.findMany({
-    where: { accountId, date, secondsListened: { gt: 0 }, reciter: { hiddenAt: null } },
+    where: { accountId, date, ...DAY_RECITER },
     select: { secondsListened: true, reciter: { select: { id: true, name: true, photoUrl: true } } },
     orderBy: { secondsListened: "desc" },
   });

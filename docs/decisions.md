@@ -5728,8 +5728,11 @@ listened, how many plays stuff like that when u press on the circle."
   touch-target floor fails `pnpm test:targets`. Columns are 52px wide.
 - Old rows have `goalSeconds` null: the label reads "Goal" with no length.
   Discover adds seconds without a start, so a day can have minutes and no
-  plays: the plays figure is hidden at 0. Under a minute reads in seconds
-  ("30 sec"), never "0 min" beside a day that was listened to.
+  plays: the plays figure is hidden at 0. A day's total under a minute reads
+  in seconds ("30 sec"), never "0 min" beside a day that was listened to.
+- A reciter has a row once heard for a minute (`DAY_RECITER`), as Most
+  listened ranks no one under one: the first build showed "3 reciters" with
+  rows of "17 sec" and "1 sec", recitations skipped past.
 - Today counts along while something plays (`useLiveToday`) and says what is
   left ("8 min to go").
 - The sheet is green on a coloured account screen, as every sheet is

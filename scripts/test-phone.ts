@@ -2913,8 +2913,8 @@ async function checkMenuRows(browser: Browser) {
  * A day on the account calendar opens that day's own figures (the owner,
  * Dec 14 2026). A throwaway account with one of every kind of day: met with
  * two reciters, listened but short, an old row with no goal, plays or
- * reciters kept, a forgiven day with nothing, over an hour, a reciter heard
- * for seconds, today part way, and two days with nothing at all. Only days
+ * reciters kept, a forgiven day with nothing, over an hour, a reciter skipped
+ * past in seconds, today part way, and two days with nothing at all. Only days
  * with something to say are buttons, each a full touch target; the sheet is
  * its full height before the reciters' names land; a sideways drag that
  * ends on a day opens nothing; and another account asking for the same
@@ -3071,7 +3071,7 @@ async function checkDayTap(browser: Browser) {
 
     await open(1);
     r = await read();
-    check("daytap: met on the second, and a reciter heard for seconds isn't 0 min", r.listened === "10 min" && r.goal === "Met" && r.reciters.join() === `${two[1].name} | 30 sec`, said(r));
+    check("daytap: met on the second, and a reciter skipped past in seconds gets no row", r.listened === "10 min" && r.goal === "Met" && r.plays === "2 plays" && (await sheet.locator("[data-day-reciters]").count()) === 0 && !/reciter/.test((await sheet.textContent()) ?? ""), said(r));
     await close();
 
     await open(0);
