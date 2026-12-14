@@ -5,6 +5,7 @@ import { Check } from "lucide-react";
 import BottomSheet from "@/components/bottom-sheet";
 import StreakMoon, { MoonBeads, MoonTally } from "@/components/streak-moon";
 import StreakWeek from "@/components/streak-week";
+import StreakWaiting from "@/components/streak-waiting";
 import { DailyGoalPicker } from "@/components/account-client";
 import { RemindMeRow } from "@/components/daily-reminder";
 import { useStreak } from "@/components/use-streak";
@@ -30,9 +31,12 @@ import { FULL_MOON_DAYS, moonDay, moonFraction, type StreakView } from "@/lib/st
 export default function StreakCard({
   initial = null,
   children,
+  play,
 }: {
   initial?: StreakView | null;
   children?: React.ReactNode;
+  /** The one thing to play, for the scene the streak reminder opens (StreakWaiting). */
+  play?: React.ReactNode;
 }) {
   const [view] = useStreak(initial);
   const [open, setOpen] = useState(false);
@@ -101,6 +105,7 @@ export default function StreakCard({
         {children && <div className="relative mt-2">{children}</div>}
       </div>
       {open && view && <StreakSheet view={view} onClose={() => setOpen(false)} />}
+      {play && <StreakWaiting view={view} play={play} />}
     </>
   );
 }

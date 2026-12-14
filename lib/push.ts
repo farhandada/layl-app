@@ -223,7 +223,8 @@ async function streakPass(sub: Sub, { today, minutesNow }: At): Promise<boolean>
 
   await prisma.pushSubscription.update({ where: { id: sub.id }, data: { lastSentOn: today } });
   const text = reminderText(streak.streakDays, Math.round(streak.goalSeconds / 60));
-  return push(sub, { ...text, url: "/", tag: "streak" });
+  // Home with the streak's own scene over it (components/streak-waiting.tsx).
+  return push(sub, { ...text, url: "/#streak", tag: "streak" });
 }
 
 /**

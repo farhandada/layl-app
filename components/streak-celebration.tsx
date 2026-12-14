@@ -37,7 +37,14 @@ import { nowPlayingHeld } from "@/lib/now-playing";
  * under the clock; lowered so the moon sits over the sea it rose from
  * (1 of mockups/streak-moon, the owner's pick).
  */
-const MOON_AT = "43dvh";
+export const MOON_AT = "43dvh";
+
+/**
+ * The moment's sky, shared with the scene the streak reminder opens
+ * (components/streak-waiting.tsx), so the two are one place.
+ */
+export const NIGHT_SKY =
+  "bg-[linear-gradient(#080d13,rgba(8,13,19,0)_16dvh),radial-gradient(100%_60%_at_50%_38%,#10283b_0%,#070c12_70%)]";
 
 const PENDING_BASE = "layl:streak-pending";
 const SHOWN_BASE = "layl:streak-shown";
@@ -276,7 +283,7 @@ function Moment({ days, onClose }: { days: number; onClose: () => void }) {
       // behind the status bar in the theme colour (#080d13), and a sky that
       // began navy there met it in a hard line — the moment looked cut off
       // at the top (the owner's iPhone, Nov 28 2026).
-      className={`streak-moment fixed inset-0 z-[90] overflow-hidden bg-[linear-gradient(#080d13,rgba(8,13,19,0)_16dvh),radial-gradient(100%_60%_at_50%_38%,#10283b_0%,#070c12_70%)] text-text ${
+      className={`streak-moment fixed inset-0 z-[90] overflow-hidden ${NIGHT_SKY} text-text ${
         leaving ? "streak-leave" : ""
       }`}
     >
@@ -423,7 +430,7 @@ const SEA = [
 ].map((w) => ({ ...w, d: wavePath(w.top, w.amp, w.len, w.phase, 390, SEA_H) }));
 const SEA_LIGHT = [glade(2, 9, 25, 116, 76, 195), glade(3, 31, 46, 76, 40, 195)];
 
-function Sea() {
+export function Sea() {
   return (
     <svg viewBox={`0 0 390 ${SEA_H}`} className="block w-full shrink-0" aria-hidden>
       <defs>
@@ -489,7 +496,7 @@ function Sparks({ size }: { size: number }) {
  * Placed by a fixed sequence, so the sky is the same every time. `dim` fades
  * them as the light comes up on the horizon.
  */
-function Stars({ dim = 0 }: { dim?: number }) {
+export function Stars({ dim = 0 }: { dim?: number }) {
   const stars: { x: number; y: number; o: number }[] = [];
   let seed = 3;
   const next = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;

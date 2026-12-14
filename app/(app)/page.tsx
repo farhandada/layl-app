@@ -10,7 +10,7 @@ import MostListenedReciters from "@/components/most-listened-reciters";
 import MostListenedSeeAll, { type RankedReciter } from "@/components/most-listened-sheet";
 import TrackList from "@/components/track-list";
 import AlsoInProgress from "@/components/continue-listening";
-import HomePlay from "@/components/home-play";
+import HomePlay, { PlayPill } from "@/components/home-play";
 import StreakCard from "@/components/streak-card";
 import CircleRows from "@/components/circle-rows";
 import SuggestionBox from "@/components/suggestion-sheet";
@@ -88,6 +88,9 @@ export default async function HomePage({
   const inProgress = continueListening.slice(1);
   // Not what the card and Also in progress already show (lib/home-shelves.ts).
   const repeats = repeatTiles(onRepeat, continueListening, ON_REPEAT_TILES);
+  // What the play pill starts with when nothing is in progress.
+  const startTracks =
+    neverListened && welcomeTracks.length > 0 ? welcomeTracks : onRepeat.length > 0 ? onRepeat : popularTracks;
 
   return (
     <div className="mx-auto max-w-5xl px-4 pt-4 md:px-8 md:pt-10">
@@ -138,12 +141,11 @@ export default async function HomePage({
           were four cards down the screen: a welcome card, the streak line,
           an Al-Kahf card and a resume card. */}
       <div className="mb-7">
-        <StreakCard initial={streak}>
-          <HomePlay
-            resume={continueListening[0] ?? null}
-            start={neverListened && welcomeTracks.length > 0 ? welcomeTracks : onRepeat.length > 0 ? onRepeat : popularTracks}
-            kahf={kahf}
-          />
+        <StreakCard
+          initial={streak}
+          play={<PlayPill resume={continueListening[0] ?? null} start={startTracks} />}
+        >
+          <HomePlay resume={continueListening[0] ?? null} start={startTracks} kahf={kahf} />
         </StreakCard>
         {/* Circles: private boards of friends' minutes today. Under the
             streak because it is the same day's listening, seen together. */}

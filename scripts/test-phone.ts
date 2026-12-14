@@ -2832,6 +2832,49 @@ async function checkBrokenPictures(browser: Browser) {
 }
 
 /**
+ * The streak reminder opens Home at /#streak (lib/push.ts), and the
+ * streak's own night stands over it until Play (components/streak-waiting.tsx,
+ * the owner's pick 3, Dec 14 2026).
+ *
+ * Writes nothing, so what it can prove turns on the account's day: with
+ * today's goal unmet the scene opens, on load and as a jump within an open
+ * Home, and Play sounds and closes it; with it met, it never opens. The
+ * address is clean afterwards either way.
+ */
+async function checkStreakReminder(browser: Browser) {
+  const page = await signedInPage(browser);
+  await page.goto(`${BASE}/#streak`);
+  await page.waitForTimeout(2500);
+  const card = (await page.locator('button[aria-label$="Open streak."]').first().getAttribute("aria-label")) ?? "";
+  const met = card.includes("goal met");
+  const scene = page.locator('[role="dialog"][aria-label*="min to go today"]');
+  const opened = (await scene.count()) > 0;
+  check("streakreminder: #streak is off the address", !page.url().includes("#"), page.url());
+  if (met) {
+    check("streakreminder: goal met, the scene stays shut", !opened, card);
+  } else {
+    check("streakreminder: goal unmet, the scene opens on load", opened, card);
+    if (opened) {
+      await scene.locator('button[aria-label^="Resume"], button[aria-label^="Play"]').first().click();
+      await page.waitForTimeout(1500);
+      const sounding = await page.evaluate(() => [...document.querySelectorAll("audio")].some((a) => !a.paused));
+      check("streakreminder: Play sounds", sounding, sounding ? "playing" : "silent");
+      check("streakreminder: …and the scene steps aside", (await scene.count()) === 0, "");
+      await page.evaluate(() => document.querySelectorAll("audio").forEach((a) => a.pause()));
+      await page.waitForTimeout(800);
+    }
+    // Layl already open on Home: the worker's navigate is a jump in the page.
+    await page.evaluate(() => (window.location.hash = "streak"));
+    await page.waitForTimeout(1200);
+    check("streakreminder: a tap with Home open opens it too", (await scene.count()) > 0, "");
+    await page.locator('[role="dialog"] button[aria-label="Close"]').click();
+    await page.waitForTimeout(600);
+    check("streakreminder: Close goes back to Home", (await scene.count()) === 0, "");
+  }
+  await page.context().close();
+}
+
+/**
  * The ⋮ menu offers nowhere you already are: no "Go to reciter" on that
  * reciter's page, no "Go to surah" on that surah's, and no row that does
  * nothing (Share sat greyed out, "Coming soon", until Dec 14 2026).
@@ -2885,6 +2928,7 @@ async function main() {
     if (want("credit")) await checkCreditLine(browser);
     if (want("next")) await checkNextOnEnd(browser);
     if (want("sleep")) await checkSleepTimer(browser);
+    if (want("streakreminder")) await checkStreakReminder(browser);
     if (want("wake")) await checkHeldOverPlay(browser);
     if (want("awake")) await checkScreenAwake(browser);
     if (want("reload")) await checkHoldReload(browser);
