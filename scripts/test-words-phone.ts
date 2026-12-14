@@ -334,6 +334,90 @@ async function main() {
     check("an ayah without word times lights whole", s.ayah === whole.ayah && s.pills.length === 0 && s.index === -1, `ayah ${s.ayah}, ${s.pills.length} patch(es)`);
   }
 
+  // 5. An ayah lit in part (lib/word-light.ts; the owner, Dec 14 2026): the
+  // words not proven light together, the light on all of them, then word by
+  // word carries on. No such row need be stored here: the ayat are served
+  // to a second page with every long ayah's middle words made one group.
+  {
+    // Its own phone: a second page of the first finds the recitation
+    // already begun and its ayat never asked for again.
+    await page.close();
+    const context2 = await browser.newContext({ ...devices["iPhone 15"] });
+    await context2.addCookies([{ name: "tz", value: encodeURIComponent("America/Chicago"), url: BASE }]);
+    await context2.addInitScript({ content: "window.__name = (f) => f;" });
+    const page2 = await context2.newPage();
+    await page2.route("**/api/tracks/*/ayat", async (route) => {
+      const res = await route.fetch();
+      const body = await res.json();
+      for (const a of body.ayat ?? []) {
+        const n = a.wordStarts?.length ?? 0;
+        if (n < 6 || a.wordOrder) continue;
+        a.groupStarts = [a.wordStarts[0], a.wordStarts[1], a.wordStarts[n - 2], a.wordStarts[n - 1]];
+        a.groupFirst = [0, 1, n - 2, n - 1];
+        delete a.wordStarts;
+      }
+      await route.fulfill({ response: res, json: body });
+    });
+    const served = await open(page2);
+    const look = () =>
+      page2.evaluate(() => {
+        const now = Array.from(document.querySelectorAll<HTMLElement>("li[data-lit] [data-now]"));
+        const pills = Array.from(document.querySelectorAll<HTMLElement>("li[role=presentation] > div")).filter(
+          (p) => Number(getComputedStyle(p).opacity) > 0.5,
+        );
+        const box = (el: Element) => {
+          const r = el.getBoundingClientRect();
+          return { l: r.left, r: r.right, t: r.top, b: r.bottom };
+        };
+        return {
+          ayah: Number(document.querySelector<HTMLElement>("li[data-lit]")?.dataset.ayah ?? -1),
+          words: now.map((w) => ({ i: Number(w.dataset.word), ...box(w) })),
+          pills: pills.map(box),
+        };
+      });
+    // Every lit word under a patch, and as many patches as lines of them.
+    const covered = (s: Awaited<ReturnType<typeof look>>) => {
+      const lines = new Set(s.words.map((w) => Math.round(w.t / 8)));
+      const under = s.words.every((w) => s.pills.some((p) => p.l <= w.l + 1 && p.r >= w.r - 1 && p.t <= w.t + 1 && p.b >= w.b - 1));
+      return { under, lines: lines.size };
+    };
+    const long = served.filter((a) => (a.wordStarts?.length ?? 0) >= 6 && !a.wordOrder);
+    let oneLine = false;
+    let wrapped = false;
+    for (const a of long) {
+      if (oneLine && wrapped) break;
+      const w = a.wordStarts!;
+      const n = w.length;
+      // In the middle of the group's stretch, and still for long enough to settle.
+      if (w[n - 2] - w[1] < 0.8) continue;
+      await seekPlaying(page2, (w[1] + w[n - 2]) / 2, 0.25);
+      await page2.waitForTimeout(450);
+      const s = await look();
+      if (s.ayah !== a.ayah) continue;
+      const c = covered(s);
+      // WORDS_SHOT=<folder>: a picture of each group, to look at.
+      if (process.env.WORDS_SHOT) await page2.screenshot({ path: `${process.env.WORDS_SHOT}/group-${a.ayah}-${c.lines}.png` });
+      const want = Array.from({ length: n - 3 }, (_, k) => k + 1).join(",");
+      const is = s.words.map((x) => x.i).join(",");
+      if (c.lines === 1 && !oneLine) {
+        oneLine = true;
+        check("a group on one line: its words lit together", is === want, `${SURAH}:${a.ayah} words ${is}`);
+        check("…under one patch", c.under && s.pills.length === 1, `${s.pills.length} patch(es)`);
+      } else if (c.lines > 1 && !wrapped) {
+        wrapped = true;
+        check("a group over two lines: its words lit together", is === want, `${SURAH}:${a.ayah} words ${is}`);
+        check("…a patch on each line", c.under && s.pills.length === c.lines, `${s.pills.length} patch(es), ${c.lines} line(s)`);
+        // On to the word after the group: one word, one patch.
+        await seekPlaying(page2, w[n - 2] + 0.05, 0.25);
+        await page2.waitForTimeout(500);
+        const after = await look();
+        check("then word by word carries on: one word, one patch", after.words.length === 1 && after.words[0].i === n - 2 && after.pills.length === 1, `words ${after.words.map((x) => x.i).join(",")}, ${after.pills.length} patch(es)`);
+      }
+    }
+    check("a group on one line and one over two were both seen", oneLine && wrapped, `one line ${oneLine}, wrapped ${wrapped}`);
+    await page2.close();
+  }
+
   await browser.close();
   if (failed) {
     console.log(`\n${failed} failed`);

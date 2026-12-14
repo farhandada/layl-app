@@ -15,7 +15,7 @@ import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { withPasses } from "@/lib/missed-passes";
-import { WORDS_VERSION, type MeasuredAyahWords } from "@/lib/word-light";
+import { WORDS_VERSION, type MeasuredAyahGroups, type MeasuredAyahWords } from "@/lib/word-light";
 
 const execFileAsync = promisify(execFile);
 const PYTHON = process.env.FORCED_ALIGN_PYTHON || "";
@@ -49,6 +49,12 @@ export type WordTimesResult = {
   passed: number;
   /** Absent from measurers before Dec 9 2026. Kept on this Mac only, never stored on the row. */
   refused?: RefusedAyah[];
+  /**
+   * Refused ayat lit in part (lib/word-light.ts). Each is in `refused`
+   * too: a later `--refused` run still reads it, and all of it passing
+   * then takes the partial's place. Absent before Dec 14 2026.
+   */
+  parts?: MeasuredAyahGroups[];
 };
 
 export function wordTimesAvailable(): boolean {
@@ -201,10 +207,38 @@ export function reuseMeasured(
   if (!only.every((e) => read.has(id(e)))) return null;
   const want = new Set(only.map(id));
   const ayat = cached.result.ayat.filter((w) => want.has(id([w.ayah, w.at])));
-  return { ayat, checked: only.length, passed: ayat.length };
+  const parts = (cached.result.parts ?? []).filter((w) => want.has(id([w.ayah, w.at])));
+  return { ayat, checked: only.length, passed: ayat.length, parts };
+}
+
+/**
+ * Groups measured again for the entries in `read`, merged onto the row's:
+ * an entry now lit word by word has none; one read again has what this
+ * reading gave it, or none; one not read keeps what it had while its
+ * timing still stands.
+ */
+export function mergedGroups(
+  timings: { ayah: number; startSeconds: number }[],
+  words: MeasuredAyahWords[],
+  kept: MeasuredAyahGroups[],
+  fresh: MeasuredAyahGroups[],
+  read: [number, number][],
+): MeasuredAyahGroups[] {
+  const same = (w: { ayah: number; at: number }, t: { ayah: number; startSeconds: number }) =>
+    w.ayah === t.ayah && Math.abs(w.at - t.startSeconds) <= 0.01;
+  return timings.flatMap((t) => {
+    if (words.some((w) => same(w, t))) return [];
+    const wasRead = read.some(([ayah, at]) => same({ ayah, at }, t));
+    const hit = fresh.find((w) => same(w, t)) ?? (wasRead ? undefined : kept.find((w) => same(w, t)));
+    return hit ? [hit] : [];
+  });
 }
 
 /** What goes into `ayahTimings` beside the timings these were measured on. */
-export function storedWords(result: WordTimesResult): { words: MeasuredAyahWords[]; wordsCheck: number } {
-  return { words: result.ayat, wordsCheck: WORDS_VERSION };
+export function storedWords(result: WordTimesResult): {
+  words: MeasuredAyahWords[];
+  wordGroups: MeasuredAyahGroups[];
+  wordsCheck: number;
+} {
+  return { words: result.ayat, wordGroups: result.parts ?? [], wordsCheck: WORDS_VERSION };
 }

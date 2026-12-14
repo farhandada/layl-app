@@ -91,6 +91,8 @@
     "test:word-spelling": "sh -c '\"${FORCED_ALIGN_PYTHON:-$HOME/.cache/forced-align/venv/bin/python}\" scripts/test_word_spelling.py'",
     "test:word-order": "sh -c '\"${FORCED_ALIGN_PYTHON:-$HOME/.cache/forced-align/venv/bin/python}\" scripts/test_word_order.py'",
     "test:word-held": "sh -c '\"${FORCED_ALIGN_PYTHON:-$HOME/.cache/forced-align/venv/bin/python}\" scripts/test_word_held.py'",
+    "test:word-further": "sh -c '\"${FORCED_ALIGN_PYTHON:-$HOME/.cache/forced-align/venv/bin/python}\" scripts/test_word_further.py'",
+    "test:word-part": "sh -c '\"${FORCED_ALIGN_PYTHON:-$HOME/.cache/forced-align/venv/bin/python}\" scripts/test_word_part.py'",
     "test:word-agree": "sh -c '\"${FORCED_ALIGN_PYTHON:-$HOME/.cache/forced-align/venv/bin/python}\" scripts/test_word_agree.py'",
     "ayat:published": "tsx scripts/published-timings.ts",
     "timings:feedback": "tsx scripts/timing-feedback.ts",

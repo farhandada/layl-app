@@ -28,6 +28,8 @@ export type TimedAyah = {
    */
   wordStarts?: number[];
   wordOrder?: number[];
+  groupStarts?: number[];
+  groupFirst?: number[];
 };
 
 export type AyahTimelineData = {
@@ -238,10 +240,13 @@ export default function FollowAlong({
   // does. A glide only from the word before while playing; a seek, a new
   // ayah or a pause places it. Paused, once, on the element's own time.
   const [wordsOn, setWordsOn] = useWordLightPreference();
-  const hasWords = timeline.ayat.some((a) => a.wordStarts);
+  const hasWords = timeline.ayat.some((a) => a.wordStarts || a.groupStarts);
   const activeEntry = active >= 0 ? timeline.ayat[active] : null;
-  const wordStarts = wordsOn ? activeEntry?.wordStarts : undefined;
-  const wordOrder = activeEntry?.wordOrder;
+  // An ayah lit in part (lib/word-light.ts): the same light, some of its
+  // starts lighting several words together. `groupFirst` says which.
+  const wordStarts = wordsOn ? (activeEntry?.wordStarts ?? activeEntry?.groupStarts) : undefined;
+  const wordOrder = activeEntry?.wordStarts ? activeEntry.wordOrder : undefined;
+  const groupFirst = activeEntry?.wordStarts ? undefined : activeEntry?.groupFirst;
   const pausedAt = isPlaying ? null : currentTime;
   const patchLayerRef = useRef<HTMLLIElement>(null);
   const patchRef = useRef<WordPatch | null>(null);
@@ -263,8 +268,16 @@ export default function FollowAlong({
     const spans = li ? Array.from(li.querySelectorAll<HTMLElement>("[data-word]")) : [];
     // Start i lights word wordOrder[i]: a reciter going back inside the
     // ayah has more starts than words (lib/word-light.ts).
-    const wordOf = (i: number) => (wordOrder ? wordOrder[i] : i);
-    if (wordOrder ? wordOrder.some((k) => k >= spans.length) : spans.length !== wordStarts.length) {
+    const wordOf = (i: number) => (groupFirst ? groupFirst[i] : wordOrder ? wordOrder[i] : i);
+    // The last word start i lights: itself, but for a group lit together.
+    const lastOf = (i: number) => (groupFirst ? (i + 1 < groupFirst.length ? groupFirst[i + 1] : spans.length) - 1 : wordOf(i));
+    if (
+      groupFirst
+        ? groupFirst.length !== wordStarts.length || groupFirst[groupFirst.length - 1] >= spans.length
+        : wordOrder
+          ? wordOrder.some((k) => k >= spans.length)
+          : spans.length !== wordStarts.length
+    ) {
       patch.hide();
       return;
     }
@@ -279,16 +292,17 @@ export default function FollowAlong({
       if (first || !prev || prev.entry !== activeEntry || prev.index !== index) {
         first = false;
         const word = index < 0 ? -1 : wordOf(index);
-        spans.forEach((el, i) => el.toggleAttribute("data-now", i === word));
+        const last = index < 0 ? -1 : lastOf(index);
+        spans.forEach((el, i) => el.toggleAttribute("data-now", i >= word && i <= last && index >= 0));
         if (index < 0) patch.hide();
         else
-          patch.show(spans[word], {
+          patch.show(last > word ? spans.slice(word, last + 1) : spans[word], {
             // On to the next word as said; going back is placed, like a seek.
             glide:
               isPlaying &&
               prev?.entry === activeEntry &&
               prev.index === index - 1 &&
-              wordOf(index - 1) === word - 1,
+              lastOf(index - 1) === word - 1,
             fadeIn: fadeInRef.current,
           });
         fadeInRef.current = false;
@@ -306,7 +320,7 @@ export default function FollowAlong({
       watch.disconnect();
       spans.forEach((el) => el.removeAttribute("data-now"));
     };
-  }, [open, wordStarts, wordOrder, activeEntry, activeAyah, isPlaying, readTime, pausedAt]);
+  }, [open, wordStarts, wordOrder, groupFirst, activeEntry, activeAyah, isPlaying, readTime, pausedAt]);
   const toggleWords = () => {
     fadeInRef.current = !wordsOn;
     setWordsOn(!wordsOn);

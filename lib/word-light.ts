@@ -53,6 +53,71 @@ export function parseWords(raw: unknown): MeasuredAyahWords[] | null {
 }
 
 /**
+ * An ayah lit word by word in part (the owner, Dec 14 2026: "if an ayah has
+ * most of it lit but some not, thats fine"; unproven words "light
+ * together"). `starts[i]` lights the words from `first[i]` up to the word
+ * before `first[i + 1]` (the last, to the ayah's end): one word where it
+ * was proven, several where the words between two proven starts were not.
+ * Every start is a proven word's, or the ayah's own: the light never
+ * changes on a guess. Text order only, and never an ayah all of whose
+ * words passed (that is `MeasuredAyahWords`). Kept apart from `words` so
+ * Discover, which offers only passages lit all the way, never counts one.
+ */
+export type MeasuredAyahGroups = {
+  ayah: number;
+  at: number;
+  starts: number[];
+  first: number[];
+  /**
+   * Nothing of this ayah was proven: its words lit at the alignment's own
+   * starts, unchecked. The owner's call (Dec 14 2026, "The last 0.4%": best
+   * guess there, so every ayah moves), and the one place a word is lit on
+   * a guess. Marked so it can be counted, and dropped the day it is proven.
+   */
+  guess?: true;
+};
+
+/** Groups for one ayah as served. */
+export type AyahGroups = { starts: number[]; first: number[] };
+
+/** The stored groups; none where nobody measured, or under another measurer. */
+export function parseWordGroups(raw: unknown): MeasuredAyahGroups[] {
+  if (!raw || typeof raw !== "object") return [];
+  const row = raw as Record<string, unknown>;
+  if (row.wordsCheck !== WORDS_VERSION || !Array.isArray(row.wordGroups)) return [];
+  const out: MeasuredAyahGroups[] = [];
+  for (const w of row.wordGroups as Record<string, unknown>[]) {
+    const ayah = Number(w?.ayah);
+    const at = Number(w?.at);
+    const starts = Array.isArray(w?.starts) ? (w.starts as unknown[]).map(Number) : [];
+    const first = Array.isArray(w?.first) ? (w.first as unknown[]).map(Number) : [];
+    if (!Number.isInteger(ayah) || ayah < 0 || !Number.isFinite(at)) continue;
+    // One group is the ayah lit whole: nothing to store.
+    if (starts.length < 2 || first.length !== starts.length || first[0] !== 0) continue;
+    if (!starts.every((s, i) => Number.isFinite(s) && (i === 0 || s > starts[i - 1]))) continue;
+    if (!first.every((k, i) => Number.isInteger(k) && (i === 0 || k > first[i - 1]))) continue;
+    out.push({ ayah, at, starts, first, ...(w.guess === true ? { guess: true as const } : {}) });
+  }
+  return out;
+}
+
+/** The groups for one timing (original offsets), or null: as `wordsFor`. */
+export function groupsFor(
+  measured: MeasuredAyahGroups[],
+  timing: { ayah: number; startSeconds: number },
+  wordCount: number,
+): AyahGroups | null {
+  const hit = measured.find((m) => m.ayah === timing.ayah && Math.abs(m.at - timing.startSeconds) <= SAME_START_SECONDS);
+  if (!hit || hit.first[hit.first.length - 1] >= wordCount) return null;
+  return { starts: hit.starts, first: hit.first };
+}
+
+/** The words (indices into the text) group `i` lights: first and last. */
+export function groupWords(first: number[], i: number, wordCount: number): [number, number] {
+  return [first[i], (i + 1 < first.length ? first[i + 1] : wordCount) - 1];
+}
+
+/**
  * How far a stored start may sit from the one a word list was measured
  * against and still be that recitation of the ayah. Copied, not measured,
  * so anything beyond rounding means the ayah was re-timed after its words.

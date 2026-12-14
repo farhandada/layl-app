@@ -5,7 +5,7 @@ import { clearOfAyat } from "@/lib/gap-skip";
 import { withPasses } from "@/lib/missed-passes";
 import { ayahOwnText, basmalaText, loadBySurah } from "@/lib/quran-corpus";
 import { translationOf } from "@/lib/translation";
-import { leadWordStarts, startsInEditedTime, wordsFor } from "@/lib/word-light";
+import { groupsFor, leadWordStarts, startsInEditedTime, wordsFor } from "@/lib/word-light";
 
 export type TimedAyah = {
   ayah: number;
@@ -25,6 +25,14 @@ export type TimedAyah = {
    * inside the ayah (lib/word-light.ts); absent, start i lights word i.
    */
   wordOrder?: number[];
+  /**
+   * An ayah lit word by word in part (lib/word-light.ts): `groupStarts[i]`
+   * lights the words from `groupFirst[i]` up to the one before
+   * `groupFirst[i + 1]`. Never beside `wordStarts`, which stays "every
+   * word proven" (Discover offers only those).
+   */
+  groupStarts?: number[];
+  groupFirst?: number[];
 };
 
 /**
@@ -68,9 +76,14 @@ export function timedAyat(
 
       const start = edited ? toEditedTime(edited, t.startSeconds) : t.startSeconds;
       const end = edited ? toEditedTime(edited, t.endSeconds) : t.endSeconds;
-      const measured = wordsFor(timeline.words, t, text.split(/\s+/).filter(Boolean).length);
+      const wordCount = text.split(/\s+/).filter(Boolean).length;
+      const measured = wordsFor(timeline.words, t, wordCount);
       const wordStarts = measured
         ? startsInEditedTime(measured.starts, edited ? (x) => toEditedTime(edited, x) : null)
+        : null;
+      const groups = measured ? null : groupsFor(timeline.wordGroups, t, wordCount);
+      const groupStarts = groups
+        ? startsInEditedTime(groups.starts, edited ? (x) => toEditedTime(edited, x) : null)
         : null;
 
       return {
@@ -84,6 +97,7 @@ export function timedAyat(
         confidence: t.confidence,
         ...(wordStarts ? { wordStarts } : {}),
         ...(wordStarts && measured?.order ? { wordOrder: measured.order } : {}),
+        ...(groupStarts && groups ? { groupStarts, groupFirst: groups.first } : {}),
       };
     })
     .filter((a) => a !== null)
@@ -107,6 +121,7 @@ export function timedAyat(
   // and never ahead of their ayah as served.
   for (const a of ayat) {
     if (a.wordStarts) a.wordStarts = leadWordStarts(a.wordStarts, a.startSeconds, ONSET_LEAD_SECONDS);
+    if (a.groupStarts) a.groupStarts = leadWordStarts(a.groupStarts, a.startSeconds, ONSET_LEAD_SECONDS);
   }
   return ayat;
 }

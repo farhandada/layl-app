@@ -144,6 +144,8 @@ MAX_BACK_FURTHER = 3
 REREAD_BEFORE = 2.5
 REREAD_AFTER = 1.0
 DEBUG = bool(os.environ.get("WORDS_DEBUG"))
+# The proof of `lit_in_part` (scripts/test_word_part.py has what it showed).
+PARTS_ALWAYS = bool(os.environ.get("WORDS_PARTS_ALWAYS"))
 
 MARKS = re.compile(r"[ً-ٰٟۖ-ۭـ]")
 
@@ -225,6 +227,7 @@ def sim(a, b):
 TOKEN_LETTERS = {}
 # Why the last rule 2 or 3 refused, for the refusal ledger: no verdict reads it.
 LAST_FAULT = {}
+LAST_PAIRS = {}
 # What rule 3 heard in the stretch it refused: (from, to, [(word, time)]).
 HELD_HEARD = []
 
@@ -392,6 +395,11 @@ def agree(text_words, forced_starts, free, own=None):
             continue
         again.append(x)
         again_at.append(round(float(at), 2))
+    # What this reading found, word by word, for an ayah lit in part
+    # (`lit_in_part`): each word's distance from its pair (None unheard),
+    # and the tokens heard again with their times.
+    LAST_PAIRS["matched"] = list(matched)
+    LAST_PAIRS["again"] = list(zip(again, again_at))
     if again:
         if DEBUG:
             print(f"    rule 2: heard again {again} at {again_at}", flush=True)
@@ -528,6 +536,72 @@ def a_word_further(words, start, order, jumps, fault):
                 return (order[:i] + [m - 1] + order[i:],
                         jumps[:q] + [(i, x)] + [(k + 1, y) for k, y in jumps[q + 1:]])
     return None
+
+
+def groups_in_part(words, at, proven, again, ayah_start, nxt, holds):
+    """The spans an ayah is lit in, in part: [[first word, last word, when
+    lit]], or None where that is the whole ayah. The rules are
+    `lit_in_part`'s (in `measure`), which gives this each word's start
+    (`at`), whether it is proven, the tokens rule 2 heard again with their
+    times, and `holds(lo, hi, a, b)`: what the stretch a-b, read alone,
+    holds that could be another word, or None where it cannot be shown to
+    be these words at all."""
+    n = len(words)
+    spans = []
+    for q in range(n):
+        if proven[q] and (not spans or at[q] > spans[-1][2] + MIN_WORD_SECONDS):
+            spans.append([q, q, at[q]])
+        elif spans:
+            spans[-1][1] = q
+        else:
+            spans.append([0, q, ayah_start])
+    # The first word not proven and the first proven one no later than the
+    # ayah's own start: nothing to tell them apart by.
+    if len(spans) > 1 and spans[1][2] <= spans[0][2] + MIN_WORD_SECONDS:
+        spans[1][0] = 0
+        del spans[0]
+    read = {}
+
+    def outside(i, token):
+        # The word of the ayah outside span i that `token` is, nearest
+        # first; None if it is one of the span's own, or no word of the ayah.
+        lo, hi = spans[i][0], spans[i][1]
+        if len(norm(token)) < 2 or any(sim(token, words[j]) >= 0.8 for j in range(lo, hi + 1)):
+            return None
+        near = [j for j in range(n) if not lo <= j <= hi and sim(token, words[j]) >= 0.8]
+        return min(near, key=lambda j: min(abs(j - lo), abs(j - hi))) if near else None
+
+    while len(spans) > 1:
+        ends = [sp[2] for sp in spans[1:]] + [nxt]
+        found = None
+        for token, x in again:
+            i = next((i for i, sp in enumerate(spans) if sp[2] <= x < ends[i]), None)
+            j = None if i is None else outside(i, token)
+            if j is not None:
+                found = (i, j)
+                break
+        if found is None:
+            for i, sp in enumerate(spans):
+                a, b = sp[2], ends[i]
+                if (sp[0] == sp[1] and b - a < HELD_SECONDS) or b - a < 0.3:
+                    continue
+                key = (sp[0], sp[1], round(a, 2), round(b, 2))
+                if key not in read:
+                    read[key] = holds(sp[0], sp[1], a, b)
+                if read[key] is None:
+                    return None  # not shown to be these words: the ayah whole
+                j = next((j for j in (outside(i, w) for w in read[key]) if j is not None), None)
+                if j is not None:
+                    found = (i, j)
+                    break
+        if found is None:
+            break
+        # The span takes in that word and everything between.
+        i, j = found
+        k = next(x for x, sp in enumerate(spans) if sp[0] <= j <= sp[1])
+        a, b = min(i, k), max(i, k)
+        spans[a:b + 1] = [[spans[a][0], spans[b][1], spans[a][2]]]
+    return spans if len(spans) > 1 else None
 
 
 def run(model, seg):
@@ -745,7 +819,7 @@ def measure(proc, model, corpus, job):
     # Some entries only (`only`: [[ayah, startSeconds]]), every entry still
     # there to bound its neighbours' windows as in a full run.
     only = {(a, round(at, 2)) for a, at in spec["only"]} if spec.get("only") is not None else None
-    out, checked, refused = [], 0, []
+    out, checked, refused, parts, shadow = [], 0, [], [], []
     for k, t in enumerate(timings):
         if only is not None and (t["ayah"], round(t["startSeconds"], 2)) not in only:
             continue
@@ -776,9 +850,15 @@ def measure(proc, model, corpus, job):
         logp = torch.cat([logp, torch.full((1, logp.shape[1], 1), STAR_LOGP)], dim=-1)
 
         why = []
+        outer_why = why
 
-        def aligned_starts(said, lp, offset, r):
-            """Rule 1: where each of `said` starts in frames `lp`, or None."""
+        def aligned_starts(said, lp, offset, r, marks=None):
+            """Rule 1: where each of `said` starts in frames `lp`, or None.
+
+            With `marks` (a list), no word refuses the rest: every start is
+            returned and `marks` says which words passed (`lit_in_part`);
+            nothing is added to `why`."""
+            why = outer_why if marks is None else []
             # star, word, star, word, ... star: a pause may fall between any
             # two words (a waqf mid-ayah, a breath); without the star it would
             # be charged to the letters either side.
@@ -808,7 +888,10 @@ def measure(proc, model, corpus, job):
                 score = sum(s.score * (s.end - s.start) for s in letters) / max(1, frames)
                 s0 = offset + spans[a].start * r
                 s1 = offset + spans[b].end * r
-                if score < MIN_SCORE or s1 - s0 < MIN_WORD_SECONDS:
+                low = score < MIN_SCORE or s1 - s0 < MIN_WORD_SECONDS
+                if marks is not None:
+                    marks.append(not low)
+                elif low:
                     why.append({"rule": 1, "word": said[len(starts)], "score": round(float(score), 3),
                                 "seconds": round(float(s1 - s0), 3)})
                     return None
@@ -947,6 +1030,78 @@ def measure(proc, model, corpus, job):
             order[:] = said
             return holds_up(said, starts, heard)
 
+        def lit_in_part():
+            """A refused ayah lit in part: (starts, first) or None.
+
+            The owner, Dec 14 2026: "if an ayah has most of it lit but some
+            not, thats fine", the words not proven to "light together" (not
+            at a best guess). In the text's order, as first aligned:
+
+            - a word is proven by itself: rule 1, and its own pair in the
+              free reading within AGREE_SECONDS (rule 2 for one word);
+            - the light changes only when a proven word starts. A word not
+              proven is lit together with the proven word before it (before
+              the first, from the ayah's own start), until the next proven
+              word starts;
+            - whatever is lit, a word or a group, holds only its own words:
+              a token rule 2 heard again there, or one the stretch read
+              alone holds (rule 3, for every group and every word held
+              HELD_SECONDS), that is a word of the ayah outside it widens
+              the group to take that word in. A reciter going back becomes
+              one group over what he said twice. Widened to the whole ayah,
+              nothing is stored: it lights whole, as before;
+            - and the ayah is heard as this text by rule 2's own bar
+              (MIN_HEARD of its words heard at all), or a few common words
+              pairing by chance would light another text's stretch.
+            """
+            n = len(words)
+            marks = []
+            at = aligned_starts(words, logp, start, ratio, marks)
+            if at is None or n < 2:
+                return None
+            LAST_PAIRS.clear()
+            agree(words, at, free, (t["startSeconds"], nxt))
+            matched = LAST_PAIRS.get("matched") or [None] * n
+            again = LAST_PAIRS.get("again") or []
+            if sum(m is not None for m in matched) < n * MIN_HEARD:
+                return None
+            proven = [marks[q] and matched[q] is not None and matched[q] <= AGREE_SECONDS for q in range(n)]
+
+            def holds(lo, hi, a, b):
+                """The stretch a-b read alone: the tokens that could be another word."""
+                lp, _, heard = frames(a, min(b, end))
+                tokens = [w for w, _ in heard]
+                if lo != hi:
+                    # Mostly something that is no word of this ayah: not
+                    # shown to be these words at all. A Basmala stored from
+                    # 0.1s with its last word at 54.5s (Dec 14 2026, the
+                    # sample) made a group of three words 54 seconds long,
+                    # over the isti'adha and whatever else came before it.
+                    strange = [w for w in tokens if len(norm(w)) >= 2 and max(sim(w, x) for x in words) < 0.6]
+                    if len(strange) > max(2, hi - lo + 1):
+                        if DEBUG:
+                            print(f"    in part: {a:.1f}-{b:.1f}s holds {len(strange)} tokens of no word here", flush=True)
+                        return None
+                    return tokens
+                # One word: rule 3 as it stands, pieces of itself and its
+                # second look included.
+                w = another_word_in(words, lo, tokens)
+                if w is not None and not frames_hold_another(
+                        lp.cpu(), words, lo, lambda f, said: path_nats(f, said, vocab, delim, blank, star)):
+                    w = None
+                return [] if w is None else [w]
+
+            spans = groups_in_part(words, [float(x) for x in at], proven, again, float(t["startSeconds"]), float(nxt), holds)
+            if spans is None:
+                return None
+            lit = [round(sp[2], 2) for sp in spans]
+            if any(y <= x for x, y in zip(lit, lit[1:])):
+                return None
+            if DEBUG:
+                print("    in part: " + " | ".join(
+                    f"{' '.join(words[sp[0]:sp[1] + 1])}@{sp[2]:.1f}" for sp in spans), flush=True)
+            return lit, [sp[0] for sp in spans]
+
         order = list(range(len(words)))
         HELD_HEARD.clear()
         starts = aligned_starts(words, logp, start, ratio)
@@ -1051,12 +1206,37 @@ def measure(proc, model, corpus, job):
             # ledger): a change that loosens one check need only read again
             # the ayat that check refused. Empty = not known: read again.
             refused.append({"ayah": t["ayah"], "at": t["startSeconds"], "why": why})
+            part = lit_in_part()
+            if part is not None:
+                parts.append({"ayah": t["ayah"], "at": t["startSeconds"], "starts": part[0], "first": part[1]})
+            else:
+                # Nothing of it proven: lit at the alignment's own starts,
+                # a guess and marked one. The owner's call, Dec 14 2026,
+                # asked which corner to cut to have every ayah move: "The
+                # last 0.4%" (best guess there, some words early or late).
+                # Only here: wherever anything can be proven, it is.
+                at = aligned_starts(words, logp, start, ratio, []) if len(words) > 1 else None
+                spans = []
+                for q, x in enumerate(at or []):
+                    x = round(float(x), 2)
+                    if not spans or x > spans[-1][1]:
+                        spans.append((q if spans else 0, x))
+                if len(spans) > 1:
+                    parts.append({"ayah": t["ayah"], "at": t["startSeconds"], "starts": [x for _, x in spans],
+                                  "first": [q for q, _ in spans], "guess": True})
             continue
+        if PARTS_ALWAYS and order != list(range(len(words))):
+            # For the proof only: what the ayah would be lit as in part,
+            # beside the order that passed, to hold one against the other.
+            part = lit_in_part()
+            shadow.append({"ayah": t["ayah"], "at": t["startSeconds"],
+                           **({} if part is None else {"starts": part[0], "first": part[1]})})
         entry = {"ayah": t["ayah"], "at": t["startSeconds"], "starts": [round(s, 2) for s in starts]}
         if order != list(range(len(words))):
             entry["order"] = order
         out.append(entry)
-    json.dump({"ayat": out, "checked": checked, "passed": len(out), "refused": refused}, open(job["out"], "w"))
+    json.dump({"ayat": out, "checked": checked, "passed": len(out), "refused": refused, "parts": parts,
+               **({"shadow": shadow} if PARTS_ALWAYS else {})}, open(job["out"], "w"))
     print(f"words {len(out)}/{checked} {job['audio']}", flush=True)
 
 

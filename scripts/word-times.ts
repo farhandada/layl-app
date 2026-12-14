@@ -50,11 +50,12 @@ import { partialCopy } from "@/lib/partial-copy";
 import { parseAyahTimeline } from "@/lib/ayah-timeline";
 import { makeClips } from "@/lib/clips";
 import { sectionEnds } from "@/lib/quran-sections";
-import { WORDS_VERSION, parseWords } from "@/lib/word-light";
+import { WORDS_VERSION, parseWordGroups, parseWords } from "@/lib/word-light";
 import {
   jobSeconds,
   measuredWindows,
   measureWordTimes,
+  mergedGroups,
   mergedWords,
   reuseMeasured,
   storedWords,
@@ -260,6 +261,8 @@ async function main() {
   await fs.mkdir(CACHE, { recursive: true });
   const results = new Map<string, WordTimesResult>();
   let failed = 0;
+  // Refused ayat lit in part, as measured (not as written: a cached row counts none).
+  let partly = 0;
   for (const d of due) {
     const cached = await fs.readFile(d.cache, "utf8").then((s) => JSON.parse(s) as CacheFile).catch(() => null);
     if (!cached) continue;
@@ -308,7 +311,14 @@ async function main() {
         continue;
       }
       await keep({ id: d.t.id, ayahTimings: now });
-      const words = d.only ? { ...storedWords(r), words: mergedWords(d.timings, parseWords(now) ?? [], r.ayat) } : storedWords(r);
+      const merged = d.only ? mergedWords(d.timings, parseWords(now) ?? [], r.ayat) : r.ayat;
+      const words = d.only
+        ? {
+            ...storedWords(r),
+            words: merged,
+            wordGroups: mergedGroups(d.timings, merged, parseWordGroups(now), r.parts ?? [], d.only),
+          }
+        : storedWords(r);
       await prisma.track.update({
         where: { id: d.t.id },
         data: { ayahTimings: { ...now, ...words } as Prisma.InputJsonValue },
@@ -409,7 +419,13 @@ async function main() {
               () => {},
             );
           }
-          console.log(`${label}: ${r.passed}/${r.checked} ayat word by word`);
+          const parts = r.parts?.length ?? 0;
+          partly += parts;
+          const guessed = r.parts?.filter((g) => g.guess).length ?? 0;
+          console.log(
+            `${label}: ${r.passed}/${r.checked} ayat word by word` +
+              `${parts ? `, ${parts - guessed} in part${guessed ? `, ${guessed} by guess` : ""}` : ""}`,
+          );
         }
         deadChunks = out.some(Boolean) ? 0 : deadChunks + 1;
       } finally {
@@ -452,7 +468,7 @@ async function main() {
   }
   console.log(
     `${passed}/${checked} ayat word by word (${checked ? ((100 * passed) / checked).toFixed(1) : "0"}%), ` +
-      `${written} recording(s) written${failed ? `, ${failed} not` : ""}`,
+      `${partly ? `${partly} more in part, ` : ""}${written} recording(s) written${failed ? `, ${failed} not` : ""}`,
   );
   await prisma.$disconnect();
   if (failed) process.exit(1);

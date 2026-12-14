@@ -10,7 +10,7 @@
  *
  * Times here are offsets in the **original** recording, matching editMap.
  */
-import { parseWords, type MeasuredAyahWords } from "@/lib/word-light";
+import { parseWordGroups, parseWords, type MeasuredAyahGroups, type MeasuredAyahWords } from "@/lib/word-light";
 
 /**
  * What the current aligner writes, and the only thing `pnpm ayat:align` treats
@@ -137,6 +137,8 @@ export type AyahTimeline = {
    * beside `wordsCheck`.
    */
   words: MeasuredAyahWords[] | null;
+  /** Ayat lit word by word in part (lib/word-light.ts); empty where none. */
+  wordGroups: MeasuredAyahGroups[];
 };
 
 /**
@@ -245,6 +247,7 @@ export function parseAyahTimeline(value: unknown): AyahTimeline | null {
             .sort((a, b) => a.fromSeconds - b.fromSeconds)
         : null,
     words: parseWords(raw),
+    wordGroups: parseWordGroups(raw),
   };
 }
 

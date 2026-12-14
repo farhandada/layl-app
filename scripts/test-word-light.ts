@@ -10,8 +10,17 @@
  */
 import { parseAyahTimeline } from "../lib/ayah-timeline";
 import { timedAyat } from "../lib/track-ayat";
-import { mergedWords, reuseMeasured, unlitEntries, wordEntries } from "../lib/word-times";
-import { WORDS_VERSION, leadWordStarts, parseWords, startsInEditedTime, wordAt, wordIndexAt } from "../lib/word-light";
+import { mergedGroups, mergedWords, reuseMeasured, storedWords, unlitEntries, wordEntries } from "../lib/word-times";
+import {
+  WORDS_VERSION,
+  groupWords,
+  leadWordStarts,
+  parseWordGroups,
+  parseWords,
+  startsInEditedTime,
+  wordAt,
+  wordIndexAt,
+} from "../lib/word-light";
 
 let fail = 0;
 const check = (label: string, ok: boolean, detail = "") => {
@@ -182,6 +191,44 @@ check("wordIndexAt: after the last", wordIndexAt([1, 2, 3], 9) === 2);
   check("its passing entry comes with it", same?.passed === 1 && same.ayat[0].ayah === 13);
   check("an entry not read then is read again", reuseMeasured(cached, [[12, 40], [15, 60]]) === null);
   check("an entry re-timed since is read again", reuseMeasured(cached, [[13, 46.5]]) === null);
+}
+
+console.log("\n=== an ayah lit in part (the owner, Dec 14 2026) ===");
+{
+  // Ar-Rahman 13, its two middle words not proven: lit with the first.
+  const part = { ayah: 13, at: 46, starts: [46.37, 49.87], first: [0, 3] };
+  const got = ayah13(row([], { wordGroups: [part] }));
+  check("groups served", Boolean(got?.groupStarts), JSON.stringify([got?.groupStarts, got?.groupFirst]));
+  check("never as words: Discover counts only an ayah lit all the way", got?.wordStarts === undefined);
+  check("served 0.12s early, as word starts are", Math.abs((got?.groupStarts?.[1] ?? 0) - (49.87 - 0.12)) < 1e-6);
+  check("the first group lights words 0 to 2", String(groupWords(part.first, 0, 4)) === "0,2");
+  check("the last lights to the ayah's end", String(groupWords(part.first, 1, 4)) === "3,3");
+  const both = ayah13(row([{ ayah: 13, at: 46, starts: starts13 }], { wordGroups: [part] }));
+  check("every word proven wins over a part", Boolean(both?.wordStarts) && both?.groupStarts === undefined);
+  check("re-timed since: lit whole", ayah13(row([], { wordGroups: [{ ...part, at: 46.4 }] }))?.groupStarts === undefined);
+  check("another measurer's: lit whole", ayah13(row([], { wordGroups: [part], wordsCheck: WORDS_VERSION + 1 }))?.groupStarts === undefined);
+  const bad = (g: Record<string, unknown>) => parseWordGroups(row([], { wordGroups: [{ ...part, ...g }] })).length === 0;
+  check("one group is the ayah whole: not stored", bad({ starts: [46.37], first: [0] }));
+  check("not from the first word: refused", bad({ first: [1, 3] }));
+  check("groups out of order: refused", bad({ starts: [46.37, 49.87, 49.9], first: [0, 3, 2] }));
+  check("starts out of order: refused", bad({ starts: [49.87, 46.37] }));
+  check("more starts than groups: refused", bad({ starts: [46.37, 47, 49.87] }));
+  check("a group past the text's last word: lit whole", ayah13(row([], { wordGroups: [{ ...part, first: [0, 4] }] }))?.groupStarts === undefined);
+  const cut = ayah13(row([], { wordGroups: [part] }), cutInside);
+  check("an edit cut between its starts: lit whole", cut?.groupStarts === undefined);
+
+  const tl = timings.map((t) => ({ ayah: t.ayah, startSeconds: t.startSeconds }));
+  const old12 = { ayah: 12, at: 40, starts: [40.2, 43], first: [0, 2] };
+  const old13 = { ayah: 13, at: 46, starts: [46.37, 49.5], first: [0, 2] };
+  const m1 = mergedGroups(tl, [], [old12, old13], [part], [[13, 46]]);
+  check("read again: the new part takes the old one's place", m1.length === 2 && m1[1].starts[1] === 49.87);
+  check("not read: kept", m1[0] === old12);
+  check("read again and nothing proven now: dropped", mergedGroups(tl, [], [old12, old13], [], [[13, 46]]).length === 1);
+  check("now lit all the way: its part goes", mergedGroups(tl, [{ ayah: 13, at: 46, starts: starts13 }], [old13], [], [[13, 46]]).length === 0);
+  check("re-timed since: its part goes", mergedGroups([{ ayah: 13, startSeconds: 46.4 }], [], [old13], [], []).length === 0);
+  check("a full measuring writes its parts, or none", storedWords({ ayat: [], checked: 1, passed: 0 }).wordGroups.length === 0 && storedWords({ ayat: [], checked: 1, passed: 0, parts: [part] }).wordGroups.length === 1);
+  check("a guess is kept marked", parseWordGroups(row([], { wordGroups: [{ ...part, guess: true }] }))[0]?.guess === true && parseWordGroups(row([], { wordGroups: [part] }))[0]?.guess === undefined);
+  check("a partly lit ayah is still read by --refused", unlitEntries(tl, []).some(([a]) => a === 13));
 }
 
 if (fail) {

@@ -33,7 +33,16 @@ type Box = { x: number; y: number; w: number; h: number; r: number };
 export class WordPatch {
   private pills: HTMLElement[];
   private live = -1;
-  private word: HTMLElement | null = null;
+  /** What is lit: one word, or the words of a group lit together. */
+  private words: HTMLElement[] = [];
+  /**
+   * A group that runs onto more lines has a patch on each: the first line's
+   * is one of the two pills, the rest are copies made here as needed (an
+   * ayah partly lit, lib/word-light.ts; the owner, Dec 14 2026: the words
+   * not proven "light together").
+   */
+  private more: HTMLElement[] = [];
+  private moreLive = 0;
   private reducedMotion: boolean;
 
   constructor(private layer: HTMLElement) {
@@ -43,26 +52,32 @@ export class WordPatch {
   }
 
   /**
-   * Light `word`. `glide` asks for the patch to travel there, which it does
-   * only from the word before it on the same line. From the word before on
-   * the line above, the two crossfade; anywhere else (a new ayah, a seek)
-   * the old patch fades where it is and the other appears in place.
+   * Light `target`: a word, or several lit together. `glide` asks for the
+   * patch to travel there, which it does only from the word before it on
+   * the same line. From the word before on the line above, the two
+   * crossfade; anywhere else (a new ayah, a seek) the old patch fades where
+   * it is and the other appears in place.
    */
-  show(word: HTMLElement, opts: { glide?: boolean; fadeIn?: boolean } = {}) {
-    if (word === this.word && this.live >= 0) return;
-    const box = this.measure(word);
+  show(target: HTMLElement | HTMLElement[], opts: { glide?: boolean; fadeIn?: boolean } = {}) {
+    const words = Array.isArray(target) ? target : [target];
+    if (words.length === 0) return this.hide();
+    if (this.live >= 0 && words.length === this.words.length && words.every((w, i) => w === this.words[i])) return;
+    const [box, ...rest] = this.lines(words);
     const current = this.live >= 0 ? this.pills[this.live] : null;
-    const from = this.word && current ? this.measure(this.word) : null;
-    const sameLine =
-      from !== null && this.word?.closest("li") === word.closest("li") && Math.abs(from.y - box.y) < box.h * 0.5;
+    // Where the light is now: the last line of what was lit, which is where
+    // the next word carries on from.
+    const was = this.words.length ? this.lines(this.words) : [];
+    const from = current && was.length ? was[was.length - 1] : null;
+    const sameAyah = this.words[0]?.closest("li") === words[0].closest("li");
+    const sameLine = from !== null && sameAyah && Math.abs(from.y - box.y) < box.h * 0.5;
 
     // The word after, a line down in the same ayah (a glide asks for the next word).
-    const nextLine =
-      from !== null && !sameLine && this.word?.closest("li") === word.closest("li") && box.y > from.y;
-    if (current && sameLine && opts.glide && !this.reducedMotion) {
+    const nextLine = from !== null && !sameLine && sameAyah && box.y > from.y;
+    // Only one patch travels: from a group on several lines the others fade.
+    if (current && sameLine && was.length === 1 && opts.glide && !this.reducedMotion) {
       current.style.transition = `transform ${GLIDE_MS}ms ${CURVE}, width ${GLIDE_MS}ms ${CURVE}, height ${GLIDE_MS}ms ${CURVE}`;
       place(current, box);
-    } else if (current && nextLine && opts.glide && !this.reducedMotion) {
+    } else if (current && (nextLine || sameLine) && opts.glide && !this.reducedMotion) {
       // Onto the next line: the two cross, the old fading where it was as the
       // new fades in under the next word. Off-then-on read as a jump here
       // (owner, Dec 3 2026: "cleaner" from the top line to the lower; picked
@@ -88,22 +103,73 @@ export class WordPatch {
       next.style.transition = opts.fadeIn ? `opacity ${FADE_IN_MS}ms ease-out` : "none";
       next.style.opacity = "1";
     }
-    this.word = word;
+    this.restOf(rest, opts.glide && !this.reducedMotion ? WRAP_MS : opts.fadeIn ? FADE_IN_MS : 0);
+    this.words = words;
   }
 
   /** No word lit: between words' ayat, before the first, or switched off. */
   hide() {
     if (this.live >= 0) fadeOut(this.pills[this.live]);
+    this.restOf([], 0);
     this.live = -1;
-    this.word = null;
+    this.words = [];
   }
 
   /** The text moved under it (size, English, a resize): follow at once. */
   relayout() {
-    if (this.live < 0 || !this.word) return;
+    if (this.live < 0 || !this.words.length) return;
+    const [box, ...rest] = this.lines(this.words);
     const pill = this.pills[this.live];
     pill.style.transition = "none";
-    place(pill, this.measure(this.word));
+    place(pill, box);
+    if (rest.length !== this.moreLive) return this.restOf(rest, 0);
+    rest.forEach((b, i) => {
+      this.more[i].style.transition = "none";
+      place(this.more[i], b);
+    });
+  }
+
+  /** The patches for a group's lines after its first: placed, the old ones faded. */
+  private restOf(boxes: Box[], fadeMs: number) {
+    while (this.more.length < boxes.length) {
+      const copy = this.pills[0].cloneNode(false) as HTMLElement;
+      copy.style.opacity = "0";
+      this.layer.appendChild(copy);
+      this.more.push(copy);
+    }
+    this.more.forEach((pill, i) => {
+      if (i >= boxes.length) {
+        if (i < this.moreLive) fadeOut(pill);
+        return;
+      }
+      pill.style.transition = "none";
+      place(pill, boxes[i]);
+      pill.style.opacity = "0";
+      void pill.offsetWidth;
+      pill.style.transition = fadeMs ? `opacity ${fadeMs}ms ease-out` : "none";
+      pill.style.opacity = "1";
+    });
+    this.moreLive = boxes.length;
+  }
+
+  /** One box per line the words stand on, top line first. */
+  private lines(words: HTMLElement[]): Box[] {
+    const out: Box[] = [];
+    for (const word of words) {
+      const b = this.measure(word);
+      const line = out.find((o) => Math.abs(o.y - b.y) < b.h * 0.5);
+      if (!line) {
+        out.push(b);
+        continue;
+      }
+      const right = Math.max(line.x + line.w, b.x + b.w);
+      const bottom = Math.max(line.y + line.h, b.y + b.h);
+      line.x = Math.min(line.x, b.x);
+      line.y = Math.min(line.y, b.y);
+      line.w = right - line.x;
+      line.h = bottom - line.y;
+    }
+    return out.sort((p, q) => p.y - q.y);
   }
 
   private measure(word: HTMLElement): Box {
