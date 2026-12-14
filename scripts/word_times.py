@@ -1215,11 +1215,18 @@ def measure(proc, model, corpus, job):
                 # asked which corner to cut to have every ayah move: "The
                 # last 0.4%" (best guess there, some words early or late).
                 # Only here: wherever anything can be proven, it is.
-                at = aligned_starts(words, logp, start, ratio, []) if len(words) > 1 else None
+                # As near right as a guess can be (the owner, the same
+                # day: "make sure these are as accurate as possible dont
+                # cut corners for that but if its 100% not possible then
+                # yeah do what we can"): the light still changes only on a
+                # word the alignment itself is sure of (rule 1); a word it
+                # scored low is lit with the one before it, not on its own.
+                sure = []
+                at = aligned_starts(words, logp, start, ratio, sure) if len(words) > 1 else None
                 spans = []
                 for q, x in enumerate(at or []):
                     x = round(float(x), 2)
-                    if not spans or x > spans[-1][1]:
+                    if not spans or (sure[q] and x > spans[-1][1]):
                         spans.append((q if spans else 0, x))
                 if len(spans) > 1:
                     parts.append({"ayah": t["ayah"], "at": t["startSeconds"], "starts": [x for _, x in spans],
