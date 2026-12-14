@@ -591,7 +591,9 @@ self.addEventListener("fetch", (event) => {
    */
   if (
     request.mode === "navigate" &&
-    /^\/(admin|account\/(testers|timings|audio-log))(\/|$)/.test(url.pathname)
+    // Nor an invite's page: kept, it came back on the next tap of the same
+    // link as it was before joining, or before the circle filled.
+    /^\/(admin|account\/(testers|timings|audio-log)|c|g|join)(\/|$)/.test(url.pathname)
   ) {
     return;
   }

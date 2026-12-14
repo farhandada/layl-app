@@ -21,7 +21,7 @@
  * "daily totals for everyone together" is UsageCount (lib/usage-events.ts). A
  * new per-person table, tracker or service means a line here first.
  */
-export const POLICY_UPDATED = "13 December 2026";
+export const POLICY_UPDATED = "14 December 2026";
 export const POLICY_CONTACT = "farhanmdada@gmail.com";
 
 const SUMMARY = [
@@ -84,8 +84,8 @@ export default function PrivacyPolicy() {
 
       <Section n={2}>
         <Item title="Your account.">
-          The name your invite was made with, the picture you choose (an emblem or an Arabic letter and a colour),
-          and your sign-in code.
+          The name your invite was made with, or the first name and initial you type when you join, the picture you
+          choose (an emblem or an Arabic letter and a colour), and your sign-in code.
         </Item>
         <Item title="Your listening.">
           What you play and where you left off, how many minutes you listen each day, and, for each reciter in Discover, how
@@ -169,8 +169,9 @@ export default function PrivacyPolicy() {
           Central time, and Layl keeps your minutes a second time under that day. Nothing else: not what you
           listened to, not when in the day, nothing from before you joined.
           Only someone with a circle’s invite link can
-          join it, and leaving takes you off its board at once. Whoever started a circle can remove someone
-          from it.
+          join it, including someone new to Layl. Anyone who opens that link sees the circle’s name and the names
+          of those in it, not their minutes. Leaving takes you off its board at once. Whoever started a circle can
+          remove someone from it.
         </p>
       </Section>
 

@@ -12,6 +12,7 @@
  * last seen, for "Opened 4 min ago" on the Testers screen; the owner asked
  * not to see it, and the column went with it.
  */
+import { sessionFrom, type Session } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
 const TTL_MS = 60_000;
@@ -47,6 +48,17 @@ export async function testerIsActive(accountId: string): Promise<boolean> {
   const active = row !== null && row.role === "listener" && row.disabledAt === null;
   cache.set(accountId, { active, checkedAt: now });
   return active;
+}
+
+/**
+ * The session a cookie stands for, or null for none: a tester switched off or
+ * deleted still holds a cookie that verifies. For the pages the proxy lets
+ * through signed out (app/c/[code]), which have to ask for themselves.
+ */
+export async function liveSession(token: string | undefined): Promise<Session | null> {
+  const session = await sessionFrom(token);
+  if (session?.role === "listener" && !(await testerIsActive(session.accountId))) return null;
+  return session;
 }
 
 /** Called by the Testers routes, so a switch-off doesn't wait out the cache. */

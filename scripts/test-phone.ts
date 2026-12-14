@@ -2465,6 +2465,83 @@ async function checkInAppGate(browser: Browser) {
 }
 
 /**
+ * A friend's circle link on a phone that has never signed in (the owner, Dec
+ * 14 2026: anyone a friend sends it to can join). Opening it changes nothing;
+ * two boxes and Join make the account, put it in the circle and go on to
+ * first-open's welcome. The button has to be reachable on the smallest
+ * iPhone, someone already on Layl needs a way that makes no second account,
+ * and Instagram's browser is walled off as other invites are.
+ */
+async function checkCircleJoin(browser: Browser) {
+  await import("dotenv/config");
+  const { formatInviteCode, newInviteCode } = await import("../lib/invite-code");
+  const { prisma } = await import("../lib/prisma");
+  const createTester = (name: string) => prisma.account.create({ data: { name, role: "listener", inviteCode: newInviteCode() } });
+  const host = await createTester("Phonecircle Host");
+  const circle = await prisma.circle.create({ data: { name: "test-phone circle", code: newInviteCode(), createdById: host.id, members: { create: { accountId: host.id } } } });
+  const url = `${BASE}/c/${formatInviteCode(circle.code)}`;
+  const members = () => prisma.circleMember.count({ where: { circleId: circle.id } });
+  const fresh = async (opts: Parameters<Browser["newContext"]>[0] = {}) => {
+    const from = `10.78.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}`;
+    const context = await browser.newContext({ ...DEVICE, ...opts, extraHTTPHeaders: { "x-forwarded-for": from } });
+    return { context, page: await context.newPage() };
+  };
+  try {
+    {
+      const { context, page } = await fresh({ viewport: { width: 375, height: 667 } });
+      await context.grantPermissions(["clipboard-read", "clipboard-write"]).catch(() => {});
+      await page.goto(url, { waitUntil: "networkidle" });
+      check("circlejoin: opening the link joins no one", (await members()) === 1, "");
+      const join = await page.getByRole("button", { name: "Join circle" }).boundingBox();
+      check("circlejoin: Join is on the first screen of a small iPhone", !!join && join.y + join.height <= 667 && join.height >= 48, JSON.stringify(join));
+      const copy = page.getByRole("button", { name: "Copy for the app" });
+      const signIn = page.getByRole("link", { name: "Sign in" });
+      check("circlejoin: someone already on Layl is offered Sign in and Copy", (await copy.count()) === 1 && (await signIn.getAttribute("href")) === `/login?next=${encodeURIComponent(`/c/${formatInviteCode(circle.code)}`)}`, "");
+      await page.fill('input[name="f"]', "phonecircle");
+      await page.fill('input[name="l"]', "n");
+      await page.getByRole("button", { name: "Join circle" }).click();
+      await page.getByText("Welcome", { exact: false }).first().waitFor({ timeout: 30_000 });
+      check("circlejoin: a newcomer is in the circle and welcomed", (await members()) === 2, "");
+      await page.goto(url, { waitUntil: "networkidle" });
+      check("circlejoin: the same link again opens the board", new URL(page.url()).pathname === `/circles/${circle.id}`, page.url());
+      await context.close();
+    }
+    {
+      // Someone signed out who is on Layl already: sign in, one tap, no second account.
+      const friend = await createTester("Phonecircle Friend");
+      const { context, page } = await fresh();
+      await page.goto(url, { waitUntil: "networkidle" });
+      await page.getByRole("link", { name: "Sign in" }).click();
+      await page.locator("input:not([type=hidden])").first().pressSequentially(friend.inviteCode!);
+      await page.getByRole("button", { name: "Join circle" }).waitFor({ timeout: 30_000 });
+      await page.getByRole("button", { name: "Join circle" }).click();
+      await page.waitForURL(`**/circles/${circle.id}`, { timeout: 30_000 });
+      check("circlejoin: signing in comes back to the circle and joins as them", (await members()) === 3 && (await page.locator('input[name="f"]').count()) === 0, "");
+      await context.close();
+    }
+    {
+      // The whole message pasted into the sign-in boxes.
+      const { context, page } = await fresh();
+      await page.goto(`${BASE}/login`, { waitUntil: "networkidle" });
+      await page.locator("input:not([type=hidden])").first().pressSequentially(circle.code);
+      await page.waitForURL("**/c/**", { timeout: 30_000 });
+      check("circlejoin: a circle code at sign-in leads to the circle", (await page.getByRole("button", { name: "Join circle" }).count()) === 1, "");
+      await context.close();
+    }
+    {
+      const IG = "Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 400.0.0.0 (iPhone17,1; iOS 26_1; en_US; en; scale=3.00; 1206x2622; 0)";
+      const { context, page } = await fresh({ userAgent: IG });
+      await page.goto(url, { waitUntil: "networkidle" });
+      check("circlejoin: Instagram is walled off", (await page.locator('[role="dialog"][aria-label="Open in your browser"]').count()) === 1, "");
+      await context.close();
+    }
+  } finally {
+    await prisma.circle.deleteMany({ where: { name: "test-phone circle" } });
+    await prisma.account.deleteMany({ where: { name: { startsWith: "Phonecircle" } } });
+  }
+}
+
+/**
  * Sideways by finger: synthetic touches on `selector`, from x0 to x1 at y,
  * through the pointer events use-sideways-pager.ts listens to.
  */
@@ -2681,6 +2758,7 @@ async function main() {
   try {
     console.log(`WebKit ${browser.version()} as ${DEVICE.viewport.width}x${DEVICE.viewport.height}, ${BASE}, surah ${SURAH}\n`);
     if (want("ingate")) await checkInAppGate(browser);
+    if (want("circlejoin")) await checkCircleJoin(browser);
     if (want("streak")) await checkStreakFirstPaint(browser);
     if (want("seeall")) await checkSeeAllLands(browser);
     if (want("fullheight")) await checkFullHeight(browser);

@@ -96,17 +96,24 @@ export async function circleInvite(rawCode: string): Promise<{ id: string; name:
 
 export async function joinCircle(accountId: string, rawCode: unknown): Promise<{ id: string }> {
   const code = typeof rawCode === "string" ? normalizeInviteCode(rawCode) : null;
-  const circle = code
-    ? await prisma.circle.findUnique({ where: { code }, select: { id: true, _count: { select: { members: true } } } })
-    : null;
-  if (!circle) throw new CircleError("That invite isn't active", 404);
-  const already = await membership(accountId, circle.id);
-  if (already) return { id: circle.id };
-  if (circle._count.members >= MAX_MEMBERS) throw new CircleError("This circle is full", 409);
-  const mine = await prisma.circleMember.count({ where: { accountId } });
-  if (mine >= MAX_CIRCLES) throw new CircleError(`You're in ${MAX_CIRCLES} circles already`, 409);
-  await prisma.circleMember.create({ data: { circleId: circle.id, accountId } });
-  return { id: circle.id };
+  if (!code) throw new CircleError("That invite isn't active", 404);
+  // Under the same lock as a newcomer's join, so two people tapping the last
+  // place in a circle can't both get it.
+  return prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('open-join'))`;
+    const circle = await tx.circle.findUnique({ where: { code }, select: { id: true, _count: { select: { members: true } } } });
+    if (!circle) throw new CircleError("That invite isn't active", 404);
+    const already = await tx.circleMember.findUnique({
+      where: { circleId_accountId: { circleId: circle.id, accountId } },
+      select: { circleId: true },
+    });
+    if (already) return { id: circle.id };
+    if (circle._count.members >= MAX_MEMBERS) throw new CircleError("This circle is full", 409);
+    const mine = await tx.circleMember.count({ where: { accountId } });
+    if (mine >= MAX_CIRCLES) throw new CircleError(`You're in ${MAX_CIRCLES} circles already`, 409);
+    await tx.circleMember.create({ data: { circleId: circle.id, accountId } });
+    return { id: circle.id };
+  });
 }
 
 /**

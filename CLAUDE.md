@@ -433,6 +433,13 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   the code always; groups at `/g/<code>` (an open one, `spots` set, takes a
   typed first name + initial up to its spots); one tutorial account resets on
   sign-in. Invite text must not parse as a link (`inviteMessage`).
+- **A circle link is open to anyone a friend sends it to** (the owner, Dec 14
+  2026; `app/c/[code]`, `lib/circle-newcomer.ts`): signed out, first name +
+  initial make an account in the circle; signed in, one button and never a
+  second account. New accounts count toward **50 on Layl** (`LAYL_SPOTS`),
+  someone already on Layl joins past it. Signed out it shows the circle's
+  title and members' names, never minutes. A circle code typed at sign-in
+  goes to its page. `pnpm test:accounts`, `pnpm test:phone circlejoin`.
 - **An invite opened inside Instagram (any app's browser) is walled off**
   until opened in the phone's own browser (`InAppGate`, the owner's pick):
   nothing to continue with there; Instagram blocks the auto-jump

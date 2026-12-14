@@ -5469,3 +5469,30 @@ two checks of `test:discover-arrive` (need a fourth passage to turn to) and
 Playwright, so the test's tap pauses it) and one of `test:accounts` ("A's
 follow is A's alone") — the local library has held four recordings lit
 word by word since Dec 11.
+
+### A circle link is open to anyone a friend sends it to (Dec 14 2026)
+
+The owner: "lets make it where its available for anyone if a friend shares
+the circle link for them to join... so they're able to join seamlessly". This
+reverses Nov 29 ("Circle links stay for people already on Layl ... turned
+down was a link that makes an account"). Asked whether such joins should get
+past the invite cap (42 of 45 taken then): "make the cap 50 now they count
+toward cap since im not sharing link on insta anymore". So they count, and
+stop at 50; the open link's row was raised to 50 too.
+
+- The signed-out page reuses the open link's sky and two boxes (approved Dec
+  9), not the signed-in scene, which would put the button below Safari's bar.
+- **The duplicate account is the trap**: a member's sign-in often lives only
+  in the Home Screen app, so their Safari looks like a stranger's. "Already
+  on Layl?" offers Sign in (comes back to the circle) and Copy for the app
+  (paste into Join with a code).
+- Account and membership are one transaction under the `open-join` lock, which
+  `joinCircle` now takes too: two taps on the last place made 9 members with
+  the lock removed (`pnpm test:accounts`).
+- Ten new accounts a day per address (a family on one wifi fills a circle);
+  the open link stays at three.
+- `/c/`, `/g/`, `/join/` are never answered from the page cache.
+- The privacy policy says link holders see the circle's title and names
+  (14 Dec 2026).
+- Walked in the Simulator: link → boxes → Join → "Welcome, Simjoin.".
+

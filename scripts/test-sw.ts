@@ -746,7 +746,7 @@ async function main() {
   // Settings → Testers lists sign-in codes behind a 15-minute unlock; a kept
   // copy would outlive it.
   {
-    for (const path of ["/account/testers", "/account/timings", "/admin", "/admin/import"]) {
+    for (const path of ["/account/testers", "/account/timings", "/admin", "/admin/import", "/c/K7QM-2XPA", "/join/K7QM-2XPA", "/g/K7QM-2XPA"]) {
       const { listeners } = load({ netResponse: response("PAGE") });
       const event = pageLoad(`https://app.test${path}`);
       listeners.fetch(event);

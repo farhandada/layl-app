@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { forgetCachedPages } from "@/lib/forget-pages";
 import { INVITE_CODE_LENGTH, codeFromTyping } from "@/lib/invite-code";
 
@@ -36,6 +36,15 @@ export default function LoginForm({
   const [error, setError] = useState<string | null>(initialError);
   const [pending, setPending] = useState(false);
 
+  // Back from a circle's page, Safari restores this one still waiting.
+  useEffect(() => {
+    const reset = (e: PageTransitionEvent) => {
+      if (e.persisted) setPending(false);
+    };
+    window.addEventListener("pageshow", reset);
+    return () => window.removeEventListener("pageshow", reset);
+  }, []);
+
   async function signIn(secret: string) {
     if (pending) return;
     setPending(true);
@@ -67,6 +76,11 @@ export default function LoginForm({
       // the password was accepted and the screen stayed on sign-in, empty —
       // seen three times in a row in the iOS Simulator. And a router
       // navigation would have reused screens rendered for the last person.
+      const { goto } = (await res.json().catch(() => ({}))) as { goto?: string };
+      if (goto) {
+        window.location.assign(goto);
+        return;
+      }
       await forgetCachedPages();
       window.location.replace(next);
     } catch {

@@ -78,6 +78,14 @@ export function openName(first: unknown, initial: unknown): string | null {
 }
 
 /**
+ * How many listeners Layl takes, counted by `listenersOnLayl`, for joins
+ * that aren't through an open link: a circle's (lib/circles.ts). The owner,
+ * Dec 14 2026: "make the cap 50 now, they count toward cap". An open link
+ * carries its own number (InviteGroup.spots), set to the same.
+ */
+export const LAYL_SPOTS = 50;
+
+/**
  * A new listener on an open link, or null once its spots are gone. The count
  * and the create happen under one lock, so two taps on the last spot can't
  * both get it. The link is spent as they join, like a group

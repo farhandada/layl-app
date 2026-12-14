@@ -71,6 +71,9 @@ function isPublic(pathname: string): boolean {
   if (pathname.startsWith("/join/")) return true;
   // A group invite's names, each signing its member in (app/g/[code]).
   if (pathname.startsWith("/g/")) return true;
+  // A circle's invite link: anyone a friend sends it to may join
+  // (app/c/[code]). The page and its button read the session themselves.
+  if (pathname.startsWith("/c/")) return true;
   // Owner/tester switch for building (app/api/dev/as). The route itself also
   // refuses outside development and from anywhere but this machine.
   if (process.env.NODE_ENV === "development" && pathname === "/api/dev/as") return true;

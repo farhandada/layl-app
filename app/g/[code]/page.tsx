@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { Check } from "lucide-react";
 import { GLASS, SkyBackdrop, Stars } from "@/components/first-open-sky";
 import JoinSubmit from "@/components/join-submit";
+import NameBoxes from "@/components/name-boxes";
 import { SESSION_COOKIE, sessionFrom } from "@/lib/auth";
 import { inviteCodeFromLink } from "@/lib/invite-code";
 import { findInviteGroup } from "@/lib/invite-group";
@@ -99,9 +100,6 @@ export default async function GroupInvitePage({
   );
 }
 
-const BOX =
-  "h-14 w-full rounded-2xl border-[1.5px] border-white/12 bg-white/[0.07] text-center text-xl font-semibold text-text outline-none placeholder:text-[#5d6a78] focus:border-accent";
-
 /**
  * An open link (InviteGroup.spots): two boxes, first name and last initial,
  * and Join (the owner's pick, Dec 9 2026: mock-up 1's boxes, worded "As
@@ -122,44 +120,7 @@ function OpenJoin({ code, spotsLeft, taken, spots, error, inSafari }: { code: st
         <p className="text-[15px] font-bold tracking-[0.25em] text-accent">LAYL</p>
         <h1 className="mt-3 text-[40px] leading-[1.05] font-black tracking-[-0.04em]">Join Layl</h1>
         <p className="mt-3 mb-7 text-[17px] text-muted">{full ? "Full for now" : "As friends will see you"}</p>
-        {!full && (
-          <form method="post" action={`/g/${code}/go`} className={`${GLASS} p-4`}>
-            <div className="flex gap-2.5">
-              <label className="min-w-0 flex-1 text-left">
-                <span className="mb-2 block pl-1 text-[13px] font-semibold text-muted">First</span>
-                <input
-                  name="f"
-                  required
-                  maxLength={24}
-                  autoComplete="off"
-                  autoCapitalize="words"
-                  autoCorrect="off"
-                  spellCheck={false}
-                  enterKeyHint="next"
-                  className={BOX}
-                />
-              </label>
-              <label className="w-[84px] shrink-0 text-left">
-                <span className="mb-2 block pl-1 text-[13px] font-semibold text-muted">Initial</span>
-                <input
-                  name="l"
-                  required
-                  maxLength={1}
-                  autoComplete="off"
-                  autoCapitalize="characters"
-                  autoCorrect="off"
-                  spellCheck={false}
-                  enterKeyHint="go"
-                  className={BOX}
-                />
-              </label>
-            </div>
-            {error && <p className="mt-3 text-[14px] font-medium text-red-400">Letters only</p>}
-            <JoinSubmit className="mt-4 h-14 w-full rounded-full bg-accent text-lg font-bold text-black transition active:scale-[0.98]">
-              Join
-            </JoinSubmit>
-          </form>
-        )}
+        {!full && <NameBoxes action={`/g/${code}/go`} error={error} button="Join" />}
         {!full && (
           <p className="mt-4 text-[14px] font-semibold text-accent">
             {Math.min(taken, spots)} of {spots} spots taken

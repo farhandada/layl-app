@@ -56,7 +56,8 @@ import * as feedback from "../app/api/feedback/route";
 import * as login from "../app/api/auth/login/route";
 import * as join from "../app/join/[code]/go/route";
 import * as groupGo from "../app/g/[code]/go/route";
-import { createInviteGroup, findInviteGroup, listenersOnLayl, openName } from "@/lib/invite-group";
+import { createInviteGroup, findInviteGroup, LAYL_SPOTS, listenersOnLayl, openName } from "@/lib/invite-group";
+import * as circleGo from "../app/c/[code]/go/route";
 
 let failures = 0;
 function check(label: string, ok: boolean, detail = "") {
@@ -656,6 +657,120 @@ async function main() {
       body: JSON.stringify({ password: d.inviteCode }),
     }));
     check("D's code still signs in after the name is taken", eCode.status === 200);
+
+    console.log("\n=== joining from a friend's circle link ===");
+    const friends = await createTester("test-accounts F");
+    const tf = await createSessionToken("listener", friends.id);
+    const friendsCircle = (await (await circles.POST(req("/api/circles", "POST", tf, { name: "test-accounts friends" }))).json()) as { id: string; code: string };
+    const link = `/c/${formatInviteCode(friendsCircle.code)}`;
+    for (const who of [["stranger", null], ["switched-off tester", await createSessionToken("listener", "gone")]] as const) {
+      check(`the proxy lets a ${who[0]} open a circle's link`, (await through(link, "GET", who[1])).next);
+      check(`…and tap its button`, (await through(`${link}/go`, "POST", who[1])).next);
+    }
+    check("…but a circle's board still needs a sign-in", !(await through(`/circles/${friendsCircle.id}`, "GET", null)).next);
+    const tapCircle = (from: string, fields: Record<string, string>, o: { code?: string; token?: string; site?: string } = {}) => {
+      const body = new FormData();
+      for (const [k, v] of Object.entries(fields)) body.set(k, v);
+      const code = formatInviteCode(o.code ?? friendsCircle.code);
+      return circleGo.POST(
+        new Request(`http://localhost:3000/c/${code}/go`, {
+          method: "POST",
+          headers: {
+            "x-forwarded-for": from,
+            ...(o.token ? { cookie: `${SESSION_COOKIE}=${o.token}` } : {}),
+            ...(o.site ? { "sec-fetch-site": o.site } : {}),
+          },
+          body,
+        }),
+        { params: Promise.resolve({ code }) },
+      );
+    };
+    const newcomers = () => prisma.account.count({ where: { name: { startsWith: "Test-accounts" } } });
+    const members = () => prisma.circleMember.count({ where: { circleId: friendsCircle.id } });
+    const nameOf = (i: string) => ({ f: "test-accounts", l: i });
+    const before = await newcomers();
+
+    const badName = await tapCircle("10.9.20.1", { f: "<b>", l: "n" });
+    check("a bad name goes back to the boxes, nobody made",
+      badName.headers.get("location") === `${link}?error=name` && (await newcomers()) === before);
+    const foreign = await tapCircle("10.9.20.2", nameOf("x"), { site: "cross-site" });
+    check("another site's form makes nobody", (await newcomers()) === before && !foreign.headers.get("set-cookie"));
+    const dead = await tapCircle("10.9.20.3", nameOf("z"), { code: "ZZZZZZZZ" });
+    check("a dead code makes nobody", (await newcomers()) === before && !dead.headers.get("set-cookie"));
+
+    const n = await tapCircle("10.9.20.4", nameOf("n"));
+    const newcomer = await prisma.account.findFirst({ where: { name: "Test-accounts N." } });
+    const nt = (n.headers.get("set-cookie") ?? "").match(new RegExp(`${SESSION_COOKIE}=([^;]+)`))?.[1];
+    const ntoken = nt ? decodeURIComponent(nt) : "";
+    check("a newcomer gets an account, is signed in and greeted",
+      !!newcomer && ntoken.includes(`.t.${newcomer.id}.`) && n.headers.get("location") === "/joined?greet=1",
+      `${n.status} ${n.headers.get("location")}`);
+    check("…and is in the circle", (await members()) === 2);
+    check("…with their link already used", !!newcomer?.inviteLinkUsedAt);
+    const nApp = await login.POST(new Request("http://localhost:3000/api/auth/login", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-forwarded-for": "10.9.20.5" },
+      body: JSON.stringify({ password: newcomer?.inviteCode }),
+    }));
+    check("…and their code signs the Home Screen app in", nApp.status === 200);
+
+    const count = await newcomers();
+    const resent = await tapCircle("10.9.20.4", nameOf("n"), { token: ntoken });
+    check("Back and Join again goes to the board, no second account",
+      resent.headers.get("location") === `/circles/${friendsCircle.id}` && (await newcomers()) === count && (await members()) === 2);
+    const known = await tapCircle("10.9.20.6", nameOf("q"), { token: tb });
+    check("someone already on Layl joins as themself",
+      known.headers.get("location") === `/circles/${friendsCircle.id}` && (await newcomers()) === count && (await members()) === 3);
+
+    const pasted = await login.POST(new Request("http://localhost:3000/api/auth/login", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-forwarded-for": "10.9.20.7" },
+      body: JSON.stringify({ password: friendsCircle.code }),
+    }));
+    const pastedBody = (await pasted.json()) as { goto?: string };
+    check("a circle's code in the sign-in boxes leads to its page, signing no one in",
+      pastedBody.goto === link && !pasted.headers.get("set-cookie"), JSON.stringify(pastedBody));
+
+    // The last place in the circle, two phones at once.
+    for (let i = await members(); i < 7; i++) {
+      const filler = await createTester(`test-accounts filler ${i}`);
+      await prisma.circleMember.create({ data: { circleId: friendsCircle.id, accountId: filler.id } });
+    }
+    const atSeven = await newcomers();
+    const race = await Promise.all([tapCircle("10.9.20.8", nameOf("r")), tapCircle("10.9.20.9", nameOf("s"))]);
+    check("two taps on the last place make one member",
+      (await members()) === 8 && (await newcomers()) === atSeven + 1 && race.filter((r) => r.headers.get("set-cookie")).length === 1,
+      `${await members()} members`);
+    const fullTap = await tapCircle("10.9.20.10", nameOf("t"));
+    check("a full circle makes nobody", fullTap.headers.get("location") === link && (await newcomers()) === atSeven + 1);
+    const fullKnown = await tapCircle("10.9.20.11", nameOf("t"), { token: ta });
+    check("…and takes no one already on Layl either", fullKnown.headers.get("location") === link && (await members()) === 8);
+
+    // Layl full: fill to the cap, then a circle with room.
+    const roomy = (await (await circles.POST(req("/api/circles", "POST", tb, { name: "test-accounts roomy" }))).json()) as { id: string; code: string };
+    const short = LAYL_SPOTS - (await listenersOnLayl());
+    if (short > 0) {
+      await prisma.account.createMany({ data: Array.from({ length: short }, (_, i) => ({ name: `test-accounts cap ${i}`, role: "listener" })) });
+    }
+    const atCap = await newcomers();
+    const capped = await tapCircle("10.9.20.12", nameOf("u"), { code: roomy.code });
+    check(`at ${LAYL_SPOTS} on Layl a circle link makes nobody`,
+      capped.headers.get("location") === `/c/${formatInviteCode(roomy.code)}` && (await newcomers()) === atCap);
+    const knownAtCap = await tapCircle("10.9.20.13", nameOf("u"), { code: roomy.code, token: ta });
+    check("…while someone already on Layl still joins", knownAtCap.headers.get("location") === `/circles/${roomy.id}`);
+    await prisma.account.deleteMany({ where: { name: { startsWith: "test-accounts cap " } } });
+
+    // Removed from a circle: the link they hold is dead.
+    await circleRemove.POST(req(`/api/circles/${friendsCircle.id}/remove`, "POST", tf, { accountId: b.id }), { params: Promise.resolve({ id: friendsCircle.id }) });
+    const atRemoved = await newcomers();
+    const stale = await tapCircle("10.9.20.14", nameOf("v"));
+    check("after a removal the old link makes nobody", !stale.headers.get("set-cookie") && (await newcomers()) === atRemoved);
+
+    const spamCircle = (await (await circles.POST(req("/api/circles", "POST", ta, { name: "test-accounts spam" }))).json()) as { code: string };
+    let last: Response | undefined;
+    for (let i = 0; i < 11; i++) last = await tapCircle("10.9.20.99", { f: "test-accounts", l: "w" }, { code: "ZZZZZZZZ" });
+    check("one address makes ten a day, not more", last?.headers.get("location") === "/login?error=limited" && !!spamCircle.code);
+    await prisma.circle.deleteMany({ where: { name: { startsWith: "test-accounts" } } });
 
     console.log("\n=== a tester deleting their own data ===");
     // C has one of everything kept under an account, then removes themself.

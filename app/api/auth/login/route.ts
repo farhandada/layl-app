@@ -10,6 +10,8 @@ import {
 } from "@/lib/auth";
 import { clientKey, rateLimit } from "@/lib/rate-limit";
 import { findTesterByCode, resetIfTutorial } from "@/lib/testers";
+import { circleInvite } from "@/lib/circles";
+import { formatInviteCode, normalizeInviteCode } from "@/lib/invite-code";
 
 export const runtime = "nodejs";
 
@@ -83,6 +85,13 @@ export async function POST(req: Request) {
       ? ({ role: "listener", accountId: tester.id } as const)
       : null;
   if (!session) {
+    // A circle's code in the sign-in boxes: a friend sent the invite and it
+    // was pasted here. Its own page, where they can join.
+    const circle = await circleInvite(parsed.data.password);
+    if (circle) {
+      const goto = `/c/${formatInviteCode(normalizeInviteCode(parsed.data.password)!)}`;
+      return fromForm ? seeOther(goto) : NextResponse.json({ goto });
+    }
     countUsage("signin:fail");
     // Blunt throttle: makes a brute-force attempt over the network impractical
     // without any extra state to keep.
