@@ -326,6 +326,7 @@ model Account {
   clipThemeTastes   ClipThemeTaste[]
   playlists         Playlist[]
   listenDays        ListenDay[]
+  circleListenDays  CircleListenDay[]
   reciterListenDays ReciterListenDay[]
   trackStates       TrackState[]
   pushSubscriptions PushSubscription[]
@@ -446,6 +447,27 @@ model ListenDay {
   /// The daily goal in force on this day, written with each report, so
   /// raising the goal later never un-meets a day already kept. Null on rows
   /// from before goals existed, which were judged against five minutes.
+  goalSeconds Int?
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@id([accountId, date])
+}
+
+// The same seconds as ListenDay, counted on the circles' day instead of the
+// phone's: every circle runs on Central time (the owner's pick, Dec 13 2026,
+// lib/circle-day.ts), so four people on one board share one "today" wherever
+// their phones are. Read only by lib/circles.ts, for members of a circle.
+// Rows from before that day are ListenDay's own, copied as they were.
+model CircleListenDay {
+  accountId String
+  /// The date in CIRCLE_ZONE when the listening was reported (YYYY-MM-DD).
+  date      String
+
+  secondsListened Int @default(0)
+
+  /// The listener's goal when this day was counted, kept once the day is met,
+  /// as ListenDay's is: the board's tick only.
   goalSeconds Int?
 
   account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)

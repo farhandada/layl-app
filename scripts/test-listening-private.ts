@@ -33,6 +33,7 @@ const SKIP = ["app/generated"];
 const MODELS = [
   "trackState",
   "listenDay",
+  "circleListenDay",
   "reciterListenDay",
   "favorite",
   "playlist",
@@ -41,14 +42,14 @@ const MODELS = [
   "clipTaste",
   "clipThemeTaste",
 ];
-const RELATIONS = ["trackStates", "listenDays", "reciterListenDays", "favorites", "playlists", "reciterFollows", "clipTastes", "clipThemeTastes"];
+const RELATIONS = ["trackStates", "listenDays", "circleListenDays", "reciterListenDays", "favorites", "playlists", "reciterFollows", "clipTastes", "clipThemeTastes"];
 const READS = ["findMany", "findFirst", "findUnique", "findFirstOrThrow", "findUniqueOrThrow", "groupBy", "aggregate", "count"];
 
 /** file → models it may read across accounts, and why. */
 const ALLOWED: Record<string, { models: string[]; why: string }> = {
   "lib/circles.ts": {
-    models: ["listenDay"],
-    why: "a circle's board: today's and this week's minutes of its members, read only for a viewer who is a member (lib/circles.ts)",
+    models: ["circleListenDay"],
+    why: "a circle's board: its members' minutes on the circles' day, read only for a viewer who is a member (lib/circles.ts)",
   },
   "lib/queries.ts": {
     models: ["playlistTrack"],

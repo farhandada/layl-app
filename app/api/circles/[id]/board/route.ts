@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requestAccount } from "@/lib/account";
 import { getCircleBoard } from "@/lib/circles";
+import { circleToday } from "@/lib/circle-day";
 
 export const runtime = "nodejs";
 
@@ -8,17 +9,13 @@ export const runtime = "nodejs";
  * A circle's board as the page draws it, for the page to keep current while
  * it is open (components/circle-board.tsx, the owner Dec 12 2026: a friend
  * "knows he listened more but it doesn't show"). Members only, through
- * getCircleBoard, and a 404 to anyone else. `date` is the phone's today, as
- * the streak routes take it.
+ * getCircleBoard, and a 404 to anyone else, on the circles' own day
+ * (lib/circle-day.ts); the `date` a phone still sends is not used.
  */
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const date = new URL(req.url).searchParams.get("date");
-  if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-    return NextResponse.json({ error: "Invalid or missing date" }, { status: 400 });
-  }
   const { accountId } = await requestAccount(req);
-  const board = await getCircleBoard(accountId, id, date);
+  const board = await getCircleBoard(accountId, id, circleToday());
   if (!board) return NextResponse.json({ error: "Not found" }, { status: 404 });
   return NextResponse.json(board, { headers: { "Cache-Control": "private, no-store" } });
 }

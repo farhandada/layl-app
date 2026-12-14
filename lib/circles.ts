@@ -13,12 +13,12 @@
  * member's only from the day they joined. No time of day, no recitations,
  * no streak.
  *
- * **Today is the viewer's date** (the `tz` cookie, as Home's streak). Each
- * person's ListenDay is keyed by their own phone's date, and a member's zone
- * is not stored, so the board reads every member's row for the viewer's
- * date. For a circle in one time zone, which is the case it was built for,
- * that is exactly each person's own today; for a member a few zones away it
- * turns over at the viewer's midnight rather than theirs.
+ * **Today is the circles' day, Central time, for every viewer** (the owner's
+ * pick, Dec 13 2026; lib/circle-day.ts says why). Callers pass
+ * `circleToday()`, and every day read here is a `CircleListenDay`: the same
+ * seconds as a person's ListenDay, counted under Central's date as they
+ * were reported. Until then the board read each member's phone-dated row
+ * for the viewer's own date, which put a member abroad on the wrong day.
  */
 import { prisma } from "@/lib/prisma";
 import { newInviteCode, normalizeInviteCode } from "@/lib/invite-code";
@@ -37,7 +37,7 @@ import {
   type Standing,
 } from "@/lib/circle-sky";
 import type { Role } from "@/lib/auth";
-import { dateKeyIn } from "@/lib/time-zone";
+import { circleDateOf } from "@/lib/circle-day";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -166,7 +166,7 @@ export type CircleBoard = {
   ranked: Ranked[];
   /** The same members on the week's minutes, Sunday to today. */
   weekRanked: Ranked[];
-  /** The viewer's today, which Day by day's weeks are counted from. */
+  /** The circles' today (Central), which Day by day's weeks are counted from. */
   today: string;
 };
 
@@ -199,16 +199,14 @@ export async function getCircleBoard(accountId: string, circleId: string, today:
  * Only current members, and each only from the day they joined: what someone
  * listened to before they were in the circle was never shared with it. A day
  * before someone joined leaves them out of that day altogether, since a "–"
- * would say they didn't listen. Joining is a moment and a ListenDay is the
- * member's own date; the date is read in the viewer's zone, the same
- * stand-in for a member's zone the board's "today" uses (see the top of the
- * file). This week's total on the board still counts the whole week.
+ * would say they didn't listen. Joining is a moment, read as the circles'
+ * day it fell on (lib/circle-day.ts). This week's total on the board still counts the whole week.
  *
  * The circle's start is clamped here, never taken from the client. Rows are
  * at most MAX_MEMBERS (8; up to 12 in a circle from before Dec 11) members times the circle's age in days: one query.
  */
 export type CircleDays = {
-  /** The circle's first day, on the viewer's dates. */
+  /** The circle's first day, on the circles' dates. */
   start: string;
   today: string;
   members: { accountId: string; name: string; role: string; avatar: string | null; me: boolean; from: string }[];
@@ -220,7 +218,6 @@ export async function getCircleDays(
   accountId: string,
   circleId: string,
   today: string,
-  zone: string | undefined,
 ): Promise<CircleDays | null> {
   if (!(await membership(accountId, circleId))) return null;
   const circle = await prisma.circle.findUnique({
@@ -236,8 +233,7 @@ export async function getCircleDays(
     },
   });
   if (!circle) return null;
-  const dateOf = (d: Date) => dateKeyIn(zone, d) ?? d.toISOString().slice(0, 10);
-  const start = minKey(dateOf(circle.createdAt), today);
+  const start = minKey(circleDateOf(circle.createdAt), today);
   const members = circle.members
     .filter((m) => !m.account.disabledAt)
     .map((m) => ({
@@ -246,9 +242,9 @@ export async function getCircleDays(
       role: m.account.role,
       avatar: m.account.avatar,
       me: m.account.id === accountId,
-      from: maxKey(dateOf(m.joinedAt), start),
+      from: maxKey(circleDateOf(m.joinedAt), start),
     }));
-  const rows = await prisma.listenDay.findMany({
+  const rows = await prisma.circleListenDay.findMany({
     where: { accountId: { in: members.map((m) => m.accountId) }, date: { gte: start, lte: today }, secondsListened: { gt: 0 } },
     select: { accountId: true, date: true, secondsListened: true },
   });
@@ -364,7 +360,7 @@ async function standingsFor(circleIds: string[], today: string): Promise<Map<str
   });
   const accountIds = [...new Set(members.map((m) => m.account.id))];
   // Dates are YYYY-MM-DD, so the week is a string range (Sunday to today).
-  const week = await prisma.listenDay.findMany({
+  const week = await prisma.circleListenDay.findMany({
     where: { accountId: { in: accountIds }, date: { gte: weekStartKey(today), lte: today } },
     select: { accountId: true, date: true, secondsListened: true, goalSeconds: true },
   });

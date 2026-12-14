@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { dateKeyIn } from "@/lib/time-zone";
+import { circleToday } from "@/lib/circle-day";
 import { computeStreak, DEFAULT_GOAL_SECONDS, GOAL_MINUTES, streakRecord, type ProfileStreak, type StreakView } from "@/lib/streak";
 
 /**
@@ -104,6 +105,22 @@ export async function addListening(
       goalSeconds,
     },
   });
+
+  // The same seconds on the circles' day (lib/circle-day.ts). One statement,
+  // so two phones reporting at once can't lose each other's, and a day
+  // already met keeps the goal it was met under, as the row above does.
+  if (seconds > 0) {
+    await prisma.$executeRaw`
+      INSERT INTO "CircleListenDay" ("accountId", "date", "secondsListened", "goalSeconds")
+      VALUES (${accountId}, ${circleToday()}, ${seconds}, ${accountGoal})
+      ON CONFLICT ("accountId", "date") DO UPDATE SET
+        "goalSeconds" = CASE
+          WHEN "CircleListenDay"."secondsListened" >= COALESCE("CircleListenDay"."goalSeconds", EXCLUDED."goalSeconds")
+          THEN "CircleListenDay"."goalSeconds"
+          ELSE EXCLUDED."goalSeconds"
+        END,
+        "secondsListened" = "CircleListenDay"."secondsListened" + EXCLUDED."secondsListened"`;
+  }
 
   const before = day.secondsListened - seconds;
   return {

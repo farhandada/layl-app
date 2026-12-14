@@ -3710,8 +3710,33 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   the phone hasn't sent yet as `zoneOnly`, which moves the zone of that
   account's own subscription and nothing else (never makes one, never takes
   a phone over). `pnpm test:accounts` ("a travelled phone…"; fails without
-  the branch). Circle days on one zone were asked for the same day and are
-  not built: ListenDay is keyed by each phone's own date with no time kept.
+  the branch).
+  **Every circle runs on Central time** (the owner, the same day, with a
+  member in India: "One person isn't necessarily in that same specific time
+  zone … For circles specifically, that should just be central time or
+  whatever time zone majority of the people are in. If it's split, then
+  still do central"). Asked which, with the costs named, they picked
+  Central for every circle over the majority zone, which would have stored
+  each member's zone and let a circle's day shift as people joined or
+  travelled. Before, a board read each member's phone-dated ListenDay for
+  the *viewer's* date, so a member 11.5 hours ahead sat on the wrong day and
+  different viewers saw different days. ListenDay keeps no time, so a day
+  cannot be re-cut: each report's seconds are now also added to
+  `CircleListenDay` under Central's date at the moment the server receives
+  it (`addListening`, one upsert statement; `lib/circle-day.ts`), and every
+  circle read (`standingsFor`, `getCircleDays`, Home's row, the Circles
+  notification) uses that table and `circleToday()`. The routes ignore the
+  `date` phones still send. Days before Dec 13 were copied over as the
+  phones counted them (the migration). A person's own streak, calendar and
+  reminders stay on their phone's day, so abroad the circle's day turns
+  over at Central midnight (11:30 AM in India) and their board row can
+  differ from their own "today"; the board's live count leans on the
+  phone's total only when the two dates agree (`useLiveToday(base,
+  phoneDay)`). The tick is judged on the circle day's seconds. Privacy
+  policy line added the same day; `pnpm test:listening-private` guards the
+  new table; `pnpm test:circles` (India's Monday morning is the circles'
+  Sunday), `pnpm test:accounts` (a report with another phone date lands on
+  Central's today; both fail on the old reads).
   **Day by day** (Dec 10 2026): a friend of the owner's couldn't tell when
   someone had overtaken him. Asked whether to start keeping time of day, the
   owner picked days only (nothing new stored; morning or night is not kept

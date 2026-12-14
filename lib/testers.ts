@@ -164,6 +164,7 @@ export async function resetIfTutorial(accountId: string): Promise<boolean> {
     prisma.clipThemeTaste.deleteMany({ where: mine }),
     prisma.playlist.deleteMany({ where: mine }),
     prisma.listenDay.deleteMany({ where: mine }),
+    prisma.circleListenDay.deleteMany({ where: mine }),
     prisma.reciterListenDay.deleteMany({ where: mine }),
     prisma.trackState.deleteMany({ where: mine }),
     prisma.pushSubscription.deleteMany({ where: mine }),

@@ -38,7 +38,7 @@ These have been stated repeatedly. Don't re-litigate them.
 - **The owner never sees one person's listening, in the app or through
   Claude.** Standing instruction (Nov 25 2026, reworked by the owner Dec 9
   2026: "i can have general info just not about a specific individual").
-  Claude may read `ListenDay`, `ReciterListenDay`, `TrackState`, `Favorite`,
+  Claude may read `ListenDay`, `CircleListenDay`, `ReciterListenDay`, `TrackState`, `Favorite`,
   `Playlist`/`PlaylistTrack`, `ReciterFollow`, `ClipTaste`, `ClipThemeTaste`
   and circle standings **only inside one aggregate query** and report only
   the app-wide figure (total hours, how many accounts listened). Never a row,
@@ -485,7 +485,10 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   Home's circle row re-read on a timer that stops on an idle phone
   (`usePollWhileHere`; Neon). `pnpm test:circles`.
 - **Circles are the only place others' listening shows, only to members**
-  (`lib/circles.ts`); 8 people a circle, 3 circles a person (`MAX_MEMBERS`,
+  (`lib/circles.ts`); **every circle's day is Central time** (the owner's
+  pick, Dec 13 2026; `lib/circle-day.ts`, `CircleListenDay` written beside
+  ListenDay on each report): pass `circleToday()`, never the viewer's date,
+  and never read ListenDay for a board; 8 people a circle, 3 circles a person (`MAX_MEMBERS`,
   `MAX_CIRCLES`, the owner Dec 11 2026); no admin view, owner is a member like anyone. Only
   `metGoal` is sent, never the goal's length. Past days (`getCircleDays`,
   `components/circle-days-sheet.tsx`): the list swiped goes a day at a

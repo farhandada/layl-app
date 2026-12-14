@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requestAccount } from "@/lib/account";
 import { CircleError, createCircle, getMyCircles } from "@/lib/circles";
+import { circleToday } from "@/lib/circle-day";
 
 export const runtime = "nodejs";
 
@@ -20,15 +21,12 @@ export async function POST(req: Request) {
  * Home's circle rows (getMyCircles), for Home to keep current while it is
  * open and something plays (components/circle-rows.tsx): Home stays mounted
  * while you listen, and its "You're 2nd" was the place it was drawn with.
- * Only circles the caller is in. `date` is the phone's today.
+ * Only circles the caller is in, on the circles' own day (lib/circle-day.ts);
+ * the `date` a phone still sends is not used.
  */
 export async function GET(req: Request) {
-  const date = new URL(req.url).searchParams.get("date");
-  if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-    return NextResponse.json({ error: "Invalid or missing date" }, { status: 400 });
-  }
   const { accountId } = await requestAccount(req);
-  return NextResponse.json(await getMyCircles(accountId, date), {
+  return NextResponse.json(await getMyCircles(accountId, circleToday()), {
     headers: { "Cache-Control": "private, no-store" },
   });
 }

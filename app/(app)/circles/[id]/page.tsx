@@ -1,9 +1,8 @@
-import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import CircleBoard from "@/components/circle-board";
 import { currentAccount } from "@/lib/account";
 import { getCircleBoard } from "@/lib/circles";
-import { dateKeyIn, TIME_ZONE_COOKIE } from "@/lib/time-zone";
+import { circleToday } from "@/lib/circle-day";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Circle · Layl" };
@@ -18,8 +17,7 @@ export default async function CirclePage({
 }) {
   const [{ id }, { invite }] = await Promise.all([params, searchParams]);
   const { accountId } = await currentAccount();
-  const today = dateKeyIn((await cookies()).get(TIME_ZONE_COOKIE)?.value) ?? new Date().toISOString().slice(0, 10);
-  const board = await getCircleBoard(accountId, id, today);
+  const board = await getCircleBoard(accountId, id, circleToday());
   if (!board) notFound();
   return <CircleBoard {...board} inviteOnArrival={invite === "1"} />;
 }

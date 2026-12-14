@@ -165,7 +165,9 @@ export default function PrivacyPolicy() {
           If you join a circle, its other members see your name, your picture, how many minutes you have
           listened today and this week (Sunday to Saturday, as a total), how many minutes you listened each day
           since you joined it, and a tick once you have met your own goal for the day (not how long that goal
-          is). Nothing else: not what you listened to, not when in the day, nothing from before you joined.
+          is). So that everyone in a circle shares one day wherever they are, a circle’s day is counted on US
+          Central time, and Layl keeps your minutes a second time under that day. Nothing else: not what you
+          listened to, not when in the day, nothing from before you joined.
           Only someone with a circle’s invite link can
           join it, and leaving takes you off its board at once. Whoever started a circle can remove someone
           from it.

@@ -18,7 +18,7 @@ const TICK_MS = 1000;
  * Never past what the server will say: the unreported part is the same span
  * the next report carries, and the next answer takes its place.
  */
-export function useLiveToday(base: number | null): number | null {
+export function useLiveToday(base: number | null, phoneDay = true): number | null {
   const { isPlaying, unreportedSeconds } = usePlayer();
   const [, setTick] = useState(0);
 
@@ -30,5 +30,8 @@ export function useLiveToday(base: number | null): number | null {
   }, [isPlaying]);
 
   if (base === null) return null;
-  return Math.max(base, knownTodaySeconds(localDateKey())) + unreportedSeconds();
+  // `phoneDay` false: `base` is counted on another day than this phone's (a
+  // circle's Central day seen from abroad), so the phone's own total for
+  // its today is not a newer reading of it.
+  return (phoneDay ? Math.max(base, knownTodaySeconds(localDateKey())) : base) + unreportedSeconds();
 }

@@ -3,6 +3,7 @@
  * star sits, and the invite text. Who may read a board is `pnpm
  * test:accounts`; this is what the board then draws.
  */
+import { circleDateOf, circleToday } from "@/lib/circle-day";
 import {
   circleCodeFrom,
   circleRowLine,
@@ -103,6 +104,13 @@ for (const width of [375, 390, 402, 430]) {
     check(`labels clear at ${width}px: ${label}`, !clash, clash);
   }
 }
+// One day for every circle, Central's (the owner, Dec 13 2026), wherever the
+// phone is: 9 AM Monday in India is still Sunday evening on the board.
+check("a Monday morning in India is the circles' Sunday", circleDateOf(new Date("2026-12-14T03:30:00Z")) === "2026-12-13", circleDateOf(new Date("2026-12-14T03:30:00Z")));
+check("Central's own midnight turns the day", circleDateOf(new Date("2026-12-14T05:59:00Z")) === "2026-12-13" && circleDateOf(new Date("2026-12-14T06:00:00Z")) === "2026-12-14");
+check("…an hour earlier by UTC in summer", circleDateOf(new Date("2026-07-01T05:00:00Z")) === "2026-07-01" && circleDateOf(new Date("2026-07-01T04:59:00Z")) === "2026-06-30");
+check("today is that day", circleToday(new Date("2026-12-14T03:30:00Z")) === "2026-12-13");
+
 // The week (the owner, Dec 13 2026): Sunday to Saturday. It was Saturday to
 // Friday from Dec 4. Dec 6 2026 is a Sunday, Dec 12 a Saturday.
 check("a Sunday starts its own week", weekStartKey("2026-12-06") === "2026-12-06", weekStartKey("2026-12-06"));

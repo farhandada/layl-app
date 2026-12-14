@@ -62,6 +62,12 @@ process.env.VAPID_PRIVATE_KEY = vapid.privateKey;
 process.env.VAPID_SUBJECT = "https://example.test";
 
 /** A pass at this moment; returns what arrived. */
+/** A day's listening as a report writes it: the phone's day and the circles' (lib/listen-days.ts). */
+async function listened(data: { accountId: string; date: string; secondsListened: number; goalSeconds: number }) {
+  await prisma.listenDay.create({ data });
+  await prisma.circleListenDay.create({ data });
+}
+
 async function pass(at: Date): Promise<Got[]> {
   received = [];
   const sent = await sendDueReminders(at);
@@ -115,7 +121,7 @@ async function main() {
   // Sunday among them. Today's 3 of 5 minutes is next week's, so the seven
   // days ending today would read "1 h · 5 of 7 days".
   for (const [date, seconds] of [["2026-11-22", 600], ["2026-11-23", 900], ["2026-11-24", 400], ["2026-11-25", 300], ["2026-11-27", 1200], ["2026-11-28", 600], [today, 180]] as const) {
-    await prisma.listenDay.create({ data: { accountId: me.id, date, secondsListened: seconds, goalSeconds: 300 } });
+    await listened({ accountId: me.id, date, secondsListened: seconds, goalSeconds: 300 });
   }
   await prisma.reciterListenDay.create({ data: { accountId: me.id, date: "2026-11-27", reciterId: reciter.id, secondsListened: 1200 } });
   const circle = await prisma.circle.create({
@@ -140,7 +146,7 @@ async function main() {
   check("Sunday's one turn is the week's: new recitations wait", !has(got, "followed") && got.length === 1, JSON.stringify(got));
 
   // ---- 2: 9:05 PM, the friend has passed -------------------------------------
-  await prisma.listenDay.create({ data: { accountId: friend.id, date: today, secondsListened: 34 * 60, goalSeconds: 300 } });
+  await listened({ accountId: friend.id, date: today, secondsListened: 34 * 60, goalSeconds: 300 });
   got = await pass(new Date("2026-11-30T03:05:00Z"));
   const streak = has(got, "streak");
   check(
@@ -156,21 +162,21 @@ async function main() {
 
   // ---- 3b: Monday, a free day ---------------------------------------------------
   // 10 AM: Sunday's new recitation, which lost its turn, is told now.
-  await prisma.listenDay.create({ data: { accountId: me.id, date: "2026-11-30", secondsListened: 180, goalSeconds: 300 } });
+  await listened({ accountId: me.id, date: "2026-11-30", secondsListened: 180, goalSeconds: 300 });
   got = await pass(new Date("2026-11-30T16:00:00Z"));
   const followed = has(got, "followed");
   check("Monday: new from a reciter followed", followed?.title === `New from ${reciter.name}` && followed?.body === "Al-Mulk", JSON.stringify(followed));
   check("…opens that reciter", followed?.url === `/reciter/${reciter.id}`);
   check("…and nothing else", got.length === 1, JSON.stringify(got));
   // 2 PM: the friend listens; I have too, and Monday's turn is spent besides.
-  await prisma.listenDay.create({ data: { accountId: friend.id, date: "2026-11-30", secondsListened: 20 * 60, goalSeconds: 300 } });
+  await listened({ accountId: friend.id, date: "2026-11-30", secondsListened: 20 * 60, goalSeconds: 300 });
   await prisma.pushSubscription.update({ where: { endpoint: ids.endpoint }, data: { remindAt: null } });
   got = await pass(new Date("2026-11-30T20:00:00Z"));
   check("Monday's turn is spent: a pass isn't told", got.length === 0, JSON.stringify(got));
   // Tuesday: nobody has listened, then the friend does and I haven't.
   got = await pass(new Date("2026-12-01T16:00:00Z"));
   check("circles: nobody has listened, nothing is told", got.length === 0, JSON.stringify(got));
-  await prisma.listenDay.create({ data: { accountId: friend.id, date: "2026-12-01", secondsListened: 34 * 60, goalSeconds: 300 } });
+  await listened({ accountId: friend.id, date: "2026-12-01", secondsListened: 34 * 60, goalSeconds: 300 });
   got = await pass(new Date("2026-12-01T20:00:00Z"));
   const passed = has(got, "circle");
   check("circle: the other one listened", passed?.title === "Throwaway Ahmad listened today" && passed?.body === "Join them in Brothers.", JSON.stringify(passed));

@@ -81,18 +81,20 @@ export default function CircleBoard({
   // A new draw from the server (a refresh) replaces what was read.
   const serverRanked = read.from === drawnRanked ? read.ranked : drawnRanked;
   const loadBoard = useCallback(() => {
-    const date = localDateKey();
-    fetch(`/api/circles/${id}/board?date=${date}`, { cache: "no-store" })
+    fetch(`/api/circles/${id}/board`, { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
       .then((board: { ranked?: Ranked[]; today?: string } | null) => {
-        if (!board?.ranked || board.today !== date) return;
+        // The circles' day (Central, lib/circle-day.ts) turned over since
+        // this page was drawn: the next open draws the new day whole.
+        if (!board?.ranked || board.today !== today) return;
         const ranked = board.ranked;
-        noteTodaySeconds(date, ranked.find((r) => r.me)?.seconds);
+        // Your row is the phone's own today only where the two days agree.
+        if (today === localDateKey()) noteTodaySeconds(today, ranked.find((r) => r.me)?.seconds);
         setRead({ from: drawnRanked, ranked });
       })
       .catch(() => {});
-  }, [id, drawnRanked]);
-  const live = useLiveToday(serverRanked.find((r) => r.me)?.seconds ?? null);
+  }, [id, drawnRanked, today]);
+  const live = useLiveToday(serverRanked.find((r) => r.me)?.seconds ?? null, today === localDateKey());
   const { today: todayRanked, week: weekRanked } = withLiveSeconds(serverRanked, live);
   const week = span === "week";
   const ranked = week ? weekRanked : todayRanked;

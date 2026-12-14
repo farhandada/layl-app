@@ -44,7 +44,8 @@ import * as circleJoin from "../app/api/circles/join/route";
 import * as circleLeave from "../app/api/circles/[id]/leave/route";
 import * as circleRemove from "../app/api/circles/[id]/remove/route";
 import * as circleOne from "../app/api/circles/[id]/route";
-import { getCircleBoard, getMyCircles } from "@/lib/circles";
+import { getCircleBoard, getCircleDays, getMyCircles } from "@/lib/circles";
+import { circleToday } from "@/lib/circle-day";
 import * as clips from "../app/api/clips/route";
 import * as plays from "../app/api/plays/route";
 import * as avatar from "../app/api/account/avatar/route";
@@ -300,7 +301,7 @@ async function main() {
     const circle = (await madeCircle.json()) as { id: string; code: string };
     check("A makes a circle", madeCircle.status === 200 && !!circle.id);
     const circleDay = "2099-01-03";
-    await prisma.listenDay.create({ data: { accountId: a.id, date: circleDay, secondsListened: 600 } });
+    await prisma.circleListenDay.create({ data: { accountId: a.id, date: circleDay, secondsListened: 600 } });
     check("B, not in it, can't read its board", (await getCircleBoard(b.id, circle.id, circleDay)) === null);
     // The owner is no exception (Nov 25 2026: "don't allow me to see other
     // people's circles"): running the app gives no way into a circle.
@@ -323,19 +324,22 @@ async function main() {
     const daysOf = async (who: typeof ta) =>
       circleOne.GET(req(`/api/circles/${circle.id}?date=${circleDay}`, "GET", who), { params: Promise.resolve({ id: circle.id }) });
     const preCircle = "2026-01-02";
-    await prisma.listenDay.create({ data: { accountId: a.id, date: preCircle, secondsListened: 777 } });
+    await prisma.circleListenDay.create({ data: { accountId: a.id, date: preCircle, secondsListened: 777 } });
     await prisma.circleMember.update({ where: { circleId_accountId: { circleId: circle.id, accountId: b.id } }, data: { joinedAt: new Date("2098-06-10T12:00:00Z") } });
-    await prisma.listenDay.createMany({ data: [
+    await prisma.circleListenDay.createMany({ data: [
       { accountId: b.id, date: "2098-06-01", secondsListened: 1111 },
       { accountId: b.id, date: "2098-06-11", secondsListened: 222 },
     ] });
-    const history = (await (await daysOf(ta)).json()) as { days: { accountId: string; date: string; seconds: number }[]; members: { accountId: string; from: string }[] };
+    // Through the library with the test's far-off day: the route reads the
+    // circles' real today (lib/circle-day.ts), which these rows are after.
+    const history = (await getCircleDays(a.id, circle.id, circleDay))!;
+    check("the route gives a member the days", (await daysOf(ta)).status === 200);
     const has = (id: string, date: string) => history.days.some((d) => d.accountId === id && d.date === date);
     check("A reads the circle's days: A's day and B's after joining", has(a.id, circleDay) && has(b.id, "2098-06-11"), JSON.stringify(history.days));
     check("…but none of B's from before B joined", !has(b.id, "2098-06-01"));
     check("…nor anything from before the circle was made", !has(a.id, preCircle));
     check("…and B is listed from the day B joined", history.members.find((m) => m.accountId === b.id)?.from === "2098-06-10");
-    await prisma.listenDay.deleteMany({ where: { OR: [{ accountId: a.id, date: preCircle }, { accountId: b.id, date: { in: ["2098-06-01", "2098-06-11"] } }] } });
+    await prisma.circleListenDay.deleteMany({ where: { OR: [{ accountId: a.id, date: preCircle }, { accountId: b.id, date: { in: ["2098-06-01", "2098-06-11"] } }] } });
     const renamed = await circleOne.PATCH(req(`/api/circles/${circle.id}`, "PATCH", tb, { name: "  Fajr   crew " }), circleParams);
     check("B, a member, renames it, tidied",
       renamed.status === 200 && (await getCircleBoard(a.id, circle.id, circleDay))?.name === "Fajr crew");
@@ -344,10 +348,10 @@ async function main() {
     // A's goal was set to 15 minutes above: 10 minutes is not it, 15 is.
     check("ten minutes under A's own 15-minute goal is no tick, for A or B",
       boardForB?.ranked.find((r) => r.accountId === a.id)?.metGoal === false && boardForB?.ranked.find((r) => r.accountId === b.id)?.metGoal === false);
-    await prisma.listenDay.update({ where: { accountId_date: { accountId: a.id, date: circleDay } }, data: { secondsListened: 900 } });
+    await prisma.circleListenDay.update({ where: { accountId_date: { accountId: a.id, date: circleDay } }, data: { secondsListened: 900 } });
     check("…and at fifteen the board says A met it",
       (await getCircleBoard(b.id, circle.id, circleDay))?.ranked.find((r) => r.accountId === a.id)?.metGoal === true);
-    await prisma.listenDay.update({ where: { accountId_date: { accountId: a.id, date: circleDay } }, data: { secondsListened: 600 } });
+    await prisma.circleListenDay.update({ where: { accountId_date: { accountId: a.id, date: circleDay } }, data: { secondsListened: 600 } });
     // Removing is for whoever started it (the owner's pick, Nov 29 2026).
     const bRemoves = await circleRemove.POST(req(`/api/circles/${circle.id}/remove`, "POST", tb, { accountId: a.id }), circleParams);
     check("B, who didn't start it, can't remove A", bRemoves.status === 403 && (await getCircleBoard(a.id, circle.id, circleDay)) !== null);
@@ -372,7 +376,7 @@ async function main() {
     check("leaving twice changes nothing", (await prisma.circleMember.count({ where: { circleId: circle.id } })) === 1);
     await circleLeave.POST(req(`/api/circles/${circle.id}/leave`, "POST", ta), { params: Promise.resolve({ id: circle.id }) });
     check("the last one out takes the circle", (await prisma.circle.count({ where: { id: circle.id } })) === 0);
-    await prisma.listenDay.deleteMany({ where: { accountId: a.id, date: circleDay } });
+    await prisma.circleListenDay.deleteMany({ where: { accountId: a.id, date: circleDay } });
 
     // What Discover's feed noticed of A is A's: it shapes nobody else's feed.
     await clips.POST(req("/api/clips", "POST", ta, { trackId: track.id, kind: "heard" }));
@@ -405,6 +409,12 @@ async function main() {
     check("a clip counts toward A's day and leaves the recitation's state alone",
       clipPlay.status === 200 && (day?.secondsListened ?? 0) >= 15 && JSON.stringify(stateBefore) === JSON.stringify(stateAfter),
       `${clipPlay.status} ${day?.secondsListened}`);
+    // The same seconds are counted for circles on Central's day, whatever
+    // date the phone gave (the owner, Dec 13 2026: one day for a circle).
+    const circleDays = await prisma.circleListenDay.findMany({ where: { accountId: a.id }, select: { date: true, secondsListened: true } });
+    check("…and counts for circles on Central's today, not the phone's date",
+      (circleDays.find((d) => d.date === circleToday())?.secondsListened ?? 0) >= 15 && !circleDays.some((d) => d.date === "2026-11-20"),
+      JSON.stringify(circleDays));
 
     // A tester never sees drafts, so can't heart one by id either.
     const source = await prisma.track.findUnique({ where: { id: track.id }, select: { reciterId: true } });

@@ -5,6 +5,7 @@ import { sunsetMinutes } from "@/lib/sunset";
 import { clockIn, dateKeyIn } from "@/lib/time-zone";
 import { getStreak } from "@/lib/listen-days";
 import { getCirclesListened } from "@/lib/circles";
+import { circleToday } from "@/lib/circle-day";
 import { addDays, met } from "@/lib/streak";
 import type { ScheduleSub } from "@/lib/push-schedule";
 import {
@@ -272,9 +273,11 @@ async function followedPass(sub: Sub, { today, minutesNow }: At, now: Date, turn
  * kept who was ahead of you at each pass (`circleAhead`) while it told of
  * being passed; nothing is kept now, and the column is no longer written.
  */
-async function circlesPass(sub: Sub, { today, minutesNow }: At, _now: Date, turn: Turn): Promise<boolean> {
+async function circlesPass(sub: Sub, { today, minutesNow }: At, now: Date, turn: Turn): Promise<boolean> {
   if (!sub.circles || sub.circleSentOn === today || !free("circles", today, turn)) return false;
-  const circles = await getCirclesListened(sub.accountId, today);
+  // Who has listened is asked on the circles' day (lib/circle-day.ts); when
+  // to tell this phone stays on its own clock.
+  const circles = await getCirclesListened(sub.accountId, circleToday(now));
   const best = circles
     .filter((c) =>
       circleDue({
