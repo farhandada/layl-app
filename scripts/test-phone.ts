@@ -2529,6 +2529,47 @@ async function checkMonthSwipe(browser: Browser) {
 }
 
 /**
+ * A circle's day is Central's on any phone (the owner, Dec 13 2026): a phone
+ * set far ahead (Kiritimati, a day on from Central for most of the day) is
+ * given Central's today by the board, and Past days opens on that date.
+ */
+async function checkCircleZone(browser: Browser) {
+  const zone = "Pacific/Kiritimati";
+  const context = await browser.newContext({ ...DEVICE, timezoneId: zone });
+  await context.addCookies([{ name: "tz", value: encodeURIComponent(zone), url: BASE }]);
+  await context.addInitScript({ content: "window.__name = (f) => f;" });
+  const page = await context.newPage();
+  await page.request.get(`${BASE}/api/dev/as?role=owner`, { maxRedirects: 0 });
+  await page.goto(`${BASE}/`);
+  const row = page.locator('a[href^="/circles/"]').first();
+  if (!(await row.waitFor({ timeout: 15_000 }).then(() => true, () => false))) {
+    check("a circle's day is Central's on a phone abroad", false, "no circle row: the owner needs a circle locally");
+    await context.close();
+    return;
+  }
+  const href = (await row.getAttribute("href"))!;
+  const central = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+  const phone = await page.evaluate(() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  });
+  const board = (await (await page.request.get(`${BASE}/api${href}/board?date=${phone}`)).json()) as { today?: string };
+  check("a circle's day is Central's on a phone abroad", board.today === central, `board ${board.today}, Central ${central}, phone ${phone}`);
+  await page.goto(`${BASE}${href}`, { waitUntil: "networkidle" });
+  await page.getByText("This week", { exact: true }).first().tap();
+  const past = page.getByRole("button", { name: "Past days", exact: true });
+  if (await past.waitFor({ timeout: 6000 }).then(() => true, () => false)) {
+    await past.tap();
+    const sheet = page.locator('[role="dialog"]').last();
+    await sheet.getByText("This week").waitFor();
+    const label = (await sheet.locator('button[aria-pressed="true"]').getAttribute("aria-label")) ?? "";
+    const want = new Date(`${central}T12:00:00`).toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" });
+    check("…and Past days opens on Central's today", label.startsWith(want), `${label} / ${want}`);
+  }
+  await context.close();
+}
+
+/**
  * A circle's Day by day (the owner's pick 3 with a crown, Dec 11 2026): day
  * chips, a picked day's list most first, the day's most crowned; the list
  * swiped right is the day before (across Sunday into last week), the
@@ -2651,6 +2692,7 @@ async function main() {
     if (want("sheets")) await checkHeaderSheets(browser);
     if (want("monthswipe")) await checkMonthSwipe(browser);
     if (want("weekswipe")) await checkWeekSwipe(browser);
+    if (want("circlezone")) await checkCircleZone(browser);
     if (want("surahs")) await checkSurahOrder(browser);
     if (want("breaks")) await checkBreaks(browser);
     if (want("from")) await checkPlayingFrom(browser);

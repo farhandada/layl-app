@@ -46,7 +46,7 @@ export default function CircleBoard({
   goalSeconds,
   canRemove,
   ranked: drawnRanked,
-  today,
+  today: drawnToday,
   inviteOnArrival,
 }: {
   id: string;
@@ -77,23 +77,24 @@ export default function CircleBoard({
   const [switched, setSwitched] = useState(false);
   // The board as last read (the page drew it; LiveRefresh re-reads it), and
   // your own row counted on from it as you listen (withLiveSeconds).
-  const [read, setRead] = useState<{ from: Ranked[]; ranked: Ranked[] }>({ from: drawnRanked, ranked: drawnRanked });
+  const [read, setRead] = useState<{ from: Ranked[]; ranked: Ranked[]; today: string }>({ from: drawnRanked, ranked: drawnRanked, today: drawnToday });
   // A new draw from the server (a refresh) replaces what was read.
   const serverRanked = read.from === drawnRanked ? read.ranked : drawnRanked;
+  // The circles' day (Central, lib/circle-day.ts) as the server last gave
+  // it: a board left open past Central midnight moves on to the new day.
+  const today = read.from === drawnRanked ? read.today : drawnToday;
   const loadBoard = useCallback(() => {
     fetch(`/api/circles/${id}/board`, { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
       .then((board: { ranked?: Ranked[]; today?: string } | null) => {
-        // The circles' day (Central, lib/circle-day.ts) turned over since
-        // this page was drawn: the next open draws the new day whole.
-        if (!board?.ranked || board.today !== today) return;
+        if (!board?.ranked || !board.today) return;
         const ranked = board.ranked;
         // Your row is the phone's own today only where the two days agree.
-        if (today === localDateKey()) noteTodaySeconds(today, ranked.find((r) => r.me)?.seconds);
-        setRead({ from: drawnRanked, ranked });
+        if (board.today === localDateKey()) noteTodaySeconds(board.today, ranked.find((r) => r.me)?.seconds);
+        setRead({ from: drawnRanked, ranked, today: board.today });
       })
       .catch(() => {});
-  }, [id, drawnRanked, today]);
+  }, [id, drawnRanked]);
   const live = useLiveToday(serverRanked.find((r) => r.me)?.seconds ?? null, today === localDateKey());
   const { today: todayRanked, week: weekRanked } = withLiveSeconds(serverRanked, live);
   const week = span === "week";

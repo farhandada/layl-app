@@ -48,6 +48,12 @@ export async function setGoalMinutes(
       : null,
   ]);
   await prisma.account.update({ where: { id: accountId }, data: { dailyGoalSeconds } });
+  // The circles' day carries its goal too (the board's tick): changed under
+  // the same rule as the phone's day below, a day already met keeps its own.
+  await prisma.$executeRaw`
+    UPDATE "CircleListenDay" SET "goalSeconds" = ${dailyGoalSeconds}
+    WHERE "accountId" = ${accountId} AND "date" = ${circleToday()}
+      AND "secondsListened" < COALESCE("goalSeconds", ${previousGoal})`;
   if (!today || !row) return { goalSeconds: dailyGoalSeconds, startsTomorrow: false, newlyMet: false };
 
   const metAlready = row.secondsListened >= (row.goalSeconds ?? previousGoal);

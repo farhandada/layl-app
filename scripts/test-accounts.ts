@@ -409,6 +409,19 @@ async function main() {
     check("a clip counts toward A's day and leaves the recitation's state alone",
       clipPlay.status === 200 && (day?.secondsListened ?? 0) >= 15 && JSON.stringify(stateBefore) === JSON.stringify(stateAfter),
       `${clipPlay.status} ${day?.secondsListened}`);
+    // A goal changed mid-day moves the circle day's goal with it (the
+    // board's tick), unless that day was already met under the old one.
+    await prisma.circleListenDay.upsert({
+      where: { accountId_date: { accountId: a.id, date: circleToday() } },
+      create: { accountId: a.id, date: circleToday(), secondsListened: 400, goalSeconds: 900 },
+      update: { secondsListened: 400, goalSeconds: 900 },
+    });
+    const circleGoal = async () => (await prisma.circleListenDay.findUnique({ where: { accountId_date: { accountId: a.id, date: circleToday() } } }))?.goalSeconds;
+    await goal.POST(req("/api/streak/goal", "POST", ta, { minutes: 5 }));
+    check("a goal lowered mid-day lowers the circle day's goal", (await circleGoal()) === 300, String(await circleGoal()));
+    await goal.POST(req("/api/streak/goal", "POST", ta, { minutes: 15 }));
+    check("…and a circle day already met keeps the goal it was met under", (await circleGoal()) === 300, String(await circleGoal()));
+
     // The same seconds are counted for circles on Central's day, whatever
     // date the phone gave (the owner, Dec 13 2026: one day for a circle).
     const circleDays = await prisma.circleListenDay.findMany({ where: { accountId: a.id }, select: { date: true, secondsListened: true } });

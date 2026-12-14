@@ -3737,6 +3737,13 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   new table; `pnpm test:circles` (India's Monday morning is the circles'
   Sunday), `pnpm test:accounts` (a report with another phone date lands on
   Central's today; both fail on the old reads).
+  Three things caught before it shipped: the copy folds a row dated after
+  Central's today into today (a phone ahead of Central already held
+  tomorrow's row, which would have opened the next day as a head start);
+  `setGoalMinutes` moves the circle day's goal too; and the board keeps the
+  server's `today` with what it last read, so one left open past Central
+  midnight moves on. `pnpm test:phone circlezone` (a phone in Kiritimati is
+  given Central's date).
   **Day by day** (Dec 10 2026): a friend of the owner's couldn't tell when
   someone had overtaken him. Asked whether to start keeping time of day, the
   owner picked days only (nothing new stored; morning or night is not kept
