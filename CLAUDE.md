@@ -489,7 +489,9 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   `MAX_CIRCLES`, the owner Dec 11 2026); no admin view, owner is a member like anyone. Only
   `metGoal` is sent, never the goal's length. Past days (`getCircleDays`,
   `components/circle-days-sheet.tsx`): the list swiped goes a day at a
-  time, the chips and arrows a week, back to the circle's first day, each member only from the day they joined (the
+  time, the chips and arrows a week (landing on that week's Saturday going
+  back, its Sunday going forward; **a week is Sunday to Saturday** everywhere,
+  the owner Dec 13 2026), back to the circle's first day, each member only from the day they joined (the
   owner, Dec 11 2026); never time of day. The day's most wears a crown there
   only, never on the board; your own #1 days a crown over the date chip.
 - **Push** (`lib/push.ts`, rules `lib/push-rules.ts`): streak reminder daily at

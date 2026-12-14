@@ -111,8 +111,9 @@ async function main() {
   await prisma.trackState.create({
     data: { accountId: me.id, trackId: track.id, resumePositionSeconds: 240, lastPlayedAt: new Date(sunday7pm.getTime() - 2 * 86_400_000) },
   });
-  // The week: five days met, today 3 of 5 minutes.
-  for (const [date, seconds] of [["2026-11-23", 900], ["2026-11-24", 400], ["2026-11-25", 300], ["2026-11-27", 1200], ["2026-11-28", 600], [today, 180]] as const) {
+  // The week that ended yesterday, Sunday to Saturday: five days met and
+  // three minutes last Sunday. Today's 3 of 5 minutes is next week's.
+  for (const [date, seconds] of [["2026-11-22", 180], ["2026-11-23", 900], ["2026-11-24", 400], ["2026-11-25", 300], ["2026-11-27", 1200], ["2026-11-28", 600], [today, 180]] as const) {
     await prisma.listenDay.create({ data: { accountId: me.id, date, secondsListened: seconds, goalSeconds: 300 } });
   }
   await prisma.reciterListenDay.create({ data: { accountId: me.id, date: "2026-11-27", reciterId: reciter.id, secondsListened: 1200 } });

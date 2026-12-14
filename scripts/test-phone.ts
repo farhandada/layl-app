@@ -2531,8 +2531,8 @@ async function checkMonthSwipe(browser: Browser) {
 /**
  * A circle's Day by day (the owner's pick 3 with a crown, Dec 11 2026): day
  * chips, a picked day's list most first, the day's most crowned; the list
- * swiped right is the day before (across Saturday into last week), the
- * arrows a week, back to the circle's first day and no further.
+ * swiped right is the day before (across Sunday into last week), the
+ * arrows a week, landing on that week's Saturday, back to the circle's first day and no further.
  */
 async function checkWeekSwipe(browser: Browser) {
   const page = await signedInPage(browser);
@@ -2570,7 +2570,7 @@ async function checkWeekSwipe(browser: Browser) {
   await page.waitForTimeout(800);
   const chips = await sheet.locator("button[aria-pressed]").count();
   check("seven day chips, today picked", chips === 7 && (await sheet.locator('button[aria-pressed="true"]').count()) === 1, `${chips} chips`);
-  // Saturday, the week's first day: today may have no listening yet.
+  // Sunday, the week's first day: today may have no listening yet.
   await sheet.locator("button[aria-pressed]").first().tap();
   await page.waitForTimeout(300);
   const crowns = await sheet.locator('[aria-label="Most this day"]').count();
@@ -2603,14 +2603,24 @@ async function checkWeekSwipe(browser: Browser) {
     return;
   }
   // The owner, Dec 11 2026: a swipe "goes to the previous day, not week".
-  // From Saturday, a swipe on the list is last week's Friday, not last Saturday.
+  // From Sunday, a swipe on the list is last week's Saturday, not last Sunday.
   await sideSwipe(page, list, 60, 330);
-  check("swiped right from Saturday, last week's Friday", (await titleOf()) === "Last week" && (await pressed()) === 6, `${await titleOf()}, chip ${await pressed()}`);
+  check("swiped right from Sunday, last week's Saturday", (await titleOf()) === "Last week" && (await pressed()) === 6, `${await titleOf()}, chip ${await pressed()}`);
   await sideSwipe(page, list, 330, 60);
-  check("swiped left, Saturday again", (await titleOf()) === "This week" && (await pressed()) === 0, `${await titleOf()}, chip ${await pressed()}`);
+  check("swiped left, Sunday again", (await titleOf()) === "This week" && (await pressed()) === 0, `${await titleOf()}, chip ${await pressed()}`);
+  check("the first chip is a Sunday", /^Sunday/.test((await chipsAll.first().getAttribute("aria-label")) ?? ""), (await chipsAll.first().getAttribute("aria-label")) ?? "");
+  // The owner, Dec 13 2026: a week back from Sunday "shouldn't go to the
+  // other Sunday", it lands on that week's Saturday; forward, on Sunday.
+  const strip = '[role="dialog"] [data-day-strip]';
+  await sideSwipe(page, strip, 60, 330);
+  check("the chips swiped back: last week's Saturday", (await titleOf()) === "Last week" && (await pressed()) === 6, `${await titleOf()}, chip ${await pressed()}`);
+  await chipsAll.nth(3).tap();
+  await page.waitForTimeout(250);
+  await sideSwipe(page, strip, 330, 60);
+  check("the chips swiped forward from midweek: this week's Sunday", (await titleOf()) === "This week" && (await pressed()) === 0, `${await titleOf()}, chip ${await pressed()}`);
   await earlier.tap();
   await page.waitForTimeout(500);
-  check("the arrow still goes a week", (await titleOf()) === "Last week" && (await pressed()) === 0, `${await titleOf()}, chip ${await pressed()}`);
+  check("the arrow goes a week, onto its Saturday", (await titleOf()) === "Last week" && (await pressed()) === 6, `${await titleOf()}, chip ${await pressed()}`);
   let turns = 0;
   while (!(await earlier.isDisabled()) && turns++ < 60) {
     await earlier.tap();

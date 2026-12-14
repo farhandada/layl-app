@@ -17,10 +17,10 @@ export type Standing = {
   avatar: string | null;
   /** Today's listening on the viewer's date (lib/circles.ts says why the viewer's). */
   seconds: number;
-  /** This week's listening, Saturday to today, on the viewer's dates (`weekStartKey`). */
+  /** This week's listening, Sunday to today, on the viewer's dates (`weekStartKey`). */
   weekSeconds: number;
   /**
-   * The same week a day at a time, Saturday first, one entry per day so far
+   * The same week a day at a time, Sunday first, one entry per day so far
    * (`weekDayKeys`): the board's Day by day sheet (the owner's pick 2, Dec 10
    * 2026: a friend wanted to see the week per day). Members only, as the rest.
    */
@@ -106,19 +106,21 @@ export function weekStandings(list: Standing[]): Standing[] {
 }
 
 /**
- * The Saturday a week starts on, for a YYYY-MM-DD date: weeks run Saturday
- * to Friday, so a week ends on Jumu'ah. Date keys are calendar dates, so the
+ * The Sunday a week starts on, for a YYYY-MM-DD date: weeks run Sunday to
+ * Saturday (the owner, Dec 13 2026: "the final day of the week should be
+ * Saturday … the week should reset on Sunday"; until then it was Saturday
+ * to Friday). Date keys are calendar dates, so the
  * arithmetic is done at UTC noon, which no zone's offset can tip into
  * another day.
  */
 export function weekStartKey(today: string): string {
   const d = new Date(`${today}T12:00:00Z`);
-  // getUTCDay: Saturday 6, Sunday 0 … Friday 5. Days since Saturday:
-  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 1) % 7));
+  // getUTCDay is Sunday 0 … Saturday 6: the days since Sunday.
+  d.setUTCDate(d.getUTCDate() - d.getUTCDay());
   return d.toISOString().slice(0, 10);
 }
 
-/** Every date key from the week's Saturday to `today`, in order. */
+/** Every date key from the week's Sunday to `today`, in order. */
 export function weekDayKeys(today: string): string[] {
   const keys: string[] = [];
   const d = new Date(`${weekStartKey(today)}T12:00:00Z`);
@@ -172,7 +174,7 @@ export function skyPlaces(
 ): { stars: StarPlace[]; goalY: number } {
   const lead = Math.max(0, ...ranked.map((r) => r.seconds));
   // The week keeps the same floor: it is only the scale, never drawn, and
-  // it stops Saturday's first few minutes reading as the top of the sky.
+  // it stops Sunday's first few minutes reading as the top of the sky.
   const top = Math.max(lead, goalSeconds * 3, 60);
   const height = (s: number) => FLOOR + (1 - FLOOR) * Math.sqrt(Math.min(s, top) / top);
   const stars = ranked.map((r, i): StarPlace => {

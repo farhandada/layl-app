@@ -6,7 +6,7 @@
  * read below goes through `membership()` or starts from the viewer's own
  * CircleMember rows. `pnpm test:listening-private` names this file and why.
  * What is shown is a name, a picture, today's minutes and this week's
- * (Saturday to today, the owner's ask, Dec 4 2026: a day missed can be made
+ * (Sunday to today, the owner's ask, Dec 4 2026: a day missed can be made
  * up over the week), and this week's minutes a day at a time (Day by day,
  * the owner's pick Dec 10 2026), and since Dec 11 2026 the weeks before
  * it back to the circle's first day (`getCircleDays`, the owner's ask), each
@@ -164,7 +164,7 @@ export type CircleBoard = {
   /** The viewer started this circle and is still in it, so may remove a member. */
   canRemove: boolean;
   ranked: Ranked[];
-  /** The same members on the week's minutes, Saturday to today. */
+  /** The same members on the week's minutes, Sunday to today. */
   weekRanked: Ranked[];
   /** The viewer's today, which Day by day's weeks are counted from. */
   today: string;
@@ -363,7 +363,7 @@ async function standingsFor(circleIds: string[], today: string): Promise<Map<str
     },
   });
   const accountIds = [...new Set(members.map((m) => m.account.id))];
-  // Dates are YYYY-MM-DD, so the week is a string range (Saturday to today).
+  // Dates are YYYY-MM-DD, so the week is a string range (Sunday to today).
   const week = await prisma.listenDay.findMany({
     where: { accountId: { in: accountIds }, date: { gte: weekStartKey(today), lte: today } },
     select: { accountId: true, date: true, secondsListened: true, goalSeconds: true },

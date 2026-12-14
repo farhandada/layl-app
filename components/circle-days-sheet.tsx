@@ -21,9 +21,12 @@ import type { Role } from "@/lib/auth";
  * most wear one over their date, the date gold (pick 2, Dec 11).
  *
  * The list swiped sideways goes back a day at a time (the owner, Dec 11
- * 2026: a swipe "goes to the previous day, not week"), from Saturday into
- * the Friday before, the chips following; the chips swiped, or the arrows,
- * go a week, as a calendar's week strip does. Back to the circle's first
+ * 2026: a swipe "goes to the previous day, not week"), from Sunday into
+ * the Saturday before, the chips following; the chips swiped, or the arrows,
+ * go a week and land on the end nearest where you were: back on that
+ * week's Saturday, forward on its Sunday (the owner, Dec 13 2026: from Sunday
+ * it "shouldn't go to the other Sunday. Rather, it should just go to like
+ * the Saturday of that previous week"), so a week turned carries on from the last one. Back to the circle's first
  * day and no further (`getCircleDays`, which also leaves each member out
  * of the days before they joined). Right is earlier, as on the account
  * calendar.
@@ -31,7 +34,7 @@ import type { Role } from "@/lib/auth";
  * It opens at once on this week from the board's own figures and the
  * history comes in behind them, so the sheet never waits on the network.
  */
-const DAY_LETTERS = ["S", "S", "M", "T", "W", "T", "F"];
+const DAY_LETTERS = ["S", "M", "T", "W", "T", "F", "S"];
 const ROW_PX = 62;
 
 export default function CircleDaysSheet({
@@ -47,7 +50,7 @@ export default function CircleDaysSheet({
 }) {
   const [data, setData] = useState<CircleDays>(() => fromBoard(weekRanked, today));
   // One picked day; its week is read off it, so a day's step across
-  // Saturday and a week's step can't disagree about where the sheet is.
+  // Sunday and a week's step can't disagree about where the sheet is.
   const [picked, setPicked] = useState(today);
 
   useEffect(() => {
@@ -84,7 +87,8 @@ export default function CircleDaysSheet({
   const turnWeek = useSidewaysPager(strip, {
     canEarlier: weekStart > firstWeek,
     canLater: weekStart < thisWeek,
-    onTurn: (dir) => setPicked((d) => clamp(addDays(clamp(d), 7 * dir))),
+    // The week before opens on its Saturday, the week after on its Sunday.
+    onTurn: (dir) => setPicked((d) => clamp(addDays(weekStartKey(clamp(d)), dir < 0 ? -1 : 7))),
   });
 
   const rows = standings(data, date);
@@ -133,7 +137,7 @@ export default function CircleDaysSheet({
           </button>
         </div>
 
-        <div ref={strip} className="touch-pan-y">
+        <div ref={strip} data-day-strip className="touch-pan-y">
           <div className="mt-4 flex justify-between px-4">
             {DAY_LETTERS.map((letter, i) => {
               const out = i < lo || i > hi;

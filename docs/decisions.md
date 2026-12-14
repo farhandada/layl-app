@@ -3687,6 +3687,20 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   dates as today is. `standingsFor` reads the week's ListenDay rows and sent
   only their sum until Dec 10 (below). Home's row stays on today. The
   privacy policy says so (Dec 5 2026).
+  **A week is Sunday to Saturday since Dec 13 2026** (the owner: "the final
+  day of the week should be Saturday … Even for circles too, the week should
+  reset on Sunday"), everywhere a week is drawn: `weekStartKey`, the
+  circle's This week and Past days, the account calendar's columns (Monday
+  first until then) and the Sunday summary notification, which now counts
+  the Sunday-to-Saturday week that ended yesterday rather than the seven
+  days ending today. Home's seven moons are the last seven days, not a
+  calendar week, and were left. In Past days a week turned (chips swiped or
+  the arrows) lands on the end nearest where you were: back on that week's
+  Saturday, forward on its Sunday. The owner, from the first chip: it
+  "shouldn't go to the other Sunday. Rather, it should just go to like the
+  Saturday of that previous week". From midweek it does the same (my
+  reading; the card asking was closed unanswered). `pnpm test:circles`,
+  `pnpm test:phone weekswipe` (fails with the old step: "Last week, chip 0").
   **Day by day** (Dec 10 2026): a friend of the owner's couldn't tell when
   someone had overtaken him. Asked whether to start keeping time of day, the
   owner picked days only (nothing new stored; morning or night is not kept

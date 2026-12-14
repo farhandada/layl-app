@@ -87,10 +87,11 @@ function dayCount(n: number): string {
   return `${n} ${n === 1 ? "day" : "days"}`;
 }
 
-const WEEKDAYS = ["M", "T", "W", "T", "F", "S", "S"];
+const WEEKDAYS = ["S", "M", "T", "W", "T", "F", "S"];
 
 /**
- * The month, Monday first, as a grid of days; swiped sideways or by its
+ * The month, Sunday first (the owner, Dec 13 2026: a week ends on
+ * Saturday, here as in a circle), as a grid of days; swiped sideways or by its
  * arrows, every month back to the one you joined in (the owner's pick 2 of
  * `mockups/month-swipe`, Dec 11 2026). The day you joined is ringed gold,
  * and the left arrow goes grey on its month: nothing before it.
@@ -111,8 +112,8 @@ function MonthCalendar({ months, joined }: { months: ProfileStreak["record"]["mo
     month: "long",
     ...(first.getFullYear() !== new Date().getFullYear() ? { year: "numeric" } : {}),
   });
-  // getDay() is Sunday 0; the week here starts on Monday.
-  const lead = (first.getDay() + 6) % 7;
+  // getDay() is Sunday 0, and the week here starts on Sunday.
+  const lead = first.getDay();
   const metCount = month.filter((d) => d.status === "met").length;
   const joinedHere = joined !== null && joined.slice(0, 7) === month[0].date.slice(0, 7);
   return (

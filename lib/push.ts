@@ -293,11 +293,14 @@ async function circlesPass(sub: Sub, { today, minutesNow }: At, _now: Date, turn
   return push(sub, { ...circleText(best.name, best.listened, best.members), url: `/circles/${best.id}`, tag: "circle" });
 }
 
-/** Sunday evening: the seven days ending today, this account's own. */
+/**
+ * Sunday evening: the week that ended yesterday, Sunday to Saturday (the
+ * owner, Dec 13 2026: a week ends on Saturday), this account's own.
+ */
 async function weeklyPass(sub: Sub, { today, minutesNow, weekday }: At, _now: Date, turn: Turn): Promise<boolean> {
   if (!sub.weekly || !weeklyDue({ weekday, minutesNow, today, weeklySentOn: sub.weeklySentOn })) return false;
   if (!free("weekly", today, turn)) return false;
-  const dates = Array.from({ length: 7 }, (_, i) => addDays(today, i - 6));
+  const dates = Array.from({ length: 7 }, (_, i) => addDays(today, i - 7));
   const days = await prisma.listenDay.findMany({
     where: { accountId: sub.accountId, date: { in: dates } },
     select: { secondsListened: true, goalSeconds: true },

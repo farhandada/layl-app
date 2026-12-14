@@ -103,17 +103,17 @@ for (const width of [375, 390, 402, 430]) {
     check(`labels clear at ${width}px: ${label}`, !clash, clash);
   }
 }
-// The week (the owner's ask, Dec 4 2026): Saturday to Friday, ending on Jumu'ah.
-// Dec 5 2026 is a Saturday, Dec 11 a Friday.
-check("a Saturday starts its own week", weekStartKey("2026-12-05") === "2026-12-05", weekStartKey("2026-12-05"));
-check("a Friday belongs to the Saturday before", weekStartKey("2026-12-11") === "2026-12-05", weekStartKey("2026-12-11"));
-check("a Wednesday too", weekStartKey("2026-12-09") === "2026-12-05", weekStartKey("2026-12-09"));
-check("a week crosses a month and a year", weekStartKey("2027-01-01") === "2026-12-26", weekStartKey("2027-01-01"));
-// Day by day: one column per day so far, Saturday first.
-check("a Saturday is one day", weekDayKeys("2026-12-05").join() === "2026-12-05", weekDayKeys("2026-12-05").join());
-check("a Thursday is six days, Saturday first", weekDayKeys("2026-12-10").join() === "2026-12-05,2026-12-06,2026-12-07,2026-12-08,2026-12-09,2026-12-10", weekDayKeys("2026-12-10").join());
-check("a Friday is the whole week", weekDayKeys("2026-12-11").length === 7 && weekDayKeys("2026-12-11")[6] === "2026-12-11", weekDayKeys("2026-12-11").join());
-check("days cross a year", weekDayKeys("2027-01-01").join() === "2026-12-26,2026-12-27,2026-12-28,2026-12-29,2026-12-30,2026-12-31,2027-01-01", weekDayKeys("2027-01-01").join());
+// The week (the owner, Dec 13 2026): Sunday to Saturday. It was Saturday to
+// Friday from Dec 4. Dec 6 2026 is a Sunday, Dec 12 a Saturday.
+check("a Sunday starts its own week", weekStartKey("2026-12-06") === "2026-12-06", weekStartKey("2026-12-06"));
+check("a Saturday belongs to the Sunday before", weekStartKey("2026-12-12") === "2026-12-06", weekStartKey("2026-12-12"));
+check("a Wednesday too", weekStartKey("2026-12-09") === "2026-12-06", weekStartKey("2026-12-09"));
+check("a week crosses a month and a year", weekStartKey("2027-01-01") === "2026-12-27", weekStartKey("2027-01-01"));
+// Day by day: one column per day so far, Sunday first.
+check("a Sunday is one day", weekDayKeys("2026-12-06").join() === "2026-12-06", weekDayKeys("2026-12-06").join());
+check("a Friday is six days, Sunday first", weekDayKeys("2026-12-11").join() === "2026-12-06,2026-12-07,2026-12-08,2026-12-09,2026-12-10,2026-12-11", weekDayKeys("2026-12-11").join());
+check("a Saturday is the whole week", weekDayKeys("2026-12-12").length === 7 && weekDayKeys("2026-12-12")[6] === "2026-12-12", weekDayKeys("2026-12-12").join());
+check("days cross a year", weekDayKeys("2027-01-01").join() === "2026-12-27,2026-12-28,2026-12-29,2026-12-30,2026-12-31,2027-01-01", weekDayKeys("2027-01-01").join());
 // Bilal missed two days and caught up: today he leads, the week he is near the top.
 const wk = [
   { ...p("me", "Farhan", 720), weekSeconds: 5820 },
