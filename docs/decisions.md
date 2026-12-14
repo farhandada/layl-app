@@ -5622,3 +5622,20 @@ Library 1. Turned down: Search 2 (three Popular faces under the row).
 - `pnpm test:targets` holds the header, the no-match screen and the sheet
   from its new place.
 
+
+### The account screen is the colour of the person's picture (Dec 14 2026)
+
+The owner: a letter picked in gold sat in a green glow over a green streak
+and green calendar days; "if we're able to match those colors, I think it
+would be ideal". Drawn three ways for gold, indigo, sky and sand
+(`mockups/profile/colour-board.png`): now; 1, the halo, streak number and
+calendar in the picture's colour; 2, those and the sky tinted. Claude
+recommended 1 (gold's sky goes brownish, sand's grey); **the owner picked 2.**
+
+Built as `components/profile-colour.tsx`: inside the account page the accent
+is the picture's ink, so every `accent` class there follows with no second
+set, and the sky reads `--profile-sky-filter` (a hue turn set by eye per
+colour) and `--profile-sky-glow`. Green sets nothing. A picture never picked
+is its role's colour (a tester's indigo), so those screens are indigo. Sheets
+portal to the body and stay green, as does the rest of the app. Checked in
+WebKit at phone size for all five colours on the dev tester.

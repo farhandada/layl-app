@@ -4,6 +4,7 @@ import BackButton from "@/components/back-button";
 import PrefetchLink from "@/components/prefetch-link";
 import AvatarPicker from "@/components/avatar-picker";
 import ProfileSky from "@/components/profile-sky";
+import ProfileColour from "@/components/profile-colour";
 import { ListeningCard } from "@/components/account-client";
 import { identityFor } from "@/lib/account-identity";
 import { currentProfile } from "@/lib/account";
@@ -52,7 +53,7 @@ export default async function AccountPage() {
   const plays = totals._sum.playCount ?? 0;
 
   return (
-    <div data-page className="page-push relative mx-auto max-w-2xl px-4 pb-10 md:px-8">
+    <ProfileColour className="page-push relative mx-auto max-w-2xl px-4 pb-10 md:px-8">
       <ProfileSky />
       <header className="relative pt-1 md:pt-10">
         <div className="flex items-center justify-between">
@@ -69,9 +70,10 @@ export default async function AccountPage() {
           </PrefetchLink>
         </div>
         <div className="mt-1 flex flex-col items-center text-center">
-          {/* The picture is the moon in the sky: a soft green halo. It is
+          {/* The picture is the moon in the sky: a soft halo of its own
+              colour (components/profile-colour.tsx). It is
               also the way to change it (components/avatar-picker.tsx). */}
-          <div className="rounded-full shadow-[0_0_0_10px_rgb(52_211_153/0.06),0_0_60px_10px_rgb(52_211_153/0.18)]">
+          <div className="rounded-full shadow-[0_0_0_10px_color-mix(in_srgb,var(--color-accent)_6%,transparent),0_0_60px_10px_color-mix(in_srgb,var(--color-accent)_18%,transparent)]">
             <AvatarPicker size={104} />
           </div>
           <h1 className="mt-4 max-w-full truncate text-[30px] leading-tight font-extrabold tracking-[-0.03em]">
@@ -108,7 +110,7 @@ export default async function AccountPage() {
           </span>
         </PrefetchLink>
       </div>
-    </div>
+    </ProfileColour>
   );
 }
 

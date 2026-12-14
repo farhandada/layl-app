@@ -30,12 +30,18 @@ export default function ProfileSky() {
           is kept across deploys: lib/clip-scene.ts `sceneUrl`). */}
       <div className="absolute inset-0 overflow-hidden opacity-90">
         <span
-          className="absolute -inset-6 bg-cover bg-center blur-lg"
-          style={{ backgroundImage: `url(${scenePlaceholder(STILL)})` }}
+          className="absolute -inset-6 bg-cover bg-center"
+          style={{
+            backgroundImage: `url(${scenePlaceholder(STILL)})`,
+            filter: "blur(16px) var(--profile-sky-filter, )",
+          }}
         />
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={sceneUrl(STILL)} alt="" decoding="async" className="absolute inset-0 h-full w-full object-cover" />
+        <img src={sceneUrl(STILL)} alt="" decoding="async" className="absolute inset-0 h-full w-full object-cover" style={{ filter: "var(--profile-sky-filter, none)" }} />
       </div>
+      {/* Leant toward the colour of the person's picture, with a faint glow
+          of it behind them (components/profile-colour.tsx); green has none. */}
+      <div className="absolute inset-0" style={{ background: "var(--profile-sky-glow, none)" }} />
       <div className="absolute inset-0 bg-[linear-gradient(rgb(8_13_19/0.15),rgb(8_13_19/0.2)_45%,var(--color-bg))]" />
     </div>
   );
