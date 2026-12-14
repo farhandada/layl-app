@@ -5639,3 +5639,14 @@ colour) and `--profile-sky-glow`. Green sets nothing. A picture never picked
 is its role's colour (a tester's indigo), so those screens are indigo. Sheets
 portal to the body and stay green, as does the rest of the app. Checked in
 WebKit at phone size for all five colours on the dev tester.
+
+**The change is seen (Dec 14 2026).** The owner: "it seems too instant".
+Asked one card; picked "glow spreads out" over a soft fade and the calendar
+lighting day by day. On Save the halo throws one ring outward (1.1s) and the
+sky, picture, streak and calendar ease to the colour over 0.9s, the lower
+part 160ms after the top. A custom property eases only when registered as a
+colour, hence `@property --profile-accent` and `.profile-ease` in
+`app/globals.css`. Arriving on the screen is not a change: nothing runs.
+Read in WebKit through the real picker: at rest no animation; after Save the
+streak passed through rgb(183, 205, 181) between sky and gold and the sky's
+turn through -81deg; off under reduced motion.

@@ -34,14 +34,23 @@ export default function ProfileSky() {
           style={{
             backgroundImage: `url(${scenePlaceholder(STILL)})`,
             filter: "blur(16px) var(--profile-sky-filter, )",
+            transition: "filter 900ms ease",
           }}
         />
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={sceneUrl(STILL)} alt="" decoding="async" className="absolute inset-0 h-full w-full object-cover" style={{ filter: "var(--profile-sky-filter, none)" }} />
+        <img src={sceneUrl(STILL)} alt="" decoding="async" className="absolute inset-0 h-full w-full object-cover" style={{ filter: "var(--profile-sky-filter, none)", transition: "filter 900ms ease" }} />
       </div>
       {/* Leant toward the colour of the person's picture, with a faint glow
           of it behind them (components/profile-colour.tsx); green has none. */}
-      <div className="absolute inset-0" style={{ background: "var(--profile-sky-glow, none)" }} />
+      <div
+        className="profile-ease absolute inset-0"
+        style={{
+          background:
+            "radial-gradient(70% 60% at 50% 48%, color-mix(in srgb, var(--color-accent) 16%, transparent), transparent 70%)",
+          opacity: "var(--profile-sky-glow, 0)",
+          transition: "opacity 900ms ease, --profile-accent 900ms ease",
+        }}
+      />
       <div className="absolute inset-0 bg-[linear-gradient(rgb(8_13_19/0.15),rgb(8_13_19/0.2)_45%,var(--color-bg))]" />
     </div>
   );
