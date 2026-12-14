@@ -61,6 +61,12 @@ const PLATFORM_NAME: Record<Exclude<Platform, "web">, string> = {
   facebook: "Facebook",
 };
 
+/** "YouTube", "TikTok"…: the site a link is on, by name; null for any other. */
+export function platformName(url: string): string | null {
+  const platform = platformOf(url);
+  return platform === "web" ? null : PLATFORM_NAME[platform];
+}
+
 /**
  * A full mushaf's page on the site that publishes it, derived from the file's
  * address. A candidate only: lib/source-credit.ts keeps it once the page is

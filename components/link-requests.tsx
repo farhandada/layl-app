@@ -1,13 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Link2, Music2 } from "lucide-react";
+import { Link2, Music2, Plus, X } from "lucide-react";
 import BottomSheet, { SheetRow } from "@/components/bottom-sheet";
 import { useToast } from "@/components/toast-provider";
 import { DECLINE_REASONS, type DeclineReason } from "@/lib/link-read";
 import type { OpenRequest } from "@/lib/link-requests";
-import type { ReciterSummary } from "@/lib/types";
+import { formatTime, type ReciterSummary } from "@/lib/types";
 
 /**
  * Requests, at the top of the owner's Add page: the links testers sent that
@@ -30,6 +30,24 @@ export default function LinkRequests({ initial, reciters }: { initial: OpenReque
   const [busy, setBusy] = useState(false);
   const router = useRouter();
   const toast = useToast();
+  // What each link is (its title, picture, length), asked once per address
+  // and only for links: /api/admin/link-requests/preview. A row draws with
+  // its address until the answer comes, and stays that way if none does.
+  const [previews, setPreviews] = useState<Record<string, Preview | null>>({});
+  const asked = useRef(new Set<string>());
+  useEffect(() => {
+    for (const r of requests) {
+      if (r.file || asked.current.has(r.sourceUrl)) continue;
+      asked.current.add(r.sourceUrl);
+      fetch(`/api/admin/link-requests/preview?url=${encodeURIComponent(r.sourceUrl)}`)
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data: { preview?: Preview | null } | null) => {
+          const preview = data?.preview;
+          if (preview) setPreviews((p) => ({ ...p, [r.sourceUrl]: preview }));
+        })
+        .catch(() => {});
+    }
+  }, [requests]);
 
   const load = useCallback(async () => {
     try {
@@ -111,73 +129,88 @@ export default function LinkRequests({ initial, reciters }: { initial: OpenReque
       <h2 className="flex items-baseline justify-between text-[13px] font-bold tracking-[0.02em] text-muted">
         Requests <span>{requests.length}</span>
       </h2>
-      <ul className="mt-2 divide-y divide-border rounded-[14px] border border-border bg-surface">
-        {requests.map((r) => (
-          <li key={r.sourceUrl} className="px-3.5 py-3">
-            <div className="flex items-center gap-3">
-              <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-surface-2">
-                {r.file ? (
-                  <Music2 size={16} aria-hidden className="text-muted" />
-                ) : (
-                  <Link2 size={16} aria-hidden className="text-muted" />
-                )}
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-[14.5px] font-semibold">{r.label}</span>
-                <span className="mt-px block truncate text-[12.5px] text-muted">
-                  {who(r.names)}
-                  {r.reciter && ` · ${r.reciter}`}
-                  {r.file && ` · ${r.file.size}`}
-                  {r.progress && (
-                    <>
-                      {" · "}
-                      <span className={r.progress === "failed" ? "text-red-400" : "text-accent"}>
-                        {r.progress === "draft" ? "In drafts" : r.progress === "queued" ? "Queued" : "Failed"}
-                      </span>
-                    </>
+      {/* The owner's pick, 1 of mockups/favorites-requests/req-board.png
+          (Dec 14 2026): rows on hairlines like every other list, what the
+          link is rather than its address, and one tap each way. Two
+          full-width pills under every row had taken the screen over. */}
+      <ul className="mt-1">
+        {requests.map((r) => {
+          const seen = previews[r.sourceUrl];
+          const facts = [r.file ? `File, ${r.file.size}` : r.site, seen?.durationSeconds ? formatTime(seen.durationSeconds) : null, r.sent];
+          // Who the sender says recites: chosen from the list, or typed with a file.
+          const says = r.reciter ?? r.file?.note ?? null;
+          return (
+            <li key={r.sourceUrl} className="border-b border-border py-3">
+              <div className="flex items-center gap-3">
+                <span className="flex size-[54px] shrink-0 items-center justify-center overflow-hidden rounded-lg bg-surface-2">
+                  {seen?.thumbnailUrl ? (
+                    // The site's own picture, from the site: the owner's phone
+                    // alone asks for it, and nothing is stored.
+                    <img src={seen.thumbnailUrl} alt="" referrerPolicy="no-referrer" className="h-full w-full object-cover" />
+                  ) : r.file ? (
+                    <Music2 size={20} aria-hidden className="text-muted" />
+                  ) : (
+                    <Link2 size={20} aria-hidden className="text-muted" />
                   )}
                 </span>
-              </span>
-            </div>
-            {r.progress === "failed" && r.error && (
-              <p className="mt-2 line-clamp-2 text-[12.5px] text-muted">{r.error}</p>
-            )}
-            {r.file?.note && !r.progress && (
-              <p className="mt-2 truncate text-[12.5px] text-muted">Reciter: {r.file.note}</p>
-            )}
-            <div className="mt-2.5 flex gap-2">
-              {/* Anything already queued or drafted has had its tap (since
-                  Dec 10 2026 a tester's own, as they sent it with a reciter);
-                  a failed one is retried from the queue below, where its job is. */}
-              {!r.progress && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (r.file) {
-                      setTyped(r.file.note ?? "");
-                      setAdding(r);
-                      return;
-                    }
-                    // `n` makes each tap a new address: the form clears its box
-                    // after an import or a failed fetch, and a second push to
-                    // the address already open would do nothing.
-                    router.push(`/admin?url=${encodeURIComponent(r.sourceUrl)}&n=${Date.now()}`);
-                  }}
-                  className="flex h-11 flex-1 items-center justify-center rounded-full bg-accent text-[14px] font-bold text-black active:scale-[0.99]"
-                >
-                  Add
-                </button>
+                <span className="min-w-0 flex-1">
+                  <span className="line-clamp-2 text-[15px] leading-snug font-semibold [overflow-wrap:anywhere]">{seen?.title ?? r.label}</span>
+                  <span className="mt-0.5 block truncate text-[12.5px] text-muted tabular-nums">
+                    {facts.filter(Boolean).join(" · ")}
+                    {r.progress && (
+                      <>
+                        {" · "}
+                        <span className={r.progress === "failed" ? "text-red-400" : "text-accent"}>
+                          {r.progress === "draft" ? "In drafts" : r.progress === "queued" ? "Queued" : "Failed"}
+                        </span>
+                      </>
+                    )}
+                  </span>
+                  <span className="block truncate text-[12.5px] text-muted">
+                    {who(r.names)}
+                    {says && ` · says ${says}`}
+                  </span>
+                </span>
+                <span className="flex shrink-0 items-center gap-1">
+                  <button
+                    type="button"
+                    aria-label={`Not added: ${r.label}`}
+                    onClick={() => setDeclining(r)}
+                    className="flex size-11 items-center justify-center rounded-full text-muted active:bg-surface-2"
+                  >
+                    <X size={20} aria-hidden />
+                  </button>
+                  {/* Anything already queued or drafted has had its tap (since
+                      Dec 10 2026 a tester's own, as they sent it with a reciter);
+                      a failed one is retried from the queue below, where its job is. */}
+                  {!r.progress && (
+                    <button
+                      type="button"
+                      aria-label={`Add: ${r.label}`}
+                      onClick={() => {
+                        if (r.file) {
+                          setTyped(r.file.note ?? "");
+                          setAdding(r);
+                          return;
+                        }
+                        // `n` makes each tap a new address: the form clears its box
+                        // after an import or a failed fetch, and a second push to
+                        // the address already open would do nothing.
+                        router.push(`/admin?url=${encodeURIComponent(r.sourceUrl)}&n=${Date.now()}`);
+                      }}
+                      className="flex size-11 items-center justify-center rounded-full bg-surface-2 text-accent active:scale-95"
+                    >
+                      <Plus size={20} aria-hidden />
+                    </button>
+                  )}
+                </span>
+              </div>
+              {r.progress === "failed" && r.error && (
+                <p className="mt-2 line-clamp-2 text-[12.5px] text-muted">{r.error}</p>
               )}
-              <button
-                type="button"
-                onClick={() => setDeclining(r)}
-                className="flex h-11 flex-1 items-center justify-center rounded-full bg-surface-2 text-[14px] font-bold"
-              >
-                Not added
-              </button>
-            </div>
-          </li>
-        ))}
+            </li>
+          );
+        })}
       </ul>
 
       {adding?.file && (
@@ -206,7 +239,7 @@ export default function LinkRequests({ initial, reciters }: { initial: OpenReque
       )}
 
       {declining && (
-        <BottomSheet title={declining.label} busy={busy} onClose={() => setDeclining(null)}>
+        <BottomSheet title={previews[declining.sourceUrl]?.title ?? declining.label} busy={busy} onClose={() => setDeclining(null)}>
           {(Object.keys(DECLINE_REASONS) as DeclineReason[]).map((key) => (
             <SheetRow key={key} label={DECLINE_REASONS[key]} disabled={busy} onClick={() => decline(key)} />
           ))}
@@ -216,6 +249,8 @@ export default function LinkRequests({ initial, reciters }: { initial: OpenReque
     </section>
   );
 }
+
+type Preview = { title: string; thumbnailUrl: string | null; durationSeconds: number | null };
 
 /** Who asked: up to two by name, then how many more. */
 function who(names: string[]): string {

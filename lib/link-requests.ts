@@ -6,9 +6,11 @@ import { QueuedImportBody } from "@/lib/import-pipeline";
 import { cleanReciterName, sameReciter } from "@/lib/tester-reciter";
 import { findTrackFromSource } from "@/lib/source-lookup";
 import { pushLinksAdded } from "@/lib/push";
+import { platformName } from "@/lib/credits";
 import {
   declineLabel,
   linkLabel,
+  sentAgo,
   LINKS_PER_DAY,
   readLink,
   type DeclineReason,
@@ -344,6 +346,10 @@ export type OpenRequest = {
   /** Who asked, first to ask first. */
   names: string[];
   firstAskedMs: number;
+  /** How long ago that was, as the row says it ("2 h"), read when listed. */
+  sent: string;
+  /** The site a link is on, by name; null for a file. */
+  site: string | null;
   /** Where the owner's own import of it stands, when there is one. */
   progress: "draft" | "queued" | "failed" | null;
   /** The import's own words when it failed. */
@@ -355,7 +361,7 @@ export type OpenRequest = {
 };
 
 /** What waits for the owner: links nobody has declined and no published recitation answers. */
-export async function openRequests(): Promise<OpenRequest[]> {
+export async function openRequests(now = new Date()): Promise<OpenRequest[]> {
   const rows = await prisma.linkRequest.findMany({
     where: { status: "sent" },
     orderBy: { createdAt: "asc" },
@@ -400,6 +406,8 @@ export async function openRequests(): Promise<OpenRequest[]> {
           label: r.uploadName ?? linkLabel(r.sourceUrl),
           names: [],
           firstAskedMs: r.createdAt.getTime(),
+          sent: sentAgo(r.createdAt.getTime(), now.getTime()),
+          site: r.uploadKey ? null : platformName(r.sourceUrl),
           progress: drafted
             ? "draft"
             : j?.status === "failed"

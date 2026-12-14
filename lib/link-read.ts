@@ -89,6 +89,17 @@ export function declineLabel(reason: string | null): string {
   return why ? `Not added · ${why}` : "Not added";
 }
 
+/**
+ * How long ago something was sent, as the owner's Requests says it: "12 min",
+ * "2 h", "3 d". Whole units, rounded down, never "0 min".
+ */
+export function sentAgo(sentMs: number, nowMs: number): string {
+  const minutes = Math.max(1, Math.floor((nowMs - sentMs) / 60_000));
+  if (minutes < 60) return `${minutes} min`;
+  if (minutes < 1440) return `${Math.floor(minutes / 60)} h`;
+  return `${Math.floor(minutes / 1440)} d`;
+}
+
 /** How many links one account may send in a day. */
 export const LINKS_PER_DAY = 5;
 

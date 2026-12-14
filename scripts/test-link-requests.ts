@@ -23,7 +23,7 @@ import { prisma } from "@/lib/prisma";
 import { createSessionToken, SESSION_COOKIE } from "@/lib/auth";
 import { createTester } from "@/lib/testers";
 import { validateSourceUrl } from "@/lib/extract";
-import { declineLabel, linkLabel, LINKS_PER_DAY, MAX_PASTE_LENGTH, readLink } from "@/lib/link-read";
+import { declineLabel, linkLabel, LINKS_PER_DAY, MAX_PASTE_LENGTH, readLink, sentAgo } from "@/lib/link-read";
 import { mayPostUnattended, postIfClean } from "@/lib/tester-post";
 import { cleanReciterName, likelyReciters, sameReciter } from "@/lib/tester-reciter";
 import {
@@ -183,6 +183,15 @@ async function rows() {
     check("A doesn't see B's, nor B A's", (await myLinks(a.id)).length === 1 && (await myLinks(c.id)).every((l) => !l.label.endsWith(ID(1))));
     const open1 = (await openRequests()).find((r) => r.sourceUrl === yt(ID(1)));
     check("the owner sees one request, from both", open1?.names.join("+") === `${a.name}+${b.name}` && open1.progress === null, JSON.stringify(open1));
+
+    // What the owner's row says beside the address (Dec 14 2026): the site
+    // by name and how long it has waited, read when the list is.
+    const later = (await openRequests(new Date(Date.now() + 3 * 3_600_000))).find((r) => r.sourceUrl === yt(ID(1)));
+    check("…with its site by name and how long it has waited", open1?.site === "YouTube" && open1.sent === "1 min" && later?.sent === "3 h", `${open1?.site} ${open1?.sent} ${later?.sent}`);
+    check(
+      "waiting reads in whole minutes, hours, days",
+      [0, 59 * 60_000, 60 * 60_000, 23.9 * 3_600_000, 49 * 3_600_000].map((ms) => sentAgo(0, ms)).join(",") === "1 min,59 min,1 h,23 h,2 d",
+    );
 
     // -- the routes
     const anon = await mine.POST(req("/api/link-requests", "POST", null, { text: yt(ID(2)) }));

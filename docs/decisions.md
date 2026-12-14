@@ -4869,6 +4869,32 @@ pill) beside For you / Following. They asked for the switch's motion to be
   end-of-passage branch taken out, "on: the next passage" and the log check
   fail.
 
+### Requests rows and the Favorites page (Dec 14 2026)
+
+The owner asked for a look at the UI, naming "the way i see when someone puts
+in requests" and Favorites ("dont like the UI"). Asked one card at a time:
+
+- **Favorites**: the page inside, not the Library card; what was off was the
+  green heart square and "too plain"; the reference they chose was "Library
+  card, opened". Picked **1** of `mockups/favorites-requests/fav-board.png`:
+  the Library night card and fanned covers as the page's header (a little
+  taller), total time at the left under it, the reciter page's quiet Shuffle
+  and round play at the right. Turned down: 2 (the sky run off the edges with
+  bigger covers). An empty Favorites says "Nothing yet" once, in the list.
+- **Requests**: "show more" and "faster to clear" (not its own screen, not
+  the buttons as such). Picked **1** of `req-board.png`: rows on hairlines,
+  a picture, the video's title, site, length, how long it has waited, who
+  asked and who they say recites; × and + at the right, one tap each. Turned
+  down: 2 (swipe to add or decline, no buttons). On whether × still asks why,
+  the owner said "up to u": the reasons stay, because the sender reads the
+  reason and dropping it would change what testers see unasked.
+- The title, picture and length come from `youtubePreview` through
+  `/api/admin/link-requests/preview` (owner only, no database, kept in
+  memory). **YouTube only**: nothing answers for TikTok or Instagram without
+  yt-dlp, so those rows keep their address and say the site. Length shows
+  only where `YOUTUBE_API_KEY` is set (oEmbed carries none). Display only;
+  nothing from it becomes a label.
+
 ## Conventions
 
 - **Comments explain *why*, not *what*.** Most valuable on the non-obvious
