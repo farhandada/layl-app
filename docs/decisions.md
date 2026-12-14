@@ -1009,6 +1009,27 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   z-[80] now**: at z-50 they were level with the full player, which is
   drawn later and covered them, so no toast raised with the player open
   had ever been seen. `pnpm test:phone breaks` walks all of this.
+- **The streak reminder opens the moon waiting** (Dec 14 2026). The owner
+  asked to make the reminder "nicer, more fluid … the whole process". iOS
+  draws a web app's notification itself (icon and two lines), so only the
+  words could change there; asked, the owner picked changing what the tap
+  opens, then pick 3 of `mockups/streak-reminder` (board
+  `layl-streak-reminder-options.png`): the celebration's scene before the
+  goal: grey moon at yesterday's phase with today's slice dashed, the count,
+  the week on the water, "N min to go today", Home's play pill. Turned
+  down: 1, Home with the card lit green; 2, the streak sheet with Play in
+  it. It was plain Home, which said nothing about the reminder just tapped.
+  Play's own tap starts the sound (iPhone needs it inside the tap) and the
+  scene steps aside; at the goal the celebration lights that same moon. A
+  Close was added that the picture didn't have, so no one is held to Play.
+  Not opened when today is met or audio already sounds. `/#streak`, not
+  `/?…`: the worker's navigation cache is matched by address and a query
+  missed the kept Home. Proved on a throwaway local account (unmet: opens on
+  load and as a jump in an open Home, Play sounds and closes, Close returns)
+  and as the owner (met: stays shut); the check fails with the scene
+  unreachable. One early run that didn't open was the dev tester sliding
+  into first-open as another session changed its picture, not Next's router,
+  shown by tracing `replaceState`.
 - **The daily reminder is web push, sent from inside the app server.**
   `lib/push.ts` sends; `lib/push-rules.ts` decides (`pnpm test:push`): from
   the phone's chosen time until midnight, once a day, never once the goal is

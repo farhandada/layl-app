@@ -514,6 +514,11 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
 - **Push** (`lib/push.ts`, rules `lib/push-rules.ts`): streak reminder daily at
   its time while the goal is unmet; one daytime notification of any other kind
   per day (`daytimeTurnFree`). `pnpm test:push`, `pnpm test:push-send`.
+  **The streak reminder opens `/#streak`**: the streak moment's own night
+  before the goal, Play at the bottom (`components/streak-waiting.tsx`, the
+  owner's pick 3, Dec 14 2026); never when met or already playing. A hash,
+  not a query: the worker's kept Home is matched by address
+  (`pnpm test:phone streakreminder`).
 - **Anything reading the DB on a timer must let Neon sleep**
   (`lib/push-schedule.ts`, `lib/db-activity.ts`, queries `quietly`); the
   allowance running out takes the site down.
