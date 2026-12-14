@@ -37,7 +37,8 @@ export default function LinkRequests({ initial, reciters }: { initial: OpenReque
   const asked = useRef(new Set<string>());
   useEffect(() => {
     for (const r of requests) {
-      if (r.file || asked.current.has(r.sourceUrl)) continue;
+      // YouTube is the one site that answers (lib/youtube-api.ts).
+      if (r.site !== "YouTube" || asked.current.has(r.sourceUrl)) continue;
       asked.current.add(r.sourceUrl);
       fetch(`/api/admin/link-requests/preview?url=${encodeURIComponent(r.sourceUrl)}`)
         .then((res) => (res.ok ? res.json() : null))

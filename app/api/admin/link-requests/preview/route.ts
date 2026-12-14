@@ -19,18 +19,23 @@ export const runtime = "nodejs";
  * to the page and a title doesn't change.
  */
 type Preview = { title: string; thumbnailUrl: string | null; durationSeconds: number | null };
-const kept = new Map<string, Preview | null>();
+const kept = new Map<string, Preview>();
 const KEPT_MAX = 300;
 
 export async function GET(req: Request) {
   const refused = await ownerOnly(req);
   if (refused) return refused;
   const url = (new URL(req.url).searchParams.get("url") ?? "").slice(0, 500);
-  if (!kept.has(url)) {
+  let preview = kept.get(url) ?? null;
+  if (!preview) {
     const found = await youtubePreview(url);
-    if (kept.size >= KEPT_MAX) kept.clear();
-    // A miss is kept too: a private video stays private for this visit.
-    kept.set(url, found ? { title: found.title, thumbnailUrl: found.thumbnailUrl, durationSeconds: found.durationSeconds } : null);
+    preview = found ? { title: found.title, thumbnailUrl: found.thumbnailUrl, durationSeconds: found.durationSeconds } : null;
+    // Only an answer is kept: a miss may be one slow reply (the lookup gives
+    // up after 4s), and keeping it would leave the row bare until a deploy.
+    if (preview) {
+      if (kept.size >= KEPT_MAX) kept.clear();
+      kept.set(url, preview);
+    }
   }
-  return NextResponse.json({ preview: kept.get(url) ?? null });
+  return NextResponse.json({ preview });
 }

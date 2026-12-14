@@ -1,12 +1,12 @@
 "use client";
 /* eslint-disable @next/next/no-img-element */
 
-import { ArrowDownToLine, Heart, ListMusic, Plus, Search, AudioLines } from "lucide-react";
+import FavoritesNight, { favoriteCovers, NIGHT_CARD } from "@/components/favorites-night";
+import { ArrowDownToLine, ListMusic, Plus, Search, AudioLines } from "lucide-react";
 import PrefetchLink from "@/components/prefetch-link";
 import ReciterAvatar from "@/components/reciter-avatar";
 import { useDownloads } from "@/components/use-downloads";
 import { useNewPlaylist } from "@/components/new-playlist-form";
-import { trackArtUrl } from "@/lib/surah-art";
 import { pictureSrc } from "@/lib/picture-src";
 import type { LibraryItem, PlayerTrack } from "@/lib/types";
 
@@ -152,35 +152,12 @@ export default function LibraryList({
  * opens the list.
  */
 function FavoritesCard({ tracks }: { tracks: PlayerTrack[] }) {
-  const covers = [...new Set(tracks.flatMap((t) => trackArtUrl(t) ?? []))].slice(0, 4);
-  const mid = (covers.length - 1) / 2;
   return (
-    <PrefetchLink
-      href="/library/favorites"
-      aria-label="Favorites"
-      className="relative block h-[156px] overflow-hidden rounded-[22px] border border-[#1c2b3a] bg-[linear-gradient(180deg,#0c1e33_0%,#0a1524_100%)]"
-    >
-      <div
-        aria-hidden
-        className="absolute inset-y-0 right-0 flex w-[58%] items-center justify-end pr-3 [mask-image:linear-gradient(to_right,transparent,black_35%)]"
-      >
-        {covers.map((src, i) => (
-          <img
-            key={src}
-            src={pictureSrc(src)}
-            alt=""
-            className="h-[104px] w-[104px] rounded-xl object-cover shadow-[0_8px_18px_rgba(0,0,0,0.5)]"
-            style={{ marginLeft: i === 0 ? 0 : -64, zIndex: i, transform: `rotate(${(i - mid) * 4}deg)` }}
-          />
-        ))}
-      </div>
-      <div className="absolute bottom-3.5 left-4">
-        <Heart size={22} fill="currentColor" className="mb-2 text-accent" />
-        <p className="text-[22px] font-extrabold tracking-tight">Favorites</p>
-        <p className="text-[13.5px] text-[#c0c9d3] tabular-nums">
-          {tracks.length === 0 ? "Nothing yet" : `${tracks.length} ${tracks.length === 1 ? "recitation" : "recitations"}`}
-        </p>
-      </div>
+    <PrefetchLink href="/library/favorites" aria-label="Favorites" className={`block h-[156px] ${NIGHT_CARD}`}>
+      <FavoritesNight
+        covers={favoriteCovers(tracks)}
+        line={tracks.length === 0 ? "Nothing yet" : `${tracks.length} ${tracks.length === 1 ? "recitation" : "recitations"}`}
+      />
     </PrefetchLink>
   );
 }
