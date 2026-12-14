@@ -3664,6 +3664,8 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   circle's name can be eight letters of the code's alphabet ("brothers").
   A member's first day shows "New" beside their name (`isNew`; no
   notification, the owner's pick). **Three circles each, down from five.**
+  *(Reversed Dec 14 2026, see "A circle link is open to anyone a friend
+  sends it to" at the end.)*
   Circle links stay for people already on Layl: asked, and turned down, was a
   link that makes an account.
   **The Circles notification is "others have listened", not "passed you"**
