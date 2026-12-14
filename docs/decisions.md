@@ -4442,6 +4442,63 @@ token ("طَعَابَلكُونَا", Al-Ajmy 4:3), about 100 single words unde
 MIN_SCORE, and 70 ayat where one word's start disagrees between readings.
 None of these is a fix for loosening.
 
+### An ayah lit in part, and the last of them by guess (Dec 14 2026)
+
+At 91.9% of ayat lit, 12,150 were refused whole, most for one or two words.
+The owner, asked how it gets to 100%: "if its wrong by a bit its fine. like
+if an ayah has most of it lit but some not, thats fine". Asked what the
+words not proven should do, they tapped "Best guess", then "wait no option
+1": **light together** as one group, then word by word carries on. Asked
+whether such a passage counts for Discover: **no, keep it strict**.
+
+How a group is kept honest (`lit_in_part`, `groups_in_part`,
+`pnpm test:word-part`): a word is proven by itself (rule 1, and its own pair
+in the free reading within 0.25s); the light changes only on a proven
+word's start, so a word not proven is lit with the proven word before it;
+and whatever is lit, a word or a group, must hold only its own words: a
+token rule 2 heard again there, or one its stretch read alone holds, that
+is a word of the ayah outside it widens the group to take it in. A reciter
+going back becomes one group over what he said twice. Widened to the whole
+ayah it lights whole, as before. The ayah must still be heard as this text
+by rule 2's own bar (`MIN_HEARD`), and a group whose stretch is mostly
+tokens of no word here is dropped (a Basmala stored from 0.1s, its last
+word at 54.5s, made a 54-second group over the isti'adha).
+
+Stored as `wordGroups` beside `words`, never in it: Discover, the count
+scripts and every "lit all the way" test read `wordStarts` and see nothing.
+A partly lit ayah stays in the refusal ledger, so a later `--refused` run
+reads it again and a full pass takes its place (`mergedGroups`).
+
+On 124 refused ayat (Dec 14, measured, nothing written): 39 lit all the
+way (the restart fix below), 79 in part with 78% of their words lit singly
+and a median largest group of three words, 6 whole.
+
+Told that left about 0.4% of ayat lit whole, the owner said "99.6% make it
+100", then "cut corners", and asked which corner, picked **"The last
+0.4%"**: where nothing of an ayah is proven, its words light at the
+alignment's own starts, marked `guess`. This is the one place a word is
+lit unchecked, by the owner's own word against "a wrong label is worse
+than no label"; it is not to be widened to ayat where something can be
+proven, and a guess is replaced the day the ayah measures.
+
+**A going back guessed a word short** (`a_word_further`,
+`pnpm test:word-further`, 199451e): the guess is read off the whole
+window, which often loses the first word said again (49:10 "wattaqu llaha
+| wattaqu llaha" heard "wattaqu llaha llaha"). Rule 2 then hears that word
+twice, or rule 5 finds it in the frames; where a reading heard it just
+before the word gone back to, the jump moves back to it, up to three
+words, and every rule judges the longer order, rule 4 with them. A word
+only the frames hold, never heard by a reading, is no ground for a guess.
+Controls: +37 lit, 0 lost, 0 moved, wrong text 0 of 12; 39 of 124 on the
+sample.
+
+**A run says how long is left** (`timeLeft`, scripts/word-times.ts): hours
+of recitation said 5.9h for a run that took 12h20 (the time goes on refused
+ayat, each read several ways, and `--shortest` leaves the recordings with
+40 to 55 of them for last). The owner: "ur estimate is always wrong". The
+run now prints the clock and the time left from ayat left at its last
+twenty minutes' pace; quote that.
+
 ### A held word is asked of its own frames (Dec 14 2026)
 
 After the pairing fix 14,608 ayat were still refused, 5,711 first by rule 3.

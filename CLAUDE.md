@@ -270,6 +270,17 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   frames hold that word (`ABSENT_NATS`, `frames_hold_another`); an order
   that goes back is refused if the frames hold the word before the one gone
   back to (`went_back_further`).
+  **A refused ayah is lit in part** (the owner, Dec 14 2026;
+  `lit_in_part`, `groups_in_part`, `wordGroups`, `pnpm test:word-part`):
+  proven words one by one, the words between two proven starts together,
+  the light changing only on a proven start, a group widened until its
+  stretch holds only its own words. Kept out of `words`/`wordStarts`, so
+  Discover stays every word proven (their pick). Where nothing is proven
+  the words light at the alignment's starts, marked `guess`: the owner's
+  one exception ("The last 0.4%"); never widen it. A going back guessed a
+  word short is tried a word further only where a reading heard that word
+  (`a_word_further`, `pnpm test:word-further`). A run prints its own time
+  left (`timeLeft`): quote it, never hours of audio.
 - **Follow-along is offered only where reading along agrees**
   (`lib/read-along.ts`, `READ_ALONG_MIN`); missed repeats become passes
   (`lib/missed-passes.ts`).
