@@ -135,6 +135,9 @@ MAX_GOING_BACK = 3
 # heard. 0.25 cut into Maher's restart at 55:33 ("an" sounds from ~160.3,
 # heard at 160.7), and the held word before it then "held" an "an".
 JUMP_LEAD = 0.6
+# How many words further back a guess may be moved, one at a time, each
+# heard by a reading (`a_word_further`).
+MAX_BACK_FURTHER = 3
 # Around a guessed jump, this much is read again alone (seconds before and
 # after where the jump word was heard): the word or two the reciter stopped
 # on and the one he went back to.
@@ -370,7 +373,7 @@ def agree(text_words, forced_starts, free, own=None):
                         matched[q] = abs(own_at - forced_starts[q])
         k = e
     unheard = [forced_starts[q] for q in range(n) if matched[q] is None]
-    again = []
+    again, again_at = [], []
     for m in range(len(joined)):
         x, at = joined[m]
         if m in used or len(norm(x)) < 2 or max(sim(x, t) for t in text_words) < 0.8:
@@ -388,10 +391,13 @@ def agree(text_words, forced_starts, free, own=None):
         if any(abs(at - u) <= AGREE_SECONDS for u in unheard):
             continue
         again.append(x)
+        again_at.append(round(float(at), 2))
     if again:
         if DEBUG:
-            print(f"    rule 2: heard again {again}", flush=True)
-        LAST_FAULT["fault"] = {"again": again}
+            print(f"    rule 2: heard again {again} at {again_at}", flush=True)
+        # When, too: a going back guessed a word short is tried again from
+        # there (`a_word_further`).
+        LAST_FAULT["fault"] = {"again": again, "at": again_at}
         return False  # a text word heard twice: a repeat
     heard = [x for x in matched if x is not None]
     if len(heard) < n * MIN_HEARD:
@@ -485,6 +491,43 @@ def spoken_order(words, free, drop_faint=False, choose_copy=False):
     if back == 0 or back > MAX_GOING_BACK or (drop_faint and not faint):
         return None
     return order, jumps
+
+
+def a_word_further(words, start, order, jumps, fault):
+    """A going back guessed one word short, tried one word further.
+
+    The guess is read off the whole window's reading, and across a
+    jump that reading often loses the first word said again: 49:10
+    "wattaqu llaha | wattaqu llaha la'allakum" is heard "wattaqu
+    llaha llaha", guessed back to "Allaha". Each run then read in its
+    own window hears the second "wattaqu", and rule 2 refuses a word
+    heard twice; or rule 2 misses it and rule 5 finds it in the
+    frames. Either way a reading heard the word, at a time: where
+    that word is the one before the word gone back to, and heard
+    just before it, the jump is moved back to it and cut there.
+    Still only a guess. Every rule then judges the longer order
+    afresh, rule 4 with them; a word only the frames hold, never
+    heard by a reading, is no ground for a guess at all.
+    """
+    if fault.get("rule") == 2 and isinstance(fault.get("fault"), dict) and fault["fault"].get("at"):
+        heard = list(zip(fault["fault"]["again"], fault["fault"]["at"]))
+    elif fault.get("rule") == 5 and "heard" in fault:
+        heard = [(fault["word"], fault["heard"])]
+    else:
+        return None
+    for q, (i, at) in enumerate(jumps):
+        m = order[i]
+        since = jumps[q - 1][1] if q else start
+        if m == 0:
+            continue
+        for w, x in heard:
+            if sim(w, words[m - 1]) >= 0.8 and max(since, at - REREAD_BEFORE) < x < at:
+                if DEBUG:
+                    print(f"    a word further: back to {words[m - 1]} at {x:.2f}, not {words[m]} at {at:.2f}",
+                          flush=True)
+                return (order[:i] + [m - 1] + order[i:],
+                        jumps[:q] + [(i, x)] + [(k + 1, y) for k, y in jumps[q + 1:]])
+    return None
 
 
 def run(model, seg):
@@ -847,13 +890,18 @@ def measure(proc, model, corpus, job):
                     continue
                 if starts[i] - starts[i - 1] < 0.3:
                     continue
-                lp = frames(starts[i - 1], starts[i])[0].cpu()
+                lp, _, read = frames(starts[i - 1], starts[i])
+                lp = lp.cpu()
                 base = path_nats(lp, [words[last]], vocab, delim, blank, star)
                 more = path_nats(lp, [words[last], words[m - 1]], vocab, delim, blank, star)
                 if base is None or (more is not None and more - base > ABSENT_NATS):
                     if DEBUG:
                         print(f"    rule 5: back to {words[m]}, and {words[m - 1]} before it is in the frames", flush=True)
-                    why.append({"rule": 5, "word": words[m - 1], "at": round(float(starts[i]), 2)})
+                    # Where the stretch's own reading heard it, if it did:
+                    # the guess is tried again from there (`a_word_further`).
+                    at = next((x for w, x in read if sim(w, words[m - 1]) >= 0.8), None)
+                    why.append({"rule": 5, "word": words[m - 1], "at": round(float(starts[i]), 2),
+                                **({} if at is None else {"heard": round(float(at), 2)})})
                     return True
             return False
 
@@ -976,12 +1024,20 @@ def measure(proc, model, corpus, job):
                 for drop in (False, True):
                     spoken = spoken_order(words, heard_as, drop, copy)
                     if spoken is not None:
-                        order = spoken[0]
-                        starts = placed_in_runs(*spoken)
-                        if starts is not None and copy and not jumps_hold(order, starts):
-                            starts = None
-                        if starts is not None and went_back_further(order, starts):
-                            starts = None
+                        guess, further = (list(spoken[0]), list(spoken[1])), False
+                        for _ in range(1 + MAX_BACK_FURTHER):
+                            order = list(guess[0])
+                            starts = placed_in_runs(order, guess[1])
+                            if starts is not None and (copy or further) and not jumps_hold(order, starts):
+                                starts = None
+                            if starts is not None and went_back_further(order, starts):
+                                starts = None
+                            if starts is not None or not why:
+                                break
+                            guess = a_word_further(words, start, *guess, why[-1])
+                            if guess is None:
+                                break
+                            further = True
                         if starts is not None:
                             break
                 if starts is not None:
