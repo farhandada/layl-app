@@ -1030,6 +1030,24 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   unreachable. One early run that didn't open was the dev tester sliding
   into first-open as another session changed its picture, not Next's router,
   shown by tracing `replaceState`.
+- **The daily goal is a moon on a line, and it asks before it changes**
+  (Dec 14 2026, `components/daily-goal.tsx`). It was four mint pills in the
+  streak sheet that changed the goal on the tap, with a toast when it
+  waited for tomorrow. The owner asked for "u sure u wanna change ur goal,
+  starting tomorrow" and a better look. Five rounds in `mockups/goal-change`
+  were turned down as "too AI": a confirm sheet with a full-width mint
+  button, chips, hand-made headings, and even the app's own confirm sheet
+  (Leave circle's). Asked to name a reference they picked the iPhone alert;
+  of three native pickers they liked the slider, and of four sliders picked
+  2: the streak's moon for a thumb, small stars for stops. The wording is
+  theirs: "10 min starting tomorrow". Asked whether every change should
+  wait, they kept the rule as it works (`setGoalMinutes`): a met day keeps
+  its goal, an unmet one takes the new goal at once, so on an unmet day the
+  alert reads "starting today". `StreakView.nextGoalSeconds` (only when it
+  differs from today's) keeps the line on a sheet opened later. A real
+  `<input type="range">` lies unseen over the drawing, which is also what
+  keeps the sheet's swipe-to-close off it. `pnpm test:phone goal` (fails on
+  the pills); dragged in the Simulator on a met day.
 - **The daily reminder is web push, sent from inside the app server.**
   `lib/push.ts` sends; `lib/push-rules.ts` decides (`pnpm test:push`): from
   the phone's chosen time until midnight, once a day, never once the goal is

@@ -5,9 +5,8 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useSidewaysPager } from "@/components/use-sideways-pager";
 import { localDateKey } from "@/lib/local-date";
 import { useToast } from "@/components/toast-provider";
-import { GOAL_MINUTES, type MonthDay, type MonthDayStatus, type ProfileStreak } from "@/lib/streak";
+import { type MonthDay, type MonthDayStatus, type ProfileStreak } from "@/lib/streak";
 import DaySheet, { dayOpens, dayTime } from "@/components/day-sheet";
-import { emitGoalChanged, emitStreakEarned, type StreakEarned } from "@/lib/streak-event";
 import { useDownloads } from "@/components/use-downloads";
 import { formatBytes, removeAllDownloads } from "@/lib/downloads";
 
@@ -216,77 +215,6 @@ const DAY_STYLE: Record<MonthDayStatus, string> = {
   future: "text-[#3a4652]",
   before: "text-[#232d38]",
 };
-
-/**
- * Settings → Daily goal: how many minutes keep the streak alive today. Per
- * sign-in, so a tester's goal is theirs. Raising it applies from today; days
- * already kept stay kept (each day stores the goal it was judged by).
- */
-export function DailyGoalPicker({ className }: { className: string }) {
-  const toast = useToast();
-  const [goal, setGoal] = useState<number | null>(null);
-
-  useEffect(() => {
-    fetch(`/api/plays/stats?date=${localDateKey()}`)
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: { goalSeconds?: number } | null) => {
-        if (data?.goalSeconds) setGoal(Math.round(data.goalSeconds / 60));
-      })
-      .catch(() => {});
-  }, []);
-
-  // Selected on the tap, saved behind it: the pill used to wait for the
-  // server before lighting, which on the VM read as a button that hadn't
-  // taken the press (Nov 2026). A failed save puts the old one back.
-  function pick(minutes: number) {
-    if (minutes === goal) return;
-    const previous = goal;
-    setGoal(minutes);
-    fetch("/api/streak/goal", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ minutes, localDate: localDateKey() }),
-    })
-      .then(async (res) => {
-        if (!res.ok) throw new Error();
-        const data = (await res.json()) as { startsTomorrow?: boolean; streakEarned?: StreakEarned };
-        emitGoalChanged();
-        // The lit pill already says what the goal is; only the one thing it
-        // can't show is worth a toast — that today, already met, keeps its own.
-        if (data.startsTomorrow) toast(`${minutes} min from tomorrow`);
-        if (data.streakEarned) emitStreakEarned(data.streakEarned);
-      })
-      .catch(() => {
-        setGoal(previous);
-        toast("Couldn't change the goal. Try again.", { failed: true });
-      });
-  }
-
-  return (
-    <div className={className}>
-      <span className="min-w-0 flex-1">
-        <span className="block text-sm">Daily goal</span>
-        <span role="radiogroup" aria-label="Daily goal in minutes" className="mt-2.5 flex gap-2">
-          {GOAL_MINUTES.map((m) => (
-            <button
-              key={m}
-              type="button"
-              role="radio"
-              aria-checked={goal === m}
-              onClick={() => pick(m)}
-              className={`min-h-12 flex-1 rounded-full text-sm font-semibold transition-[transform,background-color,color] duration-150 active:scale-95 ${
-                goal === m ? "bg-accent text-black" : "bg-surface-2 text-text"
-              }`}
-            >
-              {m} min
-            </button>
-          ))}
-        </span>
-      </span>
-    </div>
-  );
-}
-
 
 /**
  * Settings → This phone → Downloads: how much is saved for offline, and the

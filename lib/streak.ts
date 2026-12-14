@@ -55,6 +55,12 @@ export type StreakView = {
   /** Seconds listened today, and today's goal. */
   todaySeconds: number;
   goalSeconds: number;
+  /**
+   * The goal from tomorrow, only when it isn't today's: a day already met
+   * keeps the goal it was met under (setGoalMinutes), so a change made after
+   * that waits. Optional: a view kept on a phone from before has none.
+   */
+  nextGoalSeconds?: number;
   /** The last seven days, oldest first, ending today. */
   week: { date: string; status: DayStatus }[];
   /**
@@ -158,10 +164,12 @@ export function computeStreak(days: Day[], today: string, goalToday: number): St
     if (runEndingAt(isMet, n, oldest) % FULL_MOON_DAYS === 0) moons.push(addDays(today, n - todayN));
   }
 
+  const goalSeconds = todayRow?.goalSeconds ?? goalToday;
   return {
     streakDays,
     todaySeconds,
-    goalSeconds: todayRow?.goalSeconds ?? goalToday,
+    goalSeconds,
+    ...(goalToday !== goalSeconds ? { nextGoalSeconds: goalToday } : {}),
     week,
     moons,
   };

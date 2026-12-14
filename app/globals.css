@@ -1119,3 +1119,19 @@ html[data-surah-order="desc"] .surah-flip-arrows { transform: rotate(180deg); }
   .profile-ease, .profile-halo > button > span[aria-hidden] { transition: none; }
   [data-profile-changes] .profile-halo::after { animation: none; }
 }
+
+/* Daily goal (components/daily-goal.tsx): the real range input lies unseen
+   over the drawn line. Its thumb is 48px so the moon is grabbed anywhere near
+   it, and the drawn line is inset 24px a side to match where that thumb's
+   centre can go. */
+.goal-range { -webkit-appearance: none; appearance: none; background: transparent; }
+.goal-range::-webkit-slider-runnable-track { height: 48px; background: transparent; }
+.goal-range::-webkit-slider-thumb { -webkit-appearance: none; width: 48px; height: 48px; }
+.goal-range::-moz-range-thumb { width: 48px; height: 48px; border: 0; }
+.goal-moon, .goal-fill { transition: left 420ms cubic-bezier(0.32, 0.72, 0, 1), width 420ms cubic-bezier(0.32, 0.72, 0, 1); }
+/* Its question is an iPhone alert: in from a little large, out on a fade. */
+@keyframes goal-alert-in { from { opacity: 0; transform: scale(1.12); } to { opacity: 1; transform: scale(1); } }
+@keyframes goal-alert-dim { from { opacity: 0; } to { opacity: 1; } }
+.goal-alert-dim { animation: goal-alert-dim 200ms ease-out backwards; }
+.goal-alert-box { animation: goal-alert-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+.goal-alert[data-leaving] { opacity: 0; transition: opacity 160ms ease-in; pointer-events: none; }

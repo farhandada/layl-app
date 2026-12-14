@@ -612,6 +612,11 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   sheet is its full height before the names land (`reciters` count).
   `pnpm test:phone daytap`, `pnpm test:streak`.
 - A recitation row is one button (whole row plays, only ⋮ at the right).
+- **The daily goal asks before it changes** (the owner's picks, Dec 14 2026;
+  `components/daily-goal.tsx`): a moon on a line of four stops, then an
+  iPhone alert, "10 min starting tomorrow" (their words; "today" when today
+  isn't met, the server's rule). No pills, no confirm sheet with a green
+  button: those read "too AI" (`pnpm test:phone goal`).
 - **A reciter's page has Up next, your bookmark in them** (the owner's
   pick, Dec 12 2026; `lib/reciter-place.ts`, `components/reciter-place.tsx`):
   the one after the last you finished, in the page's order, or the one left

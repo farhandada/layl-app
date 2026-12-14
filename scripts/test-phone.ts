@@ -2884,6 +2884,71 @@ async function checkStreakReminder(browser: Browser) {
 }
 
 /**
+ * The streak sheet's Daily goal asks before it changes (the owner's pick,
+ * Dec 14 2026): moving the moon to another stop brings an iPhone alert, the
+ * goal is untouched until Change, Cancel puts the moon back, and the alert
+ * says "today" or "tomorrow" by whether today's goal is met. Before it, four
+ * pills changed the goal on the tap. Puts the goal back as it found it.
+ */
+async function checkGoalChange(browser: Browser) {
+  const page = await signedInPage(browser);
+  const posts: string[] = [];
+  page.on("request", (r) => {
+    if (r.method() === "POST" && r.url().includes("/api/streak/goal")) posts.push(r.postData() ?? "");
+  });
+  await page.goto(`${BASE}/`);
+  await page.waitForTimeout(2500);
+  const card = page.locator('button[aria-label$="Open streak."]').first();
+  const met = ((await card.getAttribute("aria-label")) ?? "").includes("goal met");
+  await card.click();
+  await page.waitForTimeout(900);
+  const slider = page.locator('[role="dialog"] input[type="range"]');
+  check("goal: the sheet has a slider, not pills", (await slider.count()) === 1 && (await page.locator('[role="radiogroup"]').count()) === 0, "");
+  if ((await slider.count()) !== 1) return void (await page.context().close());
+  const alert = page.locator('[role="alertdialog"]');
+  const value = () => slider.evaluate((el) => Number((el as HTMLInputElement).value));
+  const moveTo = async (stop: number) => {
+    const box = (await slider.boundingBox())!;
+    await page.mouse.click(box.x + 24 + ((box.width - 48) * stop) / 3, box.y + box.height / 2);
+    await page.waitForTimeout(500);
+  };
+  const before = await value();
+  const other = before === 1 ? 2 : 1;
+  const minutes = [5, 10, 15, 30];
+
+  await moveTo(before);
+  check("goal: letting go where it was asks nothing", (await alert.count()) === 0, "");
+
+  await moveTo(other);
+  const asked = ((await alert.textContent().catch(() => "")) ?? "").replace(/\s+/g, " ");
+  check("goal: another stop asks first", /Change daily goal\?/.test(asked) && asked.includes(`${minutes[other]} min starting ${met ? "tomorrow" : "today"}.`), asked);
+  check("goal: …and nothing is saved yet", posts.length === 0, posts.join(" | "));
+  const box = await alert.locator("div.goal-alert-box").boundingBox();
+  check("goal: the alert is above the sheet, mid-screen", !!box && Math.abs(box.y + box.height / 2 - DEVICE.viewport.height / 2) < 40, JSON.stringify(box));
+
+  await alert.getByRole("button", { name: "Cancel" }).click();
+  await page.waitForTimeout(700);
+  check("goal: Cancel closes it, saves nothing and puts the moon back", (await alert.count()) === 0 && posts.length === 0 && (await value()) === before, `value ${await value()}, posts ${posts.length}`);
+
+  await moveTo(other);
+  await alert.getByRole("button", { name: "Change" }).click();
+  // The save's own time, not a guess at it: dev compiles the route on first use.
+  await alert.waitFor({ state: "detached", timeout: 15000 }).catch(() => {});
+  await page.waitForTimeout(600);
+  const says = (await page.locator("[data-goal-says]").textContent()) ?? "";
+  check("goal: Change saves once and the moon stays", posts.length === 1 && posts[0].includes(`"minutes":${minutes[other]}`) && (await alert.count()) === 0 && (await value()) === other, `${posts.join(" | ")}; value ${await value()}`);
+  check("goal: the line says when it starts", says === (met ? `${minutes[other]} min starting tomorrow` : `${minutes[other]} min`), says);
+
+  // As it was found.
+  await moveTo(before);
+  await alert.getByRole("button", { name: "Change" }).click();
+  await alert.waitFor({ state: "detached", timeout: 15000 }).catch(() => {});
+  await page.waitForTimeout(600);
+  check("goal: put back", posts.length === 2 && (await value()) === before, `${posts.length} posts, value ${await value()}`);
+  await page.context().close();
+}
+
+/**
  * The ⋮ menu offers nowhere you already are: no "Go to reciter" on that
  * reciter's page, no "Go to surah" on that surah's, and no row that does
  * nothing (Share sat greyed out, "Coming soon", until Dec 14 2026).
@@ -3199,6 +3264,7 @@ async function main() {
     if (want("next")) await checkNextOnEnd(browser);
     if (want("sleep")) await checkSleepTimer(browser);
     if (want("streakreminder")) await checkStreakReminder(browser);
+    if (want("goal")) await checkGoalChange(browser);
     if (want("wake")) await checkHeldOverPlay(browser);
     if (want("awake")) await checkScreenAwake(browser);
     if (want("reload")) await checkHoldReload(browser);
