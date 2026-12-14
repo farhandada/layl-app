@@ -53,7 +53,10 @@ export function AccountPicture({
       {who.emblem ? (
         <Emblem id={who.emblem} size={Math.round(size * 0.6)} />
       ) : (
-        <span style={{ transform: `translateY(${-who.lift}em)` }} className="block">
+        <span
+            style={{ transform: `translate(${-(who.left ?? 0)}em, ${-who.lift}em)` }}
+            className="block"
+          >
           {who.initial}
         </span>
       )}

@@ -3310,7 +3310,14 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   declared for Arabic only, so the line's baseline comes from the fallback
   serif. Measured in the running app, all thirty sit within a thousandth of
   an em of the middle; measured in a page with no unicode-range, the 0.08
-  isn't there. The owner's default ف keeps the lift they chose.
+  isn't there. The owner's default ف keeps the lift they chose. **Each has a
+  `left` too** (Dec 14 2026, the owner of a tester's ح: "not centered"): the
+  row centres a letter by its advance, not its ink, and ح ج خ sat 0.092em
+  right of the middle (5px on the account screen), ع غ 0.135em right, ر ز و
+  0.060em left. Measured as the ink's box against the circle's in
+  Playwright's WebKit at 200px; with `left`, all thirty are within 0.002em
+  sideways. `pnpm test:phone letters` taps each letter in the picker and
+  measures the preview, and fails with `left` off.
 - **Library's New playlist asks in a small card, not a sheet.** The owner,
   Dec 7 2026, of the sheet that stood on the keyboard: "i don't like the way
   it goes all the way like that" (it rose half the screen with the keys). Of

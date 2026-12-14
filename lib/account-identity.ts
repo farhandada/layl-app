@@ -34,6 +34,8 @@ export type AccountIdentity = {
    * of the circle in the Simulator.
    */
   lift: number;
+  /** The same sideways: how far left to move it, in ems (`ARABIC_LETTERS`). */
+  left?: number;
 };
 
 export const ACCOUNT_IDENTITY: Record<Role, AccountIdentity> = {
@@ -97,18 +99,25 @@ export type EmblemId = (typeof EMBLEM_IDS)[number];
  * no such offset. With both, all thirty land within a thousandth of an em of
  * the middle, measured in the app. The owner's default ف above is left as
  * they chose it.
+ *
+ * `left` is the same sideways (Dec 14 2026, a tester's ح): the row centres a
+ * letter by its advance, and the bowl of ح ج خ sweeps left of where its ink
+ * is heaviest, so the ink sat 0.092em right of the middle, 5px on the account
+ * screen's picture; ع غ 0.135em right, ر ز و 0.060em left. Measured as the
+ * ink's own box against the circle's in WebKit at 200px, every letter; with
+ * it all thirty are within 0.002em of the middle sideways.
  */
-export const ARABIC_LETTERS: readonly { letter: string; lift: number }[] = [
-  { letter: "ا", lift: -0.032 }, { letter: "أ", lift: -0.178 }, { letter: "إ", lift: 0.112 },
-  { letter: "ب", lift: 0.265 }, { letter: "ت", lift: 0.081 }, { letter: "ث", lift: 0.029 },
-  { letter: "ج", lift: 0.462 }, { letter: "ح", lift: 0.462 }, { letter: "خ", lift: 0.342 },
-  { letter: "د", lift: 0.131 }, { letter: "ذ", lift: 0.005 }, { letter: "ر", lift: 0.299 },
-  { letter: "ز", lift: 0.145 }, { letter: "س", lift: 0.255 }, { letter: "ش", lift: 0.086 },
-  { letter: "ص", lift: 0.248 }, { letter: "ض", lift: 0.143 }, { letter: "ط", lift: -0.025 },
-  { letter: "ظ", lift: -0.025 }, { letter: "ع", lift: 0.328 }, { letter: "غ", lift: 0.233 },
-  { letter: "ف", lift: -0.03 }, { letter: "ق", lift: 0.1 }, { letter: "ك", lift: -0.068 },
-  { letter: "ل", lift: -0.018 }, { letter: "م", lift: 0.414 }, { letter: "ن", lift: 0.056 },
-  { letter: "ه", lift: 0.169 }, { letter: "و", lift: 0.292 }, { letter: "ي", lift: 0.343 },
+export const ARABIC_LETTERS: readonly { letter: string; lift: number; left: number }[] = [
+  { letter: "ا", lift: -0.032, left: 0.01 }, { letter: "أ", lift: -0.178, left: 0.013 }, { letter: "إ", lift: 0.112, left: 0.063 },
+  { letter: "ب", lift: 0.265, left: 0.01 }, { letter: "ت", lift: 0.081, left: 0.01 }, { letter: "ث", lift: 0.029, left: 0.01 },
+  { letter: "ج", lift: 0.462, left: 0.092 }, { letter: "ح", lift: 0.462, left: 0.092 }, { letter: "خ", lift: 0.342, left: 0.092 },
+  { letter: "د", lift: 0.131, left: 0.019 }, { letter: "ذ", lift: 0.005, left: 0.019 }, { letter: "ر", lift: 0.299, left: -0.06 },
+  { letter: "ز", lift: 0.145, left: -0.06 }, { letter: "س", lift: 0.255, left: 0.01 }, { letter: "ش", lift: 0.086, left: 0.01 },
+  { letter: "ص", lift: 0.248, left: 0.013 }, { letter: "ض", lift: 0.143, left: 0.013 }, { letter: "ط", lift: -0.025, left: 0.01 },
+  { letter: "ظ", lift: -0.025, left: 0.01 }, { letter: "ع", lift: 0.328, left: 0.135 }, { letter: "غ", lift: 0.233, left: 0.135 },
+  { letter: "ف", lift: -0.03, left: 0.013 }, { letter: "ق", lift: 0.1, left: 0.013 }, { letter: "ك", lift: -0.068, left: 0.013 },
+  { letter: "ل", lift: -0.018, left: 0.013 }, { letter: "م", lift: 0.414, left: 0.01 }, { letter: "ن", lift: 0.056, left: 0.013 },
+  { letter: "ه", lift: 0.169, left: 0.013 }, { letter: "و", lift: 0.292, left: -0.06 }, { letter: "ي", lift: 0.343, left: 0.013 },
 ];
 
 /**
@@ -176,8 +185,8 @@ export function identityFor(
   const tinted = { ...who, ...AVATAR_COLORS[avatar.color] };
   if (avatar.kind === "emblem") return { ...tinted, emblem: avatar.emblem };
   if (avatar.kind === "arabic") {
-    const lift = ARABIC_LETTERS.find((l) => l.letter === avatar.letter)?.lift ?? 0;
-    return { ...tinted, initial: avatar.letter, lift };
+    const at = ARABIC_LETTERS.find((l) => l.letter === avatar.letter);
+    return { ...tinted, initial: avatar.letter, lift: at?.lift ?? 0, left: at?.left ?? 0 };
   }
   return tinted;
 }

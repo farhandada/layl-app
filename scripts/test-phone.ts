@@ -3111,6 +3111,63 @@ async function checkDayTap(browser: Browser) {
   }
 }
 
+/**
+ * A letter picture's ink sits in the middle of its circle, both ways. The
+ * picker's preview is the real `AccountPicture`, and a tap there keeps
+ * nothing until Save, so every letter is drawn and nothing is written.
+ * Found Dec 14 2026 on a tester's ح: letters were raised to the middle by
+ * `lift` but centred sideways by their advance, and ح's ink sat 0.092em
+ * right of it (ع 0.135em, ر 0.060em left). 0.03em is under a pixel at row
+ * size and well under every one of those.
+ */
+async function checkLetters(browser: Browser) {
+  const { default: sharp } = await import("sharp");
+  const { ARABIC_LETTERS } = await import("../lib/account-identity");
+  const page = await signedInPage(browser);
+  await page.goto(`${BASE}/account`);
+  await page.getByRole("button", { name: "Change profile picture" }).click();
+  await page.getByRole("tab", { name: "Letter" }).click();
+  const picture = page.locator(
+    'xpath=//div[@role="tablist" and @aria-label="Picture"]/preceding-sibling::div//span[contains(@class,"font-arabic")]',
+  ).first();
+  const off: string[] = [];
+  let worst = 0;
+  for (const { letter } of ARABIC_LETTERS) {
+    await page.locator(`button[aria-label="${letter}"]`).click();
+    await page.waitForTimeout(350); // the preview's colour and letter settle
+    const { ink, em } = await picture.evaluate((el) => {
+      const c = getComputedStyle(el);
+      return { ink: (c.color.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number), em: parseFloat(c.fontSize) };
+    });
+    const { data, info } = await sharp(await picture.screenshot()).raw().toBuffer({ resolveWithObject: true });
+    const { width: w, height: h, channels } = info;
+    let x0 = w, x1 = -1, y0 = h, y1 = -1;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        // Inside the ring only: it is drawn at the rim, in a colour of its own.
+        if (Math.hypot(x - w / 2, y - h / 2) > w * 0.44) continue;
+        const i = (y * w + x) * channels;
+        if (Math.abs(data[i] - ink[0]) + Math.abs(data[i + 1] - ink[1]) + Math.abs(data[i + 2] - ink[2]) > 90) continue;
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+      }
+    }
+    if (x1 < 0) {
+      off.push(`${letter} not drawn`);
+      continue;
+    }
+    const px = (em * w) / (await picture.evaluate((el) => el.getBoundingClientRect().width));
+    const right = ((x0 + x1 + 1) / 2 - w / 2) / px;
+    const down = ((y0 + y1 + 1) / 2 - h / 2) / px;
+    worst = Math.max(worst, Math.abs(right), Math.abs(down));
+    if (Math.abs(right) > 0.03 || Math.abs(down) > 0.03) off.push(`${letter} ${right.toFixed(3)}em right, ${down.toFixed(3)}em down`);
+  }
+  check("letters: each one's ink is in the middle of its circle", off.length === 0, off.length ? off.join("; ") : `${ARABIC_LETTERS.length} letters, worst ${worst.toFixed(3)}em`);
+  await page.context().close();
+}
+
 async function main() {
   const browser = await launchWebKit({ headless: !headed });
   const want = (name: string) => only.length === 0 || only.includes(name);
@@ -3127,6 +3184,7 @@ async function main() {
     if (want("pushtop")) await checkPushStartsAtTop(browser);
     if (want("popularnum")) await checkPopularNumbers(browser);
     if (want("follow")) await checkFollow(browser);
+    if (want("letters")) await checkLetters(browser);
     if (want("brokenpic")) await checkBrokenPictures(browser);
     if (want("menurows")) await checkMenuRows(browser);
     if (want("sheets")) await checkHeaderSheets(browser);
