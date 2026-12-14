@@ -111,9 +111,10 @@ async function main() {
   await prisma.trackState.create({
     data: { accountId: me.id, trackId: track.id, resumePositionSeconds: 240, lastPlayedAt: new Date(sunday7pm.getTime() - 2 * 86_400_000) },
   });
-  // The week that ended yesterday, Sunday to Saturday: five days met and
-  // three minutes last Sunday. Today's 3 of 5 minutes is next week's.
-  for (const [date, seconds] of [["2026-11-22", 180], ["2026-11-23", 900], ["2026-11-24", 400], ["2026-11-25", 300], ["2026-11-27", 1200], ["2026-11-28", 600], [today, 180]] as const) {
+  // The week that ended yesterday, Sunday to Saturday: six days met, last
+  // Sunday among them. Today's 3 of 5 minutes is next week's, so the seven
+  // days ending today would read "1 h · 5 of 7 days".
+  for (const [date, seconds] of [["2026-11-22", 600], ["2026-11-23", 900], ["2026-11-24", 400], ["2026-11-25", 300], ["2026-11-27", 1200], ["2026-11-28", 600], [today, 180]] as const) {
     await prisma.listenDay.create({ data: { accountId: me.id, date, secondsListened: seconds, goalSeconds: 300 } });
   }
   await prisma.reciterListenDay.create({ data: { accountId: me.id, date: "2026-11-27", reciterId: reciter.id, secondsListened: 1200 } });
@@ -135,7 +136,7 @@ async function main() {
   let got = await pass(sunday7pm);
   check("7 PM, reminder at 8:59 PM: no streak reminder yet", !has(got, "streak"));
   const weekly = has(got, "weekly");
-  check("weekly summary", weekly?.title === "Your week" && weekly?.body === "1 h · 5 of 7 days", JSON.stringify(weekly));
+  check("weekly summary", weekly?.title === "Your week" && weekly?.body === "1 h 7 min · 6 of 7 days", JSON.stringify(weekly));
   check("Sunday's one turn is the week's: new recitations wait", !has(got, "followed") && got.length === 1, JSON.stringify(got));
 
   // ---- 2: 9:05 PM, the friend has passed -------------------------------------

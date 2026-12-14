@@ -3703,8 +3703,10 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   `pnpm test:phone weekswipe` (fails with the old step: "Last week, chip 0").
   **A reminder follows a phone that travels** (same day; a tester in India):
   a subscription's `timeZone` was written only when a switch in
-  Notifications was touched, so a phone that flew went on being reminded on
-  its old zone's clock. `components/time-zone-cookie.tsx` now sends a zone
+  Notifications was touched, so a phone that flew would go on being
+  reminded on its old zone's clock (read off the code; no one's row was
+  looked at, and the phone's side can't run in dev, where no worker
+  registers). `components/time-zone-cookie.tsx` now sends a zone
   the phone hasn't sent yet as `zoneOnly`, which moves the zone of that
   account's own subscription and nothing else (never makes one, never takes
   a phone over). `pnpm test:accounts` ("a travelled phone…"; fails without

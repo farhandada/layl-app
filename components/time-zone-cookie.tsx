@@ -15,9 +15,10 @@ import { TIME_ZONE_COOKIE } from "@/lib/time-zone";
  *
  * A phone with notifications keeps its zone on its subscription too, "so 9
  * PM is the phone's 9 PM" (lib/push.ts), and that was written only when a
- * switch in Notifications was touched: a tester who flew to India went on
- * being reminded at 9 PM Central, 8:30 in the morning there (the owner's
- * ask, Dec 13 2026). So a zone this phone hasn't sent yet is sent, once,
+ * switch in Notifications was touched: a phone flown from Texas to India
+ * would go on being reminded at 9 PM Central, 8:30 in the morning there
+ * (the owner's ask, Dec 13 2026, with a tester abroad; read off the code,
+ * no one's row was looked at). So a zone this phone hasn't sent yet is sent, once,
  * as `zoneOnly`: the route moves the zone of this account's own
  * subscription and touches nothing else.
  */
