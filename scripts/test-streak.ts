@@ -134,6 +134,23 @@ for (const [label, pattern] of [
     .join("");
   check(`month agrees with Home's week: ${label}`, fromMonth, strip.slice(-fromMonth.length));
 }
+// What a tap on a calendar day shows (components/day-sheet.tsx) rides on
+// the month: only what the day's row holds, and nothing where it holds none.
+{
+  const days: Day[] = [
+    { date: addDays(TODAY, -3), secondsListened: 900, goalSeconds: 600, playCount: 4, reciterCount: 2 },
+    { date: addDays(TODAY, -2), secondsListened: 1200, goalSeconds: null, playCount: 0 },
+    { date: addDays(TODAY, -1), secondsListened: 0, goalSeconds: 600, playCount: 1 },
+  ];
+  const m = streakRecord(days, TODAY, 300).month;
+  const at = (n: number) => JSON.stringify({ ...m.find((d) => d.date === addDays(TODAY, n)), date: undefined, status: undefined });
+  check("day: seconds, plays, goal and reciters carried", at(-3), '{"seconds":900,"plays":4,"reciters":2,"goalSeconds":600}');
+  check("day: an old row carries no goal, no plays", at(-2), '{"seconds":1200}');
+  check("day: started but nothing heard is plays alone", at(-1), '{"plays":1,"goalSeconds":600}');
+  check("day: no row, nothing carried", at(-5), "{}");
+  check("day: today with no row is judged by today's goal", at(0), '{"goalSeconds":300}');
+  check("day: a day to come carries nothing", at(2), "{}");
+}
 check("month: 30 days in November", streakRecord([], TODAY, 300).month.length, 30);
 check("month: starts on the 1st", streakRecord([], TODAY, 300).month[0].date, "2026-11-01");
 // Every month back to the one joined in (the owner, Dec 11 2026), each by

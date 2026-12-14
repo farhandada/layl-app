@@ -5,7 +5,8 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useSidewaysPager } from "@/components/use-sideways-pager";
 import { localDateKey } from "@/lib/local-date";
 import { useToast } from "@/components/toast-provider";
-import { GOAL_MINUTES, type MonthDayStatus, type ProfileStreak } from "@/lib/streak";
+import { GOAL_MINUTES, type MonthDay, type MonthDayStatus, type ProfileStreak } from "@/lib/streak";
+import DaySheet, { dayOpens, dayTime } from "@/components/day-sheet";
 import { emitGoalChanged, emitStreakEarned, type StreakEarned } from "@/lib/streak-event";
 import { useDownloads } from "@/components/use-downloads";
 import { formatBytes, removeAllDownloads } from "@/lib/downloads";
@@ -95,9 +96,17 @@ const WEEKDAYS = ["S", "M", "T", "W", "T", "F", "S"];
  * arrows, every month back to the one you joined in (the owner's pick 2 of
  * `mockups/month-swipe`, Dec 11 2026). The day you joined is ringed gold,
  * and the left arrow goes grey on its month: nothing before it.
+ *
+ * A day with something on record is a button: it opens that day's own
+ * figures (the owner, Dec 14 2026; components/day-sheet.tsx). The rows are
+ * 44px for it, up from 38: the touch-target floor, on a column 50px wide.
+ * A day with nothing to say stays a number, so no tap opens an empty sheet.
  */
-function MonthCalendar({ months, joined }: { months: ProfileStreak["record"]["month"][]; joined: string | null }) {
+function MonthCalendar({ months, joined }: { months: MonthDay[][]; joined: string | null }) {
   const [back, setBack] = useState(0);
+  // The date, not the day: a refetch under an open sheet brings new objects.
+  const [picked, setPicked] = useState<string | null>(null);
+  const pickedDay = picked ? months.flat().find((d) => d.date === picked) : undefined;
   // A refetch can bring a month more or fewer; stay inside what there is.
   const shown = Math.min(back, months.length - 1);
   const month = months[months.length - 1 - shown];
@@ -145,17 +154,17 @@ function MonthCalendar({ months, joined }: { months: ProfileStreak["record"]["mo
           <ChevronRight size={22} />
         </button>
       </div>
-      <div ref={grid} aria-hidden className="mt-3 grid touch-pan-y grid-cols-7 text-center">
+      <div ref={grid} className="mt-3 grid touch-pan-y grid-cols-7 text-center">
         {WEEKDAYS.map((d, i) => (
-          <span key={i} className="pb-1 text-[11px] text-muted">
+          <span key={i} aria-hidden className="pb-1 text-[11px] text-muted">
             {d}
           </span>
         ))}
         {Array.from({ length: lead }, (_, i) => (
           <span key={`lead-${i}`} />
         ))}
-        {month.map((d) => (
-          <span key={d.date} className="grid h-[38px] place-items-center">
+        {month.map((d) => {
+          const circle = (
             <span
               className={`grid size-[34px] place-items-center rounded-full text-sm tabular-nums ${
                 d.date === joined ? JOINED_STYLE : DAY_STYLE[d.status]
@@ -163,13 +172,30 @@ function MonthCalendar({ months, joined }: { months: ProfileStreak["record"]["mo
             >
               {Number(d.date.slice(8))}
             </span>
-          </span>
-        ))}
+          );
+          return dayOpens(d) ? (
+            <button
+              key={d.date}
+              type="button"
+              data-day={d.date}
+              onClick={() => setPicked(d.date)}
+              aria-label={`${Number(d.date.slice(8))} ${name}, ${dayTime(d.seconds ?? 0)}`}
+              className="grid h-11 place-items-center transition-transform duration-150 active:scale-90"
+            >
+              {circle}
+            </button>
+          ) : (
+            <span key={d.date} className="grid h-11 place-items-center">
+              {circle}
+            </span>
+          );
+        })}
         {/* Six rows always, so turning to a month of five doesn't move History. */}
         {Array.from({ length: 42 - lead - month.length }, (_, i) => (
-          <span key={`tail-${i}`} className="h-[38px]" />
+          <span key={`tail-${i}`} className="h-11" />
         ))}
       </div>
+      {pickedDay && <DaySheet day={pickedDay} joined={pickedDay.date === joined} onClose={() => setPicked(null)} />}
     </section>
   );
 }

@@ -72,6 +72,7 @@ export const USAGE_EVENTS = {
   "sheet:picture": { group: "Features", label: "Opened Profile picture" },
   "sheet:most-listened": { group: "Features", label: "Opened Most listened" },
   "sheet:on-repeat": { group: "Features", label: "Opened On repeat" },
+  "sheet:day": { group: "Features", label: "Opened a day on the calendar" },
   "sheet:suggest": { group: "Features", label: "Opened Suggest a feature" },
   "search:typed": { group: "Features", label: "Searched" },
   "search:empty": { group: "Features", label: "Search found nothing" },

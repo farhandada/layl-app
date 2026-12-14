@@ -2909,6 +2909,208 @@ async function checkMenuRows(browser: Browser) {
   await page.context().close();
 }
 
+/**
+ * A day on the account calendar opens that day's own figures (the owner,
+ * Dec 14 2026). A throwaway account with one of every kind of day: met with
+ * two reciters, listened but short, an old row with no goal, plays or
+ * reciters kept, a forgiven day with nothing, over an hour, a reciter heard
+ * for seconds, today part way, and two days with nothing at all. Only days
+ * with something to say are buttons, each a full touch target; the sheet is
+ * its full height before the reciters' names land; a sideways drag that
+ * ends on a day opens nothing; and another account asking for the same
+ * date is given none of it.
+ */
+async function checkDayTap(browser: Browser) {
+  await import("dotenv/config");
+  const { prisma } = await import("../lib/prisma");
+  const { SESSION_COOKIE, createSessionToken } = await import("../lib/auth");
+  const { addDays } = await import("../lib/streak");
+  const zone = "America/Chicago";
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+  const day = (n: number) => addDays(today, -n);
+  const two = await prisma.reciter.findMany({ where: { hiddenAt: null }, select: { id: true, name: true }, orderBy: { name: "asc" }, take: 2 });
+  if (two.length < 2) {
+    check("daytap: a day opens its figures", false, "needs two reciters in the local library");
+    return;
+  }
+  const make = (name: string) =>
+    prisma.account.create({ data: { name, role: "listener", dailyGoalSeconds: 600, createdAt: new Date(Date.now() - 8 * 86_400_000) } });
+  const me = await make("Phoneday Tester");
+  const other = await make("Phoneday Other");
+  const signIn = async (accountId: string) => {
+    const context = await browser.newContext({ ...DEVICE, timezoneId: zone });
+    await context.addCookies([
+      { name: "tz", value: encodeURIComponent(zone), url: BASE },
+      { name: SESSION_COOKIE, value: await createSessionToken("listener", accountId), url: BASE },
+    ]);
+    await context.addInitScript({ content: "window.__name = (f) => f;" });
+    return context;
+  };
+  try {
+    const row = (n: number, secondsListened: number, playCount: number, goalSeconds: number | null) => ({ accountId: me.id, date: day(n), secondsListened, playCount, goalSeconds });
+    await prisma.listenDay.createMany({
+      data: [row(6, 1500, 3, 600), row(5, 240, 1, 600), row(4, 1200, 0, null), row(2, 3900, 4, 600), row(1, 600, 2, 600), row(0, 150, 1, 600)],
+    });
+    const heard = (n: number, reciterId: string, secondsListened: number) => ({ accountId: me.id, date: day(n), reciterId, secondsListened });
+    await prisma.reciterListenDay.createMany({
+      data: [heard(6, two[0].id, 600), heard(6, two[1].id, 900), heard(5, two[0].id, 240), heard(2, two[0].id, 3900), heard(1, two[1].id, 30), heard(0, two[0].id, 150)],
+    });
+
+    const context = await signIn(me.id);
+    const page = await context.newPage();
+    await page.goto(`${BASE}/account`);
+    const cal = 'section[aria-label*="day"]';
+    await page.locator(`${cal} h2`).waitFor({ timeout: 20_000 });
+    await page.locator(`${cal} [data-day]`).first().waitFor({ timeout: 20_000 });
+    // Early in a month the fixture reaches into the one before.
+    const show = async (date: string) => {
+      const title = page.locator(`${cal} h2`);
+      const want = new Date(`${date}T12:00:00`).toLocaleDateString("en-GB", { month: "long" });
+      for (let i = 0; i < 3 && !(await title.textContent())?.startsWith(want); i++) {
+        const before = date < today && (await page.getByRole("button", { name: "Month before" }).isEnabled());
+        await page.getByRole("button", { name: before ? "Month before" : "Month after" }).tap();
+        await page.waitForTimeout(600);
+      }
+    };
+    const isButton = async (n: number) => {
+      await show(day(n));
+      return (await page.locator(`${cal} button[data-day="${day(n)}"]`).count()) === 1;
+    };
+    const buttons: number[] = [];
+    for (let n = 8; n >= 0; n--) if (await isButton(n)) buttons.push(n);
+    check("daytap: only days with something to say are buttons", buttons.join() === "6,5,4,3,2,1,0", `days ago: ${buttons.join()}`);
+    await show(today);
+    const sizes = await page.locator(`${cal} button[data-day]`).evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((r) => [Math.round(r.width), Math.round(r.height)]));
+    check("daytap: each is a full touch target", sizes.length > 0 && sizes.every(([w, h]) => w >= 44 && h >= 44), JSON.stringify(sizes[0]));
+
+    const sheet = page.locator("[data-day-sheet]");
+    const open = async (n: number) => {
+      await show(day(n));
+      await page.locator(`${cal} button[data-day="${day(n)}"]`).tap();
+      await sheet.waitFor({ timeout: 5_000 });
+      await page.waitForTimeout(700);
+    };
+    const close = async () => {
+      await page.keyboard.press("Escape");
+      await sheet.waitFor({ state: "detached", timeout: 5_000 });
+    };
+    const read = async () => ({
+      title: (await page.locator("h2", { hasText: /day \d/ }).last().textContent()) ?? "",
+      listened: (await sheet.locator("[data-day-listened]").textContent()) ?? "",
+      goalLabel: (await sheet.locator("[data-day-goal]").locator("xpath=preceding-sibling::p").textContent()) ?? "",
+      goal: ((await sheet.locator("[data-day-goal]").textContent()) ?? "").trim(),
+      plays: (await sheet.locator("[data-day-plays]").count()) ? ((await sheet.locator("[data-day-plays]").textContent()) ?? "").trim() : null,
+      reciters: await sheet.locator("[data-day-reciters] a").evaluateAll((els) => els.map((e) => `${e.querySelector(".truncate")?.textContent} | ${e.lastElementChild?.textContent}`)),
+    });
+    const said = (r: Awaited<ReturnType<typeof read>>) => `${r.title}: ${r.listened}, ${r.goalLabel} ${r.goal}, ${r.plays}, [${r.reciters.join("; ")}]`;
+
+    // The reciters' names held back: the sheet must already be its full height.
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    await page.route("**/api/plays/day?*", async (route) => {
+      await held;
+      await route.continue();
+    });
+    await show(day(6));
+    await page.locator(`${cal} button[data-day="${day(6)}"]`).tap();
+    await sheet.waitFor({ timeout: 5_000 });
+    await page.waitForTimeout(700);
+    const height = () => sheet.evaluate((e) => Math.round(e.getBoundingClientRect().height));
+    const top = () => sheet.evaluate((e) => Math.round(e.getBoundingClientRect().top));
+    const [h0, t0, waiting] = [await height(), await top(), await sheet.locator("[data-day-reciters] a").count()];
+    release();
+    await sheet.locator("[data-day-reciters] a").first().waitFor({ timeout: 10_000 });
+    await page.unroute("**/api/plays/day?*");
+    check("daytap: nothing moves when the reciters land", waiting === 0 && (await height()) === h0 && (await top()) === t0, `${h0}px at ${t0} → ${await height()}px at ${await top()}`);
+
+    let r = await read();
+    const weekday = new Date(`${day(6)}T12:00:00`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
+    check(
+      "daytap: a met day, its time, plays and reciters",
+      r.title === weekday && r.listened === "25 min" && r.goalLabel === "Goal · 10 min" && r.goal === "Met" && r.plays === "3 plays" &&
+        r.reciters.join(";") === `${two[1].name} | 15 min;${two[0].name} | 10 min`,
+      said(r),
+    );
+    const bar = await page.evaluate(() => {
+      const s = document.querySelector("[data-day-sheet]")!.getBoundingClientRect();
+      const nav = document.querySelector("[data-bottom-stack] nav")?.getBoundingClientRect();
+      const hit = document.elementFromPoint(s.left + s.width / 2, s.bottom - 4);
+      return { over: !!hit?.closest("[data-day-sheet]") || !!hit?.closest(".sheet-rise"), nav: nav ? Math.round(nav.top) : null, bottom: Math.round(s.bottom) };
+    });
+    check("daytap: the sheet is over the tab bar, not under it", bar.over, JSON.stringify(bar));
+    if (process.env.PHONE_SHOTS) await page.screenshot({ path: `${process.env.PHONE_SHOTS}/day-met.png` });
+    await close();
+    if (process.env.PHONE_SHOTS) {
+      await page.locator(cal).scrollIntoViewIfNeeded();
+      await page.screenshot({ path: `${process.env.PHONE_SHOTS}/calendar.png` });
+    }
+
+    await open(5);
+    r = await read();
+    check("daytap: listened but short reads Not met", r.listened === "4 min" && r.goal === "Not met" && r.plays === "1 play" && r.reciters.length === 1, said(r));
+    await close();
+
+    await open(4);
+    r = await read();
+    check(
+      "daytap: an old day shows no goal length, plays or reciters it never kept",
+      r.listened === "20 min" && r.goalLabel === "Goal" && r.goal === "Met" && r.plays === null && (await sheet.locator("[data-day-reciters]").count()) === 0,
+      said(r),
+    );
+    await close();
+
+    await open(3);
+    r = await read();
+    check("daytap: a forgiven day says the streak was kept", r.listened === "0 min" && r.goal === "Streak kept" && r.plays === null, said(r));
+    await close();
+
+    await open(2);
+    r = await read();
+    check("daytap: past an hour reads as hours", r.listened === "1 h 5 min" && r.goal === "Met", said(r));
+    await close();
+
+    await open(1);
+    r = await read();
+    check("daytap: met on the second, and a reciter heard for seconds isn't 0 min", r.listened === "10 min" && r.goal === "Met" && r.reciters.join() === `${two[1].name} | 30 sec`, said(r));
+    await close();
+
+    await open(0);
+    r = await read();
+    const tag = await page.locator("h2", { hasText: /day \d/ }).last().locator("xpath=following-sibling::p").textContent();
+    if (process.env.PHONE_SHOTS) await page.screenshot({ path: `${process.env.PHONE_SHOTS}/day-today.png` });
+    check("daytap: today says Today and what is left", tag === "Today" && r.listened === "2 min" && r.goal === "8 min to go", `${tag}; ${said(r)}`);
+    await close();
+
+    // A sideways drag that starts and ends on a day turns (or gives), and opens nothing.
+    await show(today);
+    await page.evaluate((sel) => {
+      const el = document.querySelector(sel) as HTMLElement;
+      const b = el.getBoundingClientRect();
+      const y = b.top + b.height / 2;
+      const at = (type: string, x: number) =>
+        el.dispatchEvent(new PointerEvent(type, { pointerId: 9, pointerType: "touch", isPrimary: true, clientX: x, clientY: y, bubbles: true }));
+      at("pointerdown", b.left + 10);
+      for (let i = 1; i <= 6; i++) at("pointermove", b.left + 10 + i * 10);
+      at("pointerup", b.left + 70);
+      el.click();
+    }, `${cal} button[data-day="${today}"]`);
+    await page.waitForTimeout(900);
+    check("daytap: a sideways drag on a day opens nothing", (await sheet.count()) === 0, `${await sheet.count()} sheets`);
+    await context.close();
+
+    // Someone else, the same date: none of it.
+    const theirs = await signIn(other.id);
+    const res = await theirs.request.get(`${BASE}/api/plays/day?date=${day(6)}`);
+    const body = (await res.json()) as { reciters?: unknown[] };
+    check("daytap: another account asking for that date gets none of it", res.ok() && Array.isArray(body.reciters) && body.reciters.length === 0, JSON.stringify(body).slice(0, 80));
+    const bad = await theirs.request.get(`${BASE}/api/plays/day?date=yesterday`);
+    check("daytap: a date that isn't one is refused", bad.status() === 400, String(bad.status()));
+    await theirs.close();
+  } finally {
+    await prisma.account.deleteMany({ where: { id: { in: [me.id, other.id] } } });
+  }
+}
+
 async function main() {
   const browser = await launchWebKit({ headless: !headed });
   const want = (name: string) => only.length === 0 || only.includes(name);
@@ -2929,6 +3131,7 @@ async function main() {
     if (want("menurows")) await checkMenuRows(browser);
     if (want("sheets")) await checkHeaderSheets(browser);
     if (want("monthswipe")) await checkMonthSwipe(browser);
+    if (want("daytap")) await checkDayTap(browser);
     if (want("weekswipe")) await checkWeekSwipe(browser);
     if (want("circlezone")) await checkCircleZone(browser);
     if (want("surahs")) await checkSurahOrder(browser);

@@ -155,17 +155,43 @@ export async function getStreak(accountId: string, today: string): Promise<Strea
 
 /** One read of the days for both, so the two can never disagree. */
 export async function getProfileStreak(accountId: string, today: string, zone?: string): Promise<ProfileStreak> {
-  const [days, goal, account] = await Promise.all([
+  const [rows, goal, account, byReciter] = await Promise.all([
     prisma.listenDay.findMany({
       where: { accountId },
-      select: { date: true, secondsListened: true, goalSeconds: true },
+      select: { date: true, secondsListened: true, goalSeconds: true, playCount: true },
     }),
     getGoalSeconds(accountId),
     prisma.account.findUnique({ where: { id: accountId }, select: { createdAt: true } }),
+    // How many reciters each day holds, by getDayReciters' own filter, so the
+    // day sheet keeps exactly the rows that route then fills.
+    prisma.reciterListenDay.groupBy({
+      by: ["date"],
+      where: { accountId, secondsListened: { gt: 0 }, reciter: { hiddenAt: null } },
+      _count: { _all: true },
+    }),
   ]);
+  const reciterCount = new Map(byReciter.map((r) => [r.date, r._count._all]));
+  const days = rows.map((d) => ({ ...d, reciterCount: reciterCount.get(d.date) }));
   // The calendar goes back to the day the account was made (the owner,
   // Dec 11 2026), on the phone's dates; streakRecord takes the first day
   // listened instead where that is earlier.
   const joined = account ? (dateKeyIn(zone, account.createdAt) ?? account.createdAt.toISOString().slice(0, 10)) : undefined;
   return { streakDays: computeStreak(days, today, goal).streakDays, record: streakRecord(days, today, goal, joined) };
+}
+
+export type DayReciter = { id: string; name: string; photoUrl: string | null; seconds: number };
+
+/**
+ * Whose recitation one day's listening was, most first: the account
+ * calendar's day sheet (components/day-sheet.tsx). This account's own rows
+ * for that one date. A reciter since taken off the library is left out; the
+ * day's total, which is ListenDay's, still counts their time.
+ */
+export async function getDayReciters(accountId: string, date: string): Promise<DayReciter[]> {
+  const rows = await prisma.reciterListenDay.findMany({
+    where: { accountId, date, secondsListened: { gt: 0 }, reciter: { hiddenAt: null } },
+    select: { secondsListened: true, reciter: { select: { id: true, name: true, photoUrl: true } } },
+    orderBy: { secondsListened: "desc" },
+  });
+  return rows.map((r) => ({ ...r.reciter, seconds: r.secondsListened }));
 }

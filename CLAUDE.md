@@ -592,6 +592,14 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   `ListeningCard`). Its best streak and lit days follow the streak's own
   rules (`streakRecord`, `pnpm test:streak`), never days in a row.
   Settings rows lead with grey line icons (`SettingsIcon`), no coloured squares.
+- **A calendar day opens that day's own figures** (the owner, Dec 14 2026;
+  `components/day-sheet.tsx`, `MonthDay` in `lib/streak.ts`): time, goal,
+  plays, and whose recitation it was (`/api/plays/day`, own rows). Only a day
+  with something to say is a button (`dayOpens`), rows 44px. **Never which
+  recitations**: no table keeps a day's tracks, and `lastPlayedAt` is only the
+  latest play. Unknown (an old row's goal) is left out, never guessed. The
+  sheet is its full height before the names land (`reciters` count).
+  `pnpm test:phone daytap`, `pnpm test:streak`.
 - A recitation row is one button (whole row plays, only ⋮ at the right).
 - **A reciter's page has Up next, your bookmark in them** (the owner's
   pick, Dec 12 2026; `lib/reciter-place.ts`, `components/reciter-place.tsx`):

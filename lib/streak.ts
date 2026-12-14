@@ -33,6 +33,10 @@ export type Day = {
   date: string; // YYYY-MM-DD, the phone's own date
   secondsListened: number;
   goalSeconds: number | null;
+  /** Recitations started that day; only the account calendar's day sheet reads it. */
+  playCount?: number;
+  /** How many reciters that day's listening was of, for the same sheet. */
+  reciterCount?: number;
 };
 
 export type DayStatus =
@@ -195,17 +199,34 @@ export function isMilestone(streakDays: number): boolean {
 /** A calendar day on the account screen: a streak day, one still to come, or one before you joined. */
 export type MonthDayStatus = DayStatus | "future" | "before";
 
+/**
+ * One day of the account calendar. A day with something on record carries
+ * what a tap on it shows (components/day-sheet.tsx): the seconds listened,
+ * the recitations started, and the goal that day was judged by. All absent
+ * on a day with no row, and `goalSeconds` on a day older than stored goals:
+ * unknown is left out, never drawn as a guess.
+ */
+export type MonthDay = {
+  date: string;
+  status: MonthDayStatus;
+  seconds?: number;
+  plays?: number;
+  goalSeconds?: number;
+  /** Reciters heard that day: the sheet keeps this many rows before their names arrive. */
+  reciters?: number;
+};
+
 export type StreakRecord = {
   /** The longest the streak has ever been, counted by the same rules. */
   bestDays: number;
   /** Every day of today's month, the 1st first. */
-  month: { date: string; status: MonthDayStatus }[];
+  month: MonthDay[];
   /**
    * Every month from the one you joined in to today's, oldest first, each
    * as `month` is (the owner, Dec 11 2026: swipe back "up until the
    * beginning of your account"). Absent from a server older than that.
    */
-  months?: { date: string; status: MonthDayStatus }[][];
+  months?: MonthDay[][];
   /** The day you joined, ringed gold on the calendar (pick 2 of mockups/month-swipe). */
   joined?: string;
 };
@@ -268,7 +289,8 @@ export function streakRecord(days: Day[], today: string, goalToday: number, join
   const joined = joinedOn && joinedOn < firstKey ? joinedOn : firstKey;
   const joinedN = dayNumber(joined);
 
-  const monthFrom = (first: string) => {
+  const rows = new Map(days.map((d) => [d.date, d]));
+  const monthFrom = (first: string): MonthDay[] => {
     const [y, m] = first.split("-").map(Number);
     const length = new Date(Date.UTC(y, m, 0)).getUTCDate();
     const firstN = dayNumber(first);
@@ -286,10 +308,21 @@ export function streakRecord(days: Day[], today: string, goalToday: number, join
                 : n < joinedN
                   ? "before"
                   : "missed";
-      return { date: addDays(first, i), status };
+      const date = addDays(first, i);
+      const row = rows.get(date);
+      // Today is judged by the goal in force now until its row says otherwise.
+      const goal = row?.goalSeconds ?? (n === todayN ? goalToday : null);
+      return {
+        date,
+        status,
+        ...(row && row.secondsListened > 0 ? { seconds: row.secondsListened } : {}),
+        ...(row?.playCount ? { plays: row.playCount } : {}),
+        ...(row?.reciterCount ? { reciters: row.reciterCount } : {}),
+        ...((row || n === todayN) && goal ? { goalSeconds: goal } : {}),
+      };
     });
   };
-  const months: { date: string; status: MonthDayStatus }[][] = [];
+  const months: MonthDay[][] = [];
   for (let first = `${joined.slice(0, 7)}-01`; first <= today; first = nextMonth(first)) months.push(monthFrom(first));
   const month = months[months.length - 1];
   return { bestDays, month, months, joined };

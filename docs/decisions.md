@@ -5700,3 +5700,40 @@ staying in Add's queue.
   files must not come back by clearing a row (hide it, or count apart), and
   a row cleared loses a later "Added".
 
+### A calendar day opens that day's own figures (Dec 14 2026)
+
+The owner: on the profile, "at the bottom u have days u have filled out if u
+listened. can u also have it where it shows those stats from that day, like
+listened, how many plays stuff like that when u press on the circle."
+
+- What a day can honestly show is what its rows hold: `ListenDay`
+  (`secondsListened`, `playCount`, `goalSeconds`) and `ReciterListenDay`
+  (seconds per reciter). So the sheet has time listened, the goal it was
+  judged by and whether it was met, recitations started, and the reciters
+  with each one's time. **Not which recitations**: there is no per-day,
+  per-track record, and `TrackState.lastPlayedAt` holds only the latest
+  play, so a list from it would be right on the last day and wrong on every
+  other. A table for it would be new per-person data (privacy policy); not
+  added unasked.
+- The figures ride on the calendar's own payload (`MonthDay`), so the sheet
+  opens complete with no wait. Only the reciters' names are fetched
+  (`/api/plays/day`), into rows already kept for them: the day carries how
+  many (`reciters`), counted by the same filter the route uses. Measured in
+  `pnpm test:phone daytap` with the route held back: 280px at 371 before and
+  after the names land.
+- Which days open (`dayOpens`): anything listened or started, today, and a
+  forgiven day ("Streak kept"). A missed day with nothing, a day before you
+  joined and one to come stay plain numbers, so no tap opens an empty sheet.
+- Rows went 38px to 44px (the calendar is 36px taller): a button under the
+  touch-target floor fails `pnpm test:targets`. Columns are 52px wide.
+- Old rows have `goalSeconds` null: the label reads "Goal" with no length.
+  Discover adds seconds without a start, so a day can have minutes and no
+  plays: the plays figure is hidden at 0. Under a minute reads in seconds
+  ("30 sec"), never "0 min" beside a day that was listened to.
+- Today counts along while something plays (`useLiveToday`) and says what is
+  left ("8 min to go").
+- The sheet is green on a coloured account screen, as every sheet is
+  (`profile-colour.tsx`: sheets portal to the body).
+- A drag that turns the month never opens a day: the pager already swallowed
+  the click after a sideways drag; the check proves it on a day button.
+- The check was shown to fail with `dayOpens` forced false.
