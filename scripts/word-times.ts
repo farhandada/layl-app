@@ -64,7 +64,9 @@ import {
   type WordTimesResult,
 } from "@/lib/word-times";
 
-const CACHE = path.join(os.homedir(), ".cache", "layl-words");
+// WORDS_CACHE: another folder, for tracing ayat a run already cached without
+// touching what that run kept.
+const CACHE = process.env.WORDS_CACHE ?? path.join(os.homedir(), ".cache", "layl-words");
 type CacheFile = WordTimesResult | { only: [number, number][]; result: WordTimesResult };
 /**
  * The measurer itself is part of every cache key: a measurer that passes more
@@ -122,6 +124,25 @@ async function keepRefusals(
 function flag(args: string[], name: string, fallback: number): number {
   const at = args.indexOf(name);
   return at === -1 ? fallback : Math.max(1, Number(args[at + 1]) || fallback);
+}
+
+/** How far back the pace is read from: long enough to span a slow chunk. */
+const PACE_MINUTES = 20;
+
+/**
+ * "13:42 · 310 ayat left, about 1h 05m at this pace": the clock, and the
+ * time left from the ayat left at the pace of the last twenty minutes, so
+ * it slows with the run when the long recordings come up. `marks` is
+ * (when, ayat done so far) per chunk, kept here.
+ */
+function timeLeft(marks: [number, number][], now: number, done: number, left: number): string {
+  marks.push([now, done]);
+  while (marks.length > 2 && now - marks[1][0] >= PACE_MINUTES * 60_000) marks.shift();
+  const [since, doneThen] = marks[0];
+  const clock = new Date(now).toTimeString().slice(0, 5);
+  if (done <= doneThen || now <= since) return `${clock} · ${left} ayat left`;
+  const minutes = Math.round(((now - since) / 60_000 / (done - doneThen)) * left);
+  return `${clock} · ${left} ayat left, about ${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, "0")}m at this pace`;
 }
 
 async function main() {
@@ -224,9 +245,15 @@ async function main() {
     .sort((a, b) => (shortest ? a.seconds - b.seconds : 0))
     .slice(0, limit);
   const hours = due.reduce((s, d) => s + d.seconds, 0) / 3600;
+  // No time is promised up front. Hours of recitation said 5.9h for a
+  // --refused run that took 12h20 (Dec 14 2026): the time goes on the ayat
+  // read, each read several ways, and --shortest leaves recordings with 40
+  // to 55 of them for last. The run says how long is left as it goes
+  // (`timeLeft`), from ayat left at the pace of its last twenty minutes.
+  const ayatOf = (d: (typeof due)[number]) => d.only?.length ?? d.timings.length;
   console.log(
-    `${tracks.length} timeline(s), ${due.length} to measure (${hours.toFixed(1)}h of recitation, ` +
-      `~${(hours / 15).toFixed(1)}h on the Mac's GPU)${dryRun ? " — dry run, nothing measured or written" : ""}`,
+    `${tracks.length} timeline(s), ${due.length} to measure (${due.reduce((s, d) => s + ayatOf(d), 0)} ayat, ` +
+      `${hours.toFixed(1)}h of recitation)${dryRun ? " — dry run, nothing measured or written" : ""}`,
   );
   if (dryRun) return;
 
@@ -337,6 +364,9 @@ async function main() {
   // fetching with the model idle, then 1-3 min measuring with the network
   // idle; whole recordings are fetched for a few ayat each). One chunk
   // ahead only: the same six downloads at once, one more chunk of temp files.
+  const ayatTotal = todo.reduce((s, d) => s + ayatOf(d), 0);
+  let ayatDone = 0;
+  const pace: [number, number][] = [[Date.now(), 0]];
   let ahead: Promise<LocalCopy[]> | null = todo.length ? fetchGroup(todo.slice(0, chunk)) : null;
   try {
     for (let i = 0; i < todo.length && !stopped; i += chunk) {
@@ -386,6 +416,9 @@ async function main() {
         await cleanupAll(copies);
       }
       if (wholeMB) console.log(`  fetched ${fetchedMB.toFixed(1)} MB for ${wholeMB.toFixed(1)} MB of recordings read in part`);
+      ayatDone += group.reduce((s, d) => s + ayatOf(d), 0);
+      const left = timeLeft(pace, Date.now(), ayatDone, ayatTotal - ayatDone);
+      if (left) console.log(`  ${left}`);
       if (sinceWrite >= writeEvery) {
         sinceWrite = 0;
         // A write that fails here is tried again at the end (and the rows stay
