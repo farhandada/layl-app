@@ -4419,6 +4419,53 @@ token ("طَعَابَلكُونَا", Al-Ajmy 4:3), about 100 single words unde
 MIN_SCORE, and 70 ayat where one word's start disagrees between readings.
 None of these is a fix for loosening.
 
+### A held word is asked of its own frames (Dec 14 2026)
+
+After the pairing fix 14,608 ayat were still refused, 5,711 first by rule 3.
+For 2,958 of those no going-back order was ever tried. 69 traced, each held
+stretch read alone:
+
+- **About half are one word misheard, not a reciter going back.** "kaydun"
+  heard as "كَيْدُون" (like the next word, "fa-kiduni"), "fathan" as
+  "فَاتْحًهْ", "'ala" as "علا". The token passes for another word of the
+  ayah at 0.8 and rule 3 refused.
+- **The rest are real restarts** ("wa ma khalaqa llahu… wa ma khalaqa"),
+  and for many the guess was made, then lost: the window re-read around the
+  jump (`REREAD_BEFORE`) heard only one of the two sayings.
+
+**Rule 3's second look (`ABSENT_NATS`, `frames_hold_another`).** A token
+like another word counts only if the stretch's frames hold that word beside
+the held one: the aligned path with it, before or after, against the held
+word alone. On 139 refused stretches: where the reciter went on, the best
+other word added -0.5 to +53 nats (82); where one misheard word filled the
+stretch, -10.4 to -49 (52); five between could be either and stay refused.
+The bar is -10: unsure is refused.
+
+**A guess the re-read loses stands for the rules to judge** (`spoken_order`
+None after the splice: keep the reading it was made from).
+
+**Rule 5 (`went_back_further`), for every order that goes back.** From the
+last word before a jump to the word gone back to, the frames must not hold
+the word before that one, or the word before the jump stays lit while he
+says it. Of 121 jumps on probe and controls, 119 scored -51 or lower and
+two +8.3 and +10.7: 33:37 went back to "amsik 'alayka" and was lit as
+"'alayka", 19:67 to "anna khalaqnahu" and was lit as "khalaqnahu". Both
+had been passing; both are now refused (the only two lost).
+
+**Proof.** Dec 10 probe and controls against the pairing measurer: +85
+ayat (probe 75 to 156 of 552), 0 starts or orders moved, 2 lost to
+rule 5 as above, the
+wrong-text negative 0 of 12. The 69 traced: 35 pass by the second look, 13
+with an order, each order read against its stretch. `pnpm test:word-held`
+draws frames by hand (the held word alone, another word before and after
+it, speech that is no word of the ayah) and shows the held word alone
+refused without the bar.
+
+**Left.** A restart the stretch read alone hears only half of ("wa ma
+massana", stop, "[wa ma] massana min"): the order guessed is one word
+short and rule 2 or rule 5 refuses it. Next: let the frames say how far
+back, instead of refusing.
+
 ### The two readings are paired by time, then by order (Dec 13 2026)
 
 **What was refused wrongly.** Rule 2 (`agree`) walked the free reading in

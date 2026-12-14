@@ -266,6 +266,10 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   The two readings are paired by time first, by order only between pairs
   (`agree`, `pnpm test:word-agree`); try a measurer change with
   `--measure-only` before it writes.
+  A token like another word refuses a held word only if the stretch's own
+  frames hold that word (`ABSENT_NATS`, `frames_hold_another`); an order
+  that goes back is refused if the frames hold the word before the one gone
+  back to (`went_back_further`).
 - **Follow-along is offered only where reading along agrees**
   (`lib/read-along.ts`, `READ_ALONG_MIN`); missed repeats become passes
   (`lib/missed-passes.ts`).

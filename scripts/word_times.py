@@ -116,6 +116,17 @@ HELD_SECONDS = 1.5
 # on probe and controls, 0 lost, 0 starts moved, negative 12/12 refused.
 MIN_WORD_SECONDS = 0.08
 
+# Rule 3 hears a token like another word of the ayah. Is that word there, or
+# is the held word misheard ("kaydun" as "كَيْدُون", like "fa-kiduni"; "fathan"
+# as "فَاتْحًهْ")? The stretch's own frames answer: aligned as the held word
+# and that other word beside it, against the held word alone (in nats, the
+# star taking what neither claims). Dec 13 2026, 139 refused stretches read
+# alone: where the reciter went on to other words the best other word added
+# -0.5 to +53 (82 stretches); where one misheard word filled the stretch,
+# -10.4 to -49 (52); five between (-5.9 to 0.0) could be either. Only below
+# this is the other word not there.
+ABSENT_NATS = -10.0
+
 # A reciter going back (`spoken_order`): how far back, and how many times
 # in one ayah. Measured on the repeats known (see spoken_order).
 MAX_BACK_WORDS = 12
@@ -520,6 +531,9 @@ def held_holds_another(proc, model, wave, words, starts, next_start, order=None)
     holds. A word held long on purpose (Ar-Rahman's "ala'i", 2.3s) holds
     only itself.
     """
+    tok = proc.tokenizer
+    vocab = tok.get_vocab()
+    delim = vocab.get(tok.word_delimiter_token)
     bounds = starts + [next_start]
     # With a reciter going back the same word is said twice: "another" is
     # another word of the text, never this one again.
@@ -536,11 +550,57 @@ def held_holds_another(proc, model, wave, words, starts, next_start, order=None)
         ratio = seg.numel() / logits.shape[1] / SR
         w = another_word_in(words, k, [h["word"] for h in heard])
         if w is not None:
+            lp = torch.log_softmax(logits, dim=-1).cpu()
+            lp = torch.cat([lp, torch.full((1, lp.shape[1], 1), STAR_LOGP)], dim=-1)
+            if not frames_hold_another(lp, words, k, lambda f, said: path_nats(f, said, vocab, delim, tok.pad_token_id, len(vocab))):
+                if DEBUG:
+                    print(f"    rule 3: {word} {a:.1f}-{b:.1f}s heard as {w}, no other word in the frames", flush=True)
+                w = None
+        if w is not None:
             if DEBUG:
                 print(f"    rule 3: {word} {a:.1f}-{b:.1f}s holds {w}", flush=True)
             LAST_FAULT["fault"] = {"word": word, "from": round(float(a), 2), "to": round(float(b), 2), "holds": w}
             HELD_HEARD.append((a, b, [(x["word"], a + x["start_offset"] * ratio) for x in heard]))
             return True
+    return False
+
+
+def path_nats(lp, said, vocab, delim, blank, star):
+    """How well frames `lp` (with the star column) hold `said`, star between
+    the words: the aligned path's log-probability, or None where it cannot
+    be aligned at all."""
+    ids = [star]
+    for w in said:
+        own = [vocab[ch] for ch in w if ch in vocab and vocab[ch] != delim]
+        if not own:
+            return None
+        ids.extend(own)
+        ids.append(star)
+    try:
+        _, scores = torchaudio.functional.forced_align(
+            lp, torch.tensor([ids], dtype=torch.int32), blank=blank)
+    except Exception:
+        return None
+    return float(scores[0].sum())
+
+
+def frames_hold_another(lp, words, k, score):
+    """Rule 3's second look (ABSENT_NATS): do the stretch's frames hold any
+    other word of the ayah beside words[k]? `score(lp, said)` is path_nats.
+    True unless every other word, before or after the held one, costs the
+    path ABSENT_NATS or more: unsure stays refused."""
+    base = score(lp, [words[k]])
+    if base is None:
+        return True
+    seen = {norm(words[k])}
+    for other in words:
+        if norm(other) in seen:
+            continue
+        seen.add(norm(other))
+        for said in ([words[k], other], [other, words[k]]):
+            got = score(lp, said)
+            if got is not None and got - base > ABSENT_NATS:
+                return True
     return False
 
 
@@ -771,6 +831,32 @@ def measure(proc, model, corpus, job):
                         j = m + 1
             return True
 
+        def went_back_further(order, starts):
+            """Rule 5, for any order that goes back: the reciter did not go
+            back further than the guess. From the last word before a jump to
+            the word gone back to, the frames must not hold the word before
+            that one (ABSENT_NATS, as rule 3's second look), or the word
+            before the jump stays lit while he says it. Dec 13 2026, the 121
+            jumps on probe and controls: 119 at -51 or lower, two at +8.3 and
+            +10.7, each a jump one word short and lit so until then (33:37
+            back to "amsik 'alayka", guessed "'alayka"; 19:67 back to "anna
+            khalaqnahu", guessed "khalaqnahu")."""
+            for i in range(1, len(order)):
+                m, last = order[i], order[i - 1]
+                if m > last or m == 0 or norm(words[m - 1]) == norm(words[last]):
+                    continue
+                if starts[i] - starts[i - 1] < 0.3:
+                    continue
+                lp = frames(starts[i - 1], starts[i])[0].cpu()
+                base = path_nats(lp, [words[last]], vocab, delim, blank, star)
+                more = path_nats(lp, [words[last], words[m - 1]], vocab, delim, blank, star)
+                if base is None or (more is not None and more - base > ABSENT_NATS):
+                    if DEBUG:
+                        print(f"    rule 5: back to {words[m]}, and {words[m - 1]} before it is in the frames", flush=True)
+                    why.append({"rule": 5, "word": words[m - 1], "at": round(float(starts[i]), 2)})
+                    return True
+            return False
+
         def placed_in_runs(order, jumps):
             """A reciter going back: each run of the order aligned in its own
             window, cut where the jump back was heard.
@@ -874,6 +960,16 @@ def measure(proc, model, corpus, job):
                                    + inside + [(w, x) for w, x in spliced if x > b - 0.3])
                     if spliced == heard_as:
                         break
+                    # Read again alone, the going back can vanish: Abkar's
+                    # 50:38 says "wa ma massana", stops, "massana min
+                    # lughub"; the stretch alone holds the first "massana"
+                    # (432.6s), the whole window the second (434.5s), and
+                    # the window around the jump hears only one. The guess
+                    # it was made from then stands, for the rules to judge.
+                    if spoken_order(words, spliced, choose_copy=copy) is None:
+                        if DEBUG:
+                            print("    kept the guess: read again, the going back was not heard", flush=True)
+                        break
                     heard_as = spliced
                 if DEBUG:
                     print("    heard as: " + json.dumps(heard_as, ensure_ascii=False), flush=True)
@@ -883,6 +979,8 @@ def measure(proc, model, corpus, job):
                         order = spoken[0]
                         starts = placed_in_runs(*spoken)
                         if starts is not None and copy and not jumps_hold(order, starts):
+                            starts = None
+                        if starts is not None and went_back_further(order, starts):
                             starts = None
                         if starts is not None:
                             break

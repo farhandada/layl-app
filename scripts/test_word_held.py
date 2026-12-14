@@ -82,5 +82,56 @@ check("the same piece twice is not the word", not wt.only_itself("مِنْهُم
 check("nothing heard is not the word", not wt.only_itself("عَلِيمٌ", []))
 check("under half the word is not the word", not wt.only_itself("يَاأَيُّهَا", ["يَا"]))
 
+# Rule 3's second look (ABSENT_NATS): a token like another word of the ayah
+# counts only where the stretch's frames hold that word beside the held one.
+# Frames drawn by hand: each letter said clearly for two frames, silence
+# between words, and "speech" no letter claims (the star's, at STAR_LOGP).
+import torch
+
+LETTERS = sorted(set("".join(["كَيْدٌ", "فَكِيدُونِ", "لَكُمْ", "كَانَ"])))
+VOCAB = {ch: i + 1 for i, ch in enumerate(LETTERS)}
+BLANK, STAR = 0, len(VOCAB) + 1
+
+
+def frames(*parts):
+    """`parts`: a word (its letters said), None (silence), or "?" (speech
+    that is no letter of these words)."""
+    rows = []
+    for part in parts:
+        if part is None:
+            ids = [BLANK] * 20
+        elif part == "?":
+            ids = [None] * 20
+        else:
+            ids = [x for ch in part for x in (VOCAB[ch], VOCAB[ch], BLANK)]
+        for i in ids:
+            row = torch.full((STAR + 1,), -20.0)
+            if i is not None:
+                row[i] = -0.01
+            row[STAR] = wt.STAR_LOGP
+            rows.append(row)
+    return torch.stack(rows).unsqueeze(0)
+
+
+def nats(lp, said):
+    return wt.path_nats(lp, said, VOCAB, None, BLANK, STAR)
+
+
+AYAH = ["كَانَ", "لَكُمْ", "كَيْدٌ", "فَكِيدُونِ"]
+alone = frames("كَيْدٌ", None)
+check("a held word alone: no other word in the frames", not wt.frames_hold_another(alone, AYAH, 2, nats))
+check("the next word said inside it is in the frames",
+      wt.frames_hold_another(frames("كَيْدٌ", None, "فَكِيدُونِ"), AYAH, 2, nats))
+check("an earlier word said before it is in the frames",
+      wt.frames_hold_another(frames("لَكُمْ", None, "كَيْدٌ"), AYAH, 2, nats))
+check("speech that is no word of the ayah is not another word of it",
+      not wt.frames_hold_another(frames("كَيْدٌ", "?"), AYAH, 2, nats))
+check("frames that do not hold the held word stay refused",
+      wt.frames_hold_another(frames("?"), ["كَيْدٌ" * 30, "كَانَ"], 0, nats))
+# The check without its bar is the rule as it was: any such token refuses.
+bar, wt.ABSENT_NATS = wt.ABSENT_NATS, float("-inf")
+check("without the bar, the held word alone is refused", wt.frames_hold_another(alone, AYAH, 2, nats))
+wt.ABSENT_NATS = bar
+
 print("\nall passed" if not fails else f"\n{fails} FAILED")
 sys.exit(1 if fails else 0)
