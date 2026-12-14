@@ -4468,6 +4468,12 @@ massana", stop, "[wa ma] massana min"): the order guessed is one word
 short and rule 2 or rule 5 refuses it. Next: let the frames say how far
 back, instead of refusing.
 
+Over the library (Dec 14, 12,077 refused ayat in 1,950 recordings re-read, 12h20 for
+88.7 hours of audio; the long surahs at the end ran four times slower than the
+average): 2,410 more ayat lit, 130,337 of 141,892 (91.9%, was 90.2%); Discover
+4,339 of 7,350 passages lit all the way (was 3,877), 1,995 of 2,439 recordings.
+Still refused: 12,150. A run is estimated from refused ayat left, not audio hours.
+
 ### The two readings are paired by time, then by order (Dec 13 2026)
 
 **What was refused wrongly.** Rule 2 (`agree`) walked the free reading in
