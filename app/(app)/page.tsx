@@ -13,6 +13,8 @@ import AlsoInProgress from "@/components/continue-listening";
 import HomePlay, { PlayPill } from "@/components/home-play";
 import StreakCard from "@/components/streak-card";
 import CircleRows from "@/components/circle-rows";
+import CircleNews from "@/components/circle-news";
+import { CIRCLE_NEWS_FOR } from "@/lib/circle-news";
 import SuggestionBox from "@/components/suggestion-sheet";
 import { SUGGESTIONS_ENABLED } from "@/lib/suggestions";
 import { getRole } from "@/lib/session-role";
@@ -51,7 +53,11 @@ export default async function HomePage({
   const tester = (await getRole()) !== "admin";
   // The reciters first-open offers to follow, fetched only for the one Home
   // that will show it: a tester with no picture yet (components/first-open.tsx).
-  const firstOpen = tester && (await currentProfile()).avatar === null;
+  const profile = await currentProfile();
+  const firstOpen = tester && profile.avatar === null;
+  // Told once that a circle's link brings a friend onto Layl
+  // (lib/circle-news.ts), never over first-open.
+  const circleNews = !firstOpen && CIRCLE_NEWS_FOR.includes(profile.accountId);
   const [firstOpenReciters, firstOpenCode] = firstOpen
     ? await Promise.all([getPopularReciters(12), currentInviteCode()])
     : [[], null];
@@ -152,6 +158,7 @@ export default async function HomePage({
         <div className="mt-2">
           <CircleRows circles={circles} />
         </div>
+        {circleNews && <CircleNews circles={circles} />}
       </div>
 
       {isNew && popularTracks.length >= 2 && (
