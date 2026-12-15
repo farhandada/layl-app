@@ -3,15 +3,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
-import { Check, ChevronRight, Loader2 } from "lucide-react";
+import { ChevronRight, Lightbulb, Loader2, Mic, TriangleAlert } from "lucide-react";
 import ReciterAvatar from "@/components/reciter-avatar";
 import type { ReciterSummary } from "@/lib/types";
-import { FEEDBACK_KINDS, FEEDBACK_LABELS, FEEDBACK_PROMPTS, type FeedbackKind } from "@/lib/feedback";
+import { useToast } from "@/components/toast-provider";
+import { FEEDBACK_KINDS, FEEDBACK_LABELS, FEEDBACK_PROMPTS, FEEDBACK_WORDS, type FeedbackKind } from "@/lib/feedback";
 import { MAX_MESSAGE_LENGTH } from "@/lib/suggestions";
 import { lockScroll } from "@/lib/scroll-lock";
 
-/** The switch's short words; the screen's title is the full label. */
-const TABS: Record<FeedbackKind, string> = { reciter: "Reciter", feature: "Feature", problem: "Problem" };
+/** Each kind's line icon beside its word in the tabs. */
+const ICONS: Record<FeedbackKind, typeof Lightbulb> = { problem: TriangleAlert, feature: Lightbulb, reciter: Mic };
 
 /** How long the slide takes, in and out; the close waits it out before unmounting. */
 const SLIDE_MS = 420;
@@ -42,8 +43,9 @@ const SLIDE_MS = 420;
  *
  * Nothing about the phone rides along — no screen, no device, no version.
  * /account/privacy tells testers the owner sees their name, their listening
- * and what they write, and this keeps that true. It says "Sent" in place and
- * then closes itself, so there is a moment to see that it went.
+ * and what they write, and this keeps that true. Sent, it closes at once and
+ * a toast says so where they were (Dec 15 2026; it said "Sent" in place for
+ * 1.6s, under Cancel and the title).
  */
 export default function FeedbackSheet({
   onClose,
@@ -53,12 +55,13 @@ export default function FeedbackSheet({
   /** Which kind it opens on: Home's Request a reciter opens on a request; Feedback on a suggestion. */
   startOn?: FeedbackKind | null;
 }) {
-  const [kind, setKind] = useState<FeedbackKind>(startOn ?? "feature");
+  const [kind, setKind] = useState<FeedbackKind>(startOn ?? FEEDBACK_KINDS[0]);
+  const toast = useToast();
   const [shown, setShown] = useState(false);
   const [who, setWho] = useState("");
   const [link, setLink] = useState("");
   const [note, setNote] = useState("");
-  const [status, setStatus] = useState<"idle" | "sending" | "sent">("idle");
+  const [status, setStatus] = useState<"idle" | "sending">("idle");
   const [error, setError] = useState<string | null>(null);
   const closing = useRef(false);
   const alreadyHere = useAlreadyHere(kind === "reciter" ? who : "");
@@ -88,24 +91,40 @@ export default function FeedbackSheet({
   const message = kind === "reciter" ? [who.trim(), link.trim()].filter(Boolean).join("\n") : note.trim();
   const ready = (kind === "reciter" ? who.trim() : note.trim()).length > 0;
 
+  // A reciter with a link goes where Add sends one (lib/link-requests.ts):
+  // queued under that reciter, imported, and "Added" under Your links. As a
+  // note it was only text the owner had to carry over by hand (the owner's
+  // pick 4 of mockups/feedback-flow, Dec 15 2026). A name alone stays a note.
+  const asLink = kind === "reciter" && who.trim().length > 0 && link.trim().length > 0;
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (status !== "idle" || !ready) return;
     setStatus("sending");
     setError(null);
-    const res = await fetch("/api/feedback", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ kind, message }),
-    }).catch(() => null);
+    const res = await (asLink
+      ? fetch("/api/link-requests", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text: link.trim(), reciterName: who.trim() }),
+        })
+      : fetch("/api/feedback", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ kind, message }),
+        })
+    ).catch(() => null);
+    const body = (await res?.json().catch(() => null)) as { error?: string; note?: string | null } | null;
     if (!res?.ok) {
-      const body = await res?.json().catch(() => null);
       setStatus("idle");
-      setError(body?.error ?? "Couldn't send that. Try again.");
+      setError(body?.error ?? (res ? "Couldn't send that. Try again." : "No connection. Try again."));
       return;
     }
-    setStatus("sent");
-    window.setTimeout(close, 1600);
+    // Closed at once, a toast where they were: the way Add to playlist says
+    // it (pick 5.1). The "Sent" screen it replaces kept Cancel and the title
+    // over it for 1.6s.
+    toast(body?.note ?? "Sent");
+    close();
   }
 
   async function paste() {
@@ -132,151 +151,146 @@ export default function FeedbackSheet({
         <button type="button" onClick={close} className="min-h-12 px-2 text-left text-[16px] text-text">
           Cancel
         </button>
-        <h2 className="truncate text-center text-[16px] font-bold">{FEEDBACK_LABELS[kind]}</h2>
-        {status === "sent" ? (
-          <span />
-        ) : (
-          <button
-            type="submit"
-            form="feedback-form"
-            disabled={!ready || status === "sending"}
-            className="flex min-h-12 items-center justify-end gap-1.5 px-2 text-[16px] font-bold text-accent transition-colors disabled:text-muted/45"
-          >
-            {status === "sending" && <Loader2 size={15} className="animate-spin" />}
-            Send
-          </button>
-        )}
+        <h2 className="truncate text-center text-[16px] font-bold">Feedback</h2>
+        <button
+          type="submit"
+          form="feedback-form"
+          disabled={!ready || status === "sending"}
+          className="flex min-h-12 items-center justify-end gap-1.5 px-2 text-[16px] font-bold text-accent transition-colors disabled:text-muted/45"
+        >
+          {status === "sending" && <Loader2 size={15} className="animate-spin" />}
+          Send
+        </button>
       </header>
 
-      {status === "sent" ? (
-        <div role="status" className="flex flex-1 flex-col items-center justify-center gap-3 pb-24 text-center">
-          <span className="feedback-pop flex size-[72px] items-center justify-center rounded-full bg-accent text-black">
-            <Check size={34} strokeWidth={3} />
-          </span>
-          <p className="text-[22px] font-extrabold">Sent</p>
-          <p className="text-[15px] text-muted">Thanks. Every note is read.</p>
-        </div>
-      ) : (
-        <>
-          <div role="tablist" aria-label="What it's about" className="mx-4 mt-1 grid h-[52px] shrink-0 grid-cols-3 gap-[3px] rounded-xl bg-surface-2 p-[3px]">
-            {FEEDBACK_KINDS.map((k) => (
+      <>
+        {/* Three words with their icons and a line under the one chosen
+            (the owner's pick 2 of mockups/feedback-flow, Dec 15 2026). It was
+            a filled green switch, the loudest thing on the screen, louder
+            than Send; Send is now the only green. */}
+        <div role="tablist" aria-label="What it's about" className="flex shrink-0 gap-6 border-b border-border px-5">
+          {FEEDBACK_KINDS.map((k) => {
+            const Icon = ICONS[k];
+            const on = k === kind;
+            return (
               <button
                 key={k}
                 type="button"
                 role="tab"
-                aria-selected={k === kind}
+                aria-selected={on}
                 onClick={() => {
                   setKind(k);
                   setError(null);
                 }}
-                className={`rounded-[9px] text-sm font-semibold transition-colors ${
-                  k === kind ? "bg-accent text-black" : "text-muted"
+                className={`flex h-12 items-center gap-1.5 text-[16px] font-semibold transition-colors ${
+                  on ? "text-text shadow-[inset_0_-2px_0_var(--color-text)]" : "text-muted"
                 }`}
               >
-                {TABS[k]}
+                <Icon aria-hidden size={17} strokeWidth={2} />
+                {FEEDBACK_WORDS[k]}
               </button>
-            ))}
-          </div>
+            );
+          })}
+        </div>
 
-          {/* Padded up by the keyboard (components/keyboard-watch.tsx), so the
-              writing is never behind it; Send is at the top regardless. */}
-          <form
-            id="feedback-form"
-            onSubmit={submit}
-            className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pt-4"
-            style={{ paddingBottom: "calc(var(--keyboard-inset, 0px) + 1rem)" }}
-          >
-            {kind === "reciter" ? (
-              <div className="flex flex-col gap-2">
-                {/* "Reciter", never "name": iOS offers AutoFill Contact over
-                    the keyboard for a field it thinks asks for one (lib/feedback.ts). */}
-                <label htmlFor="feedback-who" className="text-[13px] font-semibold text-muted">
-                  Reciter
-                </label>
-                <input
-                  id="feedback-who"
-                  value={who}
-                  onChange={(e) => setWho(e.target.value)}
-                  maxLength={120}
-                  ref={focusInPlace}
-                  autoComplete="off"
-                  autoCorrect="off"
-                  placeholder="e.g. Islam Sobhi"
-                  className="h-[52px] rounded-2xl border border-border bg-surface-2 px-4 text-[16px] placeholder:text-muted focus:border-accent focus:outline-none"
-                />
-                <label htmlFor="feedback-link" className="mt-3 text-[13px] font-semibold text-muted">
-                  Link <span className="font-normal">(optional)</span>
-                </label>
-                <div className="flex gap-2">
-                  <input
-                    id="feedback-link"
-                    value={link}
-                    onChange={(e) => setLink(e.target.value)}
-                    maxLength={MAX_MESSAGE_LENGTH - 130}
-                    inputMode="url"
-                    autoComplete="off"
-                    autoCapitalize="off"
-                    autoCorrect="off"
-                    placeholder="YouTube, Instagram or TikTok"
-                    className="h-[52px] min-w-0 flex-1 rounded-2xl border border-border bg-surface-2 px-4 text-[16px] placeholder:text-muted focus:border-accent focus:outline-none"
-                  />
-                  <button
-                    type="button"
-                    onClick={paste}
-                    className="h-[52px] shrink-0 rounded-2xl bg-surface-2 px-4 text-sm font-semibold transition active:scale-95"
-                  >
-                    Paste
-                  </button>
-                </div>
-                {alreadyHere.length > 0 && (
-                  <div className="mt-4">
-                    <p className="pb-1 text-[13px] font-semibold text-muted">Already in Layl</p>
-                    {alreadyHere.map((r) => (
-                      <Link
-                        key={r.id}
-                        href={`/reciter/${r.id}`}
-                        onClick={close}
-                        className="flex min-h-16 items-center gap-3 rounded-xl transition active:bg-surface-2"
-                      >
-                        <ReciterAvatar name={r.name} src={r.photoUrl} className="size-11 shrink-0 rounded-full" />
-                        <span className="min-w-0 flex-1">
-                          <span className="block truncate text-[15px] font-semibold">{r.name}</span>
-                          <span className="block text-xs text-muted">
-                            {r.trackCount} {r.trackCount === 1 ? "recitation" : "recitations"}
-                          </span>
-                        </span>
-                        <span className="flex items-center gap-0.5 text-sm font-semibold text-muted">
-                          Open
-                          <ChevronRight size={16} />
-                        </span>
-                      </Link>
-                    ))}
-                  </div>
-                )}
-              </div>
-            ) : (
-              <textarea
-                key={kind}
-                value={note}
-                onChange={(e) => setNote(e.target.value)}
-                maxLength={MAX_MESSAGE_LENGTH}
+        {/* Padded up by the keyboard (components/keyboard-watch.tsx), so the
+            writing is never behind it; Send is at the top regardless. */}
+        <form
+          id="feedback-form"
+          onSubmit={submit}
+          className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pt-4"
+          style={{ paddingBottom: "calc(var(--keyboard-inset, 0px) + 1rem)" }}
+        >
+          {kind === "reciter" ? (
+            <div className="flex flex-col gap-2">
+              {/* "Reciter", never "name": iOS offers AutoFill Contact over
+                  the keyboard for a field it thinks asks for one (lib/feedback.ts). */}
+              <label htmlFor="feedback-who" className="text-[13px] font-semibold text-muted">
+                Reciter
+              </label>
+              <input
+                id="feedback-who"
+                value={who}
+                onChange={(e) => setWho(e.target.value)}
+                maxLength={120}
                 ref={focusInPlace}
-                aria-label={FEEDBACK_LABELS[kind]}
-                placeholder={FEEDBACK_PROMPTS[kind]}
-                name="feedback-note"
                 autoComplete="off"
-                // 16px or more, or iOS zooms the page when the field takes focus.
-                className="min-h-40 flex-1 resize-none bg-transparent text-[18px] leading-relaxed placeholder:text-muted focus:outline-none"
+                autoCorrect="off"
+                placeholder="e.g. Islam Sobhi"
+                className="h-[52px] rounded-2xl border border-border bg-surface-2 px-4 text-[16px] placeholder:text-muted focus:border-accent focus:outline-none"
               />
-            )}
-            {error && (
-              <p role="status" className="mt-3 text-sm text-red-400">
-                {error}
-              </p>
-            )}
-          </form>
-        </>
-      )}
+              <label htmlFor="feedback-link" className="mt-3 text-[13px] font-semibold text-muted">
+                Link <span className="font-normal">(optional)</span>
+              </label>
+              <div className="flex gap-2">
+                <input
+                  id="feedback-link"
+                  value={link}
+                  onChange={(e) => setLink(e.target.value)}
+                  maxLength={MAX_MESSAGE_LENGTH - 130}
+                  inputMode="url"
+                  autoComplete="off"
+                  autoCapitalize="off"
+                  autoCorrect="off"
+                  placeholder="YouTube, Instagram or TikTok"
+                  className="h-[52px] min-w-0 flex-1 rounded-2xl border border-border bg-surface-2 px-4 text-[16px] placeholder:text-muted focus:border-accent focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={paste}
+                  className="h-[52px] shrink-0 rounded-2xl bg-surface-2 px-4 text-sm font-semibold transition active:scale-95"
+                >
+                  Paste
+                </button>
+              </div>
+              {alreadyHere.length > 0 && (
+                <div className="mt-4">
+                  <p className="pb-1 text-[13px] font-semibold text-muted">Already in Layl</p>
+                  {alreadyHere.map((r) => (
+                    <Link
+                      key={r.id}
+                      href={`/reciter/${r.id}`}
+                      onClick={close}
+                      className="flex min-h-16 items-center gap-3 rounded-xl transition active:bg-surface-2"
+                    >
+                      <ReciterAvatar name={r.name} src={r.photoUrl} className="size-11 shrink-0 rounded-full" />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[15px] font-semibold">{r.name}</span>
+                        <span className="block text-xs text-muted">
+                          {r.trackCount} {r.trackCount === 1 ? "recitation" : "recitations"}
+                        </span>
+                      </span>
+                      <span className="flex items-center gap-0.5 text-sm font-semibold text-muted">
+                        Open
+                        <ChevronRight size={16} />
+                      </span>
+                    </Link>
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : (
+            <textarea
+              key={kind}
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              maxLength={MAX_MESSAGE_LENGTH}
+              ref={focusInPlace}
+              aria-label={FEEDBACK_LABELS[kind]}
+              placeholder={FEEDBACK_PROMPTS[kind]}
+              name="feedback-note"
+              autoComplete="off"
+              // 16px or more, or iOS zooms the page when the field takes focus.
+              className="min-h-40 flex-1 resize-none bg-transparent text-[18px] leading-relaxed placeholder:text-muted focus:outline-none"
+            />
+          )}
+          {error && (
+            <p role="status" className="mt-3 text-sm text-red-400">
+              {error}
+            </p>
+          )}
+        </form>
+      </>
     </div>,
     document.body,
   );

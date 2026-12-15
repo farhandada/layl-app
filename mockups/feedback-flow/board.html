@@ -1,0 +1,144 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+@font-face{font-family:Geist;src:url(geist.woff2) format("woff2");font-weight:100 900}
+:root{--bg:#080d13;--s:#0f161e;--s2:#161f2a;--b:#202b37;--t:#f4f4f5;--m:#97a3b0;--a:#34d399}
+*{box-sizing:border-box}
+body{margin:0;background:#020406;color:var(--t);font-family:Geist,system-ui,sans-serif;padding:48px 56px;width:2480px}
+h1{font-size:44px;margin:0 0 6px;letter-spacing:-.02em}
+.sub{color:var(--m);font-size:19px;margin:0 0 40px}
+.step{display:grid;grid-template-columns:380px 1fr;gap:40px;padding:40px 0;border-top:1px solid #1a222c}
+.why h2{font-size:30px;margin:0 0 14px;letter-spacing:-.01em}
+.why h2 span{color:var(--m);font-weight:500}
+.why ul{margin:0;padding-left:20px;color:#c9d1d9;font-size:17px;line-height:1.5}
+.why li{margin-bottom:8px}
+.why .call{margin-top:14px;font-size:15px;color:#e6c46a;line-height:1.45}
+.frames{display:flex;gap:34px;flex-wrap:wrap;align-items:flex-start}
+.f .lab{font-size:24px;font-weight:800;margin:0 0 4px}
+.f .lab.now{color:var(--m)}
+.f .cap{font-size:15px;color:var(--m);margin:0 0 12px;max-width:393px;min-height:20px}
+.phone{position:relative;width:393px;height:852px;border-radius:52px;overflow:hidden;background:var(--bg);box-shadow:0 0 0 10px #1b1f24,0 0 0 11px #2c333b}
+.phone img.shot{width:393px;display:block}
+.isl{position:absolute;top:11px;left:50%;transform:translateX(-50%);width:124px;height:36px;border-radius:20px;background:#000;z-index:9}
+.clock{position:absolute;top:20px;left:46px;font-weight:600;font-size:16px;z-index:9}
+.scr{position:absolute;inset:0;padding-top:54px;display:flex;flex-direction:column}
+.hdr{display:grid;grid-template-columns:90px 1fr 90px;align-items:center;height:52px;padding:0 16px;font-size:16px}
+.hdr b{text-align:center}
+.hdr .r{text-align:right;font-weight:700;color:var(--a)}
+.hdr .r.off{color:#4b5563}
+.seg{margin:6px 16px 0;height:40px;border-radius:11px;background:var(--s2);display:grid;grid-template-columns:repeat(3,1fr);padding:3px;gap:3px}
+.seg span{display:flex;align-items:center;justify-content:center;border-radius:8px;font-size:14px;font-weight:600;color:var(--m)}
+.seg span.on{background:#2a3644;color:var(--t)}
+.words{display:flex;gap:26px;padding:6px 20px 0;border-bottom:1px solid var(--b)}
+.words span{padding:12px 0 11px;font-size:16px;font-weight:600;color:var(--m);display:flex;gap:7px;align-items:center}
+.words span.on{color:var(--t);box-shadow:inset 0 -2px 0 var(--t)}
+.field{padding:18px 20px;font-size:18px;line-height:1.5}
+.ph{color:var(--m)}
+.caret{display:inline-block;width:2px;height:22px;background:var(--a);vertical-align:-4px;margin-left:1px}
+.kb{position:absolute;left:0;right:0;bottom:0;height:300px;background:#26282b;padding:8px 3px 0}
+.kb .row{display:flex;justify-content:center;gap:6px;margin-bottom:11px}
+.kb .k{width:33px;height:43px;border-radius:5px;background:#5b5d61;display:flex;align-items:center;justify-content:center;font-size:21px;color:#fff}
+.kb .k.w{width:44px;background:#3d3f43;font-size:15px}
+.kb .k.sp{width:182px;font-size:15px}
+.kb .k.ret{width:88px;background:#3d3f43;font-size:15px}
+.kb .bar{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);width:134px;height:5px;border-radius:3px;background:#fff}
+.lbl{font-size:13px;font-weight:600;color:var(--m);padding:0 20px;margin-top:16px}
+.inp{margin:8px 16px 0;height:50px;border-radius:14px;background:var(--s2);display:flex;align-items:center;padding:0 16px;font-size:16px}
+.inp.focus{box-shadow:inset 0 0 0 1.5px var(--a)}
+.row1{display:flex;align-items:center;gap:12px;padding:0 20px;min-height:64px}
+.av{width:44px;height:44px;border-radius:50%;background:#1d2a36;color:var(--a);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:15px;flex-shrink:0}
+.grow{flex:1;min-width:0}
+.t1{font-size:15.5px;font-weight:650}
+.t2{font-size:13px;color:var(--m);margin-top:2px}
+.playb{width:40px;height:40px;border-radius:50%;background:var(--a);display:flex;align-items:center;justify-content:center}
+.attach{margin:4px 16px 0;display:flex;align-items:center;gap:12px;height:56px;padding:0 4px;color:var(--t);font-size:16px;border-top:1px solid var(--b)}
+.thumb{width:44px;height:64px;border-radius:7px;background:linear-gradient(#1d2a36,#0c141c);border:1px solid #2c3946}
+.toast{position:absolute;left:50%;transform:translateX(-50%);bottom:108px;background:#e9edf1;color:#0b1117;font-weight:650;font-size:15px;padding:12px 18px;border-radius:999px;display:flex;gap:8px;align-items:center;z-index:5}
+.tabs{position:absolute;bottom:0;left:0;right:0;height:84px;background:#080d13;border-top:1px solid var(--b);display:flex;justify-content:space-around;padding-top:10px;font-size:11px;color:var(--m)}
+.tabs div{display:flex;flex-direction:column;align-items:center;gap:4px}
+.tabs .on{color:var(--a)}
+.ic{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.big{font-size:32px;font-weight:800;letter-spacing:-.02em;padding:6px 20px 4px}
+.note{display:flex;gap:12px;padding:14px 20px;border-bottom:1px solid #18212b}
+.note .k{color:var(--m);padding-top:2px}
+.st{font-size:13px;margin-top:6px;color:var(--m)}
+.st b{font-weight:650}
+.g{color:var(--a)}
+.reply{margin-top:8px;padding-left:10px;border-left:2px solid #2c3946;font-size:14px;color:#c9d1d9}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--a);flex-shrink:0;margin-top:7px}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:var(--s);border-radius:22px 22px 0 0;padding:8px 0 34px;z-index:6}
+.grab{width:36px;height:5px;border-radius:3px;background:#3a4552;margin:0 auto 10px}
+.dim{position:absolute;inset:0;background:rgba(0,0,0,.55);z-index:5}
+.choices{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:6px 20px 0}
+.choices span{height:46px;border-radius:12px;background:var(--s2);display:flex;align-items:center;justify-content:center;font-weight:600;font-size:15px}
+.choices span.on{background:var(--t);color:#0b1117}
+.btn{margin:14px 20px 0;height:52px;border-radius:999px;background:var(--a);color:#04231a;font-weight:700;font-size:16px;display:flex;align-items:center;justify-content:center}
+.ban{position:absolute;top:60px;left:10px;right:10px;z-index:8;background:rgba(40,46,54,.94);border-radius:22px;padding:12px 14px;display:flex;gap:11px}
+.appic{width:38px;height:38px;border-radius:9px;background:#0c1e33;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.pill{display:flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:999px;border:1px solid rgba(244,244,245,.25);font-size:13px;font-weight:500;color:rgba(244,244,245,.85);position:relative}
+.pill i{position:absolute;top:-2px;right:-2px;width:9px;height:9px;border-radius:50%;background:var(--a);box-shadow:0 0 0 2px var(--bg)}
+.done{display:flex;flex-direction:column;align-items:center;justify-content:center;flex:1;gap:10px;padding-bottom:120px}
+.ring{width:72px;height:72px;border-radius:50%;border:2.5px solid var(--a);display:flex;align-items:center;justify-content:center}
+.rowlink{margin-top:26px;display:flex;align-items:center;gap:6px;font-size:16px;font-weight:600;height:48px;padding:0 18px;border-radius:999px;background:var(--s2)}
+</style></head><body>
+<h1>Feedback, step by step</h1>
+<p class="sub">Each step: today on the left, numbered proposals beside it. Gold lines are your call before anything is built.</p>
+<div id="b"></div>
+<script>
+const I={
+ bulb:'<path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/>',
+ warn:'<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+ mic:'<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/>',
+ img:'<rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>',
+ chev:'<path d="m9 18 6-6-6-6"/>', check:'<path d="M20 6 9 17l-5-5"/>',
+ msg:'<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M12 7v6"/><path d="M9 10h6"/>',
+ home:'<path d="M3 10 12 3l9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>', search:'<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>',
+ disc:'<rect x="3" y="3" width="18" height="18" rx="5"/><path d="m10 8 6 4-6 4z"/>', lib:'<path d="M5 4v16M10 4v16M15 4l5 16"/>', add:'<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>',
+ x:'<path d="M18 6 6 18M6 6l12 12"/>'
+};
+const ic=(n,s=22,c='')=>`<svg class="ic" style="width:${s}px;height:${s}px;${c}" viewBox="0 0 24 24">${I[n]}</svg>`;
+const play=`<svg width="16" height="16" viewBox="0 0 24 24"><path d="M7 4v16l13-8z" fill="#04231a"/></svg>`;
+const kb=`<div class="kb">${["qwertyuiop","asdfghjkl"].map(r=>`<div class="row">${[...r].map(c=>`<span class="k">${c}</span>`).join("")}</div>`).join("")}<div class="row"><span class="k w">⇧</span>${[..."zxcvbnm"].map(c=>`<span class="k">${c}</span>`).join("")}<span class="k w">⌫</span></div><div class="row"><span class="k w">123</span><span class="k w">☺</span><span class="k sp">space</span><span class="k ret">return</span></div><div class="bar"></div></div>`;
+const tabs=(on=0)=>`<div class="tabs">${[["home","Home"],["search","Search"],["disc","Discover"],["lib","Library"],["add","Add"]].map(([i,l],n)=>`<div class="${n===on?"on":""}">${ic(i,24)}${l}</div>`).join("")}</div>`;
+const phone=(inner)=>`<div class="phone"><div class="isl"></div><div class="clock">9:41</div><div class="scr">${inner}</div></div>`;
+const shot=(f,keys=false)=>`<div class="phone"><img class="shot" src="${f}" style="margin-top:50px"><div class="isl"></div><div class="clock">9:41</div>${keys?kb:""}</div>`;
+const hdr=(t,send="Send",on=true)=>`<div class="hdr"><span>Cancel</span><b>${t}</b><span class="r ${on?"":"off"}">${send}</span></div>`;
+const seg=(on)=>`<div class="seg">${["Problem","Idea","Reciter"].map(k=>`<span class="${k===on?"on":""}">${k}</span>`).join("")}</div>`;
+const words=(on)=>`<div class="words">${[["warn","Problem"],["bulb","Idea"],["mic","Reciter"]].map(([i,k])=>`<span class="${k===on?"on":""}">${ic(i,17)}${k}</span>`).join("")}</div>`;
+const homeTop=(dot)=>`<div style="display:flex;align-items:center;justify-content:space-between;padding:4px 16px 0;height:52px"><div class="av" style="width:36px;height:36px;font-size:13px">S</div><b style="color:var(--a);letter-spacing:.3em;font-size:15px;margin-left:40px">LAYL</b><span class="pill">${ic("msg",14)}Feedback${dot?"<i></i>":""}</span></div>
+<div style="margin:14px 16px 0;height:150px;border-radius:22px;background:linear-gradient(#0c1e33,#0a1524);border:1px solid #1c2b3a;padding:16px"><div class="t1" style="font-size:18px;font-weight:800">9-day streak</div><div class="t2" style="color:#c0c9d3">✓ 23 min today</div><div style="margin-top:22px;height:62px;border-radius:999px;background:#1c2733"></div></div>
+<div style="margin:14px 16px 0;height:64px;border-radius:18px;background:var(--s)"></div><div style="margin:26px 16px 0;font-weight:800;font-size:20px">Also in progress</div><div style="margin:12px 16px 0;height:76px;border-radius:18px;background:var(--s)"></div>`;
+
+const S=[
+{t:"1. The button",n:"Home, top right",why:["Owner picks hold: outlined pill, word not icon, testers only.","Nothing on it ever changes, so there's no reason to come back to it."],call:"",
+ frames:[["Now","",shot("now-1-home.png")],
+ ["1","Same pill. A green dot when something you sent changes (fixed, added, replied).",phone(homeTop(true)+tabs())]]},
+{t:"2. Writing a note",n:"the composer",why:["The mint switch is the loudest thing on the screen, louder than Send. It's the mint-pill look you've turned down before.","The title repeats the switch (Suggest a feature + Feature).","\"Feature\" is a developer's word. \"Idea\" is a listener's.","Problem first: it's what a test round is for."],call:"",
+ frames:[["Now","",shot("now-2-feature.png",true)],
+ ["1","Quiet switch: grey, like iOS's own. Title is just Feedback. Send is the only green.",phone(hdr("Feedback")+seg("Idea")+`<div class="field">Loop one ayah while memorising<span class="caret"></span></div>`+kb)],
+ ["2","Three words with icons and an underline, like a tab strip. Calmer still, and the icons tell them apart at a glance.",phone(hdr("Feedback")+words("Idea")+`<div class="field">Loop one ayah while memorising<span class="caret"></span></div>`+kb)]]},
+{t:"3. Reporting a problem",n:"",why:["\"What happened, and where\" asks them to describe a screen in words. One screenshot says it better.","A screenshot is a picture they pick from Photos, never taken for them."],call:"Your call: a screenshot is a new thing stored (R2, size cap, deleted with the note) and needs a line in the privacy policy. Without it, option 1 is just the composer above.",
+ frames:[["Now","",shot("now-3-problem.png",true)],
+ ["1","Add screenshot under the note. One picture, removable.",phone(hdr("Feedback")+words("Problem")+`<div class="field">Discover stopped after I came back from Instagram<span class="caret"></span></div><div style="flex:1"></div><div class="attach" style="position:absolute;left:0;right:0;bottom:300px;margin:0;padding:0 20px;background:var(--bg)"><div class="thumb"></div><span class="grow">Screenshot</span><span style="color:var(--m)">${ic("x",20)}</span></div>`+kb)]]},
+{t:"4. Asking for a reciter",n:"",why:["A link sent here is only text in a note. The same link sent from Add is queued, imported and shows \"Added\". Two doors, one works better.","\"Already in Layl\" says Open. Play is what they want."],call:"",
+ frames:[["Now","",shot("now-4-reciter.png",true)],
+ ["1","Same fields. A link goes into Add's queue and shows under Your links there. A name alone stays a request. Matches play in one tap.",phone(hdr("Feedback")+words("Reciter")+`<div class="lbl">Reciter</div><div class="inp focus">Hassan Sal<span class="caret"></span></div><div class="row1" style="margin-top:6px"><div class="av">HS</div><div class="grow"><div class="t1">Hassan Saleh</div><div class="t2">Already in Layl · 133</div></div><div class="playb">${play}</div></div><div class="lbl" style="margin-top:6px">Link</div><div class="inp"><span class="ph">YouTube, Instagram or TikTok</span><span style="margin-left:auto;font-weight:600;font-size:14px">Paste</span></div>`+kb)]]},
+{t:"5. After Send",n:"",why:["Today's screen keeps Cancel and the title above \"Sent\", and closes on its own after 1.6s.","\"Every note is read\" is a sentence the app shouldn't need."],call:"",
+ frames:[["Now","",shot("now-5-sent.png")],
+ ["1","Closes straight away. A toast says Sent over where they were, the way Add to playlist does.",phone(homeTop(false)+`<div class="toast">${ic("check",18,"stroke:#0b7a55")}Sent</div>`+tabs())],
+ ["2","A clean finish: no header, a ring, Sent, and one way to see what they've sent.",phone(`<div class="done"><div class="ring">${ic("check",34,"stroke:var(--a);stroke-width:2.6")}</div><div style="font-size:24px;font-weight:800;margin-top:6px">Sent</div><div class="rowlink">Your feedback ${ic("chev",18,"stroke:var(--m)")}</div></div>`)]]},
+{t:"6. Hearing back",n:"new",why:["Today a note goes in and nothing ever comes back. A tester has no idea if anything they said was used.","Add's Your links already does this for links: In line, Checking, Added. Notes should get the same."],call:"Your call: needs a status on each note (a schema change), and the push is a new notification kind, still one daytime notification a day.",
+ frames:[["1","Your feedback: what they sent and where each one stands. Under Account, and the Home pill's dot leads here.",phone(`<div style="padding:8px 16px">${ic("chev",26,"transform:scaleX(-1)")}</div><div class="big">Your feedback</div>
+ <div class="note"><span class="k">${ic("bulb",20)}</span><div class="grow"><div class="t1" style="font-weight:500">Loop one ayah while memorising</div><div class="st"><b class="g">Done</b> · Dec 14</div><div class="reply">It's in the player's ⋮ now</div></div></div>
+ <div class="note"><span class="k">${ic("mic",20)}</span><div class="grow"><div class="t1" style="font-weight:500">Yasser Al-Dosari</div><div class="st"><b class="g">Added</b> · Dec 12</div></div></div>
+ <div class="note"><span class="k">${ic("warn",20)}</span><div class="grow"><div class="t1" style="font-weight:500">Discover stopped after I came back from Instagram</div><div class="st"><b style="color:var(--t)">Looking into it</b> · Dec 11</div></div></div>
+ <div class="note"><span class="k">${ic("bulb",20)}</span><div class="grow"><div class="t1" style="font-weight:500">Dark lock screen artwork</div><div class="st">Sent · Dec 9</div></div></div>`+tabs())],
+ ["2","When the owner marks it done, one notification.",phone(homeTop(true)+`<div class="ban"><div class="appic">${ic("check",20,"stroke:var(--a)")}</div><div class="grow"><div style="display:flex;justify-content:space-between"><b style="font-size:15px">Layl</b><span style="font-size:13px;color:#aab">now</span></div><div style="font-size:15px;margin-top:2px">Your idea is in: loop one ayah</div></div></div>`+tabs())]]},
+{t:"7. Your side",n:"Settings → Feedback",why:["\"New\" only means under 7 days old. Nothing marks a note read or handled.","No time of day, and you only find out a note came by opening Settings.","A reciter request can't go straight to an import."],call:"Your call: a push to you when a note arrives (you only, so it doesn't touch testers' one-a-day).",
+ frames:[["Now","Empty on this Mac; live it's one flat list.",shot("now-7-owner-list.png")],
+ ["1","Unread in white with a dot, read in grey. Each note shows where it stands. A reciter with a link has Import.",phone(`<div style="padding:8px 16px">${ic("chev",26,"transform:scaleX(-1)")}</div><div class="big">Feedback</div><div style="display:flex;gap:8px;padding:6px 20px 8px">${["All","Open","Done"].map((l,i)=>`<span style="height:34px;padding:0 14px;border-radius:999px;display:flex;align-items:center;font-size:14px;${i===1?"background:var(--t);color:#0b1117;font-weight:650":"background:var(--s2)"}">${l}</span>`).join("")}</div>
+ <div class="note"><span class="dot"></span><div class="grow"><div class="t2" style="margin:0">Sara K. · Today 9:14 pm · Problem</div><div class="t1" style="margin-top:4px;font-weight:550">Discover stopped after I came back from Instagram</div></div></div>
+ <div class="note"><span class="dot"></span><div class="grow"><div class="t2" style="margin:0">Yusuf A. · Today 6:02 pm · Reciter</div><div class="t1" style="margin-top:4px;font-weight:550">Yasser Al-Dosari</div><div style="display:flex;align-items:center;gap:10px;margin-top:8px"><span style="font-size:13px;color:var(--m);flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis">youtube.com/watch?v=…</span><span style="height:34px;padding:0 14px;border-radius:999px;background:var(--s2);display:flex;align-items:center;font-weight:650;font-size:14px">Import</span></div></div></div>
+ <div class="note" style="color:var(--m)"><span class="dot" style="background:transparent"></span><div class="grow"><div class="t2" style="margin:0">Amina R. · Mon 11:40 am · Idea</div><div style="margin-top:4px;font-size:15.5px">Dark lock screen artwork</div><div class="st">Looking into it</div></div></div>`+tabs())],
+ ["2","Tap a note: set where it stands and, if you like, a line back.",phone(`<div style="padding:8px 16px">${ic("chev",26,"transform:scaleX(-1)")}</div><div class="big">Feedback</div><div class="dim"></div><div class="sheet"><div class="grab"></div><div class="t2" style="padding:0 20px">Amina R. · Mon 11:40 am · Idea</div><div style="padding:6px 20px 4px;font-size:19px;font-weight:650">Dark lock screen artwork</div><div class="lbl">Where it stands</div><div class="choices"><span>Seen</span><span class="on">Looking into it</span><span>Done</span></div><div class="lbl">Reply</div><div class="inp"><span class="ph">Optional</span></div><div class="btn">Save</div></div>`)]]}
+];
+document.getElementById("b").innerHTML=S.map(s=>`<section class="step"><div class="why"><h2>${s.t}${s.n?` <span>${s.n}</span>`:""}</h2><ul>${s.why.map(w=>`<li>${w}</li>`).join("")}</ul>${s.call?`<p class="call">${s.call}</p>`:""}</div><div class="frames">${s.frames.map(([l,c,h])=>`<div class="f"><p class="lab ${l==="Now"?"now":""}">${l}</p><p class="cap">${c}</p>${h}</div>`).join("")}</div></section>`).join("");
+</script></body></html>

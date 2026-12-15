@@ -3560,6 +3560,20 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   address in memory for ten minutes and writes it nowhere. The Caddyfile is
   bind-mounted, so a change needs `docker compose up -d --force-recreate
   caddy` after the pull; a deploy alone leaves the old one running.
+- **Feedback's composer, Dec 15 2026** (the owner's "make feedback better
+  visually and the whole process", answered with `mockups/feedback-flow/board.png`;
+  "build your picks", my picks 2.2, 4, 5.1, 6 and 7). The kinds are three
+  words with their line icons and a line under the one chosen, Problem first,
+  "Idea" for a feature (stored as `feature` still), and the title is just
+  Feedback: the filled mint switch had been the loudest thing on the screen,
+  louder than Send, the mint-pill look the owner turned down elsewhere. A
+  reciter with a link goes to `/api/link-requests` with the typed name as
+  `reciterName`, as Add sends one, so it is queued, imported and "Added"
+  under Your links; as a note it was text the owner carried over by hand. A
+  name alone is still a note. "Already in Layl" stays Open, not Play: the
+  search answer holds no recitations, and fetching them before playing would
+  lose the tap iOS needs to start sound. Sent closes at once with a toast;
+  the "Sent" screen kept Cancel and the title over it for 1.6s.
 - **Feedback is a button at the top right of Home, for testers, and it asks
   what the note is before it asks for the note** (the owner, Nov 21 2026:
   "it's hard to find … put maybe on like the top right, something like

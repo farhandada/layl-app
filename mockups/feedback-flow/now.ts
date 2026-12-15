@@ -1,0 +1,44 @@
+// The feedback flow as it is, at iPhone size: npx tsx mockups/feedback-flow/now.ts
+import { devices } from "playwright";
+import { launchWebKit } from "../../scripts/webkit-ready";
+const B = "http://localhost:3000";
+const out = (n: string) => `mockups/feedback-flow/now-${n}.png`;
+(async () => {
+  const b = await launchWebKit();
+  const ctx = await b.newContext({ ...devices["iPhone 15"] });
+  const p = await ctx.newPage();
+  await p.request.get(`${B}/api/dev/as?role=tester`, { maxRedirects: 0 });
+  // Never writes a note: the send is answered here.
+  await p.route("**/api/feedback", (r) => r.fulfill({ status: 200, json: { ok: true } }));
+  await p.goto(`${B}/`);
+  await p.waitForTimeout(3000);
+  await p.getByRole("button", { name: "Close" }).first().click({ timeout: 1500 }).catch(() => {});
+  await p.waitForTimeout(400);
+  await p.screenshot({ path: out("1-home") });
+  await p.getByRole("button", { name: "Feedback" }).click();
+  await p.waitForTimeout(900);
+  await p.screenshot({ path: out("2-feature") });
+  await p.getByRole("tab", { name: "Problem" }).click();
+  await p.waitForTimeout(300);
+  await p.screenshot({ path: out("3-problem") });
+  await p.getByRole("tab", { name: "Reciter" }).click();
+  await p.locator("#feedback-who").fill("Hassan Sal");
+  await p.waitForTimeout(1500);
+  await p.screenshot({ path: out("4-reciter") });
+  await p.getByRole("tab", { name: "Feature" }).click();
+  await p.locator("textarea").fill("A way to loop one ayah while memorising");
+  await p.getByRole("button", { name: "Send" }).click();
+  await p.waitForTimeout(500);
+  await p.screenshot({ path: out("5-sent") });
+  await ctx.close();
+  const o = await b.newContext({ ...devices["iPhone 15"] });
+  const q = await o.newPage();
+  await q.request.get(`${B}/api/dev/as?role=owner`, { maxRedirects: 0 });
+  await q.goto(`${B}/account/settings`);
+  await q.waitForTimeout(2500);
+  await q.screenshot({ path: out("6-settings") });
+  await q.goto(`${B}/account/feedback`);
+  await q.waitForTimeout(2500);
+  await q.screenshot({ path: out("7-owner-list") });
+  await b.close();
+})();

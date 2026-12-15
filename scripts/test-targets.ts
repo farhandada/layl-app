@@ -512,7 +512,7 @@ async function sweep(page: Page, who: "tester" | "owner") {
     {
       const sheet = page.locator('[role="dialog"]');
       const tabs = await sheet.getByRole("tab").allInnerTexts();
-      check("tester: Feedback offers the three kinds", ["Reciter", "Feature", "Problem"].every((k) => tabs.includes(k)), tabs.join(", "));
+      check("tester: Feedback offers the three kinds", ["Problem", "Idea", "Reciter"].every((k) => tabs.includes(k)), tabs.join(", "));
       check("tester: and opens on a suggestion, ready to write", (await sheet.locator("textarea").count()) === 1);
       await screen(page, who, "the Feedback note", '[role="dialog"]');
       await sheet.getByRole("tab", { name: "Problem" }).click();

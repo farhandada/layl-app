@@ -1,20 +1,16 @@
 "use client";
 
 import { useState } from "react";
-import type { FeedbackKind } from "@/lib/feedback";
+import { FEEDBACK_WORDS, type FeedbackKind } from "@/lib/feedback";
 import type { FeedbackRow } from "@/lib/testers";
 
-/** The chip each note carries, and the filters above them: one word each. */
-const KIND_WORD: Record<FeedbackKind, string> = {
-  reciter: "Reciter",
-  feature: "Feature",
-  problem: "Problem",
-};
+/** The chip each note carries: the composer's own word for it. */
+const KIND_WORD = FEEDBACK_WORDS;
 
 const FILTERS: { kind: FeedbackKind | null; label: string }[] = [
   { kind: null, label: "All" },
   { kind: "reciter", label: "Reciters" },
-  { kind: "feature", label: "Features" },
+  { kind: "feature", label: "Ideas" },
   { kind: "problem", label: "Problems" },
 ];
 
