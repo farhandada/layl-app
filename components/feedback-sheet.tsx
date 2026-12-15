@@ -10,6 +10,7 @@ import { useToast } from "@/components/toast-provider";
 import { FEEDBACK_KINDS, FEEDBACK_LABELS, FEEDBACK_PROMPTS, FEEDBACK_WORDS, type FeedbackKind } from "@/lib/feedback";
 import { MAX_MESSAGE_LENGTH } from "@/lib/suggestions";
 import { lockScroll } from "@/lib/scroll-lock";
+import { sameReciter } from "@/lib/tester-reciter";
 
 /** Each kind's line icon beside its word in the tabs. */
 const ICONS: Record<FeedbackKind, typeof Lightbulb> = { problem: TriangleAlert, feature: Lightbulb, reciter: Mic };
@@ -97,8 +98,13 @@ export default function FeedbackSheet({
   // A reciter with a link goes where Add sends one (lib/link-requests.ts):
   // queued under that reciter, imported, and "Added" under Your links. As a
   // note it was only text the owner had to carry over by hand (the owner's
-  // pick 4 of mockups/feedback-flow, Dec 15 2026). A name alone stays a note.
-  const asLink = kind === "reciter" && who.trim().length > 0 && link.trim().length > 0;
+  // pick 4 of mockups/feedback-flow, Dec 15 2026). Only for a name that is
+  // exactly a reciter already here, sent by id: Add asks "new reciter?" before
+  // making one, and this has no such question, so "Hassan Sal" with a link
+  // would have made a second profile that could post itself. Anything else
+  // stays a note, which the owner imports with one tap.
+  const exact = kind === "reciter" && link.trim() ? sameReciter(who, alreadyHere) : null;
+  const asLink = exact !== null;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -109,7 +115,7 @@ export default function FeedbackSheet({
       ? fetch("/api/link-requests", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ text: link.trim(), reciterName: who.trim() }),
+          body: JSON.stringify({ text: link.trim(), reciterId: exact?.id }),
         })
       : fetch("/api/feedback", {
           method: "POST",

@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import BottomSheet from "@/components/bottom-sheet";
 import PrefetchLink from "@/components/prefetch-link";
 import { useToast } from "@/components/toast-provider";
@@ -34,6 +35,7 @@ export default function FeedbackList({ notes: initial, timeZone }: { notes: Feed
   const [notes, setNotes] = useState(initial);
   const [filter, setFilter] = useState<Filter>("all");
   const [openId, setOpenId] = useState<string | null>(null);
+  const router = useRouter();
   const shown = notes.filter((n) =>
     filter === "all" ? true : filter === "done" ? n.status === "done" : n.status !== "done",
   );
@@ -47,11 +49,14 @@ export default function FeedbackList({ notes: initial, timeZone }: { notes: Feed
     if (note.unread) {
       patch(note.id, { unread: false });
       // Read on the tap, never by the page: Settings prefetches this screen.
+      // Then the kept Settings is asked again, or Back would still count it.
       fetch(`/api/admin/feedback/${note.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ read: true }),
-      }).catch(() => {});
+      })
+        .then((res) => res.ok && router.refresh())
+        .catch(() => {});
     }
   }
 

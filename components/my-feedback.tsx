@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { useRouter } from "next/navigation";
 import { Lightbulb, Mic, TriangleAlert } from "lucide-react";
 import { feedbackStateWord, type FeedbackKind } from "@/lib/feedback";
 import type { MyNote } from "@/lib/my-feedback";
@@ -15,10 +16,14 @@ const ICONS: Record<FeedbackKind, typeof Lightbulb> = { problem: TriangleAlert, 
  */
 export default function MyFeedback({ notes, timeZone }: { notes: MyNote[]; timeZone: string }) {
   const anyNews = notes.some((n) => n.news);
+  const router = useRouter();
   useEffect(() => {
     if (!anyNews) return;
-    fetch("/api/feedback/seen", { method: "POST" }).catch(() => {});
-  }, [anyNews]);
+    // Then the kept Home is asked again, or Back would still show the dot.
+    fetch("/api/feedback/seen", { method: "POST" })
+      .then((res) => res.ok && router.refresh())
+      .catch(() => {});
+  }, [anyNews, router]);
 
   if (notes.length === 0) return <p className="py-8 text-sm text-muted">Nothing sent yet</p>;
   return (

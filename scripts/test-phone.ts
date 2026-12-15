@@ -2975,6 +2975,112 @@ async function checkMenuRows(browser: Browser) {
 }
 
 /**
+ * Feedback answered back (the owner's picks 4, 6 and 7 of
+ * mockups/feedback-flow, Dec 15 2026). A reciter's link goes to Add's queue
+ * only for a name that is exactly a reciter here, by id; a partial name with
+ * a link stays a note, or it would make a second profile. A tester with an
+ * answer waiting has a dot on Home's pill, and opening Your feedback then
+ * going Back leaves Home without it; the owner opening a note and going Back
+ * leaves Settings' count one lower. Sends are answered here: no row, no job.
+ */
+async function checkFeedback(browser: Browser) {
+  await import("dotenv/config");
+  const { prisma } = await import("../lib/prisma");
+  const { SESSION_COOKIE, createSessionToken } = await import("../lib/auth");
+  const reciter = await prisma.reciter.findFirst({ where: { hiddenAt: null, tracks: { some: { publishedAt: { not: null } } } }, select: { id: true, name: true } });
+  const me = await prisma.account.create({ data: { name: "Phonefeedback Tester", role: "listener", avatar: "emblem:crescent:gold" } });
+  const signIn = async (role: "listener" | "admin") => {
+    // No worker: a production build's worker sends the POSTs itself, past
+    // page.route, and the sends below would reach the database for real.
+    const context = await browser.newContext({ ...DEVICE, serviceWorkers: "block" });
+    await context.addCookies([{ name: SESSION_COOKIE, value: await createSessionToken(role, role === "admin" ? undefined : me.id), url: BASE }]);
+    await context.addInitScript({ content: "window.__name = (f) => f;" });
+    return context;
+  };
+  try {
+    // 1. The hand-off.
+    if (!reciter) {
+      check("feedback: a reciter to ask for", false, "needs a published reciter in the local library");
+    } else {
+      const context = await signIn("listener");
+      const page = await context.newPage();
+      const sent: { url: string; body: string }[] = [];
+      await page.route(/\/api\/(feedback|link-requests)$/, (r) => {
+        sent.push({ url: r.request().url(), body: r.request().postData() ?? "" });
+        return r.fulfill({ status: 200, json: { ok: true, links: [] } });
+      });
+      const ask = async (who: string) => {
+        await page.goto(`${BASE}/`);
+        await page.waitForTimeout(2000);
+        await page.getByRole("button", { name: /^Feedback/ }).click();
+        await page.getByRole("tab", { name: "Reciter" }).click();
+        await page.locator("#feedback-who").fill(who);
+        await page.locator("#feedback-link").fill("https://www.youtube.com/watch?v=phonecheck1");
+        await page.waitForTimeout(1500);
+        await page.getByRole("button", { name: "Send" }).click();
+        await page.waitForTimeout(700);
+        return sent.pop();
+      };
+      const exact = await ask(reciter.name);
+      check("feedback: an exact reciter with a link goes to Add's queue, by id", !!exact?.url.endsWith("/api/link-requests") && exact.body.includes(`"reciterId":"${reciter.id}"`), JSON.stringify(exact));
+      const partial = await ask(reciter.name.slice(0, Math.max(3, reciter.name.length - 3)));
+      check("feedback: a partial name with a link stays a note", !!partial?.url.endsWith("/api/feedback") && !partial.body.includes("reciterName"), JSON.stringify(partial));
+      await context.close();
+    }
+
+    // 2. The tester's dot.
+    const note = await prisma.feedback.create({
+      data: { accountId: me.id, fromName: me.name, kind: "feature", message: "test-phone: loop an ayah", status: "done", readAt: new Date(), changedAt: new Date() },
+    });
+    {
+      const context = await signIn("listener");
+      const page = await context.newPage();
+      await page.goto(`${BASE}/`);
+      await page.waitForTimeout(2000);
+      const pill = page.getByRole("button", { name: /^Feedback/ });
+      check("feedback: an answer waiting puts a dot on Home's pill", (await pill.getAttribute("aria-label")) === "Feedback, an answer is waiting", String(await pill.getAttribute("aria-label")));
+      await pill.click();
+      await page.getByRole("link", { name: /Yours/ }).click();
+      await page.waitForURL(/\/account\/feedback/);
+      await page.waitForTimeout(2000);
+      check("feedback: Your feedback shows it done", (await page.getByText("Done", { exact: true }).count()) >= 1, "");
+      await page.goBack();
+      await page.waitForTimeout(2000);
+      check("feedback: Back on Home, the dot is gone", (await pill.getAttribute("aria-label")) === null, String(await pill.getAttribute("aria-label")));
+      await context.close();
+    }
+
+    // 3. The owner's count.
+    await prisma.feedback.update({ where: { id: note.id }, data: { readAt: null } });
+    {
+      const context = await signIn("admin");
+      const page = await context.newPage();
+      await page.goto(`${BASE}/account/settings`);
+      await page.waitForTimeout(2000);
+      const count = async () => Number((await page.locator('a[href="/account/feedback"]').innerText()).match(/(\d+) new/)?.[1] ?? 0);
+      const before = await count();
+      check("feedback: Settings counts the unopened note", before >= 1, String(before));
+      await page.locator('a[href="/account/feedback"]').click();
+      await page.waitForURL(/\/account\/feedback/);
+      await page.waitForTimeout(1500);
+      await page.getByText("test-phone: loop an ayah").click();
+      await page.waitForTimeout(1500);
+      await page.getByRole("button", { name: "Close" }).first().click().catch(() => {});
+      await page.waitForTimeout(800);
+      await page.goBack();
+      await page.waitForTimeout(2000);
+      check("feedback: Back in Settings, one fewer", (await count()) === before - 1, `${before} → ${await count()}`);
+      await context.close();
+    }
+  } finally {
+    // Nothing should have been sent; if a send got through anyway, no job is left queued for it.
+    await prisma.importJob.deleteMany({ where: { sourceUrl: { contains: "phonecheck1" }, status: "queued" } });
+    await prisma.feedback.deleteMany({ where: { accountId: me.id } });
+    await prisma.account.delete({ where: { id: me.id } });
+  }
+}
+
+/**
  * A day on the account calendar opens that day's own figures (the owner,
  * Dec 14 2026). A throwaway account with one of every kind of day: met with
  * two reciters, listened but short, an old row with no goal, plays or
@@ -3335,6 +3441,7 @@ async function main() {
     console.log(`WebKit ${browser.version()} as ${DEVICE.viewport.width}x${DEVICE.viewport.height}, ${BASE}, surah ${SURAH}\n`);
     if (want("ingate")) await checkInAppGate(browser);
     if (want("circlejoin")) await checkCircleJoin(browser);
+    if (want("feedback")) await checkFeedback(browser);
     if (want("streak")) await checkStreakFirstPaint(browser);
     if (want("seeall")) await checkSeeAllLands(browser);
     if (want("fullheight")) await checkFullHeight(browser);

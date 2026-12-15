@@ -3595,6 +3595,15 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   no switch of its own, outside the one-daytime-a-day count, since it answers
   something the person asked for (the board said it would count; it doesn't,
   to match the link rule). `pnpm test:feedback`.
+  Two fixes the same day (`pnpm test:phone feedback`, each failing on
+  8bae0c1): the composer sends a reciter's link to Add's queue only when the
+  name is exactly a reciter here, by id. Add asks "new reciter?" first and
+  the composer doesn't, so "Hassan Sal" plus a link made a second profile
+  that could post itself; anything else stays a note for Import. And the
+  seen POST and the read PATCH each `router.refresh()`, or Back showed the
+  kept Home's dot and Settings' count unchanged. The phone check blocks the
+  service worker: a production build's worker sends POSTs past
+  `page.route`, and the check's sends reached the database.
 - **Feedback is a button at the top right of Home, for testers, and it asks
   what the note is before it asks for the note** (the owner, Nov 21 2026:
   "it's hard to find … put maybe on like the top right, something like
