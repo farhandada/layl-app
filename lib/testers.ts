@@ -3,7 +3,7 @@
  * them. Server-only: it reads the database.
  */
 import { dropFilesOf } from "@/lib/link-requests";
-import { isFeedbackKind, type FeedbackKind } from "@/lib/feedback";
+import { isFeedbackKind, isFeedbackStatus, type FeedbackKind, type FeedbackStatus } from "@/lib/feedback";
 import { prisma } from "@/lib/prisma";
 import { newInviteCode, normalizeInviteCode } from "@/lib/invite-code";
 
@@ -101,18 +101,20 @@ export type FeedbackRow = {
   kind: FeedbackKind | null;
   message: string;
   createdAt: string;
-  /** Inside RECENT_FEEDBACK_DAYS: counted on the Settings row, dotted on the list. */
-  isNew: boolean;
+  /** The owner hasn't opened it yet: white with a dot, counted on the Settings row. */
+  unread: boolean;
+  status: FeedbackStatus | null;
+  reply: string | null;
 };
 
-/** How long a note counts as new: the Settings row's badge and the dot beside it. */
-export const RECENT_FEEDBACK_DAYS = 7;
-
-/** Testers' notes from the last week, for the Settings row that leads to them. */
-export async function countRecentFeedback(days = RECENT_FEEDBACK_DAYS): Promise<number> {
-  return prisma.feedback
-    .count({ where: { createdAt: { gte: new Date(Date.now() - days * 24 * 3600 * 1000) } } })
-    .catch(() => 0);
+/**
+ * Notes the owner hasn't opened, for the Settings row that leads to them.
+ * It was "the last 7 days" until Dec 15 2026, when notes got read and a
+ * status (the owner's pick 7 of mockups/feedback-flow): a week-old note you
+ * had read still said new, and an unread one went quiet after a week.
+ */
+export async function countUnreadFeedback(): Promise<number> {
+  return prisma.feedback.count({ where: { readAt: null } }).catch(() => 0);
 }
 
 /** What testers have written, newest first, for Settings → Feedback. */
@@ -122,7 +124,6 @@ export async function listFeedback(limit = 100): Promise<FeedbackRow[]> {
     take: limit,
     include: { account: { select: { name: true } } },
   });
-  const since = Date.now() - RECENT_FEEDBACK_DAYS * 24 * 3600 * 1000;
   return rows.map((r) => ({
     id: r.id,
     // The tester's name as it is now, so a rename (Settings → Testers) reaches
@@ -132,7 +133,9 @@ export async function listFeedback(limit = 100): Promise<FeedbackRow[]> {
     kind: isFeedbackKind(r.kind) ? r.kind : null,
     message: r.message,
     createdAt: r.createdAt.toISOString(),
-    isNew: r.createdAt.getTime() >= since,
+    unread: r.readAt === null,
+    status: isFeedbackStatus(r.status) ? r.status : null,
+    reply: r.reply,
   }));
 }
 

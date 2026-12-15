@@ -364,13 +364,34 @@ export async function pushLinksAdded(
   accountId: string,
   payload: { title: string; body: string },
 ): Promise<number> {
+  return pushAnswer(accountId, { ...payload, url: "/library/contributions", tag: "added" });
+}
+
+/**
+ * The owner marked a note this account sent done (Settings → Feedback): the
+ * same kind of answer as a link added, so the same rule, any hour and with
+ * no switch of its own (the owner's pick 6 of mockups/feedback-flow, Dec 15
+ * 2026). Opens Your feedback.
+ */
+export async function pushFeedbackDone(
+  accountId: string,
+  payload: { title: string; body: string },
+): Promise<number> {
+  return pushAnswer(accountId, { ...payload, url: "/account/feedback", tag: "feedback" });
+}
+
+/** One account's phones, told about something it asked for. */
+async function pushAnswer(
+  accountId: string,
+  payload: { title: string; body: string; url: string; tag: string },
+): Promise<number> {
   if (!configure()) return 0;
   const subs = await prisma.pushSubscription.findMany({
     where: { accountId, account: { disabledAt: null } },
   });
   let sent = 0;
   for (const sub of subs) {
-    if (await push(sub, { ...payload, url: "/library/contributions", tag: "added" })) sent++;
+    if (await push(sub, payload)) sent++;
   }
   return sent;
 }

@@ -170,6 +170,8 @@ export const TESTER_WRITES: readonly RegExp[] = [
   /^\/api\/clips$/,
   // A note to the owner, read under Settings → Testers.
   /^\/api\/feedback$/,
+  // Opening Your feedback: marks their own notes' changes seen (lib/my-feedback.ts).
+  /^\/api\/feedback\/seen$/,
   // A link sent from their Add tab for the owner to import; it files a row
   // under their account and runs nothing (lib/link-requests.ts).
   /^\/api\/link-requests(\/file)?$/,

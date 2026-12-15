@@ -2,6 +2,7 @@ import PrefetchLink from "@/components/prefetch-link";
 import { repeatTiles } from "@/lib/home-shelves";
 import AccountAvatar from "@/components/account-avatar";
 import FeedbackButton from "@/components/feedback-button";
+import { hasFeedbackNews } from "@/lib/my-feedback";
 import FirstOpen from "@/components/first-open";
 import OnRepeat from "@/components/on-repeat";
 import OnRepeatSeeAll from "@/components/on-repeat-sheet";
@@ -57,6 +58,9 @@ export default async function HomePage({
   // The reciters first-open offers to follow, fetched only for the one Home
   // that will show it: a tester with no picture yet (components/first-open.tsx).
   const profile = await currentProfile();
+  // Something they sent was answered since they last looked: a dot on the
+  // pill (lib/my-feedback.ts; the owner's pick 1 of mockups/feedback-flow).
+  const feedbackNews = tester ? await hasFeedbackNews(profile.accountId).catch(() => false) : false;
   const firstOpen = tester && profile.avatar === null;
   // Told once that a circle's link brings a friend onto Layl
   // (lib/circle-news.ts), never over first-open.
@@ -151,7 +155,7 @@ export default async function HomePage({
         </p>
         <span aria-hidden className="min-w-0 flex-1" />
         {/* Feedback, a tester's (components/feedback-button.tsx). */}
-        {tester && <FeedbackButton />}
+        {tester && <FeedbackButton news={feedbackNews} />}
       </header>
 
       {/* The top of Home is one night card: the streak, and inside it the

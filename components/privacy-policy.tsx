@@ -105,7 +105,10 @@ export default function PrivacyPolicy() {
           app on your phone, not you. A Circles notification tells you when others in your circle have listened today and you
           have not; it shows what the circle’s board already shows its members.
         </Item>
-        <Item title="Feedback.">Anything you choose to send us from the app.</Item>
+        <Item title="Feedback.">
+          Anything you choose to send us from the app, with where the developer says it stands and any reply, which
+          you see under Your feedback, and a notification when it is done if you have them on.
+        </Item>
         <Item title="Links you send.">
           The address of any video you send from Add and the reciter you name for it, kept with your account so we
           can add the recitation and tell you when it is in, with a notification if you have them on. Our own
@@ -224,7 +227,7 @@ export default function PrivacyPolicy() {
         </Item>
         <Item title="Turn things off.">
           Each kind of notification can be switched off in Settings → Notifications, or all of them in your phone’s
-          notification settings. The one that answers a link you sent has no switch of its own.
+          notification settings. The ones that answer a link or feedback you sent have no switch of their own.
         </Item>
         <Item title="Ask us.">
           For a copy of your data, a correction, or any other request, write to the address below. We answer within

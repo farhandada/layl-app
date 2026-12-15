@@ -3574,6 +3574,27 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   search answer holds no recitations, and fetching them before playing would
   lose the tap iOS needs to start sound. Sent closes at once with a toast;
   the "Sent" screen kept Cancel and the title over it for 1.6s.
+- **Feedback is answered back, Dec 15 2026** (the owner's picks 6 and 7 of
+  `mockups/feedback-flow`): a note used to go in and nothing ever came back,
+  and the owner learnt of one only by opening Settings. `Feedback` gained
+  `status` ("looking" / "done", null = not set), `readAt`, `reply`,
+  `changedAt` and `seenAt`, all nullable so the old build ran on the new DB
+  through the deploy; notes from before start read. The owner's list
+  (`components/feedback-list.tsx`): unread white with a dot, All / Open /
+  Done, the time of day, a tap opens a sheet to set Seen / Looking into it /
+  Done ("Added" for a reciter) and a line back; a reciter with a link has
+  Import (`/admin?url=`). **Read only on the tap's PATCH**, never on render:
+  Settings prefetches the screen. The Settings badge counts unread, not the
+  last 7 days. Testers get Your feedback at the same address
+  (`/account/feedback`, `lib/my-feedback.ts`, own rows only): each note with
+  its state word (`feedbackStateWord`) and the reply; reached from Yours in
+  the composer, a Settings row, and the notification. A status or reply
+  changed sets `changedAt`; Home's pill and Yours carry a dot until the page
+  POSTs `/api/feedback/seen`. A note newly done sends one notification
+  (`pushFeedbackDone`, `doneText`), the same rule as a link added: any hour,
+  no switch of its own, outside the one-daytime-a-day count, since it answers
+  something the person asked for (the board said it would count; it doesn't,
+  to match the link rule). `pnpm test:feedback`.
 - **Feedback is a button at the top right of Home, for testers, and it asks
   what the note is before it asks for the note** (the owner, Nov 21 2026:
   "it's hard to find … put maybe on like the top right, something like

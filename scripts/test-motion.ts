@@ -404,6 +404,8 @@ async function main() {
       "/surah/18",
       "/account",
       "/account/settings",
+      // The owner's notes and the sheet each opens (components/feedback-list.tsx).
+      "/account/feedback",
       "/discover",
     ];
     for (const route of routes) {

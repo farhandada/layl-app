@@ -355,6 +355,17 @@ model Feedback {
   kind      String?
   /// Capped at MAX_MESSAGE_LENGTH by app/api/feedback/route.ts.
   message   String
+  /// Where it stands, set by the owner: "looking" or "done" (lib/feedback.ts).
+  /// Null until set; "Seen" is read off `readAt`, never stored.
+  status    String?
+  /// When the owner first opened it (Settings → Feedback); null = unread.
+  readAt    DateTime?
+  /// The owner's one line back, shown to the tester under Your feedback.
+  reply     String?
+  /// When status or reply last changed: what the tester hasn't looked at yet.
+  changedAt DateTime?
+  /// When the tester last opened Your feedback after a change.
+  seenAt    DateTime?
 
   @@index([createdAt])
 }

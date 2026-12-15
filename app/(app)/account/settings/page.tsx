@@ -12,6 +12,7 @@ import {
   Shield,
   Users,
   BarChart3,
+  MessageSquare,
 } from "lucide-react";
 import BackButton from "@/components/back-button";
 import DeleteMyData from "@/components/delete-my-data";
@@ -25,7 +26,7 @@ import SkipBreaksRow from "@/components/skip-breaks-row";
 import { getSessionExpiry } from "@/lib/session-role";
 import { currentInviteCode, currentProfile } from "@/lib/account";
 import { prisma } from "@/lib/prisma";
-import { countRecentFeedback } from "@/lib/testers";
+import { countUnreadFeedback } from "@/lib/testers";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Settings · Layl" };
@@ -53,11 +54,12 @@ export default async function SettingsPage() {
   const testerCount = isOwner
     ? await prisma.account.count({ where: { role: "listener", disabledAt: null } })
     : 0;
-  // Testers' notes from the last week, on the row that leads to them: the
+  // Testers' notes not yet opened, on the row that leads to them: the
   // owner asked where suggestions go, having seen none (Nov 22 2026). There
   // were none, and nothing anywhere said when one arrived. On Testers' row
-  // until Nov 30 2026, when Feedback became a row of its own.
-  const recentNotes = isOwner ? await countRecentFeedback() : 0;
+  // until Nov 30 2026, when Feedback became a row of its own; the last 7
+  // days until Dec 15 2026, when notes got a read state.
+  const recentNotes = isOwner ? await countUnreadFeedback() : 0;
 
   // Which sign-in this is lives on the account screen now (picture and
   // name); only when it runs out is said here, at the foot by the version.
@@ -116,6 +118,13 @@ export default async function SettingsPage() {
         </SettingsGroup>
       ) : (
         <SettingsGroup title="Account">
+          {/* What they sent from Feedback and where each stands (the owner's
+              pick 6 of mockups/feedback-flow, Dec 15 2026). */}
+          <PrefetchLink href="/account/feedback" className={row}>
+            <SettingsIcon icon={MessageSquare} />
+            <span className="flex-1 text-base">Your feedback</span>
+            <ChevronRight size={18} className="text-muted" />
+          </PrefetchLink>
           {ownCode && (
             <YourCodeRow code={ownCode} className={row} icon={<SettingsIcon icon={KeyRound} />} />
           )}

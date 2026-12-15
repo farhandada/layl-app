@@ -50,8 +50,11 @@ const SLIDE_MS = 420;
 export default function FeedbackSheet({
   onClose,
   startOn = null,
+  news = false,
 }: {
   onClose: () => void;
+  /** An answer to something they sent is waiting: Yours carries the dot. */
+  news?: boolean;
   /** Which kind it opens on: Home's Request a reciter opens on a request; Feedback on a suggestion. */
   startOn?: FeedbackKind | null;
 }) {
@@ -168,29 +171,42 @@ export default function FeedbackSheet({
             (the owner's pick 2 of mockups/feedback-flow, Dec 15 2026). It was
             a filled green switch, the loudest thing on the screen, louder
             than Send; Send is now the only green. */}
-        <div role="tablist" aria-label="What it's about" className="flex shrink-0 gap-6 border-b border-border px-5">
-          {FEEDBACK_KINDS.map((k) => {
-            const Icon = ICONS[k];
-            const on = k === kind;
-            return (
-              <button
-                key={k}
-                type="button"
-                role="tab"
-                aria-selected={on}
-                onClick={() => {
-                  setKind(k);
-                  setError(null);
-                }}
-                className={`flex h-12 items-center gap-1.5 text-[16px] font-semibold transition-colors ${
-                  on ? "text-text shadow-[inset_0_-2px_0_var(--color-text)]" : "text-muted"
-                }`}
-              >
-                <Icon aria-hidden size={17} strokeWidth={2} />
-                {FEEDBACK_WORDS[k]}
-              </button>
-            );
-          })}
+        <div className="flex shrink-0 items-center border-b border-border pr-2 pl-5">
+          <div role="tablist" aria-label="What it's about" className="flex gap-5">
+            {FEEDBACK_KINDS.map((k) => {
+              const Icon = ICONS[k];
+              const on = k === kind;
+              return (
+                <button
+                  key={k}
+                  type="button"
+                  role="tab"
+                  aria-selected={on}
+                  onClick={() => {
+                    setKind(k);
+                    setError(null);
+                  }}
+                  className={`flex h-12 items-center gap-1.5 text-[16px] font-semibold transition-colors ${
+                    on ? "text-text shadow-[inset_0_-2px_0_var(--color-text)]" : "text-muted"
+                  }`}
+                >
+                  <Icon aria-hidden size={17} strokeWidth={2} />
+                  {FEEDBACK_WORDS[k]}
+                </button>
+              );
+            })}
+          </div>
+          {/* What they've sent and where each stands (app/(app)/account/feedback):
+              the owner's pick 6 of mockups/feedback-flow. */}
+          <Link
+            href="/account/feedback"
+            onClick={close}
+            className="ml-auto flex h-12 items-center gap-0.5 px-2 text-[15px] font-medium text-muted transition active:opacity-60"
+          >
+            {news && <span aria-label="New" className="mr-1 size-2 rounded-full bg-accent" />}
+            Yours
+            <ChevronRight aria-hidden size={16} />
+          </Link>
         </div>
 
         {/* Padded up by the keyboard (components/keyboard-watch.tsx), so the

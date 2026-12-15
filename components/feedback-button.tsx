@@ -27,23 +27,54 @@ import FeedbackSheet from "@/components/feedback-sheet";
  * recitation it was there to serve. Outlined like Follow, so the app has
  * one secondary button.
  */
-export default function FeedbackButton() {
+export default function FeedbackButton({ news = false }: { news?: boolean }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Pill icon={<MessageSquarePlus size={14} />} label="Feedback" onClick={() => setOpen(true)} />
+      <Pill
+        icon={<MessageSquarePlus size={14} />}
+        label="Feedback"
+        news={news}
+        onClick={() => setOpen(true)}
+      />
       {/* Unmounted while closed, so each opening starts afresh. */}
-      {open && <FeedbackSheet onClose={() => setOpen(false)} />}
+      {open && <FeedbackSheet news={news} onClose={() => setOpen(false)} />}
     </>
   );
 }
 
-function Pill({ icon, label, onClick }: { icon: React.ReactNode; label: string; onClick: () => void }) {
+/**
+ * `news`: something they sent was answered since they last looked (Dec 15
+ * 2026, the owner's pick 1 of mockups/feedback-flow). A green dot on the
+ * pill's corner, and the composer's Yours carries it too, one tap on.
+ */
+function Pill({
+  icon,
+  label,
+  news,
+  onClick,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  news: boolean;
+  onClick: () => void;
+}) {
   return (
-    <button type="button" onClick={onClick} className="flex h-12 shrink-0 items-center transition active:scale-95">
-      <span className="flex h-8 items-center gap-1.5 rounded-full border border-text/25 px-3 text-[13px] font-medium whitespace-nowrap text-text/85">
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={news ? `${label}, an answer is waiting` : undefined}
+      className="flex h-12 shrink-0 items-center transition active:scale-95"
+    >
+      <span className="relative flex h-8 items-center gap-1.5 rounded-full border border-text/25 px-3 text-[13px] font-medium whitespace-nowrap text-text/85">
         {icon}
         {label}
+        {news && (
+          <span
+            aria-hidden
+            className="absolute -top-0.5 -right-0.5 size-[9px] rounded-full bg-accent shadow-[0_0_0_2px_var(--color-bg)]"
+          />
+        )}
       </span>
     </button>
   );
