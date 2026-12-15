@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Plus } from "lucide-react";
-import BottomSheet from "@/components/bottom-sheet";
+import { ChevronRight, Plus } from "lucide-react";
+import BottomSheet, { SheetRow } from "@/components/bottom-sheet";
 import { AccountPicture } from "@/components/account-avatar";
 import { useNewCircle } from "@/components/circle-sheets";
 import { CIRCLE_NEWS_SEEN_KEY } from "@/lib/circle-news";
@@ -62,21 +62,18 @@ export default function CircleNews({ circles }: { circles: CircleSummary[] }) {
                 ? `Send the ${circle.name} link. Whoever opens it joins Layl and your circle.`
                 : "Start a circle and send its link. Whoever opens it joins Layl and your circle."}
             </p>
-            <button
-              type="button"
-              onClick={go}
-              className="mt-7 flex min-h-12 w-full items-center justify-center rounded-full bg-accent text-[16px] font-bold text-black transition active:scale-[0.98]"
-            >
-              {circle ? "Invite friends" : "Start a circle"}
-            </button>
-            <button
-              type="button"
-              onClick={() => closeRef.current?.()}
-              className="mt-1 flex min-h-12 w-full items-center justify-center text-[15px] font-semibold text-muted transition active:opacity-60"
-            >
-              Not now
-            </button>
           </div>
+          {/* One of the sheets' own rows, not a green pill with "Not now"
+              under it: those read as AI (the owner, Dec 15 2026). The
+              sheet's drag and its dim close it. */}
+          <div className="mt-2 border-y border-border">
+            <SheetRow
+              label={circle ? `Invite friends to ${circle.name}` : "Start a circle"}
+              trailing={<ChevronRight size={20} className="text-muted" />}
+              onClick={go}
+            />
+          </div>
+          <div className="h-3" />
         </BottomSheet>
       )}
       {sheet}
@@ -124,10 +121,29 @@ function Seats() {
   );
 
   return (
-    // The streak's night (NIGHT_SKY's colours), a glow behind you, a few
-    // stars, run off into the sheet so it has no edge of its own.
+    <SkyBand ref={row}>
+      {seat(-2, 40)}
+      {seat(-1, 52)}
+      <span className="relative z-10 mx-[-6px] rounded-full ring-[3px] ring-[#0d1a26]">
+        <span className="block rounded-full p-[3px] ring-2 ring-accent">
+          <AccountPicture size={68} />
+        </span>
+      </span>
+      {seat(1, 52, true)}
+      {seat(2, 40)}
+    </SkyBand>
+  );
+}
+
+/**
+ * The streak's night (NIGHT_SKY's colours) across the top of a sheet: a glow
+ * in the middle, a few stars, run off into the sheet so it has no edge of
+ * its own. Also the reciter-is-here message's (components/request-news.tsx).
+ */
+export function SkyBand({ ref, children }: { ref?: React.Ref<HTMLDivElement>; children: React.ReactNode }) {
+  return (
     <div
-      ref={row}
+      ref={ref}
       aria-hidden
       className="relative -mx-6 -mt-4 flex h-[168px] items-center justify-center overflow-hidden bg-[radial-gradient(60%_70%_at_50%_52%,#123048_0%,rgba(16,40,59,0.5)_45%,rgba(15,22,30,0)_100%),linear-gradient(#0f161e,#09111a_45%,#0f161e)]"
     >
@@ -138,15 +154,7 @@ function Seats() {
           style={{ left: `${x}%`, top: `${y}%`, opacity: o, animationDelay: `${(i % 7) * 0.2}s` }}
         />
       ))}
-      {seat(-2, 40)}
-      {seat(-1, 52)}
-      <span className="relative z-10 mx-[-6px] rounded-full ring-[3px] ring-[#0d1a26]">
-        <span className="block rounded-full p-[3px] ring-2 ring-accent">
-          <AccountPicture size={68} />
-        </span>
-      </span>
-      {seat(1, 52, true)}
-      {seat(2, 40)}
+      {children}
     </div>
   );
 }

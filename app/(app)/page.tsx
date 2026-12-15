@@ -15,6 +15,9 @@ import StreakCard from "@/components/streak-card";
 import CircleRows from "@/components/circle-rows";
 import CircleNews from "@/components/circle-news";
 import { CIRCLE_NEWS_FOR } from "@/lib/circle-news";
+import RequestNews from "@/components/request-news";
+import { REQUEST_NEWS } from "@/lib/request-news";
+import { prisma } from "@/lib/prisma";
 import SuggestionBox from "@/components/suggestion-sheet";
 import { SUGGESTIONS_ENABLED } from "@/lib/suggestions";
 import { getRole } from "@/lib/session-role";
@@ -58,6 +61,18 @@ export default async function HomePage({
   // Told once that a circle's link brings a friend onto Layl
   // (lib/circle-news.ts), never over first-open.
   const circleNews = !firstOpen && CIRCLE_NEWS_FOR.includes(profile.accountId);
+  // A reciter this account asked for, now on Layl (lib/request-news.ts).
+  // Asked of the DB only for an account on that hand-kept list.
+  const asked = firstOpen ? undefined : REQUEST_NEWS.find((r) => r.accountId === profile.accountId);
+  const requestNews = asked
+    ? await prisma.reciter
+        .findFirst({
+          where: { id: asked.reciterId, hiddenAt: null },
+          select: { id: true, name: true, photoUrl: true, _count: { select: { tracks: { where: { publishedAt: { not: null } } } } } },
+        })
+        .then((r) => (r && r._count.tracks > 0 ? { id: r.id, name: r.name, photoUrl: r.photoUrl, count: r._count.tracks } : null))
+        .catch(() => null)
+    : null;
   const [firstOpenReciters, firstOpenCode] = firstOpen
     ? await Promise.all([getPopularReciters(12), currentInviteCode()])
     : [[], null];
@@ -159,6 +174,7 @@ export default async function HomePage({
           <CircleRows circles={circles} />
         </div>
         {circleNews && <CircleNews circles={circles} />}
+        {requestNews && <RequestNews reciter={requestNews} />}
       </div>
 
       {isNew && popularTracks.length >= 2 && (
