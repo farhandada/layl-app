@@ -3660,6 +3660,15 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   a timer keeps Neon awake; while something plays the reports keep it
   awake anyway. The pill and the in-progress cards read the player's
   `currentTime` for the one loaded (`useHeardOf`). `pnpm test:circles`.
+  Dec 15 2026: the streak line, met, reads "✓ 23 min today" instead of
+  "Done for today" (the owner's pick 1 of `mockups/streak-done`; the others
+  were "Full moon in 5 days", "See you tomorrow", "Moon lit tonight" and no
+  line), "super live yk by the minute obvs not second": floored whole
+  minutes through `listenTime`. Showing whole minutes exposed a step back:
+  a report's seconds left `unreportedSeconds` when it was sent and reached
+  the total only with its answer, so across a minute the line went 27, 28,
+  27, 28 for the round trip. Seconds in flight are now counted until the
+  answer lands (`inFlightSecondsRef`, `components/player-provider.tsx`).
 - **Circles are the one place someone else's listening is shown, and only
   to a member** (`lib/circles.ts`, Nov 24 2026). The owner asked for a daily
   leaderboard like the step-count apps, then: "it shouldn't be where everyone

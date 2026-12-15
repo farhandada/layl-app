@@ -348,6 +348,13 @@ export default function PlayerProvider({
    * same. Each pause added up to 15s to the day's goal.
    */
   const pausedSinceReportRef = useRef(false);
+  /**
+   * Seconds sent in a report whose answer hasn't come back. They left the
+   * unreported span when it was sent and reach today's total only with the
+   * answer, so without this the streak line stepped back a minute for the
+   * round trip whenever a report crossed one ("27 min" → "28" → "27" → "28").
+   */
+  const inFlightSecondsRef = useRef(0);
   /** Load errors since something last played — see onError. */
   const failedInARowRef = useRef(0);
   /** Where this session last heard each recitation — see lastPositionOf. */
@@ -415,6 +422,11 @@ export default function PlayerProvider({
           ? measured
           : undefined;
 
+      const inFlight = elapsedSeconds ?? 0;
+      inFlightSecondsRef.current += inFlight;
+      const landed = () => {
+        inFlightSecondsRef.current = Math.max(0, inFlightSecondsRef.current - inFlight);
+      };
       fetch("/api/plays", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -439,9 +451,12 @@ export default function PlayerProvider({
           // settle, so a streak earned as the app closes goes unannounced —
           // the figure in the header still catches up on the next load.
           if (data?.streakEarned) emitStreakEarned(data.streakEarned);
+          // Before the new total is announced, so the two are never counted
+          // together.
+          landed();
           noteTodaySeconds(data?.date, data?.todaySeconds);
         })
-        .catch(() => {});
+        .catch(landed);
     },
     [],
   );
@@ -1423,12 +1438,14 @@ export default function PlayerProvider({
 
   const readTime = useCallback(() => audioRef.current?.currentTime ?? 0, []);
 
-  // The same span the next report's elapsedSeconds will carry.
+  // The same span the next report's elapsedSeconds will carry, plus what
+  // reports still in flight carry (inFlightSecondsRef).
   const unreportedSeconds = useCallback(() => {
+    const sent = inFlightSecondsRef.current;
     const audio = audioRef.current;
     const at = lastReportAtRef.current;
-    if (!audio || audio.paused || at === null || pausedSinceReportRef.current) return 0;
-    return Math.min(Math.max((Date.now() - at) / 1000, 0), MAX_ELAPSED_SECONDS);
+    if (!audio || audio.paused || at === null || pausedSinceReportRef.current) return sent;
+    return sent + Math.min(Math.max((Date.now() - at) / 1000, 0), MAX_ELAPSED_SECONDS);
   }, []);
 
   const lastPositionOf = useCallback(

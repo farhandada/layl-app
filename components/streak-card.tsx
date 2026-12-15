@@ -10,6 +10,7 @@ import DailyGoal from "@/components/daily-goal";
 import { RemindMeRow } from "@/components/daily-reminder";
 import { useStreak } from "@/components/use-streak";
 import { FULL_MOON_DAYS, moonDay, moonFraction, type StreakView } from "@/lib/streak";
+import { listenTime } from "@/lib/listen-time";
 
 /**
  * The top of Home: one night card holding the streak and, under it, whatever
@@ -58,7 +59,7 @@ export default function StreakCard({
           onClick={() => setOpen(true)}
           aria-label={
             view
-              ? `${days}-day streak${doneToday ? ", today's goal met" : `, ${left} minutes to go today`}${
+              ? `${days}-day streak${doneToday ? `, today's goal met, ${listenTime(today / 60)} today` : `, ${left} minutes to go today`}${
                   moons ? `, ${moons} full ${moons === 1 ? "moon" : "moons"} earned` : ""
                 }. Open streak.`
               : "Streak"
@@ -72,8 +73,14 @@ export default function StreakCard({
             <span className="block truncate text-[18px] font-extrabold tracking-tight">
               {days === 0 ? "Start a streak" : `${days}-day streak`}
             </span>
-            <span className="mt-0.5 block truncate text-[13.5px] text-[#c0c9d3]">
-              {doneToday ? "Done for today" : `${left} min to go today`}
+            {/* Met: a tick and today's own minutes, not "Done for today" (the
+                owner's pick 1 of mockups/streak-done, Dec 15 2026). `today` is
+                live from useStreak; floored, so it turns over by the minute. */}
+            <span className="mt-0.5 flex min-w-0 items-center gap-[5px] text-[13.5px] text-[#c0c9d3]">
+              {doneToday && <Check aria-hidden size={14} strokeWidth={3} className="shrink-0 text-accent" />}
+              <span className="truncate">
+                {doneToday ? `${listenTime(today / 60)} today` : `${left} min to go today`}
+              </span>
             </span>
           </span>
           <span className="flex shrink-0 flex-col items-end" style={{ gap: 8 }}>
