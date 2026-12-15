@@ -55,6 +55,10 @@ These have been stated repeatedly. Don't re-litigate them.
   throwaway accounts. The app itself still shows the owner no listening
   figures; don't bring back Hilal or the Testers listening podium unless the
   owner names that screen, and then say it undoes this.
+  **Streak lengths, unnamed (the owner, Dec 15 2026: "change it"):** Claude
+  may list current streak lengths, numbers only, never a name, account id,
+  or anything else beside a number (no minutes, plays, dates or circles);
+  the privacy policy says so (`POLICY_UPDATED` 15 Dec).
   `pnpm test:listening-private` enforces the app side in code.
 
 ## Stack

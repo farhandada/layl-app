@@ -21,7 +21,7 @@
  * "daily totals for everyone together" is UsageCount (lib/usage-events.ts). A
  * new per-person table, tracker or service means a line here first.
  */
-export const POLICY_UPDATED = "14 December 2026";
+export const POLICY_UPDATED = "15 December 2026";
 export const POLICY_CONTACT = "farhanmdada@gmail.com";
 
 const SUMMARY = [
@@ -150,7 +150,8 @@ export default function PrivacyPolicy() {
           The app shows the developer nothing about anyone’s listening: not what you played, not how long, and
           not who listened most. The developer may look at totals for everyone together, such as how many hours
           have been listened to on Layl, but never anything about one person, and never a total over so few
-          people that it could point to someone. How often each recitation is played is counted
+          people that it could point to someone. The one exception is streaks: the developer may see how long
+          each current streak is, as a list of numbers with no name or account attached. How often each recitation is played is counted
           as a total with no account attached, to decide what Layl puts first; it is not shown as a figure. What
           you stay on or swipe past in Discover, reciters and subjects alike, shapes only your own Discover and
           is never totalled across people at all.

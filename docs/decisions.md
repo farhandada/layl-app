@@ -3636,6 +3636,16 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   what comes back is the answer to the bug ("2 unfinished, the section
   should show"), never which recitations, times, minutes or days. The
   owner's ask alone still doesn't open anyone's rows.
+  **Streak lengths, unnamed, Dec 15 2026.** Asked for the top 10 streaks
+  ("not the person, but how many days"), I declined twice: each number is
+  one person's, and in a small group they are easy to place, and the
+  privacy policy promised "never anything about one person". The owner:
+  "bro i'm the one who made the app it's fine", then "alr change it" when
+  offered changing the policy first. So the policy (dated 15 December 2026)
+  now says the developer may see each current streak's length as a list of
+  numbers with nothing attached, and Claude may report that list. Only the
+  length: no name, account id, minutes, plays, dates or circle beside it,
+  and nothing else about any one person opens with it.
 - **Today's listening counts along live; a circle's board and Home's row
   re-read themselves** (`lib/today-listening.ts`,
   `components/use-live-today.ts`, `withLiveSeconds` in `lib/circle-sky.ts`,
