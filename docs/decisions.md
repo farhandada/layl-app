@@ -3679,6 +3679,10 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   the total only with its answer, so across a minute the line went 27, 28,
   27, 28 for the round trip. Seconds in flight are now counted until the
   answer lands (`inFlightSecondsRef`, `components/player-provider.tsx`).
+  Later that day the owner took it back: "no need t put how much u listed
+  today under streak. just put streak". Met now shows "N-day streak" alone,
+  centred (the button's 60px floor keeps the card's height); the in-flight
+  fix stays (live minutes still feed today's count elsewhere).
 - **Circles are the one place someone else's listening is shown, and only
   to a member** (`lib/circles.ts`, Nov 24 2026). The owner asked for a daily
   leaderboard like the step-count apps, then: "it shouldn't be where everyone
