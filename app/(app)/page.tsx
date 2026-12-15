@@ -68,9 +68,9 @@ export default async function HomePage({
     ? await prisma.reciter
         .findFirst({
           where: { id: asked.reciterId, hiddenAt: null },
-          select: { id: true, name: true, photoUrl: true, _count: { select: { tracks: { where: { publishedAt: { not: null } } } } } },
+          select: { id: true, name: true, honorific: true, photoUrl: true, _count: { select: { tracks: { where: { publishedAt: { not: null } } } } } },
         })
-        .then((r) => (r && r._count.tracks > 0 ? { id: r.id, name: r.name, photoUrl: r.photoUrl, count: r._count.tracks } : null))
+        .then((r) => (r && r._count.tracks > 0 ? { id: r.id, name: r.name, honorific: r.honorific, photoUrl: r.photoUrl, count: r._count.tracks } : null))
         .catch(() => null)
     : null;
   const [firstOpenReciters, firstOpenCode] = firstOpen

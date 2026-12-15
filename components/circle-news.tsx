@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronRight, Plus } from "lucide-react";
-import BottomSheet, { SheetRow } from "@/components/bottom-sheet";
+import BottomSheet from "@/components/bottom-sheet";
 import { AccountPicture } from "@/components/account-avatar";
 import { useNewCircle } from "@/components/circle-sheets";
 import { CIRCLE_NEWS_SEEN_KEY } from "@/lib/circle-news";
@@ -63,13 +63,14 @@ export default function CircleNews({ circles }: { circles: CircleSummary[] }) {
                 : "Start a circle and send its link. Whoever opens it joins Layl and your circle."}
             </p>
           </div>
-          {/* One of the sheets' own rows, not a green pill with "Not now"
-              under it: those read as AI (the owner, Dec 15 2026). The
-              sheet's drag and its dim close it. */}
-          <div className="mt-2 border-y border-border">
-            <SheetRow
-              label={circle ? `Invite friends to ${circle.name}` : "Start a circle"}
-              trailing={<ChevronRight size={20} className="text-muted" />}
+          {/* A card like Home's circle row (the owner's pick 3, Dec 15
+              2026): a green pill with "Not now" under it read as AI, and a
+              plain sheet row was turned down too. Drag or dim closes it. */}
+          <div className="px-5 pb-1">
+            <NewsCard
+              picture={<AccountPicture size={40} />}
+              title={circle ? circle.name : "Start a circle"}
+              line={circle ? "Invite friends" : "Or join one with a code"}
               onClick={go}
             />
           </div>
@@ -156,5 +157,36 @@ export function SkyBand({ ref, children }: { ref?: React.Ref<HTMLDivElement>; ch
       ))}
       {children}
     </div>
+  );
+}
+
+/**
+ * The way on in a one-time sheet: drawn like Home's circle row (a picture,
+ * a bold name, a grey line, an arrow), so it reads as part of the app.
+ */
+export function NewsCard({
+  picture,
+  title,
+  line,
+  onClick,
+}: {
+  picture: React.ReactNode;
+  title: string;
+  line: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="flex h-16 w-full items-center gap-3 rounded-2xl border border-[#1c2b3a] bg-[#0e1822] px-3.5 text-left transition active:scale-[0.99]"
+    >
+      {picture}
+      <span className="min-w-0 flex-1 leading-tight">
+        <span className="block truncate text-[15px] font-bold">{title}</span>
+        <span className="block truncate text-[12px] text-muted">{line}</span>
+      </span>
+      <ChevronRight size={20} className="shrink-0 text-muted" />
+    </button>
   );
 }

@@ -2,22 +2,21 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronRight } from "lucide-react";
-import BottomSheet, { SheetRow } from "@/components/bottom-sheet";
+import BottomSheet from "@/components/bottom-sheet";
 import ReciterAvatar from "@/components/reciter-avatar";
-import { SkyBand } from "@/components/circle-news";
+import { NewsCard, SkyBand } from "@/components/circle-news";
 import { requestNewsSeenKey } from "@/lib/request-news";
 
-export type RequestNewsReciter = { id: string; name: string; photoUrl: string | null; count: number };
+export type RequestNewsReciter = { id: string; name: string; honorific: string; photoUrl: string | null; count: number };
 
 /**
  * Once, over Home: a reciter this tester asked for is on Layl (the owner's
  * pick 1 of mockups/request-fulfilled, Dec 15 2026; lib/request-news.ts says
  * who). His picture rises out of the night and its green ring comes in round
  * it. Only the fact: "is here" and how many surahs, no "you asked" (the
- * owner's words). The way on is one of the sheets' own rows with an arrow:
- * a green pill and a "Not now" under it read as AI (the owner, again Dec 15);
- * the sheet's drag and its dim close it.
+ * owner's words). The way on is a card like Home's circle row (the owner's
+ * pick 3, Dec 15): a green pill with "Not now" under it read as AI, and a
+ * plain sheet row was turned down too. The sheet's drag and dim close it.
  *
  * Waits for Home to settle and never covers another dialog or #streak.
  */
@@ -54,10 +53,11 @@ export default function RequestNews({ reciter }: { reciter: RequestNewsReciter }
           {reciter.count} {reciter.count === 1 ? "surah" : "surahs"}
         </p>
       </div>
-      <div className="mt-6 border-y border-border">
-        <SheetRow
-          label={`Open ${reciter.name}`}
-          trailing={<ChevronRight size={20} className="text-muted" />}
+      <div className="px-5 pt-5 pb-1">
+        <NewsCard
+          picture={<ReciterAvatar name={reciter.name} src={reciter.photoUrl} className="size-10 shrink-0 rounded-full" />}
+          title={reciter.name}
+          line={`${reciter.honorific} · ${reciter.count} ${reciter.count === 1 ? "surah" : "surahs"}`}
           onClick={() => {
             closeRef.current?.();
             router.push(`/reciter/${reciter.id}`);
