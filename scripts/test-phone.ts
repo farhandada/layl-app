@@ -3233,6 +3233,101 @@ async function checkLetters(browser: Browser) {
   await page.context().close();
 }
 
+/**
+ * The picture sheet's Emblem / Letter switch moves nothing but itself. Found
+ * Dec 14 2026 (the owner: "transition is bad"): the letters stand 136px
+ * taller than the emblems and the two were swapped in one frame, so the
+ * sheet, the colours and the tabs under the thumb all jumped up, the
+ * selected pill teleported, and the preview cut from emblem to letter.
+ * Now both stand in one cell (the sheet keeps the taller one's height), the
+ * pill slides, the panels and the preview fade across.
+ */
+async function checkPictureTabs(browser: Browser) {
+  const page = await signedInPage(browser);
+  // A phone tall enough to hold the whole sheet: on a short one it is as
+  // tall as it may be either way, and scrolls instead of jumping.
+  await page.setViewportSize({ width: 393, height: 852 });
+  await page.goto(`${BASE}/account`);
+  await page.getByRole("button", { name: "Change profile picture" }).click();
+  const tabs = page.locator('div[role="tablist"][aria-label="Picture"]');
+  await tabs.waitFor();
+  await page.waitForTimeout(700); // the sheet's own rise
+  await page.getByRole("tab", { name: "Emblem" }).click();
+  await page.getByRole("button", { name: "Crescent" }).click();
+  await page.waitForTimeout(500);
+
+  // Every frame from the tap until things are still.
+  const watch = (what: string) =>
+    page.evaluate((what) => {
+      const w = window as unknown as { __frames: number[][]; __stop?: boolean };
+      w.__frames = [];
+      w.__stop = false;
+      const tabs = document.querySelector('div[role="tablist"][aria-label="Picture"]')!;
+      const read = () => {
+        const thumb = tabs.querySelector("[data-thumb]");
+        const panel = document.querySelector('[role="tabpanel"][data-tab="letter"]');
+        const picture = tabs.previousElementSibling?.previousElementSibling?.querySelector(".picture-in");
+        w.__frames.push([
+          tabs.getBoundingClientRect().top,
+          thumb ? thumb.getBoundingClientRect().left : NaN,
+          panel ? parseFloat(getComputedStyle(panel).opacity) : NaN,
+          picture ? parseFloat(getComputedStyle(picture).opacity) : NaN,
+        ]);
+        if (!w.__stop) requestAnimationFrame(read);
+      };
+      void what;
+      read();
+    }, what);
+  const frames = async () => {
+    await page.waitForTimeout(700);
+    return page.evaluate(() => {
+      const w = window as unknown as { __frames: number[][]; __stop?: boolean };
+      w.__stop = true;
+      return w.__frames;
+    });
+  };
+  const between = (values: number[], a: number, b: number) => values.filter((v) => v > Math.min(a, b) + 0.02 * Math.abs(b - a) && v < Math.max(a, b) - 0.02 * Math.abs(b - a)).length;
+
+  await watch("tab");
+  await page.getByRole("tab", { name: "Letter" }).click();
+  const f = await frames();
+  const tops = f.map((r) => r[0]);
+  const moved = Math.max(...tops.map((t) => Math.abs(t - tops[0])));
+  check("picturetabs: the tabs stay under the thumb when Letter is tapped", moved < 0.5, `moved ${moved.toFixed(1)}px over ${f.length} frames`);
+  const lefts = f.map((r) => r[1]);
+  check(
+    "picturetabs: the selected pill slides across",
+    Number.isFinite(lefts[0]) && lefts[lefts.length - 1] - lefts[0] > 50 && between(lefts, lefts[0], lefts[lefts.length - 1]) >= 3,
+    Number.isFinite(lefts[0]) ? `${lefts[0].toFixed(0)} → ${lefts[lefts.length - 1].toFixed(0)}, ${between(lefts, lefts[0], lefts[lefts.length - 1])} frames between` : "no pill of its own",
+  );
+  const fades = f.map((r) => r[2]);
+  check(
+    "picturetabs: the letters fade in",
+    fades[fades.length - 1] === 1 && between(fades, 0, 1) >= 3,
+    Number.isFinite(fades[0]) ? `${between(fades, 0, 1)} frames between, ends at ${fades[fades.length - 1]}` : "no panel of its own",
+  );
+  const hidden = await page.getByRole("button", { name: "Crescent" }).count();
+  check("picturetabs: the emblems are out of reach under the letters", hidden === 0, `${hidden} still a button`);
+
+  await watch("picture");
+  await page.locator('button[aria-label="ح"]').click();
+  const g = (await frames()).map((r) => r[3]);
+  check(
+    "picturetabs: the picture fades from emblem to letter",
+    g[g.length - 1] === 1 && between(g, 0, 1) >= 3,
+    `${between(g, 0, 1)} frames between, ends at ${g[g.length - 1]}`,
+  );
+
+  await watch("back");
+  await page.getByRole("tab", { name: "Emblem" }).click();
+  const b = (await frames()).map((r) => r[0]);
+  const back = Math.max(...b.map((t) => Math.abs(t - b[0])));
+  check("picturetabs: nor going back to Emblem", back < 0.5, `moved ${back.toFixed(1)}px`);
+  const reach = await page.getByRole("button", { name: "Crescent" }).count();
+  check("picturetabs: and the emblems can be tapped again", reach === 1, String(reach));
+  await page.context().close();
+}
+
 async function main() {
   const browser = await launchWebKit({ headless: !headed });
   const want = (name: string) => only.length === 0 || only.includes(name);
@@ -3250,6 +3345,7 @@ async function main() {
     if (want("popularnum")) await checkPopularNumbers(browser);
     if (want("follow")) await checkFollow(browser);
     if (want("letters")) await checkLetters(browser);
+    if (want("picturetabs")) await checkPictureTabs(browser);
     if (want("brokenpic")) await checkBrokenPictures(browser);
     if (want("menurows")) await checkMenuRows(browser);
     if (want("sheets")) await checkHeaderSheets(browser);

@@ -3336,6 +3336,16 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   Playwright's WebKit at 200px; with `left`, all thirty are within 0.002em
   sideways. `pnpm test:phone letters` taps each letter in the picker and
   measures the preview, and fails with `left` off.
+  **Emblem / Letter moves nothing but itself** (Dec 14 2026, the owner: "isnt
+  seamless transition is bad"). The letters stand 136px taller than the
+  emblems and the two were swapped in one frame: at a 852pt phone the
+  sheet, the colours and the tabs under the thumb jumped 106.6px, the
+  selected pill teleported, and the preview cut from emblem to letter. Now
+  both panels stand in one grid cell (the sheet keeps the letters' height
+  either way, the emblems with room under them), fade across in 200ms with
+  the hidden one `inert`, the pill is one piece sliding on the sheets'
+  curve, and each new picture fades in over the last (`picture-in`).
+  `pnpm test:phone picturetabs` failed 5 of 7 before (tabs moved 106.6px).
 - **Library's New playlist asks in a small card, not a sheet.** The owner,
   Dec 7 2026, of the sheet that stood on the keyboard: "i don't like the way
   it goes all the way like that" (it rose half the screen with the keys). Of

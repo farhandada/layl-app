@@ -154,6 +154,12 @@ label,
   [data-spring]:active,
   [data-spring][data-pressing] { transform: none; opacity: 0.55; }
 }
+/* A picture being chosen fades in over the one before it
+   (components/avatar-picker.tsx). */
+@keyframes picture-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: no-preference) {
+  .picture-in { animation: picture-in 220ms ease-out; }
+}
 /* Follow's tick, on the tap that follows — not on a page that opens followed. */
 @keyframes tick-in { from { transform: scale(0) rotate(-20deg); opacity: 0; } }
 @media (prefers-reduced-motion: no-preference) {

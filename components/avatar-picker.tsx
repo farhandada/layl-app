@@ -170,10 +170,25 @@ export function AvatarChooser({
   const { ink, ring } = AVATAR_COLORS[value.color];
   // The name's own initial, whatever is picked now: what the "Initial" tile offers.
   const initial = identityFor(role, name).initial;
+  // The picture before this one, left under the new one while it fades in:
+  // emblem to letter (and one colour to the next) was a cut in one frame.
+  // Kept in state during render, not in an effect.
+  const [shown, setShown] = useState(value);
+  const [before, setBefore] = useState<Avatar | null>(null);
+  if (formatAvatar(shown) !== formatAvatar(value)) {
+    setBefore(shown);
+    setShown(value);
+  }
 
   const tile = (on: boolean) =>
     `relative flex items-center justify-center rounded-2xl transition active:scale-95 ${
       on ? "bg-surface-2 ring-2 ring-accent" : "bg-surface-2/50"
+    }`;
+
+  // Visibility goes with the fade: at once coming in, after it going out.
+  const panel = (on: boolean) =>
+    `col-start-1 row-start-1 transition-[opacity,visibility] duration-200 motion-reduce:transition-none ${
+      on ? "opacity-100" : "invisible opacity-0"
     }`;
 
   return (
@@ -186,7 +201,16 @@ export function AvatarChooser({
           style={{ width: previewSize * 1.4, height: previewSize * 1.4, background: ring }}
         />
         <span className="relative">
-          <AccountPicture size={previewSize} avatar={value} />
+          {/* Keyed, so each new picture starts its own fade; the old one is
+              whole underneath, so there is never a frame with neither. */}
+          <span key={formatAvatar(value)} className="picture-in relative z-10 block rounded-full">
+            <AccountPicture size={previewSize} avatar={value} />
+          </span>
+          {before && (
+            <span aria-hidden className="absolute inset-0">
+              <AccountPicture size={previewSize} avatar={before} />
+            </span>
+          )}
         </span>
       </div>
 
@@ -215,7 +239,16 @@ export function AvatarChooser({
       </div>
 
       {/* One track with two segments, as iOS draws a choice of two. */}
-      <div role="tablist" aria-label="Picture" className="mt-4 flex rounded-full bg-surface-2/70 p-1">
+      <div role="tablist" aria-label="Picture" className="relative mt-4 flex rounded-full bg-surface-2/70 p-1">
+        {/* The selected pill is one piece that slides, on the sheets' own
+            curve, moved by transform alone. */}
+        <span
+          aria-hidden
+          data-thumb
+          className={`absolute inset-y-1 left-1 w-[calc(50%-0.25rem)] rounded-full bg-text shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none ${
+            tab === "letter" ? "translate-x-full" : ""
+          }`}
+        />
         {(
           [
             ["emblem", "Emblem"],
@@ -228,8 +261,8 @@ export function AvatarChooser({
             role="tab"
             aria-selected={tab === id}
             onClick={() => setTab(id)}
-            className={`min-h-11 flex-1 rounded-full text-sm font-semibold transition ${
-              tab === id ? "bg-text text-bg shadow-sm" : "text-muted"
+            className={`relative min-h-11 flex-1 rounded-full text-sm font-semibold transition-colors duration-200 ${
+              tab === id ? "text-bg" : "text-muted"
             }`}
           >
             {label}
@@ -237,8 +270,19 @@ export function AvatarChooser({
         ))}
       </div>
 
-      {tab === "emblem" ? (
-        <div className="mt-4 grid grid-cols-3 gap-2.5">
+      {/* Both stand in one cell and fade across, so the sheet is the taller
+          one's height whichever shows: the letters are 136px taller, and
+          swapped in a frame the whole sheet, the tabs under the thumb with
+          it, jumped by that much (Dec 14 2026). The one not showing is out
+          of reach and out of what is read out. */}
+      <div className="mt-4 grid">
+        <div
+          role="tabpanel"
+          data-tab="emblem"
+          aria-label="Emblem"
+          inert={tab !== "emblem"}
+          className={`${panel(tab === "emblem")} grid grid-cols-3 content-start gap-2.5`}
+        >
           {EMBLEM_IDS.map((id) => {
             const on = value.kind === "emblem" && value.emblem === id;
             const option: Avatar = { kind: "emblem", emblem: id, color: value.color };
@@ -257,8 +301,14 @@ export function AvatarChooser({
             );
           })}
         </div>
-      ) : (
-        <div className="mt-4" style={{ color: ink }}>
+        <div
+          role="tabpanel"
+          data-tab="letter"
+          aria-label="Letter"
+          inert={tab !== "letter"}
+          className={panel(tab === "letter")}
+          style={{ color: ink }}
+        >
           {/* The name's own first letter: what the picture was before there
               was a choice, and still the default. */}
           <button
@@ -288,14 +338,14 @@ export function AvatarChooser({
             })}
           </div>
         </div>
-      )}
+      </div>
     </>
   );
 }
 
 function Tick() {
   return (
-    <span className="absolute top-1.5 right-1.5 flex size-5 items-center justify-center rounded-full bg-accent text-black">
+    <span className="tick-in absolute top-1.5 right-1.5 flex size-5 items-center justify-center rounded-full bg-accent text-black">
       <Check size={12} strokeWidth={3.5} />
     </span>
   );
