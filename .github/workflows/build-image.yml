@@ -49,7 +49,12 @@ jobs:
       # Layer caching between runs, so an ordinary source change doesn't
       # recompile whisper.cpp — that step is ~30 minutes even here, and it
       # changes only when the pinned version in the Dockerfile does.
+      # BuildKit's own image from Amazon's public mirror, not Docker Hub:
+      # Hub answered GitHub's runners 429 Too Many Requests for over an hour
+      # on Dec 16 2026 (the token request, before any of our steps ran).
       - uses: docker/setup-buildx-action@v3
+        with:
+          driver-opts: image=public.ecr.aws/vend/moby/buildkit:buildx-stable-1
 
       - uses: docker/login-action@v3
         with:

@@ -45,7 +45,9 @@
 #
 # Development keeps the f16 file: the quantization is the one place the two
 # environments deliberately differ.
-FROM debian:bookworm-slim AS whisper
+# Docker Official Images from Amazon's public mirror of them: Docker Hub
+# rate-limits GitHub's shared runners (429 on Dec 16 2026).
+FROM public.ecr.aws/docker/library/debian:bookworm-slim AS whisper
 RUN apt-get update \
   && apt-get install -y --no-install-recommends \
        build-essential cmake git ca-certificates curl python3 \
@@ -157,7 +159,7 @@ RUN /build/bin/whisper-cli -m /ggml-quran.bin -f /verify.wav \
       -l ar --no-timestamps > /verify.log 2>&1 \
   || (echo "=== converted model does not load ==="; cat /verify.log; exit 1)
 
-FROM node:24-bookworm-slim
+FROM public.ecr.aws/docker/library/node:24-bookworm-slim
 
 RUN apt-get update \
   && apt-get install -y --no-install-recommends ffmpeg ca-certificates curl python3 libgomp1 \
