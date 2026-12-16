@@ -33,7 +33,19 @@ const SKY: Record<AvatarColor, { turn: number; saturate: number }> = {
  * rest of the app. Read from the same state the picture is drawn from, so a
  * Save in the picker recolours the screen with the picture.
  */
-export default function ProfileColour({ className, children }: { className?: string; children: ReactNode }) {
+export default function ProfileColour({
+  className,
+  page = true,
+  children,
+  ...rest
+}: {
+  className?: string;
+  /** False for the loading screen, which is not yet the page (back-button.tsx reads `data-page`). */
+  page?: boolean;
+  children: ReactNode;
+  role?: string;
+  "aria-label"?: string;
+}) {
   const [avatar] = useAvatar();
   const role = useRole();
   const color = avatar?.color ?? defaultColor(role);
@@ -57,7 +69,8 @@ export default function ProfileColour({ className, children }: { className?: str
   } as CSSProperties;
   return (
     <div
-      data-page
+      {...rest}
+      data-page={page ? "" : undefined}
       data-profile-colour={color}
       data-profile-changes={changes ? (changes % 2 ? "odd" : "even") : undefined}
       className={className}

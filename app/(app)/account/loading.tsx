@@ -1,8 +1,11 @@
 "use client";
 
+import { Pencil } from "lucide-react";
 import { usePathname } from "next/navigation";
 import BackButton from "@/components/back-button";
 import ProfileSky from "@/components/profile-sky";
+import ProfileColour from "@/components/profile-colour";
+import { AccountPicture } from "@/components/account-avatar";
 import { Skeleton, SkeletonTrackRows } from "@/components/skeleton";
 
 /**
@@ -35,18 +38,37 @@ export default function AccountLoading() {
 /**
  * The account screen: the same night sky, back and gear, the 104px picture
  * centred, then the numbers card and the month (app/(app)/account/page.tsx).
+ *
+ * In the colour of the person's picture, and the picture itself in its halo,
+ * both known on the phone before the page answers: drawn green and grey, the
+ * screen opened green and turned blue a moment later (the owner, Dec 16
+ * 2026, from Home's picture: "the loading thing isn't showing the right
+ * colors").
  */
 function AccountScreen() {
   return (
-    <div role="status" aria-label="Loading" className="relative mx-auto max-w-2xl px-4 pt-1 md:px-8 md:pt-10">
+    <ProfileColour
+      page={false}
+      role="status"
+      aria-label="Loading"
+      className="relative mx-auto max-w-2xl px-4 pt-1 md:px-8 md:pt-10"
+    >
       <ProfileSky />
-      <div className="relative">
+      <div className="profile-ease relative">
         <div className="flex h-11 items-center justify-between">
           <BackButton fallback="/" />
           <Skeleton className="h-11 w-11 rounded-full" />
         </div>
         <div className="mt-1 flex flex-col items-center">
-          <Skeleton className="size-[104px] rounded-full" />
+          <div className="rounded-full shadow-[0_0_0_10px_color-mix(in_srgb,var(--color-accent)_6%,transparent),0_0_60px_10px_color-mix(in_srgb,var(--color-accent)_18%,transparent)]">
+            <span className="relative block">
+              <AccountPicture size={104} />
+              {/* The picture's pencil (avatar-picker.tsx), or it appears with the page. */}
+              <span className="absolute right-0 bottom-0 flex h-8 w-8 items-center justify-center rounded-full bg-surface-2 text-text ring-2 ring-bg">
+                <Pencil size={14} />
+              </span>
+            </span>
+          </div>
           <Skeleton className="mt-5 h-8 w-36" />
           <Skeleton className="mt-2 h-3.5 w-24" />
         </div>
@@ -54,7 +76,7 @@ function AccountScreen() {
         <Skeleton className="mt-7 h-6 w-28" />
         <Skeleton className="mt-3 h-[250px] w-full rounded-2xl" />
       </div>
-    </div>
+    </ProfileColour>
   );
 }
 

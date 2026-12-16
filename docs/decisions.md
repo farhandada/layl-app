@@ -6007,3 +6007,12 @@ listened, how many plays stuff like that when u press on the circle."
 - A drag that turns the month never opens a day: the pager already swallowed
   the click after a sideways drag; the check proves it on a day button.
 - The check was shown to fail with `dayOpens` forced false.
+
+**The loading screen too (Dec 16 2026).** The owner, opening the profile
+from Home's picture: "the loading thing isn't showing the right colors". The
+loading screen (`app/(app)/account/loading.tsx`) drew the green sky and a grey
+circle, then the page came in blue. It is now inside `ProfileColour` (with
+`page={false}`, so it is not taken for the page) and draws the real picture in
+its halo with its pencil, all known on the phone before the page answers.
+Checked on a production build with the page held 5s: the loading screen is
+the picture's colour and arriving swells nothing.
