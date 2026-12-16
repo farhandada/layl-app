@@ -14,7 +14,7 @@ import path from "node:path";
 import { alignAyat } from "../lib/ayah-align";
 import { wordsForCheck } from "../lib/cut-check";
 import type { CtcWord } from "../lib/measured-words";
-import { findPartialAyat, heardWhole, type PartialAyat } from "../lib/partial-ayat";
+import { findPartialAyat, heardWhole, recitedWhole, type PartialAyat } from "../lib/partial-ayat";
 import { loadBySurah } from "../lib/quran-corpus";
 
 let fail = 0;
@@ -131,6 +131,23 @@ check(
   // Nor is a cut-off word that doesn't open the next ayah (a "sadaqa…" left in).
   const other = raw.map((w) => (w.start > 52.3 ? { ...w, text: "صدقالله" } : w));
   check("naziat: a cut-off word that isn't 79:34's opening is left alone", show(findPartialAyat(wordsForCheck(other), 79, env, all)).replace(/, unsure$/, ""), "no head, no tail");
+  // 8c. Is 79:33 itself whole? Whisper split its last word ("ولأن آمكم")
+  // and never placed it, so the timeline stopped at 32 (Dec 16 2026). The
+  // CTC words place "لكم" and "ولأنعامكم" and hold "فسعى" where "متاعا" was
+  // said; the kept audio ends at the 52.39 cut.
+  const keptTo = (end: number) => (t: number) => t < end;
+  const whole = (ws: CtcWord[], a: number, e: ArrayLike<number>, end = 52.39) =>
+    String(recitedWhole(wordsForCheck(ws), 79, a, e, keptTo(end)).whole);
+  check("naziat: 79:33 is recited whole before the cut", whole(raw, 33, env), "true");
+  check("naziat: 79:34, cut off and cut away, is not", whole(raw, 34, env, 53.5), "false");
+  // The cut a word early: 79:33's last word runs past what is heard.
+  check("naziat: 79:33 with the kept audio ending inside its last word is not", whole(raw, 33, env, 51.5), "false");
+  // Nothing said where "متاعا" goes: no token, and the voice down there.
+  const hush = Float64Array.from(env, (v, k) => (k >= 4880 && k < 4996 ? -80 : v));
+  const gap = raw.filter((w) => !(w.start > 49 && w.start < 49.9));
+  check("naziat: 79:33 with nothing heard before \"لكم\" is not", whole(gap, 33, hush), "false");
+  // A clip opening on 79:33's last two words: nothing before it ends 79:32.
+  check("naziat: 79:33 at a clip's head, its opening unheard, is not", String(recitedWhole(wordsForCheck(raw), 79, 33, env, (t) => t >= 49.9 && t < 52.39).whole), "false");
   // A short next ayah said nearly whole as one fused token, a letter short,
   // at an abrupt end: not a cut-off opening to cut, but unsure.
   // Built from 112:1-3, then all of 112:4's letters but one as one token.

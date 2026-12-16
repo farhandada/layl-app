@@ -525,6 +525,49 @@ function readsAsBasmala(text: string): boolean {
 }
 
 /**
+ * Whether a line *opens* on the Basmala's first two words, "بسم الله", in
+ * place: the half of the formula the general model reliably gets right.
+ */
+export function opensOnFormula(text: string): boolean {
+  const heard = arabicWords(text);
+  const basmala = loadBySurah().get(1)?.[0]?.words.slice(0, 2) ?? [];
+  return basmala.length === 2 && heard.length >= 2 && wordsMatch(heard[0], basmala[0]) && wordsMatch(heard[1], basmala[1]);
+}
+
+export type OpeningFormula = {
+  /** The general model's first line reads as the Basmala and nothing else. */
+  heard: boolean;
+  /** Where it ends, when that line is short enough to believe (else 0). */
+  endsAt: number;
+  /** That line at least opens on "بسم الله" (`opensOnFormula`). */
+  opensOnFormula: boolean;
+};
+
+/**
+ * Whether the Basmala was said, on two witnesses where one isn't enough.
+ *
+ * The general model alone (`heard`) misses reciters it hears poorly. Ahmad's
+ * TikToks (Dec 16 2026): Al-Bayyinah came back "بسم الله ورحماً وحيم", An-Naba
+ * "بسم الله وحمانا مهيم", Al-Isra "بسم الله الرحمن" and the last word looped
+ * seven times. No Basmala line went to forced alignment, which must place
+ * every word somewhere, and Al-Bayyinah's ayah 1 ("لم يكن…", said at 6.0s)
+ * was timed from 3.17s, inside "ar-rahim".
+ *
+ * So a first line that opens on "بسم الله" counts when the alignment
+ * transcript (the Qur'an fine-tune) independently reads its own first line
+ * as the Basmala alone: "لسم الله الرحمن الرحيم لم" on Al-Bayyinah, the
+ * formula whole on An-Naba. The fine-tune is the model that *skips* the
+ * Basmala (one of five recordings in openingFormulaSeconds' measurement), so
+ * when it writes it out, the formula was there; Al-Isra's fine-tune line
+ * opens on "سبحان" and stays as it was. Two models, two readings: an
+ * isti'adha or a talk opens on neither.
+ */
+export function basmalaHeard(opening: OpeningFormula, alignmentFirstLine: string | null | undefined): boolean {
+  if (opening.heard) return true;
+  return opening.opensOnFormula && !!alignmentFirstLine && readsAsBasmala(alignmentFirstLine);
+}
+
+/**
  * Seconds of opening formula in front of the recitation, which nothing times.
  *
  * Every surah recording but At-Tawbah's opens with the Basmala, and the corpus
@@ -584,8 +627,8 @@ export async function openingFormulaSeconds(audioPath: string): Promise<number> 
  */
 export async function openingFormula(
   audioPath: string,
-): Promise<{ heard: boolean; endsAt: number }> {
-  const none = { heard: false, endsAt: 0 };
+): Promise<OpeningFormula> {
+  const none = { heard: false, endsAt: 0, opensOnFormula: false };
   if (await whisperUnusableReason(VERIFY_MODEL)) return none;
 
   const workDir = await fs.mkdtemp(path.join(os.tmpdir(), "quran-lead-in-"));
@@ -646,6 +689,7 @@ export async function openingFormula(
     // other way, and a formula this doesn't know simply leaves the lead-in at
     // whatever the ones before it reached.
     let endsAt = 0;
+    const firstLine = (parsed.transcription ?? [])[0]?.text ?? "";
     for (const entry of parsed.transcription ?? []) {
       const to = entry.offsets?.to;
       if (typeof to !== "number" || !readsAsBasmala(entry.text ?? "")) break;
@@ -655,6 +699,7 @@ export async function openingFormula(
     return {
       heard: endsAt > 0,
       endsAt: endsAt > 0 && endsAt <= MAX_OPENING_FORMULA_SECONDS ? endsAt : 0,
+      opensOnFormula: opensOnFormula(firstLine),
     };
   } catch (err) {
     // Best effort by design: the caller carries on without a lead-in, which is

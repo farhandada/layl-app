@@ -377,6 +377,24 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   nights (`scripts/.rukuh-compare.ts`): 162 of 183 cuts within 0.5s of the
   stored ones, the rest either cleaner (sami'a taken that was left in) or
   refused (the 5:95 break). `pnpm test:rukuh-cuts`.
+- **A closing ayah whisper never wrote down is recovered only when proven
+  whole** (`recitedWhole`, Dec 16 2026). Ahmad's An-Nazi'at, filed 79:20-33,
+  trimmed at 52.39 where 79:34 starts: whisper heard 79:33 as "فسعل لكم ولأن
+  آمكم", split its last word in two, and no line matched three words in a
+  row (`MIN_ANCHOR_RUN`), so the timeline stopped at 32 over three seconds of
+  a whole ayah. It was not the edge guard (`dropPartialEdgeAyat`): a three-word
+  ayah can never be "partial" by its bar. Joining split tokens in the matcher
+  was turned down (it touches every transcript and says nothing of
+  wholeness). Instead `alignTrack` asks only where the track is filed through
+  exactly one ayah past what whisper found, and hands that ayah to forced
+  alignment only if the CTC words place its last word, before the kept audio
+  ends, after the previous ayah's last word, with any unplaced opening words
+  said by the head rule of `findPartialAyat` (SAID_SHARE of their letters, as
+  tokens or voice); measured outside 4x of the median pace it is withdrawn.
+  79:33 lit 49.28-52.04. The same run lit An-Naba's 78:30 (121.9-126.8, every
+  word placed, filed 1-30, stopped at 29). Kept dark in the tests: 79:34
+  (cut off and cut away), 79:33 with the kept audio ending inside its last
+  word, with nothing said where "متاعا" goes, and at a clip's head.
 - **An ayah only partly recited at a clip's edge is trimmed off**
   (`lib/partial-ayat.ts`, `lib/trim-partial-ayat.ts`, Dec 1 2026). The owner,
   on Abdullah Abualnaja's reel filed Al-Baqarah 26-27: "the follow along on
@@ -710,6 +728,22 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   straight on the muqatta'at. `openingFormulaSeconds` gates it and answers 0
   where there is none. On Ad-Duha the two methods agree without being made to —
   that check ends the formula at 2.58s, forced alignment starts ayah 1 at 2.30s.
+  **Two witnesses where one isn't enough** (`basmalaHeard`, Dec 16 2026).
+  Ahmad's TikToks: `small` wrote "بسم الله ورحماً وحيم" over Al-Bayyinah's
+  opening, "بسم الله وحمانا مهيم" over An-Naba's and looped "الرحمن" seven
+  times over Al-Isra's, so none was "heard" and no line 0 went to forced
+  alignment. On Al-Bayyinah whisper's early seed (3.49s) then let the CTC lay
+  "lam yakun" over "ar-rahim": ayah 1 stored at 3.17s, said at 6.0 (quiet
+  5.25-5.75). With a Basmala line the same seeds give 1.70 and 6.02.
+  `snapStartsToVoice`/`startAtOnset` were not the cause. A first line opening
+  on "بسم الله" now counts when the fine-tune's first alignment line reads as
+  the formula alone: the fine-tune is the model that skips the Basmala, so
+  when it writes it out it was said. Al-Isra's fine-tune line opens on
+  "سبحان" and is unchanged. A formula on this second witness must be measured
+  within 4x of the recording's median pace, or it is withdrawn and the
+  alignment re-run without it. Re-aligned: Al-Bayyinah 0 at 1.70, 1 at 5.87
+  (the onset after the quiet); An-Naba gained its Basmala row with ayah 1
+  still at 5.41; Al-Isra byte-for-byte as before.
 - **Ayah timings are stored in original offsets** (`Track.ayahTimings`), the
   same frame as `editMap` and for the same reason — a save re-renders from the
   original. `app/api/tracks/[id]/ayat` is the only place that converts, joining

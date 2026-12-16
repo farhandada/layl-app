@@ -52,6 +52,7 @@
     "test:parse-title": "tsx scripts/test-parse-title.ts",
     "test:ayah-span": "tsx scripts/test-ayah-span.ts",
     "test:partial-ayat": "tsx --conditions=react-server scripts/test-partial-ayat.ts",
+    "test:opening-formula": "tsx --conditions=react-server scripts/test-opening-formula.ts",
     "test:ayah-align": "tsx --conditions=react-server scripts/test-ayah-align.ts",
     "test:forced-align": "tsx scripts/test-forced-align.ts",
     "test:ayah-timeline": "tsx --conditions=react-server scripts/test-ayah-timeline.ts",

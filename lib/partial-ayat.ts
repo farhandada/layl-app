@@ -157,6 +157,40 @@ function pace(words: CheckWord[]): number | null {
   return xs.length >= 5 ? xs[Math.floor(xs.length / 2)] : null;
 }
 
+/** Unplaced tokens running up to `live[i]`, back to a long gap or a placed word. */
+function fragmentBefore(live: OwnWord[], i: number): OwnWord[] {
+  const fragment: OwnWord[] = [];
+  for (let k = i - 1, at = live[i].startSeconds; k >= 0; k--) {
+    const w = live[k];
+    if (w.placed || w.formula || at - w.endSeconds > FRAGMENT_GAP_SECONDS) break;
+    fragment.unshift(w);
+    at = w.startSeconds;
+  }
+  return fragment;
+}
+
+/**
+ * Letters of `missing` (an ayah's opening words the measurer didn't place)
+ * heard ahead of `at`: all of them where the unplaced tokens there spell
+ * them, else what those tokens hold or the voice in front of `at` at the
+ * recording's pace, whichever is more. Compared with SAID_SHARE and
+ * NOT_SAID_SHARE by the callers.
+ */
+function lettersHeardBefore(
+  fragment: CheckWord[],
+  at: number,
+  missing: string[],
+  env: ArrayLike<number> | null,
+  secPerLetter: number | null,
+): number {
+  const need = letters(missing);
+  const spelled = spelledRun(fragment.map((w) => w.text), missing, true);
+  const voiced = secPerLetter && env
+    ? voicedSeconds(env, Math.max(0, at - need * secPerLetter * 2), at) / secPerLetter
+    : 0;
+  return spelled === missing.length ? need : Math.max(letters(fragment.map((w) => w.text)), voiced);
+}
+
 /**
  * The partial ayat at either end of a clip filed under `surah`. `words` is
  * the whole recording measured and placed, in original seconds; `kept(t)`
@@ -183,15 +217,7 @@ export function findPartialAyat(
   // ---- The head.
   const F = live[firstI];
   const fp = F.placed!;
-  const before = live.slice(0, firstI);
-  // Unplaced tokens running up to the first placed word, back to a long gap.
-  const fragment: CheckWord[] = [];
-  for (let i = before.length - 1, at = F.startSeconds; i >= 0; i--) {
-    const w = before[i];
-    if (w.placed || w.formula || at - w.endSeconds > FRAGMENT_GAP_SECONDS) break;
-    fragment.unshift(w);
-    at = w.startSeconds;
-  }
+  const fragment = fragmentBefore(live, firstI);
 
   if (fp.firstOfAyah) {
     // A whole ayah opens the recitation. Unplaced words before it are a
@@ -218,11 +244,7 @@ export function findPartialAyat(
     const all = ayahWords(surah, fp.ayah);
     const missing = all.slice(0, fp.wordOfAyah);
     const need = letters(missing);
-    const spelled = spelledRun(fragment.map((w) => w.text), missing, true);
-    const voiced = secPerLetter && env
-      ? voicedSeconds(env, Math.max(0, F.startSeconds - need * secPerLetter * 2), F.startSeconds) / secPerLetter
-      : 0;
-    const heard = spelled === missing.length ? need : Math.max(letters(fragment.map((w) => w.text)), voiced);
+    const heard = lettersHeardBefore(fragment, F.startSeconds, missing, env, secPerLetter);
     if (heard >= need * SAID_SHARE) {
       // Said, just not placed: a whole ayah.
     } else if (heard >= need * NOT_SAID_SHARE) {
@@ -422,4 +444,57 @@ export function heardWhole(transcript: string, surah: number, ayah: number): { w
     }
   }
   return { whole: best >= WHOLE_HEARD_SIMILARITY, similarity: best };
+}
+
+/**
+ * Whether `ayah` was recited whole inside the kept audio, read from measured
+ * words: the ayah before it ends inside, its own last word is placed and
+ * heard before the kept audio stops, and any opening words the measurer
+ * didn't place were said (SAID_SHARE of their letters heard in front of its
+ * first placed word, the head rule of `findPartialAyat`).
+ *
+ * For an ayah whisper never wrote down at the end of a clip (alignTrack's
+ * closing ayah). Ahmad's An-Nazi'at, filed 79:20-33 (Dec 16 2026): whisper
+ * heard 79:33 as "فسعل لكم ولأن آمكم", split its last word in two and never
+ * placed it, so the timeline stopped at 32 over three seconds of a whole
+ * ayah. The CTC words place "لكم" and "ولأنعامكم" (last of the ayah, ending
+ * 52.04, the kept audio to 52.39) with "فسعى" where "متاعا" was said. Either
+ * end in doubt is not whole: a wrong label is worse than none.
+ */
+export function recitedWhole(
+  words: CheckWord[],
+  surah: number,
+  ayah: number,
+  env: ArrayLike<number> | null,
+  kept: (t: number) => boolean,
+): { whole: boolean; detail: string; startSeconds?: number } {
+  const live = words.filter((w) => kept(w.startSeconds)).map(ownWord);
+  const isOf = (w: OwnWord, a: number) => !!w.placed && w.placed.surah === surah && w.placed.ayah === a;
+  const mine = live.flatMap((w, i) => (isOf(w, ayah) ? [i] : []));
+  if (!mine.length) return { whole: false, detail: `no word of ${surah}:${ayah} placed` };
+  const firstI = mine[0];
+  const last = live[mine[mine.length - 1]];
+  if (!last.placed!.lastOfAyah) return { whole: false, detail: `${surah}:${ayah}'s last word isn't placed` };
+  // Its last sound, not only its first, must be inside what is heard.
+  if (!kept(last.endSeconds - 0.01)) return { whole: false, detail: `${surah}:${ayah}'s last word runs past the kept audio` };
+  if (ayah > 1) {
+    const prevEnds = live.slice(0, firstI).some((w) => isOf(w, ayah - 1) && w.placed!.lastOfAyah);
+    if (!prevEnds) return { whole: false, detail: `${surah}:${ayah - 1} isn't heard ending before it` };
+  }
+  const F = live[firstI];
+  const missing = ayahWords(surah, ayah).slice(0, F.placed!.wordOfAyah);
+  const fragment = missing.length ? fragmentBefore(live, firstI) : [];
+  if (missing.length) {
+    const need = letters(missing);
+    const heard = lettersHeardBefore(fragment, F.startSeconds, missing, env, pace(live));
+    if (heard < need * SAID_SHARE) {
+      return { whole: false, detail: `${Math.round((heard / need) * 100)}% of ${surah}:${ayah}'s first ${missing.length} word(s) heard` };
+    }
+  }
+  return {
+    whole: true,
+    detail: `${surah}:${ayah} placed through its last word${missing.length ? `, its first ${missing.length} said unplaced` : ""}`,
+    // Where it was first heard: a seed for forced alignment, which measures.
+    startSeconds: fragment[0]?.startSeconds ?? F.startSeconds,
+  };
 }

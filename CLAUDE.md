@@ -226,10 +226,15 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   timeline agree.
 - **The Basmala is `ayah: 0`, only where it was said**
   (`openingFormulaSeconds`, general `small`, 12s window). Only the first window
-  is re-read (`transcribeWithTimestamps` splices).
+  is re-read (`transcribeWithTimestamps` splices). Where `small` gets only
+  "بسم الله", the fine-tune's own first line reading as the formula is the
+  second witness (`basmalaHeard`), and the measured formula must keep this
+  reciter's pace or it is withdrawn (`pnpm test:opening-formula`).
 - Dropped openings and runs are handed to forced alignment
   (`droppedOpeningRun`, `recoveredToKeep`); muqatta'at measured too fast drop
-  themselves.
+  themselves. So is a **closing ayah** whisper never wrote down, where the
+  track is filed through it and the measured words show it said whole inside
+  the kept audio (`recitedWhole`, `lib/partial-ayat.ts`; `pnpm test:partial-ayat`).
 - **A reciter going back is timed as passes** (`REPEAT_CONFIRM_WORDS`); a refrain
   is not a repeat (nearest-cursor sort, `FAR_AHEAD_WORDS`, `REPEAT_MIN_PAIRS`).
   `pnpm test:repeats`, `pnpm repeats:probe`.

@@ -34,7 +34,11 @@ import { arabicWords } from "@/lib/arabic";
 import { BREAK_CHECK_VERSION, breakCheckAvailable, checkBreaks } from "@/lib/break-check";
 import { SLEEP_STOPS_VERSION, sleepStopsFor } from "@/lib/sleep-stops";
 import { measureWordTimes, storedWords, wordEntries, wordTimesAvailable } from "@/lib/word-times";
-import { findSilences } from "@/lib/audio-trim";
+import { findSilences, probeDuration } from "@/lib/audio-trim";
+import { wordsForCheckFromLines } from "@/lib/cut-check";
+import { keepRanges, parseEditMap, wholeTrack } from "@/lib/edit-map";
+import { measureWords, measuredWordsAvailable } from "@/lib/measured-words";
+import { recitedWhole } from "@/lib/partial-ayat";
 import { loudnessEnvelope, snapStartsToVoice, startAtOnset } from "@/lib/audio-onset";
 import {
   AYAH_TIMELINE_VERSION,
@@ -43,6 +47,7 @@ import {
   type TimingMethod,
 } from "@/lib/ayah-timeline";
 import {
+  basmalaHeard,
   openingFormula,
   transcribeWithTimestamps,
   whisperAvailable,
@@ -361,6 +366,8 @@ export async function alignTrack(
         durationSeconds: true,
         ayahTimings: true,
         ayahStart: true,
+        ayahEnd: true,
+        editMap: true,
       },
     }),
   );
@@ -400,6 +407,9 @@ export async function alignTrack(
 
   try {
     let located: Located;
+    // The alignment transcript's first line: a second witness to the Basmala
+    // (`basmalaHeard`). None on a reused timeline, which transcribes nothing.
+    let alignmentFirstLine: string | null = null;
 
     if (reusable) {
       located = {
@@ -421,6 +431,7 @@ export async function alignTrack(
         skipOpeningFormula: true,
       });
       if (!segments) return { ok: false, reason: "transcription failed" };
+      alignmentFirstLine = segments[0]?.text ?? null;
 
       const aligned = alignAyat(segments, track.surahNumber, {
         startAyah: track.ayahStart,
@@ -450,10 +461,14 @@ export async function alignTrack(
     // What the timeline ends up opening on, which is whisper's answer unless
     // forced alignment recovers an ayah whisper dropped — see below.
     let openedAtAyah = located.firstAyah;
+    // And closing on, unless it recovers the closing ayah — see below.
+    let closedAtAyah = located.lastAyah;
 
     // Whisper has said which ayat these are; a CTC model now says exactly
     // when.
     if (forcedAlignAvailable()) {
+      // Best effort: a decode that fails leaves the model's starts as they were.
+      const env = await loudnessEnvelope(copy.filePath).catch(() => null);
       // The Basmala only if the reciter actually said it. Forced alignment
       // must consume every line it is given, so an absent one doesn't go
       // unplaced — it gets squeezed in ahead of ayah 1 and steals the opening.
@@ -474,8 +489,50 @@ export async function alignTrack(
       const opening =
         located.firstAyah <= 1 + MAX_DROPPED_OPENING_AYAT
           ? await openingFormula(copy.filePath)
-          : { heard: false, endsAt: 0 };
-      const formulaHeard = opening.heard;
+          : { heard: false, endsAt: 0, opensOnFormula: false };
+      const formulaHeard = basmalaHeard(opening, alignmentFirstLine);
+      // Heard on the second witness only: what forced alignment measures of
+      // it is checked below before it is believed.
+      const formulaOnSecondWitness = formulaHeard && !opening.heard;
+      let useFormula = formulaHeard;
+
+      // The closing ayah whisper never wrote down. Ahmad's An-Nazi'at, filed
+      // 79:20-33 (Dec 16 2026): whisper split 79:33's last word in two
+      // ("ولأن آمكم"), no line of it matched three words in a row, and the
+      // timeline stopped at 32 over three seconds of a whole ayah. Asked only
+      // where the track is filed through exactly the next ayah, and handed
+      // over only where the measured words show it said whole, ending inside
+      // the audio as kept (`recitedWhole`): an ayah the clip ends inside, or
+      // one cut away, stays dark.
+      let closing: { ayah: number; startSeconds: number } | null = null;
+      if (
+        !reusable &&
+        track.ayahEnd !== null &&
+        track.ayahEnd === located.lastAyah + 1 &&
+        measuredWordsAvailable()
+      ) {
+        const duration = await probeDuration(copy.filePath).catch(() => 0);
+        const lines = duration > 0 ? await measureWords(copy.filePath, Math.ceil(duration)) : null;
+        if (lines) {
+          const map = parseEditMap(track.editMap);
+          const ranges = keepRanges(
+            { ...map, segments: map.segments.length ? map.segments : wholeTrack(duration) },
+            duration,
+          );
+          const heardNow = (t: number) => ranges.some((r) => t >= r.start && t < r.end);
+          const verdict = recitedWhole(
+            wordsForCheckFromLines(lines),
+            located.surahNumber,
+            track.ayahEnd,
+            env,
+            heardNow,
+          );
+          console.warn(`  closing ayah ${track.ayahEnd}: ${verdict.detail}`);
+          if (verdict.whole && verdict.startSeconds !== undefined) {
+            closing = { ayah: track.ayahEnd, startSeconds: verdict.startSeconds };
+          }
+        }
+      }
 
       // The opening ayah whisper never wrote down. `located` is whisper's
       // account of which ayat are here, and whisper drops a one-word opening
@@ -525,14 +582,18 @@ export async function alignTrack(
         const hasOpening =
           (located.firstAyah === 1 || (recover && recoveredAyat.length > 0)) &&
           located.surahNumber !== 1 &&
-          formulaHeard;
+          useFormula;
         const basmala = hasOpening ? basmalaText(located.surahNumber) : null;
         return forcedAlign(
           copy.filePath,
           {
             surahNumber: located.surahNumber,
             basmala,
-            lines: [...(basmala ? [{ ayah: 0 }] : []), ...linesFor(recover)],
+            lines: [
+              ...(basmala ? [{ ayah: 0 }] : []),
+              ...linesFor(recover),
+              ...(closing ? [closing] : []),
+            ],
           },
           track.durationSeconds,
         ).then((measured) => ({ measured, basmala }));
@@ -541,6 +602,24 @@ export async function alignTrack(
       let recover = recoveredAyat.length > 0;
       let kept = recoveredAyat;
       let { measured, basmala } = await align(recover);
+      // A Basmala on the second witness alone must come back at a pace this
+      // reciter recites at (MAX_PACE_RATIO of the median, the recovered
+      // run's test): forced alignment places every line it is given, and a
+      // formula squeezed into a breath is text that wasn't there. Measured on
+      // Al-Bayyinah: 1.70s, ayah 1 at 6.02s.
+      if (measured && basmala && formulaOnSecondWitness) {
+        const at = measured.get(0);
+        const next = [...measured.entries()].filter(([a]) => a > 0).sort((x, y) => x[1].startSeconds - y[1].startSeconds)[0];
+        const median = medianPace(located.surahNumber, timings);
+        const seconds = at && next ? next[1].startSeconds - at.startSeconds : 0;
+        const pace = seconds > 0 ? arabicWords(basmala).join("").length / seconds : Infinity;
+        if (!median || pace > median * MAX_PACE_RATIO || pace < median / MAX_PACE_RATIO) {
+          console.warn(`  withdrew the Basmala: measured over ${seconds.toFixed(2)}s, not this reciter's pace`);
+          useFormula = false;
+          ({ measured, basmala } = await align(recover));
+        }
+      }
+
       // A run handed over on the strength of the gap is checked against what
       // was measured — see `recoveredToKeep`.
       if (measured && droppedRun) {
@@ -563,6 +642,21 @@ export async function alignTrack(
         }
       }
 
+      // The closing ayah, held to the same pace test: measured outside it,
+      // it was text laid over something else, and it goes back to dark.
+      let closingKept = false;
+      if (measured && closing) {
+        const at = measured.get(closing.ayah);
+        const median = medianPace(located.surahNumber, timings);
+        const seconds = at && at.endSeconds !== null ? at.endSeconds - at.startSeconds : 0;
+        const pace = seconds > 0 ? ayahLetters(located.surahNumber, closing.ayah) / seconds : Infinity;
+        closingKept = !!median && pace <= median * MAX_PACE_RATIO && pace >= median / MAX_PACE_RATIO;
+        if (!closingKept) {
+          console.warn(`  withdrew closing ayah ${closing.ayah}: measured pace not this reciter's`);
+          measured.delete(closing.ayah);
+        }
+      }
+
       if (measured) {
         const placeholder = (ayah: number) => {
           const at = measured.get(ayah);
@@ -577,17 +671,21 @@ export async function alignTrack(
         // were whisper's timings are the last of the spec, after the Basmala
         // and any recovered opening, so they are the tail of `byLine`.
         const head = [...(basmala ? placeholder(0) : []), ...recovered];
+        // The closing ayah's line is the spec's last, after whisper's.
+        const tail = closing && closingKept ? placeholder(closing.ayah) : [];
+        if (tail.length > 0) closedAtAyah = tail[0].ayah;
+        const closingLines = closing ? 1 : 0;
         const repeats = new Set(timings.map((t) => t.ayah)).size < timings.length;
-        // Best effort: a decode that fails leaves the model's starts as they were.
-        const env = await loudnessEnvelope(copy.filePath).catch(() => null);
+        const whisperLinesEnd = measured.byLine.length - closingLines;
         timings = withMeasuredTimes(
-          [...head, ...timings],
+          [...head, ...timings, ...tail],
           measured,
           silences ?? [],
           repeats
             ? [
                 ...head.map((t) => measured.get(t.ayah)),
-                ...measured.byLine.slice(measured.byLine.length - timings.length),
+                ...measured.byLine.slice(whisperLinesEnd - timings.length, whisperLinesEnd),
+                ...tail.map((t) => measured.get(t.ayah)),
               ]
             : undefined,
           env ? (start, notBefore) => startAtOnset(env, start, notBefore) : undefined,
@@ -660,7 +758,7 @@ export async function alignTrack(
             method,
             surahNumber: located.surahNumber,
             firstAyah: openedAtAyah,
-            lastAyah: located.lastAyah,
+            lastAyah: closedAtAyah,
             coverage: located.coverage,
             timings,
             ...(checked
@@ -681,7 +779,7 @@ export async function alignTrack(
     return {
       ok: true,
       firstAyah: located.firstAyah,
-      lastAyah: located.lastAyah,
+      lastAyah: closedAtAyah,
       matched: located.timings.filter((t) => t.confidence === 1).length,
       coverage: located.coverage,
       method,
