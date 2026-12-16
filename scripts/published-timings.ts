@@ -85,6 +85,9 @@ const READS: Record<string, number> = {
   "bandar-baleela/r1": 217,
   "khalid-jalil/r1": 20,
   "fares-abbad/r1": 81,
+  // Badr Al Turki, seeded Dec 15 2026 (Aayan G.'s request): folder_url
+  // badr-turki/r1/ is read 254.
+  "badr-turki/r1": 254,
 };
 
 /**
