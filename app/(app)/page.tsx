@@ -16,7 +16,8 @@ import StreakCard from "@/components/streak-card";
 import CircleRows from "@/components/circle-rows";
 import CircleNews from "@/components/circle-news";
 import { CIRCLE_NEWS_FOR } from "@/lib/circle-news";
-import RequestNews from "@/components/request-news";
+import RequestNews, { AddedNews } from "@/components/request-news";
+import { addedNews } from "@/lib/link-requests";
 import { REQUEST_NEWS } from "@/lib/request-news";
 import { prisma } from "@/lib/prisma";
 import SuggestionBox from "@/components/suggestion-sheet";
@@ -66,6 +67,9 @@ export default async function HomePage({
   // Told once that a circle's link brings a friend onto Layl
   // (lib/circle-news.ts), never over first-open.
   const circleNews = !firstOpen && CIRCLE_NEWS_FOR.includes(profile.accountId);
+  // What they sent from Add, now on Layl (lib/request-news.ts pickAddedNews),
+  // read alongside the hand-kept list's reciter; shown only if that has none.
+  const sentRead = tester && !firstOpen ? addedNews(profile.accountId).catch(() => null) : null;
   // A reciter this account asked for, now on Layl (lib/request-news.ts).
   // Asked of the DB only for an account on that hand-kept list.
   const asked = firstOpen ? undefined : REQUEST_NEWS.find((r) => r.accountId === profile.accountId);
@@ -80,6 +84,7 @@ export default async function HomePage({
         .then((r) => (r && r.tracks.length > 0 ? { id: r.id, name: r.name, honorific: r.honorific, photoUrl: r.photoUrl, count: r.tracks.length } : null))
         .catch(() => null)
     : null;
+  const sent = requestNews ? null : await sentRead;
   const [firstOpenReciters, firstOpenCode] = firstOpen
     ? await Promise.all([getPopularReciters(12), currentInviteCode()])
     : [[], null];
@@ -192,6 +197,8 @@ export default async function HomePage({
         </div>
         {circleNews && <CircleNews circles={circles} />}
         {requestNews && <RequestNews reciter={requestNews} />}
+        {sent?.kind === "reciter" && <RequestNews reciter={sent.reciter} alsoSeen={sent.trackIds} />}
+        {sent?.kind === "added" && <AddedNews tracks={sent.tracks} />}
       </div>
 
       {isNew && popularTracks.length >= 2 && (

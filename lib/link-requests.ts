@@ -35,6 +35,7 @@ import {
 import { readUploadOptions } from "@/lib/upload-options";
 import { queueStagedUpload } from "@/lib/upload-queue";
 import type { PlayerTrack } from "@/lib/types";
+import { pickAddedNews, type AnsweredRequest, type RequestNewsReciter } from "@/lib/request-news";
 
 /**
  * Links testers send from Add, and what became of each (Dec 8 2026).
@@ -852,4 +853,82 @@ export async function dropFilesOf(accountId: string): Promise<void> {
     }
     await dropStaged(key);
   }
+}
+
+/** Requests older than this are not looked at for Home's news. */
+const NEWS_LOOKBACK_DAYS = 60;
+
+export type AddedNews =
+  | { kind: "reciter"; reciter: RequestNewsReciter; trackIds: string[] }
+  | { kind: "added"; tracks: PlayerTrack[] };
+
+/**
+ * What Home tells this person about what they sent from Add, once
+ * (pickAddedNews says which). Own rows only. Null when nothing is new.
+ */
+export async function addedNews(accountId: string, now = new Date()): Promise<AddedNews | null> {
+  const rows = await prisma.linkRequest.findMany({
+    where: {
+      accountId,
+      status: { not: "declined" },
+      createdAt: { gte: new Date(now.getTime() - NEWS_LOOKBACK_DAYS * 86_400_000) },
+    },
+    select: { id: true, sourceUrl: true, uploadKey: true, trackId: true, createdAt: true },
+  });
+  if (!rows.length) return null;
+  const answers = await publishedFor(rows);
+  const ids = [...new Set(answers.values())];
+  if (!ids.length) return null;
+  const [tracks, heard] = await Promise.all([
+    prisma.track.findMany({
+      where: { id: { in: ids }, publishedAt: { not: null }, reciter: { hiddenAt: null } },
+      select: { id: true, reciterId: true, publishedAt: true },
+    }),
+    prisma.trackState.findMany({
+      where: { accountId, trackId: { in: ids }, lastPlayedAt: { not: null } },
+      select: { trackId: true },
+    }),
+  ]);
+  const byId = new Map(tracks.map((t) => [t.id, t]));
+  const played = new Set(heard.map((h) => h.trackId));
+  const answered: AnsweredRequest[] = rows.flatMap((r) => {
+    const t = byId.get(answers.get(r.id) ?? "");
+    return t?.publishedAt
+      ? [{ askedAt: r.createdAt, trackId: t.id, reciterId: t.reciterId, publishedAt: t.publishedAt, heard: played.has(t.id) }]
+      : [];
+  });
+  const reciterIds = [...new Set(answered.map((a) => a.reciterId))];
+  const firsts = reciterIds.length
+    ? await prisma.track.groupBy({
+        by: ["reciterId"],
+        where: { reciterId: { in: reciterIds }, publishedAt: { not: null } },
+        _min: { publishedAt: true },
+      })
+    : [];
+  const firstPublished = new Map(firsts.flatMap((f) => (f._min.publishedAt ? [[f.reciterId, f._min.publishedAt] as const] : [])));
+  const pick = pickAddedNews(answered, firstPublished, now);
+  if (!pick) return null;
+  if (pick.kind === "reciter") {
+    const r = await prisma.reciter.findFirst({
+      where: { id: pick.reciterId, hiddenAt: null },
+      // Surahs, not recitations, as the hand-kept sheet counts them.
+      select: {
+        id: true,
+        name: true,
+        honorific: true,
+        photoUrl: true,
+        tracks: { where: { publishedAt: { not: null } }, select: { surahNumber: true }, distinct: ["surahNumber"] },
+      },
+    });
+    if (r && r.tracks.length > 0) {
+      return {
+        kind: "reciter",
+        reciter: { id: r.id, name: r.name, honorific: r.honorific, photoUrl: r.photoUrl, count: r.tracks.length },
+        trackIds: pick.trackIds,
+      };
+    }
+  }
+  const found = new Map((await getTracksByIds(pick.trackIds)).map((t) => [t.id, t]));
+  const shown = pick.trackIds.flatMap((id) => found.get(id) ?? []);
+  return shown.length ? { kind: "added", tracks: shown } : null;
 }

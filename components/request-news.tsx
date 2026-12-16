@@ -5,9 +5,12 @@ import { useRouter } from "next/navigation";
 import BottomSheet from "@/components/bottom-sheet";
 import ReciterAvatar from "@/components/reciter-avatar";
 import { NewsCard, SkyBand } from "@/components/circle-news";
-import { requestNewsSeenKey } from "@/lib/request-news";
+import { addedNewsSeenKey, requestNewsSeenKey } from "@/lib/request-news";
+import TrackArt from "@/components/track-art";
+import { trackDisplayTitle, type PlayerTrack } from "@/lib/types";
 
-export type RequestNewsReciter = { id: string; name: string; honorific: string; photoUrl: string | null; count: number };
+import type { RequestNewsReciter } from "@/lib/request-news";
+export type { RequestNewsReciter };
 
 /**
  * Once, over Home: a reciter this tester asked for is on Layl (the owner's
@@ -22,7 +25,14 @@ export type RequestNewsReciter = { id: string; name: string; honorific: string; 
  */
 const AFTER_MS = 900;
 
-export default function RequestNews({ reciter }: { reciter: RequestNewsReciter }) {
+export default function RequestNews({
+  reciter,
+  alsoSeen = [],
+}: {
+  reciter: RequestNewsReciter;
+  /** Recitations this sheet answers (addedNews): told here, not again as "added". */
+  alsoSeen?: string[];
+}) {
   const [open, setOpen] = useState(false);
   const router = useRouter();
   const closeRef = useRef<(() => void) | null>(null);
@@ -34,13 +44,18 @@ export default function RequestNews({ reciter }: { reciter: RequestNewsReciter }
       try {
         seen = localStorage.getItem(key) !== null;
       } catch {}
-      if (seen || location.hash || document.querySelector('[role="dialog"]')) return;
+      if (location.hash || document.querySelector('[role="dialog"]')) return;
       try {
+        for (const id of alsoSeen) localStorage.setItem(addedNewsSeenKey(id), "1");
+        if (seen) return;
         localStorage.setItem(key, "1");
-      } catch {}
+      } catch {
+        return;
+      }
       setOpen(true);
     }, AFTER_MS);
     return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per reciter
   }, [reciter.id]);
 
   if (!open) return null;
@@ -69,8 +84,66 @@ export default function RequestNews({ reciter }: { reciter: RequestNewsReciter }
   );
 }
 
+/**
+ * Once, over Home: what they sent from Add is on Layl (the owner, Dec 16
+ * 2026: "something like your contribution was added and redirect them to
+ * it"). The reciter's own sheet, with the recitation's picture rising in its
+ * place; the card opens Your contributions, where the "added" notification
+ * goes too. Each recitation is told once (seen kept on the phone).
+ */
+export function AddedNews({ tracks }: { tracks: PlayerTrack[] }) {
+  const [shown, setShown] = useState<PlayerTrack[] | null>(null);
+  const router = useRouter();
+  const closeRef = useRef<(() => void) | null>(null);
+  const ids = tracks.map((t) => t.id).join(",");
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      if (location.hash || document.querySelector('[role="dialog"]')) return;
+      let unseen: PlayerTrack[] = [];
+      try {
+        unseen = tracks.filter((t) => localStorage.getItem(addedNewsSeenKey(t.id)) === null);
+        for (const t of unseen) localStorage.setItem(addedNewsSeenKey(t.id), "1");
+      } catch {
+        return;
+      }
+      if (unseen.length) setShown(unseen);
+    }, AFTER_MS);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per set
+  }, [ids]);
+
+  if (!shown) return null;
+  const first = shown[0];
+  const one = shown.length === 1;
+  const heading = one ? "Your recitation was added" : "Your recitations were added";
+  return (
+    <BottomSheet title={heading} header={<span />} closeRef={closeRef} onClose={() => setShown(null)}>
+      <div className="px-6 text-center">
+        <Rising picture={<TrackArt track={first} eager className="block size-[100px] rounded-[22px]" />} />
+        <h2 className="mt-3 text-[26px] font-bold leading-tight tracking-tight">{heading}</h2>
+        <p className="mt-1.5 truncate text-[15px] text-muted">
+          {one ? `${trackDisplayTitle(first)} · ${first.reciterName}` : `${shown.length} recitations`}
+        </p>
+      </div>
+      <div className="px-5 pt-5 pb-1">
+        <NewsCard
+          picture={<TrackArt track={first} small className="size-10 shrink-0 rounded-lg" />}
+          title="Your contributions"
+          line={one ? trackDisplayTitle(first) : `${shown.length} recitations`}
+          onClick={() => {
+            closeRef.current?.();
+            router.push("/library/contributions");
+          }}
+        />
+      </div>
+      <div className="h-3" />
+    </BottomSheet>
+  );
+}
+
 /** The picture comes up out of the night, then the ring settles round it. */
-function Rising({ reciter }: { reciter: RequestNewsReciter }) {
+function Rising({ reciter, picture }: { reciter?: RequestNewsReciter; picture?: React.ReactNode }) {
   const band = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = band.current;
@@ -95,7 +168,7 @@ function Rising({ reciter }: { reciter: RequestNewsReciter }) {
   return (
     <SkyBand ref={band}>
       <span data-pic className="relative block">
-        <ReciterAvatar name={reciter.name} src={reciter.photoUrl} priority className="block size-[100px] rounded-[22px]" />
+        {picture ?? (reciter && <ReciterAvatar name={reciter.name} src={reciter.photoUrl} priority className="block size-[100px] rounded-[22px]" />)}
         <span
           data-ring
           className="absolute -inset-[5px] rounded-[27px] shadow-[0_0_0_2px_var(--color-accent),0_0_40px_rgba(52,211,153,0.25)]"

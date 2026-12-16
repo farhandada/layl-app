@@ -11,6 +11,7 @@
     "test:aameen": "tsx scripts/test-aameen.ts",
     "test:ayah-of-the-day": "tsx scripts/test-ayah-of-the-day.ts",
     "test:drafts": "tsx --conditions=react-server scripts/test-drafts.ts",
+    "test:request-news": "tsx --conditions=react-server scripts/test-request-news.ts",
     "test:link-requests": "tsx --conditions=react-server scripts/test-link-requests.ts",
     "test:usage": "tsx --conditions=react-server scripts/test-usage.ts",
     "test:accounts": "tsx --conditions=react-server scripts/test-accounts.ts",
