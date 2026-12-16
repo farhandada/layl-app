@@ -1692,9 +1692,22 @@ async function checkReciterSheet(browser: Browser) {
   // its state and Send stays off.
   await page.waitForLoadState("networkidle");
   await page.waitForTimeout(1000);
+  const dialog = page.locator('[role="dialog"]');
+  // Dec 15 2026: what Instagram's Share sheet hands over (a caption naming
+  // the reciter's handle, then a /share/ address) was refused under the
+  // field. It must open the sheet like any link; nothing is sent here.
+  await page.getByRole("textbox", { name: "Link" }).fill("Watch this by @some.qari https://www.instagram.com/share/reel/BAzzLaylTst?igsh=abc");
+  await page.getByRole("button", { name: "Send", exact: true }).tap();
+  const opened = await dialog.getByRole("button", { name: "New reciter" }).waitFor({ timeout: 4000 }).then(() => true, () => false);
+  const said = opened ? await dialog.textContent() : await page.locator("form").first().textContent();
+  check("Add: an Instagram share caption opens the reciter sheet", opened && /instagram\.com\/share\/reel\/BAzzLaylTst/.test(said ?? ""), (said ?? "").slice(0, 160));
+  if (opened) {
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "detached", timeout: 4000 }).catch(() => {});
+    await page.waitForTimeout(400);
+  }
   await page.getByRole("textbox", { name: "Link" }).fill("https://www.tiktok.com/@zzlayltst/video/7700000000000000066");
   await page.getByRole("button", { name: "Send", exact: true }).tap();
-  const dialog = page.locator('[role="dialog"]');
   await dialog.getByRole("button", { name: "New reciter" }).waitFor();
   await page.waitForTimeout(700);
   const send = await dialog.getByRole("button", { name: "Send", exact: true }).evaluate((el) => {

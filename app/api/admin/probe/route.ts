@@ -1,4 +1,5 @@
 import { ownerOnly } from "@/lib/owner-only";
+import { expandShareLink } from "@/lib/instagram-share";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { ExtractError, probe, validateSourceUrl } from "@/lib/extract";
@@ -176,8 +177,10 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "A link is required" }, { status: 400 });
   }
 
+  // An Instagram /share/ address becomes its reel's before anything reads it.
+  const url = await expandShareLink(parsed.data.url);
   try {
-    const result = await probe(parsed.data.url);
+    const result = await probe(url);
 
     return NextResponse.json({
       ...result,
@@ -204,7 +207,7 @@ export async function POST(req: Request) {
         {
           error: err.message,
           queueable: true,
-          ...((await queueableMetadata(parsed.data.url)) ?? {}),
+          ...((await queueableMetadata(url)) ?? {}),
         },
         { status: 400 },
       );

@@ -7,6 +7,7 @@
 import { siteForHost, type SourceSite } from "@/lib/extract-sites";
 import { execFile } from "node:child_process";
 import { canonicalSourceUrl } from "@/lib/source-url";
+import { isInstagramShare } from "@/lib/instagram-share";
 import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -198,6 +199,13 @@ export function validateSourceUrl(raw: string): string {
     throw new ExtractError(
       `Unsupported site "${url.hostname}". YouTube, TikTok and Instagram links are supported.`,
     );
+  }
+
+  // An Instagram /share/ id is no shortcode and yt-dlp reads none; callers
+  // turn it into the reel's own first (expandShareLink), so one here is one
+  // Instagram wouldn't explain.
+  if (isInstagramShare(url.toString())) {
+    throw new ExtractError("Open the reel and copy its own link");
   }
 
   // Tracking tags stripped, one spelling per video — see lib/source-url.ts.

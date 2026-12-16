@@ -21,31 +21,46 @@ import { canonicalSourceUrl, sourceKey } from "@/lib/source-url";
 /** The longest paste read at all. A shared caption is a few hundred characters. */
 export const MAX_PASTE_LENGTH = 2000;
 
-export type LinkRead = { ok: true; url: string; site: SourceSite } | { ok: false; error: string };
+/**
+ * `share` marks an Instagram `/share/…` address: one post, but under an id
+ * only Instagram can turn into its shortcode, so the server asks Instagram
+ * before filing it (lib/instagram-share.ts, `sendLink`).
+ */
+export type LinkRead = { ok: true; url: string; site: SourceSite; share?: true } | { ok: false; error: string };
 
 const SITES = "YouTube, Instagram or TikTok links only";
 
-export function readLink(text: unknown): LinkRead {
-  if (typeof text !== "string" || !text.trim()) return { ok: false, error: "Paste a link" };
-  const found = text.slice(0, MAX_PASTE_LENGTH).match(/(?:https?:\/\/)?(?:[a-z0-9-]+\.)+[a-z]{2,}(?:\/[^\s<>"']*)?/i);
-  if (!found) return { ok: false, error: "That isn't a link" };
+/** Anything shaped like an address, with or without its scheme. */
+const ADDRESS = /(?:https?:\/\/)?(?:[a-z0-9-]+\.)+[a-z]{2,}(?:\/[^\s<>"']*)?/gi;
 
-  let url: URL;
+function asUrl(found: string): URL | null {
   try {
     // Trailing punctuation belongs to the sentence the link sat in.
-    const raw = found[0].replace(/[.,!?)\]]+$/, "");
-    url = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`);
+    const raw = found.replace(/[.,!?)\]]+$/, "");
+    return new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`);
   } catch {
-    return { ok: false, error: "That isn't a link" };
+    return null;
   }
+}
+
+export function readLink(text: unknown): LinkRead {
+  if (typeof text !== "string" || !text.trim()) return { ok: false, error: "Paste a link" };
+  // The first address on a site the import reads, wherever it sits: a
+  // shared caption can name the reciter's handle first ("by @some.qari"),
+  // and read as an address that handle refused the link after it (Dec 15
+  // 2026). With none on those sites, the first address says why.
+  const candidates = [...text.slice(0, MAX_PASTE_LENGTH).matchAll(ADDRESS)]
+    .map((m) => asUrl(m[0]))
+    .filter((u): u is URL => u !== null);
+  if (candidates.length === 0) return { ok: false, error: "That isn't a link" };
+  const url = candidates.find((u) => siteForHost(u.hostname)) ?? candidates[0];
   const site = siteForHost(url.hostname);
   if (!site) return { ok: false, error: SITES };
 
   // Instagram's /share/ addresses carry an id only Instagram can turn into
-  // the reel's; canonicalSourceUrl would read "share" as a username and file
-  // the wrong shortcode.
-  if (site === "instagram" && /^\/share\//.test(url.pathname)) {
-    return { ok: false, error: "Open the reel and copy its own link" };
+  // the reel's; the server asks it (lib/instagram-share.ts).
+  if (site === "instagram" && /^\/share\/[\w-]/.test(url.pathname)) {
+    return { ok: true, url: `https://www.instagram.com${url.pathname.replace(/\/+$/, "")}`, site, share: true };
   }
 
   const canonical = canonicalSourceUrl(url.toString());

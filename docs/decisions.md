@@ -4918,6 +4918,26 @@ screen is option 2 of three in `mockups/add` ("field first, then your links").
 - `pnpm test:link-requests` holds every case: 38 pastes, then the rows (two
   people and one link, two taps at once, the day's five, a draft, a publish, an
   unpublish, a split, a decline, a failed import, deleting an account).
+- **Share-sheet shapes, Dec 15 2026.** A tester's friend copied a reel from
+  Instagram and was refused. Run through every shape the three apps hand over,
+  four were wrong: Instagram's app-made `/share/reel/…`, `/share/p/…` and
+  `/share/…` addresses were refused ("Open the reel and copy its own link",
+  no help on a phone: that was the link the app gave); a caption naming the
+  reciter's handle before the link ("by @some.qari https://…") was read as
+  the address `some.qari` and refused as another site; TikTok's `vt.` short
+  links (outside the US) weren't on the list, and a bare `tiktok.com/t/…`
+  passed but yt-dlp reads `/t/` only under `www.`; an Instagram sound's page
+  (`/reels/audio/…`) filed as a reel named "audio". Now `readLink` takes the
+  first address on a supported site, and a `/share/` address is turned into
+  its reel by asking Instagram once (`lib/instagram-share.ts`): a plain GET
+  answers 302 to `/p/SHORTCODE/` (measured: `/share/p/BAKO-f_Mje` →
+  `DDwv5NgM0XU`). **With `Sec-Fetch-Mode/Dest` headers Instagram answers 200
+  instead**, so the request sends only a user agent; a 200 page is read for
+  its own canonical/og:url, a login wall for its `next=`. Resolved in
+  `sendLink` before any lookup (so two shares of one reel are one row) and on
+  the owner's probe and queue; one Instagram won't explain stays refused.
+  Still refused on purpose: `l.instagram.com` wrappers, `lite.tiktok.com`,
+  old `m.tiktok.com/v/….html`, `youtube-nocookie.com` (none seen pasted).
 
 ### A tester names the reciter; a clean recitation goes up by itself (Dec 10 2026)
 

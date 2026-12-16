@@ -22,6 +22,7 @@ import { formatDuration } from "@/lib/upload-limits";
 import { youtubePreview } from "@/lib/youtube-api";
 import { kickWorker } from "@/lib/kick-worker";
 import { findTrackFromSource } from "@/lib/source-lookup";
+import { expandShareLink } from "@/lib/instagram-share";
 
 export type QueueResult =
   | { ok: true; job: ImportJob }
@@ -32,7 +33,7 @@ export async function queueImport(body: QueuedImportBody): Promise<QueueResult> 
 
   let sourceUrl: string;
   try {
-    sourceUrl = validateSourceUrl(url);
+    sourceUrl = validateSourceUrl(await expandShareLink(url));
   } catch (err) {
     return {
       ok: false,

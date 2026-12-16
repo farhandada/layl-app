@@ -1,4 +1,5 @@
 import "server-only";
+import { resolveInstagramShare } from "@/lib/instagram-share";
 import { prisma } from "@/lib/prisma";
 import { getReciters, getTracksByIds } from "@/lib/queries";
 import { queueImport } from "@/lib/import-queue";
@@ -251,9 +252,21 @@ export async function sendLink(
   text: unknown,
   reciterInput: { reciterId?: unknown; reciterName?: unknown } = {},
   now = new Date(),
+  resolveShare: (url: string) => Promise<string | null> = resolveInstagramShare,
 ): Promise<SendResult> {
-  const read = readLink(text);
+  let read = readLink(text);
   if (!read.ok) return { ok: false, status: 400, error: read.error };
+  // An Instagram /share/ address becomes the reel's own before anything is
+  // looked up, or the same reel shared twice would be two rows and an import
+  // keyed on an id that is no shortcode.
+  if (read.share) {
+    const reel = await resolveShare(read.url);
+    const resolved = reel ? readLink(reel) : null;
+    if (!resolved?.ok || resolved.share) {
+      return { ok: false, status: 400, error: "Open the reel and copy its own link" };
+    }
+    read = resolved;
+  }
   let reciter: TesterReciter | null = null;
   if (namesReciter(reciterInput)) {
     const chosen = await readTesterReciter(reciterInput);

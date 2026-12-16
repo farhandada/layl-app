@@ -13,7 +13,9 @@ const HOSTS: Record<SourceSite, string[]> = {
     "music.youtube.com",
     "youtu.be",
   ],
-  tiktok: ["tiktok.com", "www.tiktok.com", "vm.tiktok.com", "m.tiktok.com"],
+  // vt. is the short link TikTok's app hands out outside the US (yt-dlp
+  // reads vm. and vt. alike).
+  tiktok: ["tiktok.com", "www.tiktok.com", "vm.tiktok.com", "vt.tiktok.com", "m.tiktok.com"],
   instagram: [
     "instagram.com",
     "www.instagram.com",

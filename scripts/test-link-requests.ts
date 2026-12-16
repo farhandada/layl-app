@@ -101,10 +101,30 @@ function paste() {
   is("Instagram post", "https://instagram.com/p/DWT22AyCXxT/", R);
   is("Instagram, under a username", "https://www.instagram.com/some.reciter/reel/DWT22AyCXxT/", R);
   refused("an Instagram profile", "https://www.instagram.com/some.reciter/", "Paste a reel's link, not a profile");
-  refused("Instagram's share address", "https://www.instagram.com/share/reel/BAbCdEfGh", "Open the reel and copy its own link");
+  // Dec 15 2026: the app's share addresses are read, and resolved by the
+  // server (sendLink, below); a tester's friend was refused one.
+  const share = (label: string, text: string, want: string) => {
+    const r = readLink(text);
+    check(label, r.ok && r.share === true && r.url === want, JSON.stringify(r));
+  };
+  share("Instagram's share address", "https://www.instagram.com/share/reel/BAbCdEfGh?igsh=x", "https://www.instagram.com/share/reel/BAbCdEfGh");
+  share("Instagram's share address for a post", "https://www.instagram.com/share/p/BAbCdEfGh/", "https://www.instagram.com/share/p/BAbCdEfGh");
+  share("Instagram's bare share address", "https://www.instagram.com/share/BAbCdEfGh", "https://www.instagram.com/share/BAbCdEfGh");
+  refused("Instagram's /share/ with nothing after it", "https://www.instagram.com/share/", "Paste a reel's link, not a profile");
+  is("a caption naming the reciter's handle before the link", "Check out this reel by @some.qari https://www.instagram.com/reel/DWT22AyCXxT/?igsh=abc", R);
+  is("a handle with a dot after the link too", "https://www.instagram.com/reel/DWT22AyCXxT/ via @qari.official", R);
+  is("an address in angle brackets", "<https://www.instagram.com/reel/DWT22AyCXxT/>", R);
+  is("an invisible direction mark in front (iOS copy)", "\u200ehttps://www.instagram.com/reel/DWT22AyCXxT/", R);
+  is("Instagram /tv/", "https://www.instagram.com/tv/DWT22AyCXxT/", R);
+  refused("an Instagram sound's page", "https://www.instagram.com/reels/audio/1234567/", "Paste a reel's link, not a profile");
+  refused("an Instagram story", "https://www.instagram.com/stories/some.qari/3512345678901234567/", "Paste a reel's link, not a profile");
 
   is("TikTok", "https://www.tiktok.com/@reciter.x/video/7301234567890123456?_t=8abc&_r=1", "https://www.tiktok.com/@reciter.x/video/7301234567890123456");
   is("TikTok's short link", "https://vm.tiktok.com/ZMabc12Xy/", "https://vm.tiktok.com/ZMabc12Xy/");
+  is("TikTok's other short link (vt., outside the US)", "https://vt.tiktok.com/ZSabc123x/", "https://vt.tiktok.com/ZSabc123x/");
+  is("TikTok's /t/ link without www.", "tiktok.com/t/ZTabc123/", "https://www.tiktok.com/t/ZTabc123/");
+  is("TikTok shared with its caption", "Surah Ar-Rahman 🤍 #quran https://www.tiktok.com/t/ZTabc123/", "https://www.tiktok.com/t/ZTabc123/");
+  refused("a TikTok photo post", "https://www.tiktok.com/@reciter.x/photo/7301234567890123456", "Paste one video's link");
   refused("a TikTok profile", "https://www.tiktok.com/@reciter.x", "Paste one video's link");
 
   const SITES = "YouTube, Instagram or TikTok links only";
@@ -175,6 +195,32 @@ async function rows() {
     check("the same video in another spelling is the same link", again.ok && again.note === "Already in your links" && (await myLinks(a.id)).length === 1, await of(a.id));
     const twoAtOnce = await Promise.all([sendLink(c.id, yt(ID(9))), sendLink(c.id, yt(ID(9)))]);
     check("two taps of Send make one row", twoAtOnce.every((r) => r.ok) && (await myLinks(c.id)).length === 1);
+    // An Instagram /share/ address is filed under the reel it leads to
+    // (resolved by Instagram; here by a stand-in, so nothing leaves the Mac).
+    const REEL = "https://www.instagram.com/reel/ZzLaylShr01/";
+    const leadsTo: Record<string, string | null> = {
+      "https://www.instagram.com/share/reel/BAzzOne": `${REEL}?igsh=x`,
+      "https://www.instagram.com/share/BAzzTwo": "https://www.instagram.com/p/ZzLaylShr01/",
+      "https://www.instagram.com/share/reel/BAzzGone": null,
+      "https://www.instagram.com/share/reel/BAzzProfile": "https://www.instagram.com/some.qari/",
+    };
+    const asked: string[] = [];
+    const resolver = async (u: string) => (asked.push(u), leadsTo[u] ?? null);
+    const viaShare = await sendLink(c.id, "https://www.instagram.com/share/reel/BAzzOne?igsh=abc", {}, new Date(), resolver);
+    const stored = await prisma.linkRequest.findFirst({ where: { accountId: c.id, sourceUrl: REEL }, select: { id: true } });
+    check("a share address is sent, filed under its reel", viaShare.ok && stored !== null, JSON.stringify(viaShare));
+    const sameReel = await sendLink(c.id, "https://www.instagram.com/share/BAzzTwo", {}, new Date(), resolver);
+    check("another share of the same reel is the same link", sameReel.ok && sameReel.note === "Already in your links", JSON.stringify(sameReel));
+    const cBefore = (await myLinks(c.id)).length;
+    const gone = await sendLink(c.id, "https://www.instagram.com/share/reel/BAzzGone", {}, new Date(), resolver);
+    const toProfile = await sendLink(c.id, "https://www.instagram.com/share/reel/BAzzProfile", {}, new Date(), resolver);
+    check(
+      "a share Instagram won't explain, or that leads to no reel, is refused and nothing is kept",
+      !gone.ok && gone.error === "Open the reel and copy its own link" && !toProfile.ok && (await myLinks(c.id)).length === cBefore,
+      JSON.stringify([gone, toProfile]),
+    );
+    await sendLink(c.id, yt(ID(9)), {}, new Date(), resolver);
+    check("Instagram is asked only about share addresses", asked.length === 4, asked.join(" "));
     const bad = await sendLink(a.id, "https://www.facebook.com/watch/?v=1");
     check("a link from elsewhere is refused and nothing is kept", !bad.ok && bad.status === 400 && (await myLinks(a.id)).length === 1);
 

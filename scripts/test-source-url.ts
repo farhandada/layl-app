@@ -38,5 +38,11 @@ check("youtu.be", canonicalSourceUrl("https://youtu.be/l7vfky7lack?is=x"), "http
 check("instagram", canonicalSourceUrl("https://instagram.com/p/DV76WUDDgWH/?img_index=1"), "https://www.instagram.com/reel/DV76WUDDgWH/");
 check("tiktok", canonicalSourceUrl("https://m.tiktok.com/@qari.x/video/741?lang=en"), "https://www.tiktok.com/@qari.x/video/741");
 
+// Dec 15 2026: shapes from the phones' share sheets that were misfiled.
+check("an Instagram share id is no shortcode", sourceKey("https://www.instagram.com/share/reel/BAKO-f_Mje"), "https://www.instagram.com/share/reel/BAKO-f_Mje");
+check("an Instagram sound's page is no reel", sourceKey("https://www.instagram.com/reels/audio/1234567/"), "https://www.instagram.com/reels/audio/1234567/");
+check("a bare tiktok.com/t/ short link gets the www. yt-dlp reads", canonicalSourceUrl("https://tiktok.com/t/ZTabc123/?k=1"), "https://www.tiktok.com/t/ZTabc123/");
+check("vt.tiktok.com is kept as it is", canonicalSourceUrl("https://vt.tiktok.com/ZSabc123x/?k=1"), "https://vt.tiktok.com/ZSabc123x/");
+
 console.log(fail ? `\n${fail} failed` : "\nall passed");
 process.exit(fail ? 1 : 0);

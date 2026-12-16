@@ -33,7 +33,11 @@ export function canonicalSourceUrl(raw: string): string {
 
   if (host === "instagr.am" || host.endsWith("instagram.com")) {
     // /reel/, /reels/, /p/ and /tv/ are the same post under one shortcode.
-    const m = path.match(/^\/(?:[\w.]+\/)?(?:reels?|p|tv)\/([\w-]+)/);
+    // Not /share/…: the app's share addresses carry an id that is not the
+    // shortcode, and read as a username "share" they filed the wrong reel
+    // (lib/instagram-share.ts turns them into the reel's own). Not
+    // /reels/audio/…: a sound's page, whose "audio" is no shortcode.
+    const m = path.match(/^\/(?!share\/)(?:[\w.]+\/)?(?:reels?|p|tv)\/(?!audio\/)([\w-]+)/);
     if (m) return `https://www.instagram.com/reel/${m[1]}/`;
   }
 
@@ -42,7 +46,11 @@ export function canonicalSourceUrl(raw: string): string {
     // and is kept as it is, minus the query, since only TikTok can expand it.
     const m = path.match(/^\/(@[\w.-]+)\/video\/(\d+)/);
     if (m) return `https://www.tiktok.com/${m[1]}/video/${m[2]}`;
-    return `https://${host}${path.replace(/\/+$/, "")}/`;
+    // yt-dlp reads a /t/ short link only under www. (its TikTokVMIE), so a
+    // bare tiktok.com/t/… pasted from Safari's bar passed here and failed
+    // at import.
+    const shortHost = /^\/t\//.test(path) ? "www.tiktok.com" : host;
+    return `https://${shortHost}${path.replace(/\/+$/, "")}/`;
   }
 
   // Anything unrecognised loses only its tracking: query and fragment.
