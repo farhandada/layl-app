@@ -72,9 +72,11 @@ export default async function HomePage({
     ? await prisma.reciter
         .findFirst({
           where: { id: asked.reciterId, hiddenAt: null },
-          select: { id: true, name: true, honorific: true, photoUrl: true, _count: { select: { tracks: { where: { publishedAt: { not: null } } } } } },
+          // Surahs, not recitations: the line reads "N surahs", and a
+          // surah heard twice (a mushaf beside a link a tester sent) is one.
+          select: { id: true, name: true, honorific: true, photoUrl: true, tracks: { where: { publishedAt: { not: null } }, select: { surahNumber: true }, distinct: ["surahNumber"] } },
         })
-        .then((r) => (r && r._count.tracks > 0 ? { id: r.id, name: r.name, honorific: r.honorific, photoUrl: r.photoUrl, count: r._count.tracks } : null))
+        .then((r) => (r && r.tracks.length > 0 ? { id: r.id, name: r.name, honorific: r.honorific, photoUrl: r.photoUrl, count: r.tracks.length } : null))
         .catch(() => null)
     : null;
   const [firstOpenReciters, firstOpenCode] = firstOpen
