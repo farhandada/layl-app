@@ -274,6 +274,14 @@ export function findPartialAyat(
         };
       } else if (k === nextWs.length) {
         out.unsure.push(`ends on what reads as all of ${surah}:${lp.ayah + 1}, unplaced`);
+      } else if (env && cutOffOpening(trailing, nextWs, env)) {
+        out.tail = {
+          ayah: lp.ayah + 1,
+          startSeconds: cutOffSeam(env, L.endSeconds, trailing[0].startSeconds),
+          endSeconds: Infinity,
+          keptAyah: lp.ayah,
+          detail: `ends cut off ${trailing.map((w) => w.text).join(" ")}… into ${surah}:${lp.ayah + 1}, at full voice`,
+        };
       }
     }
   } else {
@@ -315,13 +323,63 @@ export function findPartialAyat(
   return out;
 }
 
+/**
+ * A recording its source cut off mid-word. Ahmad's TikTok of An-Nazi'at
+ * (Dec 16 2026), filed 79:20-33, ends 1.1s into 79:34: one token, "فاذاج",
+ * running into the file's last frame at full voice. Five letters is under
+ * the fragment bar (two letters spell anything), so it stayed, and the clip
+ * ended on half a word of the next ayah. What tells it apart is the sound:
+ * the file ends while the voice is still up, so the token is the *start* of
+ * something, and it is read only against the same number of letters at the
+ * start of the next ayah. A word that ends in quiet, or that isn't that
+ * ayah's opening (a "sadaqa Allah" cut short, which is kept), stays.
+ */
+const CUT_OFF_MIN_LETTERS = 4;
+/** The token reaches this close to the file's end (An-Nazi'at's: 0.19s). */
+const CUT_OFF_END_SECONDS = 0.6;
+/** And the voice is up over this much of the file's last quarter second (An-Nazi'at's: all of it). */
+const CUT_OFF_VOICED_SECONDS = 0.15;
+
+function cutOffOpening(trailing: CheckWord[], next: string[], env: ArrayLike<number>): boolean {
+  if (!trailing.length) return false;
+  const fileEnd = env.length / ENVELOPE_RATE;
+  if (fileEnd - trailing[trailing.length - 1].endSeconds > CUT_OFF_END_SECONDS) return false;
+  if (voicedSeconds(env, fileEnd - 0.25, fileEnd) < CUT_OFF_VOICED_SECONDS) return false;
+  const got = trailing.map((w) => w.text).join("");
+  const want = next.join("");
+  if (got.length < CUT_OFF_MIN_LETTERS || got.length >= want.length) return false;
+  return similarity(got, want.slice(0, got.length)) >= SPELLED_SIMILARITY;
+}
+
+/**
+ * Where a cut-off tail's cut starts. Where the reciter paused, at the pause.
+ * Where they ran on, at the next word's first measured frame, less a frame
+ * or two: An-Nazi'at's "wa li-an'amikum fa-idha" has no pause, and the
+ * envelope's low point (52.07s) was inside the hum of "-kum", which the
+ * spectrum shows running to 52.36 (low band only, no hiss) before the "f"
+ * of "fa" at 52.38; CTC put "fa" at 52.44. A cut late by the width of an "f"
+ * is not heard; one early by 0.3s takes the last sound of an ayah.
+ */
+const RUN_ON_LEAD_SECONDS = 0.05;
+function cutOffSeam(env: ArrayLike<number>, lastEnd: number, nextStart: number): number {
+  const q = quietestBetween(env, lastEnd, Math.max(lastEnd, nextStart));
+  const v = env[Math.round(q * ENVELOPE_RATE)] ?? 0;
+  if (v <= voiceLevel(env) - 20) return q;
+  return Math.max(lastEnd, nextStart - RUN_ON_LEAD_SECONDS);
+}
+
+/** The voice's level: the loudest tenth of the envelope. */
+function voiceLevel(env: ArrayLike<number>): number {
+  const all = Array.from({ length: env.length }, (_, k) => env[k]).sort((x, y) => x - y);
+  return all[Math.floor(all.length * 0.9)] ?? -100;
+}
+
 /** Seconds within a stretch where the voice is up: within 20 dB of the loudest tenth. */
 function voicedSeconds(env: ArrayLike<number>, from: number, to: number): number {
   const a = Math.max(0, Math.floor(from * ENVELOPE_RATE));
   const b = Math.min(env.length, Math.ceil(to * ENVELOPE_RATE));
   if (b <= a) return 0;
-  const all = Array.from({ length: env.length }, (_, k) => env[k]).sort((x, y) => x - y);
-  const voice = all[Math.floor(all.length * 0.9)] ?? -100;
+  const voice = voiceLevel(env);
   let n = 0;
   for (let k = a; k < b; k++) if (env[k] > voice - 20) n++;
   return n / ENVELOPE_RATE;

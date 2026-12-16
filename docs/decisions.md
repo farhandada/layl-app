@@ -413,6 +413,31 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   length and is never compared (fa16b43's message says 0.3-0.6; that was not
   measured, and is wrong). Every candidate was checked by transcribing the
   cut from 0:00 and the kept edge.
+  **A source cut off mid-word (Dec 16 2026).** The owner: Ahmad's (TikTok
+  @hwdabm) "cuts are bad … make sure it doesn't cut off in a part where it
+  would be unacceptable". His An-Nazi'at, filed 79:20-33, ended 1.1s into
+  79:34 ("فإذا ج…", both whisper models) at full voice; the one token was
+  under the fragment bar, so the screen said "whole". Now a trailing token
+  that runs into the file's last 0.6s with the voice still up is read against
+  the same number of letters at the next ayah's start (≥4 letters, ≥0.7):
+  a word ending in quiet, or one that isn't that opening, stays
+  (`cutOffOpening`). The seam: the reciter ran on with no pause, and the
+  envelope's low (52.07s) sat inside the hum of "-kum" (low band only, to
+  52.36; the "f" of "fa" hisses from 52.38). The first trim, cut there,
+  passed the gate on hearing, because whisper still reads a clipped "m" as
+  whole. So a run-on cuts at the next word's measured start less 0.05s
+  (`cutOffSeam`); a real pause (20 dB under) keeps the quietest point. The
+  render ends on the hum, mid band near −5 against +20 for the "a" of "fa".
+  Lesson: "heard ok" at the gate doesn't clear a clipped final consonant;
+  read the spectrum at a run-on seam. Also cut by hand that day: Ahmad's
+  Al-Baqarah 243-246 opened on 1.5s of a held, pitched "ūū" (the end of
+  2:242's "ta'qilūn", or an isti'adha's) before a true pause, cut 0-2.65s;
+  and four of Ahmed Ali's rukuh cuts that started while the ayah's last
+  vowel was still fading, 9-13 dB under the voice, 0.3-0.75s before the
+  takbir (Al-Furqan 25:43, Al-Mu'minun 23:74, Al-Qalam 68:22, Al-A'raf
+  7:137), moved to the quietest point before the takbir. A sweep of all 223
+  of his cuts for an edge ≥6 dB over the next 1.5s's dip and within 14 dB of
+  the voice found those four and no others.
 - **The trim editor's timeline is collapsed, the data is not.** `toEditedTime`
   and `toOriginalTime` map between the two. Everything stored, played or cut
   stays in original offsets; only the drawing is in edited ones. `WaveLayout`'s

@@ -111,6 +111,28 @@ check(
   "no head, no tail",
 );
 
+// 8b. A source cut off mid-word (Dec 16 2026): Ahmad's TikTok of An-Nazi'at,
+// filed 79:20-33, ends 1.1s into 79:34 ("فإذا ج…") at full voice. One token,
+// five letters, too short to spell as a fragment, so it was left in. Real
+// words and loudness of that file.
+{
+  const raw = JSON.parse(readFileSync(path.join(__dirname, "fixtures", "partial-ayat-naziat-cut-off-tail.json"), "utf8")) as CtcWord[];
+  const env = Float64Array.from(JSON.parse(readFileSync(path.join(__dirname, "fixtures", "partial-ayat-naziat-cut-off-tail.env.json"), "utf8")) as number[]);
+  const r = findPartialAyat(wordsForCheck(raw), 79, env, all);
+  check("naziat: 79:34 cut off mid-word at the file's end comes off", show(r).replace(/@[\d.]+/, "@t").replace(/, unsure$/, ""), "no head, tail 34→33 @t");
+  const at = r.tail?.startSeconds ?? 0;
+  // 79:33's "-kum" hums on to 52.36 (low band only); the "f" of 79:34 starts at 52.38.
+  check("naziat: the cut keeps 79:33's last hum and starts at 79:34's \"f\"", `${at.toFixed(2)} ${at >= 52.36 && at <= 52.44}`, `${at.toFixed(2)} true`);
+  // (The head's "unsure" is 79:20 read whole but unplaced: nothing cut there.)
+  // The same words ending in quiet: a word heard and then silence is a
+  // word, not a cut-off one, and stays as before.
+  const quiet = Float64Array.from(env, (v, k) => (k >= 5240 ? -80 : v));
+  check("naziat: the same token ending in quiet is left alone", show(findPartialAyat(wordsForCheck(raw), 79, quiet, all)).replace(/, unsure$/, ""), "no head, no tail");
+  // Nor is a cut-off word that doesn't open the next ayah (a "sadaqa…" left in).
+  const other = raw.map((w) => (w.start > 52.3 ? { ...w, text: "صدقالله" } : w));
+  check("naziat: a cut-off word that isn't 79:34's opening is left alone", show(findPartialAyat(wordsForCheck(other), 79, env, all)).replace(/, unsure$/, ""), "no head, no tail");
+}
+
 // 9. Heard last: whisper over what each cut would take, from the library's
 // first dry-run (Dec 1 2026). Whole = not cut.
 for (const [label, text, surah, a, want] of [
