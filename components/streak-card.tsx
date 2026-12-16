@@ -85,23 +85,47 @@ export default function StreakCard({
           <span className="flex shrink-0 flex-col items-end" style={{ gap: 8 }}>
             {/* Inline styles, not arbitrary classes: in the iOS Simulator's
                 Safari the dots drew nothing at all while Chrome drew them. */}
-            <span aria-hidden className="flex items-center" style={{ gap: 6 }}>
-              {(view?.week ?? []).map((d) => {
-                const today = d.status === "today";
+            {/* Each dot carries its day's letter under it (the owner, Dec 15
+                2026: "make it a lil more obvious what the 7 moons are"), so
+                the row reads as this week and not as a page indicator.
+                Today's letter is green, as its ring is. */}
+            <span aria-hidden className="flex items-start" style={{ gap: 6 }}>
+              {(view?.week ?? []).map((d, i, week) => {
+                const isToday = i === week.length - 1; // the week ends today
+                const ringed = d.status === "today";
                 return (
-                  <span
-                    key={d.date}
-                    style={{
-                      display: "block",
-                      width: today ? 10 : 8,
-                      height: today ? 10 : 8,
-                      borderRadius: 9999,
-                      boxSizing: "border-box",
-                      background:
-                        d.status === "met" ? "#bfe9d6" : d.status === "grace" ? "#5b6774" : today ? "transparent" : "#24323f",
-                      border: today ? "2px solid var(--color-accent)" : undefined,
-                    }}
-                  />
+                  <span key={d.date} className="flex flex-col items-center" style={{ width: 10, gap: 4 }}>
+                    <span style={{ display: "flex", height: 10, alignItems: "center" }}>
+                      <span
+                        style={{
+                          display: "block",
+                          width: ringed ? 10 : 8,
+                          height: ringed ? 10 : 8,
+                          borderRadius: 9999,
+                          boxSizing: "border-box",
+                          background:
+                            d.status === "met"
+                              ? "#bfe9d6"
+                              : d.status === "grace"
+                                ? "#5b6774"
+                                : ringed
+                                  ? "transparent"
+                                  : "#24323f",
+                          border: ringed ? "2px solid var(--color-accent)" : undefined,
+                        }}
+                      />
+                    </span>
+                    <span
+                      style={{
+                        fontSize: 9.5,
+                        lineHeight: 1,
+                        fontWeight: 600,
+                        color: isToday ? "var(--color-accent)" : "#7d8d9b",
+                      }}
+                    >
+                      {dayLetter(d.date)}
+                    </span>
+                  </span>
                 );
               })}
             </span>
@@ -239,6 +263,11 @@ function FullMoons({ moons, days }: { moons: string[]; days: number }) {
       </ol>
     </div>
   );
+}
+
+/** "M", "T", "W"… for a YYYY-MM-DD, read at noon so no zone moves it a day. */
+function dayLetter(date: string): string {
+  return new Date(`${date}T12:00:00`).toLocaleDateString("en-US", { weekday: "narrow" });
 }
 
 function shortDate(date: string): string {
