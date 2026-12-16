@@ -81,6 +81,7 @@
     "words:measure": "tsx scripts/word-times.ts",
     "words:audit": "tsx --conditions=react-server scripts/words-audit.ts",
     "test:word-light": "tsx --conditions=react-server scripts/test-word-light.ts",
+    "test:word-batches": "tsx scripts/test-word-batches.ts",
     "test:words-phone": "tsx scripts/test-words-phone.ts",
     "test:discover-words": "tsx scripts/test-discover-words.ts",
     "test:discover-arrive": "tsx scripts/test-discover-arrive.ts",

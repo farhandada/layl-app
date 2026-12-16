@@ -4601,6 +4601,24 @@ ayat, each read several ways, and `--shortest` leaves the recordings with
 run now prints the clock and the time left from ayat left at its last
 twenty minutes' pace; quote that.
 
+**Paced on audio, not ayat; batches cut by audio** (Dec 15 2026). The
+--refused run over 1,859 recordings said 5 pm and ended at 7:15. Matched
+against each finished recording's ayah lengths: time follows minutes of
+audio read, 0.14 min per audio-minute on a quiet Mac (193 night batches, cv
+0.31; per ayah cv 0.42), and `--shortest` grew a batch of six from 36 to
+160 audio-minutes, so a pace in ayat fell behind with nothing wrong. Two
+real slowdowns on top: other sessions building and testing (0.26, 9:45 to
+2:30), and the last batches, six whole long surahs each, swelling the
+measurer to ~6 GB in swap (7.2 of 8 GB) at 1% CPU, 2.3 min per
+audio-minute. Two batches were killed (time limit 07:08, macOS SIGKILL
+19:15) and threw away 7 recordings already written to their out files.
+Now: `timeLeft` paces on audio seconds; `audioBatches` caps a batch at 20
+audio-minutes (`BATCH_AUDIO_SECONDS`), a longer recording alone in its own
+Python process; a killed batch keeps its out files; the run stops for a
+lost connection after 2 × --chunk recordings in a row with nothing, not two
+batches. `pnpm test:word-batches` (the kill check and the pace check fail
+on the old code).
+
 ### A held word is asked of its own frames (Dec 14 2026)
 
 After the pairing fix 14,608 ayat were still refused, 5,711 first by rule 3.

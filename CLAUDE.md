@@ -284,7 +284,10 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   one exception ("The last 0.4%"); never widen it. A going back guessed a
   word short is tried a word further only where a reading heard that word
   (`a_word_further`, `pnpm test:word-further`). A run prints its own time
-  left (`timeLeft`): quote it, never hours of audio.
+  left (`timeLeft`, paced on the audio left, not ayat): quote it. A batch
+  is at most 20 minutes of audio, a longer recording alone
+  (`audioBatches`), and a killed batch keeps what it finished; watch swap
+  on a long run (`pnpm test:word-batches`).
 - **Follow-along is offered only where reading along agrees**
   (`lib/read-along.ts`, `READ_ALONG_MIN`); missed repeats become passes
   (`lib/missed-passes.ts`).

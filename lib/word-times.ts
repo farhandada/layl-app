@@ -85,24 +85,34 @@ export async function measureWordTimes(jobs: WordTimesJob[]): Promise<(WordTimes
     const jobsPath = path.join(dir, "jobs.json");
     await fs.writeFile(jobsPath, JSON.stringify(batch), "utf8");
     const seconds = jobs.reduce((sum, j) => sum + jobSeconds(j), 0);
-    await execFileAsync(PYTHON, [script, "--batch", jobsPath], {
-      // Whole milliseconds, as lib/measured-words.ts explains.
-      timeout: Math.ceil(Math.max(MIN_TIMEOUT_MS, seconds * TIMEOUT_PER_SECOND_MS)),
-      maxBuffer: 16 * 1024 * 1024,
-    });
-    return await Promise.all(
-      batch.map(async (b) => {
-        try {
-          const raw = JSON.parse(await fs.readFile(b.out, "utf8")) as WordTimesResult;
-          return Array.isArray(raw.ayat) ? raw : null;
-        } catch {
-          return null;
-        }
-      }),
-    );
+    // scripts/word_times.py writes each recording's out file as it finishes it.
+    const readOuts = () =>
+      Promise.all(
+        batch.map(async (b) => {
+          try {
+            const raw = JSON.parse(await fs.readFile(b.out, "utf8")) as WordTimesResult;
+            return Array.isArray(raw.ayat) ? raw : null;
+          } catch {
+            return null; // never written, or cut off mid-write by a kill
+          }
+        }),
+      );
+    try {
+      await execFileAsync(PYTHON, [script, "--batch", jobsPath], {
+        // Whole milliseconds, as lib/measured-words.ts explains.
+        timeout: Math.ceil(Math.max(MIN_TIMEOUT_MS, seconds * TIMEOUT_PER_SECOND_MS)),
+        maxBuffer: 16 * 1024 * 1024,
+      });
+    } catch (err) {
+      // Named, as lib/forced-align.ts names its own: "it quietly didn't run"
+      // is the failure that looks like success. What the batch finished before
+      // it was killed is kept: Dec 15 2026, a batch killed at its time limit
+      // (07:08) had measured 3 of its 6 recordings and one macOS killed for
+      // memory (SIGKILL, 19:15) 4 of its 5, and all 11 were thrown away.
+      console.error("measuring word times failed", err);
+    }
+    return await readOuts();
   } catch (err) {
-    // Named, as lib/forced-align.ts names its own: "it quietly didn't run"
-    // is the failure that looks like success.
     console.error("measuring word times failed", err);
     return jobs.map(() => null);
   } finally {
@@ -137,6 +147,65 @@ export function jobSeconds(job: WordTimesJob): number {
   return job.timings
     .filter((t) => chosen.has(`${t.ayah}@${t.startSeconds.toFixed(2)}`))
     .reduce((sum, t) => sum + Math.max(0, t.endSeconds - t.startSeconds), 0);
+}
+
+/**
+ * The most audio one batch (one Python process) reads: 20 minutes.
+ * Dec 15 2026, the --refused run over 1,859 recordings: batches of six up
+ * to ~50 minutes of audio ran at 0.14 min per audio-minute all night; the
+ * last batches, six recordings of 25-30 minutes each (whole long surahs
+ * decoded), grew the measurer to ~6 GB, in swap at 1% CPU (2.3 min per
+ * audio-minute), and two were killed, by their time limit or by macOS. A
+ * recording longer than this goes alone: its memory goes when it ends,
+ * and a kill costs that one recording.
+ */
+export const BATCH_AUDIO_SECONDS = 20 * 60;
+
+/** Consecutive groups of at most `count` items and `maxSeconds` of audio; an item over it alone. */
+export function audioBatches<T>(items: T[], seconds: (t: T) => number, count: number, maxSeconds = BATCH_AUDIO_SECONDS): T[][] {
+  const out: T[][] = [];
+  let group: T[] = [];
+  let sum = 0;
+  for (const item of items) {
+    const s = seconds(item);
+    if (group.length && (group.length >= count || sum + s > maxSeconds)) {
+      out.push(group);
+      group = [];
+      sum = 0;
+    }
+    group.push(item);
+    sum += s;
+  }
+  if (group.length) out.push(group);
+  return out;
+}
+
+/** How far back the pace is read from: long enough to span a slow batch. */
+export const PACE_MINUTES = 20;
+
+/**
+ * "13:42 · 310 ayat left, about 1h 05m at this pace": the clock, the ayat
+ * left, and the time left from the **audio** left at the pace of the last
+ * twenty minutes. Dec 15 2026: time follows minutes of audio read (0.14 min
+ * each on a quiet Mac, cv 0.31 over 193 batches; per ayah cv 0.42), and
+ * --shortest leaves the longest ayat for last, so a pace in ayat said 5 pm
+ * for a run that ended at 7:15. `marks` is (when, audio seconds done) per
+ * batch, kept by the caller.
+ */
+export function timeLeft(
+  marks: [number, number][],
+  now: number,
+  secondsDone: number,
+  secondsLeft: number,
+  ayatLeft: number,
+): string {
+  marks.push([now, secondsDone]);
+  while (marks.length > 2 && now - marks[1][0] >= PACE_MINUTES * 60_000) marks.shift();
+  const [since, doneThen] = marks[0];
+  const clock = new Date(now).toTimeString().slice(0, 5);
+  if (secondsDone <= doneThen || now <= since) return `${clock} · ${ayatLeft} ayat left`;
+  const minutes = Math.round(((now - since) / 60_000 / (secondsDone - doneThen)) * secondsLeft);
+  return `${clock} · ${ayatLeft} ayat left, about ${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, "0")}m at this pace`;
 }
 
 /**

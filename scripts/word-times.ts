@@ -52,6 +52,7 @@ import { makeClips } from "@/lib/clips";
 import { sectionEnds } from "@/lib/quran-sections";
 import { WORDS_VERSION, parseWordGroups, parseWords } from "@/lib/word-light";
 import {
+  audioBatches,
   jobSeconds,
   measuredWindows,
   measureWordTimes,
@@ -59,6 +60,7 @@ import {
   mergedWords,
   reuseMeasured,
   storedWords,
+  timeLeft,
   unlitEntries,
   wordEntries,
   wordTimesAvailable,
@@ -125,25 +127,6 @@ async function keepRefusals(
 function flag(args: string[], name: string, fallback: number): number {
   const at = args.indexOf(name);
   return at === -1 ? fallback : Math.max(1, Number(args[at + 1]) || fallback);
-}
-
-/** How far back the pace is read from: long enough to span a slow chunk. */
-const PACE_MINUTES = 20;
-
-/**
- * "13:42 · 310 ayat left, about 1h 05m at this pace": the clock, and the
- * time left from the ayat left at the pace of the last twenty minutes, so
- * it slows with the run when the long recordings come up. `marks` is
- * (when, ayat done so far) per chunk, kept here.
- */
-function timeLeft(marks: [number, number][], now: number, done: number, left: number): string {
-  marks.push([now, done]);
-  while (marks.length > 2 && now - marks[1][0] >= PACE_MINUTES * 60_000) marks.shift();
-  const [since, doneThen] = marks[0];
-  const clock = new Date(now).toTimeString().slice(0, 5);
-  if (done <= doneThen || now <= since) return `${clock} · ${left} ayat left`;
-  const minutes = Math.round(((now - since) / 60_000 / (done - doneThen)) * left);
-  return `${clock} · ${left} ayat left, about ${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, "0")}m at this pace`;
 }
 
 async function main() {
@@ -250,7 +233,9 @@ async function main() {
   // --refused run that took 12h20 (Dec 14 2026): the time goes on the ayat
   // read, each read several ways, and --shortest leaves recordings with 40
   // to 55 of them for last. The run says how long is left as it goes
-  // (`timeLeft`), from ayat left at the pace of its last twenty minutes.
+  // (`timeLeft`), from the audio left at the pace of its last twenty
+  // minutes: not ayat (Dec 15 2026: the last ayat are the longest, and a
+  // pace in ayat said 5 pm for a run that ended at 7:15).
   const ayatOf = (d: (typeof due)[number]) => d.only?.length ?? d.timings.length;
   console.log(
     `${tracks.length} timeline(s), ${due.length} to measure (${due.reduce((s, d) => s + ayatOf(d), 0)} ayat, ` +
@@ -332,11 +317,13 @@ async function main() {
   }
   let sinceWrite = 0;
 
-  // Two chunks in a row with nothing fetched or measured: the connection is
-  // gone (Dec 6 2026: the Mac lost DNS overnight twice, and a run spent
-  // hours failing 849 downloads, then failed its write too). Stop, write what
-  // was measured, and exit non-zero; a rerun reads the cache.
-  let deadChunks = 0;
+  // Two chunks' worth of recordings in a row with nothing fetched or
+  // measured: the connection is gone (Dec 6 2026: the Mac lost DNS overnight
+  // twice, and a run spent hours failing 849 downloads, then failed its write
+  // too). Stop, write what was measured, and exit non-zero; a rerun reads the
+  // cache. Counted in recordings, not batches: a long recording is a batch
+  // of its own, and two stalled downloads in a row are not a lost connection.
+  let deadRecordings = 0;
   let stopped = false;
   // One recording's failed download is that recording's: a dropped
   // connection (ECONNRESET) once threw out of here and ended the run
@@ -375,14 +362,19 @@ async function main() {
   // idle; whole recordings are fetched for a few ayat each). One chunk
   // ahead only: the same six downloads at once, one more chunk of temp files.
   const ayatTotal = todo.reduce((s, d) => s + ayatOf(d), 0);
+  const secondsTotal = todo.reduce((s, d) => s + d.seconds, 0);
   let ayatDone = 0;
+  let secondsDone = 0;
   const pace: [number, number][] = [[Date.now(), 0]];
-  let ahead: Promise<LocalCopy[]> | null = todo.length ? fetchGroup(todo.slice(0, chunk)) : null;
+  // At most --chunk recordings and BATCH_AUDIO_SECONDS of audio a batch, a
+  // longer recording alone (lib/word-times.ts says why).
+  const batches = audioBatches(todo, (d) => d.seconds, chunk);
+  let ahead: Promise<LocalCopy[]> | null = batches.length ? fetchGroup(batches[0]) : null;
   try {
-    for (let i = 0; i < todo.length && !stopped; i += chunk) {
-      const group = todo.slice(i, i + chunk);
+    for (let b = 0, i = 0; b < batches.length && !stopped; i += batches[b].length, b++) {
+      const group = batches[b];
       const copies: LocalCopy[] = await ahead!;
-      ahead = i + chunk < todo.length ? fetchGroup(todo.slice(i + chunk, i + 2 * chunk)) : null;
+      ahead = b + 1 < batches.length ? fetchGroup(batches[b + 1]) : null;
       const ready = group.flatMap((d, k) => {
         const c = copies[k];
         if ("reason" in c) {
@@ -427,13 +419,14 @@ async function main() {
               `${parts ? `, ${parts - guessed} in part${guessed ? `, ${guessed} by guess` : ""}` : ""}`,
           );
         }
-        deadChunks = out.some(Boolean) ? 0 : deadChunks + 1;
+        deadRecordings = out.some(Boolean) ? 0 : deadRecordings + group.length;
       } finally {
         await cleanupAll(copies);
       }
       if (wholeMB) console.log(`  fetched ${fetchedMB.toFixed(1)} MB for ${wholeMB.toFixed(1)} MB of recordings read in part`);
       ayatDone += group.reduce((s, d) => s + ayatOf(d), 0);
-      const left = timeLeft(pace, Date.now(), ayatDone, ayatTotal - ayatDone);
+      secondsDone += group.reduce((s, d) => s + d.seconds, 0);
+      const left = timeLeft(pace, Date.now(), secondsDone, secondsTotal - secondsDone, ayatTotal - ayatDone);
       if (left) console.log(`  ${left}`);
       if (sinceWrite >= writeEvery) {
         sinceWrite = 0;
@@ -447,10 +440,10 @@ async function main() {
           console.log(`write failed, kept for later: ${err instanceof Error ? err.message.split("\n").pop() : String(err)}`);
         }
       }
-      if (deadChunks >= 2) {
+      if (deadRecordings >= 2 * chunk) {
         stopped = true;
         failed++;
-        console.log(`nothing fetched or measured in two chunks: stopping at ${i + group.length}/${todo.length} to write`);
+        console.log(`nothing fetched or measured in ${deadRecordings} recordings in a row: stopping at ${i + group.length}/${todo.length} to write`);
       }
     }
   } finally {
