@@ -1,7 +1,8 @@
 import StreakMoon from "@/components/streak-moon";
-import { moonFraction, type DayStatus } from "@/lib/streak";
+import { moonFraction, type WeekDay } from "@/lib/streak";
 
-type Day = { date: string; status: DayStatus };
+/** A day of the row; `today` marks it where the week is Sunday to Saturday (`sundayWeek`). */
+type Day = Pick<WeekDay, "date" | "status"> & { today?: boolean };
 
 /**
  * The phase the moon had on each day of the week shown, so the row is the
@@ -20,7 +21,7 @@ export function phasesFor(week: Day[], streakDays: number): (number | null)[] {
     if (s === "met") {
       out[i] = moonFraction(Math.max(1, count));
       count--;
-    } else if (s === "grace" || s === "today") {
+    } else if (s === "grace" || s === "today" || s === "future") {
       continue;
     } else {
       break;
@@ -30,7 +31,7 @@ export function phasesFor(week: Day[], streakDays: number): (number | null)[] {
 }
 
 /**
- * Seven days, oldest first, each a small moon at its phase. `popToday` draws
+ * Seven days, Sunday to Saturday when given `sundayWeek`, each a small moon at its phase. `popToday` draws
  * today's moon with the pop animation — the celebration's last beat — and is
  * otherwise off, so the sheet's row sits still.
  */
@@ -52,7 +53,7 @@ export default function StreakWeek({
   return (
     <ol className={`flex justify-between ${className}`}>
       {week.map((d, i) => {
-        const isToday = i === week.length - 1;
+        const isToday = d.today ?? i === week.length - 1;
         const phase = phases[i];
         return (
           <li
@@ -72,6 +73,11 @@ export default function StreakWeek({
               ) : d.status === "today" ? (
                 <svg width="28" height="28" viewBox="0 0 100 100" aria-hidden>
                   <circle cx="50" cy="50" r="38" fill="none" stroke="var(--color-accent)" strokeWidth="6" strokeDasharray="6 9" />
+                </svg>
+              ) : d.status === "future" ? (
+                // Still to come this week: a small dot, where a day missed is a full empty ring.
+                <svg width="28" height="28" viewBox="0 0 100 100" aria-hidden>
+                  <circle cx="50" cy="50" r="9" fill="#2c3d4c" />
                 </svg>
               ) : (
                 <svg width="28" height="28" viewBox="0 0 100 100" aria-hidden>

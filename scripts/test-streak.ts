@@ -3,7 +3,7 @@
  * today: M met, s short (listened, under the goal), . nothing, so a failure
  * reads as the week it was.
  */
-import { addDays, computeStreak, isMilestone, moonDay, moonFraction, streakRecord, type Day } from "../lib/streak";
+import { addDays, computeStreak, isMilestone, moonDay, moonFraction, streakRecord, sundayWeek, type Day } from "../lib/streak";
 
 const TODAY = "2026-11-17";
 
@@ -170,6 +170,29 @@ check("month: starts on the 1st", streakRecord([], TODAY, 300).month[0].date, "2
   check("months: across the new year", yearEnd.months?.map((m) => m[0].date).join(" "), "2026-12-01 2027-01-01");
   check("months: none joined = this month only", streakRecord([], TODAY, 300).months?.length, 1);
 }
+// The row is Sunday to Saturday (the owner, Dec 15 2026), built from the
+// last seven days: today where it falls, the days after it still to come.
+{
+  const sw = (pattern: string, today: string, goal = 300) => {
+    const n = pattern.length;
+    const days = [...pattern].flatMap((c, i) =>
+      c === "." ? [] : [{ date: addDays(today, i - (n - 1)), secondsListened: c === "M" ? goal + 60 : 120, goalSeconds: goal }],
+    );
+    const w = sundayWeek(computeStreak(days, today, goal).week);
+    return w.map((d) => ({ met: "M", grace: "g", missed: ".", today: "t", future: "_" })[d.status]).join("") + " " + w.findIndex((d) => d.today);
+  };
+  // 2026-12-13 is a Sunday, 2026-12-19 a Saturday.
+  check("sunday week: Sunday morning, a full week before", sw("MMMMMMs", "2026-12-13"), "t______ 0");
+  check("sunday week: Sunday met", sw("MMMMMMMM", "2026-12-13"), "M______ 0");
+  check("sunday week: Tuesday, met Sunday on", sw("....MMM", "2026-12-15"), "MMM____ 2");
+  check("sunday week: Wednesday, not yet", sw("MMMMMs", "2026-12-16"), "MMMt___ 3");
+  check("sunday week: Saturday, all met", sw("MMMMMMM", "2026-12-19"), "MMMMMMM 6");
+  check("sunday week: Thursday, Monday forgiven", sw("MMMMsMMM", "2026-12-17"), "MgMMM__ 4");
+  check("sunday week: Friday, broke Monday-Tuesday", sw("MMM..MMs", "2026-12-18"), "M..MMt_ 5");
+  check("sunday week: the dates run Sunday to Saturday", sundayWeek(computeStreak([], "2026-12-16", 300).week).map((d) => d.date.slice(8)).join(" "), "13 14 15 16 17 18 19");
+  check("sunday week: an empty view stays empty", sundayWeek([]).length, 0);
+}
+
 const t1 = Date.now();
 check("best: 1,100 days", streakRecord(hist("M".repeat(1100)), TODAY, 300).bestDays, 1100);
 check("record: 1,100 days under 200 ms", Date.now() - t1 < 200 ? "ok" : `${Date.now() - t1} ms`, "ok");

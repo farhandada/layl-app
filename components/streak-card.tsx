@@ -9,7 +9,7 @@ import StreakWaiting from "@/components/streak-waiting";
 import DailyGoal from "@/components/daily-goal";
 import { RemindMeRow } from "@/components/daily-reminder";
 import { useStreak } from "@/components/use-streak";
-import { FULL_MOON_DAYS, moonDay, moonFraction, type StreakView } from "@/lib/streak";
+import { FULL_MOON_DAYS, moonDay, moonFraction, sundayWeek, type StreakView } from "@/lib/streak";
 
 /**
  * The top of Home: one night card holding the streak and, under it, whatever
@@ -85,14 +85,15 @@ export default function StreakCard({
           <span className="flex shrink-0 flex-col items-end" style={{ gap: 8 }}>
             {/* Inline styles, not arbitrary classes: in the iOS Simulator's
                 Safari the dots drew nothing at all while Chrome drew them. */}
-            {/* Each dot carries its day's letter under it (the owner, Dec 15
+            {/* Sunday to Saturday (sundayWeek). Each dot carries its day's letter under it (the owner, Dec 15
                 2026: "make it a lil more obvious what the 7 moons are"), so
                 the row reads as this week and not as a page indicator.
                 Today's letter is green, as its ring is. */}
             <span aria-hidden className="flex items-start" style={{ gap: 6 }}>
-              {(view?.week ?? []).map((d, i, week) => {
-                const isToday = i === week.length - 1; // the week ends today
+              {sundayWeek(view?.week ?? []).map((d) => {
+                const isToday = d.today;
                 const ringed = d.status === "today";
+                const future = d.status === "future";
                 return (
                   <span key={d.date} className="flex flex-col items-center" style={{ width: 10, gap: 4 }}>
                     <span style={{ display: "flex", height: 10, alignItems: "center" }}>
@@ -101,6 +102,7 @@ export default function StreakCard({
                           display: "block",
                           width: ringed ? 10 : 8,
                           height: ringed ? 10 : 8,
+
                           borderRadius: 9999,
                           boxSizing: "border-box",
                           background:
@@ -108,10 +110,11 @@ export default function StreakCard({
                               ? "#bfe9d6"
                               : d.status === "grace"
                                 ? "#5b6774"
-                                : ringed
+                                : ringed || future
                                   ? "transparent"
                                   : "#24323f",
-                          border: ringed ? "2px solid var(--color-accent)" : undefined,
+                          // Still to come this week: an outline, where a day missed is filled.
+                          border: ringed ? "2px solid var(--color-accent)" : future ? "1.5px solid #34495c" : undefined,
                         }}
                       />
                     </span>
@@ -206,7 +209,7 @@ function StreakSheet({ view, onClose }: { view: StreakView; onClose: () => void 
           />
         </div>
 
-        <StreakWeek week={view.week} streakDays={days} className="mt-5 rounded-2xl bg-bg/60 px-2 py-3" />
+        <StreakWeek week={sundayWeek(view.week)} streakDays={days} className="mt-5 rounded-2xl bg-bg/60 px-2 py-3" />
         {moons.length > 0 && <FullMoons moons={moons} days={days} />}
       </div>
       <DailyGoal view={view} className="border-t border-border/60 px-5 pt-4 pb-2" />

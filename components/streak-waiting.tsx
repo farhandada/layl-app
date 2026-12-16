@@ -7,7 +7,7 @@ import StreakMoon, { litPath } from "@/components/streak-moon";
 import StreakWeek from "@/components/streak-week";
 import { MOON_AT, NIGHT_SKY, Sea, Stars } from "@/components/streak-celebration";
 import { usePlayer } from "@/components/player-provider";
-import { moonDay, moonFraction, type StreakView } from "@/lib/streak";
+import { moonDay, moonFraction, sundayWeek, type StreakView } from "@/lib/streak";
 
 /**
  * What the streak reminder opens (the owner's pick 3, "Moon waiting", of
@@ -162,7 +162,7 @@ function Waiting({
         {/* On a short screen the week folds away so the pill below stays
             clear of it; the minutes left are what the reminder asked. */}
         <div className="h-[52px] [@media(max-height:620px)]:hidden">
-          <StreakWeek week={view.week} streakDays={days} />
+          <StreakWeek week={sundayWeek(view.week)} streakDays={days} />
         </div>
         <p className="mt-2.5 border-t border-[#d1fae5]/[0.08] pt-2.5 [@media(max-height:620px)]:mt-0 [@media(max-height:620px)]:border-t-0 [@media(max-height:620px)]:pt-0 text-center text-[13px] font-semibold text-accent tabular-nums">
           {left} min to go today

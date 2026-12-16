@@ -11,7 +11,7 @@ import { localDateKey } from "@/lib/local-date";
 import { onPlayError, onStreakEarned } from "@/lib/streak-event";
 import { useToast } from "@/components/toast-provider";
 import { ReminderOffer } from "@/components/daily-reminder";
-import { FULL_MOON_DAYS, isMilestone, moonDay, moonFraction } from "@/lib/streak";
+import { FULL_MOON_DAYS, isMilestone, moonDay, moonFraction, sundayWeek } from "@/lib/streak";
 import { trackDisplayTitle } from "@/lib/types";
 import { glade, wavePath } from "@/lib/moon-water";
 import { nowPlayingHeld } from "@/lib/now-playing";
@@ -253,9 +253,13 @@ function Moment({ days, onClose }: { days: number; onClose: () => void }) {
   // The week as it stood before today was earned, until today lands in it —
   // and met from then on, whether or not the streak has been fetched again
   // since: this moment only opens once today's goal is met.
-  const week = view?.week.map((d, i) =>
-    i === view.week.length - 1 ? { ...d, status: checked ? ("met" as const) : ("today" as const) } : d,
-  );
+  const week =
+    view &&
+    sundayWeek(
+      view.week.map((d, i) =>
+        i === view.week.length - 1 ? { ...d, status: checked ? ("met" as const) : ("today" as const) } : d,
+      ),
+    );
 
   // The moon: up out of the water, then the wind-up — it sinks a touch,
   // squashes and trembles, more and more — then a jump as it lights.

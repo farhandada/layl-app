@@ -185,6 +185,40 @@ export function computeStreak(days: Day[], today: string, goalToday: number): St
  * isnt that how real life works, also gives more motivation" — past day
  * fourteen there was nothing left to fill.
  */
+export type WeekDay = {
+  date: string;
+  /** "future": a day of this week still to come, drawn as an empty outline. */
+  status: DayStatus | "future";
+  today: boolean;
+};
+
+/**
+ * The week a row of dots or moons draws: Sunday to Saturday, the week this
+ * app uses everywhere (the owner, Dec 13 2026), with today where it falls
+ * and the days after it still to come (the owner, Dec 15 2026). Until then
+ * every row was the last seven days ending today, its letters sliding a day
+ * each morning.
+ *
+ * Built from `StreakView.week` (the last seven days, oldest first, ending
+ * today): Sunday up to today is always inside it, so nothing new is asked
+ * of the server and a view kept on the phone from before draws the same.
+ */
+export function sundayWeek(week: { date: string; status: DayStatus }[]): WeekDay[] {
+  if (week.length === 0) return [];
+  const today = week[week.length - 1].date;
+  const dow = new Date(`${today}T12:00:00`).getDay();
+  const sunday = addDays(today, -dow);
+  const byDate = new Map(week.map((d) => [d.date, d.status]));
+  return Array.from({ length: 7 }, (_, i) => {
+    const date = addDays(sunday, i);
+    return {
+      date,
+      status: i > dow ? "future" : (byDate.get(date) ?? "missed"),
+      today: i === dow,
+    };
+  });
+}
+
 export const FULL_MOON_DAYS = 14;
 
 /** Which day of the current moon this is, 1 to 14; 0 before the first. */

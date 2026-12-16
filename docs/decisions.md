@@ -3819,7 +3819,17 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   first until then) and the Sunday summary notification, which now counts
   the Sunday-to-Saturday week that ended yesterday rather than the seven
   days ending today. Home's seven moons are the last seven days, not a
-  calendar week, and were left. In Past days a week turned (chips swiped or
+  calendar week, and were left. **Until Dec 15 2026**: once the card's dots
+  had their day letters, the owner asked "shouldn't we also start from
+  sunday", and after a board of seven cases (Sunday morning, a whole week,
+  a forgiven miss, a break, joined midweek) said "Ok". Home's dots, the
+  streak sheet's moons, the streak moment and "Moon waiting" now draw
+  Sunday to Saturday (`sundayWeek`, `lib/streak.ts`): today where it falls,
+  days to come an outline on the card and a small dot in the sheet (an
+  empty ring there is a day missed). The cost, said to the owner: on a
+  Sunday the row is one day and last week's run is only in the count. The
+  server still sends the last seven days; Sunday up to today is always
+  inside them, so an old view on a phone draws right. `pnpm test:streak`. In Past days a week turned (chips swiped or
   the arrows) lands on the end nearest where you were: back on that week's
   Saturday, forward on its Sunday. The owner, from the first chip: it
   "shouldn't go to the other Sunday. Rather, it should just go to like the
