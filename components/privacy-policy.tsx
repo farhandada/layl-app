@@ -9,7 +9,7 @@
  * Every line is checked against the code, not written from memory, and has
  * to stay that way: "What we collect" is every table carrying an account in
  * prisma/schema.prisma (Account, Favorite, Playlist, ReciterFollow,
- * ListenDay, ReciterListenDay, TrackState, ClipTaste, ClipThemeTaste,
+ * ListenDay, ReciterListenDay, TrackListenMonth, TrackState, ClipTaste, ClipThemeTaste,
  * PushSubscription,
  * Feedback, LinkRequest, CircleMember; a Circle's own row holds its name and who made
  * it), plus RightsRequest, which has no account but keeps a sender's email
@@ -21,7 +21,7 @@
  * "daily totals for everyone together" is UsageCount (lib/usage-events.ts). A
  * new per-person table, tracker or service means a line here first.
  */
-export const POLICY_UPDATED = "15 December 2026";
+export const POLICY_UPDATED = "16 December 2026";
 export const POLICY_CONTACT = "farhanmdada@gmail.com";
 
 const SUMMARY = [
@@ -88,7 +88,7 @@ export default function PrivacyPolicy() {
           choose (an emblem or an Arabic letter and a colour), and your sign-in code.
         </Item>
         <Item title="Your listening.">
-          What you play and where you left off, how many minutes you listen each day, and, for each reciter in Discover, how
+          What you play and where you left off, how many times you played each recitation in each month (for On repeat), how many minutes you listen each day, and, for each reciter in Discover, how
           long you stay on their passages, how often you swipe past them and when that was last counted, so it
           can offer more of the reciters you listen to. Discover also counts, for you alone, how often you hear through, skip or like
           passages on each of ten broad subjects of the Qur’an, so it can offer more of what you stay on; no

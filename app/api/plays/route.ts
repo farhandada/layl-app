@@ -177,7 +177,21 @@ export async function POST(req: Request) {
   // Once per person per recitation in ten minutes (lib/listening-guard.ts):
   // a loop of starts raised what everyone sees as popular.
   const countedPlay = event === "start" && countsAsPlay(accountId, trackId);
-  const [, , day] = await Promise.all([
+  const [, , , day] = await Promise.all([
+    // This month's plays, for On repeat (TrackListenMonth). Only a counted
+    // play, so a loop of starts can't put something on repeat; never a
+    // clip (returned above). A failed write must not fail the report: the
+    // listening and the resume point matter more than a ranking.
+    countedPlay && localDate
+      ? prisma.trackListenMonth
+          .upsert({
+            where: { accountId_month_trackId: { accountId, month: localDate.slice(0, 7), trackId } },
+            create: { accountId, month: localDate.slice(0, 7), trackId, plays: 1 },
+            update: { plays: { increment: 1 } },
+            select: { plays: true },
+          })
+          .catch((err) => console.error("track listen month:", err))
+      : null,
     prisma.track.update({
       where: { id: trackId },
       data: {

@@ -167,6 +167,7 @@ model Track {
   playlistTracks PlaylistTrack[]
   favorites      Favorite[]
   trackStates    TrackState[]
+  trackListenMonths TrackListenMonth[]
 
   // A given stretch of a given source can only be imported once. Rows with a
   // null sourceUrl (seeded tracks) are unconstrained, which is what we want.
@@ -329,6 +330,7 @@ model Account {
   circleListenDays  CircleListenDay[]
   reciterListenDays ReciterListenDay[]
   trackStates       TrackState[]
+  trackListenMonths TrackListenMonth[]
   pushSubscriptions PushSubscription[]
   feedback          Feedback[]
   circleMembers     CircleMember[]
@@ -505,6 +507,27 @@ model ReciterListenDay {
   @@id([accountId, date, reciterId])
   // Drives the reciter profile's monthly total.
   @@index([reciterId])
+}
+
+// How often one person started each recitation in a month: On repeat, ranked
+// on this month's plays like Spotify's, not TrackState.playCount's all-time
+// total that kept November's favourites on top for good (the owner, Dec 16
+// 2026, pick 3). A month, never a day: no table keeps which recitations a
+// day held (the calendar's day sheet rule), and a month is all On repeat
+// reads. `month` is the phone's local date's "YYYY-MM", like ListenDay.
+model TrackListenMonth {
+  accountId String
+  month     String
+  trackId   String
+
+  /// Starts counted as plays (`countsAsPlay`: once per ten minutes).
+  plays Int @default(0)
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  track   Track   @relation(fields: [trackId], references: [id], onDelete: Cascade)
+
+  @@id([accountId, month, trackId])
+  @@index([trackId])
 }
 
 /// What kind of note a Suggestion is. Fixed set rather than free text so the

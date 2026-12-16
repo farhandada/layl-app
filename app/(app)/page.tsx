@@ -28,6 +28,7 @@ import {
   getHasNeverListened,
   getMostListenedReciters,
   getMostPlayedTracks,
+  getOnRepeatTracks,
   getHomeStreak,
   getPopularReciters,
   getPopularTracks,
@@ -82,7 +83,7 @@ export default async function HomePage({
   const [firstOpenReciters, firstOpenCode] = firstOpen
     ? await Promise.all([getPopularReciters(12), currentInviteCode()])
     : [[], null];
-  const [recent, continueListening, mostListened, onRepeat, streak, kahf, popular, popularTracks, neverListened, welcomeTracks, circles, mostListenedEver] = await Promise.all([
+  const [recent, continueListening, mostListened, onRepeat, mostPlayed, streak, kahf, popular, popularTracks, neverListened, welcomeTracks, circles, mostListenedEver] = await Promise.all([
     // Deliberately few: this used to dominate the page.
     getRecentTracks(4),
     // The signed-in account's own (TrackState), tester or owner.
@@ -93,7 +94,11 @@ export default async function HomePage({
     // Ten: the first six are the grid (three rows, enough for "the usual"
     // without becoming a second library on Home), and all ten are behind its
     // See all, which opens over Home with nothing to fetch (ON_REPEAT_TILES).
-    getMostPlayedTracks(10),
+    // This month's plays, topped up from lately (lib/on-repeat.ts).
+    getOnRepeatTracks(10),
+    // All-time: whether this account has a past at all, so a month with
+    // nothing played yet is not a new account's Home.
+    getMostPlayedTracks(2),
     getHomeStreak(),
     getKahfDue(at),
     getPopularReciters(6),
@@ -111,13 +116,19 @@ export default async function HomePage({
   // A Home with nothing of the account's own — a new tester — leads with what
   // everyone plays most, instead of opening on the streak and lists further
   // down. Gone once Pick up or On repeat has something to show.
-  const isNew = continueListening.length === 0 && onRepeat.length < 2;
+  const isNew = continueListening.length === 0 && mostPlayed.length < 2;
   const inProgress = continueListening.slice(1);
   // Not what the card and Also in progress already show (lib/home-shelves.ts).
   const repeats = repeatTiles(onRepeat, continueListening, ON_REPEAT_TILES);
   // What the play pill starts with when nothing is in progress.
   const startTracks =
-    neverListened && welcomeTracks.length > 0 ? welcomeTracks : onRepeat.length > 0 ? onRepeat : popularTracks;
+    neverListened && welcomeTracks.length > 0
+      ? welcomeTracks
+      : onRepeat.length > 0
+        ? onRepeat
+        : mostPlayed.length > 0
+          ? mostPlayed
+          : popularTracks;
 
   return (
     <div className="mx-auto max-w-5xl px-4 pt-4 md:px-8 md:pt-10">

@@ -5806,6 +5806,24 @@ things; the owner asked for 1 to 4 fixed and stills for 5 to 7.
   ten. The owner's rule of Nov 2026 allowed a recitation in two sections of
   one screen; it still may be (Recently added is untouched: it answers
   "what is new"). `pnpm test:home-shelves`.
+- **On repeat is this month's plays** (`TrackListenMonth`,
+  `lib/on-repeat.ts`, `getOnRepeatTracks`, Dec 16 2026). The owner: "i
+  haven't listened to those jawns in a while". It ranked
+  `TrackState.playCount`, an all-time total, so November's favourites held
+  the tiles for good. Three were offered: 1, only what was played in the
+  last 30 days (no new table); 2, an all-time count that fades; 3, count
+  each month's plays like Spotify's. They picked 3. Kept per month, not
+  per day: the calendar's day sheet promises no table keeps a day's
+  recitations, and a month is all On repeat reads. Counted only on a play
+  `countsAsPlay` counts (once in ten minutes), never a Discover clip, and a
+  failed write never fails the report. A month starts empty (and did the
+  day it shipped), so rows after this month's are topped up from what was
+  played in the last 30 days by all-time plays; nothing unplayed for a
+  month comes back. A new account's Home (`isNew`) and the play pill's
+  last fallback still read all-time, or a quiet month would show a
+  listener the welcome Home. The timings page keeps all-time. Privacy
+  policy line and date (16 Dec), tester reset, `test:listening-private`
+  updated. `pnpm test:on-repeat` (fails 6 of 11 on the old ranking).
 - **The ⋮ menu offers nowhere you already are, and no dead row.** "Go to
   reciter" is gone on that reciter's page and "Go to surah" on that
   surah's (`usePathname`). **Share, greyed out with "Coming soon" at the

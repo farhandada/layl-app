@@ -9,6 +9,7 @@ import { prisma } from "@/lib/prisma";
 import { cookies } from "next/headers";
 import { currentAccount } from "@/lib/account";
 import { localDateKey } from "@/lib/local-date";
+import { onRepeatOrder, RECENT_DAYS } from "@/lib/on-repeat";
 import { dateKeyIn, TIME_ZONE_COOKIE } from "@/lib/time-zone";
 import { getProfileStreak, getStreak } from "@/lib/listen-days";
 import type { ProfileStreak, StreakView } from "@/lib/streak";
@@ -838,8 +839,9 @@ export async function getMostListenedReciters(
 }
 
 /**
- * The recitations this person played most, all-time: Home's On repeat, and
- * the longer list behind its "See all" on the account screen.
+ * The recitations this person played most, all-time: what the timings page
+ * offers to mark, and whether Home treats them as new. Home's On repeat is
+ * this month's instead (`getOnRepeatTracks`).
  *
  * All-time because that is what is recorded: TrackState.playCount is a running
  * total with no per-month split, so this can't honestly be "this month" the
@@ -855,6 +857,48 @@ export async function getMostPlayedTracks(limit = 5): Promise<PlayerTrack[]> {
     include: { track: { include: trackIncludeFor(accountId), omit: TRACK_OMIT } },
   });
   return states.map((s) => toPlayerTrack(s.track));
+}
+
+/**
+ * Home's On repeat and its See all: this month's plays first, topped up from
+ * what was played lately (lib/on-repeat.ts). The month is the phone's, off
+ * the time-zone cookie as the streak reads it; before a phone has set one,
+ * the server's.
+ */
+export async function getOnRepeatTracks(limit = 10): Promise<PlayerTrack[]> {
+  const { accountId } = await currentAccount();
+  let zone: string | undefined;
+  try {
+    zone = (await cookies()).get(TIME_ZONE_COOKIE)?.value;
+  } catch {
+    zone = undefined;
+  }
+  const month = (dateKeyIn(zone) ?? localDateKey()).slice(0, 7);
+  const since = new Date(Date.now() - RECENT_DAYS * 86_400_000);
+  const [monthRows, states] = await Promise.all([
+    prisma.trackListenMonth.findMany({
+      where: { accountId, month, track: publishedWhere() },
+      select: { trackId: true, plays: true },
+    }),
+    // Both what this month's rows need for ties and the top-up: anything
+    // this month was played this month, so the last 31 days hold it all.
+    prisma.trackState.findMany({
+      where: { accountId, playCount: { gt: 0 }, lastPlayedAt: { gte: new Date(since.getTime() - 86_400_000) }, track: publishedWhere() },
+      select: { trackId: true, playCount: true, lastPlayedAt: true },
+    }),
+  ]);
+  const ids = onRepeatOrder(monthRows, states, limit);
+  if (ids.length === 0) return [];
+  const tracks = await prisma.track.findMany({
+    where: { id: { in: ids } },
+    include: trackIncludeFor(accountId),
+    omit: TRACK_OMIT,
+  });
+  const byId = new Map(tracks.map((t) => [t.id, t]));
+  return ids.flatMap((id) => {
+    const t = byId.get(id);
+    return t ? [toPlayerTrack(t)] : [];
+  });
 }
 
 

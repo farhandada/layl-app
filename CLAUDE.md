@@ -38,7 +38,7 @@ These have been stated repeatedly. Don't re-litigate them.
 - **The owner never sees one person's listening, in the app or through
   Claude.** Standing instruction (Nov 25 2026, reworked by the owner Dec 9
   2026: "i can have general info just not about a specific individual").
-  Claude may read `ListenDay`, `CircleListenDay`, `ReciterListenDay`, `TrackState`, `Favorite`,
+  Claude may read `ListenDay`, `CircleListenDay`, `ReciterListenDay`, `TrackListenMonth`, `TrackState`, `Favorite`,
   `Playlist`/`PlaylistTrack`, `ReciterFollow`, `ClipTaste`, `ClipThemeTaste`
   and circle standings **only inside one aggregate query** and report only
   the app-wide figure (total hours, how many accounts listened). Never a row,
@@ -568,6 +568,10 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   `staleTimes` comment before raising it. **A deploy must not empty the phone**
   (`warmShell`); `pnpm test:sw` after touching the worker.
 - **Each kind of list has one home across tabs**; previews link with See all.
+- **On repeat is this month's plays** (`TrackListenMonth`, `lib/on-repeat.ts`,
+  the owner's pick 3, Dec 16 2026), topped up from the last 30 days, never
+  all-time. Kept by month, never by day (the day sheet's rule). Whether Home
+  is a new account's still reads all-time (`pnpm test:on-repeat`).
 - Home, Library, Search, first-open, sign-in, streak (moon of 14 days),
   follow-along and Discover layouts are the owner's picks from numbered
   mock-ups; see decisions.md before redrawing any. When a redraw is turned down
