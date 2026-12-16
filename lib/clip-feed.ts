@@ -94,6 +94,36 @@ const MAX_DRAWS = 4;
  */
 let worded: { ids: Set<string>; until: number } | null = null;
 const WORDED_MS = 2 * 60_000;
+/**
+ * Every recording Discover may draw from, kept as `worded` is: the same for
+ * every listener, and read on every draw (up to MAX_DRAWS a page) it was
+ * ~3,100 rows, about 200 KB, each time.
+ */
+let candidates: { rows: { id: string; reciterId: string; surahNumber: number | null }[]; until: number } | null = null;
+async function candidateTracks() {
+  if (candidates && candidates.until > Date.now() && process.env.NODE_ENV === "production") return candidates.rows;
+  const rows = await prisma.track.findMany({
+    where: { publishedAt: { not: null }, surahNumber: { not: null }, ayahTimings: { not: Prisma.DbNull } },
+    select: { id: true, reciterId: true, surahNumber: true },
+  });
+  candidates = { rows, until: Date.now() + WORDED_MS };
+  return rows;
+}
+
+/** What a passage is cut from: the timeline and what places it. */
+const TIMING_SELECT = {
+  id: true,
+  ayahTimings: true,
+  editMap: true,
+  durationSeconds: true,
+  surahNumber: true,
+  sourceUrl: true,
+  sourceStartSeconds: true,
+} as const;
+type TimingRow = Prisma.TrackGetPayload<{ select: typeof TIMING_SELECT }>;
+/** Read ahead when a queue runs past what the first read took. */
+const LOAD_MORE = 4;
+
 async function wordedTracks(): Promise<Set<string>> {
   if (worded && worded.until > Date.now() && process.env.NODE_ENV === "production") return worded.ids;
   const rows = await prisma.$queryRaw<{ id: string }[]>`
@@ -219,10 +249,7 @@ async function drawClipFeed({
   const outsideSince = new Date(now - OUTSIDE_DAYS * 86_400_000).toISOString().slice(0, 10);
   // This account's rows only, every one of them: see the comment above.
   const [candidates, follows, listened, tastes, hearts, themeTastes, withWords] = await Promise.all([
-    prisma.track.findMany({
-      where: { publishedAt: { not: null }, surahNumber: { not: null }, ayahTimings: { not: Prisma.DbNull } },
-      select: { id: true, reciterId: true, surahNumber: true },
-    }),
+    candidateTracks(),
     prisma.reciterFollow.findMany({ where: { accountId }, select: { reciterId: true } }),
     // Listening to the reciter anywhere in Layl this last month. Discover's
     // own minutes are in it too: time listened is the point.
@@ -374,24 +401,27 @@ async function drawClipFeed({
   // Asked for (development only): every recording of that surah ahead of
   // the draw, since the first may have no measured timeline.
   const asked = pick ? eligible.filter((c) => c.surahNumber === pick.surah).map((c) => c.id) : [];
-  const ids = [...new Set([...asked, ...likedQueue, ...otherQueue])];
-  const [timings, tracks] = await Promise.all([
-    prisma.track.findMany({
-      where: { id: { in: ids }, publishedAt: { not: null } },
-      select: {
-        id: true,
-        ayahTimings: true,
-        editMap: true,
-        durationSeconds: true,
-        surahNumber: true,
-        sourceUrl: true,
-        sourceStartSeconds: true,
-      },
-    }),
-    getTracksByIds(ids),
-  ]);
-  const timingOf = new Map(timings.map((t) => [t.id, t]));
-  const trackOf = new Map(tracks.map((t) => [t.id, t]));
+  // Timelines are read as the page needs them, a few at a time, never the
+  // whole spare queue: a page of 8 used about 10 of the ~40 it drew, and
+  // reading all 40 timelines (11 KB each, 95 KB for Al-Baqarah) on every
+  // draw is what spent Neon's 5 GB of transfer by Dec 16 2026.
+  const timingOf = new Map<string, TimingRow>();
+  const trackOf = new Map<string, Awaited<ReturnType<typeof getTracksByIds>>[number]>();
+  const loaded = new Set<string>();
+  const load = async (want: string[]) => {
+    const miss = [...new Set(want)].filter((id) => !loaded.has(id));
+    if (miss.length === 0) return;
+    for (const id of miss) loaded.add(id);
+    const [timings, tracks] = await Promise.all([
+      prisma.track.findMany({
+        where: { id: { in: miss }, publishedAt: { not: null } },
+        select: TIMING_SELECT,
+      }),
+      getTracksByIds(miss),
+    ]);
+    for (const t of timings) timingOf.set(t.id, t);
+    for (const t of tracks) trackOf.set(t.id, t);
+  };
 
   const feed: FeedClip[] = [];
   /** The passage of this recording for the feed, or null where it holds none. */
@@ -475,6 +505,17 @@ async function drawClipFeed({
       }),
     };
   };
+  // The places first, so the first read takes about what the page will use
+  // from each queue (one in five holds no passage), in one round trip.
+  const places = likedPlaces(count, share, Math.random());
+  const wanted = (n: number) => Math.ceil(n * 1.25) + 1;
+  const likedN = places.filter(Boolean).length;
+  await load([
+    ...asked,
+    ...likedQueue.slice(0, wanted(likedN)),
+    ...otherQueue.slice(0, wanted(places.length - likedN)),
+  ]);
+
   // The asked-for passage first, from the first recording that holds it.
   const used = new Set<string>();
   for (const id of asked) {
@@ -485,19 +526,20 @@ async function drawClipFeed({
   }
   // Then each place from its own queue, and from the other once its own
   // has run dry (nobody liked yet, or a Following tab of liked reciters).
-  const next = (queue: string[]): FeedClip | null => {
+  const next = async (queue: string[]): Promise<FeedClip | null> => {
     while (queue.length) {
       const id = queue.shift()!;
       if (used.has(id)) continue;
       used.add(id);
+      if (!loaded.has(id)) await load([id, ...queue.filter((q) => !used.has(q)).slice(0, LOAD_MORE - 1)]);
       const clip = passageOf(id);
       if (clip) return clip;
     }
     return null;
   };
-  for (const forLiked of likedPlaces(count - feed.length, share, Math.random())) {
+  for (const forLiked of places.slice(0, count - feed.length)) {
     const [own, other] = forLiked ? [likedQueue, otherQueue] : [otherQueue, likedQueue];
-    const clip = next(own) ?? next(other);
+    const clip = (await next(own)) ?? (await next(other));
     if (!clip) break;
     feed.push(clip);
   }

@@ -6055,3 +6055,25 @@ circle, then the page came in blue. It is now inside `ProfileColour` (with
 its halo with its pencil, all known on the phone before the page answers.
 Checked on a production build with the page held 5s: the loading screen is
 the picture's colour and arriving swells nothing.
+
+- **Neon's transfer ran out; Discover reads only the timelines it uses**
+  (Dec 16 2026). Neon paused project `quran-app` at 5 GB of public network
+  transfer on Dec 16 (compute 51.75 CU-h; the database is 37 MB, so it was
+  reads, not size). The owner picked moving to a new free project (`layl`,
+  Postgres 17, Ohio; Neon's plans page: the allowance is per project) over
+  Launch (no minimum, ~$8–10/month of compute) or waiting for Jan 1. A
+  pg_dump taken minutes before the pause (12:28 CT, pg_dump 18 from libpq;
+  the @16 one refuses a 17 server) was restored; switched in the VM's
+  `.env.production`, `.env.worker` and the `DATABASE_URL` secret, and the
+  nightly backup run by hand against it. Every timeline read once is 34 MB
+  on the wire (avg 11 KB, Al-Baqarah 95 KB). Discover's draw read all ~40
+  spare recordings' timelines to fill 8 slides, and every draw (up to 4 a
+  page) re-read the ~3,100 candidate rows. Now the first read takes about
+  what the page will use from each queue (places × 1.25 + 1), more four at a
+  time as a queue runs on, and the candidates are kept two minutes as
+  `worded` is. Measured over 10 real pages each against production, Track
+  reads as JSON: 644 KB a page before, 177 KB after, 80 slides both. Still
+  unmeasured per source: this Mac's library-wide runs against production
+  (a words or alignment run reads every timeline, 34 MB, once) and the
+  nightly dump (~37 MB). Watch Neon's usage page in the first week of
+  January.

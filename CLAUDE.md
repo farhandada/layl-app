@@ -542,6 +542,10 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   owner's pick 3, Dec 14 2026); never when met or already playing. A hash,
   not a query: the worker's kept Home is matched by address
   (`pnpm test:phone streakreminder`).
+- **Neon's free plan is 5 GB of transfer a month per project**: the old
+  project paused at it on Dec 16 2026 and production moved to project
+  `layl`. Never read timelines (`ayahTimings`, 11 KB each, 34 MB for the
+  library) you won't use; Discover reads them as it fills a page.
 - **Anything reading the DB on a timer must let Neon sleep**
   (`lib/push-schedule.ts`, `lib/db-activity.ts`, queries `quietly`); the
   allowance running out takes the site down.
