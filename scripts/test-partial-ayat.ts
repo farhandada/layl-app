@@ -192,5 +192,15 @@ const chunk = (ws: string[], n = 6) => Array.from({ length: Math.ceil(ws.length 
   check("excerpt ending on 2:29's first 6 words: lit", c ? c.timings.map((t) => t.ayah).join(",") : "none", "27,28");
 }
 
+// ---- ayah-align: why 79:33 needs recitedWhole at all. Ahmad's An-Nazi'at
+// (filed 20-33), whisper's fine-tune transcript of Dec 16 2026: 79:33 came
+// back "فسعل لكم ولأن آمكم", its last word split, no three words in a row,
+// so the timeline stopped at 32.
+{
+  const segs = JSON.parse(readFileSync(path.join(__dirname, "fixtures", "align-naziat-20-33-whisper.json"), "utf8"));
+  const a = alignAyat(segs, 79, { startAyah: 20 });
+  check("naziat: whisper's matcher ends at 79:32, 79:33 never matched", a ? `${a.firstAyah}-${a.lastAyah}` : "none", "20-32");
+}
+
 console.log(fail ? `\n${fail} FAILING` : "\nall partial-ayat checks passed");
 process.exit(fail ? 1 : 0);

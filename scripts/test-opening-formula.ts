@@ -10,7 +10,10 @@
  *
  *   pnpm test:opening-formula
  */
-import { basmalaHeard, opensOnFormula } from "../lib/detect-audio";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { alignAyat, measuredPaceFits } from "../lib/ayah-align";
+import { basmalaHeard, opensOnFormula, type TranscriptSegment } from "../lib/detect-audio";
 
 let fail = 0;
 function check(label: string, got: boolean, want: boolean) {
@@ -53,6 +56,30 @@ check(
   basmalaHeard({ heard: true, endsAt: 4.2, opensOnFormula: true }, null),
   true,
 );
+check(
+  "a refine: no transcript, the stored timeline's Basmala row stands in",
+  basmalaHeard(general("بسم الله ورحماً وحيم"), null, true),
+  true,
+);
+check("a refine with a stored Basmala, the general model hearing none: not said", basmalaHeard(general("لم يكن الذين"), null, true), false);
+
+// Why the line matters. Al-Bayyinah's whisper transcript (the fine-tune,
+// Dec 16 2026) puts ayah 1 at 3.49s, inside the formula: without a Basmala
+// line that early seed let forced alignment lay "lam yakun" over "ar-rahim".
+{
+  const segments = JSON.parse(readFileSync(path.join(__dirname, "fixtures", "align-bayyinah-whisper.json"), "utf8")) as TranscriptSegment[];
+  const a = alignAyat(segments, 98, { startAyah: null });
+  const first = a?.timings[0];
+  check("Al-Bayyinah: whisper seeds ayah 1 inside the Basmala (before 5.25s)", !!first && first.ayah === 1 && first.startSeconds < 5.25, true);
+  check("Al-Bayyinah: the fine-tune's first line is the second witness", basmalaHeard(general("بسم الله ورحماً وحيم"), segments[0].text), true);
+}
+
+// The pace a Basmala heard on the second witness is held to (20 letters).
+check("Al-Bayyinah's Basmala, 1.70 to 6.02, median 4.5: kept", measuredPaceFits(20, 4.32, 4.5, 4), true);
+check("Ash-Shu'ara's absent one, 0.00 to 1.22, median 4.5: withdrawn", measuredPaceFits(20, 1.22, 4.5, 4), false);
+check("a short clip (no median): 4.32s kept", measuredPaceFits(20, 4.32, null, 4), true);
+check("a short clip (no median): 1.22s withdrawn", measuredPaceFits(20, 1.22, null, 4), false);
+check("nothing measured: withdrawn", measuredPaceFits(20, 0, 4.5, 4), false);
 check("a line opening on bismillah opens on the formula", opensOnFormula("بسم الله ورحماً وحيم"), true);
 check("a line opening on the ayah does not", opensOnFormula("لم يكن الذين كفروا"), false);
 

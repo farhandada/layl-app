@@ -562,9 +562,19 @@ export type OpeningFormula = {
  * opens on "سبحان" and stays as it was. Two models, two readings: an
  * isti'adha or a talk opens on neither.
  */
-export function basmalaHeard(opening: OpeningFormula, alignmentFirstLine: string | null | undefined): boolean {
+export function basmalaHeard(
+  opening: OpeningFormula,
+  alignmentFirstLine: string | null | undefined,
+  /**
+   * A refine transcribes nothing, so it has no fine-tune line: a Basmala
+   * row the stored timeline already holds (put there by an alignment that
+   * had both witnesses) stands in for it.
+   */
+  storedFormula = false,
+): boolean {
   if (opening.heard) return true;
-  return opening.opensOnFormula && !!alignmentFirstLine && readsAsBasmala(alignmentFirstLine);
+  if (!opening.opensOnFormula) return false;
+  return storedFormula || (!!alignmentFirstLine && readsAsBasmala(alignmentFirstLine));
 }
 
 /**

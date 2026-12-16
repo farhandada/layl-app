@@ -227,6 +227,35 @@ const MAX_HOLD_SECONDS = 5;
 export const MIN_ALIGNMENT_COVERAGE = 0.5;
 
 /**
+ * Letters a second inside which an ayah (or the Basmala) measured by forced
+ * alignment is believed at all. Measured Dec 16 2026 on Ahmad's four TikToks:
+ * every ayah between 2.0 and 8.1 letters a second, medians 3.1-5.2. The
+ * absent Basmala forced into Ash-Shu'ara's opening measured 20 letters in
+ * 1.22s, 16.4 a second, which a 4x band round a 4.5 median would let through.
+ */
+const BELIEVABLE_PACE = { min: 1, max: 12 };
+
+/**
+ * Whether text forced alignment placed was measured at a pace it could have
+ * been said at: inside BELIEVABLE_PACE always, and within `ratio` of the
+ * recording's own median where there is one (under five timed ayat there
+ * isn't, and the absolute band alone decides). Forced alignment must place
+ * every line it is given, so text that wasn't there still comes back timed;
+ * this is how alignTrack tells.
+ */
+export function measuredPaceFits(
+  letters: number,
+  seconds: number,
+  median: number | null,
+  ratio: number,
+): boolean {
+  if (!(seconds > 0) || !(letters > 0)) return false;
+  const pace = letters / seconds;
+  if (pace < BELIEVABLE_PACE.min || pace > BELIEVABLE_PACE.max) return false;
+  return !median || (pace <= median * ratio && pace >= median / ratio);
+}
+
+/**
  * How far an ayah's start may be moved to land on a real pause.
  *
  * The estimate comes from whisper's per-token times, which are a by-product of

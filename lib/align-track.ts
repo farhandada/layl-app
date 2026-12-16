@@ -24,6 +24,7 @@ import os from "node:os";
 import path from "node:path";
 import {
   alignAyat,
+  measuredPaceFits,
   snapToPauses,
   withMeasuredTimes,
   MIN_ALIGNMENT_COVERAGE,
@@ -490,7 +491,13 @@ export async function alignTrack(
         located.firstAyah <= 1 + MAX_DROPPED_OPENING_AYAT
           ? await openingFormula(copy.filePath)
           : { heard: false, endsAt: 0, opensOnFormula: false };
-      const formulaHeard = basmalaHeard(opening, alignmentFirstLine);
+      // On a refine there is no transcript; a Basmala the stored timeline
+      // already carries stands in for the fine-tune's reading.
+      const formulaHeard = basmalaHeard(
+        opening,
+        alignmentFirstLine,
+        !!reusable?.timings.some((t) => t.ayah === 0),
+      );
       // Heard on the second witness only: what forced alignment measures of
       // it is checked below before it is believed.
       const formulaOnSecondWitness = formulaHeard && !opening.heard;
@@ -612,8 +619,7 @@ export async function alignTrack(
         const next = [...measured.entries()].filter(([a]) => a > 0).sort((x, y) => x[1].startSeconds - y[1].startSeconds)[0];
         const median = medianPace(located.surahNumber, timings);
         const seconds = at && next ? next[1].startSeconds - at.startSeconds : 0;
-        const pace = seconds > 0 ? arabicWords(basmala).join("").length / seconds : Infinity;
-        if (!median || pace > median * MAX_PACE_RATIO || pace < median / MAX_PACE_RATIO) {
+        if (!measuredPaceFits(arabicWords(basmala).join("").length, seconds, median, MAX_PACE_RATIO)) {
           console.warn(`  withdrew the Basmala: measured over ${seconds.toFixed(2)}s, not this reciter's pace`);
           useFormula = false;
           ({ measured, basmala } = await align(recover));
@@ -649,8 +655,7 @@ export async function alignTrack(
         const at = measured.get(closing.ayah);
         const median = medianPace(located.surahNumber, timings);
         const seconds = at && at.endSeconds !== null ? at.endSeconds - at.startSeconds : 0;
-        const pace = seconds > 0 ? ayahLetters(located.surahNumber, closing.ayah) / seconds : Infinity;
-        closingKept = !!median && pace <= median * MAX_PACE_RATIO && pace >= median / MAX_PACE_RATIO;
+        closingKept = measuredPaceFits(ayahLetters(located.surahNumber, closing.ayah), seconds, median, MAX_PACE_RATIO);
         if (!closingKept) {
           console.warn(`  withdrew closing ayah ${closing.ayah}: measured pace not this reciter's`);
           measured.delete(closing.ayah);

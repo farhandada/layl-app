@@ -743,7 +743,12 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   within 4x of the recording's median pace, or it is withdrawn and the
   alignment re-run without it. Re-aligned: Al-Bayyinah 0 at 1.70, 1 at 5.87
   (the onset after the quiet); An-Naba gained its Basmala row with ayah 1
-  still at 5.41; Al-Isra byte-for-byte as before.
+  still at 5.41; Al-Isra byte-for-byte as before. The pace test is
+  `measuredPaceFits`: inside 1-12 letters a second always (every ayah of
+  Ahmad's four measured 2.0-8.1; Ash-Shu'ara's forced-in Basmala was 16.4,
+  which 4x round a 4.5 median would pass), and within 4x of the median where
+  five ayat give one. A refine has no transcript: a stored Basmala row stands
+  in for the fine-tune's reading.
 - **Ayah timings are stored in original offsets** (`Track.ayahTimings`), the
   same frame as `editMap` and for the same reason — a save re-renders from the
   original. `app/api/tracks/[id]/ayat` is the only place that converts, joining
