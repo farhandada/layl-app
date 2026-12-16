@@ -5614,6 +5614,18 @@ check on his account at his own ask, the exception added that day): none
 of his recitations was left partway; each was played to the end, left in
 the first 30 seconds, or left within sight of the end.
 
+Dec 16 2026: renamed **Continue**. The owner didn't get the concept from
+"Up next" (it read as a queue) and asked for a "last played by this
+reciter" too. Looked at how others keep a place in one show: TV apps' series
+button says "Resume S1:E3" or "Play S1:E4"; Apple Podcasts' show button
+turns to "Resume"; Spotify's artist page has no last played (users ask for
+it in its forums); Pocket Casts has no next-unplayed on a show page; the
+Quran apps found resume the last surah overall, never per reciter. So last
+played is folded into the one row's grey line, not a second row: left
+partway the last played *is* the row ("Left at 12:30"), finished it is
+spent and only says what the row follows ("After Al-Baqarah · 32:10").
+The reciter's name leaves that line on their own page. The owner's yes.
+
 ### Discover: whose voice comes next (Dec 13 2026)
 
 The owner: "a friend doesnt get the algoruth for discober… ask me hella

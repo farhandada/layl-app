@@ -55,15 +55,19 @@ export function ResumeRow({
   length,
   playing,
   onPlay,
+  line,
 }: {
   track: PlayerTrack;
   heard?: number;
+  /** The grey line in place of reciter and time, where the reciter goes without saying (their own page). */
+  line?: string;
   /** The player's own length, for the one loaded with none stored. */
   length?: number;
   playing: boolean;
   onPlay: () => void;
 }) {
-  const { partway, percent, label } = progressOf(track, heard, length);
+  const { partway, percent, label: time } = progressOf(track, heard, length);
+  const label = line ?? time;
   return (
     <button
       onClick={onPlay}
@@ -78,8 +82,7 @@ export function ResumeRow({
           <SurahArabic number={track.surahNumber} className="text-base font-normal text-muted" />
         </span>
         <span className="mt-0.5 block truncate text-xs text-muted">
-          {track.reciterName}
-          {label ? ` · ${label}` : ""}
+          {line ?? `${track.reciterName}${time ? ` · ${time}` : ""}`}
         </span>
         {partway && (
           <span className="mt-2 block h-1 w-full overflow-hidden rounded-full bg-surface-2">

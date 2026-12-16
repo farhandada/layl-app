@@ -213,7 +213,7 @@ export async function POST(req: Request) {
         lastPlayedAt: now,
         playCount: event === "start" ? 1 : 0,
         // A first "start" writes 0, not nothing: null means heard to the
-        // end, and the reciter page's Up next (lib/reciter-place.ts) must not
+        // end, and the reciter page's Continue (lib/reciter-place.ts) must not
         // skip past one only tapped (Dec 12 2026).
         ...(event === "start" ? { resumePositionSeconds: 0 } : position),
       },

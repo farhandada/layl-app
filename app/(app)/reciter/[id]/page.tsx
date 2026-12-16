@@ -56,7 +56,7 @@ export default async function ReciterPage({ params }: Props) {
     canEdit ? getReciterDeleteCount(id) : null,
     isFollowing(id),
     getPopularReciterTracks(id),
-    // Your own last recitation of theirs, for Up next.
+    // Your own last recitation of theirs, for Continue.
     getReciterLastPlayed(id),
   ]);
 

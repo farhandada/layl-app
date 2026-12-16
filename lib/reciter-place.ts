@@ -22,15 +22,20 @@ export type LastPlayed = {
   atSeconds: number;
 };
 
-export type Place<T> = { track: T; index: number; startAt: number; partway: boolean };
+/**
+ * `after`: the one finished, when the bookmark moved past it, so the row can
+ * say what it follows ("After Al-Baqarah"): last played folded into the one
+ * row, as a series page's button does (Dec 16 2026), not a second row.
+ */
+export type Place<T> = { track: T; index: number; startAt: number; partway: boolean; after: T | null };
 
 export function placeIn<T extends { id: string }>(tracks: T[], last: LastPlayed | null): Place<T> | null {
   if (!last) return null;
   const i = tracks.findIndex((t) => t.id === last.trackId);
   if (i < 0) return null;
   if (!last.finished) {
-    return { track: tracks[i], index: i, startAt: last.atSeconds, partway: last.atSeconds > 0 };
+    return { track: tracks[i], index: i, startAt: last.atSeconds, partway: last.atSeconds > 0, after: null };
   }
   const next = i + 1;
-  return next < tracks.length ? { track: tracks[next], index: next, startAt: 0, partway: false } : null;
+  return next < tracks.length ? { track: tracks[next], index: next, startAt: 0, partway: false, after: tracks[i] } : null;
 }

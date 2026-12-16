@@ -628,10 +628,11 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   iPhone alert, "10 min starting tomorrow" (their words; "today" when today
   isn't met, the server's rule). No pills, no confirm sheet with a green
   button: those read "too AI" (`pnpm test:phone goal`).
-- **A reciter's page has Up next, your bookmark in them** (the owner's
-  pick, Dec 12 2026; `lib/reciter-place.ts`, `components/reciter-place.tsx`):
-  the one after the last you finished, in the page's order, or the one left
-  partway. `TrackState.resumePositionSeconds` null means **heard to the
+- **A reciter's page has Continue, your bookmark in them** (the owner's
+  pick, Dec 12 2026, renamed from "Up next" Dec 16; `lib/reciter-place.ts`,
+  `components/reciter-place.tsx`): the one after the last you finished, in
+  the page's order ("After Al-Baqarah"), or the one left partway ("Left at
+  12:30"). Last played is that grey line, never a second row. `TrackState.resumePositionSeconds` null means **heard to the
   end**: a "start" writes 0 and a reset writes 0, never null
   (`pnpm test:reciter-place`).
 - **A failed picture is drawn by a style rule, never by changing the
