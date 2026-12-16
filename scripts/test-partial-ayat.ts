@@ -131,6 +131,13 @@ check(
   // Nor is a cut-off word that doesn't open the next ayah (a "sadaqa…" left in).
   const other = raw.map((w) => (w.start > 52.3 ? { ...w, text: "صدقالله" } : w));
   check("naziat: a cut-off word that isn't 79:34's opening is left alone", show(findPartialAyat(wordsForCheck(other), 79, env, all)).replace(/, unsure$/, ""), "no head, no tail");
+  // A short next ayah said nearly whole as one fused token, a letter short,
+  // at an abrupt end: not a cut-off opening to cut, but unsure.
+  // Built from 112:1-3, then all of 112:4's letters but one as one token.
+  const ikhlas = said([{ text: ayah(112, 1).slice(4) }, { text: ayah(112, 2) }, { text: ayah(112, 3) }, { text: [ayah(112, 4).join("").slice(0, -1)] }]);
+  const endAt = ikhlas[ikhlas.length - 1].end + 0.1;
+  const loud = new Float64Array(Math.round(endAt * 100)).fill(-20);
+  check("ikhlas: 112:4 nearly whole at an abrupt end is not cut", show(findPartialAyat(wordsForCheck(ikhlas), 112, loud, all)).replace(/, unsure$/, ""), "no head, no tail");
 }
 
 // 9. Heard last: whisper over what each cut would take, from the library's

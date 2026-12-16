@@ -274,7 +274,9 @@ export function findPartialAyat(
         };
       } else if (k === nextWs.length) {
         out.unsure.push(`ends on what reads as all of ${surah}:${lp.ayah + 1}, unplaced`);
-      } else if (env && cutOffOpening(trailing, nextWs, env)) {
+      } else if (env && cutOffOpening(trailing, nextWs, env) === "nearlyWhole") {
+        out.unsure.push(`ends on most of ${surah}:${lp.ayah + 1} at full voice, unplaced`);
+      } else if (env && cutOffOpening(trailing, nextWs, env) === "cutOff") {
         out.tail = {
           ayah: lp.ayah + 1,
           startSeconds: cutOffSeam(env, L.endSeconds, trailing[0].startSeconds),
@@ -340,15 +342,23 @@ const CUT_OFF_END_SECONDS = 0.6;
 /** And the voice is up over this much of the file's last quarter second (An-Nazi'at's: all of it). */
 const CUT_OFF_VOICED_SECONDS = 0.15;
 
-function cutOffOpening(trailing: CheckWord[], next: string[], env: ArrayLike<number>): boolean {
-  if (!trailing.length) return false;
+/**
+ * Past this share of the next ayah's letters the token may be that ayah said
+ * whole and heard a letter short (the 13:7 / 109:1 shape of Dec 1): left
+ * alone and noted, never cut. The share `heardWhole` starts comparing at.
+ */
+const CUT_OFF_MAX_SHARE = 0.7;
+
+function cutOffOpening(trailing: CheckWord[], next: string[], env: ArrayLike<number>): "cutOff" | "nearlyWhole" | null {
+  if (!trailing.length) return null;
   const fileEnd = env.length / ENVELOPE_RATE;
-  if (fileEnd - trailing[trailing.length - 1].endSeconds > CUT_OFF_END_SECONDS) return false;
-  if (voicedSeconds(env, fileEnd - 0.25, fileEnd) < CUT_OFF_VOICED_SECONDS) return false;
+  if (fileEnd - trailing[trailing.length - 1].endSeconds > CUT_OFF_END_SECONDS) return null;
+  if (voicedSeconds(env, fileEnd - 0.25, fileEnd) < CUT_OFF_VOICED_SECONDS) return null;
   const got = trailing.map((w) => w.text).join("");
   const want = next.join("");
-  if (got.length < CUT_OFF_MIN_LETTERS || got.length >= want.length) return false;
-  return similarity(got, want.slice(0, got.length)) >= SPELLED_SIMILARITY;
+  if (got.length < CUT_OFF_MIN_LETTERS) return null;
+  if (similarity(got, want.slice(0, got.length)) < SPELLED_SIMILARITY) return null;
+  return got.length >= want.length * CUT_OFF_MAX_SHARE ? "nearlyWhole" : "cutOff";
 }
 
 /**

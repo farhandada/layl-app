@@ -429,9 +429,14 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   (`cutOffSeam`); a real pause (20 dB under) keeps the quietest point. The
   render ends on the hum, mid band near −5 against +20 for the "a" of "fa".
   Lesson: "heard ok" at the gate doesn't clear a clipped final consonant;
-  read the spectrum at a run-on seam. Also cut by hand that day: Ahmad's
-  Al-Baqarah 243-246 opened on 1.5s of a held, pitched "ūū" (the end of
-  2:242's "ta'qilūn", or an isti'adha's) before a true pause, cut 0-2.65s;
+  read the spectrum at a run-on seam. A token of 70% or more of the next
+  ayah's letters may be that ayah heard a letter short: noted, never cut
+  (`CUT_OFF_MAX_SHARE`). By hand that day, through the edit route (not the
+  gate; each audited after): Ahmad's Al-Baqarah 243-246 and Al-Kahf 1-5
+  each opened on one loud, unidentified syllable (whisper: "wa…", "lā";
+  9-14 dB over his voice, not a shared intro) before a true pause, cut to
+  the pause (0-2.65s, 0-2.6s); Ahmed Ali's Al-Balad resumed at the burst of
+  the Basmala's "b", its voiced closure (4.08-4.12) cut, moved 4.16 → 4.10;
   and four of Ahmed Ali's rukuh cuts that started while the ayah's last
   vowel was still fading, 9-13 dB under the voice, 0.3-0.75s before the
   takbir (Al-Furqan 25:43, Al-Mu'minun 23:74, Al-Qalam 68:22, Al-A'raf
