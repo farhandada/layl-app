@@ -243,11 +243,9 @@ export default function CircleBoard({
             />
             <LiveRefresh load={loadBoard} />
           </div>
-          {/* Home's row says the same until the first minute; the sky alone
-              was every star at the water and a list of zeros. */}
-          {!alone && ranked.every((r) => minutesOf(r.seconds) === 0) && (
-            <p className="text-[13px] text-[#b7c2cf]">{week ? "No one has listened this week" : "No one has listened yet"}</p>
-          )}
+          {/* No "No one has listened yet" here (the owner, Dec 17 2026: "u
+              don't need" it on this screen); the zeros say it. Home's row
+              still does (lib/circle-sky.ts). */}
         </div>
 
         {/* The goal: the viewer's own, as the streak is. Today only: on the

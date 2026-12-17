@@ -4017,7 +4017,9 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   they don't lose their streak") and it was already so (`streakPass` takes no
   turn; `pnpm test:push-send` holds it on a day whose turn is spent). So a
   day can bring two: the circle's in the daytime, the reminder at its time.
-  The board says "No one has listened yet" under Today until the first minute.
+  The board said "No one has listened yet" under Today until the first minute;
+  taken off the board Dec 17 2026 (the owner: "u don't need nobody has listened
+  on this particular screen"). Home's circle row still says it.
 - **The database is backed up nightly by `.github/workflows/backup-db.yml`**,
   encrypted, into R2 under a random name, newest 14 kept — the bucket is
   public through r2.dev, so a plain dump at a dated key would be readable by
