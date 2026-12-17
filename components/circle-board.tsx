@@ -474,9 +474,14 @@ export const STAR_GLOW = {
   dark: "none",
 } as const;
 
-/** The far stars: fixed, so the sky is the same every visit. */
+/**
+ * The far stars: fixed, so the sky is the same every visit. None on the
+ * Today / This week row: the biggest sat at (40, 30), right after "This
+ * week", and read as part of it (the owner, Dec 17 2026: "the star next to
+ * this week is a little bothersome"); moved below the row.
+ */
 const DUST: [number, number, number][] = [
-  [12, 18, 1], [72, 9, 1], [40, 30, 1.5], [88, 34, 1], [25, 52, 1], [60, 47, 1], [8, 70, 1.5],
+  [12, 18, 1], [72, 9, 1], [36, 43, 1.5], [88, 34, 1], [25, 52, 1], [60, 47, 1], [8, 70, 1.5],
   [93, 62, 1], [50, 15, 1], [33, 8, 1], [18, 38, 1], [79, 76, 1], [55, 66, 1], [4, 44, 1],
 ];
 
