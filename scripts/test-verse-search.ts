@@ -104,6 +104,16 @@ async function main() {
     const first = page.getByRole("button", { name: "Play Test Verse Reciter from ayah 1", exact: true });
     await first.first().waitFor({ timeout: 15_000 });
     check("ayah 1 has its start in two of them", (await first.count()) === 2, `${await first.count()} listed`);
+    // As it is typed on a phone (Dec 22 2026): it asked for a reciter named "ul".
+    const kursi = await prisma.track.create({ data: {
+      title: "Kursi", reciterId: reciter.id, surahNumber: 2, surahName: "Al-Baqarah", audioUrl: file.audioUrl, durationSeconds: D,
+      sourceUrl: "https://example.test/verse/kursi", publishedAt: new Date(),
+      ayahTimings: { version: 6, method: "forced", surahNumber: 2, firstAyah: 254, lastAyah: 256, coverage: 1, timings: [t(254, 5, 30), t(255, 40, 80), t(256, 90, 110)] },
+    } });
+    for (const q of ["2:255", "ayat ul kursi"]) {
+      const r = await page.evaluate(async (x) => (await fetch(`/api/search?q=${encodeURIComponent(x)}`)).json(), q);
+      check(`"${q}" finds who recites it`, r.verse?.starts?.[kursi.id] !== undefined, JSON.stringify(r.verse?.starts?.[kursi.id] ?? null));
+    }
     const api = await page.evaluate(async () => (await fetch("/api/search?q=108:1")).json());
     check("and opens on the Basmala", Math.abs(api.verse.starts[cut.id] - 4.88) < 0.02, `${api.verse.starts[cut.id]}s`);
 

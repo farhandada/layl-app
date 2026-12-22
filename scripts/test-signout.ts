@@ -89,6 +89,16 @@ async function main() {
       await page.waitForTimeout(800);
       check("then Downloaded", /downloaded/.test(page.url()) && !(await page.getByText("You're offline").count()), page.url());
       check("with the page never reloaded, so what plays plays on", (await page.evaluate("window.stayed")) === 1);
+      // What was kept is the last person's: none of it may outlast them.
+      const kept = `(async()=>{const o=[];for(const k of await caches.keys())if(k.startsWith("recitations-"))for(const r of await (await caches.open(k)).keys())if(r.url.includes("/library"))o.push(r.url);return o})()`;
+      check("both screens are kept, each twice (control)", ((await page.evaluate(kept)) as string[]).length === 4, await page.evaluate(kept));
+      await context.setOffline(false);
+      await page.goto(`${BASE}/account/settings`);
+      await page.getByRole("button", { name: /^(Log|Sign) out$/ }).last().click();
+      await page.getByRole("dialog").getByRole("button", { name: /(Log|Sign) out/ }).click();
+      await page.waitForURL(/login/, { timeout: 15_000 });
+      await page.waitForTimeout(1500);
+      check("signing out drops every one of them", ((await page.evaluate(kept)) as string[]).length === 0, await page.evaluate(kept));
       await context.close();
     }
   } finally {

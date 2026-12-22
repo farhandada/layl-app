@@ -761,6 +761,17 @@ async function main() {
     check("someone switched off gives up their place", freed?.full === false && freed.names.length === 7, `${freed?.names.length} named`);
     const intoFreed = await tapCircle("10.9.20.14", nameOf("u"));
     check("…which someone else can take", Boolean(intoFreed.headers.get("set-cookie")) && (await circleInvite(friendsCircle.code))?.names.length === 8);
+    // The same for someone already on Layl, by link and by typed code.
+    const known2 = await createTester("test-accounts filler known");
+    const tk = await createSessionToken("listener", known2.id);
+    const joinByCode = () => circleJoin.POST(req("/api/circles/join", "POST", tk, { code: friendsCircle.code }));
+    check("full, the code refuses someone already on Layl", (await joinByCode()).status === 409);
+    const another = await prisma.circleMember.findFirstOrThrow({ where: { circleId: friendsCircle.id, account: { disabledAt: null, name: { startsWith: "test-accounts filler" } } } });
+    await prisma.account.update({ where: { id: another.accountId }, data: { disabledAt: new Date() } });
+    check("a place freed again, the code takes them", (await joinByCode()).ok);
+    await prisma.circleMember.deleteMany({ where: { circleId: friendsCircle.id, accountId: known2.id } });
+    const byLink = await tapCircle("10.9.20.16", nameOf("w"), { token: tk });
+    check("and so does the link", byLink.headers.get("location") === `/circles/${friendsCircle.id}`);
     const ninth = await tapCircle("10.9.20.15", nameOf("v"));
     check("…and then it is full again", ninth.headers.get("location") === link && !ninth.headers.get("set-cookie"));
 
