@@ -35,6 +35,7 @@
     "test:feedback": "tsx --conditions=react-server scripts/test-feedback.ts",
     "test:listening-private": "tsx scripts/test-listening-private.ts",
     "test:ayah-loop": "tsx scripts/test-ayah-loop.ts",
+    "test:page-errors": "tsx scripts/test-page-errors.ts",
     "test:phone": "tsx scripts/test-phone.ts",
     "test:back-to-ayah": "tsx scripts/test-back-to-ayah.ts",
     "test:surah-groups": "tsx scripts/test-surah-groups.ts",

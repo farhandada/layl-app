@@ -3079,8 +3079,35 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   left out (they'd drown testers). Held in memory and written only while
   the database is awake for someone else, at most every 30 min, and on
   SIGTERM, so it never wakes Neon. The privacy policy says so (9 Dec 2026);
-  it promises to tell people in the app before a change, and nothing in the
-  app does that yet. `pnpm test:usage`.
+  it promises to tell people in the app before a change. `pnpm test:usage`.
+- **What broke is kept with the count** (`PageError`, `lib/page-error.ts`; Dec
+  21 2026). In thirteen days 42 "Page error"s had been counted over ~350
+  opens and nothing said what any was. The owner, asked, said yes to keeping
+  the error's text and the kind of screen, and picked a one-time toast
+  ("Privacy policy updated") over a sheet for telling people
+  (`components/policy-note.tsx`): the policy promises word before a change,
+  so a phone sends no text until it has shown it. The text is scrubbed on
+  the phone and again on the server: addresses (an audio address is what
+  someone played; `/friend/<id>` is a person), quoted words, ids, anything
+  not Latin. The first scrubber let `can't find 'Al-Kahf by Hani'` through,
+  the apostrophe opening a quote; the test plants eleven such lines. Rows
+  hold day, screen, build, text and count, and go after 30 days. The owner's
+  own errors are kept too, unlike their taps. An error the error screen
+  catches never reaches `window` and was never counted before this; now it
+  is, so the count can rise without more breaking. A load over 3s (53 of 242)
+  also counts which part was longest (`slowPart`).
+- **A sheet whose file won't come closes and says so** (`latePart`,
+  `components/late-part.tsx`; Dec 21 2026). Found hunting those errors: with
+  the full player's file refused, a tap on the mini player replaced the whole
+  app with Next's "This page couldn't load" and stopped the recitation (the
+  player is drawn in the layout, above `error.tsx`), and Credits in ⋮ took its
+  screen. It happens on a dropped signal, and after a deploy, whose image no
+  longer has the old build's files. Opening ⋮ alone made up to seven
+  rejections, from the warm-up imports. **Not proven to be the 42**: Dec 19
+  had five with no deploy, Dec 13 none with eight builds. `React.lazy` keeps
+  a failure for good, so each new opening gets a new one.
+  `pnpm test:page-errors` (against `pnpm start -p 3100`) holds the player
+  refused and gone (404), the menu row, and a planted error as control.
 - **One tester account starts over on every sign-in** (`Account.resetsOnSignIn`,
   `resetIfTutorial` in `lib/testers.ts`; the owner's ask, Nov 27 2026). Its
   code, typed or as a link, wipes every row under it and its picture first,

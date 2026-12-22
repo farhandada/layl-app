@@ -1376,6 +1376,13 @@ async function checkHoldReload(browser: Browser) {
       await page.context().close();
       return null;
     }
+    // The Friends sheet, once per account (components/profile-notice.tsx),
+    // stands over the row until it is closed.
+    const notice = page.locator('[role="dialog"]').getByRole("button", { name: "Done" });
+    if (await notice.waitFor({ timeout: 2500 }).then(() => true, () => false)) {
+      await notice.tap();
+      await notice.waitFor({ state: "detached" });
+    }
     const state = async (path?: RegExp): Promise<Seen> => {
       if (path) await page.waitForURL(path, { timeout: 15_000 }).catch(() => {});
       await page.waitForTimeout(1500);
@@ -2849,6 +2856,19 @@ async function checkBrokenPictures(browser: Browser) {
   });
   check("a picture that fails is drawn as initials", seen.holes === 0 && seen.initials > 0, `${seen.holes} holes, ${seen.initials} drawn as initials`);
   check("…with no complaint that the page changed under React", seen.dialogs === 0, `${seen.dialogs} dialog`);
+  // A reciter's own page: the cover and the blur behind it (an empty square until Dec 21 2026).
+  await import("dotenv/config");
+  const { prisma } = await import("../lib/prisma");
+  const withPhoto = await prisma.reciter.findFirst({ where: { photoUrl: { startsWith: "/api/files/reciters/" }, tracks: { some: {} } }, select: { id: true } });
+  if (withPhoto) {
+    await page.goto(`${BASE}/reciter/${withPhoto.id}`);
+    await page.waitForTimeout(2500);
+    const band = await page.evaluate(() => {
+      const cover = document.querySelector<HTMLImageElement>("img[data-band-photo]");
+      return cover ? { failed: cover.naturalWidth === 0, drawn: getComputedStyle(cover).content.startsWith("url(\"data:image/svg") } : null;
+    });
+    check("a reciter's page draws the cover as initials too", Boolean(band?.failed && band.drawn), JSON.stringify(band));
+  }
   await page.screenshot({ path: process.env.PHONE_SHOT ?? "/dev/null" }).catch(() => {});
   await page.context().close();
 }

@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import Link from "next/link";
+import { countPageError } from "@/lib/usage-client";
 
 /**
  * A screen that failed to load — a database cold start that timed out, the
@@ -12,6 +13,9 @@ import Link from "next/link";
 export default function Error({ error, reset }: { error: Error; reset: () => void }) {
   useEffect(() => {
     console.error(error);
+    // React keeps an error a boundary catches from `window`, so until Dec 21
+    // 2026 this screen, the one people see, was never among the page errors.
+    countPageError(error);
   }, [error]);
 
   return (

@@ -85,7 +85,7 @@ export default function ReciterPhotoUpload({
           aria-label="Edit photo"
           className="relative mx-auto mb-5 mt-1 block rounded-[14px] transition active:scale-[0.98]"
         >
-          <ReciterCover photoUrl={photoUrl} className="" />
+          <ReciterCover name={name} photoUrl={photoUrl} className="" />
           {busy && (
             <span className="absolute inset-0 flex items-center justify-center rounded-[14px] bg-black/40">
               <Loader2 size={26} className="animate-spin text-white" />

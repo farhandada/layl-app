@@ -3,7 +3,8 @@
 import IconSwap from "@/components/icon-swap";
 import WaitRing from "@/components/wait-ring";
 import TrackArt from "@/components/track-art";
-import { lazy, Suspense, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
+import { latePart } from "@/components/late-part";
 import { ChevronUp, Moon, Pause, Play, Repeat1, SkipBack, SkipForward } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { usePlayer } from "@/components/player-provider";
@@ -25,7 +26,7 @@ import { formatTime, trackDisplayTitle } from "@/lib/types";
  * the sheet. That is a chunk request with a whole recitation's worth of time
  * behind it, rather than one competing with hydration.
  */
-const NowPlayingSheet = lazy(() => import("@/components/now-playing-sheet"));
+const NowPlayingSheet = latePart(() => import("@/components/now-playing-sheet"));
 
 /**
  * Asks this bar to open the full player. An event, because the sheet's
@@ -94,7 +95,7 @@ export default function PlayerBar() {
   const playing = !!current;
   useEffect(() => {
     if (!playing) return;
-    void import("@/components/now-playing-sheet");
+    NowPlayingSheet.warm();
   }, [playing]);
 
   // The full player can be asked for from elsewhere: Discover's "Continue
@@ -264,7 +265,7 @@ export default function PlayerBar() {
         survives a close. Reopening now lands on the sheet rather than on
         whatever sub-panel was showing when it was dismissed.
       */}
-      <Suspense fallback={null}>
+      <>
         {sheetOpen && (
           <NowPlayingSheet
             open
@@ -275,7 +276,7 @@ export default function PlayerBar() {
             onLeave={() => setSheetOpen(false)}
           />
         )}
-      </Suspense>
+      </>
     </>
   );
 }

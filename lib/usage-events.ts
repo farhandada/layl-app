@@ -91,6 +91,10 @@ export const USAGE_EVENTS = {
   "load:fast": { group: "Speed", label: "Loaded under 1s" },
   "load:ok": { group: "Speed", label: "Loaded in 1–3s" },
   "load:slow": { group: "Speed", label: "Loaded over 3s" },
+  // Which part of a slow one took longest (`slowPart`).
+  "slow:answer": { group: "Speed", label: "Slow: first answer" },
+  "slow:files": { group: "Speed", label: "Slow: page and scripts" },
+  "slow:pictures": { group: "Speed", label: "Slow: pictures" },
 } as const satisfies Record<string, { group: UsageGroup; label: string }>;
 
 export type UsageEvent = keyof typeof USAGE_EVENTS;
@@ -115,6 +119,21 @@ export function screenEvent(pathname: string): UsageEvent | null {
   else name = a;
   const event = `screen:${name}`;
   return isUsageEvent(event) ? event : null;
+}
+
+/**
+ * What a slow load spent longest on: waiting for the first byte (the phone
+ * waking, its network, the server, a sleeping database), the page and its
+ * scripts, or the pictures after them. Added Dec 21 2026, when 53 of 242
+ * loads had been over 3s and nothing said where the time went.
+ */
+export function slowPart(nav: { responseStart: number; domContentLoadedEventEnd: number; loadEventEnd: number }): UsageEvent {
+  const parts: [UsageEvent, number][] = [
+    ["slow:answer", nav.responseStart],
+    ["slow:files", nav.domContentLoadedEventEnd - nav.responseStart],
+    ["slow:pictures", nav.loadEventEnd - nav.domContentLoadedEventEnd],
+  ];
+  return parts.reduce((a, b) => (b[1] > a[1] ? b : a))[0];
 }
 
 /** The day a count belongs to: the owner's day (Dallas), as YYYY-MM-DD. */

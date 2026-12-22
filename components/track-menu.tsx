@@ -1,8 +1,9 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
-import { lazy, Suspense, useState } from "react";
+import { useState } from "react";
 import { ArrowDownToLine, AudioLines, BookOpen, CircleCheck, Heart, Info, ListChecks, ListEnd, ListMinus, ListPlus, MoreVertical, Pencil, Scissors, Trash2, User } from "lucide-react";
+import { latePart } from "@/components/late-part";
 import { useCanEdit } from "@/components/role-provider";
 import { useDownloadState } from "@/components/use-downloads";
 import { download, removeDownload } from "@/lib/downloads";
@@ -27,26 +28,21 @@ import { isStreamedAudio } from "@/lib/streamed-audio";
  * `openPanels` below spends the gap between those two taps fetching it, so in
  * practice the chunk is already there by the time a panel is asked for.
  */
-const AddToPlaylistSheet = lazy(() => import("@/components/add-to-playlist-sheet"));
-const TrackEditDialog = lazy(() => import("@/components/track-edit-dialog"));
-const TrackTrimSheet = lazy(() => import("@/components/track-trim-sheet"));
-const TrackSplitDialog = lazy(() => import("@/components/track-split-dialog"));
-const ReviewSheet = lazy(() => import("@/components/review-sheet"));
-const CreditsSheet = lazy(() => import("@/components/credits-sheet"));
-const ClaimSheet = lazy(() => import("@/components/claim-sheet"));
+const AddToPlaylistSheet = latePart(() => import("@/components/add-to-playlist-sheet"));
+const TrackEditDialog = latePart(() => import("@/components/track-edit-dialog"));
+const TrackTrimSheet = latePart(() => import("@/components/track-trim-sheet"));
+const TrackSplitDialog = latePart(() => import("@/components/track-split-dialog"));
+const ReviewSheet = latePart(() => import("@/components/review-sheet"));
+const CreditsSheet = latePart(() => import("@/components/credits-sheet"));
+const ClaimSheet = latePart(() => import("@/components/claim-sheet"));
 
 /**
  * Warms all four while the menu itself is on screen. Fire-and-forget: a
- * failure here is not an error, it just means `lazy` fetches on demand the way
- * it would have anyway.
+ * failure here is not an error, it just means the part is fetched on demand the
+ * way it would have been anyway (six unhandled rejections until Dec 21 2026).
  */
 function openPanels() {
-  void import("@/components/add-to-playlist-sheet");
-  void import("@/components/track-edit-dialog");
-  void import("@/components/track-trim-sheet");
-  void import("@/components/track-split-dialog");
-  void import("@/components/review-sheet");
-  void import("@/components/credits-sheet");
+  for (const part of [AddToPlaylistSheet, TrackEditDialog, TrackTrimSheet, TrackSplitDialog, ReviewSheet, CreditsSheet]) part.warm();
 }
 
 /** Which panel is open. Only ever one at a time. */
@@ -351,7 +347,7 @@ export default function TrackMenu({
         usually no frames at all, and a spinner flashed into it would be the
         only thing anyone noticed.
       */}
-      <Suspense fallback={null}>
+      <>
         {panel === "playlists" && (
           <AddToPlaylistSheet trackIds={[trackId]} onClose={() => setPanel(null)} />
         )}
@@ -429,7 +425,7 @@ export default function TrackMenu({
             }}
           />
         )}
-      </Suspense>
+      </>
     </>
   );
 }

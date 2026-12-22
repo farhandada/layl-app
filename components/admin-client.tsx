@@ -1,9 +1,10 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { latePart } from "@/components/late-part";
 import { useToast } from "@/components/toast-provider";
 import Link from "next/link";
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowRight, ClipboardPaste, Link2, Loader2, Upload, X } from "lucide-react";
 import { FATIHAH_SURAH_NUMBER, SURAH_NAMES, ayahRangeProblem } from "@/lib/surahs";
 import { extractReciter } from "@/lib/extract-reciter";
@@ -2671,9 +2672,9 @@ function ImportQueue({ version }: { version: number }) {
 
 // ------------------------------------------------------------ review button
 
-const ReviewSheet = lazy(() => import("@/components/review-sheet"));
-const TrackTrimSheet = lazy(() => import("@/components/track-trim-sheet"));
-const TrackEditDialog = lazy(() => import("@/components/track-edit-dialog"));
+const ReviewSheet = latePart(() => import("@/components/review-sheet"));
+const TrackTrimSheet = latePart(() => import("@/components/track-trim-sheet"));
+const TrackEditDialog = latePart(() => import("@/components/track-edit-dialog"));
 
 /**
  * A finished upload's way into Review, from the row it finished on. Amber
@@ -2702,7 +2703,7 @@ function ReviewButton({
   async function open() {
     if (loading) return;
     setLoading(true);
-    void import("@/components/review-sheet");
+    ReviewSheet.warm();
     const res = await fetch(`/api/tracks/refresh?drafts=1&ids=${encodeURIComponent(trackId)}`).catch(() => null);
     const data = res?.ok ? await res.json().catch(() => null) : null;
     setLoading(false);
@@ -2736,7 +2737,7 @@ function ReviewButton({
         {loading && <Loader2 size={14} className="animate-spin" />}
         {attention ? "Review" : "Looks right"}
       </button>
-      <Suspense fallback={null}>
+      <>
         {track && panel === "review" && (
           <ReviewSheet
             track={track}
@@ -2747,7 +2748,7 @@ function ReviewButton({
         )}
         {track && panel === "trim" && <TrackTrimSheet track={track} onClose={done} />}
         {track && panel === "details" && <TrackEditDialog track={track} onClose={done} />}
-      </Suspense>
+      </>
     </>
   );
 }

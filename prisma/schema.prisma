@@ -843,6 +843,22 @@ model UsageCount {
   @@id([day, event])
 }
 
+/// What a page error said (the owner, Dec 21 2026), a daily total for
+/// everyone like UsageCount: no account, no phone, no time of day. The text
+/// is scrubbed of addresses, names and ids on the phone and again here
+/// (lib/page-error.ts); rows go after 30 days (lib/usage-store.ts).
+model PageError {
+  day    String
+  /// The kind of screen ("reciter"), never which.
+  screen String
+  /// Whose code: NEXT_PUBLIC_BUILD_ID of the server that took it.
+  build  String
+  text   String
+  count  Int    @default(0)
+
+  @@id([day, screen, build, text])
+}
+
 /// Who first posted a recording, for Credits (components/credits-sheet.tsx).
 /// One row per source link, so every recitation cut from one long video
 /// shares it. Filled by the worker after an import and by

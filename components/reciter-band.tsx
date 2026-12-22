@@ -1,5 +1,6 @@
 import { initials } from "@/lib/avatar";
 import TopFadeAtRest from "@/components/top-fade-at-rest";
+import { INITIALS_ATTR } from "@/lib/picture-fallback";
 import { pictureSrc } from "@/lib/picture-src";
 
 /**
@@ -38,7 +39,7 @@ export default function ReciterBand({ name, photoUrl }: { name: string; photoUrl
               on every opening from this page (cover-art.tsx, the other
               half; `pnpm test:motion`). */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={pictureSrc(photoUrl)} alt="" decoding="async" className="absolute inset-0 h-full w-full scale-125 object-cover opacity-55 blur-3xl saturate-125 will-change-transform" />
+          <img src={pictureSrc(photoUrl)} alt="" decoding="async" {...{ [INITIALS_ATTR]: initials(name) }} className="absolute inset-0 h-full w-full scale-125 object-cover opacity-55 blur-3xl saturate-125 will-change-transform" />
           <div className="absolute inset-0 bg-[linear-gradient(rgb(8_13_19/0.15),var(--color-bg)_88%)]" />
         </>
       ) : (
@@ -56,9 +57,11 @@ export default function ReciterBand({ name, photoUrl }: { name: string; photoUrl
 
 /**
  * The reciter's photo, sharp, in the page's flow above their name. Square
- * because the stored photo is the square face crop (Reciter.photoUrl).
+ * because the stored photo is the square face crop (Reciter.photoUrl). One
+ * that can't be fetched is their initials, here and in the blur behind
+ * (lib/picture-fallback.ts); it was an empty square until Dec 21 2026.
  */
-export function ReciterCover({ photoUrl, className = "mx-auto mb-5 mt-1" }: { photoUrl: string; className?: string }) {
+export function ReciterCover({ name, photoUrl, className = "mx-auto mb-5 mt-1" }: { name: string; photoUrl: string; className?: string }) {
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img
@@ -66,6 +69,7 @@ export function ReciterCover({ photoUrl, className = "mx-auto mb-5 mt-1" }: { ph
       alt=""
       decoding="async"
       data-band-photo
+      {...{ [INITIALS_ATTR]: initials(name) }}
       className={`block h-[11.5rem] w-[11.5rem] rounded-[14px] object-cover shadow-[0_18px_44px_rgb(0_0_0/0.55)] ${className}`}
     />
   );

@@ -1,7 +1,8 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
 import { lastQueryAt, quietly } from "@/lib/db-activity";
-import { isUsageEvent, usageDay, type UsageEvent } from "@/lib/usage-events";
+import { errorScreen, scrubError, type ErrorLine } from "@/lib/page-error";
+import { USAGE_EVENTS, isUsageEvent, usageDay, type UsageEvent } from "@/lib/usage-events";
 
 /**
  * Usage counts, held in this process and written to UsageCount now and
@@ -15,9 +16,10 @@ import { isUsageEvent, usageDay, type UsageEvent } from "@/lib/usage-events";
  * awake; and once more as the server stops (instrumentation.ts), so a
  * deploy doesn't lose them. A crash can lose up to the last 30 minutes.
  */
-type State = { pending: Map<string, number>; lastFlush: number; flushing: Promise<void> | null };
+type Broke = { day: string; screen: string; build: string; text: string; count: number };
+type State = { pending: Map<string, number>; broke: Map<string, Broke>; lastFlush: number; flushing: Promise<void> | null };
 const g = globalThis as unknown as { __laylUsage?: State };
-const state: State = (g.__laylUsage ??= { pending: new Map(), lastFlush: Date.now(), flushing: null });
+const state: State = (g.__laylUsage ??= { pending: new Map(), broke: new Map(), lastFlush: Date.now(), flushing: null });
 
 const FLUSH_EVERY_MS = 30 * 60_000;
 const AWAKE_WITHIN_MS = 60_000;
@@ -39,6 +41,35 @@ export function addUsage(counts: Partial<Record<string, unknown>>, at = new Date
   return added;
 }
 
+/** The policy that says errors are kept takes effect this day (components/privacy-policy.tsx). */
+const ERRORS_FROM = "2026-12-22";
+/** Different errors held between writes, and taken from one phone's batch. */
+const MAX_BROKE = 60;
+const MAX_LINES = 5;
+export const ERROR_DAYS = 30;
+
+/** Adds what broke, scrubbed again here: what a phone sends is never kept as it came. */
+export function addErrors(lines: unknown, at = new Date()): number {
+  const day = usageDay(at);
+  if (!Array.isArray(lines) || day < ERRORS_FROM) return 0;
+  const build = (process.env.NEXT_PUBLIC_BUILD_ID ?? "dev").slice(0, 12);
+  let added = 0;
+  for (const line of lines.slice(0, MAX_LINES) as Partial<ErrorLine>[]) {
+    if (typeof line?.text !== "string" || typeof line.screen !== "string") continue;
+    const text = scrubError(line.text);
+    const n = Math.min(MAX_LINES, Math.floor(Number(line.n)));
+    if (!text || !(n > 0)) continue;
+    const screen = Object.hasOwn(USAGE_EVENTS, `screen:${line.screen}`) ? line.screen : errorScreen("/other/");
+    const key = JSON.stringify([day, screen, build, text]);
+    const held = state.broke.get(key);
+    if (held) held.count += n;
+    else if (state.broke.size < MAX_BROKE) state.broke.set(key, { day, screen, build, text, count: n });
+    else continue;
+    added += n;
+  }
+  return added;
+}
+
 /** One event, from server code (join, sign-in). */
 export function countUsage(event: UsageEvent): void {
   addUsage({ [event]: 1 });
@@ -46,7 +77,7 @@ export function countUsage(event: UsageEvent): void {
 
 /** Writes what is pending if the database is awake anyway and it has been a while. */
 export function flushUsageIfAwake(now = Date.now()): void {
-  if (state.pending.size === 0 || state.flushing) return;
+  if ((state.pending.size === 0 && state.broke.size === 0) || state.flushing) return;
   if (now - state.lastFlush < FLUSH_EVERY_MS) return;
   if (now - lastQueryAt() > AWAKE_WITHIN_MS) return;
   void flushUsage();
@@ -55,14 +86,16 @@ export function flushUsageIfAwake(now = Date.now()): void {
 /** Writes everything pending now. A failed write puts the counts back. */
 export async function flushUsage(): Promise<void> {
   if (state.flushing) return state.flushing;
-  if (state.pending.size === 0) return;
+  if (state.pending.size === 0 && state.broke.size === 0) return;
   const batch = state.pending;
+  const broke = state.broke;
   state.pending = new Map();
+  state.broke = new Map();
   state.lastFlush = Date.now();
   state.flushing = quietly(async () => {
     try {
-      await prisma.$transaction(
-        [...batch].map(([key, n]) => {
+      await prisma.$transaction([
+        ...[...batch].map(([key, n]) => {
           const [day, event] = key.split("|");
           return prisma.usageCount.upsert({
             where: { day_event: { day, event } },
@@ -70,9 +103,22 @@ export async function flushUsage(): Promise<void> {
             update: { count: { increment: n } },
           });
         }),
-      );
+        ...[...broke.values()].map(({ count, ...id }) =>
+          prisma.pageError.upsert({
+            where: { day_screen_build_text: id },
+            create: { ...id, count },
+            update: { count: { increment: count } },
+          }),
+        ),
+        prisma.pageError.deleteMany({ where: { day: { lt: usageDay(new Date(Date.now() - ERROR_DAYS * 86_400_000)) } } }),
+      ]);
     } catch (err) {
       for (const [key, n] of batch) state.pending.set(key, (state.pending.get(key) ?? 0) + n);
+      for (const [key, b] of broke) {
+        const held = state.broke.get(key);
+        if (held) held.count += b.count;
+        else state.broke.set(key, b);
+      }
       console.error("[usage] write failed, kept for next time", err);
     }
   }).finally(() => {
@@ -99,4 +145,18 @@ export async function readUsage(days: number, now = new Date()) {
     if (dayList.includes(day)) add(day, event, n);
   }
   return totals;
+}
+
+/** What broke over the last `days` days, most often first, written and pending. */
+export async function readErrors(days: number, now = new Date()): Promise<ErrorLine[]> {
+  const from = usageDay(new Date(now.getTime() - (days - 1) * 86_400_000));
+  const rows = await prisma.pageError.findMany({ where: { day: { gte: from } } });
+  const lines = new Map<string, ErrorLine>();
+  for (const { screen, text, count } of [...rows, ...[...state.broke.values()].filter((b) => b.day >= from)]) {
+    const key = `${screen}|${text}`;
+    const line = lines.get(key);
+    if (line) line.n += count;
+    else lines.set(key, { screen, text, n: count });
+  }
+  return [...lines.values()].sort((a, b) => b.n - a.n);
 }

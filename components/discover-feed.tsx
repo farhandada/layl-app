@@ -2,7 +2,7 @@
 
 import { countUsage } from "@/lib/usage-client";
 import { holdNowPlaying, releaseNowPlaying } from "@/lib/now-playing";
-import { Fragment, lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Bookmark, Heart, Play } from "lucide-react";
 import AutoScrollSwitch from "@/components/auto-scroll-switch";
@@ -14,6 +14,7 @@ import SurahArabic from "@/components/surah-arabic";
 import { OPEN_PLAYER_EVENT, PLAYER_CLOSED_EVENT } from "@/components/player-bar";
 import { usePlayer } from "@/components/player-provider";
 import { useAccountId } from "@/components/role-provider";
+import { latePart } from "@/components/late-part";
 import { useToast } from "@/components/toast-provider";
 import FollowButton from "@/components/follow-button";
 import {
@@ -110,7 +111,7 @@ const PEEK_HOLD_MS = 420;
 const DRAWN_AROUND = 1;
 
 /** Only fetched when the bookmark is tapped. */
-const AddToPlaylistSheet = lazy(() => import("@/components/add-to-playlist-sheet"));
+const AddToPlaylistSheet = latePart(() => import("@/components/add-to-playlist-sheet"));
 
 const post = (url: string, body: object) =>
   fetch(url, {
@@ -1305,9 +1306,9 @@ function Feed({ mode }: { mode: FeedMode }) {
         </span>
       </span>
       {saving && (
-        <Suspense fallback={null}>
+        <>
           <AddToPlaylistSheet trackIds={[saving]} onClose={() => setSaving(null)} />
-        </Suspense>
+        </>
       )}
     </div>
   );

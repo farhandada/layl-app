@@ -18,10 +18,11 @@
  * audio and pushes actually go; "How long" is DELETE in
  * app/api/account/delete plus the 14 encrypted backups in
  * .github/workflows/backup-db.yml; "no access logs" is deploy/Caddyfile;
- * "daily totals for everyone together" is UsageCount (lib/usage-events.ts). A
+ * "daily totals for everyone together" is UsageCount (lib/usage-events.ts),
+ * and what an error said is PageError (lib/page-error.ts). A
  * new per-person table, tracker or service means a line here first.
  */
-export const POLICY_UPDATED = "21 December 2026";
+export const POLICY_UPDATED = "22 December 2026";
 export const POLICY_CONTACT = "farhanmdada@gmail.com";
 
 const SUMMARY = [
@@ -167,7 +168,9 @@ export default function PrivacyPolicy() {
           To see what to improve, Layl counts how often each screen and button is used, how far people get
           through setting up, and when something fails or loads slowly. These are daily totals for everyone
           together, with no account attached, so they cannot show anything about you. They never include what
-          you play, when you listen, or anything you type.
+          you play, when you listen, or anything you type. When something fails, Layl also keeps the error’s own
+          text and the kind of screen it happened on, with web addresses, codes and quoted words taken out
+          and no account attached, for 30 days.
         </p>
         <p className="mt-2.5">
           If you join a circle, its other members see your name, your picture, how many minutes you have

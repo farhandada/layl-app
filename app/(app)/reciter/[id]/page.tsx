@@ -108,7 +108,7 @@ export default async function ReciterPage({ params }: Props) {
         {canEdit ? (
           <ReciterPhotoUpload reciterId={reciter.id} name={reciter.name} photoUrl={reciter.photoUrl} cover />
         ) : (
-          reciter.photoUrl && <ReciterCover photoUrl={reciter.photoUrl} />
+          reciter.photoUrl && <ReciterCover name={reciter.name} photoUrl={reciter.photoUrl} />
         )}
         {/* Above the name, never part of it. This page is the only place the
             title is shown: elsewhere a reciter's name is a subtitle to a

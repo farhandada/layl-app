@@ -516,6 +516,9 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   (`lib/usage-events.ts`, `UsageCount`, Settings → Usage): no account column,
   no plays, no time of day, no typed words; written only while the DB is
   awake anyway. A new event goes on the list and through `pnpm test:usage`.
+  A page error's text is kept 30 days with its kind of screen (`PageError`),
+  only through `scrubError` (`lib/page-error.ts`) on the phone and the server,
+  and only from a phone told of it (`components/policy-note.tsx`).
 - **Today's minutes count along live** (`lib/today-listening.ts`,
   `useLiveToday`): each `/api/plays` answer carries `todaySeconds`, the
   phone adds what played since; "done" only from the server. A board and
@@ -646,6 +649,10 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   latest play. Unknown (an old row's goal) is left out, never guessed. The
   sheet is its full height before the names land (`reciters` count).
   `pnpm test:phone daytap`, `pnpm test:streak`.
+- **A sheet fetched on demand goes through `latePart`**
+  (`components/late-part.tsx`), never bare `lazy` or a bare `void import()`:
+  its file missing (no signal, a deploy) took the whole app down with the
+  recitation (`pnpm test:page-errors`, on a production build).
 - A recitation row is one button (whole row plays, only ⋮ at the right).
 - **The daily goal asks before it changes** (the owner's picks, Dec 14 2026;
   `components/daily-goal.tsx`): a moon on a line of four stops, then an

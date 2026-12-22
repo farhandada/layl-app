@@ -3,7 +3,7 @@ import BackButton from "@/components/back-button";
 import { SettingsGroup } from "@/components/settings-group";
 import { currentAccount } from "@/lib/account";
 import { USAGE_EVENTS, type UsageGroup } from "@/lib/usage-events";
-import { readUsage } from "@/lib/usage-store";
+import { readErrors, readUsage } from "@/lib/usage-store";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Usage · Layl" };
@@ -22,7 +22,7 @@ const GROUPS: UsageGroup[] = ["Setup", "Screens", "Features", "Problems", "Speed
  */
 export default async function UsagePage() {
   if ((await currentAccount()).role !== "admin") notFound();
-  const totals = await readUsage(7);
+  const [totals, broke] = await Promise.all([readUsage(7), readErrors(7)]);
   const entries = Object.entries(USAGE_EVENTS);
   return (
     <div data-page className="page-push mx-auto max-w-2xl px-4 pt-1 md:px-8 md:pt-10">
@@ -56,6 +56,19 @@ export default async function UsagePage() {
           </SettingsGroup>
         );
       })}
+      {broke.length > 0 && (
+        <SettingsGroup title="What broke">
+          {broke.map((line) => (
+            <div key={`${line.screen}|${line.text}`} className="flex min-h-12 items-center gap-4 px-4 py-2.5">
+              <span className="min-w-0 flex-1">
+                <span className="block text-[15px]">{USAGE_EVENTS[`screen:${line.screen}` as keyof typeof USAGE_EVENTS]?.label ?? "Another screen"}</span>
+                <span className="mt-0.5 block text-[13px] break-words text-muted">{line.text}</span>
+              </span>
+              <span className="text-[15px] font-semibold tabular-nums">{line.n}</span>
+            </div>
+          ))}
+        </SettingsGroup>
+      )}
     </div>
   );
 }
