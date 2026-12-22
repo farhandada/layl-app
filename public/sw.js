@@ -368,6 +368,54 @@ function warmShell(cache) {
     .catch(() => {});
 }
 
+/**
+ * Library and Downloaded, for a phone with something downloaded: with no
+ * signal is when they are wanted, and they said "You're offline" unless they
+ * had been opened as a page of their own before (Dec 22 2026).
+ *
+ * Each is kept twice. As a page, for opening the app on it; and as what the
+ * app's own router asks for on a tap (`RSC: 1`), since a tap it can't answer
+ * becomes a full page load, which lib/hold-reload.ts refuses while a
+ * recitation is sounding. Asked with no Next-Router-State-Tree, so it is the
+ * whole screen and fits whichever one the tap was on.
+ *
+ * Kept with the build (its scripts are the build's) and dropped with the
+ * other pages at sign-in and sign-out (lib/forget-pages.ts goes by path), so
+ * it is asked for again on each open and after each download; what is
+ * already here costs nothing.
+ */
+const OFFLINE_SCREENS = ["/library", "/library/downloaded"];
+const tapKey = (path) => `${path}?kept-tap=1`;
+
+async function keepScreens() {
+  try {
+    const saved = await (await caches.open(DOWNLOADS)).keys();
+    if (saved.length === 0) return;
+    const cache = await caches.open(CACHE);
+    for (const path of OFFLINE_SCREENS) {
+      if (!(await cache.match(path))) {
+        const res = await fetch(path, { credentials: "same-origin" });
+        if (res.ok && !res.redirected) {
+          await keepAssetsOf(await res.clone().text(), cache);
+          await cache.put(path, res);
+        }
+      }
+      if (!(await cache.match(tapKey(path)))) {
+        // `?_rsc`, or Next redirects there first, and a redirect isn't kept.
+        const res = await fetch(`${path}?_rsc`, { credentials: "same-origin", headers: { RSC: "1" } });
+        const type = res.headers.get("content-type") || "";
+        if (res.ok && !res.redirected && type.startsWith("text/x-component")) await cache.put(tapKey(path), res);
+      }
+    }
+  } catch {
+    // No signal, or no room: tried again on the next open.
+  }
+}
+
+self.addEventListener("message", (event) => {
+  if (event.data === "keep-screens") event.waitUntil(keepScreens());
+});
+
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches
@@ -391,7 +439,9 @@ self.addEventListener("activate", (event) => {
             .map((k) => caches.delete(k)),
         ),
       )
-      .then(() => self.clients.claim()),
+      .then(() => self.clients.claim())
+      // A deploy starts an empty cache; not waited for by the open screen.
+      .then(() => void keepScreens()),
   );
 });
 
@@ -593,8 +643,21 @@ self.addEventListener("fetch", (event) => {
     request.mode === "navigate" &&
     // Nor an invite's page: kept, it came back on the next tap of the same
     // link as it was before joining, or before the circle filled.
-    /^\/(admin|account\/(testers|timings|audio-log)|c|g|join)(\/|$)/.test(url.pathname)
+    /^\/(admin|account\/(testers|timings|audio-log)|c|f|g|join)(\/|$)/.test(url.pathname)
   ) {
+    return;
+  }
+
+  // A tap on one of the kept screens, answered by the network as ever and
+  // from the phone only when that fails.
+  if (request.headers.has("RSC") && OFFLINE_SCREENS.includes(url.pathname) && !request.headers.has("Next-Router-Prefetch")) {
+    event.respondWith(
+      fetch(request).catch(async (err) => {
+        const kept = await caches.match(tapKey(url.pathname));
+        if (kept) return kept;
+        throw err;
+      }),
+    );
     return;
   }
 

@@ -46,7 +46,7 @@ const valid = (surah: number, ayah: number, reciter: string[]): VerseQuery | nul
   ayah >= 1 && ayah <= (ayahCount(surah) ?? 0) ? { surah, ayah, reciter } : null;
 
 /** Words around a verse that name nothing. */
-const FILLER = /(?<![\p{L}\p{M}])(?:ayahs?|ayats?|ayaat|ayah|aya|ayatul|ayatu|verses?|surah?|surat|of|from|آي[ةه]|آيات|اي[ةه]|سور[ةه])(?![\p{L}\p{M}])/giu;
+const FILLER = /(?<![\p{L}\p{M}])(?:ayahs?|ayats?|ayaat|ayah|aya|a?ayatul|ayatu|ayatal|ul|verses?|surah?|surat|of|from|آي[ةه]|آيات|اي[ةه]|سور[ةه])(?![\p{L}\p{M}])/giu;
 
 export function parseVerse(query: string): VerseQuery | null {
   const q = query

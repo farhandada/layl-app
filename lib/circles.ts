@@ -84,7 +84,9 @@ export async function circleInvite(rawCode: string): Promise<{ id: string; name:
     select: {
       id: true,
       name: true,
-      members: { orderBy: { joinedAt: "asc" }, select: { account: { select: { name: true, role: true, avatar: true } } } },
+      // Not someone switched off: the board doesn't show them, so their place
+      // read as "This circle is full" over seven people (Dec 22 2026).
+      members: { where: { account: { disabledAt: null } }, orderBy: { joinedAt: "asc" }, select: { account: { select: { name: true, role: true, avatar: true } } } },
     },
   });
   if (!circle) return null;
@@ -99,7 +101,7 @@ export async function joinCircle(accountId: string, rawCode: unknown): Promise<{
   // place in a circle can't both get it.
   return prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('open-join'))`;
-    const circle = await tx.circle.findUnique({ where: { code }, select: { id: true, _count: { select: { members: true } } } });
+    const circle = await tx.circle.findUnique({ where: { code }, select: { id: true, _count: { select: { members: { where: { account: { disabledAt: null } } } } } } });
     if (!circle) throw new CircleError("That invite isn't active", 404);
     const already = await tx.circleMember.findUnique({
       where: { circleId_accountId: { circleId: circle.id, accountId } },

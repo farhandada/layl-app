@@ -32,3 +32,17 @@ export function shuffledFrom<T>(items: readonly T[], firstIndex: number): T[] {
   const rest = items.filter((_, i) => i !== at);
   return [items[at], ...shuffled(rest)];
 }
+
+/**
+ * A new lap under Repeat all, never opening with the one that just ended:
+ * besides being heard twice running, nothing would have changed for the
+ * player to load, and it stopped there (Dec 22 2026).
+ */
+export function shuffledLap<T>(items: readonly T[], ended: T): T[] {
+  const out = shuffled(items);
+  if (out.length > 1 && out[0] === ended) {
+    const j = 1 + Math.floor(Math.random() * (out.length - 1));
+    [out[0], out[j]] = [out[j], out[0]];
+  }
+  return out;
+}

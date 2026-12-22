@@ -21,10 +21,14 @@
  */
 export const SURAH_ALSO_KNOWN_AS: Readonly<Record<number, readonly string[]>> = {
   1: ["Fateha", "Faatiha", "Umm al-Kitab"],
-  9: ["Bara'ah", "براءة"],
+  2: ["Bakara", "Bakarah"],
+  9: ["Tauba", "Bara'ah", "براءة"],
   17: ["Bani Isra'il", "Bani Israel", "بني إسرائيل"],
+  45: ["Jasiya", "Jasiyah"],
   47: ["Al-Qital"],
+  50: ["Qaaf", "قاف"],
   51: ["Az-Zariyat", "Zariyat"],
+  56: ["Wakia", "Wakiah", "Waqiya"],
   60: ["Mumtahina", "Mumtahinah"],
   67: ["Tabarak", "Tabaraka", "تبارك"],
   74: ["Muddathir", "Mudassir", "Mudathir"],

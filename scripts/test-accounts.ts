@@ -20,6 +20,7 @@
  * Makes two throwaway testers and deletes them (their rows cascade) whether
  * it passes or not, and puts back the one track's counters it moves.
  */
+import { circleInvite } from "../lib/circles";
 import { themeOf } from "../lib/quran-themes";
 import "dotenv/config";
 
@@ -168,8 +169,10 @@ const ctx = (id: string) => ({ params: Promise.resolve({ id }) });
 async function main() {
   const a = await createTester("test-accounts A");
   const b = await createTester("test-accounts B");
+  // Not by a reciter the owner follows here: the follow check counts the
+  // owner's too, and which row comes first changes whenever one is played.
   const track = await prisma.track.findFirst({
-    where: { publishedAt: { not: null } },
+    where: { publishedAt: { not: null }, reciter: { follows: { none: { accountId: "owner" } } } },
     select: { id: true, playCount: true, lastPlayedAt: true, surahNumber: true },
   });
   if (!track) throw new Error("No published track in the local database to test with");
@@ -751,6 +754,15 @@ async function main() {
     check("a full circle makes nobody", fullTap.headers.get("location") === link && (await newcomers()) === atSeven + 1);
     const fullKnown = await tapCircle("10.9.20.11", nameOf("t"), { token: ta });
     check("…and takes no one already on Layl either", fullKnown.headers.get("location") === link && (await members()) === 8);
+    // One switched off is on no board, so holds no place (Dec 22 2026).
+    const filler = await prisma.circleMember.findFirstOrThrow({ where: { circleId: friendsCircle.id, account: { name: { startsWith: "test-accounts filler" } } } });
+    await prisma.account.update({ where: { id: filler.accountId }, data: { disabledAt: new Date() } });
+    const freed = await circleInvite(friendsCircle.code);
+    check("someone switched off gives up their place", freed?.full === false && freed.names.length === 7, `${freed?.names.length} named`);
+    const intoFreed = await tapCircle("10.9.20.14", nameOf("u"));
+    check("…which someone else can take", Boolean(intoFreed.headers.get("set-cookie")) && (await circleInvite(friendsCircle.code))?.names.length === 8);
+    const ninth = await tapCircle("10.9.20.15", nameOf("v"));
+    check("…and then it is full again", ninth.headers.get("location") === link && !ninth.headers.get("set-cookie"));
 
     // Layl full: fill to the cap, then a circle with room.
     const roomy = (await (await circles.POST(req("/api/circles", "POST", tb, { name: "test-accounts roomy" }))).json()) as { id: string; code: string };

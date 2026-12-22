@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
+import { downloadsReady, keepOfflineScreens } from "@/lib/downloads";
 // Type only: the enum's value is the string "full", and Next doesn't export
 // it from a public path, so nothing from its internals ships in the bundle.
 import type { PrefetchKind } from "next/dist/client/components/router-reducer/router-reducer-types";
@@ -60,6 +61,7 @@ export default function RefreshOnOpen() {
   useEffect(() => {
     let warmTimer = 0;
     const warmSoon = () => {
+      void downloadsReady().then(keepOfflineScreens);
       if (saveData()) return;
       window.clearTimeout(warmTimer);
       warmTimer = window.setTimeout(() => {

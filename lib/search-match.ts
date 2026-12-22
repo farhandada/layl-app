@@ -54,6 +54,9 @@ function arabic(word: string): string {
 /** Lowercased, unaccented, apostrophes closed up, everything else a space. */
 export function words(text: string): string[] {
   return text
+    // A number typed on an Arabic keyboard is the same number.
+    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "")
     .toLowerCase()
@@ -136,7 +139,12 @@ export function queryTokens(query: string): string[] {
   const all = words(query).filter((w) => !NOISE.has(w));
   const core = all.filter((w) => !ARTICLES.has(w));
   // "al" on its own is still a search — for now, of everything it starts.
-  return (core.length ? core : all).map(key);
+  const tokens = (core.length ? core : all).map(key);
+  // "Ali Imran" is how many write Aal-E-Imran, and its "Ali" is the "Aal",
+  // not a reciter: left in, it found only Ali Jaber's. Dropped here rather
+  // than given to the surah as another name, or "ali" alone would find
+  // everyone's surah 3.
+  return tokens.filter((t, i) => !(/^(?:ali|ala|alai)$/.test(t) && tokens[i + 1]?.startsWith("imr")));
 }
 
 /**

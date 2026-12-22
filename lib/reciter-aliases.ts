@@ -21,7 +21,7 @@ export const RECITER_ALSO_KNOWN_AS: Readonly<Record<string, readonly string[]>> 
   // Agency and Quran.com; "Meaqli" is mp3quran's alone.
   "Maher Al-Muaiqly": ["Maher Al Meaqli", "Meaqli", "Muaiqli", "ماهر المعيقلي"],
   "Mishary Alafasi": ["Mishary Rashid Alafasy", "مشاري العفاسي", "مشاري راشد العفاسي"],
-  "Abdulbasit Abdulsamad": ["Abdel Basset Abdel Samad", "Abd al-Basit Abd as-Samad", "عبد الباسط عبد الصمد"],
+  "Abdulbasit Abdulsamad": ["Abdel Basset Abdel Samad", "Abd al-Basit Abd as-Samad", "عبد الباسط عبد الصمد", "عبدالباسط عبدالصمد"],
   "Mohammed Siddiq Al-Minshawi": ["محمد صديق المنشاوي"],
   "Saud Al-Shuraim": ["سعود الشريم"],
   "Yasser Al-Dosari": ["ياسر الدوسري"],

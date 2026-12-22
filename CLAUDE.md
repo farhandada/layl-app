@@ -330,6 +330,12 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   `pnpm test:phone breaks`.
 - The next recitation starts **inside `ended`** (`startNow`), or a locked phone
   stops the queue (`pnpm test:phone next`).
+- **`startNow` moves `currentIdRef` with the sound** (the element's `play`
+  comes before the render), or a recitation reached by itself is never
+  counted and can't tick a juz. An element that failed refuses every play():
+  start it through `playLoaded`. A waiting `pendingSeekRef` belongs to one
+  recitation: clear it when the queue moves. Tests of two recitations use two
+  different files (`pnpm test:player-queue`).
 - **The sleep timer stops only at a section's end, in measured quiet**
   (`lib/sleep-stops.ts`, stored as `sleepStops`; `lib/quran-sections.ts`):
   never on a guessed offset, never mid-ayah; no stop measured = play to the
@@ -351,6 +357,10 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   DB. `pnpm test:phone build`.
 - Downloads live in the Cache API, served by the worker with Range
   (`lib/downloads.ts`). R2 needs `pnpm r2:cors --apply https://<site>`.
+- **Library and Downloaded open with no signal once something is
+  downloaded** (`keepScreens`, `public/sw.js`): kept as a page and as the
+  router's own answer (`?_rsc`), so a tap never reloads the page under a
+  recitation. `pnpm test:signout` (:3100), `pnpm test:sw`.
 - Lock-screen artwork: signed cookie-less `/api/artwork` (`lib/artwork-url.ts`).
 - Queue: "Add to queue" is a flag on the one queue (`lib/play-queue.ts`); carry
   it across rebuilds (`pnpm test:play-queue`).
@@ -463,6 +473,8 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   someone already on Layl joins past it. Signed out it shows the circle's
   title and members' names, never minutes. A circle code typed at sign-in
   goes to its page. `pnpm test:accounts`, `pnpm test:phone circlejoin`.
+- A switched-off account holds no place in a circle: count members with
+  `disabledAt: null`, as the board does (`pnpm test:accounts`).
 - **An invite opened inside Instagram (any app's browser) is walled off**
   until opened in the phone's own browser (`InAppGate`, the owner's pick):
   nothing to continue with there; Instagram blocks the auto-jump
@@ -576,6 +588,10 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   owner's pick 3, Dec 14 2026); never when met or already playing. A hash,
   not a query: the worker's kept Home is matched by address
   (`pnpm test:phone streakreminder`).
+- **A phone's notifications end with the sign-in**
+  (`lib/stop-notifications.ts`): before the logout request, never waiting on
+  `serviceWorker.ready`; signing in drops only someone else's
+  (`pnpm test:signout`).
 - **Neon's free plan is 5 GB of transfer a month per project**: the old
   project paused at it on Dec 16 2026 and production moved to project
   `layl`. Never read timelines (`ayahTimings`, 11 KB each, 34 MB for the

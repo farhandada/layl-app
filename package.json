@@ -51,6 +51,8 @@
     "test:pictures": "tsx scripts/test-pictures.ts",
     "test:search": "tsx scripts/test-search-match.ts",
     "test:juz": "tsx scripts/test-juz.ts",
+    "test:signout": "tsx scripts/test-signout.ts",
+    "test:player-queue": "tsx scripts/test-player-queue.ts",
     "test:juz-phone": "tsx scripts/test-juz-phone.ts",
     "test:verse-search": "tsx scripts/test-verse-search.ts",
     "test:parse-title": "tsx scripts/test-parse-title.ts",

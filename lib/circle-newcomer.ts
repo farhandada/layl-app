@@ -23,7 +23,7 @@ export async function joinCircleAsNew(
   if (!code) return { refused: "gone" };
   return prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('open-join'))`;
-    const circle = await tx.circle.findUnique({ where: { code }, select: { id: true, _count: { select: { members: true } } } });
+    const circle = await tx.circle.findUnique({ where: { code }, select: { id: true, _count: { select: { members: { where: { account: { disabledAt: null } } } } } } });
     if (!circle) return { refused: "gone" as const };
     if (circle._count.members >= MAX_MEMBERS) return { refused: "circle-full" as const };
     if ((await listenersOnLayl(tx)) >= LAYL_SPOTS) return { refused: "layl-full" as const };

@@ -758,6 +758,51 @@ async function main() {
     check("/account itself still is", event.responded() !== undefined, true);
   }
 
+  // Library and Downloaded for a phone with something downloaded (Dec 22 2026):
+  // with no signal both said "You're offline".
+  {
+    const flight = (body: string) => response(body, { type: "text/x-component" });
+    const kept = "/library/downloaded?kept-tap=1";
+    const tap = (path: string, extra: string[] = []) => {
+      const event = pageLoad(`https://app.test${path}`);
+      event.request.mode = "cors";
+      event.request.destination = "";
+      event.request.headers = { has: (n: string) => ["RSC", ...extra].includes(n) };
+      return event;
+    };
+    const message = async (l: Record<string, (e: FetchEvent) => void>) => {
+      const waits: Promise<unknown>[] = [];
+      l.message({ data: "keep-screens", waitUntil: (p: Promise<unknown>) => waits.push(p) } as unknown as FetchEvent);
+      await Promise.all(waits);
+    };
+    const some = { "layl-downloads": { "/a.mp3": response("AUDIO") } };
+    const asked = load({ cachedIn: some, netResponse: flight("SCREEN") });
+    await message(asked.listeners);
+    check("Downloaded is kept as a page", asked.has(BUILD_CACHE, "/library/downloaded"), true);
+    check("and as a tap asks for it", asked.has(BUILD_CACHE, kept), true);
+    const before = asked.calls.fetches;
+    await message(asked.listeners);
+    check("asked again, nothing is fetched", asked.calls.fetches - before, 0);
+    const none = load({ netResponse: flight("SCREEN") });
+    await message(none.listeners);
+    check("nothing downloaded, nothing fetched", none.calls.fetches, 0);
+
+    const off = load({ netFails: true, cachedIn: { [BUILD_CACHE]: { [kept]: flight("KEPT") } } });
+    const event = tap("/library/downloaded");
+    off.listeners.fetch(event);
+    check("a tap with no signal gets the kept one", (await event.responded()).body, "KEPT");
+    const on = load({ netResponse: flight("FRESH"), cachedIn: { [BUILD_CACHE]: { [kept]: flight("KEPT") } } });
+    const live = tap("/library/downloaded");
+    on.listeners.fetch(live);
+    check("with signal, the network's", (await live.responded()).body, "FRESH");
+    const other = tap("/library/liked");
+    off.listeners.fetch(other);
+    check("another screen's tap is left alone", other.responded(), undefined);
+    const friend = pageLoad("https://app.test/f/ABCD-EFGH");
+    on.listeners.fetch(friend);
+    check("a friend link is never kept", friend.responded(), undefined);
+  }
+
   console.log(failures === 0 ? "\nAll checks passed." : `\n${failures} check(s) failed.`);
   process.exit(failures === 0 ? 0 : 1);
 }

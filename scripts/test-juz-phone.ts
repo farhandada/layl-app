@@ -31,26 +31,32 @@ function check(label: string, ok: boolean, detail: unknown = "") {
 async function main() {
   // First: it refuses to start on an idle Mac, and nothing is made before it.
   const browser = await launchWebKit();
-  const file = await prisma.track.findFirstOrThrow({
+  // Two different files: with one for both, the element told the next surah by
+  // the address it still held, and a missing count passed (Dec 22 2026).
+  const [file, second] = await prisma.track.findMany({
     where: { audioUrl: { startsWith: "/api/files/" }, durationSeconds: { gt: 200 }, publishedAt: { not: null } },
     select: { audioUrl: true, durationSeconds: true },
+    distinct: ["audioUrl"],
+    orderBy: { durationSeconds: "asc" },
+    take: 2,
   });
+  if (!second) throw new Error("needs two stored files over 200s in the local library");
   const person = (name: string, avatar?: string) => prisma.account.create({ data: { name: `Juzphone ${name}`, role: "listener", profileNoticeAt: new Date(), ...(avatar ? { avatar } : {}) } });
   const [a, b] = await Promise.all([person("Amina"), person("Bilal")]);
   const circle = await prisma.circle.create({ data: { name: "test-juz-phone", code: newInviteCode(), createdById: a.id, members: { create: [{ accountId: a.id }, { accountId: b.id }] } } });
   const reciter = await prisma.reciter.create({ data: { name: "Test Juz Reciter" } });
   const D = file.durationSeconds;
-  const track = (surah: number, name: string, ayat: number, lastAt?: [number, number]) => prisma.track.create({
+  const track = (surah: number, name: string, ayat: number, from: { audioUrl: string; durationSeconds: number }, lastAt?: [number, number]) => prisma.track.create({
     data: {
-      title: name, reciterId: reciter.id, surahNumber: surah, surahName: name, audioUrl: file.audioUrl, durationSeconds: file.durationSeconds,
+      title: name, reciterId: reciter.id, surahNumber: surah, surahName: name, audioUrl: from.audioUrl, durationSeconds: from.durationSeconds,
       sourceUrl: `https://example.test/juz/${surah}`, publishedAt: new Date(),
       ayahTimings: { version: 6, method: "forced", surahNumber: surah, firstAyah: 1, lastAyah: ayat, coverage: 1,
         timings: Array.from({ length: ayat }, (_, i) => ({ ayah: i + 1, ...(lastAt && i === ayat - 1 ? { startSeconds: lastAt[0], endSeconds: lastAt[1] } : { startSeconds: i, endSeconds: i + 1 }), confidence: 1 })) },
     },
   });
   try {
-    await track(15, "Al-Hijr", 99, [D - 6, D]);
-    await track(16, "An-Nahl", 128);
+    await track(15, "Al-Hijr", 99, file, [D - 6, D]);
+    await track(16, "An-Nahl", 128, second);
     await prisma.circleJuz.createMany({ data: [
       { circleId: circle.id, juz: 1, accountId: b.id, doneAt: new Date() },
       { circleId: circle.id, juz: 2, accountId: b.id },

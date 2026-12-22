@@ -5,6 +5,7 @@ import { useState } from "react";
 import { LogOut } from "lucide-react";
 import BottomSheet, { SheetRow } from "@/components/bottom-sheet";
 import { forgetLastPerson } from "@/lib/forget-pages";
+import { stopNotifications } from "@/lib/stop-notifications";
 
 /**
  * Signs out, forgets the pages this phone kept for the person who was signed
@@ -35,6 +36,7 @@ export default function SignOutButton({
 
   async function signOut() {
     setPending(true);
+    await stopNotifications();
     await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
     await forgetLastPerson();
     leaveTo("/login");

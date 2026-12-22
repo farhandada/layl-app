@@ -196,6 +196,24 @@ check('"الاخلاص", no hamza on the alif', shown("الاخلاص"), ["Al-Ik
 check('"الرحمن" is one surah', shown("الرحمن"), ["Ar-Rahman"]);
 check('"البقره", haa for taa marbuta', shown("البقره"), ["Al-Baqarah"]);
 
+// Typed on a phone and found nothing, or the wrong man's (Dec 22 2026).
+check('"ali imran" is the surah', shown("ali imran"), ["Aal-E-Imran"]);
+check('"surah ali imran"', shown("surah ali imran"), ["Aal-E-Imran"]);
+check('"ali" alone is still a name, not surah 3', shown("ali").includes("Aal-E-Imran"), false);
+check('"ali" still finds Ahmed Ali', reciters("ali").includes("Ahmed Ali"), true);
+check('"tauba"', shown("tauba"), ["At-Tawbah"]);
+check('"wakia"', shown("wakia"), ["Al-Waqi'ah"]);
+check('"bakara"', shown("bakara"), ["Al-Baqarah"]);
+check('"jasiya"', shown("jasiya"), ["Al-Jathiyah"]);
+check('"قاف"', shown("قاف"), ["Qaf"]);
+check('"عبدالباسط", joined', reciters("عبدالباسط"), ["Abdulbasit Abdulsamad"]);
+check('"١٨" is 18', shown("١٨"), ["Al-Kahf"]);
+check('"سورة ١٨"', shown("سورة ١٨"), ["Al-Kahf"]);
+check('"جزء ٣٠"', juzSurahs("جزء ٣٠"), [78, 114]);
+for (const q of ["ayat ul kursi", "ayat-ul-kursi", "aayatul kursi", "ayatul kursi", "ayat al kursi"])
+  check(`"${q}" is 2:255 by anyone`, parseVerse(q), { surah: 2, ayah: 255, reciter: [] });
+check('"ali imran 10" is an ayah', parseVerse("ali imran 10"), { surah: 3, ayah: 10, reciter: [] });
+
 // Juz by name, only where the juz is whole surahs.
 check('"juz amma"', juzSurahs("juz amma"), [78, 114]);
 check('"juz 30"', juzSurahs("juz 30"), [78, 114]);

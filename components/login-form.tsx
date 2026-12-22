@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { forgetCachedPages } from "@/lib/forget-pages";
+import { dropOthersNotifications } from "@/lib/stop-notifications";
 import { INVITE_CODE_LENGTH, codeFromTyping } from "@/lib/invite-code";
 
 /**
@@ -81,7 +82,7 @@ export default function LoginForm({
         window.location.assign(goto);
         return;
       }
-      await forgetCachedPages();
+      await Promise.all([forgetCachedPages(), dropOthersNotifications()]);
       window.location.replace(next);
     } catch {
       setError("No connection. Try again.");

@@ -6213,3 +6213,41 @@ the picture's colour and arriving swells nothing.
   (a words or alignment run reads every timeline, 34 MB, once) and the
   nightly dump (~37 MB). Watch Neon's usage page in the first week of
   January.
+
+### Eight bugs reproduced, then fixed (Dec 22 2026)
+
+Each was made to happen on throwaway rows first, and its test fails on the old
+code.
+
+- **A recitation reached by itself was never counted.** `startNow` starts the
+  sound inside `ended`, before the render that moves `currentIdRef`; the
+  element's `play` then named the one that had just ended, already counted.
+  So plays, On repeat and the juz tick all missed it. `test:juz-phone` had
+  passed because both of its surahs were one file. It uses two now.
+- **Play was dead after the signal dropped**: an element with `error` set
+  refuses play() for good. `playLoaded` asks for the file again and goes back
+  to where it was.
+- **Previous on a cold open** gave the earlier surah the later one's place.
+- **Shuffle with Repeat all** could deal the one that had just ended first;
+  `startNow` saw the same address and nothing sounded (`shuffledLap`).
+- **Signing out left the phone's notifications on**, still the last person's.
+  Signing back in means switching them on again, the price of it.
+- **Downloaded said "You're offline"** unless opened as a page before. A page
+  kept is not enough: a tap the router can't answer becomes a full load, which
+  hold-reload refuses while a recitation sounds. The router's own answer is
+  kept beside it. Next redirects an `RSC: 1` request with no `_rsc` in its
+  address, and a redirect isn't kept, so it is asked for at `?_rsc`.
+  Friend links (`/f/`) are no longer kept by the worker, like the other
+  invite pages.
+- **Search** missed "ali imran", "ayat ul kursi", "tauba", "wakia", "bakara",
+  "jasiya", قاف, عبدالباسط and Arabic digits. "ali" is dropped only in front
+  of "imr…": as another name for surah 3 it would have answered "ali" alone.
+- **A switched-off tester held a circle place**: "full" at seven on the board.
+  Switching one back on can make nine; the board draws up to twelve.
+
+The iOS Simulator's own audio was down that day (a bare mp3 in Safari would
+not play: `Failed to allocate AVSystemController`), so the playback fixes were
+proven in Playwright's WebKit, not there.
+
+mp3quran's `server*.mp3quran.net` addresses all answer 301 to
+`cdn.mp3quran.net`; the worker follows it (`moved`).

@@ -17,7 +17,7 @@ import { useAccountId, useRole } from "@/components/role-provider";
 import { emitStreakEarned, type StreakEarned } from "@/lib/streak-event";
 import { juzOpen, juzRest, juzTick } from "@/lib/juz-heard";
 import { noteTodaySeconds } from "@/lib/today-listening";
-import { shuffled, shuffledFrom } from "@/lib/shuffle";
+import { shuffledFrom, shuffledLap } from "@/lib/shuffle";
 import { trackDisplayTitle, type PlayerTrack } from "@/lib/types";
 import { loopStep, msUntilLoopJump, type AyahLoop } from "@/lib/ayah-loop";
 import { sleepStop, type SleepStopStretch } from "@/lib/sleep-stop";
@@ -652,6 +652,25 @@ export default function PlayerProvider({
   }, [current]);
 
   /**
+   * Plays what is loaded, asking for it again first if it had failed. An
+   * element whose file couldn't be fetched refuses every play() after, so
+   * once the signal was back Play still did nothing until the app was
+   * reopened (Dec 22 2026). The address is read afresh: it may have been
+   * downloaded since.
+   */
+  const playLoaded = useCallback(() => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    const track = latestQueueRef.current.queue[latestQueueRef.current.index];
+    if (audio.error && track) {
+      loadedTrackRef.current = track.audioUrl;
+      audio.src = new URL(playableUrl(track.audioUrl, levelSteps(track)), window.location.origin).href;
+      audio.load();
+    }
+    audio.play().catch(() => setIsPlaying(false));
+  }, []);
+
+  /**
    * Starts a recitation on the element in the calling task, ahead of the
    * render that will make it current (see onEnded for why: a locked iPhone
    * may freeze the page before that render). The load effect then finds it
@@ -663,6 +682,12 @@ export default function PlayerProvider({
     if (!audio || !track || !downloadsKnown() || loadedTrackRef.current === track.audioUrl) return;
     loadedTrackRef.current = track.audioUrl;
     pendingSeekRef.current = null;
+    // The element's own events name the recitation from this ref, and its
+    // `play` comes before the render that would move it on: still the last
+    // one's, it read as already counted, so a recitation reached by itself
+    // was never counted, nor could it tick a juz (Dec 22 2026,
+    // `pnpm test:player-queue`).
+    currentIdRef.current = track.id;
     audio.src = new URL(playableUrl(track.audioUrl, levelSteps(track)), window.location.origin).href;
     audio.load();
     setCurrentTime(0);
@@ -725,6 +750,9 @@ export default function PlayerProvider({
     }
 
     if (index + 1 < queue.length) {
+      // A place still waiting to be applied was this recitation's: one that
+      // couldn't load left it for the next, which began partway in.
+      pendingSeekRef.current = null;
       autoPlayRef.current = true;
       setQueue((q) => settle(q, index + 1));
       setIndex(index + 1);
@@ -748,14 +776,18 @@ export default function PlayerProvider({
         }
         return;
       }
-      setQueue(shuffle && base.length > 1 ? shuffled(base) : base);
+      const lap = shuffle ? shuffledLap(base, queue[index]) : base;
+      pendingSeekRef.current = null;
+      // Here, not in the render to come, for the locked phone (see onEnded).
+      startNow(lap[0]);
+      setQueue(lap);
       setIndex(0);
       return;
     }
 
     autoPlayRef.current = false;
     setIsPlaying(false);
-  }, [repeat, queue, index, shuffle]);
+  }, [repeat, queue, index, shuffle, startNow]);
 
   // ---- audio element events --------------------------------------------
   useEffect(() => {
@@ -925,6 +957,10 @@ export default function PlayerProvider({
       if (!audio.src || audio.src === window.location.href) return;
       countUsage("error:audio");
       setIsPlaying(false);
+      // Not loaded after all: coming back to it must fetch it again.
+      loadedTrackRef.current = null;
+      // Where it had got to, for playLoaded; advance() below drops it.
+      if (audio.currentTime > 0) pendingSeekRef.current = audio.currentTime;
       // No signal is not a broken recording. Moving on used to run through
       // the whole queue (or round it forever under Repeat all) on a train,
       // one toast per track, and lose the listener's place. Stay put.
@@ -1085,9 +1121,10 @@ export default function PlayerProvider({
     } else if (seekTo !== null && seekTo > 0 && seekTo < audio.duration) {
       audio.currentTime = seekTo;
       setCurrentTime(seekTo);
+      if (audio.error) pendingSeekRef.current = seekTo;
     }
-    audio.play().catch(() => setIsPlaying(false));
-  }, []);
+    playLoaded();
+  }, [playLoaded]);
 
   // ---- actions -----------------------------------------------------------
   const playQueue = useCallback(
@@ -1180,13 +1217,14 @@ export default function PlayerProvider({
     const audio = audioRef.current;
     if (!audio || !audio.src || !currentIdRef.current) return;
 
-    if (audio.paused) {
+    // Failed partway, the element doesn't say it is paused.
+    if (audio.paused || audio.error) {
       autoPlayRef.current = true;
-      audio.play().catch(() => setIsPlaying(false));
+      playLoaded();
     } else {
       audio.pause();
     }
-  }, []);
+  }, [playLoaded]);
 
   // For a caller that means "stop", whatever it believes is playing. Discover
   // handing the sound back to its feed used toggle on what React last said,
@@ -1249,7 +1287,10 @@ export default function PlayerProvider({
         }
         return;
       }
-      setQueue(shuffle && base.length > 1 ? shuffled(base) : base);
+      const lap = shuffle ? shuffledLap(base, queue[index]) : base;
+      pendingSeekRef.current = null;
+      startNow(lap[0]);
+      setQueue(lap);
       setIndex(0);
     }
   }, [queue, index, repeat, shuffle, startNow]);
@@ -1257,8 +1298,14 @@ export default function PlayerProvider({
   const prev = useCallback(() => {
     const audio = audioRef.current;
     // Usual player convention: restart the track first, then step back.
-    if (audio && audio.currentTime > 3) {
+    // Nothing loaded yet (a cold open on iOS), the place is still waiting to
+    // be applied: left there, it was applied to whichever came next, and the
+    // earlier surah began at the later one's 12:00.
+    const at = pendingSeekRef.current ?? audio?.currentTime ?? 0;
+    pendingSeekRef.current = null;
+    if (audio && at > 3) {
       audio.currentTime = 0;
+      setCurrentTime(0);
       return;
     }
     // From the latest queue, as removeQueueAt does: a lock-screen Previous
@@ -1616,7 +1663,7 @@ export default function PlayerProvider({
         () => {
           const audio = audioRef.current;
           noteAudio("lock screen play", audio ? `paused ${audio.paused}, ready ${audio.readyState}` : "no element");
-          if (!audio || !audio.src || !currentIdRef.current || !audio.paused) return;
+          if (!audio || !audio.src || !currentIdRef.current || (!audio.paused && !audio.error)) return;
           autoPlayRef.current = true;
           lockPlayStopRef.current?.();
           const from = audio.currentTime;
@@ -1630,7 +1677,7 @@ export default function PlayerProvider({
             audio.src = direct;
             audio.load();
           }
-          audio.play().catch(() => setIsPlaying(false));
+          playLoaded();
           lockPlayStopRef.current = followForSound(audio, from, noteAudio);
         },
       ],
@@ -1670,7 +1717,7 @@ export default function PlayerProvider({
         }
       }
     };
-  }, [toggle, prev, next, seek, released]);
+  }, [toggle, prev, next, seek, released, playLoaded]);
 
   useEffect(() => {
     if (typeof navigator === "undefined" || !("mediaSession" in navigator)) return;

@@ -121,6 +121,12 @@ export function playableUrl(url: string, steps = 0): string {
   return `/offline-audio?u=${encodeURIComponent(absolute(url))}${steps ? `&g=${steps}` : ""}`;
 }
 
+/** Asks the worker to keep Library and Downloaded for when there's no signal (public/sw.js). */
+export function keepOfflineScreens(): void {
+  if (state.saved.size === 0 || typeof navigator === "undefined") return;
+  navigator.serviceWorker?.controller?.postMessage("keep-screens");
+}
+
 /**
  * Saves a recitation. Streams straight into the cache, counting bytes on the
  * way past for progress, so a two-hour file is never held in memory whole.
@@ -188,6 +194,7 @@ export async function download(url: string, track?: PlayerTrack): Promise<void> 
     const saved = new Set(state.saved);
     saved.add(key);
     emit({ saved, bytes: state.bytes + (total || got) });
+    keepOfflineScreens();
   } catch (err) {
     if (err instanceof TypeError) {
       throw new Error("Couldn't download — no signal, or this file can't be saved yet.");
