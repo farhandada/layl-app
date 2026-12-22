@@ -184,6 +184,22 @@ async function main() {
     check("both ways, and adding was C's notice", (await getFriendProfile(b.id, c.id))?.shown === true);
     check("A, not B's friend now, still gets null", (await getFriendProfile(a.id, b.id)) === null);
 
+    // Someone in a circle and never told: the link's one line says nothing
+    // of circles, so neither sharing a link nor adding by one opens them to
+    // their circle-mates. Only the sheet does.
+    const d = await createTester(`${NAME} D`);
+    const e = await createTester(`${NAME} E`);
+    const untoldCircle = await createCircle(d.id, `${NAME} untold`);
+    await joinCircle(e.id, untoldCircle.code);
+    await markProfileNotice(e.id);
+    await ensureFriendCode(d.id);
+    check("sharing a link does not open a circle member never told", (await getFriendProfile(e.id, d.id))?.shown === false && (await profileSharing(d.id)).owedNotice);
+    await addFriendByCode(d.id, code);
+    check("nor does adding a friend by link", (await getFriendProfile(e.id, d.id))?.shown === false && (await getFriendProfile(b.id, d.id))?.shown === false && (await profileSharing(d.id)).owedNotice);
+    await removeFriend(d.id, b.id);
+    const codeNow = await ensureFriendCode(b.id);
+    check("B's link stands when the other side removes", codeNow === code);
+
     // Removing.
     check("a stranger removes no one", await refused(() => removeFriend(a.id, b.id), 404));
     await removeFriend(b.id, c.id);

@@ -3252,6 +3252,25 @@ async function checkFriends(browser: Browser) {
     const outSays = (await visitor.locator("main").innerText()).replace(/\s+/g, " ");
     check("friends: signed out, Join is on a small iPhone's first screen", !!join && join.y + join.height <= 667 && join.height >= 48, JSON.stringify(join));
     check("friends: and it says what friends see before the tap", /Phonefriend Linked/.test(outSays) && /Friends see each other/.test(outSays), outSays.slice(0, 90));
+    {
+      // Already on Layl, the link opened in Safari where they aren't signed
+      // in (the usual iPhone case: the sign-in lives in the Home Screen
+      // app). Signing in comes back to the link; one tap, no second account.
+      const known = await make("Known", "initial::green", true);
+      const fromB = `10.80.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}`;
+      const ctx = await browser.newContext({ ...DEVICE, extraHTTPHeaders: { "x-forwarded-for": fromB } });
+      const p2 = await ctx.newPage();
+      await p2.goto(url, { waitUntil: "networkidle" });
+      await p2.getByRole("link", { name: /Sign in/ }).click();
+      await p2.locator("input:not([type=hidden])").first().pressSequentially(known.inviteCode!);
+      await p2.getByRole("button", { name: "Add friend" }).waitFor({ timeout: 30_000 });
+      const accountsBefore = await prisma.account.count({ where: { name: { startsWith: NAME } } });
+      await p2.getByRole("button", { name: "Add friend" }).click();
+      await p2.waitForURL(new RegExp(`/friend/${linked.id}$`), { timeout: 30_000 });
+      const theirPairs = await prisma.friendship.count({ where: { OR: [{ aId: known.id }, { bId: known.id }] } });
+      check("friends: signing in comes back to the link and adds as them", theirPairs === 1 && (await prisma.account.count({ where: { name: { startsWith: NAME } } })) === accountsBefore, `${theirPairs} pair`);
+      await ctx.close();
+    }
     await visitor.locator('input[name="f"]').fill("Phonefriend");
     await visitor.locator('input[name="l"]').fill("N");
     await visitor.getByRole("button", { name: "Join Layl" }).click();

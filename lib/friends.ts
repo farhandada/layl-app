@@ -264,12 +264,13 @@ export async function friendInvite(rawCode: string): Promise<Who | null> {
 /**
  * The viewer's own friend link code, made the first time they ask for it.
  * Sharing it is their yes to being seen by whoever opens it, and the screen
- * it is shared from says what that is, so it counts as their notice.
+ * it is shared from says what that is, so it counts as their notice unless
+ * they are in a circle (`toldByLink`).
  */
 export async function ensureFriendCode(accountId: string): Promise<string> {
   const row = await prisma.account.findUnique({ where: { id: accountId }, select: { friendCode: true } });
   if (!row) throw new FriendError("Account not found", 404);
-  await markProfileNotice(accountId);
+  await toldByLink(accountId);
   if (row.friendCode) return row.friendCode;
   return newFriendCode(accountId);
 }
@@ -289,7 +290,8 @@ async function newFriendCode(accountId: string): Promise<string> {
 /**
  * Someone on Layl opening a friend's link and tapping Add: friends at once,
  * both ways (the owner's pick: no request step). Its page says what friends
- * see, so the tap is their notice too.
+ * see, so the tap is their notice too, unless they are in a circle
+ * (`toldByLink`).
  */
 export async function addFriendByCode(accountId: string, rawCode: unknown): Promise<{ id: string }> {
   const code = typeof rawCode === "string" ? normalizeInviteCode(rawCode) : null;
@@ -298,7 +300,7 @@ export async function addFriendByCode(accountId: string, rawCode: unknown): Prom
   if (other.id === accountId) throw new FriendError("That's your own link", 400);
   const pair = pairOf(accountId, other.id);
   await prisma.friendship.upsert({ where: { aId_bId: pair }, create: pair, update: {} });
-  await markProfileNotice(accountId);
+  await toldByLink(accountId);
   return { id: other.id };
 }
 
@@ -323,6 +325,20 @@ export async function setShowProfile(accountId: string, on: boolean): Promise<vo
 /** They have been told what friends see. Kept from the first time only. */
 export async function markProfileNotice(accountId: string): Promise<void> {
   await prisma.account.updateMany({ where: { id: accountId, profileNoticeAt: null }, data: { profileNoticeAt: new Date() } });
+}
+
+/**
+ * Told by a friend link's own line, which speaks of the friends it makes
+ * and says nothing of circles. So it counts only for someone in no circle:
+ * a circle member is opened to their circle-mates by the sheet and nothing
+ * else, and stays owed it (with the bare `markProfileNotice` here, sharing
+ * a link opened them to a whole circle unseen; `pnpm test:friends`).
+ */
+async function toldByLink(accountId: string): Promise<void> {
+  await prisma.account.updateMany({
+    where: { id: accountId, profileNoticeAt: null, circleMembers: { none: {} } },
+    data: { profileNoticeAt: new Date() },
+  });
 }
 
 /**
