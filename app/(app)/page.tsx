@@ -15,6 +15,8 @@ import HomePlay, { PlayPill } from "@/components/home-play";
 import StreakCard from "@/components/streak-card";
 import CircleRows from "@/components/circle-rows";
 import CircleNews from "@/components/circle-news";
+import ProfileNotice from "@/components/profile-notice";
+import { profileSharing } from "@/lib/friends";
 import { CIRCLE_NEWS_FOR } from "@/lib/circle-news";
 import RequestNews, { AddedNews } from "@/components/request-news";
 import { addedNews } from "@/lib/link-requests";
@@ -85,6 +87,14 @@ export default async function HomePage({
         .catch(() => null)
     : null;
   const sent = requestNews ? null : await sentRead;
+  // Owed the one-time word on what friends see: someone in a circle who has
+  // never been told (lib/friends.ts). Never over first-open, and after any
+  // other news, which the sheet itself also waits behind.
+  const profileNotice = firstOpen
+    ? false
+    : await profileSharing(profile.accountId)
+        .then((p) => p.owedNotice)
+        .catch(() => false);
   const [firstOpenReciters, firstOpenCode] = firstOpen
     ? await Promise.all([getPopularReciters(12), currentInviteCode()])
     : [[], null];
@@ -199,6 +209,7 @@ export default async function HomePage({
         {requestNews && <RequestNews reciter={requestNews} />}
         {sent?.kind === "reciter" && <RequestNews reciter={sent.reciter} alsoSeen={sent.trackIds} />}
         {sent?.kind === "added" && <AddedNews tracks={sent.tracks} />}
+        {profileNotice && !circleNews && !requestNews && !sent && <ProfileNotice />}
       </div>
 
       {isNew && popularTracks.length >= 2 && (

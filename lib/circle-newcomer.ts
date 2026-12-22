@@ -28,7 +28,11 @@ export async function joinCircleAsNew(
     if (circle._count.members >= MAX_MEMBERS) return { refused: "circle-full" as const };
     if ((await listenersOnLayl(tx)) >= LAYL_SPOTS) return { refused: "layl-full" as const };
     const account = await createTester(name, tx);
-    await tx.account.update({ where: { id: account.id }, data: { inviteLinkUsedAt: new Date() } });
+    // The page they joined on said what the circle sees, their profile
+    // included (app/c/[code], CIRCLE_SEES), so they are marked as told and
+    // the one-time sheet never comes up over first-open (lib/friends.ts).
+    const now = new Date();
+    await tx.account.update({ where: { id: account.id }, data: { inviteLinkUsedAt: now, profileNoticeAt: now } });
     await tx.circleMember.create({ data: { circleId: circle.id, accountId: account.id } });
     return { accountId: account.id, circleId: circle.id };
   });

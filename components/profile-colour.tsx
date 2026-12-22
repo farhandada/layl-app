@@ -36,10 +36,16 @@ const SKY: Record<AvatarColor, { turn: number; saturate: number }> = {
 export default function ProfileColour({
   className,
   page = true,
+  color: given,
   children,
   ...rest
 }: {
   className?: string;
+  /**
+   * Someone else's colour: a friend's profile is drawn in theirs
+   * (app/(app)/friend/[id]/page.tsx). Left out, it is the viewer's own.
+   */
+  color?: AvatarColor;
   /** False for the loading screen, which is not yet the page (back-button.tsx reads `data-page`). */
   page?: boolean;
   children: ReactNode;
@@ -48,7 +54,7 @@ export default function ProfileColour({
 }) {
   const [avatar] = useAvatar();
   const role = useRole();
-  const color = avatar?.color ?? defaultColor(role);
+  const color = given ?? avatar?.color ?? defaultColor(role);
   // A colour kept in the picker swells the halo once (the owner's pick, Dec
   // 14 2026: the change "seems too instant"). Counted here, while rendering,
   // so arriving on the screen is never a change; app/globals.css

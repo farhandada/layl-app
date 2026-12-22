@@ -12,7 +12,8 @@ export type RankedReciter = {
   id: string;
   name: string;
   photoUrl: string | null;
-  minutesListened: number;
+  /** Left out on a friend's profile, which names the order and never the time (lib/friends.ts). */
+  minutesListened?: number;
 };
 
 type Span = "month" | "all";
@@ -124,15 +125,19 @@ export default function MostListenedSeeAll({
   );
 }
 
-/** First to third on the pedestal, everyone after them listed under it. */
-function Ranking({ list, wait }: { list: RankedReciter[]; wait: number }) {
+/**
+ * First to third on the pedestal, everyone after them listed under it. A
+ * friend's profile draws this too (app/(app)/friend/[id]/page.tsx), with no
+ * times and with `glint`: one gold flare round first place as it lands.
+ */
+export function Ranking({ list, wait, glint = false }: { list: RankedReciter[]; wait: number; glint?: boolean }) {
   const top = list.slice(0, 3);
   const rest = list.slice(3);
   return (
     <>
       <div className="flex items-end px-3">
         {STAND.filter((i) => i < top.length).map((i) => (
-          <Pedestal key={top[i].id} reciter={top[i]} place={i} wait={wait + (2 - i) * STEP_MS} />
+          <Pedestal key={top[i].id} reciter={top[i]} place={i} wait={wait + (2 - i) * STEP_MS} glint={glint && i === 0} />
         ))}
       </div>
       {rest.length > 0 && (
@@ -156,7 +161,9 @@ function Ranking({ list, wait }: { list: RankedReciter[]; wait: number }) {
                   className="aspect-square w-10 shrink-0 rounded-full"
                 />
                 <span className="min-w-0 flex-1 truncate text-sm font-medium">{reciter.name}</span>
-                <span className="shrink-0 text-xs text-muted">{listenTime(reciter.minutesListened)}</span>
+                {reciter.minutesListened !== undefined && (
+                  <span className="shrink-0 text-xs text-muted">{listenTime(reciter.minutesListened)}</span>
+                )}
               </PrefetchLink>
             </li>
           ))}
@@ -167,7 +174,7 @@ function Ranking({ list, wait }: { list: RankedReciter[]; wait: number }) {
 }
 
 /** One reciter standing on their block; the whole column opens their page. */
-function Pedestal({ reciter, place, wait }: { reciter: RankedReciter; place: number; wait: number }) {
+function Pedestal({ reciter, place, wait, glint }: { reciter: RankedReciter; place: number; wait: number; glint: boolean }) {
   const medal = MEDALS[place];
   const first = place === 0;
   const lands = { "--d": `${wait + 90}ms` } as CSSProperties;
@@ -179,7 +186,8 @@ function Pedestal({ reciter, place, wait }: { reciter: RankedReciter; place: num
       // library ("Mohammed Siddiq Al-Minshawi") sit on two lines there.
       className={`flex min-w-0 flex-col items-center text-center ${first ? "flex-[1.22]" : "flex-1"}`}
     >
-      <span className="podium-up shrink-0 rounded-full p-[2.5px]" style={{ ...lands, background: medal }}>
+      <span className="podium-up relative shrink-0 rounded-full p-[2.5px]" style={{ ...lands, background: medal }}>
+        {glint && <span aria-hidden="true" className="podium-glint" style={{ "--d": `${wait + 420}ms` } as CSSProperties} />}
         <ReciterAvatar
           name={reciter.name}
           src={reciter.photoUrl}
@@ -200,9 +208,11 @@ function Pedestal({ reciter, place, wait }: { reciter: RankedReciter; place: num
           </span>,
         ])}
       </span>
-      <span className="podium-up mt-0.5 text-xs text-muted" style={lands}>
-        {listenTime(reciter.minutesListened)}
-      </span>
+      {reciter.minutesListened !== undefined && (
+        <span className="podium-up mt-0.5 text-xs text-muted" style={lands}>
+          {listenTime(reciter.minutesListened)}
+        </span>
+      )}
       <span
         aria-hidden="true"
         className="podium-block mt-2.5 grid w-[calc(100%-6px)] justify-center rounded-t-xl pt-2 leading-none font-extrabold tabular-nums"

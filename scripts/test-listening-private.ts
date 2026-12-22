@@ -52,6 +52,10 @@ const ALLOWED: Record<string, { models: string[]; why: string }> = {
     models: ["circleListenDay"],
     why: "a circle's board: its members' minutes on the circles' day, read only for a viewer who is a member (lib/circles.ts)",
   },
+  "lib/friends.ts": {
+    models: ["listenDay"],
+    why: "the Friends screen: each friend's streak, read only for the viewer's own friends whose profile is open, and only the streak leaves (lib/friends.ts; the gate itself is pnpm test:friends)",
+  },
   "lib/queries.ts": {
     models: ["playlistTrack"],
     why: "counts tracks in the caller's own playlists (playlistId in their ids)",

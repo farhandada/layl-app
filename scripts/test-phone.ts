@@ -3094,6 +3094,179 @@ async function checkFeedback(browser: Browser) {
 }
 
 /**
+ * Friends (the owner's picks, Dec 21 2026; lib/friends.ts). Three throwaway
+ * accounts: me, in a circle and never told what friends see; one circle-mate
+ * whose profile is open and full; one who was never told, so shut. Home owes
+ * me the one-time sheet and my own profile stays shut until it has been up;
+ * the account screen's friends line is a full target and leads to the list;
+ * a friend's profile is in *their* colour, counts its streak up to the real
+ * number and names no minute or play; a shut one is name and picture; a
+ * stranger's is the 404 a wrong id gets; and a friend link changes nothing
+ * until its button is pressed.
+ */
+async function checkFriends(browser: Browser) {
+  await import("dotenv/config");
+  const { prisma } = await import("../lib/prisma");
+  const { SESSION_COOKIE, createSessionToken } = await import("../lib/auth");
+  const { addDays } = await import("../lib/streak");
+  const { formatInviteCode, newInviteCode } = await import("../lib/invite-code");
+  const zone = "America/Chicago";
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+  const reciters = await prisma.reciter.findMany({ where: { hiddenAt: null, tracks: { some: { publishedAt: { not: null } } } }, select: { id: true, name: true }, take: 5 });
+  const track = await prisma.track.findFirst({ where: { publishedAt: { not: null }, reciter: { hiddenAt: null } }, select: { id: true } });
+  if (reciters.length < 5 || !track) {
+    check("friends: a friend's profile opens", false, "needs five reciters and a published track in the local library");
+    return;
+  }
+  const NAME = "Phonefriend";
+  await prisma.circle.deleteMany({ where: { name: "test-phone friends" } });
+  await prisma.account.deleteMany({ where: { name: { startsWith: NAME } } });
+  const make = (name: string, avatar: string, told: boolean) =>
+    prisma.account.create({ data: { name: `${NAME} ${name}`, role: "listener", avatar, inviteCode: newInviteCode(), profileNoticeAt: told ? new Date() : null } });
+  const me = await make("Me", "initial::sky", false);
+  const open = await make("Open", "initial::gold", true);
+  const shut = await make("Shut", "initial::sand", false);
+  const stranger = await make("Stranger", "initial::indigo", true);
+  const linked = await prisma.account.update({ where: { id: (await make("Linked", "initial::indigo", true)).id }, data: { friendCode: newInviteCode() } });
+  await prisma.circle.create({
+    data: { name: "test-phone friends", code: newInviteCode(), createdById: me.id, members: { create: [me, open, shut].map((a) => ({ accountId: a.id })) } },
+  });
+  await prisma.listenDay.createMany({
+    data: [open, shut, me].flatMap((a) => [0, 1, 2].map((n) => ({ accountId: a.id, date: addDays(today, -n), secondsListened: 900, goalSeconds: 300, playCount: 2 }))),
+  });
+  await prisma.reciterListenDay.createMany({ data: reciters.map((r, i) => ({ accountId: open.id, date: today, reciterId: r.id, secondsListened: 6000 - i * 900 })) });
+  await prisma.trackListenMonth.create({ data: { accountId: open.id, month: today.slice(0, 7), trackId: track.id, plays: 7 } });
+  await prisma.trackState.create({ data: { accountId: open.id, trackId: track.id, playCount: 7, lastPlayedAt: new Date() } });
+  const signIn = async (accountId: string) => {
+    const context = await browser.newContext({ ...DEVICE, timezoneId: zone });
+    await context.addCookies([
+      { name: "tz", value: encodeURIComponent(zone), url: BASE },
+      { name: SESSION_COOKIE, value: await createSessionToken("listener", accountId), url: BASE },
+    ]);
+    await context.addInitScript({ content: "window.__name = (f) => f;" });
+    return context;
+  };
+  const told = async (id: string) => (await prisma.account.findUnique({ where: { id }, select: { profileNoticeAt: true } }))?.profileNoticeAt !== null;
+  try {
+    // Before I have been told: my circle-mate sees my name and nothing else.
+    const theirs = await signIn(open.id);
+    const before = await theirs.newPage();
+    await before.goto(`${BASE}/friend/${me.id}`, { waitUntil: "networkidle" });
+    const shutText = (await before.locator("[data-page]").innerText()).replace(/\s+/g, " ");
+    check("friends: not yet told, a circle-mate sees name and picture only", /Phonefriend Me/.test(shutText) && /Profile off/.test(shutText) && !/Streak|Most listened|On repeat/.test(shutText), shutText.slice(0, 80));
+    await theirs.close();
+
+    const context = await signIn(me.id);
+    const page = await context.newPage();
+    await page.goto(`${BASE}/`, { waitUntil: "networkidle" });
+    const sheet = page.locator('[role="dialog"][aria-label="Friends can open your profile"]');
+    await sheet.waitFor({ timeout: 20_000 });
+    const said = (await sheet.innerText()).replace(/\s+/g, " ");
+    check("friends: Home owes the one-time sheet, and it says what is seen", /Streak and best streak/.test(said) && /Most listened reciters/.test(said) && /On repeat/.test(said) && /Show my profile/.test(said), said.slice(0, 90));
+    check("friends: up, it has not yet opened my profile", !(await told(me.id)), "");
+    const sw = sheet.getByRole("switch", { name: "Show my profile" });
+    check("friends: the switch starts on", (await sw.getAttribute("aria-checked")) === "true", "");
+    await sheet.getByRole("button", { name: "Done" }).click();
+    await sheet.waitFor({ state: "detached", timeout: 5000 });
+    await page.waitForTimeout(400);
+    check("friends: Done is having been told", await told(me.id), "");
+    await page.goto(`${BASE}/`, { waitUntil: "networkidle" });
+    await page.waitForTimeout(1600);
+    check("friends: the sheet comes once", (await sheet.count()) === 0, "");
+
+    // The line under my name.
+    await page.goto(`${BASE}/account`, { waitUntil: "networkidle" });
+    const line = page.locator('a[href="/account/friends"]');
+    const lineBox = await line.boundingBox();
+    check("friends: the account screen says how many, a full target", (await line.innerText()).replace(/\s+/g, " ").trim() === "2 friends" && !!lineBox && lineBox.height >= 44, `${await line.innerText()} ${JSON.stringify(lineBox)}`);
+    await line.click();
+    await page.waitForURL(/\/account\/friends$/);
+    const rows = page.locator('a[href^="/friend/"]');
+    await rows.first().waitFor();
+    const rowText = (await rows.allInnerTexts()).map((t) => t.replace(/\s+/g, " ").trim());
+    const heights = await rows.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height));
+    check("friends: the list has both, a streak only for the open one", rowText.length === 2 && /Open test-phone friends 3 days/.test(rowText[0]) && /Shut test-phone friends$/.test(rowText[1]), rowText.join(" | "));
+    check("friends: each row a full target", heights.every((h) => h >= 44), heights.join());
+
+    // A friend's profile.
+    await rows.first().click();
+    await page.waitForURL(new RegExp(`/friend/${open.id}$`));
+    const wrap = page.locator("[data-profile-colour]");
+    await wrap.waitFor();
+    check("friends: the profile is in the friend's colour, not mine", (await wrap.getAttribute("data-profile-colour")) === "gold", String(await wrap.getAttribute("data-profile-colour")));
+    await page.waitForTimeout(2600);
+    const counts = await page.locator(".count-up").evaluateAll((els) => els.map((e) => getComputedStyle(e).getPropertyValue("--count").trim()));
+    check("friends: the streak counts up to the real numbers", counts.join() === "3,3", counts.join());
+    const body = (await wrap.innerText()).replace(/\s+/g, " ");
+    const ranked = (await page.locator("section", { hasText: "Most listened this month" }).innerText()).replace(/\s+/g, " ");
+    check("friends: five reciters in order, first three on the pedestal", reciters.every((r) => ranked.includes(r.name)) && /4 .* 5 /.test(ranked), ranked.slice(0, 120));
+    check("friends: no minutes, hours or plays anywhere on it", !/\d\s*(min|h|plays?)\b/.test(ranked) && !/\bplays?\b|\bmin\b/i.test(body.replace(/On repeat.*/, "")), ranked.slice(0, 80));
+    check("friends: On repeat is there", /On repeat/.test(body), "");
+    check("friends: a circle-mate has no Remove", (await page.getByRole("button", { name: "More", exact: true }).count()) === 0, "");
+    const still = await page.evaluate(() => document.getAnimations().filter((a) => a.playState === "running" && !(a.effect as KeyframeEffect | null)?.getTiming().iterations?.toString().includes("Infinity")).length);
+    check("friends: after the opening it is still", still === 0, `${still} running`);
+    await page.screenshot({ path: process.env.FRIENDS_SHOT ?? "/dev/null" }).catch(() => {});
+
+    // Shut, and a stranger.
+    await page.goto(`${BASE}/friend/${shut.id}`, { waitUntil: "networkidle" });
+    const off = (await page.locator("[data-page]").innerText()).replace(/\s+/g, " ");
+    check("friends: a friend never told is name and picture only", /Phonefriend Shut/.test(off) && /Profile off/.test(off) && !/Streak/.test(off), off.slice(0, 60));
+    // Compared as drawn: under a loading boundary Next has already sent
+    // 200 by the time the page says not found.
+    const drawn = async (id: string) => {
+      await page.goto(`${BASE}/friend/${id}`, { waitUntil: "networkidle" });
+      return (await page.locator("body").innerText()).replace(/\s+/g, " ").trim();
+    };
+    const no = await drawn(stranger.id);
+    const wrong = await drawn("no-such-account");
+    check("friends: a stranger is drawn as a wrong id is, with no name", no === wrong && !/Phonefriend|Streak/.test(no) && /not found|404|couldn.t/i.test(no), `${no.slice(0, 60)} | ${wrong.slice(0, 40)}`);
+
+    // A friend link: opening it changes nothing; the button makes it.
+    const pairs = () => prisma.friendship.count({ where: { OR: [{ aId: me.id }, { bId: me.id }] } });
+    const url = `${BASE}/f/${formatInviteCode(linked.friendCode!)}`;
+    await page.goto(url, { waitUntil: "networkidle" });
+    const add = page.getByRole("button", { name: "Add friend" });
+    const pageSays = (await page.locator("main").innerText()).replace(/\s+/g, " ");
+    check("friends: the link's page names them and says what friends see", /Phonefriend Linked/.test(pageSays) && /streak, most listened reciters and On repeat/.test(pageSays) && (await pairs()) === 0, pageSays.slice(0, 90));
+    await add.click();
+    await page.waitForURL(new RegExp(`/friend/${linked.id}$`), { timeout: 15_000 });
+    check("friends: Add friend makes it and opens their profile", (await pairs()) === 1, "");
+    const more = page.getByRole("button", { name: "More", exact: true });
+    // Once the screen has slid in.
+    await page.waitForTimeout(700);
+    const moreBox = await more.boundingBox();
+    check("friends: a link friend has Remove, a full target", !!moreBox && moreBox.width >= 44 && moreBox.height >= 44, JSON.stringify(moreBox));
+    await more.click();
+    await page.getByRole("button", { name: "Remove friend" }).click();
+    await page.waitForURL(/\/account\/friends$/, { timeout: 15_000 });
+    check("friends: removed", (await pairs()) === 0, "");
+    await context.close();
+
+    // Signed out: a name, two boxes, and no friendship from looking.
+    const from = `10.79.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}`;
+    const out = await browser.newContext({ ...DEVICE, viewport: { width: 375, height: 667 }, extraHTTPHeaders: { "x-forwarded-for": from } });
+    const visitor = await out.newPage();
+    // The removal swapped nobody's link but mine; theirs still stands.
+    await visitor.goto(url, { waitUntil: "networkidle" });
+    const join = await visitor.getByRole("button", { name: "Join Layl" }).boundingBox();
+    const outSays = (await visitor.locator("main").innerText()).replace(/\s+/g, " ");
+    check("friends: signed out, Join is on a small iPhone's first screen", !!join && join.y + join.height <= 667 && join.height >= 48, JSON.stringify(join));
+    check("friends: and it says what friends see before the tap", /Phonefriend Linked/.test(outSays) && /Friends see each other/.test(outSays), outSays.slice(0, 90));
+    await visitor.locator('input[name="f"]').fill("Phonefriend");
+    await visitor.locator('input[name="l"]').fill("N");
+    await visitor.getByRole("button", { name: "Join Layl" }).click();
+    await visitor.waitForURL(/\/(joined|$)|\/\?/, { timeout: 20_000 }).catch(() => {});
+    const newcomer = await prisma.account.findFirst({ where: { name: { startsWith: "Phonefriend N" } }, select: { id: true, profileNoticeAt: true } });
+    const made = newcomer ? await prisma.friendship.count({ where: { OR: [{ aId: newcomer.id }, { bId: newcomer.id }] } }) : 0;
+    check("friends: a newcomer joins as their friend, already told", !!newcomer && newcomer.profileNoticeAt !== null && made === 1, `${newcomer?.id ?? "no account"} ${made}`);
+    await out.close();
+  } finally {
+    await prisma.circle.deleteMany({ where: { name: "test-phone friends" } });
+    await prisma.account.deleteMany({ where: { name: { startsWith: NAME } } });
+  }
+}
+
+/**
  * A day on the account calendar opens that day's own figures (the owner,
  * Dec 14 2026). A throwaway account with one of every kind of day: met with
  * two reciters, listened but short, an old row with no goal, plays or
@@ -3454,6 +3627,7 @@ async function main() {
     console.log(`WebKit ${browser.version()} as ${DEVICE.viewport.width}x${DEVICE.viewport.height}, ${BASE}, surah ${SURAH}\n`);
     if (want("ingate")) await checkInAppGate(browser);
     if (want("circlejoin")) await checkCircleJoin(browser);
+    if (want("friends")) await checkFriends(browser);
     if (want("feedback")) await checkFeedback(browser);
     if (want("streak")) await checkStreakFirstPaint(browser);
     if (want("seeall")) await checkSeeAllLands(browser);

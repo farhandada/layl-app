@@ -1,0 +1,259 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=402">
+<script src="lucide.min.js"></script>
+<style>
+@font-face { font-family: Amiri; src: url(amiri-arabic.woff2); }
+@font-face { font-family: Geist; src: url(img/geist.woff2) format("woff2"); font-weight: 100 900; }
+:root { --bg:#080d13; --surface:#0f161e; --surface2:#161f2a; --border:#202b37; --text:#f4f4f5; --muted:#97a3b0; --accent:#34d399; }
+* { box-sizing:border-box; margin:0; padding:0; }
+body { width:402px; height:874px; overflow:hidden; background:var(--bg); color:var(--text); font:15px Geist, -apple-system, system-ui, sans-serif; -webkit-font-smoothing:antialiased; position:relative; }
+.num { font-variant-numeric: tabular-nums; }
+.status { position:absolute; top:0; left:0; right:0; height:54px; display:flex; justify-content:space-between; align-items:center; padding:6px 34px 0 46px; font-weight:600; font-size:17px; z-index:30; }
+.island { position:absolute; top:11px; left:50%; transform:translateX(-50%); width:124px; height:36px; border-radius:20px; background:#000; z-index:31; }
+.sicons { display:flex; gap:6px; align-items:center; }
+.page { position:absolute; inset:0; overflow:hidden; }
+.tabs { position:absolute; left:0; right:0; bottom:0; height:92px; background:#080d13; border-top:1px solid rgba(255,255,255,.05); display:flex; justify-content:space-around; padding-top:10px; z-index:20; }
+.tabs div { display:flex; flex-direction:column; align-items:center; gap:4px; font-size:11px; color:var(--muted); width:64px; }
+.tabs svg { width:24px; height:24px; stroke-width:1.8; }
+.homeind { position:absolute; bottom:8px; left:50%; transform:translateX(-50%); width:140px; height:5px; border-radius:3px; background:#f4f4f5; z-index:41; }
+.round { width:44px; height:44px; border-radius:50%; display:grid; place-items:center; background:rgba(244,244,245,.1); }
+.round svg { width:21px; height:21px; }
+.av { border-radius:50%; background:var(--surface2); display:grid; place-items:center; font-family:Amiri, serif; position:relative; flex:none; line-height:1; }
+.h2 { font-size:19px; font-weight:700; letter-spacing:-.01em; }
+.muted { color:var(--muted); }
+.px { padding:0 20px; }
+.group { background:var(--surface); border-radius:18px; overflow:hidden; }
+.row { display:flex; align-items:center; gap:14px; min-height:56px; padding:0 16px; position:relative; }
+.row + .row::before { content:""; position:absolute; top:0; right:0; left:var(--inset, 16px); height:1px; background:var(--border); }
+.row .lab { flex:1; font-size:16px; min-width:0; }
+.row .val { color:var(--muted); font-size:15px; }
+.chev { width:18px; height:18px; color:#5d6976; flex:none; }
+.ic { width:22px; height:22px; flex:none; stroke-width:1.8; color:var(--muted); }
+.medal { width:26px; height:26px; border-radius:50%; display:grid; place-items:center; font-size:13px; font-weight:800; color:#1a1408; flex:none; }
+.face { border-radius:50%; object-fit:cover; display:block; flex:none; }
+.dot { width:9px; height:9px; border-radius:50%; background:var(--accent); flex:none; }
+/* The pedestal, as in Most listened's sheet: second, first, third. No time under a name. */
+.podium { display:flex; align-items:flex-end; padding:0 14px; }
+.pcol { flex:1; min-width:0; display:flex; flex-direction:column; align-items:center; text-align:center; }
+.pcol.first { flex:1.22; }
+.pface { border-radius:50%; padding:2.5px; flex:none; }
+.pface img { display:block; border-radius:50%; object-fit:cover; width:56px; height:56px; border:2.5px solid var(--surface); }
+.first .pface img { width:74px; height:74px; }
+.pname { font-size:12.5px; font-weight:600; line-height:1.25; margin-top:8px; padding:0 3px; text-wrap:balance; }
+.first .pname { font-size:13.5px; }
+.pblock { width:calc(100% - 6px); margin-top:10px; border-radius:12px 12px 0 0; display:grid; place-items:start center; padding-top:9px; font-weight:800; }
+.sheet { position:absolute; left:0; right:0; bottom:0; background:#101821; border-radius:28px 28px 0 0; z-index:40; padding-bottom:34px; }
+.handle { width:36px; height:5px; border-radius:3px; background:#3a4652; margin:8px auto 0; }
+.pill { height:36px; padding:0 16px; border-radius:99px; border:1px solid rgba(244,244,245,.55); display:inline-grid; place-items:center; font-size:14px; font-weight:600; }
+
+/* Opening motion: transform and opacity only, one pass, then still. Delays ride on --d (ms). */
+@keyframes rise { from { transform: scaleY(0); } 62% { transform: scaleY(1.045); } to { transform: scaleY(1); } }
+@keyframes land { from { opacity: 0; transform: translateY(-14px) scale(.7); } 60% { opacity: 1; transform: translateY(2px) scale(1.03); } to { opacity: 1; transform: none; } }
+@keyframes up { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes bloom { from { opacity: 0; transform: scale(.86); } to { opacity: 1; transform: none; } }
+@keyframes glint { from { opacity: 0; } 35% { opacity: .9; } to { opacity: 0; } }
+.m .a-rise { transform-origin: 50% 100%; animation: rise 560ms cubic-bezier(.22,.9,.3,1) calc(var(--d) * 1ms) both; }
+.m .a-land { animation: land 420ms cubic-bezier(.3,.7,.2,1) calc(var(--d) * 1ms) both; }
+.m .a-up { animation: up 420ms cubic-bezier(.32,.72,0,1) calc(var(--d) * 1ms) both; }
+.m .a-bloom { animation: bloom 520ms cubic-bezier(.32,.72,0,1) calc(var(--d) * 1ms) both; }
+.glint { position:absolute; inset:-6px; border-radius:50%; box-shadow:0 0 22px 6px rgba(232,200,96,.55); opacity:0; pointer-events:none; }
+.m .glint { animation: glint 900ms ease-out calc(var(--d) * 1ms) both; }
+.p5 .pcol { flex:1; } .p5 .pname { font-size:11.5px; margin-top:7px; padding:0 1px; } .p5 .first .pname { font-size:12.5px; }
+.p5 .pface { position:relative; }
+</style>
+<body>
+<div class="island"></div>
+<div class="status"><span>9:41</span><span class="sicons"><i data-lucide="signal" style="width:18px"></i><i data-lucide="wifi" style="width:18px"></i><i data-lucide="battery-full" style="width:26px"></i></span></div>
+<div class="page" id="page"></div>
+<nav class="tabs">
+  <div><i data-lucide="house"></i>Home</div><div><i data-lucide="search"></i>Search</div><div><i data-lucide="circle-play"></i>Discover</div><div><i data-lucide="library"></i>Library</div><div><i data-lucide="circle-plus"></i>Add</div>
+</nav>
+<div class="homeind"></div>
+<script>
+const q = new URLSearchParams(location.search);
+const F = q.get("f") ?? "p1";
+const P = document.getElementById("page");
+// The avatar picker's five colours: [colour, rgb, ring, sky hue turn, sky saturation].
+const COL = { green:["#34d399","52,211,153","#1d3a31",0,1], indigo:["#a5b4fc","165,180,252","#2a3160",75,1], gold:["#f5c66a","245,198,106","#4a3a17",-115,1.1], sky:["#7dd3fc","125,211,252","#17384d",42,1], sand:["#e7e2d6","231,226,214","#3b3a35",-115,.25] };
+const MEDAL = ["#e8c860", "#b9c2d0", "#c98a5a"];
+const PEOPLE = {
+  yusuf: { n: "Yusuf A.", l: "ي", c: "gold", streak: 12, best: 31 },
+  maryam: { n: "Maryam K.", l: "م", c: "indigo", streak: 31 },
+  bilal: { n: "Bilal S.", l: "ب", c: "sky", streak: 4 },
+  sara: { n: "Sara H.", l: "س", c: "sand", streak: 2 },
+  me: { n: "Farhan", l: "ف", c: "green", streak: 5 },
+};
+const TOP = [["minshawi","Mohammed Siddiq Al-Minshawi"],["maher","Maher Al-Muaiqly"],["basit","Abdulbasit Abdulsamad"],["dosari","Yasser Al-Dosari"],["shuraim","Saud Al-Shuraim"]];
+const av = (who, size, ring = true) => { const p = PEOPLE[who], c = COL[p.c];
+  return `<div class="av" style="width:${size}px;height:${size}px;font-size:${size*0.62}px;color:${c[0]};${ring?`border:2px solid ${c[2]};`:""}"><span style="transform:translateY(-${size*0.08}px)">${p.l}</span></div>`; };
+const chev = `<i data-lucide="chevron-right" class="chev"></i>`;
+const topBar = (right) => `<div style="display:flex;justify-content:space-between;align-items:center;padding:58px 16px 0;position:relative">
+  <div class="round" style="background:none;margin-left:-6px"><i data-lucide="chevron-left" style="width:28px;height:28px"></i></div>
+  ${right ? `<div class="round"><i data-lucide="${right}"></i></div>` : ""}</div>`;
+// The account screen's sky, in the person's colour (the owner's pick 2, Dec 14).
+const sky = (who, h, inner, right) => { const c = COL[PEOPLE[who].c];
+  return `<header style="position:relative;height:${h}px">
+    <img src="still-1.webp" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.9;filter:hue-rotate(${c[3]}deg) saturate(${c[4]})">
+    <div style="position:absolute;inset:0;background:radial-gradient(70% 60% at 50% 48%, rgba(${c[1]},.16), rgba(${c[1]},0) 70%)"></div>
+    <div style="position:absolute;inset:0;background:linear-gradient(to bottom,rgba(8,13,19,.15),rgba(8,13,19,.2) 45%,var(--bg))"></div>
+    ${topBar(right)}${inner}</header>`; };
+const halo = (who, size, extra = "") => { const c = COL[PEOPLE[who].c];
+  return `<div style="position:relative;border-radius:50%;box-shadow:0 0 0 10px rgba(${c[1]},.06),0 0 60px 10px rgba(${c[1]},.18)">${av(who, size)}${extra}</div>`; };
+const heading = (t) => `<h2 class="h2">${t}</h2>`;
+const rankRows = (n = 4) => `<div class="group" style="margin-top:12px">${TOP.slice(0, n).map(([k, name], i) => `<div class="row" style="min-height:64px;--inset:16px">
+  ${i < 3 ? `<span class="medal" style="background:${MEDAL[i]};box-shadow:inset 0 -2px 0 rgba(0,0,0,.18),0 0 0 2px color-mix(in srgb, ${MEDAL[i]} 28%, transparent)">${i+1}</span>` : `<span class="num muted" style="width:26px;text-align:center;font-weight:600">${i+1}</span>`}
+  <img class="face" src="img/${k}.jpg" style="width:44px;height:44px"><span class="lab" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${name}</span>${chev}</div>`).join("")}</div>`;
+const podium = () => `<div class="podium">${[1, 0, 2].map((i) => `<div class="pcol${i === 0 ? " first" : ""}">
+  <span class="pface" style="background:${MEDAL[i]}"><img src="img/${TOP[i][0]}.jpg"></span>
+  <span class="pname">${TOP[i][1].replace(/-/g, "\u2011")}</span>
+  <span class="pblock" style="height:${[92,66,46][i]}px;font-size:${[32,26,22][i]}px;color:${MEDAL[i]};background:linear-gradient(color-mix(in srgb, ${MEDAL[i]} 20%, var(--surface2)), var(--surface2) 78%);box-shadow:inset 0 2px 0 color-mix(in srgb, ${MEDAL[i]} 70%, transparent)">${i+1}</span></div>`).join("")}</div>`;
+
+// ---------- a friend's profile ----------
+function profile(v, who, opts = {}) {
+  const p = PEOPLE[who], c = COL[p.c];
+  if (v === 1) // the account screen's own shape: sky, name, streak on one line, Home's Most listened rows
+    return sky(who, 330, `<div style="position:absolute;left:0;right:0;top:112px;display:flex;flex-direction:column;align-items:center">${halo(who, 104)}
+        <h1 style="font-size:30px;font-weight:800;letter-spacing:-.03em;margin-top:16px">${p.n}</h1>
+        <p style="font-size:15px;margin-top:6px;color:rgba(244,244,245,.75)"><b class="num" style="color:${c[0]};font-weight:700">${p.streak}</b> day streak</p></div>`, "ellipsis-vertical")
+      + (opts.thin ? "" : `<section class="px" style="margin-top:26px">${heading("Most listened this month")}${rankRows(4)}</section>`);
+  if (v === 2) // a streak card like your own numbers card, then the pedestal from Most listened's sheet
+    return sky(who, 286, `<div style="position:absolute;left:0;right:0;top:100px;display:flex;flex-direction:column;align-items:center">${halo(who, 88)}
+        <h1 style="font-size:28px;font-weight:800;letter-spacing:-.03em;margin-top:14px">${p.n}</h1></div>`, "ellipsis-vertical")
+      + `<div class="px"><div style="background:var(--surface);border-radius:20px;padding:16px 18px;display:flex;align-items:flex-end;justify-content:space-between">
+           <div><div class="muted" style="font-size:12px">Streak</div><div class="num" style="font-size:40px;font-weight:700;letter-spacing:-.035em;line-height:1.05;color:${c[0]}">${p.streak} days</div></div></div></div>
+         <section style="margin-top:28px"><div class="px">${heading("Most listened this month")}</div>
+           <div class="px" style="margin-top:18px"><div style="background:var(--surface);border-radius:20px;padding-top:20px;overflow:hidden">${podium()}</div></div></section>`;
+}
+// A circle's board behind a sheet. Dimmed: it is only there to say where the sheet opened from.
+const board = () => `<div style="padding:66px 20px 0"><div style="display:flex;align-items:center;justify-content:space-between"><h1 style="font-size:28px;font-weight:800;letter-spacing:-.03em">Fajr crew</h1><div class="round"><i data-lucide="ellipsis"></i></div></div>
+  <p class="muted" style="margin-top:4px;font-size:14px">Today</p>
+  <div class="group" style="margin-top:16px">${["maryam","me","yusuf","bilal","sara"].map((w, i) => `<div class="row" style="min-height:64px;--inset:74px">${av(w, 44)}<span class="lab">${w === "me" ? "You" : PEOPLE[w].n}</span>${i < 3 ? `<i data-lucide="check" style="width:20px;height:20px;color:var(--accent)"></i>` : ""}</div>`).join("")}</div></div>
+  <div style="position:absolute;inset:0;background:rgba(0,0,0,.6);z-index:35"></div>`;
+function sheet(kind, who) {
+  const p = PEOPLE[who], c = COL[p.c];
+  const head = `<div class="handle"></div><div style="display:flex;flex-direction:column;align-items:center;margin-top:26px">${halo(who, 84)}
+    <h1 style="font-size:26px;font-weight:800;letter-spacing:-.03em;margin-top:14px">${p.n}</h1>`;
+  if (kind === "friend") // option 3: no new screen, the profile is a sheet over the board
+    return board() + `<div class="sheet">${head}<p style="font-size:15px;margin-top:6px;color:rgba(244,244,245,.75)"><b class="num" style="color:${c[0]};font-weight:700">${p.streak}</b> day streak</p></div>
+      <div class="px" style="margin-top:26px"><div class="muted" style="font-size:13px;font-weight:600">Most listened this month</div>
+        <div style="display:flex;justify-content:space-between;margin-top:14px">${TOP.slice(0, 3).map(([k, name], i) => `<div style="width:108px;text-align:center"><div style="position:relative;width:88px;margin:0 auto"><img class="face" src="img/${k}.jpg" style="width:88px;height:88px">
+          <span class="medal" style="position:absolute;left:-2px;bottom:-2px;background:${MEDAL[i]};box-shadow:0 0 0 3px #101821">${i+1}</span></div>
+          <div style="font-size:12.5px;font-weight:600;line-height:1.25;margin-top:10px;text-wrap:balance">${name.replace(/-/g, "\u2011")}</div></div>`).join("")}</div></div>
+      <div style="height:14px"></div></div>`;
+  if (kind === "add" || kind === "sent") // a circle member who is not a friend yet
+    return board() + `<div class="sheet">${head}
+      <p class="muted" style="font-size:14px;margin-top:6px">In Fajr crew with you</p>
+      <div style="margin-top:20px">${kind === "add" ? `<span class="pill">Add friend</span>` : `<span class="pill" style="border-color:transparent;color:var(--muted)"><span style="display:flex;gap:6px;align-items:center"><i data-lucide="check" style="width:15px;height:15px;stroke-width:3"></i>Requested</span></span>`}</div>
+      <p class="muted" style="font-size:13px;margin-top:18px;text-align:center;line-height:1.45;padding:0 44px">Friends see each other's streak and most listened reciters</p></div><div style="height:14px"></div></div>`;
+  if (kind === "request") // a request arriving: these words are the yes
+    return friends(true, true) + `<div style="position:absolute;inset:0;background:rgba(0,0,0,.6);z-index:35"></div><div class="sheet">${head}
+      <p class="muted" style="font-size:14px;margin-top:6px">Wants to be friends</p></div>
+      <p class="muted" style="font-size:13px;margin-top:16px;text-align:center;line-height:1.45;padding:0 44px">Friends see each other's streak and most listened reciters</p>
+      <div class="px" style="margin-top:22px"><div style="height:52px;border-radius:16px;background:var(--accent);color:#04130d;font-weight:700;font-size:16px;display:grid;place-items:center">Accept</div>
+        <div style="height:52px;display:grid;place-items:center;font-size:16px;color:var(--muted);margin-top:4px">Not now</div></div></div>`;
+}
+// ---------- the Friends screen ----------
+function friends(withRequest, bare) {
+  const list = ["maryam","yusuf","bilal","sara"].filter((w) => !(withRequest && w === "sara"));
+  return `${topBar()}<div class="px"><h1 style="font-size:34px;font-weight:800;letter-spacing:-.03em;margin-top:6px">Friends</h1>
+    ${withRequest ? `<div class="muted" style="font-size:14px;margin:22px 4px 8px">Requests</div><div class="group"><div class="row" style="min-height:68px">${av("sara", 44)}<span class="lab">${PEOPLE.sara.n}</span>
+      <div class="round" style="background:none;margin-right:-6px"><i data-lucide="x" style="color:var(--muted)"></i></div><div class="round" style="background:rgba(52,211,153,.14);color:var(--accent);margin-right:-4px"><i data-lucide="check" style="stroke-width:2.6"></i></div></div></div>` : ""}
+    <div class="group" style="margin-top:${withRequest ? 22 : 20}px">${list.map((w) => `<div class="row" style="min-height:68px;--inset:74px">${av(w, 44)}<div class="lab"><div>${PEOPLE[w].n}</div><div class="muted num" style="font-size:13px;margin-top:1px">${PEOPLE[w].streak} day streak</div></div>${chev}</div>`).join("")}</div>
+    <div class="group" style="margin-top:22px"><div class="row" style="--inset:52px"><i data-lucide="link" class="ic"></i><span class="lab">Share your friend link</span>${chev}</div></div></div>`;
+}
+// ---------- your own account screen, with a way in ----------
+function account(v) {
+  const c = COL.green, lit = new Set([3,4,5,6,8,9,10,12,13,14,17,18,19,20,21]), lead = 2; // Dec 1 2026 is a Tuesday; a week is Sunday to Saturday
+  let cells = ""; for (let i = 0; i < lead; i++) cells += `<div></div>`;
+  for (let d = 1; d <= 31; d++) { const on = lit.has(d), today = d === 21, fut = d > 21;
+    cells += `<div style="height:38px;display:grid;place-items:center"><div class="num" style="width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-size:14px;${on?`background:rgba(${c[1]},.16);color:${c[0]};font-weight:700;`:fut?"color:#3a4652;":"color:var(--muted);"}${today?`box-shadow:inset 0 0 0 1.5px ${c[0]};`:""}">${d}</div></div>`; }
+  const stack = `<div style="display:flex;margin-right:2px">${["maryam","yusuf","bilal"].map((w, i) => `<div style="margin-left:${i?-10:0}px;border-radius:50%;box-shadow:0 0 0 2px var(--surface);position:relative;z-index:${3-i}">${av(w, 30, false)}</div>`).join("")}</div>`;
+  const friendsRow = (dot) => `<div class="row" style="--inset:52px"><i data-lucide="users-round" class="ic"></i><span class="lab">Friends</span>${dot ? `<span class="dot"></span>` : ""}<span class="val num">4</span>${chev}</div>`;
+  const historyRow = `<div class="row" style="--inset:52px"><i data-lucide="history" class="ic"></i><span class="lab">History</span>${chev}</div>`;
+  const pencil = `<div style="position:absolute;right:-2px;bottom:-2px;width:32px;height:32px;border-radius:50%;background:#0b1118;border:2px solid #05080c;display:grid;place-items:center"><i data-lucide="pencil" style="width:14px;height:14px"></i></div>`;
+  const under = v === 3 ? `<p style="font-size:14px;margin-top:6px;color:rgba(244,244,245,.8);display:flex;align-items:center;gap:6px;height:28px"><b class="num" style="color:#fff">6</b> friends<i data-lucide="chevron-right" style="width:15px;height:15px;opacity:.6;margin-left:-4px"></i></p>`
+    : `<p style="font-size:13px;margin-top:4px;color:rgba(244,244,245,.7)">Since Aug 2026</p>`;
+  const head = sky("me", 286, `<div style="position:absolute;left:0;right:0;top:64px;display:flex;flex-direction:column;align-items:center">${halo("me", 96, pencil)}
+      <h1 style="font-size:30px;font-weight:800;letter-spacing:-.03em;margin-top:14px">Farhan</h1>${under}</div>`, "settings");
+  const card = `<div class="px"><div style="background:var(--surface);border-radius:20px;padding:18px 18px 16px">
+      <div style="display:flex;align-items:flex-end;justify-content:space-between">
+        <div><div class="muted" style="font-size:12px">Listened</div><div class="num" style="font-size:44px;font-weight:700;letter-spacing:-.035em;line-height:1.05">14 h</div></div>
+        <div style="text-align:right"><div class="muted" style="font-size:12px">Streak</div><div style="font-size:22px;font-weight:700;color:${c[0]}">5 days</div></div></div>
+      <div style="height:1px;background:var(--border);margin:16px 0 13px"></div>
+      <div style="display:flex;justify-content:space-between;font-size:13px" class="muted"><span><b class="num" style="color:#fff">5,104</b> plays</span><span><b class="num" style="color:#fff">41</b> days</span><span>Best <b class="num" style="color:#fff">7</b> days</span></div></div></div>`;
+  const cal = `<section class="px" style="margin-top:26px"><div style="display:flex;justify-content:space-between;align-items:baseline"><h2 class="h2">December</h2><span class="muted" style="font-size:13px"><b class="num" style="color:#fff">15</b> days</span></div>
+      <div style="display:grid;grid-template-columns:repeat(7,1fr);margin-top:12px;font-size:11px;text-align:center" class="muted">${["S","M","T","W","T","F","S"].map(x=>`<div style="padding-bottom:4px">${x}</div>`).join("")}${cells}</div></section>`;
+  const one = `<div class="px" style="margin-top:12px"><div class="group"><div class="row" style="min-height:60px"><span class="lab" style="font-weight:600">Friends</span><span class="dot"></span>${stack}<span class="val num">4</span>${chev}</div></div></div>`;
+  const foot = `<div class="px" style="margin-top:16px"><div class="group">${historyRow}${v === 2 ? friendsRow(true) : ""}</div></div>`;
+  const shift = q.has("scroll") ? `<div style="transform:translateY(-${q.get("scroll")}px)">` : `<div>`;
+  return shift + head + card + (v === 1 ? one : "") + cal + foot + `</div>`;
+}
+
+const FR = {
+  p1: () => profile(1, "yusuf"), p2: () => profile(2, "yusuf"), p3: () => sheet("friend", "yusuf"),
+  p1m: () => profile(1, "maryam"), thin: () => profile(1, "bilal", { thin: true }),
+  add: () => sheet("add", "sara"), sent: () => sheet("sent", "sara"), request: () => sheet("request", "sara"),
+  a0: () => account(0), a1: () => account(1), a2: () => account(2), a3: () => account(3),
+  list: () => friends(true), 
+};
+
+// ---------- round two: best streak, a top five pedestal, an opening motion ----------
+// Each step: [place, face px, block px, number px, when its block starts rising (ms)]. Fifth rises first, first last.
+const STEP5 = { 0:[74,104,34,980], 1:[56,78,27,860], 2:[56,58,23,740], 3:[44,40,18,620], 4:[44,26,15,500] };
+const STEP3 = { 0:[74,92,32,740], 1:[56,66,26,620], 2:[56,46,22,500] };
+const steps = (order, S, five) => `<div class="podium${five ? " p5" : ""}" style="padding:0 ${five ? 8 : 14}px">${order.map((i) => { const [face, block, num, d] = S[i], col = MEDAL[i] ?? "#6f7c8a";
+  return `<div class="pcol${i === 0 ? " first" : ""}" style="${five ? `flex:${[1.3,1.08,1.08,.92,.92][i]}` : ""}">
+    <span class="pface a-land" style="--d:${d + 300};background:${i < 3 ? col : "transparent"};position:relative">${i === 0 ? `<span class="glint" style="--d:${d + 620}"></span>` : ""}<img src="img/${TOP[i][0]}.jpg" style="width:${face}px;height:${face}px"></span>
+    <span class="pname a-up" style="--d:${d + 420}">${TOP[i][1].replace(/-/g, "\u2011")}</span>
+    <span class="pblock a-rise" style="--d:${d};height:${block}px;font-size:${num}px;padding-top:${block < 40 ? 4 : 9}px;color:${col};background:linear-gradient(color-mix(in srgb, ${col} ${i < 3 ? 20 : 10}%, var(--surface2)), var(--surface2) 78%);box-shadow:inset 0 2px 0 color-mix(in srgb, ${col} ${i < 3 ? 70 : 40}%, transparent)">${i+1}</span></div>`; }).join("")}</div>`;
+function profile2(v, who) {
+  const p = PEOPLE[who], c = COL[p.c];
+  const head = sky(who, 262, `<div style="position:absolute;left:0;right:0;top:86px;display:flex;flex-direction:column;align-items:center"><div class="a-bloom" style="--d:0">${halo(who, 84)}</div>
+      <h1 class="a-up" style="--d:120;font-size:28px;font-weight:800;letter-spacing:-.03em;margin-top:14px">${p.n}</h1></div>`, "ellipsis-vertical");
+  const card = `<div class="px a-up" style="--d:220"><div style="background:var(--surface);border-radius:20px;padding:15px 18px 16px;display:flex;align-items:flex-end;justify-content:space-between">
+      <div><div class="muted" style="font-size:12px">Streak</div><div class="num" style="font-size:40px;font-weight:700;letter-spacing:-.035em;line-height:1.05;color:${c[0]}"><span data-count="${p.streak}" data-at="320">${p.streak}</span> days</div></div>
+      <div style="text-align:right;padding-bottom:3px"><div class="muted" style="font-size:12px">Best</div><div class="num" style="font-size:22px;font-weight:700"><span data-count="${p.best}" data-at="420">${p.best}</span> days</div></div></div></div>`;
+  // 4 and 5 as the app's own Most listened sheet draws them (most-listened-sheet.tsx): 58px, 14px medium, a faint hairline, no arrow.
+  const rows = `<div style="border-top:1px solid var(--border)">${TOP.slice(3, 5).map(([k, name], i) => `<div class="a-up" style="--d:${1300 + i * 80};display:flex;align-items:center;gap:12px;min-height:58px;padding:0 16px;${i ? "border-top:1px solid rgba(32,43,55,.6)" : ""}"><span class="num muted" style="width:24px;text-align:center;font-size:14px;font-weight:600">${i+4}</span><img class="face" src="img/${k}.jpg" style="width:40px;height:40px"><span style="flex:1;min-width:0;font-size:14px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${name}</span></div>`).join("")}</div>`;
+  // 4 and 5 side by side: the pedestal's own floor, centred like the steps above it.
+  const pair = `<div style="display:flex;border-top:1px solid var(--border)">${TOP.slice(3, 5).map(([k, name], i) => `<div class="a-up" style="--d:${1300 + i * 80};flex:1;min-width:0;display:flex;align-items:center;gap:10px;min-height:64px;padding:0 12px 0 14px;${i ? "border-left:1px solid rgba(32,43,55,.6)" : ""}"><span class="num muted" style="font-size:14px;font-weight:700;width:12px;text-align:center">${i+4}</span><img class="face" src="img/${k}.jpg" style="width:38px;height:38px"><span style="flex:1;min-width:0;font-size:12.5px;font-weight:600;line-height:1.25;text-wrap:balance">${name.replace(/-/g, "\u2011")}</span></div>`).join("")}</div>`;
+  const body = v === "five" ? steps([3, 1, 0, 2, 4], STEP5, true) : steps([1, 0, 2], STEP3, false) + (v === "pair" ? pair : rows);
+  return `<div class="m" style="transform:translateY(-${q.get("scroll") ?? 0}px)">${head}${card}<section style="margin-top:24px"><div class="px a-up" style="--d:380">${heading("Most listened this month")}</div>
+      <div class="px" style="margin-top:14px"><div class="a-up" style="--d:440;background:var(--surface);border-radius:20px;padding-top:${v === "five" ? 22 : 18}px;overflow:hidden">${body}</div></div></section>
+    <section class="px a-up" style="--d:1500;margin-top:26px">${heading("On repeat")}
+      <div style="margin-top:8px">${[["minshawi","Al-Kahf","Mohammed Siddiq Al-Minshawi"],["maher","Yusuf","Maher Al-Muaiqly"],["basit","Ar-Rahman","Abdulbasit Abdulsamad"]].map(([k, t, r]) => `<div style="display:flex;align-items:center;gap:12px;height:64px"><img src="img/${k}.jpg" style="width:48px;height:48px;border-radius:8px;object-fit:cover"><div style="flex:1;min-width:0"><div style="font-size:16px">${t}</div><div class="muted" style="font-size:13px;margin-top:1px">${r}</div></div><i data-lucide="ellipsis-vertical" style="width:20px;height:20px;color:var(--muted)"></i></div>`).join("")}</div></section></div>`;
+}
+FR.pair = () => profile2("pair", "yusuf"); FR.five = () => profile2("five", "yusuf"); FR.three = () => profile2("three", "yusuf");
+
+// ---------- round four: circle-mates are friends, no requests ----------
+PEOPLE.amina = { n: "Amina R.", l: "ع", c: "green", streak: 7 }; PEOPLE.omar = { n: "Omar T.", l: "ع", c: "sand", streak: 19 }; PEOPLE.zayd = { n: "Zayd M.", l: "ز", c: "indigo", streak: 3 };
+function friends2() {
+  const list = [["maryam","Fajr crew"],["omar","Fajr crew"],["yusuf","Fajr crew"],["amina","Family"],["bilal","Family"],["zayd",null]];
+  return `${topBar()}<div class="px"><h1 style="font-size:34px;font-weight:800;letter-spacing:-.03em;margin-top:6px">Friends</h1>
+    <div class="group" style="margin-top:20px">${list.map(([w, circle]) => `<div class="row" style="min-height:66px;--inset:74px">${av(w, 44)}<div class="lab"><div>${PEOPLE[w].n}</div><div class="muted" style="font-size:13px;margin-top:1px">${circle ?? "Friend"}</div></div><span class="val num" style="font-size:14px">${PEOPLE[w].streak} days</span>${chev}</div>`).join("")}</div>
+    <div class="group" style="margin-top:20px"><div class="row" style="--inset:52px"><i data-lucide="link" class="ic"></i><span class="lab">Share your friend link</span>${chev}</div></div></div>`;
+}
+// The one-time sheet for people already in circles: what is seen now, and the one switch.
+function news() {
+  const line = (ic, l) => `<div class="row" style="--inset:52px;min-height:52px"><i data-lucide="${ic}" class="ic"></i><span class="lab">${l}</span></div>`;
+  return account(0) + `<div style="position:absolute;inset:0;background:rgba(0,0,0,.6);z-index:35"></div><div class="sheet"><div class="handle"></div>
+    <div class="px" style="margin-top:26px"><h1 style="font-size:24px;font-weight:800;letter-spacing:-.03em">Friends can open your profile</h1>
+      <p class="muted" style="font-size:14px;margin-top:6px">Your circles and anyone you add</p>
+      <div class="muted" style="font-size:13px;margin:22px 4px 8px">They see</div>
+      <div class="group" style="background:var(--surface2)">${line("moon", "Streak and best streak")}${line("mic-vocal", "Most listened reciters")}${line("repeat", "On repeat")}</div>
+      <div class="group" style="background:var(--surface2);margin-top:14px"><div class="row"><span class="lab">Show my profile</span><div style="width:51px;height:31px;border-radius:16px;background:var(--accent);position:relative;flex:none"><div style="position:absolute;right:2px;top:2px;width:27px;height:27px;border-radius:50%;background:#fff"></div></div></div></div>
+      <div style="height:52px;border-radius:16px;background:rgba(244,244,245,.1);font-weight:600;font-size:16px;display:grid;place-items:center;margin-top:18px">Done</div></div></div>`;
+}
+FR.list2 = friends2; FR.news = news;
+P.innerHTML = FR[F]();
+if (q.has("scroll")) P.insertAdjacentHTML("beforeend", `<div style="position:absolute;top:0;left:0;right:0;height:64px;background:linear-gradient(var(--bg) 78%, rgba(8,13,19,0));z-index:25"></div>`); // the layout's status-bar fade
+lucide.createIcons();
+const ease = (x) => 1 - Math.pow(1 - Math.min(1, Math.max(0, x)), 3);
+const counts = [...document.querySelectorAll("[data-count]")];
+const setCounts = (t) => counts.forEach((el) => { el.textContent = Math.round(Number(el.dataset.count) * ease((t - Number(el.dataset.at)) / 700)); });
+window.seek = (t) => { document.getAnimations().forEach((a) => { a.pause(); a.currentTime = t; }); setCounts(t); };
+if (q.has("still")) window.seek(4000);
+else if (counts.length) { const t0 = performance.now(); const tick = () => { const t = performance.now() - t0; setCounts(t); if (t < 1400) requestAnimationFrame(tick); }; tick(); }
+</script>
+</body>

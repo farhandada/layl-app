@@ -1,8 +1,9 @@
 /**
  * Circles: private groups that see each other's listening for today.
  *
- * The one place a person's listening is read for someone else to see, and it
- * is only ever read for a viewer who is a member of the same circle — every
+ * One of two places a person's listening is read for someone else to see
+ * (the other is a friend's profile, lib/friends.ts, since Dec 21 2026), and
+ * here it is only ever read for a viewer who is a member of the same circle — every
  * read below goes through `membership()` or starts from the viewer's own
  * CircleMember rows. `pnpm test:listening-private` names this file and why.
  * What is shown is a name, a picture, today's minutes and this week's
@@ -11,7 +12,8 @@
  * the owner's pick Dec 10 2026), and since Dec 11 2026 the weeks before
  * it back to the circle's first day (`getCircleDays`, the owner's ask), each
  * member's only from the day they joined. No time of day, no recitations,
- * no streak.
+ * no streak: a member's streak is on their profile, which the board's rows
+ * open, under that file's rules and not these.
  *
  * **Today is the circles' day, Central time, for every viewer** (the owner's
  * pick, Dec 13 2026; lib/circle-day.ts says why). Callers pass

@@ -172,7 +172,7 @@ async function firstOpen(page: Page) {
     check("tester: Continue needs no pick", await pick.getByRole("button", { name: "Continue", exact: true }).isEnabled());
     await pick.getByRole("button", { name: "Continue", exact: true }).click();
     await page.waitForTimeout(800);
-    check("tester: Continue leaves for Home", (await page.locator('[role="dialog"]').count()) === 0);
+    check("tester: Continue leaves for Home", (await page.locator('[role="dialog"]').count()) === 0, (await page.locator('[role="dialog"]').evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")))).join());
     await page.goto(`${BASE}/`);
     await page.waitForTimeout(1300);
     check("tester: and it doesn't come back", (await page.getByRole("dialog", { name: "Welcome" }).count()) === 0);

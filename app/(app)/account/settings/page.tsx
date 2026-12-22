@@ -11,6 +11,7 @@ import {
   Trash2,
   Shield,
   Users,
+  UsersRound,
   BarChart3,
   MessageSquare,
 } from "lucide-react";
@@ -23,6 +24,8 @@ import { SETTINGS_ROW as row, SettingsGroup, SettingsIcon } from "@/components/s
 import { DownloadsRow } from "@/components/account-client";
 import { NotificationsRow } from "@/components/daily-reminder";
 import SkipBreaksRow from "@/components/skip-breaks-row";
+import ShowProfileRow from "@/components/show-profile-row";
+import { profileSharing } from "@/lib/friends";
 import { getSessionExpiry } from "@/lib/session-role";
 import { currentInviteCode, currentProfile } from "@/lib/account";
 import { prisma } from "@/lib/prisma";
@@ -44,10 +47,11 @@ export const metadata = { title: "Settings · Layl" };
  * back for now, at the owner's word the same day.
  */
 export default async function SettingsPage() {
-  const [{ role }, expiresAt] = await Promise.all([
+  const [{ role, accountId }, expiresAt] = await Promise.all([
     currentProfile(),
     getSessionExpiry(),
   ]);
+  const sharing = await profileSharing(accountId);
   const isOwner = role === "admin";
   // Written the way the invite wrote it (lib/account.ts).
   const ownCode = isOwner ? null : await currentInviteCode();
@@ -78,6 +82,12 @@ export default async function SettingsPage() {
       <SettingsGroup title="Listening">
         <NotificationsRow className={row} icon={<SettingsIcon icon={Bell} />} />
         <SkipBreaksRow className={row} icon={<SettingsIcon icon={FastForward} />} />
+      </SettingsGroup>
+
+      {/* Whether friends may open your profile (lib/friends.ts): the switch
+          the one-time sheet showed, kept where it can be found again. */}
+      <SettingsGroup title="Friends">
+        <ShowProfileRow initial={sharing.showProfile} className={row} icon={<SettingsIcon icon={UsersRound} />} />
       </SettingsGroup>
 
       {isOwner ? (

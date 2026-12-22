@@ -121,6 +121,9 @@ const PERSONAL_WRITES: Record<string, string[]> = {
   "/api/circles/x1": ["PATCH"],
   "/api/circles/x1/leave": ["POST"],
   "/api/circles/x1/remove": ["POST"],
+  "/api/friends": ["POST", "DELETE"],
+  "/api/friends/link": ["POST"],
+  "/api/friends/profile": ["POST"],
 };
 
 // What proxy.ts lets through before asking who you are.

@@ -136,6 +136,7 @@
     "test:install-walk": "tsx scripts/test-install-walk.ts",
     "test:full-surah": "tsx scripts/test-full-surah.ts",
     "test:circles": "tsx scripts/test-circles.ts",
+    "test:friends": "tsx --conditions=react-server scripts/test-friends.ts",
     "test:listening-guard": "tsx scripts/test-listening-guard.ts",
     "test:session": "tsx scripts/test-session-token.ts",
     "cuts:check": "tsx scripts/cuts-check.ts",

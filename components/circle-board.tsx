@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Check, ChevronRight, LogOut, MoreVertical, Pencil, UserPlus } from "lucide-react";
 import BackButton from "@/components/back-button";
 import BottomSheet from "@/components/bottom-sheet";
+import PrefetchLink from "@/components/prefetch-link";
 import CircleDaysSheet from "@/components/circle-days-sheet";
 import LiveRefresh from "@/components/live-refresh";
 import StreakMoon from "@/components/streak-moon";
@@ -324,6 +325,13 @@ export default function CircleBoard({
             >
               {r.rank}
             </span>
+            {/* The picture and name open that member's profile: the people
+                in a circle are friends (the owner, Dec 21 2026;
+                lib/friends.ts). Your own row goes to your account. */}
+            <PrefetchLink
+              href={r.me ? "/account" : `/friend/${r.accountId}`}
+              className="flex h-full min-w-0 flex-1 items-center gap-3 transition active:opacity-60"
+            >
             <AccountPicture size={42} role={r.role as Role} name={r.name} avatar={parseAvatar(r.avatar)} />
             <span className="flex min-w-0 flex-1 items-center gap-1.5 text-[16px] font-semibold">
               <span className="truncate">{r.me ? "You" : r.name}</span>
@@ -343,6 +351,7 @@ export default function CircleBoard({
                 </span>
               )}
             </span>
+            </PrefetchLink>
             <span className="text-[17px] font-extrabold tabular-nums">
               {listenParts(minutesOf(r.seconds)).map((p, i) => (
                 <Fragment key={p.unit}>

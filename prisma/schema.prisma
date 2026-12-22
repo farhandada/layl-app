@@ -319,8 +319,21 @@ model Account {
   /// owner's ask, Nov 27 2026: one code to check the tutorial on a phone
   /// after each change to it. Made by script; nothing in the app sets it.
   resetsOnSignIn   Boolean   @default(false)
+  /// What this person's friend link carries (app/f/[code]). Made the first
+  /// time they share it, and swapped when they remove a friend who came by
+  /// it. Never the invite code: that one signs a person in.
+  friendCode       String?   @unique
+  /// "Show my profile" (Settings): off, friends see the picture and name and
+  /// nothing of the listening (lib/friends.ts).
+  showProfile      Boolean   @default(true)
+  /// When they were told what friends see: the one-time sheet for someone
+  /// already in a circle on Dec 21 2026, or the join page that said so.
+  /// Null = never told, and their profile stays shut to everyone.
+  profileNoticeAt  DateTime?
   createdAt        DateTime  @default(now())
 
+  friendsA          Friendship[] @relation("FriendA")
+  friendsB          Friendship[] @relation("FriendB")
   favorites         Favorite[]
   reciterFollows    ReciterFollow[]
   clipTastes        ClipTaste[]
@@ -732,6 +745,21 @@ model CircleMember {
 /// The owner's ask, Nov 27 2026, to invite the family in one WhatsApp
 /// message. A name works once, as a tester's own link does: tapping it
 /// spends that member's `inviteLinkUsedAt`.
+/// Two people made friends by a friend link (lib/friends.ts). People who
+/// share a circle are friends without a row here: that is read off
+/// CircleMember each time, so leaving the circle ends it. One row a pair,
+/// the smaller id first.
+model Friendship {
+  aId       String
+  bId       String
+  createdAt DateTime @default(now())
+  a         Account  @relation("FriendA", fields: [aId], references: [id], onDelete: Cascade)
+  b         Account  @relation("FriendB", fields: [bId], references: [id], onDelete: Cascade)
+
+  @@id([aId, bId])
+  @@index([bId])
+}
+
 model InviteGroup {
   id        String    @id @default(cuid())
   code      String    @unique

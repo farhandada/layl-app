@@ -9,6 +9,7 @@ import { ListeningCard } from "@/components/account-client";
 import { identityFor } from "@/lib/account-identity";
 import { currentProfile } from "@/lib/account";
 import { getAccountStreak, getPlayedTodayCount } from "@/lib/queries";
+import { countFriends } from "@/lib/friends";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
@@ -34,19 +35,15 @@ export const metadata = { title: "Account · Layl" };
  */
 export default async function AccountPage() {
   const { role, accountId, name } = await currentProfile();
-  const [totals, daysListened, firstDay, streak, playedToday] = await Promise.all([
+  const [totals, daysListened, streak, playedToday, friends] = await Promise.all([
     prisma.listenDay.aggregate({
       where: { accountId },
       _sum: { secondsListened: true, playCount: true },
     }),
     prisma.listenDay.count({ where: { accountId, secondsListened: { gt: 0 } } }),
-    prisma.listenDay.findFirst({
-      where: { accountId },
-      orderBy: { date: "asc" },
-      select: { date: true },
-    }),
     getAccountStreak(),
     getPlayedTodayCount(),
+    countFriends(accountId),
   ]);
   const who = identityFor(role, name);
   const seconds = totals._sum.secondsListened ?? 0;
@@ -79,7 +76,24 @@ export default async function AccountPage() {
           <h1 className="mt-4 max-w-full truncate text-[30px] leading-tight font-extrabold tracking-[-0.03em]">
             {who.name}
           </h1>
-          {firstDay && <p className="mt-0.5 text-[13px] text-text/70">Since {formatMonth(firstDay.date)}</p>}
+          {/* Friends, where "Since Aug 2026" was (the owner's pick 3 of
+              mockups/friends/board-row.png, Dec 21 2026: "it kind of
+              emulates followers"), over a row of its own under the numbers.
+              A 44px target round a small line. With none yet it is still
+              the way to the friend link, and says so. */}
+          <PrefetchLink
+            href="/account/friends"
+            className="-mb-3 flex min-h-11 items-center gap-1 px-4 text-sm text-text/80 transition active:opacity-60"
+          >
+            {friends > 0 ? (
+              <span>
+                <b className="font-semibold text-text tabular-nums">{friends}</b> {friends === 1 ? "friend" : "friends"}
+              </span>
+            ) : (
+              <span>Add friends</span>
+            )}
+            <ChevronRight size={15} className="opacity-60" />
+          </PrefetchLink>
         </div>
       </header>
 
@@ -117,12 +131,4 @@ export default async function AccountPage() {
 /** "45 min", "5 h 26 min", "37 h" (lib/listen-time.ts). */
 function formatListened(seconds: number): string {
   return listenTime(Math.floor(seconds / 60));
-}
-
-/**
- * A ListenDay key (the phone's own YYYY-MM-DD) as "Aug 2026". Read as a
- * calendar date, not an instant, so no timezone can move it.
- */
-function formatMonth(day: string): string {
-  return new Date(`${day}T12:00:00`).toLocaleDateString("en-GB", { month: "short", year: "numeric" });
 }

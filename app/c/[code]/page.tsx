@@ -2,10 +2,7 @@ import { cookies, headers } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import CircleJoinButton from "@/components/circle-join";
-import CopyInvite from "@/components/copy-invite";
-import { SkyBackdrop, Stars } from "@/components/first-open-sky";
-import InAppGate from "@/components/in-app-gate";
-import NameBoxes from "@/components/name-boxes";
+import JoinSignedOut from "@/components/join-signed-out";
 import NightSky from "@/components/night-sky";
 import { liveSession } from "@/lib/account-access";
 import { SESSION_COOKIE } from "@/lib/auth";
@@ -20,6 +17,14 @@ import { countUsage } from "@/lib/usage-store";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Join a circle · Layl" };
+
+/**
+ * What joining shows, said before the tap. Since Dec 21 2026 the people in
+ * a circle are friends (lib/friends.ts), so it names the profile too: for a
+ * new account these words are the notice, and its profile opens with it
+ * (lib/circle-newcomer.ts).
+ */
+const CIRCLE_SEES = "They'll see your minutes each day, your streak and who you listen to most. Leave any time.";
 
 /**
  * A circle's invite link, for anyone a friend sends it to. Opening it shows
@@ -61,7 +66,9 @@ export default async function CircleInvitePage({
     const open = !!invite && !invite.full && !laylFull;
     if (invite) countUsage("join:page");
     return (
-      <SignedOut
+      <JoinSignedOut
+        button="Join circle"
+        note={CIRCLE_SEES}
         heading={invite?.name ?? "That invite isn't active."}
         who={invite ? who(invite.names) : null}
         full={invite?.full ? "This circle is full." : laylFull ? "Layl is full for now." : null}
@@ -99,7 +106,7 @@ export default async function CircleInvitePage({
             ) : (
               <CircleJoinButton code={typed!} />
             )}
-            <p className="mt-3 text-center text-[13px] text-muted">They&apos;ll see your minutes each day. Leave any time.</p>
+            <p className="mt-3 text-center text-[13px] text-muted">{CIRCLE_SEES}</p>
           </>
         ) : (
           <>
@@ -113,59 +120,6 @@ export default async function CircleInvitePage({
           {invite ? "Not now" : "Go to Layl"}
         </Link>
       </div>
-    </main>
-  );
-}
-
-const QUIET = "flex min-h-12 items-center justify-center rounded-full bg-white/[0.07] text-[14px] font-semibold text-text";
-
-/**
- * On the open link's sky and boxes rather than sign-in's scene: under the
- * ayah and the moon the boxes and button would start below Safari's bar.
- */
-function SignedOut(props: {
-  heading: string;
-  who: string | null;
-  full: string | null;
-  action: string | null;
-  error: boolean;
-  signIn: string;
-  link: string | null;
-  inSafari: string | null;
-}) {
-  return (
-    <main className="relative flex min-h-dvh flex-col overflow-hidden bg-bg">
-      <SkyBackdrop />
-      <Stars className="absolute inset-x-0 top-0 h-[55%] w-full" />
-      <div className="relative mx-auto flex w-full max-w-md flex-1 flex-col justify-center px-7 pt-[calc(env(safe-area-inset-top)+2rem)] pb-[calc(2rem+env(safe-area-inset-bottom))] text-center">
-        <p className="text-[15px] font-bold tracking-[0.25em] text-accent">LAYL</p>
-        {props.who && <p className="mt-6 text-[12px] font-bold tracking-[0.16em] text-muted uppercase">You&apos;re invited</p>}
-        <h1 className="mt-2 text-[40px] leading-[1.05] font-black tracking-[-0.04em] break-words">{props.heading}</h1>
-        {props.who && <p className="mt-2 text-[15px] text-[#c0c9d3]">{props.who}</p>}
-        {props.full && <p className="mt-5 text-[15px] font-semibold text-red-400">{props.full}</p>}
-        {props.action && (
-          <div className="mt-6">
-            <NameBoxes action={props.action} error={props.error} button="Join circle" />
-            <p className="mt-3 text-[13px] text-muted">They&apos;ll see your minutes each day. Leave any time.</p>
-          </div>
-        )}
-        {props.link ? (
-          <div className="mt-6">
-            <p className="mb-2 text-[13px] font-semibold text-muted">Already on Layl?</p>
-            <div className="grid grid-cols-2 gap-2.5">
-              <a href={props.signIn} className={QUIET}>
-                Sign in
-              </a>
-              <CopyInvite link={props.link} className={QUIET} />
-            </div>
-          </div>
-        ) : (
-          <a href={props.signIn} className="mt-6 flex h-12 items-center justify-center text-sm font-semibold text-muted">
-            Have a code? Sign in
-          </a>
-        )}
-      </div>
-      {props.inSafari && <InAppGate safariHref={props.inSafari} />}
     </main>
   );
 }

@@ -74,6 +74,8 @@ function isPublic(pathname: string): boolean {
   // A circle's invite link: anyone a friend sends it to may join
   // (app/c/[code]). The page and its button read the session themselves.
   if (pathname.startsWith("/c/")) return true;
+  // A friend link, the same way (app/f/[code]).
+  if (pathname.startsWith("/f/")) return true;
   // Owner/tester switch for building (app/api/dev/as). The route itself also
   // refuses outside development and from anywhere but this machine.
   if (process.env.NODE_ENV === "development" && pathname === "/api/dev/as") return true;
@@ -185,6 +187,11 @@ export const TESTER_WRITES: readonly RegExp[] = [
   /^\/api\/circles\/[^/]+$/,
   /^\/api\/circles\/[^/]+\/leave$/,
   /^\/api\/circles\/[^/]+\/remove$/,
+  // Friends by link, their own link's code, and their own "Show my profile"
+  // switch; each only ever touches the caller's own rows (lib/friends.ts).
+  /^\/api\/friends$/,
+  /^\/api\/friends\/link$/,
+  /^\/api\/friends\/profile$/,
   // Taps counted for everyone at once, with no account kept (lib/usage-store.ts).
   /^\/api\/usage$/,
 ];

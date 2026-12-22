@@ -722,6 +722,21 @@ input[type="range"]:active::-moz-range-thumb {
   .podium-block { transform-origin: 50% 100%; animation: podium-block 560ms cubic-bezier(0.32, 0.72, 0, 1) var(--d, 0ms) both; }
   .podium-up { animation: podium-up 460ms cubic-bezier(0.32, 0.72, 0, 1) var(--d, 0ms) both; }
 }
+/* A friend's profile (app/(app)/friend/[id]/page.tsx): one gold flare round
+   first place as it lands, and the two streak numbers counted up. The count
+   is CSS alone (an integer property drawn by a counter), so it starts with
+   the first paint and no script sets a number twice; the real figure is read
+   out from a line beside it. Without motion both are simply there. */
+@keyframes podium-glint { from { opacity: 0; } 35% { opacity: 0.9; } to { opacity: 0; } }
+.podium-glint { position: absolute; inset: -5px; border-radius: 9999px; box-shadow: 0 0 22px 6px color-mix(in srgb, var(--color-gold) 55%, transparent); opacity: 0; pointer-events: none; }
+/* Inherits: the number is set on the element and drawn by its ::before. */
+@property --count { syntax: "<integer>"; inherits: true; initial-value: 0; }
+@keyframes count-up { from { --count: 0; } }
+.count-up::before { counter-reset: n var(--count); content: counter(n); }
+@media (prefers-reduced-motion: no-preference) {
+  .podium-glint { animation: podium-glint 900ms ease-out var(--d, 0ms) both; }
+  .count-up { animation: count-up 800ms cubic-bezier(0.22, 0.7, 0.2, 1) var(--d, 0ms) both; }
+}
 
 /* ---- Pick reciters (components/first-open.tsx): faces pop in, float, and
    ring green with a tick when tapped. */

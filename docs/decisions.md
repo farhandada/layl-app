@@ -5952,6 +5952,54 @@ Library 1. Turned down: Search 2 (three Popular faces under the row).
   from its new place.
 
 
+### A friend's profile is order and two streak lengths, never a figure (Dec 21 2026)
+
+A tester asked the owner for it: "you can actually look at a friend's
+stats, not just from circles, but you can actually go to their profile".
+The owner's answers, one card at a time, and then picks from numbered
+mock-ups (`mockups/friends/`, the flow is `board-flow.png`):
+
+- **Who.** First "friends you add", by link and from a circle, with
+  requests. Then, on seeing the mock-ups: "if you have somebody in their
+  circle, then I feel like that automatically indicates that you guys are
+  friends". So circle-mates are friends, read off `CircleMember` each time,
+  and a friend link makes the rest at once, both ways; with nobody left to
+  ask, requests, their push and their dot were dropped. Someone not on Layl
+  "can join through it", counted toward the 50.
+- **What.** Most listened reciters, this month, "order only"; the current
+  streak, then "you can also show best streak as well". The owner raised
+  "favorite tracks"; what was drawn and built is the top three On repeat,
+  order only.
+- **How it looks.** The ranked list was turned down ("I don't like how it
+  shows right there") for the pedestal; five steps were drawn and three
+  preferred, with fourth and fifth as rows: "just do whatever it shows in
+  the home screen". So it is the Most listened sheet's own `Ranking`, its
+  times left out. The friends line under the name was pick 3 of
+  `board-row.png`: "it kind of emulates followers". It replaced "Since Aug
+  2026" there. Motion was asked for by name ("really good animations"): one
+  pass on opening, then still.
+- **People already in circles.** They joined when circle-mates saw only
+  the day's minutes. The owner's pick: "one-time sheet, then on". Built
+  stricter than "then on" in one way, said to the owner: a profile stays
+  shut until its owner has seen the sheet (`profileNoticeAt`), so the
+  feature shipping does not by itself show anyone. A new account's join
+  page says what is seen, and that is its notice.
+
+Not asked and decided here: only a link friend can be removed, and the
+remover's link is swapped as a circle's is; a friend's streak is counted on
+their own day where their zone is known (a push subscription) and otherwise
+on each day it could be, keeping the longest, since counted a day late a
+day they have not finished reads as missed (`lib/friend-streak.ts`); On
+repeat's rows are read as the viewer, so a heart or a resume point on them
+is the viewer's own; a friend link's page has no "Copy for the app",
+because the app's Join with a code takes circle links only.
+
+`pnpm test:friends` proves the gate on throwaway accounts: with
+`if (!how) return null` taken out of `getFriendProfile` six checks fail,
+and with the notice dropped from `open()` two do. `pnpm
+test:listening-private` cannot prove it (it accepts any `accountId: x`), so
+it only names `lib/friends.ts` for the Friends screen's read.
+
 ### The account screen is the colour of the person's picture (Dec 14 2026)
 
 The owner: a letter picked in gold sat in a green glow over a green streak

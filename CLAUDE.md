@@ -521,7 +521,22 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   phone adds what played since; "done" only from the server. A board and
   Home's circle row re-read on a timer that stops on an idle phone
   (`usePollWhileHere`; Neon). `pnpm test:circles`.
-- **Circles are the only place others' listening shows, only to members**
+- **Others' listening shows in two places only: a circle's board, to its
+  members, and a friend's profile** (`lib/circles.ts`, `lib/friends.ts`).
+- **A friend's profile is order and two streak lengths, never a figure**
+  (the owner's picks, Dec 21 2026; `lib/friends.ts`, `app/(app)/friend/[id]`,
+  `pnpm test:friends`): friends are the people in your circles, read each
+  time, plus anyone joined by a friend link (`app/f/[code]`, instant, both
+  ways, a newcomer counts toward `LAYL_SPOTS`); no requests, no search. It
+  shows streak and best, the month's top five reciters on Home's pedestal,
+  the top three On repeat; no minutes, plays, goal or day leaves
+  `getFriendProfile`. **Shut until the person has been told** (the one-time
+  sheet or a join page that says it, `profileNoticeAt`) and while "Show my
+  profile" is on; shut is name and picture only. A new way to become
+  friends must say what friends see before the tap, and every read goes
+  through `friendship()`. A friend's streak is counted on their day
+  (`lib/friend-streak.ts`). Only a link friend can be removed.
+- **A circle's board**
   (`lib/circles.ts`); **every circle's day is Central time** (the owner's
   pick, Dec 13 2026; `lib/circle-day.ts`, `CircleListenDay` written beside
   ListenDay on each report): pass `circleToday()`, never the viewer's date,

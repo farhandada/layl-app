@@ -21,7 +21,7 @@
  * "daily totals for everyone together" is UsageCount (lib/usage-events.ts). A
  * new per-person table, tracker or service means a line here first.
  */
-export const POLICY_UPDATED = "16 December 2026";
+export const POLICY_UPDATED = "21 December 2026";
 export const POLICY_CONTACT = "farhanmdada@gmail.com";
 
 const SUMMARY = [
@@ -96,6 +96,10 @@ export default function PrivacyPolicy() {
         </Item>
         <Item title="Your lists.">Favorites, playlists and the reciters you follow.</Item>
         <Item title="Circles.">The circles you make or join, and their names.</Item>
+        <Item title="Friends.">
+          Who you became friends with through a friend link, your own friend link if you asked for one, whether
+          your profile is switched on, and when you were first told what friends see.
+        </Item>
         <Item title="Your settings.">
           Your daily goal, which notifications you switched on and your reminder time, and your phone’s time zone,
           so a reminder set for 9 PM arrives at 9 PM where you are.
@@ -176,6 +180,16 @@ export default function PrivacyPolicy() {
           join it, including someone new to Layl. Anyone who opens that link sees the circle’s name and the names
           of those in it, not their minutes. Leaving takes you off its board at once. Whoever started a circle can
           remove someone from it.
+        </p>
+        <p className="mt-2.5">
+          Your friends are the people in your circles and anyone you joined through a friend link, yours or
+          theirs. A friend can open your profile: your name and picture, your current streak and your best
+          one, the reciters you listened to most this month in order, and the three recitations you played
+          most this month in order. Not how many minutes or plays, not your goal, not which days or when. Nobody
+          sees it until you have been shown this, and Settings has a switch, Show my profile, that turns it off;
+          with it off a friend sees your name and picture only. Anyone who opens a friend link sees the name
+          of whose it is. Removing a friend who came by link ends it for both of you, and leaving a circle ends
+          it with the people in it.
         </p>
       </Section>
 
