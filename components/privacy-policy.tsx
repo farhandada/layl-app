@@ -11,7 +11,7 @@
  * prisma/schema.prisma (Account, Favorite, Playlist, ReciterFollow,
  * ListenDay, ReciterListenDay, TrackListenMonth, TrackState, ClipTaste, ClipThemeTaste,
  * PushSubscription,
- * Feedback, LinkRequest, CircleMember; a Circle's own row holds its name and who made
+ * Feedback, LinkRequest, CircleMember, CircleJuz, JuzHeard; a Circle's own row holds its name and who made
  * it), plus RightsRequest, which has no account but keeps a sender's email
  * ("Is this yours?", app/claim); "Storage on your phone" is the session and tz cookies plus
  * lib/downloads.ts and localStorage; "Services" is where the app, database,
@@ -96,7 +96,10 @@ export default function PrivacyPolicy() {
           subject is ever removed from what you are offered.
         </Item>
         <Item title="Your lists.">Favorites, playlists and the reciters you follow.</Item>
-        <Item title="Circles.">The circles you make or join, and their names.</Item>
+        <Item title="Circles.">
+          The circles you make or join, and their names. If you take a juz in a circle, which one, when you took it,
+          whether it is done and when, and, until then, which of its ayat you have heard in Layl.
+        </Item>
         <Item title="Friends.">
           Who you became friends with through a friend link, your own friend link if you asked for one, whether
           your profile is switched on, and when you were first told what friends see.
@@ -178,7 +181,11 @@ export default function PrivacyPolicy() {
           since you joined it, and a tick once you have met your own goal for the day (not how long that goal
           is). So that everyone in a circle shares one day wherever they are, a circle’s day is counted on US
           Central time, and Layl keeps your minutes a second time under that day. The board shows nothing else:
-          not what you listened to, not when in the day, no minutes from before you joined. The people in your
+          not what you listened to, not when in the day, no minutes from before you joined. If you take a juz to
+          finish the Qur’an together, everyone in the circle sees that you have it and whether it is done, and,
+          once all 30 are, the day the last one was. They do not see how far through it you are, or whether you
+          listened or ticked it yourself. If you leave, a juz you have not finished opens up again, and a finished
+          one stays done without your name. The people in your
           circles are also your friends, and what a friend sees is in the next paragraph.
           Only someone with a circle’s invite link can
           join it, including someone new to Layl. Anyone who opens that link sees the circle’s name and the names

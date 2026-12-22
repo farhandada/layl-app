@@ -7,6 +7,7 @@ import BackButton from "@/components/back-button";
 import BottomSheet from "@/components/bottom-sheet";
 import PrefetchLink from "@/components/prefetch-link";
 import CircleDaysSheet from "@/components/circle-days-sheet";
+import CircleQuranGrid, { useJuzDone } from "@/components/circle-quran";
 import LiveRefresh from "@/components/live-refresh";
 import StreakMoon from "@/components/streak-moon";
 import { AccountPicture } from "@/components/account-avatar";
@@ -29,6 +30,7 @@ import {
 import { useLiveToday } from "@/components/use-live-today";
 import { localDateKey } from "@/lib/local-date";
 import { noteTodaySeconds } from "@/lib/today-listening";
+import type { CircleQuran } from "@/lib/juz";
 import { parseAvatar } from "@/lib/account-identity";
 import { listenParts, listenTimeShort } from "@/lib/listen-time";
 import type { Role } from "@/lib/auth";
@@ -48,6 +50,7 @@ export default function CircleBoard({
   canRemove,
   ranked: drawnRanked,
   today: drawnToday,
+  quran: drawnQuran,
   inviteOnArrival,
 }: {
   id: string;
@@ -59,6 +62,7 @@ export default function CircleBoard({
   /** Re-ranked here from `ranked`, with your own row live (withLiveSeconds). */
   weekRanked?: Ranked[];
   today: string;
+  quran: CircleQuran;
   inviteOnArrival: boolean;
 }) {
   const router = useRouter();
@@ -73,32 +77,39 @@ export default function CircleBoard({
   // misses a day can catch up over the week). The week is minutes only: no
   // goal line, no ticks ("No need to show goal met. Maybe just the mins").
   // Opens on Today every time, as it always has.
-  const [span, setSpan] = useState<"today" | "week">("today");
+  const [span, setSpan] = useState<"today" | "week" | "quran">("today");
   // The list fades only on a switch, never on the board's first paint.
   const [switched, setSwitched] = useState(false);
   // The board as last read (the page drew it; LiveRefresh re-reads it), and
   // your own row counted on from it as you listen (withLiveSeconds).
-  const [read, setRead] = useState<{ from: Ranked[]; ranked: Ranked[]; today: string }>({ from: drawnRanked, ranked: drawnRanked, today: drawnToday });
+  const [read, setRead] = useState<{ from: Ranked[]; ranked: Ranked[]; today: string; quran: CircleQuran }>({ from: drawnRanked, ranked: drawnRanked, today: drawnToday, quran: drawnQuran });
   // A new draw from the server (a refresh) replaces what was read.
   const serverRanked = read.from === drawnRanked ? read.ranked : drawnRanked;
   // The circles' day (Central, lib/circle-day.ts) as the server last gave
   // it: a board left open past Central midnight moves on to the new day.
   const today = read.from === drawnRanked ? read.today : drawnToday;
+  const quran = read.from === drawnRanked ? read.quran : drawnQuran;
+  // A tap on the Qur'an tab answers with all 30 as they now are; a board
+  // read that set off before it would put the old ones back.
+  const quranAt = useRef(0);
   const loadBoard = useCallback(() => {
+    const asked = ++quranAt.current;
     fetch(`/api/circles/${id}/board`, { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
-      .then((board: { ranked?: Ranked[]; today?: string } | null) => {
-        if (!board?.ranked || !board.today) return;
-        const ranked = board.ranked;
+      .then((board: { ranked?: Ranked[]; today?: string; quran?: CircleQuran } | null) => {
+        if (!board?.ranked || !board.today || !board.quran) return;
+        const { ranked, today, quran } = board as { ranked: Ranked[]; today: string; quran: CircleQuran };
         // Your row is the phone's own today only where the two days agree.
         if (board.today === localDateKey()) noteTodaySeconds(board.today, ranked.find((r) => r.me)?.seconds);
-        setRead({ from: drawnRanked, ranked, today: board.today });
+        setRead((now) => ({ from: drawnRanked, ranked, today, quran: asked === quranAt.current ? quran : now.from === drawnRanked ? now.quran : drawnQuran }));
       })
       .catch(() => {});
-  }, [id, drawnRanked]);
+  }, [id, drawnRanked, drawnQuran]);
+  useJuzDone(loadBoard);
   const live = useLiveToday(serverRanked.find((r) => r.me)?.seconds ?? null, today === localDateKey());
   const { today: todayRanked, week: weekRanked } = withLiveSeconds(serverRanked, live);
   const week = span === "week";
+  const juz = span === "quran";
   const ranked = week ? weekRanked : todayRanked;
   const { stars, goalY: weekGoalY } = skyPlaces(ranked, goalSeconds, { week });
   // The goal line stays where today put it while it fades out on the week.
@@ -193,8 +204,10 @@ export default function CircleBoard({
           the same number of names. */}
       <div
         ref={skyRef}
-        className="relative overflow-hidden"
-        style={{ height: SKY_HEIGHT, background: "linear-gradient(#060b19, #0b1630 70%, #0e1d3a)" }}
+        className="relative overflow-hidden transition-[height] duration-[380ms] ease-[cubic-bezier(0.32,0.72,0,1)]"
+        // The Qur'an tab has no stars to place: the sky draws up to its
+        // title, so all 30 fit on one screen.
+        style={{ height: juz ? QURAN_SKY : SKY_HEIGHT, background: "linear-gradient(#060b19, #0b1630 70%, #0e1d3a)" }}
       >
         <SkyDust />
         <div className="absolute top-[60px] right-5">
@@ -240,6 +253,7 @@ export default function CircleBoard({
               options={[
                 { value: "today", label: "Today" },
                 { value: "week", label: "This week" },
+                { value: "quran", label: "Qur’an" },
               ]}
             />
             <LiveRefresh load={loadBoard} />
@@ -252,8 +266,8 @@ export default function CircleBoard({
         {/* The goal: the viewer's own, as the streak is. Today only: on the
             week it fades out, since the week shows minutes and no goal. */}
         <div
-          aria-hidden={week}
-          className={`absolute right-5 left-5 border-t border-dashed border-accent/45 transition-opacity duration-300 ${week ? "opacity-0" : ""}`}
+          aria-hidden={week || juz}
+          className={`absolute right-5 left-5 border-t border-dashed border-accent/45 transition-opacity duration-300 ${week || juz ? "opacity-0" : ""}`}
           style={{ top: yToPx(goalY) }}
         >
           <span
@@ -275,7 +289,7 @@ export default function CircleBoard({
           <span
             key={s.accountId}
             aria-hidden
-            className={`absolute block -translate-x-1/2 -translate-y-1/2 rounded-full transition-[top] duration-700 ${s.kind === "dark" ? "" : "circle-star"}`}
+            className={`absolute block -translate-x-1/2 -translate-y-1/2 rounded-full transition-[top,scale] duration-700 ${juz ? "scale-0" : ""} ${s.kind === "dark" ? "" : "circle-star"}`}
             style={{
               left: `${s.x * 100}%`,
               top: yToPx(s.y),
@@ -295,8 +309,9 @@ export default function CircleBoard({
           return (
             <span
               key={r.accountId}
-              className="absolute text-center text-[12px] leading-4 font-bold whitespace-nowrap transition-[top,left] duration-700 [text-shadow:0_1px_6px_#000]"
-              style={{ left: at.left, top: at.top, width: at.width, opacity: dark ? 0.5 : 1 }}
+              aria-hidden={juz}
+              className="absolute text-center text-[12px] leading-4 font-bold whitespace-nowrap transition-[top,left,opacity] duration-300 [text-shadow:0_1px_6px_#000]"
+              style={{ left: at.left, top: at.top, width: at.width, opacity: juz ? 0 : dark ? 0.5 : 1 }}
             >
               {text}
               {mins && <span className="ml-1 font-semibold text-[#b7c2cf]">{mins}</span>}
@@ -306,13 +321,31 @@ export default function CircleBoard({
 
         <div
           aria-hidden
-          className="absolute right-0 bottom-0 left-0 border-t border-[#a0bee6]/25"
+          className={`absolute right-0 bottom-0 left-0 border-t border-[#a0bee6]/25 transition-opacity duration-300 ${juz ? "opacity-0" : ""}`}
           style={{ height: WATER, background: "linear-gradient(#0d2040, #080d13)" }}
+        />
+        {/* With no water to end on, the sky fades into the page. */}
+        <div
+          aria-hidden
+          className={`pointer-events-none absolute right-0 bottom-0 left-0 h-24 bg-gradient-to-b from-transparent to-bg transition-opacity duration-300 ${juz ? "" : "opacity-0"}`}
         />
       </div>
 
       {/* Keyed on the view, so switching fades the new order in rather than
           swapping every row in one frame. */}
+      {juz ? (
+        <div key={span} style={{ animation: "wait-show 280ms ease-out" }}>
+          <CircleQuranGrid
+            circleId={id}
+            quran={quran}
+            people={ranked}
+            onChange={(next) => {
+              quranAt.current++;
+              setRead({ from: drawnRanked, ranked: serverRanked, today, quran: next });
+            }}
+          />
+        </div>
+      ) : (
       <ol key={span} className="px-5" style={switched ? { animation: "wait-show 280ms ease-out" } : undefined}>
         {ranked.map((r) => (
           <li
@@ -374,6 +407,7 @@ export default function CircleBoard({
           </li>
         ))}
       </ol>
+      )}
 
       {/* The week a day at a time, one tap away and only on the week (the
           owner's pick 2, Dec 10 2026: "just stats per day"; since Dec 11 a day at a time, weeks back to the start). */}
@@ -474,6 +508,9 @@ function measuredWidth(family: string) {
     return ctx.measureText(text).width + spacing * text.length;
   };
 }
+
+/** Down to just under the words Today, This week and Qur'an. */
+const QURAN_SKY = 176;
 
 export const STAR_FILL = { lead: "#e8c26a", me: "#34d399", lit: "#ffffff", dark: "#97a3b0" } as const;
 export const STAR_GLOW = {

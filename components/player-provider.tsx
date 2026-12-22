@@ -15,6 +15,7 @@ import { levelSteps } from "@/lib/levelled-audio";
 import { localDateKey } from "@/lib/local-date";
 import { useAccountId, useRole } from "@/components/role-provider";
 import { emitStreakEarned, type StreakEarned } from "@/lib/streak-event";
+import { juzOpen, juzRest, juzTick } from "@/lib/juz-heard";
 import { noteTodaySeconds } from "@/lib/today-listening";
 import { shuffled, shuffledFrom } from "@/lib/shuffle";
 import { trackDisplayTitle, type PlayerTrack } from "@/lib/types";
@@ -445,7 +446,8 @@ export default function PlayerProvider({
         keepalive: true,
       })
         .then((res) => (res.ok ? res.json() : null))
-        .then((data: { streakEarned?: StreakEarned; todaySeconds?: number; date?: string } | null) => {
+        .then((data: { streakEarned?: StreakEarned; todaySeconds?: number; date?: string; juz?: { surah: number; last: number; juz: number[] } } | null) => {
+          if (data && event === "start") juzOpen(accountIdRef.current, trackId, data.juz);
           // The server raises this on exactly the one report that takes the
           // day past the threshold. A report sent from `pagehide` may never
           // settle, so a streak earned as the app closes goes unannounced —
@@ -760,8 +762,16 @@ export default function PlayerProvider({
     const audio = audioRef.current;
     if (!audio) return;
 
+    // What of a taken juz is being heard (lib/juz-heard.ts). A jump of any
+    // kind, by a finger, Skip breaks or a repeat, starts a new stretch.
+    const juzNow = () => {
+      if (!audio.paused && !audio.seeking && !primingRef.current) juzTick(currentIdRef.current, audio.currentTime);
+    };
+    const onSeeking = () => juzRest(currentIdRef.current);
+
     const onTime = () => {
       setCurrentTime(audio.currentTime);
+      juzNow();
 
       applyLoop();
       // Safari's timeupdate comes about every quarter second, too coarse for
@@ -838,6 +848,7 @@ export default function PlayerProvider({
       pausedSinceReportRef.current = false;
       lastReportAtRef.current = Date.now();
       setIsPlaying(true);
+      juzNow();
       // HAVE_FUTURE_DATA (3) or more: it will sound now, no ring.
       setBuffering(audio.readyState < 3);
       // Count a play once per track load, not on every resume from pause.
@@ -858,11 +869,15 @@ export default function PlayerProvider({
       }
       setIsPlaying(false);
       setBuffering(false);
+      // Its last moments: this is also the pause a recitation ends with.
+      if (!audio.seeking) juzTick(currentIdRef.current, audio.currentTime);
+      juzRest(currentIdRef.current);
       report(currentIdRef.current, "progress", audio.currentTime);
       pausedSinceReportRef.current = true;
     };
 
     const onEnded = () => {
+      juzRest(currentIdRef.current);
       report(currentIdRef.current, "ended");
 
       // "Stop after" this one: it has just finished, so nothing starts.
@@ -894,6 +909,8 @@ export default function PlayerProvider({
     };
 
     audio.addEventListener("timeupdate", onTime);
+    audio.addEventListener("seeking", onSeeking);
+    audio.addEventListener("seeked", juzNow);
     audio.addEventListener("loadedmetadata", onLoadedMetadata);
     audio.addEventListener("durationchange", onDuration);
     audio.addEventListener("play", onPlay);
@@ -938,6 +955,8 @@ export default function PlayerProvider({
 
     return () => {
       audio.removeEventListener("timeupdate", onTime);
+      audio.removeEventListener("seeking", onSeeking);
+      audio.removeEventListener("seeked", juzNow);
       audio.removeEventListener("loadedmetadata", onLoadedMetadata);
       audio.removeEventListener("durationchange", onDuration);
       audio.removeEventListener("play", onPlay);

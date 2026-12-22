@@ -11,6 +11,7 @@ import GapSkipLoader from "@/components/gap-skip-loader";
 import DiscoverWarm from "@/components/discover-warm";
 import DiscoverHost from "@/components/discover-host";
 import ScrollTopOnPush from "@/components/scroll-top-on-push";
+import JuzNote from "@/components/juz-note";
 import PolicyNote from "@/components/policy-note";
 import UsageWatch from "@/components/usage-watch";
 import { BottomNav, Sidebar } from "@/components/nav";
@@ -47,6 +48,7 @@ export default async function AppLayout({
         <ScrollTopOnPush />
         <UsageWatch />
         <PolicyNote />
+        <JuzNote />
 
         <div className="flex min-h-dvh">
           <Sidebar />

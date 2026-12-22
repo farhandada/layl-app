@@ -349,6 +349,8 @@ model Account {
   circleMembers     CircleMember[]
   circlesMade       Circle[]
   linkRequests      LinkRequest[]
+  circleJuz CircleJuz[]
+  juzHeard  JuzHeard[]
 }
 
 /// What a tester wrote to the owner from Account → Send feedback, read under
@@ -728,6 +730,37 @@ model Circle {
   createdBy   Account?       @relation(fields: [createdById], references: [id], onDelete: SetNull)
   createdAt   DateTime       @default(now())
   members     CircleMember[]
+  juz         CircleJuz[]
+}
+
+/// A circle finishing the Qur'an together (lib/circle-juz.ts): who has which
+/// juz, and which are done. No row, or a row not done whose holder has left,
+/// is an open juz. Seen by the circle's members; what was heard of it is in
+/// JuzHeard and is not.
+model CircleJuz {
+  circleId  String
+  juz       Int
+  accountId String?
+  takenAt   DateTime  @default(now())
+  doneAt    DateTime?
+  circle    Circle    @relation(fields: [circleId], references: [id], onDelete: Cascade)
+  account   Account?  @relation(fields: [accountId], references: [id], onDelete: SetNull)
+
+  @@id([circleId, juz])
+  @@index([accountId])
+}
+
+/// How much of a juz someone has taken they have heard in Layl: theirs alone,
+/// never the circle's (pnpm test:listening-private). Kept only while they
+/// have that juz and it isn't done.
+model JuzHeard {
+  accountId String
+  juz       Int
+  /// Places in the juz, 1 up, as ranges: "1-40,52-60" (lib/juz.ts).
+  heard     String  @default("")
+  account   Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@id([accountId, juz])
 }
 
 model CircleMember {

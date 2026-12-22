@@ -161,6 +161,8 @@ export async function resetIfTutorial(accountId: string): Promise<boolean> {
     // A circle only it is in goes, as leaving would take it (lib/circles.ts).
     prisma.circle.deleteMany({ where: { members: { every: mine } } }),
     prisma.circleMember.deleteMany({ where: mine }),
+    prisma.circleJuz.deleteMany({ where: mine }),
+    prisma.juzHeard.deleteMany({ where: mine }),
     prisma.favorite.deleteMany({ where: mine }),
     prisma.reciterFollow.deleteMany({ where: mine }),
     prisma.clipTaste.deleteMany({ where: mine }),

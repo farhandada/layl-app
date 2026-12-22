@@ -55,7 +55,7 @@ async function main() {
     const context = await browser.newContext({ ...devices["iPhone 15 Pro"], serviceWorkers: "block" });
     await context.addCookies([{ name: SESSION_COOKIE, value: await createSessionToken("listener", tester.id), url: BASE }]);
     // Told already, so nothing one-off stands over the list.
-    await context.addInitScript(() => localStorage.setItem("layl:policy-told", "errors"));
+    await context.addInitScript(() => localStorage.setItem("layl:policy-told", "errors juz"));
     const page = await context.newPage();
     const box = page.locator('input[type="search"]');
     const row = page.getByRole("button", { name: "Play Test Verse Reciter from ayah 2", exact: true });

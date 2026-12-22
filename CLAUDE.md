@@ -39,7 +39,7 @@ These have been stated repeatedly. Don't re-litigate them.
   Claude.** Standing instruction (Nov 25 2026, reworked by the owner Dec 9
   2026: "i can have general info just not about a specific individual").
   Claude may read `ListenDay`, `CircleListenDay`, `ReciterListenDay`, `TrackListenMonth`, `TrackState`, `Favorite`,
-  `Playlist`/`PlaylistTrack`, `ReciterFollow`, `ClipTaste`, `ClipThemeTaste`
+  `Playlist`/`PlaylistTrack`, `ReciterFollow`, `ClipTaste`, `ClipThemeTaste`, `JuzHeard`
   and circle standings **only inside one aggregate query** and report only
   the app-wide figure (total hours, how many accounts listened). Never a row,
   name or number tied to an account, never a breakdown or ranking by person,
@@ -552,6 +552,18 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   the owner Dec 13 2026), back to the circle's first day, each member only from the day they joined (the
   owner, Dec 11 2026); never time of day. The day's most wears a crown there
   only, never on the board; your own #1 days a crown over the date chip.
+- **A circle can finish the Qur'an together** (the owner's pick "All 30", Dec
+  21 2026; `lib/circle-juz.ts`, `components/circle-quran.tsx`,
+  `mockups/circle-quran`): a third tab, 30 juz, each taken by whoever taps it.
+  **The circle sees who has a juz and whether it is done**, never when, how
+  far, or whether it was heard or ticked (`JuzHeard` is the person's own).
+  No ranking, no count beside a person; "Qur'an", never "Khatm". A holder is
+  read against the members each time (six ways out of a circle): gone, theirs
+  to finish opens and theirs done keeps no face. It ticks itself only when
+  every ayah was heard whole in the full player (`lib/juz-heard.ts`: a jump
+  never counts; Discover and offline listening don't); loosen nothing there,
+  Mark as done is one tap. A tile, its sheet and the Take line say what the
+  circle sees before the tap. `pnpm test:juz`, `pnpm test:juz-phone`.
 - **Push** (`lib/push.ts`, rules `lib/push-rules.ts`): streak reminder daily at
   its time while the goal is unmet; one daytime notification of any other kind
   per day (`daytimeTurnFree`). `pnpm test:push`, `pnpm test:push-send`.

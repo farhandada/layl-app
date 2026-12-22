@@ -121,6 +121,8 @@ const PERSONAL_WRITES: Record<string, string[]> = {
   "/api/circles/x1": ["PATCH"],
   "/api/circles/x1/leave": ["POST"],
   "/api/circles/x1/remove": ["POST"],
+  "/api/circles/x1/juz": ["POST"],
+  "/api/juz/heard": ["POST"],
   "/api/friends": ["POST", "DELETE"],
   "/api/friends/link": ["POST"],
   "/api/friends/profile": ["POST"],

@@ -40,17 +40,13 @@ import {
 } from "@/lib/circle-sky";
 import type { Role } from "@/lib/auth";
 import { circleDateOf } from "@/lib/circle-day";
+import { CircleError } from "@/lib/circle-error";
+import { circleQuran } from "@/lib/circle-juz";
+import type { CircleQuran } from "@/lib/juz";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-export class CircleError extends Error {
-  constructor(
-    message: string,
-    readonly status: number,
-  ) {
-    super(message);
-  }
-}
+export { CircleError };
 
 export function cleanCircleName(raw: unknown): string {
   const name = typeof raw === "string" ? raw.replace(/\s+/g, " ").trim() : "";
@@ -177,6 +173,8 @@ export type CircleBoard = {
   weekRanked: Ranked[];
   /** The circles' today (Central), which Day by day's weeks are counted from. */
   today: string;
+  /** Who has which juz, and which are done (lib/circle-juz.ts). */
+  quran: CircleQuran;
 };
 
 /** The board, or null for anyone who isn't a member: they learn nothing, not even that it exists. */
@@ -187,7 +185,11 @@ export async function getCircleBoard(accountId: string, circleId: string, today:
     select: { id: true, name: true, code: true, createdById: true },
   });
   if (!circle) return null;
-  const [standings, goalSeconds] = await Promise.all([standingsFor([circleId], today), getGoalSeconds(accountId)]);
+  const [standings, goalSeconds, quran] = await Promise.all([
+    standingsFor([circleId], today),
+    getGoalSeconds(accountId),
+    circleQuran(circleId),
+  ]);
   return {
     id: circle.id,
     name: circle.name,
@@ -197,6 +199,7 @@ export async function getCircleBoard(accountId: string, circleId: string, today:
     ranked: rankStandings(standings.get(circleId) ?? [], accountId),
     weekRanked: rankStandings(weekStandings(standings.get(circleId) ?? []), accountId),
     today,
+    quran,
   };
 }
 

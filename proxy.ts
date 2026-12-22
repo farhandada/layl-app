@@ -187,6 +187,10 @@ export const TESTER_WRITES: readonly RegExp[] = [
   /^\/api\/circles\/[^/]+$/,
   /^\/api\/circles\/[^/]+\/leave$/,
   /^\/api\/circles\/[^/]+\/remove$/,
+  // Taking, finishing and giving back a juz in a circle of theirs, and what
+  // they have heard of one they took (lib/circle-juz.ts).
+  /^\/api\/circles\/[^/]+\/juz$/,
+  /^\/api\/juz\/heard$/,
   // Friends by link, their own link's code, and their own "Show my profile"
   // switch; each only ever touches the caller's own rows (lib/friends.ts).
   /^\/api\/friends$/,

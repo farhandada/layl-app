@@ -84,7 +84,7 @@ type Handler = (req: Request, ctx: { params: Promise<Record<string, string>> }) 
   // a time from memory, no data; worker/published, which takes only the
   // worker key, lib/worker-key.ts, and says nothing; claim, the public
   // "Is this yours?" form, one insert after its own limits, app/api/claim).
-  const testerRoutes = /^(account|auth|circles|clips|dev|favorites|feedback|files|follows|friends|link-requests|playlists|plays|push|search|streak|suggestions|usage|artwork|build|worker\/(queue|published)|claim|tracks\/by-audio|tracks\/refresh|tracks\/\[id\]\/(ayat|map|credits))/;
+  const testerRoutes = /^(account|auth|circles|clips|dev|favorites|feedback|files|follows|friends|juz|link-requests|playlists|plays|push|search|streak|suggestions|usage|artwork|build|worker\/(queue|published)|claim|tracks\/by-audio|tracks\/refresh|tracks\/\[id\]\/(ayat|map|credits))/;
   const unguarded: string[] = [];
   const walk = (dir: string) => {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {

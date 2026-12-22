@@ -6045,6 +6045,37 @@ and with the notice dropped from `open()` two do. `pnpm
 test:listening-private` cannot prove it (it accepts any `accountId: x`), so
 it only names `lib/friends.ts` for the Friends screen's read.
 
+### A circle finishes the Qur'an together (Dec 21 2026)
+
+For Ramadan (about Feb 8 2027). The owner's answers: each person takes juz;
+one is done by listening in Layl or by a tick; the circle sees who has which
+and which are finished. Three places for it were drawn
+(`mockups/circle-quran/options.png`); they picked 2, "All 30", then said
+"Build it" to the flow (`flow.png`).
+
+- **Nothing is tidied up as someone goes.** There are six ways out of a
+  circle and a seventh would be missed, so the holder is read against the
+  members each time.
+- **Heard is worked out on the phone**, from the stretches that sounded
+  against the measured ayat. The server is asked nothing extra but one
+  indexed read at each start, which says whether this surah is in a juz the
+  person has open; for everyone else nothing is fetched or sent. It isn't
+  proof against a forged request and needn't be: the same person can tick it.
+- **What a jump is**: time in the recording may not run more than a second
+  ahead of the clock, and a pause or seek starts a new stretch. With both
+  taken out, `pnpm test:juz` fails on a seek to the end and on ten minutes
+  paused. An ayah may miss a fifth of itself, never over a second: iOS sends
+  timeupdate about once a second, so a start is seen late.
+- **Not counted**: Discover's passages, a download played with no signal (the
+  start never reaches the server) and a recitation with no measured times.
+  Mark as done covers all three.
+- **Listen's reciters** are those with every surah of the juz whole, published
+  and measured. Read-only on production that day: 20 to 23 for each of the 30,
+  41 to 71 minutes a juz, 0.2 to 0.4 s to plan.
+- **Juz starts** are Tanzil's, the same as alquran.cloud's on all 30.
+- `layl:policy-told` became a list. It held one word, and a second change
+  overwriting it would have stopped error text being kept.
+
 ### The account screen is the colour of the person's picture (Dec 14 2026)
 
 The owner: a letter picked in gold sat in a green glow over a green streak

@@ -39,19 +39,29 @@ export function countPageError(error: unknown): void {
  * shown that word (components/policy-note.tsx; the owner's pick, Dec 21 2026).
  */
 const TOLD_KEY = "layl:policy-told";
-const TOLD = "errors";
+/** Every change said so far, kept as a list: a phone told of one still has the next to hear. */
+const TOLD = ["errors", "juz"];
 
-export function toldOfErrors(): boolean {
+function told(): string[] {
   try {
-    return localStorage.getItem(TOLD_KEY) === TOLD;
+    return (localStorage.getItem(TOLD_KEY) ?? "").split(" ");
   } catch {
-    return false;
+    return [];
   }
 }
 
-export function markToldOfErrors(): void {
+export function toldOfErrors(): boolean {
+  return told().includes("errors");
+}
+
+export function toldOfPolicy(): boolean {
+  const heard = told();
+  return TOLD.every((change) => heard.includes(change));
+}
+
+export function markToldOfPolicy(): void {
   try {
-    localStorage.setItem(TOLD_KEY, TOLD);
+    localStorage.setItem(TOLD_KEY, TOLD.join(" "));
   } catch {
     // No storage: never told as far as this phone knows, so nothing is kept.
   }

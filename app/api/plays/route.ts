@@ -3,6 +3,8 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { addListening, getStreak } from "@/lib/listen-days";
 import { requestAccount } from "@/lib/account";
+import { openJuzOf } from "@/lib/circle-juz";
+import { SURAH_AYAH_COUNTS } from "@/lib/surahs";
 import { countsAsPlay, creditableSeconds } from "@/lib/listening-guard";
 
 /**
@@ -80,7 +82,7 @@ export async function POST(req: Request) {
 
   const track = await prisma.track.findUnique({
     where: { id: trackId },
-    select: { id: true, durationSeconds: true, reciterId: true },
+    select: { id: true, durationSeconds: true, reciterId: true, surahNumber: true },
   });
   if (!track) {
     return NextResponse.json({ error: "Track not found" }, { status: 404 });
@@ -148,9 +150,14 @@ export async function POST(req: Request) {
    * 12 2026: "more live"; it was a stats read every 30s), and the streak
    * when this report met the goal.
    */
-  const answer = (day: Awaited<ReturnType<typeof bumpListenDay>>) =>
+  const answer = (day: Awaited<ReturnType<typeof bumpListenDay>>, juz: number[] = []) =>
     NextResponse.json({
       ok: true,
+      // A juz of this surah they have taken in a circle and not finished:
+      // the phone keeps count of what is heard (lib/juz-heard.ts).
+      ...(juz.length > 0 && track.surahNumber
+        ? { juz: { surah: track.surahNumber, last: SURAH_AYAH_COUNTS[track.surahNumber - 1], juz } }
+        : {}),
       ...(day ? { todaySeconds: day.todaySeconds, date: localDate } : {}),
       ...(day?.streakDays != null ? { streakEarned: { streakDays: day.streakDays } } : {}),
     });
@@ -177,7 +184,14 @@ export async function POST(req: Request) {
   // Once per person per recitation in ten minutes (lib/listening-guard.ts):
   // a loop of starts raised what everyone sees as popular.
   const countedPlay = event === "start" && countsAsPlay(accountId, trackId);
-  const [, , , day] = await Promise.all([
+  const [juz, , , , day] = await Promise.all([
+    // On a start only: one indexed read a recitation, never one a report.
+    event === "start" && track.surahNumber
+      ? openJuzOf(accountId, track.surahNumber).catch((err) => {
+          console.error("open juz:", err);
+          return [];
+        })
+      : [],
     // This month's plays, for On repeat (TrackListenMonth). Only a counted
     // play, so a loop of starts can't put something on repeat; never a
     // clip (returned above). A failed write must not fail the report: the
@@ -226,5 +240,5 @@ export async function POST(req: Request) {
     bumpListenDay(),
   ]);
 
-  return answer(day);
+  return answer(day, juz);
 }
