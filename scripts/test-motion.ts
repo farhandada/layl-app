@@ -66,7 +66,7 @@ let reloads = 0;
 
 /** Installed before any page script. Plain JS: it runs in the page. */
 const SAMPLER = `(() => {
-  const SEL = '[role=dialog],[role=alertdialog],[role=menu],.sheet-rise,[data-sheet-dim]';
+  const SEL = '[role=dialog],[role=alertdialog],[role=menu],.sheet-rise,[data-sheet-dim],[data-edge]';
   const M = (window.__motion = { on: false, frames: [], tracked: new Set(), pending: [], seq: 0 });
   const id = (el) => el.__mid || (el.__mid = ++M.seq);
   const name = (el) =>
@@ -389,6 +389,27 @@ async function main() {
       },
       PLAYER,
     );
+    await page.goto(`${BASE}/`);
+  }
+
+  if (!only || only === "follow") {
+    // Repeat, in Follow along: a sheet with no dim, its box and its dots.
+    await page.goto(`${BASE}/surah/26`);
+    await page.locator('main button[aria-label^="Play Abdullah"]').last().click();
+    await page.locator('button[aria-label="Open now playing"]').click();
+    await page.getByText("Follow along", { exact: true }).click();
+    await page.locator("[data-ayah]").first().waitFor();
+    await page.waitForTimeout(SETTLE_MS);
+    await page.evaluate(() => document.querySelector("audio")!.pause());
+    const repeat = page.locator('footer button[aria-label^="Repeat"]');
+    const up = await sample(page, () => repeat.click());
+    results.push({ screen: "follow along", button: "Repeat", phase: "open", s: up });
+    const down = await sample(page, () => page.locator('[data-clear-sheet] button[aria-label="Close"]').click());
+    results.push({ screen: "follow along", button: "Repeat", phase: "close", how: "handle", s: down });
+    await repeat.click();
+    await page.waitForTimeout(SETTLE_MS);
+    const chosen = await sample(page, () => page.locator('button[aria-label="3 times"]').click());
+    results.push({ screen: "follow along", button: "3 times", phase: "close", how: "chosen", s: chosen });
     await page.goto(`${BASE}/`);
   }
 

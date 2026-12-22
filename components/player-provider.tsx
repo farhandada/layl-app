@@ -288,6 +288,8 @@ export default function PlayerProvider({
   // timer set for the jump, and every frame while the screen is on — any of
   // them may land it, and whichever does first moves the count, since it
   // reads the position back from the element.
+  /** The break a repeat last said it skipped, by where it lands. */
+  const toldBreakRef = useRef<number | null>(null);
   const loopTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const applyLoop = useCallback(() => {
     const audio = audioRef.current;
@@ -718,6 +720,9 @@ export default function PlayerProvider({
         return true;
       }
       const id = currentIdRef.current;
+      // A repeat ends itself, at the jump (applyLoop): a passage can hold a
+      // section's end inside it, and stopping there left it half said.
+      if (ayahLoopRef.current && ayahLoopRef.current.trackId === id) return false;
       const known = sleepStopsRef.current;
       const stop = sleepStop(known && known.trackId === id ? known.stops : null, audio.currentTime);
       // Nothing it can stop on safely before then: the element's own
@@ -825,18 +830,19 @@ export default function PlayerProvider({
 
       // Skip breaks (lib/gap-skip.ts): over a rakah break, by the measured
       // ayah timeline. Here, in timeupdate, for the reason the sleep
-      // timer below is — it keeps firing with the phone locked. A repeat
-      // being played is left alone: it is jumping on purpose.
+      // timer below is — it keeps firing with the phone locked. In a repeat
+      // only a break inside its passage is skipped: ayat either side of a
+      // rakah break played the whole of it on every pass.
       // Nor is a break someone tapped to hear.
       if (
-        !ayahLoopRef.current &&
         skipGapsEnabled() &&
         !hearingBreak(currentIdRef.current, audio.currentTime)
       ) {
         const gaps = gapTimelineFor(currentIdRef.current);
         const from = audio.currentTime;
         const to = gaps ? gapSkipTarget(gaps.ayat, gaps.breaks, from) : null;
-        if (to !== null) {
+        const held = ayahLoopRef.current;
+        if (to !== null && (!held || (from >= held.start && to < held.end))) {
           // A silence that runs to the end of the file: land just short of
           // the end and let the element's own `ended` move the queue on, as
           // it always does. Sought to the end itself, nothing says it ended.
@@ -846,9 +852,13 @@ export default function PlayerProvider({
               : to;
           audio.currentTime = at;
           setCurrentTime(at);
-          window.dispatchEvent(
-            new CustomEvent<BreakSkipped>(BREAK_SKIPPED_EVENT, { detail: { seconds: at - from } }),
-          );
+          // Said the first time round, not on every pass of a repeat.
+          if (!held || toldBreakRef.current !== to) {
+            window.dispatchEvent(
+              new CustomEvent<BreakSkipped>(BREAK_SKIPPED_EVENT, { detail: { seconds: at - from } }),
+            );
+          }
+          toldBreakRef.current = held ? to : null;
         }
       }
 

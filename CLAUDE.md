@@ -309,6 +309,16 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   light** (`placeAyahIndex`, `data-place`): between ayat nothing is lit, and
   keyed on the light the pill vanished and the page snapped back
   (`pnpm test:back-to-ayah`, on a forced timeline).
+- **A passage is repeated by marking it on the page** (the owner's pick, Dec
+  22 2026; `lib/ayah-loop.ts`, `components/passage-box.tsx`): Repeat opens on
+  the ayah being recited, a tap stretches or shortens the box, two dots drag
+  it. While choosing nothing seeks and the page never moves itself; its sheet
+  is `BottomSheet clear` (no dim, touches reach the text). A passage is a run
+  of the *timeline*, never ayah numbers (a reciter goes back). Repeating: a
+  tap inside keeps it, outside ends it; one ayah's repeat moves with the tap.
+  A break inside is still skipped; the timer stops at the passage's end,
+  not at a section's inside it. `onSeek` there already plays: never toggle
+  after it. `pnpm test:ayah-loop`, `pnpm test:phone repeat passage breaks`.
 - The player's card (`components/follow-card.tsx`): one ayah and its
   meaning, nothing around it. The next rises in only once the old is nearly
   gone (never both readable), the old leaves with the light it had, and the

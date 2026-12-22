@@ -1,7 +1,8 @@
 /**
- * Repeating one ayah, for memorising: play it, go back to its start, again,
+ * Repeating an ayah or a passage, for memorising: play it, go back to its start, again,
  * the chosen number of times or until stopped. Asked for by the user in Nov
- * 2026 alongside reading along.
+ * 2026 alongside reading along. A passage is several ayat in a row, chosen on
+ * the page itself (the owner's pick 1, "On the page", Dec 22 2026).
  *
  * The ayah's own measured start and end (Track.ayahTimings, through /ayat in
  * edited time) are the loop, so it lands on the reciter's pause rather than a
@@ -11,7 +12,9 @@
  */
 export type AyahLoop = {
   trackId: string;
+  /** The first ayah repeated, and the last: the same one for a single ayah. */
   ayah: number;
+  lastAyah: number;
   start: number;
   end: number;
   /** Plays left including the one under way; null repeats until stopped. */
@@ -79,4 +82,73 @@ export function loopStep(
   if (loop.left === null) return { action: "rewind", loop };
   if (loop.left > 1) return { action: "rewind", loop: { ...loop, left: loop.left - 1 } };
   return { action: "done" };
+}
+
+type Entry = { ayah: number; startSeconds: number; endSeconds: number };
+
+/**
+ * Where ayat `from` to `to` are recited, as places in the timeline.
+ *
+ * By place, not number: a reciter who goes back has an ayah in the timeline
+ * once per recitation. The shortest run that opens on `from` and closes on
+ * `to`, and of several the one holding `near` (what is being heard), else the
+ * nearest to it. Null where the two are never recited in that order.
+ */
+export function passageRun(ayat: Entry[], from: number, to: number, near: number): { first: number; last: number } | null {
+  let best: { first: number; last: number } | null = null;
+  let off = Infinity;
+  let first = -1;
+  for (let i = 0; i < ayat.length; i++) {
+    if (ayat[i].ayah === from) first = i;
+    if (ayat[i].ayah !== to || first < 0) continue;
+    const away = near < first ? first - near : near > i ? near - i : 0;
+    if (away < off) {
+      best = { first, last: i };
+      off = away;
+    }
+    first = -1;
+  }
+  return best;
+}
+
+/** The repeat for a run of the timeline, from a fresh count. */
+export function loopOver(trackId: string, ayat: Entry[], run: { first: number; last: number }, times: number | null): AyahLoop {
+  return {
+    trackId,
+    ayah: ayat[run.first].ayah,
+    lastAyah: ayat[run.last].ayah,
+    start: ayat[run.first].startSeconds,
+    end: ayat[run.last].endSeconds,
+    left: times,
+    times,
+  };
+}
+
+/** The run of the timeline a repeat is playing, or null if it isn't in it. */
+export function loopRun(ayat: Entry[], loop: AyahLoop): { first: number; last: number } | null {
+  const first = ayat.findIndex((a) => a.ayah === loop.ayah && Math.abs(a.startSeconds - loop.start) < 0.01);
+  const last = ayat.findIndex((a, i) => i >= first && a.ayah === loop.lastAyah && Math.abs(a.endSeconds - loop.end) < 0.01);
+  return first < 0 || last < 0 ? null : { first, last };
+}
+
+/**
+ * Which entry is lit while repeating, `heard` being the one the time falls in:
+ * the voice's own inside the passage, and held on its last (or first) around
+ * the jump back, so the ayah after it never lights (see loopHolds).
+ */
+export function loopLit(loop: AyahLoop, run: { first: number; last: number }, time: number, heard: number): number {
+  if (!loopHolds(loop, time)) return heard;
+  if (run.first === run.last || time < loop.start) return run.first;
+  if (time >= loop.end - LOOP_EARLY_SECONDS || heard > run.last) return run.last;
+  return heard >= 0 && heard < run.first ? run.first : heard;
+}
+
+/**
+ * The passage after a tap on `ayah` while choosing: outside it, stretched to
+ * there; inside, its nearer end moved there (the last, when they are as near).
+ */
+export function stretchTo(from: number, to: number, ayah: number): { from: number; to: number } {
+  if (ayah < from) return { from: ayah, to };
+  if (ayah > to) return { from, to: ayah };
+  return ayah - from < to - ayah ? { from: ayah, to } : { from, to: ayah };
 }

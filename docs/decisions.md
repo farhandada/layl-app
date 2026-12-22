@@ -2446,6 +2446,27 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   `safe-area + 32px` below it so the card's foot can be scrolled into view
   (with `pb-6` it stopped under the home indicator). Long ayat run on under
   the bottom fade; the full view is a tap away. `pnpm test:phone card`.
+- **A passage is repeated by marking it on the page.** Dec 22 2026. Repeat
+  held one ayah; a passage came out of the Dec 22 review, and the owner picked 1, "On the page",
+  over an ayah strip and From/To wheels (`mockups/repeat-passage`). What it
+  promised is what was built: the same two taps for one ayah; taps either
+  side to stretch, inside to shorten (the nearer end moves; the last, when
+  they are as near); the page still while choosing; the block left behind it
+  while it repeats, and the chip counting the rounds.
+  - Skip breaks was off during any repeat, right for one ayah. Across a rakah
+    break it would have played the whole rukuh and Fatihah every pass, so a
+    break that lands inside the passage is skipped (10-11, 188.7s to 237.4s).
+  - The timer stops at a measured section end, and never asked whether a
+    repeat was on: one ayah couldn't hold one, a passage can. It leaves a
+    repeat to stop itself, at the last ayah's end.
+  - Paused, choosing a count left it silent: Follow along's `onSeek` seeks
+    *and* plays, and the play after it was a toggle, so it paused. Found in a
+    picture, not by the check, which had the audio already going.
+  - A dot picked up near the sheet and drawn away from it scrolled the text
+    out from under the finger; the edge scrolls only on the way to it.
+  - The box is drawn first in the list, like the word patch: iOS doesn't draw
+    a layer at -z-10 in this masked scroller. Seen drawn, dragged and
+    scrolled by touch in the Simulator. A locked iPhone wasn't tried.
 - **The player's card is one ayah at a time** (Nov 30 2026, superseding
   the lyrics card above the same evening). The owner: "i don't like how its
   overlapping ayahs … the text are so close … try a diff approach"; the

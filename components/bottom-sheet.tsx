@@ -29,6 +29,7 @@ export default function BottomSheet({
   busy = false,
   closeRef,
   usage,
+  clear = false,
   children,
 }: {
   /** Read out to assistive tech, and shown as a heading when given. */
@@ -57,6 +58,12 @@ export default function BottomSheet({
   closeRef?: React.RefObject<(() => void) | null>;
   /** Counted once as it opens, for everyone at once (lib/usage-events.ts). */
   usage?: UsageEvent;
+  /**
+   * The page above stays bright and takes touches, for a sheet about what is
+   * tapped there (Repeat, in Follow along). Closed by its handle, a drag
+   * down, Escape or what is chosen in it: a tap on the page is the page's.
+   */
+  clear?: boolean;
   children: React.ReactNode;
 }) {
   useEffect(() => {
@@ -183,18 +190,21 @@ export default function BottomSheet({
       // Padded up by the keyboard's height while it is raised
       // (components/keyboard-watch.tsx sets --keyboard-inset), so a sheet
       // with a field in it stands on the keyboard instead of behind it.
-      className="fixed inset-0 z-[70] flex items-end justify-center pb-[var(--keyboard-inset,0px)] transition-[padding] duration-[var(--keyboard-inset-ms,200ms)] ease-[cubic-bezier(0.32,0.72,0,1)] sm:items-center sm:p-6"
-      onClick={close}
+      className={`fixed inset-0 z-[70] flex items-end justify-center pb-[var(--keyboard-inset,0px)] transition-[padding] duration-[var(--keyboard-inset-ms,200ms)] ease-[cubic-bezier(0.32,0.72,0,1)] ${
+        clear ? "pointer-events-none" : "sm:items-center sm:p-6"
+      }`}
+      onClick={clear ? undefined : close}
       role="presentation"
     >
       {/* The dark behind the sheet, a layer of its own so it can come and go
           without taking the sheet's own opacity with it. */}
-      <div data-sheet-dim aria-hidden="true" className="sheet-dim-in absolute inset-0 bg-black/65" />
+      {!clear && <div data-sheet-dim aria-hidden="true" className="sheet-dim-in absolute inset-0 bg-black/65" />}
       <div
         ref={ref}
         onClick={(e) => e.stopPropagation()}
+        data-clear-sheet={clear ? "" : undefined}
         role="dialog"
-        aria-modal="true"
+        aria-modal={clear ? undefined : "true"}
         aria-label={title}
         // Two things for the keyboard, both seen on the owner's iPhone (Nov 24
         // 2026, "New circle"). The home-bar padding goes while it is up: the
@@ -205,7 +215,7 @@ export default function BottomSheet({
         // showed through between the sheet and the keyboard. Below the
         // screen's edge when there is no keyboard; phones only, since on a
         // wider screen the sheet is centred and it would hang under it.
-        className="sheet-rise relative w-full rounded-t-2xl border-t border-border bg-surface pb-safe [html[data-keyboard]_&]:pb-0 max-sm:after:pointer-events-none max-sm:after:absolute max-sm:after:inset-x-0 max-sm:after:top-full max-sm:after:h-[100vh] max-sm:after:bg-surface sm:max-w-md sm:rounded-2xl sm:border"
+        className="sheet-rise pointer-events-auto relative w-full rounded-t-2xl border-t border-border bg-surface pb-safe [html[data-keyboard]_&]:pb-0 max-sm:after:pointer-events-none max-sm:after:absolute max-sm:after:inset-x-0 max-sm:after:top-full max-sm:after:h-[100vh] max-sm:after:bg-surface sm:max-w-md sm:rounded-2xl sm:border"
       >
         {/* The grab handle is the universal "this drags down to dismiss" mark,
             and doubles as somewhere to tap to close. */}

@@ -1,10 +1,11 @@
 "use client";
 
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import { ArrowDown, ArrowUp, ChevronDown, Languages, Pause, Play, Repeat1, SkipBack, SkipForward, WholeWord } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, Languages, Pause, Play, Repeat, Repeat1, SkipBack, SkipForward, WholeWord } from "lucide-react";
 import BottomSheet from "@/components/bottom-sheet";
 import { usePlayer } from "@/components/player-provider";
-import { LOOP_CHOICES, loopHolds } from "@/lib/ayah-loop";
+import { PassageBox, PassageEnds, type Span } from "@/components/passage-box";
+import { LOOP_CHOICES, loopLit, loopOver, loopRun, passageRun, stretchTo } from "@/lib/ayah-loop";
 import { activeAyahIndex, placeAyahIndex } from "@/lib/ayah-timeline";
 import { scrollBehavior } from "@/lib/motion";
 import { chooseFitSize, longestTexts } from "@/lib/arabic-fit";
@@ -186,10 +187,18 @@ export default function FollowAlong({
   // back is then a pill to tap, not the page moving by itself.
   const [away, setAway] = useState<"up" | "down" | null>(null);
   const [sheet, setSheet] = useState<"none" | "repeat" | "text">("none");
+  // Repeat: the passage being chosen on the page, and where in the timeline
+  // it was opened (`near`), so a reciter who goes back is repeated in the
+  // pass being heard. Kept after, for the box to fade where it stood.
+  const [choosing, setChoosing] = useState(false);
+  const [picked, setPicked] = useState<(Span & { near: number }) | null>(null);
+  const [repeatOpening, setRepeatOpening] = useState(0);
+  const closeRepeat = useRef<(() => void) | null>(null);
+  const afterRepeat = useRef<"none" | "repeat" | "text">("none");
   // From the header only: the list below is wherever the recitation has got
   // to, so a downward drag on it means "show me the ayat above", never "close".
   const { ref: sheetRef, dismiss } = useSwipeToClose({
-    enabled: open,
+    enabled: open && !choosing,
     onClose,
     handle: headerRef,
     bodyDrag: false,
@@ -218,15 +227,13 @@ export default function FollowAlong({
   }, [open, isPlaying, timeline.ayat, readTime]);
   const heard =
     isPlaying && live && live.ayat === timeline.ayat ? live.index : activeAyahIndex(timeline.ayat, currentTime);
-  // A repeat holds its ayah lit through the jump back (loopHolds), so the
+  // A repeat holds its last ayah lit through the jump back (loopLit), so the
   // instant the playhead reads as the next ayah never lights it or scrolls
-  // the page down to it. The entry is the stretch being repeated, so a
-  // second recitation of the ayah stays the one lit.
-  const looped =
-    ayahLoop && loopHolds(ayahLoop, isPlaying ? readTime() : currentTime)
-      ? timeline.ayat.findIndex((a) => a.ayah === ayahLoop.ayah && Math.abs(a.startSeconds - ayahLoop.start) < 0.01)
-      : -1;
-  const active = looped >= 0 ? looped : heard;
+  // the page down to it. By place in the timeline, so a second recitation of
+  // an ayah stays the one lit.
+  const repeating = ayahLoop ? loopRun(timeline.ayat, ayahLoop) : null;
+  const active =
+    ayahLoop && repeating ? loopLit(ayahLoop, repeating, isPlaying ? readTime() : currentTime, heard) : heard;
   const activeAyah = active >= 0 ? timeline.ayat[active].ayah : null;
   // Where the page is kept: the lit ayah, or between ayat the one last
   // recited (placeAyahIndex). The way back points here, so a pause between
@@ -460,29 +467,49 @@ export default function FollowAlong({
     onSeek(seconds);
   };
 
-  /** Repeats `entry` `times` over (null: until stopped), from a fresh count. */
-  const loopAyah = (entry: TimedAyah, times: number | null) => {
-    if (!current) return;
-    setAyahLoop({
-      trackId: current.id,
-      ayah: entry.ayah,
-      start: entry.startSeconds,
-      end: entry.endSeconds,
-      left: times,
-      times,
-    });
+  /** Repeats a run of the timeline `times` over (null: until stopped), from a fresh count. */
+  const loopEntries = (run: { first: number; last: number }, times: number | null) => {
+    if (current) setAyahLoop(loopOver(current.id, timeline.ayat, run, times));
   };
 
   // The ayah a repeat would take: the one being recited, or between ayat the
   // next one to come.
-  const loopTarget =
-    active >= 0
-      ? timeline.ayat[active]
-      : (timeline.ayat.find((a) => a.startSeconds > currentTime) ?? null);
+  const loopTarget = active >= 0 ? active : timeline.ayat.findIndex((a) => a.startSeconds > currentTime);
+
+  const openRepeat = () => {
+    if (ayahLoop && repeating) setPicked({ from: ayahLoop.ayah, to: ayahLoop.lastAyah, near: repeating.first });
+    else if (loopTarget >= 0) {
+      const { ayah } = timeline.ayat[loopTarget];
+      setPicked({ from: ayah, to: ayah, near: loopTarget });
+    } else return;
+    setChoosing(true);
+    // Tapped again while the sheet is still sliding away: it comes back up.
+    if (sheet === "repeat") afterRepeat.current = "repeat";
+    else setSheet("repeat");
+  };
+
+  /** The box as it is dragged; `pick` is where it is let go. */
+  const showPick = (span: Span) => {
+    if (picked && passageRun(timeline.ayat, span.from, span.to, picked.near)) setPicked({ ...span, near: picked.near });
+  };
+  // Already repeating, the new passage is what repeats, at the count it had.
+  const pick = (span: Span) => {
+    if (!picked) return;
+    const run = passageRun(timeline.ayat, span.from, span.to, picked.near);
+    if (!run) return;
+    showPick(span);
+    if (!ayahLoop || (ayahLoop.ayah === span.from && ayahLoop.lastAyah === span.to)) return;
+    loopEntries(run, ayahLoop.times);
+    const t = now();
+    if (t < timeline.ayat[run.first].startSeconds - 0.25 || t >= timeline.ayat[run.last].endSeconds) {
+      seek(timeline.ayat[run.first].startSeconds);
+    }
+  };
 
   /** Off, or a count (null: until stopped), from the Repeat sheet. */
   const chooseLoop = (times: number | null | "off") => {
-    setSheet("none");
+    setChoosing(false);
+    closeRepeat.current?.();
     if (times === "off") {
       setAyahLoop(null);
       return;
@@ -493,11 +520,46 @@ export default function FollowAlong({
     // second pass jumped back a minute when 3x was changed to 5x.
     if (ayahLoop) {
       setAyahLoop({ ...ayahLoop, left: times, times });
+      follow();
       return;
     }
-    if (!loopTarget) return;
-    loopAyah(loopTarget, times);
+    const run = picked && passageRun(timeline.ayat, picked.from, picked.to, picked.near);
+    if (!run) return;
+    loopEntries(run, times);
+    // The one ayah being recited carries on from where it is. A passage, or
+    // an ayah the reciter has since left, is heard from its beginning.
+    // (Going there plays, as a tap on an ayah does.)
+    if (run.first !== run.last || run.first !== loopTarget) {
+      seekTo(timeline.ayat[run.first].startSeconds);
+      return;
+    }
+    follow();
     if (!isPlaying) onToggle();
+  };
+
+  /**
+   * To an entry of the timeline while a repeat is on. One ayah's repeat moves
+   * there with you. A passage's stays put: inside it you carry on repeating
+   * from there, and outside it is over.
+   */
+  const goWhileRepeating = (index: number) => {
+    if (!ayahLoop) return;
+    if (ayahLoop.ayah === ayahLoop.lastAyah) loopEntries({ first: index, last: index }, ayahLoop.times);
+    else if (!repeating || index < repeating.first || index > repeating.last) setAyahLoop(null);
+  };
+  const tapAyah = (entry: TimedAyah) => {
+    if (choosing && picked) {
+      pick(stretchTo(picked.from, picked.to, entry.ayah));
+      return;
+    }
+    let index = timeline.ayat.indexOf(entry);
+    if (ayahLoop && repeating && repeating.first !== repeating.last) {
+      // Said twice, the one in the passage.
+      const inside = timeline.ayat.findIndex((a, i) => i >= repeating.first && i <= repeating.last && a.ayah === entry.ayah);
+      if (inside >= 0) index = inside;
+    }
+    goWhileRepeating(index);
+    seekTo(timeline.ayat[index].startSeconds);
   };
 
   // Back and forward an ayah, in recited order (a reciter who goes back has
@@ -517,8 +579,7 @@ export default function FollowAlong({
           : (timeline.ayat[(at < 0 ? timeline.ayat.length : at) - 1] ?? timeline.ayat[0] ?? null);
     }
     if (!target) return;
-    // While repeating, the repeat moves with you, as it does on a tap.
-    if (ayahLoop) loopAyah(target, ayahLoop.times);
+    goWhileRepeating(timeline.ayat.indexOf(target));
     seekTo(target.startSeconds);
   };
 
@@ -604,7 +665,7 @@ export default function FollowAlong({
     // just under the top fade. And it is only placed when it becomes the lit
     // one: reading down it by hand and then being followed again would
     // otherwise throw you back to its first line every six seconds.
-    if (following && want) {
+    if (following && !choosing && want) {
       const room = list.clientHeight;
       const tall = want.offsetHeight > room * TALL_AYAH_SHARE;
       const behavior = opened.current ? scrollBehavior() : "auto";
@@ -623,7 +684,7 @@ export default function FollowAlong({
       if (!where && !resumeTimer.current) setFollowing(true);
     });
     return () => cancelAnimationFrame(id);
-  }, [open, following, placeAyah, recenter, timeline.ayat, sizeStep]);
+  }, [open, following, choosing, placeAyah, recenter, timeline.ayat, sizeStep]);
 
   // An ayah taller than the list is read down in time with the reciter: its
   // Arabic moves up the screen at the pace the ayah is recited, so the words
@@ -633,7 +694,7 @@ export default function FollowAlong({
   // the glide that placed the ayah, and stops the moment you scroll.
   useEffect(() => {
     const list = listRef.current;
-    if (!open || !following || !isPlaying || !activeEntry || !list) return;
+    if (!open || !following || choosing || !isPlaying || !activeEntry || !list) return;
     const el = list.querySelector<HTMLElement>(`[data-ayah="${activeEntry.ayah}"]`);
     const arabic = el?.querySelector<HTMLElement>('[lang="ar"]');
     const room = list.clientHeight;
@@ -653,7 +714,7 @@ export default function FollowAlong({
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [open, following, isPlaying, activeEntry, readTime, showMeaning, sizeStep]);
+  }, [open, following, choosing, isPlaying, activeEntry, readTime, showMeaning, sizeStep]);
 
   useEffect(() => {
     if (!open) return;
@@ -669,7 +730,14 @@ export default function FollowAlong({
 
   const max = duration > 0 ? duration : current?.durationSeconds || 0;
   const progress = max > 0 ? (Math.min(currentTime, max) / max) * 100 : 0;
-  const loopName = ayahLoop ? ayahName(ayahLoop.ayah) : loopTarget ? ayahName(loopTarget.ayah) : "ayah";
+  const spanName = (from: number, to: number) => {
+    const one = (n: number) => ayahName(n).toLowerCase().replace("basmala", "the Basmala");
+    return from === to ? one(from) : `${one(from)} to ${one(to).replace("ayah ", "")}`;
+  };
+  // What the box is round: what is being chosen, else what is repeating.
+  const marked = choosing || repeating !== null;
+  const boxed: Span | null = !choosing && ayahLoop && repeating ? { from: ayahLoop.ayah, to: ayahLoop.lastAyah } : picked;
+  const inBox = (ayah: number) => marked && boxed !== null && ayah >= boxed.from && ayah <= boxed.to;
   const preview = (active >= 0 ? timeline.ayat[active] : null) ?? lines.find((a) => a.ayah > 0) ?? lines[0];
   // Two chips of one fixed width each. Sized to their words and centred as a
   // pair they slid sideways whenever "Repeat ayah" became its count, English
@@ -695,7 +763,7 @@ export default function FollowAlong({
       />
       <header ref={headerRef} className="relative flex shrink-0 items-center justify-between px-2 py-1">
         <button
-          onClick={dismiss}
+          onClick={() => (choosing ? closeRepeat.current?.() : dismiss())}
           aria-label="Close follow along"
           className="flex h-12 w-12 items-center justify-center rounded-full text-muted transition hover:text-text"
         >
@@ -710,7 +778,11 @@ export default function FollowAlong({
             behind when the footer got named buttons (Nov 27), and the owner
             asked why there were two (Nov 30 2026). */}
         <button
-          onClick={() => setSheet("text")}
+          onClick={() => {
+            if (sheet !== "repeat") return setSheet("text");
+            afterRepeat.current = "text";
+            closeRepeat.current?.();
+          }}
           aria-label="Text size"
           className="flex h-12 w-12 items-center justify-center"
         >
@@ -747,6 +819,7 @@ export default function FollowAlong({
               <div className="absolute top-0 left-0 bg-accent/11 opacity-0 shadow-[0_0_0.45em_0.2em_color-mix(in_oklab,var(--color-accent)_11%,transparent)]" />
               <div className="absolute top-0 left-0 bg-accent/11 opacity-0 shadow-[0_0_0.45em_0.2em_color-mix(in_oklab,var(--color-accent)_11%,transparent)]" />
             </li>
+            <PassageBox listRef={listRef} span={boxed} show={marked} choosing={choosing} />
             {lines.map((ayah) => (
               // Everything lit-or-not below hangs off `data-lit`.
               <li
@@ -757,26 +830,23 @@ export default function FollowAlong({
                 className="group relative"
               >
                 <button
-                  onClick={() => {
-                    // While repeating, a tap moves the repeat to that ayah.
-                    if (ayahLoop) loopAyah(ayah, ayahLoop.times);
-                    seekTo(ayah.startSeconds);
-                  }}
+                  onClick={() => tapAyah(ayah)}
+                  aria-pressed={choosing ? inBox(ayah.ayah) : undefined}
                   // Centred, one ayah in focus: the owner's pick (look 3 of
                   // mockups/follow-along, Nov 27 2026) over the right-aligned
                   // list this was. The lit ayah is the only one in full
                   // white; the rest are faint, there to be scrolled to and
                   // tapped. The light is the whole difference: same size.
-                  className={`w-full rounded-2xl px-1 py-3.5 text-center ${
-                    ayahLoop?.ayah === ayah.ayah ? "bg-accent/8" : ""
-                  }`}
+                  className="w-full rounded-2xl px-1 py-3.5 text-center"
                 >
                   <span
                     dir="rtl"
                     lang="ar"
                     // On at once, off with a fade: a fade-in is a delay the
                     // eye reads as the light arriving late.
-                    className="block font-arabic text-[length:var(--ar)] leading-[1.9] text-balance text-muted/40 transition-colors duration-500 group-data-[lit]:text-text group-data-[lit]:transition-none"
+                    className={`block font-arabic text-[length:var(--ar)] leading-[1.9] text-balance transition-colors duration-500 group-data-[lit]:text-text group-data-[lit]:transition-none ${
+                      inBox(ayah.ayah) ? "text-text/70" : "text-muted/40"
+                    }`}
                   >
                     {/* Word by word: each word its own box, for the patch
                         behind it to measure (lib/word-patch.ts). Every
@@ -809,7 +879,9 @@ export default function FollowAlong({
                     <span
                       dir="ltr"
                       lang="en"
-                      className="meaning-in mt-1.5 block px-2 font-meaning text-[16px] leading-[1.5] text-muted/40 italic transition-colors duration-500 group-data-[lit]:text-[#c0c9d3] group-data-[lit]:transition-none"
+                      className={`meaning-in mt-1.5 block px-2 font-meaning text-[16px] leading-[1.5] italic transition-colors duration-500 group-data-[lit]:text-[#c0c9d3] group-data-[lit]:transition-none ${
+                        inBox(ayah.ayah) ? "text-muted/80" : "text-muted/40"
+                      }`}
                     >
                       {ayah.translation}
                     </span>
@@ -817,9 +889,18 @@ export default function FollowAlong({
                 </button>
               </li>
             ))}
+            <PassageEnds
+              listRef={listRef}
+              span={boxed}
+              show={choosing}
+              name={ayahName}
+              onMove={showPick}
+              onDone={pick}
+              onTap={(n) => picked && pick(stretchTo(picked.from, picked.to, n))}
+            />
           </ul>
         </div>
-        {!following && away && placeAyah !== null && (
+        {!following && !choosing && away && placeAyah !== null && (
           <button
             type="button"
             onClick={follow}
@@ -903,18 +984,18 @@ export default function FollowAlong({
               repeating it holds which ayah and which pass. */}
           <button
             type="button"
-            onClick={() => setSheet("repeat")}
-            disabled={!loopTarget && !ayahLoop}
+            onClick={openRepeat}
+            disabled={loopTarget < 0 && !ayahLoop}
             aria-pressed={Boolean(ayahLoop)}
             aria-live="polite"
             aria-label={
               ayahLoop
-                ? `Repeating ${ayahName(ayahLoop.ayah).toLowerCase()} ${ayahLoop.times === null ? "until stopped" : `${ayahLoop.times} times`}. Tap to change.`
+                ? `Repeating ${spanName(ayahLoop.ayah, ayahLoop.lastAyah)} ${ayahLoop.times === null ? "until stopped" : `${ayahLoop.times} times`}. Tap to change.`
                 : "Repeat this ayah"
             }
             className={chip(Boolean(ayahLoop))}
           >
-            <Repeat1 size={17} className="shrink-0" />
+            {ayahLoop && ayahLoop.ayah !== ayahLoop.lastAyah ? <Repeat size={17} className="shrink-0" /> : <Repeat1 size={17} className="shrink-0" />}
             {/* Which ayah is the tinted block above; this says which pass. */}
             <span className="truncate tabular-nums">
               {/* Short: three chips share the row (Words, Dec 2026), and
@@ -958,7 +1039,20 @@ export default function FollowAlong({
       </footer>
 
       {sheet === "repeat" && (
-        <BottomSheet usage="sheet:repeat" title={`Repeat ${loopName.toLowerCase().replace("basmala", "the Basmala")}`} onClose={() => setSheet("none")}>
+        <BottomSheet
+          key={repeatOpening}
+          clear
+          closeRef={closeRepeat}
+          usage="sheet:repeat"
+          title={picked ? `Repeat ${spanName(picked.from, picked.to)}` : "Repeat"}
+          onClose={() => {
+            const next = afterRepeat.current;
+            afterRepeat.current = "none";
+            if (next === "repeat") return setRepeatOpening((n) => n + 1);
+            setChoosing(false);
+            setSheet(next);
+          }}
+        >
           <div className="flex gap-2 px-5 pt-1 pb-3">
             {(["off", ...LOOP_CHOICES] as const).map((choice) => {
               const on = ayahLoop ? choice === ayahLoop.times : choice === "off";

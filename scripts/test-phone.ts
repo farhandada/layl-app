@@ -267,6 +267,239 @@ async function checkRepeat(page: Page, ayat: Ayah[]) {
 }
 
 /**
+ * A passage, chosen on the page (the owner's pick, Dec 22 2026): the box
+ * starts on the ayah being recited, a tap stretches or shortens it, a dot is
+ * dragged, the page is scrolled under the sheet and never moves by itself.
+ * Then it loops first ayah to last, a tap inside it carries on repeating and
+ * one outside it ends it.
+ */
+async function checkPassage(page: Page, ayat: Ayah[], trackId: string) {
+  // Three short ayat in a row with room either side.
+  const at = ayat.findIndex((a, i) => i >= 4 && i + 4 < ayat.length && ayat[i + 2].endSeconds - a.startSeconds < 26 && ayat[i + 2].endSeconds - a.startSeconds > 6);
+  const [first, middle, last] = ayat.slice(at, at + 3);
+  const next = ayat[at + 3];
+  const row = (n: number) => page.locator(`[data-ayah="${n}"] > button`);
+  const state = () =>
+    page.evaluate(() => {
+      const list = document.querySelector("[data-ayah]")?.closest<HTMLElement>(".overflow-y-auto");
+      const a = document.querySelector("audio")!;
+      return {
+        box: document.querySelector<HTMLElement>("[data-passage]")?.dataset.passage ?? null,
+        title: document.querySelector("[role=dialog]")?.getAttribute("aria-label") ?? null,
+        scroll: Math.round(list?.scrollTop ?? 0),
+        time: a.currentTime,
+        playing: !a.paused,
+        dots: Array.from(document.querySelectorAll<HTMLElement>("[data-edge]")).filter((d) => getComputedStyle(d).visibility === "visible").map((d) => d.getBoundingClientRect().width),
+        chip: document.querySelector('footer button[aria-label^="Repeat"]')?.getAttribute("aria-label") ?? "",
+      };
+    });
+  const open = async () => {
+    await page.locator('footer button[aria-label^="Repeat"]').tap();
+    await page.waitForTimeout(700);
+  };
+
+  await goToAyah(page, middle.ayah);
+  await page.evaluate(() => document.querySelector("audio")!.pause());
+  await page.waitForTimeout(700);
+  await open();
+  let s = await state();
+  check("passage: Repeat opens on the ayah being recited", s.box === `${middle.ayah}-${middle.ayah}` && s.title === `Repeat ayah ${middle.ayah}`, `${s.box}, "${s.title}"`);
+  check("passage: two dots, 44px to the thumb", s.dots.length === 2 && s.dots.every((w) => w >= 44), s.dots.join(", "));
+  const before = s;
+  await row(first.ayah).tap();
+  await row(last.ayah).tap();
+  await page.waitForTimeout(400);
+  s = await state();
+  check("passage: a tap either side takes both in", s.box === `${first.ayah}-${last.ayah}` && s.title === `Repeat ayah ${first.ayah} to ${last.ayah}`, `${s.box}, "${s.title}"`);
+  check("passage: choosing neither seeks nor scrolls", Math.abs(s.time - before.time) < 0.05 && s.scroll === before.scroll, `${(s.time - before.time).toFixed(2)}s, ${s.scroll - before.scroll}px`);
+  const sitting = () => page.evaluate(([f, l]) => {
+    const r = (q: string) => document.querySelector(q)!.getBoundingClientRect();
+    const b = r("[data-passage]");
+    return [b.top - r(`[data-ayah="${f}"]`).top, r(`[data-ayah="${l}"]`).bottom - b.bottom].map(Math.round);
+  }, [first.ayah, last.ayah]);
+  const sits = await sitting();
+  check("passage: the box is round those ayat", sits.every((d) => d === 4), sits.join(", "));
+
+  // A dot dragged down an ayah, and back.
+  const dot = async (edge: string) => (await page.locator(`[data-edge="${edge}"]`).boundingBox())!;
+  const drag = async (edge: string, to: number) => {
+    const b = await dot(edge);
+    const target = (await page.locator(`[data-ayah="${to}"]`).boundingBox())!;
+    const x = b.x + b.width / 2;
+    await page.mouse.move(x, b.y + b.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(x, b.y + b.height / 2 + 10, { steps: 2 });
+    await page.mouse.move(x, target.y + target.height / 2 + (edge === "to" ? 6 : -6), { steps: 8 });
+    await page.mouse.up();
+    await page.waitForTimeout(400);
+  };
+  await drag("to", middle.ayah);
+  s = await state();
+  check("passage: a dot dragged up shortens it", s.box === `${first.ayah}-${middle.ayah}`, `${s.box}`);
+  await row(last.ayah).tap();
+  await row(middle.ayah).tap();
+  s = await state();
+  check("passage: a tap inside makes it shorter", s.box === `${first.ayah}-${middle.ayah}`, `${s.box}`);
+  await row(last.ayah).tap();
+
+  // Scrolled well away under the open sheet, and left there past the six
+  // seconds that hand the page back to the recitation.
+  // (Mobile WebKit takes no wheel here; what is under a finger is asked.)
+  const reached = await page.evaluate((n) => {
+    const list = document.querySelector<HTMLElement>("[data-ayah]")!.closest<HTMLElement>(".overflow-y-auto")!;
+    const r = document.querySelector(`[data-ayah="${n}"]`)!.getBoundingClientRect();
+    const under = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    list.scrollTop += 900;
+    return list.contains(under);
+  }, middle.ayah);
+  check("passage: a finger on the text reaches the text", reached, "");
+  await page.waitForTimeout(500);
+  const scrolled = await state();
+  // Playing on into the next ayah, which is what would bring the page back.
+  await page.evaluate((t) => {
+    const a = document.querySelector("audio")!;
+    a.currentTime = t;
+    void a.play();
+  }, middle.endSeconds - 2);
+  await page.waitForTimeout(7000);
+  s = await state();
+  check("passage: the page scrolls under the sheet and stays", scrolled.scroll - before.scroll > 300 && s.scroll === scrolled.scroll && s.title !== null, `${scrolled.scroll - before.scroll}px, then ${s.scroll - scrolled.scroll}px by itself`);
+
+  await page.evaluate((t) => {
+    const a = document.querySelector("audio")!;
+    a.pause();
+    a.currentTime = t;
+  }, middle.startSeconds + 0.5);
+  await page.waitForTimeout(400);
+  await page.evaluate(() => {
+    const w = window as unknown as { __rec: [number, string | undefined][]; __stop?: boolean };
+    const a = document.querySelector("audio")!;
+    w.__rec = [];
+    w.__stop = false;
+    const tick = () => {
+      w.__rec.push([a.currentTime, document.querySelector<HTMLElement>("[data-ayah][data-lit]")?.dataset.ayah]);
+      if (!w.__stop) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  await page.locator('button[aria-label="3 times"]').tap();
+  const length = last.endSeconds - first.startSeconds;
+  await page.waitForTimeout(1200);
+  s = await state();
+  check("passage: chosen, the sheet and dots go and the block stays", s.title === null && s.dots.length === 0 && s.box === `${first.ayah}-${last.ayah}`, `${s.title}, ${s.dots.length} dots, ${s.box}`);
+  check("passage: the chip says what repeats", s.chip.startsWith(`Repeating ayah ${first.ayah} to ${last.ayah} 3 times`), s.chip);
+  await page.waitForTimeout((length * 2 + 1) * 1000);
+  const rec = await page.evaluate(() => {
+    const w = window as unknown as { __rec: [number, string | undefined][]; __stop?: boolean };
+    w.__stop = true;
+    return w.__rec;
+  });
+  const from = rec.findIndex((r) => Math.abs(r[0] - first.startSeconds) < 0.2);
+  const run = rec.slice(from);
+  const jumps = run.map((r, i) => (i && r[0] < run[i - 1][0] - 1 ? i : 0)).filter(Boolean);
+  check("passage: paused, choosing a count plays it", s.playing, "");
+  check("passage: starts at its first ayah", from >= 0, `frame ${from}`);
+  check("passage: goes round, first ayah to last", jumps.length === 2 && jumps.every((i) => Math.abs(run[i][0] - first.startSeconds) < 0.3), `${jumps.length} jumps back`);
+  check("passage: every jump lands before the next ayah", jumps.every((i) => run[i - 1][0] <= last.endSeconds), jumps.map((i) => `${Math.round((run[i - 1][0] - last.endSeconds) * 1000)}ms`).join(", "));
+  const wrong = run.filter((r) => {
+    const inIt = [first, middle, last].find((a) => r[0] >= a.startSeconds + 0.05 && r[0] < a.endSeconds - 0.08);
+    return inIt ? r[1] !== String(inIt.ayah) : r[1] !== undefined && ![first, middle, last].some((a) => String(a.ayah) === r[1]);
+  });
+  check("passage: the ayah being recited is the one lit", wrong.length === 0 && run.length > 60, `${wrong.length} of ${run.length} frames`);
+
+  await row(middle.ayah).tap();
+  await page.waitForTimeout(500);
+  s = await state();
+  check("passage: a tap inside goes there and keeps repeating", s.time >= middle.startSeconds - 0.1 && s.time < middle.startSeconds + 2 && s.box === `${first.ayah}-${last.ayah}`, `${s.time.toFixed(1)}s, ${s.box}`);
+  // The text changing size under it.
+  await page.locator('button[aria-label="Show English meaning"]').tap();
+  await page.waitForTimeout(600);
+  const withEnglish = await sitting();
+  await page.locator('button[aria-label="Hide English meaning"]').tap();
+  await page.waitForTimeout(600);
+  const without = await sitting();
+  await page.locator('button[aria-label="Text size"]').tap();
+  await page.getByRole("button", { name: /larger|bigger/i }).tap();
+  await page.waitForTimeout(600);
+  const larger = await sitting();
+  await page.getByRole("button", { name: /smaller/i }).tap();
+  await page.getByRole("dialog").getByRole("button", { name: "Close" }).tap();
+  await page.waitForTimeout(700);
+  check("passage: English and the text size keep the box round it", [...withEnglish, ...without, ...larger].every((d) => d === 4), [withEnglish, without, larger].join(" | "));
+  await row(next.ayah).tap();
+  await page.waitForTimeout(500);
+  s = await state();
+  check("passage: a tap outside ends it and plays from there", s.box === null && s.chip === "Repeat this ayah" && s.time >= next.startSeconds - 0.1, `${s.time.toFixed(1)}s, ${s.box}`);
+  await page.evaluate(() => document.querySelector("audio")!.pause());
+
+  // Prev and Next: inside it keeps, off either end it is over.
+  await open();
+  await row(first.ayah).tap();
+  await row(middle.ayah).tap();
+  await page.locator('button[aria-label="Until stopped"]').tap();
+  await page.waitForTimeout(800);
+  s = await state();
+  const kept = s.box;
+  await page.locator('button[aria-label="Next ayah"]').tap();
+  await page.waitForTimeout(300);
+  const inside = (await state()).box;
+  // Changed while repeating: a tap stretches what repeats, at the count it had.
+  await open();
+  const reopened = (await state()).title;
+  await row(ayat[at + 4].ayah).tap();
+  await page.waitForTimeout(300);
+  s = await state();
+  check("passage: opened again it shows what repeats, and a tap stretches it", kept !== null && inside === kept && reopened === `Repeat ayah ${kept.replace("-", " to ")}` && s.box !== kept && s.chip.includes("until stopped"), `${kept}, then ${s.box}`);
+  await page.locator('button[aria-label="Off"]').tap();
+  await page.waitForTimeout(800);
+  s = await state();
+  check("passage: Off ends it", s.box === null && s.title === null && s.chip === "Repeat this ayah", `${s.box}`);
+  await page.evaluate(() => document.querySelector("audio")!.pause());
+
+  // Shut by its handle with nothing chosen: nothing repeats.
+  await open();
+  await page.locator('[role=dialog] button[aria-label="Close"]').tap();
+  await page.waitForTimeout(700);
+  s = await state();
+  check("passage: closed without choosing, nothing repeats", s.title === null && s.box === null, `${s.title}, ${s.box}`);
+
+  // The timer running out with a section's end inside the passage: played to
+  // the passage's end, not stopped at the section's.
+  const answer = await (await page.request.get(`${BASE}/api/tracks/${trackId}/ayat`)).json();
+  const stops: { fromSeconds: number; toSeconds: number }[] = answer.sleepStops ?? [];
+  const around = stops
+    .map((stop) => ({ stop, a: ayat.findLast((x) => x.startSeconds < stop.fromSeconds), b: ayat.find((x) => x.startSeconds >= stop.toSeconds - 0.2) }))
+    .find((x) => x.a && x.b && x.b.ayah === x.a.ayah + 1);
+  if (!around) return check("passage: a section's end to put one over", false, "none in this recording");
+  const { stop, a, b } = { ...around, a: around.a!, b: around.b! };
+  await goToAyah(page, a.ayah);
+  await open();
+  await row(b.ayah).tap();
+  await page.locator('button[aria-label="Until stopped"]').tap();
+  await page.waitForTimeout(700);
+  await page.locator('button[aria-label="Close follow along"]').tap();
+  await page.waitForTimeout(700);
+  await page.getByRole("button", { name: "Timer" }).tap();
+  const fetched = page.waitForResponse((r) => /\/api\/tracks\/[^/]+\/ayat/.test(r.url()), { timeout: 8000 }).catch(() => null);
+  await page.getByRole("dialog", { name: "Stop after" }).getByRole("button", { name: "15 min" }).tap();
+  await fetched;
+  await page.waitForTimeout(500);
+  const jump = (to: number) => page.evaluate((t) => { document.querySelector("audio")!.currentTime = t; }, to);
+  await page.evaluate(() => {
+    const real = Date.now.bind(Date);
+    Date.now = () => real() + 16 * 60_000;
+  });
+  await jump(stop.fromSeconds - 2);
+  await page.waitForTimeout(4500);
+  s = await state();
+  check("passage: the timer up, it plays past a section's end inside it", s.playing && s.time > stop.toSeconds, `${s.playing ? "playing" : "paused"} at ${s.time.toFixed(1)}s; section ends ${stop.fromSeconds.toFixed(1)}s`);
+  await jump(b.endSeconds - 2);
+  await page.waitForTimeout(3500);
+  s = await state();
+  check("passage: and stops at the passage's end", !s.playing && s.time <= b.endSeconds && s.time > b.endSeconds - 0.3, `${s.playing ? "playing" : "paused"} at ${s.time.toFixed(2)}s; ayah ${b.ayah} ends ${b.endSeconds.toFixed(2)}s`);
+}
+
+/**
  * Follow-along as one ayah in focus (look 3, Nov 27 2026). The lit ayah is
  * drawn larger than the rest, so each change shrinks one block and grows the
  * next: the page must be held still across it, the buttons must go an ayah
@@ -1070,6 +1303,36 @@ async function checkBreaks(browser: Browser) {
     // is two stretches of the gradient, so at least one per break.
     const marks = (track.match(/#f5c66a/gi) ?? []).length;
     check("breaks: each is marked on the seek line", marks >= all.length, `${marks} marked stretches`);
+
+    // A passage either side of it, repeating: still skipped, every pass.
+    const across = all.map((b) => ({
+      b,
+      prev: sorted.findLast((x) => x.endSeconds <= b.startSeconds + 0.5),
+      next: sorted.find((x) => x.startSeconds >= b.endSeconds - 0.5),
+    })).find((x) => x.prev && x.next && x.next.ayah === x.prev.ayah + 1);
+    if (across && (await page.getByText("Follow along", { exact: true }).count())) {
+      await page.getByText("Follow along", { exact: true }).tap();
+      await page.waitForTimeout(800);
+      await page.locator(`[data-ayah="${across.prev!.ayah}"] > button`).tap();
+      await page.waitForTimeout(600);
+      await page.locator('button[aria-label="Repeat this ayah"]').tap();
+      await page.waitForTimeout(700);
+      await page.locator(`[data-ayah="${across.next!.ayah}"] > button`).tap();
+      await page.locator('button[aria-label="Until stopped"]').tap();
+      await page.waitForTimeout(800);
+      const over = await seekAndWait(across.b.startSeconds + 5);
+      const box = await page.evaluate(() => document.querySelector<HTMLElement>("[data-passage]")?.dataset.passage);
+      check(
+        "breaks: one inside a repeating passage is skipped too",
+        over >= across.b.endSeconds - 0.5 && box === `${across.prev!.ayah}-${across.next!.ayah}`,
+        `ayah ${box}: from ${(across.b.startSeconds + 5).toFixed(1)}s to ${over.toFixed(1)}s (next ayah ${across.b.endSeconds.toFixed(1)}s)`,
+      );
+      await page.locator('footer button[aria-label^="Repeating"]').tap();
+      await page.locator('button[aria-label="Off"]').tap();
+      await page.waitForTimeout(700);
+      await page.locator('button[aria-label="Close follow along"]').tap();
+      await page.waitForTimeout(700);
+    } else check("breaks: one inside a repeating passage is skipped too", false, "no break between two ayat to try");
     await chip.tap();
     const rows = page.getByRole("button", { name: /^Hear the break at/ });
     check("breaks: the panel lists each one", (await rows.count()) === all.length, `${await rows.count()} rows`);
@@ -1113,12 +1376,19 @@ async function checkBreaks(browser: Browser) {
     const others = page.locator('button[aria-label^="Play "]');
     await others.first().waitFor({ timeout: 15_000 });
     let tried = false;
-    for (let k = 0; k < (await others.count()); k++) {
-      const got = page
-        .waitForResponse((r) => /\/api\/tracks\/[^/]+\/ayat/.test(r.url()), { timeout: 15_000 })
-        .catch(() => null);
-      await others.nth(k).tap();
-      const r = await got;
+    // By name, read once: a row that starts playing is renamed "Pause …",
+    // which shifted every index after it. And the newest recitation asked
+    // about is the row's: a late answer is the last row's.
+    let newest = "";
+    page.on("request", (r) => {
+      newest = r.url().match(/\/api\/tracks\/([^/]+)\/ayat/)?.[1] ?? newest;
+    });
+    for (const label of await others.evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")!))) {
+      const row = page.locator(`button[aria-label="${label}"]`);
+      if ((await row.count()) !== 1) continue;
+      await row.tap();
+      await page.waitForTimeout(1500);
+      const r = await page.request.get(`${BASE}/api/tracks/${newest}/ayat`).catch(() => null);
       const theirs = r?.ok() ? await r.json().catch(() => null) : null;
       const its: Ayah[] = theirs?.ayat ?? [];
       if (its.length === 0 || (theirs?.breaks ?? []).length > 0) continue;
@@ -2020,7 +2290,10 @@ async function checkSurahOrder(browser: Browser) {
  */
 async function checkSleepTimer(browser: Browser) {
   const page = await signedInPage(browser);
+  // The dev server's own badge stands on the Timer button; no build has it.
+  const noBadge = { content: "nextjs-portal{display:none!important}" };
   await page.goto(`${BASE}/surah/${SURAH}`);
+  await page.addStyleTag(noBadge);
   // A recitation with a measured stop: tried in turn, as openFollowAlong does.
   const buttons = page.locator('button[aria-label^="Play "]');
   let stops: { fromSeconds: number; toSeconds: number }[] = [];
@@ -2116,6 +2389,7 @@ async function checkSleepTimer(browser: Browser) {
   // doesn't start. Without the pick it would (`pnpm test:phone next`).
   const page2 = await signedInPage(browser);
   await page2.goto(`${BASE}/surah/${SURAH}`);
+  await page2.addStyleTag(noBadge);
   await page2.locator('button[aria-label^="Play "]').first().tap();
   await page2.waitForFunction(() => {
     const a = document.querySelector<HTMLAudioElement>("audio:not([data-clip-audio])");
@@ -3704,12 +3978,13 @@ async function main() {
     if (want("discover") || want("slow")) await checkDiscoverSlow(browser);
     if (want("card")) await checkFollowCard(browser);
     if (want("fit")) await checkFitSize(browser);
-    if (want("english") || want("repeat") || want("focus")) {
+    if (want("english") || want("repeat") || want("passage") || want("focus")) {
       const page = await signedInPage(browser);
       const { trackId, ayat } = await openFollowAlong(page);
       console.log(`      track ${trackId}, ${ayat.length} ayat`);
       if (want("english")) await checkEnglishKeepsPlace(page, ayat);
       if (want("repeat")) await checkRepeat(page, ayat);
+      if (want("passage")) await checkPassage(page, ayat, trackId);
       if (want("focus")) await checkFocus(page, ayat);
       if (want("focus")) await checkChipsStay(page);
     }
