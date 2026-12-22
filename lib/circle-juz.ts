@@ -15,18 +15,33 @@
  */
 import { Prisma } from "@/app/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
-import { circleDateOf } from "@/lib/circle-day";
+import { circleDateOf, circleToday } from "@/lib/circle-day";
 import { CircleError } from "@/lib/circle-error";
 import { formatHeard, heardAll, isJuz, joinRanges, JUZ_COUNT, juzOfSurah, parseHeard, placesInJuz, type CircleQuran, type Range } from "@/lib/juz";
+import { ramadanSince } from "@/lib/ramadan";
+
+/**
+ * The first day of the Ramadan going on, or null outside it, when there is no
+ * tab and nothing here can be changed (lib/ramadan.ts). A juz taken before
+ * that day was another year's and counts as open. `JUZ_SEASON` stands in for
+ * the day off production, to work on it the rest of the year.
+ */
+function season(): string | null {
+  if (process.env.NODE_ENV !== "production" && process.env.JUZ_SEASON) return process.env.JUZ_SEASON;
+  return ramadanSince(circleToday());
+}
 
 type Db = Prisma.TransactionClient | typeof prisma;
 
-/** All 30, for a caller who has already shown the viewer is a member. */
-export async function circleQuran(circleId: string, db: Db = prisma): Promise<CircleQuran> {
-  const [rows, members] = await Promise.all([
-    db.circleJuz.findMany({ where: { circleId }, select: { juz: true, accountId: true, doneAt: true } }),
+/** All 30, for a caller who has already shown the viewer is a member. Null outside Ramadan. */
+export async function circleQuran(circleId: string, db: Db = prisma): Promise<CircleQuran | null> {
+  const since = season();
+  if (!since) return null;
+  const [taken, members] = await Promise.all([
+    db.circleJuz.findMany({ where: { circleId }, select: { juz: true, accountId: true, takenAt: true, doneAt: true } }),
     db.circleMember.findMany({ where: { circleId, account: { disabledAt: null } }, select: { accountId: true } }),
   ]);
+  const rows = taken.filter((r) => circleDateOf(r.takenAt) >= since);
   const here = new Set(members.map((m) => m.accountId));
   const byJuz = new Map(rows.map((r) => [r.juz, r]));
   const tiles = Array.from({ length: JUZ_COUNT }, (_, i) => {
@@ -42,7 +57,7 @@ export type JuzAction = "take" | "give" | "done" | "undone" | "again";
 export const JUZ_ACTIONS: JuzAction[] = ["take", "give", "done", "undone", "again"];
 
 /** One tap on the Qur'an tab, by a member. Anyone else gets a wrong id's 404. */
-export async function changeJuz(accountId: string, circleId: string, action: JuzAction, juz: unknown): Promise<CircleQuran> {
+export async function changeJuz(accountId: string, circleId: string, action: JuzAction, juz: unknown): Promise<CircleQuran | null> {
   if (action !== "again" && !isJuz(juz)) throw new CircleError("Pick a juz", 400);
   const n = juz as number;
   return prisma.$transaction(async (tx) => {
@@ -52,6 +67,7 @@ export async function changeJuz(accountId: string, circleId: string, action: Juz
     const member = await tx.circleMember.findUnique({ where: { circleId_accountId: { circleId, accountId } }, select: { circleId: true } });
     if (!member) throw new CircleError("Circle not found", 404);
     const now = await circleQuran(circleId, tx);
+    if (!now) throw new CircleError("Opens in Ramadan", 409);
 
     if (action === "again") {
       if (!now.finished) throw new CircleError("Not all 30 are done", 409);
@@ -90,16 +106,25 @@ export async function changeJuz(accountId: string, circleId: string, action: Juz
 
 /** Their juz still to finish, in circles they are in now. */
 async function openClaims(accountId: string, juz: number[], db: Db): Promise<{ circleId: string; juz: number }[]> {
-  return db.circleJuz.findMany({
+  const since = season();
+  if (!since) return [];
+  const rows = await db.circleJuz.findMany({
     where: { accountId, doneAt: null, juz: { in: juz }, circle: { members: { some: { accountId } } } },
-    select: { circleId: true, juz: true },
+    select: { circleId: true, juz: true, takenAt: true },
   });
+  return rows.filter((r) => circleDateOf(r.takenAt) >= since);
 }
 
 /** What was heard of a juz goes once nothing is left to finish with it. */
 async function forgetHeard(accountId: string, juz: number, db: Db): Promise<void> {
   if ((await openClaims(accountId, [juz], db)).length > 0) return;
   await db.juzHeard.deleteMany({ where: { accountId, juz } });
+}
+
+/** Outside Ramadan nothing is being finished, so nothing heard is kept. Run with the daily tidying (lib/usage-store.ts). */
+export async function forgetSeason(): Promise<void> {
+  if (season()) return;
+  await prisma.juzHeard.deleteMany({});
 }
 
 /** The same for someone who has just left a circle, or been removed from one. */

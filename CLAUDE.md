@@ -555,6 +555,10 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
 - **A circle can finish the Qur'an together** (the owner's pick "All 30", Dec
   21 2026; `lib/circle-juz.ts`, `components/circle-quran.tsx`,
   `mockups/circle-quran`): a third tab, 30 juz, each taken by whoever taps it.
+  **In Ramadan only** (the owner, Dec 22 2026; `lib/ramadan.ts`): it opens the
+  night before and closes a day after by itself each year, last year's juz
+  counting as open. To work on it, `JUZ_SEASON=2026-01-01` in
+  `.env.development`; production ignores it.
   **The circle sees who has a juz and whether it is done**, never when, how
   far, or whether it was heard or ticked (`JuzHeard` is the person's own).
   No ranking, no count beside a person; "Qur'an", never "Khatm". A holder is

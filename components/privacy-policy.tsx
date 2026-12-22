@@ -97,8 +97,9 @@ export default function PrivacyPolicy() {
         </Item>
         <Item title="Your lists.">Favorites, playlists and the reciters you follow.</Item>
         <Item title="Circles.">
-          The circles you make or join, and their names. If you take a juz in a circle, which one, when you took it,
-          whether it is done and when, and, until then, which of its ayat you have heard in Layl.
+          The circles you make or join, and their names. In Ramadan, if you take a juz in a circle: which
+          one, when you took it, whether it is done and when, and, until it is done or Ramadan is over, which of its
+          ayat you have heard in Layl.
         </Item>
         <Item title="Friends.">
           Who you became friends with through a friend link, your own friend link if you asked for one, whether

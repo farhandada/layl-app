@@ -6071,6 +6071,10 @@ and which are finished. Three places for it were drawn
   new "start", taking juz 9 while hearing juz 4 stopped juz 4 counting. An
   ayah an edit cut out leaves no stretch, so it isn't counted as heard
   between its neighbours (`UNTIMED_AYAH_SECONDS`).
+- **Ramadan only** (the owner, Dec 22 2026: "lets launch the juz thing for
+  ramadan only"; it had been live a few hours and nobody had taken one).
+  Umm al-Qura dates with a day either side for moon sighting: Feb 7 to Mar 9
+  2027. Rows are kept but an earlier year's read as open.
 - **Not counted**: a recitation timed by whisper or that reads along badly,
   Discover's passages, a download played with no signal (the
   start never reaches the server) and a recitation with no measured times.

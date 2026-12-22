@@ -62,7 +62,8 @@ export default function CircleBoard({
   /** Re-ranked here from `ranked`, with your own row live (withLiveSeconds). */
   weekRanked?: Ranked[];
   today: string;
-  quran: CircleQuran;
+  /** Null outside Ramadan, when there is no Qur'an tab (lib/ramadan.ts). */
+  quran: CircleQuran | null;
   inviteOnArrival: boolean;
 }) {
   const router = useRouter();
@@ -77,18 +78,20 @@ export default function CircleBoard({
   // misses a day can catch up over the week). The week is minutes only: no
   // goal line, no ticks ("No need to show goal met. Maybe just the mins").
   // Opens on Today every time, as it always has.
-  const [span, setSpan] = useState<"today" | "week" | "quran">("today");
+  const [picked, setSpan] = useState<"today" | "week" | "quran">("today");
   // The list fades only on a switch, never on the board's first paint.
   const [switched, setSwitched] = useState(false);
   // The board as last read (the page drew it; LiveRefresh re-reads it), and
   // your own row counted on from it as you listen (withLiveSeconds).
-  const [read, setRead] = useState<{ from: Ranked[]; ranked: Ranked[]; today: string; quran: CircleQuran }>({ from: drawnRanked, ranked: drawnRanked, today: drawnToday, quran: drawnQuran });
+  const [read, setRead] = useState<{ from: Ranked[]; ranked: Ranked[]; today: string; quran: CircleQuran | null }>({ from: drawnRanked, ranked: drawnRanked, today: drawnToday, quran: drawnQuran });
   // A new draw from the server (a refresh) replaces what was read.
   const serverRanked = read.from === drawnRanked ? read.ranked : drawnRanked;
   // The circles' day (Central, lib/circle-day.ts) as the server last gave
   // it: a board left open past Central midnight moves on to the new day.
   const today = read.from === drawnRanked ? read.today : drawnToday;
   const quran = read.from === drawnRanked ? read.quran : drawnQuran;
+  // Left open past the end of Ramadan, the tab goes and Today is there.
+  const span = picked === "quran" && !quran ? "today" : picked;
   // A tap on the Qur'an tab answers with all 30 as they now are; a board
   // read that set off before it would put the old ones back.
   const quranAt = useRef(0);
@@ -96,9 +99,9 @@ export default function CircleBoard({
     const asked = ++quranAt.current;
     fetch(`/api/circles/${id}/board`, { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
-      .then((board: { ranked?: Ranked[]; today?: string; quran?: CircleQuran } | null) => {
-        if (!board?.ranked || !board.today || !board.quran) return;
-        const { ranked, today, quran } = board as { ranked: Ranked[]; today: string; quran: CircleQuran };
+      .then((board: { ranked?: Ranked[]; today?: string; quran?: CircleQuran | null } | null) => {
+        if (!board?.ranked || !board.today || board.quran === undefined) return;
+        const { ranked, today, quran } = board as { ranked: Ranked[]; today: string; quran: CircleQuran | null };
         // Your row is the phone's own today only where the two days agree.
         if (board.today === localDateKey()) noteTodaySeconds(board.today, ranked.find((r) => r.me)?.seconds);
         setRead((now) => ({ from: drawnRanked, ranked, today, quran: asked === quranAt.current ? quran : now.from === drawnRanked ? now.quran : drawnQuran }));
@@ -253,7 +256,7 @@ export default function CircleBoard({
               options={[
                 { value: "today", label: "Today" },
                 { value: "week", label: "This week" },
-                { value: "quran", label: "Qur’an" },
+                ...(quran ? [{ value: "quran" as const, label: "Qur’an" }] : []),
               ]}
             />
             <LiveRefresh load={loadBoard} />
@@ -333,7 +336,7 @@ export default function CircleBoard({
 
       {/* Keyed on the view, so switching fades the new order in rather than
           swapping every row in one frame. */}
-      {juz ? (
+      {juz && quran ? (
         <div key={span} style={{ animation: "wait-show 280ms ease-out" }}>
           <CircleQuranGrid
             circleId={id}

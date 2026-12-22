@@ -175,8 +175,8 @@ export type CircleBoard = {
   weekRanked: Ranked[];
   /** The circles' today (Central), which Day by day's weeks are counted from. */
   today: string;
-  /** Who has which juz, and which are done (lib/circle-juz.ts). */
-  quran: CircleQuran;
+  /** Who has which juz, and which are done (lib/circle-juz.ts); null outside Ramadan. */
+  quran: CircleQuran | null;
 };
 
 /** The board, or null for anyone who isn't a member: they learn nothing, not even that it exists. */

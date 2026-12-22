@@ -1,4 +1,5 @@
 import "server-only";
+import { forgetSeason } from "@/lib/circle-juz";
 import { prisma } from "@/lib/prisma";
 import { lastQueryAt, quietly } from "@/lib/db-activity";
 import { errorScreen, scrubError, type ErrorLine } from "@/lib/page-error";
@@ -112,6 +113,10 @@ export async function flushUsage(): Promise<void> {
         ),
         prisma.pageError.deleteMany({ where: { day: { lt: usageDay(new Date(Date.now() - ERROR_DAYS * 86_400_000)) } } }),
       ]);
+      // What was part heard of a juz, once Ramadan is over (the policy says
+      // so). Its own failure only: the counts above are already written, and
+      // the catch below would count them twice.
+      await forgetSeason().catch((err) => console.error("[juz] tidying failed", err));
     } catch (err) {
       for (const [key, n] of batch) state.pending.set(key, (state.pending.get(key) ?? 0) + n);
       for (const [key, b] of broke) {

@@ -10,10 +10,13 @@ import { prisma } from "@/lib/prisma";
 import { SURAH_AYAH_COUNTS } from "@/lib/surahs";
 import { formatHeard, heardAll, joinRanges, juzOfSurah, juzParts, juzRange, juzSize, parseHeard, placesInJuz, type Range } from "@/lib/juz";
 import { ayatHeard, addSpan, juzOpen, juzRest, juzTaken, juzTick, type Span } from "@/lib/juz-heard";
-import { addHeard, changeJuz, openJuzOf } from "@/lib/circle-juz";
+import { addHeard, changeJuz, forgetSeason, openJuzOf } from "@/lib/circle-juz";
 import { getCircleBoard, joinCircle, leaveCircle, removeMember } from "@/lib/circles";
+import { ramadanSince } from "@/lib/ramadan";
 import { newInviteCode } from "@/lib/invite-code";
 
+// Open whatever the day; `season` below tries it shut.
+process.env.JUZ_SEASON = "2026-01-01";
 let failures = 0;
 function check(label: string, ok: boolean, detail: unknown = "") {
   if (!ok) failures++;
@@ -22,6 +25,10 @@ function check(label: string, ok: boolean, detail: unknown = "") {
 const all = Array.from({ length: 30 }, (_, i) => i + 1);
 
 function pure() {
+  const since = (day: string) => ramadanSince(day);
+  check("shut today and the week before Ramadan", [since("2026-12-22"), since("2027-01-31"), since("2027-02-06")].every((d) => d === null));
+  check("open from the first night to a thirtieth fast", ["2027-02-07", "2027-02-20", "2027-03-09"].every((d) => since(d) === "2027-02-07"), since("2027-03-09"));
+  check("shut after, and open again next year by itself", since("2027-03-10") === null && since("2028-02-01") === "2028-01-27", since("2028-02-01"));
   const seen = new Set<string>();
   for (const j of all) for (const p of juzParts(j)) for (let a = p.from; a <= p.to; a++) seen.add(`${p.surah}:${a}`);
   const total = SURAH_AYAH_COUNTS.reduce((a, b) => a + b, 0);
@@ -119,7 +126,7 @@ async function circle() {
   const made = await prisma.circle.create({ data: { name: "test-juz circle", code: newInviteCode(), createdById: a.id, members: { create: [{ accountId: a.id }, { accountId: b.id }] } } });
   const second = await prisma.circle.create({ data: { name: "test-juz circle", code: newInviteCode(), createdById: a.id, members: { create: [{ accountId: a.id }] } } });
   const refused = async (p: Promise<unknown>) => p.then(() => 0, (e: { status?: number }) => e.status ?? -1);
-  const tile = async (juz: number, circleId = made.id) => (await getCircleBoard(a.id, circleId, "2099-01-01"))!.quran.tiles[juz - 1];
+  const tile = async (juz: number, circleId = made.id) => (await getCircleBoard(a.id, circleId, "2099-01-01"))!.quran!.tiles[juz - 1];
   try {
     check("someone not in it can't take one", (await refused(changeJuz(c.id, made.id, "take", 5))) === 404);
     check("nor can the owner", (await refused(changeJuz("owner", made.id, "take", 5))) === 404);
@@ -175,11 +182,31 @@ async function circle() {
       await changeJuz(a.id, made.id, "take", j);
       await changeJuz(a.id, made.id, "done", j);
     }
-    const end = (await getCircleBoard(a.id, made.id, "2099-01-01"))!.quran;
+    const end = (await getCircleBoard(a.id, made.id, "2099-01-01"))!.quran!;
     check("all 30 done has its day", /^\d{4}-\d\d-\d\d$/.test(end.finished ?? ""), end.finished);
-    const fresh = await changeJuz(a.id, made.id, "again", undefined);
+    const fresh = (await changeJuz(a.id, made.id, "again", undefined))!;
     check("starting again opens all 30", fresh.tiles.every((t) => !t.done && !t.holder) && fresh.finished === null);
     check("…once: a second tap is refused", (await refused(changeJuz(a.id, made.id, "again", undefined))) === 409);
+
+    // Out of Ramadan, and the year after.
+    await changeJuz(a.id, made.id, "take", 6);
+    await changeJuz(a.id, made.id, "take", 5);
+    await changeJuz(a.id, made.id, "done", 5);
+    process.env.JUZ_SEASON = "";
+    check("out of Ramadan the board has no juz", (await getCircleBoard(a.id, made.id, "2099-01-01"))!.quran === null);
+    check("nothing can be taken", (await refused(changeJuz(a.id, made.id, "take", 8))) === 409);
+    check("and the player counts nothing", (await openJuzOf(a.id, 5)).length === 0);
+    await prisma.juzHeard.count({ where: { accountId: a.id } }).then((n) => check("something part heard is there to forget", n > 0));
+    await forgetSeason();
+    check("what was part heard goes with Ramadan", (await prisma.juzHeard.count({ where: { accountId: a.id } })) === 0);
+    process.env.JUZ_SEASON = "2027-02-07";
+    check("next Ramadan starts with all 30 open", [await tile(5), await tile(6)].every((t) => !t.holder && !t.done));
+    process.env.JUZ_SEASON = "2026-01-01";
+    await prisma.circleJuz.updateMany({ where: { circleId: made.id, juz: 5 }, data: { takenAt: new Date("2025-03-05T12:00:00Z") } });
+    check("a juz done last Ramadan is open", !(await tile(5)).done);
+    await changeJuz(a.id, made.id, "take", 5);
+    const again5 = await tile(5);
+    check("and can be taken again, not done", again5.holder === a.id && !again5.done);
   } finally {
     await prisma.circle.deleteMany({ where: { name: "test-juz circle" } });
     await prisma.account.deleteMany({ where: { name: { startsWith: "Juztest " } } });

@@ -4,6 +4,9 @@
  *
  *   pnpm test:juz-phone [folder for pictures]
  *
+ * The tab is only there in Ramadan (lib/ramadan.ts): the dev server needs
+ * JUZ_SEASON=2026-01-01 in .env.development the rest of the year.
+ *
  * Throwaway people, circle, reciter and recitations, deleted after, on a
  * stored file of the library's that is only read. Juz 14 (Al-Hijr, An-Nahl)
  * is heard already but for Al-Hijr's last ayah and An-Nahl's first, so the

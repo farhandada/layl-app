@@ -19,7 +19,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     where: { circleId_accountId: { circleId: id, accountId } },
     select: { circleId: true },
   });
-  const mine = member && isJuz(juz) && (await circleQuran(id)).tiles[juz - 1].holder === accountId;
+  const mine = member && isJuz(juz) && (await circleQuran(id))?.tiles[juz - 1].holder === accountId;
   if (!mine) return NextResponse.json({ error: "Not found" }, { status: 404 });
   const plan = await juzPlan(accountId, juz, new URL(req.url).searchParams.get("reciter"));
   if (!plan) return NextResponse.json({ error: "Nothing to play" }, { status: 404 });
