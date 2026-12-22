@@ -65,10 +65,17 @@ export default function TrackList({
   joinSurahs = false,
   ayatAtRight = false,
   markNew = true,
+  startAt,
 }: {
   tracks: PlayerTrack[];
   /** Off where the page around this list holds too many new ones (lib/new-track.ts). */
   markNew?: boolean;
+  /**
+   * Where a tapped row starts, for a list of one ayah (Search's verse rows).
+   * Such a tap always goes there, and never pauses: the recitation already
+   * playing may be anywhere in the surah.
+   */
+  startAt?: { ayah: number; seconds: Record<string, number> };
   showReciter?: boolean;
   emptyMessage?: string;
   playlistId?: string;
@@ -123,7 +130,7 @@ export default function TrackList({
    */
   ayatAtRight?: boolean;
 }) {
-  const { playTrack, current, isPlaying, addToQueue } = usePlayer();
+  const { playTrack, playQueue, current, isPlaying, addToQueue } = usePlayer();
   const router = useRouter();
   const toast = useToast();
   const downloads = useDownloads();
@@ -204,6 +211,13 @@ export default function TrackList({
           const isFavorite = favorites[track.id] ?? false;
           const play = () => {
             onPlay?.(track);
+            const from = startAt?.seconds[track.id];
+            if (from !== undefined) {
+              // Alone: the next row is the same ayah again. Never quite 0,
+              // which the player takes for "wherever it is".
+              playQueue([track], 0, Math.max(from, 0.01));
+              return;
+            }
             playTrack(track, queueFor ? queueFor(track, tracks) : tracks);
           };
 
@@ -266,7 +280,9 @@ export default function TrackList({
               <button
                 onClick={play}
                 aria-label={
-                  isCurrent && isPlaying
+                  startAt
+                    ? `Play ${track.reciterName} from ayah ${startAt.ayah}`
+                    : isCurrent && isPlaying
                     ? "Pause"
                     : `Play ${byReciter ? `${track.reciterName}, ${trackDisplayTitle(track)}` : trackDisplayTitle(track)}`
                 }

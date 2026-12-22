@@ -1,5 +1,8 @@
 import { artworkUrlFor, initialsArtworkUrlFor } from "@/lib/artwork-url";
 import { surahArtUrl, trackArtUrl } from "@/lib/surah-art";
+import { followAlongOffered, MEASURED_METHODS, parseAyahTimeline } from "@/lib/ayah-timeline";
+import { ayahStart } from "@/lib/track-ayat";
+import { parseVerse } from "@/lib/verse-query";
 import { juzSurahs, nameOf, queryTokens, scoreName, scoreTrack, worthShowing } from "@/lib/search-match";
 import { reciterAlsoKnownAs } from "@/lib/reciter-aliases";
 import { surahAlsoKnownAs } from "@/lib/surah-aliases";
@@ -18,7 +21,7 @@ import { sunsetMinutes } from "@/lib/sunset";
 import { getMyCircles, type CircleSummary } from "@/lib/circles";
 import { circleToday } from "@/lib/circle-day";
 import { clockIn } from "@/lib/time-zone";
-import type { LibraryItem, PlayerTrack, ReciterSummary, SurahMatch } from "@/lib/types";
+import type { LibraryItem, PlayerTrack, ReciterSummary, SurahMatch, VerseMatch } from "@/lib/types";
 import type { LastPlayed } from "@/lib/reciter-place";
 
 /** Everything a track row needs to become a PlayerTrack. */
@@ -434,6 +437,66 @@ export async function searchSurahs(query: string): Promise<SurahMatch[]> {
     .sort((a, b) => b.score - a.score || a.number - b.number)
     .slice(0, 10)
     .map(({ number, name, arabic }) => ({ number, name, arabic, count: counts[number - 1] ?? 0 }));
+}
+
+/**
+ * The ayah a search asks for and the recitations that can open on it.
+ *
+ * Asked per typing pause, and a timeline is 11 KB and up (Neon's 5 GB a
+ * month has run out once), so the database hands back this one ayah's
+ * timings, never the timeline. Refused exactly where Follow along would be:
+ * whisper's times, a timeline measured for another surah, one that reads
+ * along badly. No start known means not listed.
+ */
+export async function searchVerse(query: string): Promise<VerseMatch | null> {
+  const verse = parseVerse(query);
+  if (!verse) return null;
+
+  const [found, include] = await Promise.all([
+    prisma.$queryRaw<{ id: string; reciter: string; editMap: unknown; durationSeconds: number; timeline: unknown }[]>`
+      SELECT t.id, r.name AS reciter, t."editMap", t."durationSeconds",
+        jsonb_build_object(
+          'version', a->'version', 'method', a->'method', 'surahNumber', a->'surahNumber',
+          'readAlong', a->'readAlong', 'breaksCheck', a->'breaksCheck',
+          'timings', jsonb_path_query_array(a, '$.timings[*] ? (@.ayah == $n || (@.ayah == 0 && $n == 1))', jsonb_build_object('n', ${verse.ayah}::int)),
+          'passes', jsonb_path_query_array(a, '$.passes[*] ? (@.ayah == $n)', jsonb_build_object('n', ${verse.ayah}::int))
+        ) AS timeline
+      FROM "Track" t
+      JOIN "Reciter" r ON r.id = t."reciterId"
+      CROSS JOIN LATERAL (SELECT t."ayahTimings"::jsonb AS a) x
+      WHERE t."publishedAt" IS NOT NULL AND t."surahNumber" = ${verse.surah} AND t."ayahTimings" IS NOT NULL`,
+    trackInclude(),
+  ]);
+
+  const starts = new Map<string, number>();
+  for (const row of found) {
+    if (
+      verse.reciter.length > 0 &&
+      !scoreName(verse.reciter, nameOf(row.reciter), reciterAlsoKnownAs(row.reciter).map(nameOf))
+    ) continue;
+    const timeline = parseAyahTimeline(row.timeline);
+    if (!timeline || timeline.surahNumber !== verse.surah) continue;
+    if (!MEASURED_METHODS.includes(timeline.method) || !followAlongOffered(timeline)) continue;
+    const at = ayahStart(timeline, row, verse.ayah);
+    if (at !== null) starts.set(row.id, at);
+  }
+  if (starts.size === 0) return null;
+
+  const rows = await prisma.track.findMany({
+    where: { id: { in: [...starts.keys()] }, ...publishedWhere() },
+    include,
+    omit: TRACK_OMIT,
+    // The order searchTracks settles ties in.
+    orderBy: [{ playCount: "desc" }, { lastPlayedAt: { sort: "desc", nulls: "last" } }, { reciter: { name: "asc" } }],
+  });
+  if (rows.length === 0) return null;
+  return {
+    surah: verse.surah,
+    ayah: verse.ayah,
+    name: SURAH_NAMES[verse.surah - 1],
+    tracks: rows.map(toPlayerTrack),
+    starts: Object.fromEntries(starts),
+  };
 }
 
 export async function searchReciters(query: string): Promise<ReciterSummary[]> {

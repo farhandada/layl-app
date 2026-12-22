@@ -71,6 +71,9 @@ export function words(text: string): string[] {
  * come out the same. Applied to both sides; it is a key, never shown.
  */
 function key(word: string): string {
+  // A number is itself: squeezed like letters, "55" was Al-Ma'idah (5), "114"
+  // Ibrahim (14) and "100" Yunus (found Dec 21 2026).
+  if (/^\d+$/.test(word)) return word;
   return word
     .replace(/ee|ii|y(?=[^aeiou]|$)/g, "i")
     .replace(/oo|ou/g, "u")

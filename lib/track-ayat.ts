@@ -127,6 +127,37 @@ export function timedAyat(
 }
 
 /**
+ * Where to start this recitation so it opens on `ayah`, in **edited** time,
+ * or null where that isn't known (Search's verse rows). The first time it is
+ * recited; ayah 1 opens on the Basmala where one was said.
+ *
+ * A start the edit cut away is null, not the join: `toEditedTime` answers
+ * with where playback resumes, which is partway into the ayah.
+ */
+export function ayahStart(
+  timeline: AyahTimeline,
+  track: { editMap: unknown; durationSeconds: number },
+  ayah: number,
+): number | null {
+  const map = parseEditMap(track.editMap);
+  const ranges = isNoOp(map) ? null : keepRanges(map, map.sourceDurationSeconds ?? track.durationSeconds);
+  const said = withPasses(timeline.timings, timeline.passes);
+  const first = said.findIndex(
+    (t) =>
+      t.ayah === ayah &&
+      t.confidence === 1 &&
+      (!ranges || ranges.some((r) => t.startSeconds >= r.start - 0.3 && t.startSeconds < r.end)),
+  );
+  if (first < 0) return null;
+  const alone = (t: (typeof said)[number]) =>
+    timedAyat({ ...timeline, timings: [t], passes: null, words: null, wordGroups: [] }, track)[0]?.startSeconds ?? null;
+  const own = alone(said[first]);
+  const before = said[first - 1];
+  if (own === null || ayah !== 1 || before?.ayah !== 0) return own;
+  return alone(before) ?? own;
+}
+
+/**
  * The timeline's confirmed breaks as the phone plays them: in **edited**
  * time, like the ayat beside them, and clear of every one of those ayat.
  *

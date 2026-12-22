@@ -605,6 +605,11 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   twice, show the original with one light touch.
 - Search is matched in memory (`lib/search-match.ts`, aliases in
   `lib/surah-aliases.ts`, `lib/reciter-aliases.ts`); `pnpm test:search`.
+- **Searching an ayah ("2:255", "kahf 10") lists who recites it, a tap starts
+  there** (`lib/verse-query.ts`, `searchVerse`, `ayahStart`): measured times
+  only, refused where Follow along is; not wholly understood = no verse. It
+  reads one ayah's timings in SQL, never timelines (Neon).
+  `pnpm test:verse-search`, `pnpm test:search`.
 - Surah art tiles are pre-rendered (`scripts/build-surah-art.ts`); `TrackArt`
   fallback order: cover, reciter photo, surah tile, initials.
 - **The page is never shorter than the screen** (`html { min-height: 100lvh }`

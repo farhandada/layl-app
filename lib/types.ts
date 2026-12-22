@@ -116,6 +116,16 @@ export function formatTime(seconds: number): string {
   return `${m}:${String(s).padStart(2, "0")}`;
 }
 
+/** One ayah searched for, and the recitations that can open on it. */
+export type VerseMatch = {
+  surah: number;
+  ayah: number;
+  name: string;
+  tracks: PlayerTrack[];
+  /** Where each recitation starts the ayah, by track id. */
+  starts: Record<string, number>;
+};
+
 /** A surah a search matched, with how many recitations of it there are. */
 export type SurahMatch = { number: number; name: string; arabic: string; count: number };
 

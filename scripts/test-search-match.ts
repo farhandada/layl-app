@@ -11,6 +11,7 @@
 import { SURAH_NAMES, SURAH_NAMES_ARABIC } from "../lib/surahs";
 import { surahAlsoKnownAs } from "../lib/surah-aliases";
 import { reciterAlsoKnownAs } from "../lib/reciter-aliases";
+import { parseVerse } from "../lib/verse-query";
 import { juzSurahs, nameOf, queryTokens, scoreName, scoreTrack, worthShowing } from "../lib/search-match";
 
 let failures = 0;
@@ -62,6 +63,9 @@ check('"maidah", no apostrophe', surahs("maidah"), ["Al-Ma'idah"]);
 check('"noor"', surahs("noor"), ["An-Nur"]);
 check('"mulk"', surahs("mulk"), ["Al-Mulk"]);
 check('"36" is a surah number', surahs("36"), ["Ya-Sin"]);
+check('"55" is Ar-Rahman, not 5', surahs("55"), ["Ar-Rahman"]);
+check('"114" is An-Nas, not 14', surahs("114"), ["An-Nas"]);
+check('"100" is Al-Adiyat, not 10', surahs("100"), [SURAH_NAMES[99]]);
 
 // What forgiveness must not buy.
 check('"kahf" is not Qaf', surahs("kahf").includes("Qaf"), false);
@@ -95,6 +99,28 @@ check('"abdel basset" is Abdulbasit', reciters("abdel basset"), ["Abdulbasit Abd
 // A slip in the first letter makes another name.
 check('"husary", not in the library, is not Al-Dosari', reciters("husary"), []);
 check('"dossari" is still Al-Dosari', reciters("dossari"), ["Yasser Al-Dosari"]);
+
+// One ayah, however it's typed (lib/verse-query.ts).
+{
+  const v = (q: string) => {
+    const r = parseVerse(q);
+    return r && [`${r.surah}:${r.ayah}`, ...r.reciter].join(" ");
+  };
+  for (const [typed, want] of [
+    ["2:255", "2:255"], ["2.255", "2:255"], ["2 255", "2:255"], ["2 : 255", "2:255"], ["٢:٢٥٥", "2:255"],
+    ["kahf 10", "18:10"], ["al-kahf 10", "18:10"], ["surah kahf ayah 10", "18:10"], ["kahf verse 10", "18:10"],
+    ["surah 18 ayah 10", "18:10"], ["kahf 1-10", "18:1"], ["2:285-286", "2:285"], ["baqarah 2:255", "2:255"],
+    ["الكهف ١٠", "18:10"], ["mulk 1", "67:1"], ["yaseen 9", "36:9"], ["ya sin 9", "36:9"], ["nas 3", "114:3"],
+    ["ayat al kursi", "2:255"], ["ayatul kursi", "2:255"], ["ayatulkursi", "2:255"], ["kursi", "2:255"], ["آية الكرسي", "2:255"],
+    ["maher 2:255", "2:255 mahar"], ["maher kahf 10", "18:10 mahar"], ["kahf 10 maher", "18:10 mahar"], ["ayatul kursi maher", "2:255 mahar"],
+    // Not a verse: past the surah's end, no surah named, or a number alone.
+    ["2:300", null], ["2:0", null], ["115:1", null], ["0:1", null], ["255", null], ["36", null], ["maher 18", null],
+    ["juz 30", null], ["juz 1 5", null], ["kahf", null], ["kahf 111", null], ["maher", null], ["1 2 3", null], ["al 5", null],
+  ] as const) check(`"${typed}" ${want ? `is ${want}` : "is no verse"}`, v(typed), want);
+  // Words that change the meaning are left over, and no reciter has them.
+  check('"last 2 ayat of baqarah" is not Al-Baqarah 2', v("last 2 ayat of baqarah"), "2:2 last");
+  check("since nobody is called that", reciters("last"), []);
+}
 
 // Words from two fields make one recitation.
 {

@@ -864,6 +864,24 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   names (muaiqly, ماهر) are search-only tables, `lib/surah-aliases.ts` and
   `lib/reciter-aliases.ts`, keyed by number and stored name; never shown. A
   near miss must share the first letter: "husary" read as Al-Dosari.
+- **An ayah can be searched for** (`lib/verse-query.ts`, `searchVerse`; the
+  owner's pick, Dec 21 2026: list the reciters, a tap plays from that ayah,
+  measured times only). "2:255", "kahf 10", "surah 18 ayah 10", "maher kahf
+  10", "ayat al kursi" (the one name read as a verse), Arabic digits. It adds
+  a section and takes nothing away: "rahman 55" is still the surah too. What
+  it doesn't wholly understand is no verse: in "last 2 ayat of baqarah",
+  "last" is left over, must be a reciter, and is nobody. Refused where Follow
+  along would be, and where an edit cut the ayah's own start away
+  (`toEditedTime` answers with the join, partway in). The database hands back
+  one ayah's timings, 8-18 KB a search, never the timelines: on production
+  2:255 listed 27 of 53 recordings and 18:10 29 of 32, in 50-70ms (0.96s the
+  first, cold), and 21 starts read off whole timelines all agreed. One
+  recording per reciter sampled, streamed ones included: all CBR, so a seek
+  lands. A tap plays that recitation alone, since the next row is the same
+  ayah again. `pnpm test:verse-search` lands at 74s, not 40, with the
+  edit's conversion taken out.
+- **A number typed is that number.** The key that folds doubled letters folded
+  digits too: "55" found Al-Ma'idah (5), "114" Ibrahim (14), "100" Yunus.
 - **Lock-screen artwork has a signed, cookie-less address.** iOS draws the
   Now Playing tile at whatever shape the artwork arrives in, so
   `/api/artwork` returns a 512px square JPEG (made once with ffmpeg, stored

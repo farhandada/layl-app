@@ -16,7 +16,7 @@ import {
   setRecentSearches,
   subscribeRecentSearches,
 } from "@/lib/recent-searches";
-import type { PlayerTrack, ReciterSummary, SurahMatch } from "@/lib/types";
+import type { PlayerTrack, ReciterSummary, SurahMatch, VerseMatch } from "@/lib/types";
 import PrefetchLink from "@/components/prefetch-link";
 import SearchTopResult, { pickTopResult, type TopResult } from "@/components/search-top-result";
 
@@ -45,7 +45,8 @@ const remembered: {
   tracks: PlayerTrack[];
   reciters: ReciterSummary[];
   surahs: SurahMatch[];
-} = { query: "", tracks: [], reciters: [], surahs: [] };
+  verse: VerseMatch | null;
+} = { query: "", tracks: [], reciters: [], surahs: [], verse: null };
 
 type Chip = "all" | "surahs" | "reciters" | "recitations";
 
@@ -78,6 +79,7 @@ export default function SearchClient({
   const [tracks, setTracks] = useState<PlayerTrack[]>(remembered.tracks);
   const [reciters, setReciters] = useState<ReciterSummary[]>(remembered.reciters);
   const [surahs, setSurahs] = useState<SurahMatch[]>(remembered.surahs);
+  const [verse, setVerse] = useState<VerseMatch | null>(remembered.verse);
   // Searching, as opposed to browsing: entered by tapping into the box and
   // left with Cancel, the way Spotify's and Apple Music's Search work. Recent
   // searches belong to searching; the screen you land on is for browsing
@@ -156,7 +158,8 @@ export default function SearchClient({
     remembered.tracks = tracks;
     remembered.reciters = reciters;
     remembered.surahs = surahs;
-  }, [query, tracks, reciters, surahs]);
+    remembered.verse = verse;
+  }, [query, tracks, reciters, surahs, verse]);
 
   useEffect(() => {
     const q = query.trim();
@@ -164,6 +167,7 @@ export default function SearchClient({
       setTracks([]);
       setReciters([]);
       setSurahs([]);
+      setVerse(null);
       setLoading(false);
       return;
     }
@@ -184,6 +188,7 @@ export default function SearchClient({
         setTracks(data.tracks ?? []);
         setReciters(data.reciters ?? []);
         setSurahs(data.surahs ?? []);
+        setVerse(data.verse ?? null);
         setFailedFor(null);
       } catch (err) {
         // An aborted request is the expected path when the user keeps typing.
@@ -191,6 +196,7 @@ export default function SearchClient({
           setTracks([]);
           setReciters([]);
           setSurahs([]);
+          setVerse(null);
           setFailedFor(q);
         }
       } finally {
@@ -207,7 +213,7 @@ export default function SearchClient({
   const hasQuery = query.trim().length > 0;
   const failed = hasQuery && !loading && failedFor === query.trim();
   const noResults =
-    hasQuery && !loading && !failed && tracks.length === 0 && reciters.length === 0 && surahs.length === 0;
+    hasQuery && !loading && !failed && tracks.length === 0 && reciters.length === 0 && surahs.length === 0 && !verse;
 
   // A search counted once it settles (typing stopped 1.5s, results in), and
   // whether it found nothing, for everyone at once; never the words typed
@@ -288,7 +294,7 @@ export default function SearchClient({
           ref={boxRef}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Reciter, surah name, or number…"
+          placeholder="Reciter, surah, or 2:255"
           // Autocorrect off on every name field: iOS offered "Milk" for
           // "Mulk" in the Simulator, and a space accepts it. Surah and reciter
           // names are exactly the words it doesn't know.
@@ -422,6 +428,30 @@ export default function SearchClient({
       )}
 
       {hasQuery && chip === "all" && top && <SearchTopResult result={top} onChosen={chooseTop} />}
+
+      {/* An ayah typed as one ("2:255", "kahf 10"): who recites it, and a tap
+          starts there (lib/verse-query.ts, the owner's pick, Dec 21 2026). */}
+      {hasQuery && chip === "all" && verse && (
+        <section className="mb-8">
+          <h2 className="mb-2 text-lg font-bold tracking-tight">
+            {verse.name} {verse.surah}:{verse.ayah}
+          </h2>
+          <TrackList
+            tracks={showAll ? verse.tracks : verse.tracks.slice(0, TOP_RESULTS)}
+            byReciter
+            startAt={{ ayah: verse.ayah, seconds: verse.starts }}
+            onPlay={(track) => recordRecentSearch({ kind: "track", id: track.id, track })}
+          />
+          {!showAll && verse.tracks.length > TOP_RESULTS && (
+            <button
+              onClick={() => setExpandedFor(query)}
+              className="mt-2 flex min-h-12 w-full items-center justify-center rounded-full border border-border text-sm font-medium text-muted transition active:text-accent"
+            >
+              Show all {verse.tracks.length}
+            </button>
+          )}
+        </section>
+      )}
 
       {hasQuery && (chip === "all" || chip === "surahs") && listedSurahs.length > 0 && (
         <section className="mb-8">
