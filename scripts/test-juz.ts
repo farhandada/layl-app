@@ -9,7 +9,7 @@ import "dotenv/config";
 import { prisma } from "@/lib/prisma";
 import { SURAH_AYAH_COUNTS } from "@/lib/surahs";
 import { formatHeard, heardAll, joinRanges, juzOfSurah, juzParts, juzRange, juzSize, parseHeard, placesInJuz, type Range } from "@/lib/juz";
-import { ayatHeard, addSpan, juzOpen, juzRest, juzTick, type Span } from "@/lib/juz-heard";
+import { ayatHeard, addSpan, juzOpen, juzRest, juzTaken, juzTick, type Span } from "@/lib/juz-heard";
 import { addHeard, changeJuz, openJuzOf } from "@/lib/circle-juz";
 import { getCircleBoard, joinCircle, leaveCircle, removeMember } from "@/lib/circles";
 import { newInviteCode } from "@/lib/invite-code";
@@ -42,6 +42,7 @@ function pure() {
   check("an ayah heard in two sittings counts", heard(addSpan(addSpan([], [14, 45]), [44, 70])) === "2-4");
   check("one with no time counts between two that were heard", heard([[0, 70]], [four[1], four[2], four[4]]) === "1-4");
   check("and not where its stretch was skipped", heard([[4, 30], [60, 70]], [four[1], four[2], four[4]]) === "1-2,4-4", heard([[4, 30], [60, 70]], [four[1], four[2], four[4]]));
+  check("nor an ayah an edit cut away, which leaves no stretch at all", heard([[0, 70]], [t(1, 4, 14), t(2, 14, 30), t(4, 30, 70)]) === "1-2,4-4", heard([[0, 70]], [t(1, 4, 14), t(2, 14, 30), t(4, 30, 70)]));
   check("a short second saying doesn't stand for the ayah", heard([[60, 65]], [t(4, 20, 30), t(4, 60, 62)]) === "");
 }
 
@@ -55,7 +56,7 @@ async function player() {
   const real = globalThis.fetch;
   const timed = Array.from({ length: 20 }, (_, i) => ({ ayah: i + 1, startSeconds: i * 10, endSeconds: i * 10 + 10 }));
   g.fetch = async (url: string, init?: { body: string }) => {
-    if (url.endsWith("/ayat")) return Response.json({ ayat: timed });
+    if (url.endsWith("/ayat")) return Response.json({ ayat: timed, method: url.includes("whisper") ? "whisper" : "forced", followAlong: !url.includes("badly") });
     sent.push(JSON.parse(init!.body));
     return Response.json({ done: [] });
   };
@@ -86,7 +87,29 @@ async function player() {
   check("a pause inside an ayah doesn't lose it", got === "1-4", got);
   await run("p7", (play) => play(0, 200), false);
   check("nothing is sent for someone with no juz here", sent.length === 0, sent.length);
-  check("what was part heard is there after a restart", (store.get("layl:juz-spans") ?? "").includes('"p6"'));
+  await run("whisper", (play) => play(0, 200));
+  check("a recitation timed by guess counts for nothing", sent.length === 0, sent);
+  await run("badly", (play) => play(0, 200));
+  check("nor one that reads along badly", sent.length === 0, sent);
+  // Taking a juz with something loaded, which sends no new "start".
+  let at = 5_000_000;
+  const on = (id: string, from: number, to: number) => { for (let s = from; s <= to; s++) { juzTick(id, s, at); at += 1000; } juzRest(id); };
+  const lastSent = () => formatHeard(sent.at(-1)?.heard ?? []);
+  juzOpen("a", "t1", { surah: 2, last: 20, juz: [1] });
+  on("t1", 0, 40);
+  await settle();
+  juzTaken("a", 9, { id: "t1", surah: 2, last: 20 });
+  on("t1", 40, 80);
+  await settle();
+  check("taking another juz doesn't stop the one being heard", lastSent() === "1-8", lastSent());
+  sent.length = 0;
+  juzOpen("a", "t2", null);
+  on("t2", 0, 50);
+  juzTaken("a", 1, { id: "t2", surah: 2, last: 20 });
+  on("t2", 50, 80);
+  await settle();
+  check("taking the one being heard counts from there", lastSent() === "6-8", lastSent());
+  check("what was part heard is there after a restart", (store.get("layl:juz-spans") ?? "").includes('"t2"'));
   globalThis.fetch = real;
 }
 
@@ -130,6 +153,7 @@ async function circle() {
     await leaveCircle(b.id, made.id);
     const [ten, eleven] = [await tile(10), await tile(11)];
     check("someone who leaves: theirs to finish opens, theirs done stays, no face", !ten.holder && !ten.done && !eleven.holder && eleven.done, [ten, eleven]);
+    check("…and what they had heard of it goes", (await prisma.juzHeard.count({ where: { accountId: b.id, juz: 10 } })) === 0);
     check("…and listening no longer counts for it", (await openJuzOf(b.id, 9)).length === 0);
     await changeJuz(a.id, made.id, "take", 10);
     check("and someone else can take it", (await tile(10)).holder === a.id);

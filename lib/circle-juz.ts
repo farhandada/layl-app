@@ -102,6 +102,12 @@ async function forgetHeard(accountId: string, juz: number, db: Db): Promise<void
   await db.juzHeard.deleteMany({ where: { accountId, juz } });
 }
 
+/** The same for someone who has just left a circle, or been removed from one. */
+export async function forgetLeft(accountId: string): Promise<void> {
+  const rows = await prisma.juzHeard.findMany({ where: { accountId }, select: { juz: true } });
+  for (const { juz } of rows) await forgetHeard(accountId, juz, prisma);
+}
+
 /** Which of this surah's juz they have still to finish: the player's cue to keep count. */
 export async function openJuzOf(accountId: string, surah: number): Promise<number[]> {
   const open = await openClaims(accountId, juzOfSurah(surah), prisma);

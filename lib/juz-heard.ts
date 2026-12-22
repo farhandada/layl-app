@@ -11,7 +11,8 @@
  * the server says so in its answer to the play's "start" (app/api/plays),
  * and for everyone else nothing is fetched, sent or kept.
  */
-import type { Range } from "@/lib/juz";
+import { MEASURED_METHODS, type TimingMethod } from "@/lib/ayah-timeline";
+import { juzParts, type Range } from "@/lib/juz";
 
 export type Span = [from: number, to: number];
 type Timed = { ayah: number; startSeconds: number; endSeconds: number };
@@ -24,6 +25,8 @@ const SLACK_SECONDS = 1;
 /** A hole this small is a pause and play, or a late event, not a skip. */
 const HOLE_SECONDS = 1.25;
 const SEND_EVERY_MS = 12_000;
+/** A stretch shorter than this can't be holding an ayah nobody timed: an edit cut it away. */
+const UNTIMED_AYAH_SECONDS = 1;
 const KEPT_TRACKS = 6;
 const STORE_KEY = "layl:juz-spans";
 
@@ -64,7 +67,12 @@ export function ayatHeard(spans: Span[], timed: Timed[], last: number): Range[] 
     else {
       let after: Timed | undefined;
       for (let n = ayah + 1; n <= last && !after; n++) after = longest.get(n);
-      heard = !!before && !!after && covered(spans, before.endSeconds, after.startSeconds);
+      const untimed = after && before ? after.ayah - before.ayah - 1 : 0;
+      heard =
+        !!before &&
+        !!after &&
+        after.startSeconds - before.endSeconds >= untimed * UNTIMED_AYAH_SECONDS &&
+        covered(spans, before.endSeconds, after.startSeconds);
     }
     if (own) before = own;
     if (!heard) continue;
@@ -93,19 +101,21 @@ type Playing = {
 const tracks = new Map<string, Playing>();
 let account: string | null = null;
 
-function stored(): Record<string, Span[]> {
+type Stored = Record<string, { surah: number; spans: Span[] }>;
+
+function stored(): Stored {
   try {
-    const raw = JSON.parse(localStorage.getItem(STORE_KEY) ?? "null") as { account: string; spans: Record<string, Span[]> } | null;
-    return raw && raw.account === account ? raw.spans : {};
+    const raw = JSON.parse(localStorage.getItem(STORE_KEY) ?? "null") as { account: string; tracks: Stored } | null;
+    return raw && raw.account === account ? raw.tracks : {};
   } catch {
     return {};
   }
 }
 
-function store(spans: Record<string, Span[]>) {
+function store(kept: Stored) {
   try {
-    const kept = Object.fromEntries(Object.entries(spans).slice(-KEPT_TRACKS));
-    localStorage.setItem(STORE_KEY, JSON.stringify({ account, spans: kept }));
+    const tracks = Object.fromEntries(Object.entries(kept).slice(-KEPT_TRACKS));
+    localStorage.setItem(STORE_KEY, JSON.stringify({ account, tracks }));
   } catch {
     // Private mode or full: the stretch being heard is still in memory.
   }
@@ -151,18 +161,24 @@ export function juzOpen(accountId: string, id: string, open: { surah: number; la
   }
   p.surah = open.surah;
   p.last = open.last;
-  for (const s of stored()[id] ?? []) p.spans = addSpan(p.spans, s);
+  for (const s of stored()[id]?.spans ?? []) p.spans = addSpan(p.spans, s);
 }
 
 /**
- * A juz was just taken: only what is heard from here on counts toward it, and
- * a recitation of it already sounding counts from now.
+ * A juz was just taken. What was heard of its surahs before now doesn't
+ * count, and `loaded`, a recitation of one of them already in the player,
+ * counts from here: it sends no new "start" to be told by. Anything else
+ * being heard for another juz carries on as it was.
  */
-export function juzTaken(accountId: string, juz: number, now: { id: string; surah: number; last: number } | null): void {
+export function juzTaken(accountId: string, juz: number, loaded: { id: string; surah: number; last: number } | null): void {
   account = accountId;
-  tracks.clear();
-  store({});
-  if (now) juzOpen(accountId, now.id, { surah: now.surah, last: now.last, juz: [juz] });
+  const surahs = new Set(juzParts(juz).map((p) => p.surah));
+  const others = loaded ? (tracks.get(loaded.id)?.juz ?? []) : [];
+  for (const [id, p] of tracks) if (surahs.has(p.surah)) tracks.delete(id);
+  store(Object.fromEntries(Object.entries(stored()).filter(([, kept]) => !surahs.has(kept.surah))));
+  if (!loaded || !surahs.has(loaded.surah)) return;
+  tracks.delete(loaded.id);
+  juzOpen(accountId, loaded.id, { surah: loaded.surah, last: loaded.last, juz: [...new Set([...others, juz])] });
 }
 
 async function send(p: Playing): Promise<void> {
@@ -171,11 +187,18 @@ async function send(p: Playing): Promise<void> {
   p.sentAt = Date.now();
   let again = false;
   try {
-    store({ ...stored(), [p.id]: p.spans });
+    store({ ...stored(), [p.id]: { surah: p.surah, spans: p.spans } });
     if (!p.ayat) {
       const res = await fetch(`/api/tracks/${p.id}/ayat`);
       if (!res.ok) return;
-      p.ayat = ((await res.json()) as { ayat: Timed[] }).ayat;
+      const timeline = (await res.json()) as { ayat: Timed[]; method: TimingMethod; followAlong: boolean };
+      // Refused where search's verses are: times guessed by whisper, or a
+      // timeline that lights the wrong ayah, can't say what was heard.
+      if (!MEASURED_METHODS.includes(timeline.method) || !timeline.followAlong) {
+        p.juz = [];
+        return;
+      }
+      p.ayat = timeline.ayat;
     }
     const heard = ayatHeard(p.spans, p.ayat, p.last);
     const key = JSON.stringify(heard);

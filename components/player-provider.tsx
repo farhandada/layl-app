@@ -877,6 +877,9 @@ export default function PlayerProvider({
     };
 
     const onEnded = () => {
+      // To the very end: with the phone locked the last event can be a second
+      // short of it, which is most of a short ayah.
+      juzTick(currentIdRef.current, Number.isFinite(audio.duration) ? audio.duration : audio.currentTime);
       juzRest(currentIdRef.current);
       report(currentIdRef.current, "ended");
 

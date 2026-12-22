@@ -28,6 +28,9 @@
  * A page that navigates is reported as navigation and not judged.
  */
 import "dotenv/config";
+import { newInviteCode } from "../lib/invite-code";
+import { prisma } from "../lib/prisma";
+import "dotenv/config";
 import { watch } from "node:fs";
 import { devices, type Browser, type Page } from "playwright";
 import { launchWebKit } from "./webkit-ready";
@@ -387,6 +390,35 @@ async function main() {
       PLAYER,
     );
     await page.goto(`${BASE}/`);
+  }
+
+  if (!only || only === "circle") {
+    // A circle's board, its three words and the Qur'an tab, on a throwaway
+    // circle of the owner's: no route below opens one.
+    await prisma.circle.deleteMany({ where: { name: "test-motion" } });
+    const circle = await prisma.circle.create({ data: { name: "test-motion", code: newInviteCode(), createdById: "owner", members: { create: { accountId: "owner" } } } });
+    await prisma.circleJuz.create({ data: { circleId: circle.id, juz: 1, accountId: "owner" } });
+    try {
+      const qurans = page.getByRole("button", { name: "Qur’an" });
+      await page.goto(`${BASE}/circles/${circle.id}`);
+      await page.waitForTimeout(3500);
+      const to = await sample(page, () => qurans.click());
+      results.push({ screen: "circle", button: "Qur'an", phase: "open", s: to });
+      const back = await sample(page, () => page.getByRole("button", { name: "Today" }).click());
+      results.push({ screen: "circle", button: "Today", phase: "close", how: "word", s: back });
+      await qurans.click();
+      await page.waitForTimeout(SETTLE_MS);
+      // One of each kind: the other 28 are the same button.
+      for (const [label, name] of [["Juz 1, yours", "yours"], ["Juz 2, open", "open"]]) {
+        const up = await sample(page, () => page.getByRole("button", { name: label, exact: true }).click());
+        results.push({ screen: "circle, Qur'an", button: name, phase: "open", s: up });
+        const down = await sample(page, () => page.keyboard.press("Escape"));
+        results.push({ screen: "circle, Qur'an", button: name, phase: "close", how: "Escape", s: down });
+      }
+    } finally {
+      await prisma.circle.deleteMany({ where: { name: "test-motion" } });
+      await prisma.$disconnect();
+    }
   }
 
   if (!only || only === "screens") {

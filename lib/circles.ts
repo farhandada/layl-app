@@ -41,7 +41,7 @@ import {
 import type { Role } from "@/lib/auth";
 import { circleDateOf } from "@/lib/circle-day";
 import { CircleError } from "@/lib/circle-error";
-import { circleQuran } from "@/lib/circle-juz";
+import { circleQuran, forgetLeft } from "@/lib/circle-juz";
 import type { CircleQuran } from "@/lib/juz";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -129,6 +129,7 @@ export async function renameCircle(accountId: string, circleId: string, rawName:
 /** Leaving is the only way out; the last one out takes the circle with them. */
 export async function leaveCircle(accountId: string, circleId: string): Promise<void> {
   await prisma.circleMember.deleteMany({ where: { circleId, accountId } });
+  await forgetLeft(accountId);
   const left = await prisma.circleMember.count({ where: { circleId } });
   if (left === 0) await prisma.circle.deleteMany({ where: { id: circleId } });
 }
@@ -151,6 +152,7 @@ export async function removeMember(accountId: string, circleId: string, rawTarge
   if (!target || target === accountId) throw new CircleError("Pick someone else to remove", 400);
   const gone = await prisma.circleMember.deleteMany({ where: { circleId, accountId: target } });
   if (gone.count === 0) throw new CircleError("They're not in this circle", 404);
+  await forgetLeft(target);
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
       await prisma.circle.update({ where: { id: circleId }, data: { code: newInviteCode() } });

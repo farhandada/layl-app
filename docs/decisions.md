@@ -6066,7 +6066,13 @@ and which are finished. Three places for it were drawn
   taken out, `pnpm test:juz` fails on a seek to the end and on ten minutes
   paused. An ayah may miss a fifth of itself, never over a second: iOS sends
   timeupdate about once a second, so a start is seen late.
-- **Not counted**: Discover's passages, a download played with no signal (the
+- **Taking a juz clears only that juz's surahs on the phone.** The first
+  version cleared all of them, and as a recitation already loaded sends no
+  new "start", taking juz 9 while hearing juz 4 stopped juz 4 counting. An
+  ayah an edit cut out leaves no stretch, so it isn't counted as heard
+  between its neighbours (`UNTIMED_AYAH_SECONDS`).
+- **Not counted**: a recitation timed by whisper or that reads along badly,
+  Discover's passages, a download played with no signal (the
   start never reaches the server) and a recitation with no measured times.
   Mark as done covers all three.
 - **Listen's reciters** are those with every surah of the juz whole, published

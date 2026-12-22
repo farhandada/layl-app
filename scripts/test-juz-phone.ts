@@ -6,8 +6,9 @@
  *
  * Throwaway people, circle, reciter and recitations, deleted after, on a
  * stored file of the library's that is only read. Juz 14 (Al-Hijr, An-Nahl)
- * is heard already but for its last ayah in Al-Hijr, so the tick at the end
- * is earned by the real player, the real report and the real count.
+ * is heard already but for Al-Hijr's last ayah and An-Nahl's first, so the
+ * tick is earned by the real player ending one recitation and moving on to
+ * the next, the real report and the real count.
  */
 import "dotenv/config";
 import { devices, type Page } from "playwright";
@@ -25,6 +26,8 @@ function check(label: string, ok: boolean, detail: unknown = "") {
 }
 
 async function main() {
+  // First: it refuses to start on an idle Mac, and nothing is made before it.
+  const browser = await launchWebKit();
   const file = await prisma.track.findFirstOrThrow({
     where: { audioUrl: { startsWith: "/api/files/" }, durationSeconds: { gt: 200 }, publishedAt: { not: null } },
     select: { audioUrl: true, durationSeconds: true },
@@ -33,17 +36,17 @@ async function main() {
   const [a, b] = await Promise.all([person("Amina"), person("Bilal")]);
   const circle = await prisma.circle.create({ data: { name: "test-juz-phone", code: newInviteCode(), createdById: a.id, members: { create: [{ accountId: a.id }, { accountId: b.id }] } } });
   const reciter = await prisma.reciter.create({ data: { name: "Test Juz Reciter" } });
-  const track = (surah: number, name: string, ayat: number) => prisma.track.create({
+  const D = file.durationSeconds;
+  const track = (surah: number, name: string, ayat: number, lastAt?: [number, number]) => prisma.track.create({
     data: {
       title: name, reciterId: reciter.id, surahNumber: surah, surahName: name, audioUrl: file.audioUrl, durationSeconds: file.durationSeconds,
       sourceUrl: `https://example.test/juz/${surah}`, publishedAt: new Date(),
       ayahTimings: { version: 6, method: "forced", surahNumber: surah, firstAyah: 1, lastAyah: ayat, coverage: 1,
-        timings: Array.from({ length: ayat }, (_, i) => ({ ayah: i + 1, startSeconds: i, endSeconds: i + 1 + (i === ayat - 1 ? 4 : 0), confidence: 1 })) },
+        timings: Array.from({ length: ayat }, (_, i) => ({ ayah: i + 1, ...(lastAt && i === ayat - 1 ? { startSeconds: lastAt[0], endSeconds: lastAt[1] } : { startSeconds: i, endSeconds: i + 1 }), confidence: 1 })) },
     },
   });
-  const browser = await launchWebKit();
   try {
-    await track(15, "Al-Hijr", 99);
+    await track(15, "Al-Hijr", 99, [D - 6, D]);
     await track(16, "An-Nahl", 128);
     await prisma.circleJuz.createMany({ data: [
       { circleId: circle.id, juz: 1, accountId: b.id, doneAt: new Date() },
@@ -56,6 +59,8 @@ async function main() {
     const page = await context.newPage();
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(String(e)));
+    // Every button on show in a sheet, by the app's 44px rule.
+    const small = () => page.locator('[role="dialog"] button').evaluateAll((els) => els.map((e) => ({ name: e.getAttribute("aria-label") ?? e.textContent ?? "", h: e.getBoundingClientRect().height })).filter((b) => b.h < 44));
     const shot = async (name: string) => { if (OUT) { await page.waitForTimeout(700); await page.screenshot({ path: `${OUT}/${name}.png` }); } };
     const tile = (n: number) => page.getByRole("button", { name: new RegExp(`^Juz ${n}(,|$)`) });
     const label = async (n: number) => (await tile(n).getAttribute("aria-label")) ?? "";
@@ -88,20 +93,22 @@ async function main() {
     await page.getByRole("button", { name: "Take juz 14" }).waitFor();
     check("what the circle sees is said before the tap", await page.getByText("Your circle sees you have it, and once it’s done.").isVisible());
     await shot("3-take");
+    check("no button in the sheet under 44px", (await small()).length === 0, await small());
     await page.getByRole("button", { name: "Take juz 14" }).tap();
     check("taken, it is yours", await is(14, "Juz 14, yours"), await label(14));
     check("and the sheet has gone", await gone());
     await shot("4-taken");
 
-    // All but Al-Hijr's last ayah (99 of 227) heard before now.
-    await prisma.juzHeard.update({ where: { accountId_juz: { accountId: a.id, juz: 14 } }, data: { heard: "1-98,100-227" } });
+    // All but Al-Hijr's last ayah and An-Nahl's first (99 and 100 of 227).
+    await prisma.juzHeard.update({ where: { accountId_juz: { accountId: a.id, juz: 14 } }, data: { heard: "1-98,101-227" } });
     await tile(14).tap();
     await page.getByText(/left$/).waitFor({ timeout: 15_000 });
-    check("how much is left, by one ayah of five seconds", await page.getByText("1 min left").isVisible(), await page.getByText(/left$/).innerText());
+    check("how much is left, by two short ayat", await page.getByText("1 min left").isVisible(), await page.getByText(/left$/).innerText());
     await shot("5-yours");
     await page.getByRole("button", { name: /^Reciter/ }).tap();
     check("the reciters who have it", await page.getByRole("button", { name: "Test Juz Reciter", exact: true }).isVisible());
     await shot("6-reciters");
+    check("no button in the sheet under 44px", (await small()).length === 0, await small());
     await page.getByRole("button", { name: "Test Juz Reciter", exact: true }).tap();
     await page.locator('[role="dialog"][aria-label="Reciter"]').waitFor({ state: "detached", timeout: 5000 });
     await page.getByRole("button", { name: "Listen", exact: true }).tap();
@@ -110,9 +117,9 @@ async function main() {
       if (el) el.muted = true;
       return el && !el.paused && el.currentTime > 1 ? el.currentTime : 0;
     }, null, { timeout: 15_000 }).then((h) => h.jsonValue(), () => 0);
-    check("Listen starts at the ayah not heard yet (97.9s)", at > 97 && at < 102, `${at}`);
+    check("Listen starts at the ayah not heard yet", at > D - 6.5 && at < D - 1, `${at}`);
     check("not done while it is still being said", !(await label(14)).includes("done"), await label(14));
-    check("heard to its end, it ticks itself", await is(14, "Juz 14, yours, done"), await label(14));
+    check("through the file's end and into the next, it ticks itself", await is(14, "Juz 14, yours, done"), await label(14));
     check("and says so", await page.getByText("Juz 14 done").isVisible().catch(() => false));
     await shot("7-ticked");
     await pauseAll(page);

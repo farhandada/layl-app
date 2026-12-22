@@ -10,7 +10,7 @@ import { useToast } from "@/components/toast-provider";
 import type { Role } from "@/lib/auth";
 import { parseAvatar } from "@/lib/account-identity";
 import type { Ranked } from "@/lib/circle-sky";
-import { juzParts, juzRange, type CircleQuran, type JuzTile } from "@/lib/juz";
+import { juzRange, type CircleQuran, type JuzTile } from "@/lib/juz";
 import { JUZ_DONE_EVENT, juzTaken } from "@/lib/juz-heard";
 import type { JuzPlan } from "@/lib/juz-plan";
 import { listenTime } from "@/lib/listen-time";
@@ -50,7 +50,7 @@ export default function CircleQuranGrid({
 }) {
   const toast = useToast();
   const accountId = useAccountId();
-  const { current, isPlaying, primePlayback } = usePlayer();
+  const { current, primePlayback } = usePlayer();
   const play = usePlayPlan();
   const [open, setOpen] = useState<number | null>(null);
   const [again, setAgain] = useState(false);
@@ -77,10 +77,9 @@ export default function CircleQuranGrid({
       toast(said ?? "Couldn't save. Try again.", { failed: true });
       return;
     }
-    if (action === "take" && juz) {
+    if ((action === "take" || action === "undone") && juz) {
       const surah = current?.surahNumber;
-      const sounding = isPlaying && current && surah && juzParts(juz).some((p) => p.surah === surah);
-      juzTaken(accountId, juz, sounding ? { id: current.id, surah, last: SURAH_AYAH_COUNTS[surah - 1] } : null);
+      juzTaken(accountId, juz, current && surah ? { id: current.id, surah, last: SURAH_AYAH_COUNTS[surah - 1] } : null);
     }
     close.current?.();
     onChange((await res.json()) as CircleQuran);

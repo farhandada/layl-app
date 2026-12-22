@@ -248,7 +248,8 @@ export default function PrivacyPolicy() {
           Everything we keep about you is shown in the app: your history, lists, streak and settings.
         </Item>
         <Item title="Delete it.">
-          Settings → Privacy → Delete my data removes your account and everything in it at once.
+          Settings → Privacy → Delete my data removes your account and everything in it at once. A juz
+          you finished with a circle stays marked done there, with nothing saying it was you.
         </Item>
         <Item title="Turn things off.">
           Each kind of notification can be switched off in Settings → Notifications, or all of them in your phone’s
