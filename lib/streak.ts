@@ -13,6 +13,9 @@
  *   Home. A second miss inside those seven ends the streak. The real history
  *   is why: 20 minutes one day and 3 the next ended a streak that was plainly
  *   still a habit.
+ * - A missed day can also be forgiven by hand (`Day.forgiven`, the
+ *   owner's ask, Dec 29 2026). It is drawn clouded like a grace day, adds
+ *   nothing to the count, and doesn't use up the one in seven.
  * - Today is never a miss while it's still today.
  * - Days are calendar days on the phone's own clock, ending at midnight (the
  *   user chose that over a 4am cut-off for late listening).
@@ -33,6 +36,8 @@ export type Day = {
   date: string; // YYYY-MM-DD, the phone's own date
   secondsListened: number;
   goalSeconds: number | null;
+  /** Missed, and forgiven by hand (scripts/forgive-day.ts). Nothing on a day that was met. */
+  forgiven?: boolean;
   /** Recitations started that day; only the account calendar's day sheet reads it. */
   playCount?: number;
   /** How many reciters that day's listening was of, for the same sheet. */
@@ -87,6 +92,12 @@ function dayNumber(date: string): number {
   return Math.round(Date.parse(`${date}T00:00:00Z`) / 86_400_000);
 }
 
+/** Which days were forgiven by hand, for the walk below. */
+function forgivenDays(days: Day[]): (n: number) => boolean {
+  const set = new Set(days.filter((d) => d.forgiven).map((d) => dayNumber(d.date)));
+  return (n) => set.has(n);
+}
+
 /**
  * The streak as it stood at the end of day `end`, walking back from it: met
  * days count, one miss in any seven is forgiven if the day before it was met,
@@ -94,6 +105,7 @@ function dayNumber(date: string): number {
  */
 function runEndingAt(
   isMet: (n: number) => boolean,
+  isForgiven: (n: number) => boolean,
   end: number,
   oldest: number,
   mark?: (n: number, status: DayStatus) => void,
@@ -107,11 +119,16 @@ function runEndingAt(
       streakDays++;
       continue;
     }
+    // Forgiven by hand: carried over without spending the week's own grace.
+    if (isForgiven(cursor)) {
+      mark?.(cursor, "grace");
+      continue;
+    }
     const tooClose = forgiven.some((f) => Math.abs(cursor - f) < GRACE_WINDOW_DAYS);
     if (tooClose) break;
     // A grace only bridges to something: the day before it must be met, or
     // a streak of nothing would be carried along by forgiveness alone.
-    if (!isMet(cursor - 1)) break;
+    if (!isMet(cursor - 1) && !isForgiven(cursor - 1)) break;
     forgiven.push(cursor);
     mark?.(cursor, "grace");
   }
@@ -138,10 +155,11 @@ export function computeStreak(days: Day[], today: string, goalToday: number): St
   }
   if (todayMet) metDays.add(todayN);
   const isMet = (n: number) => metDays.has(n);
+  const isForgiven = forgivenDays(days);
 
   const status = new Map<number, DayStatus>();
   status.set(todayN, todayMet ? "met" : "today");
-  const streakDays = runEndingAt(isMet, todayN, oldest, (n, s) => status.set(n, s));
+  const streakDays = runEndingAt(isMet, isForgiven, todayN, oldest, (n, s) => status.set(n, s));
 
   const week = Array.from({ length: 7 }, (_, i) => {
     const n = todayN + i - 6;
@@ -161,7 +179,7 @@ export function computeStreak(days: Day[], today: string, goalToday: number): St
   const moons: string[] = [];
   for (const n of [...metDays].sort((a, b) => a - b)) {
     if (n > todayN) break;
-    if (runEndingAt(isMet, n, oldest) % FULL_MOON_DAYS === 0) moons.push(addDays(today, n - todayN));
+    if (runEndingAt(isMet, isForgiven, n, oldest) % FULL_MOON_DAYS === 0) moons.push(addDays(today, n - todayN));
   }
 
   const goalSeconds = todayRow?.goalSeconds ?? goalToday;
@@ -303,17 +321,18 @@ export function streakRecord(days: Day[], today: string, goalToday: number, join
   const todayRow = days.find((d) => d.date === today);
   if ((todayRow?.secondsListened ?? 0) >= (todayRow?.goalSeconds ?? goalToday)) metDays.add(todayN);
   const isMet = (n: number) => metDays.has(n);
+  const isForgiven = forgivenDays(days);
 
   let bestDays = 0;
   for (const n of metDays) {
     if (n > todayN) continue;
     // Only the last day of a run can hold its best; the rest are shorter.
     if (isMet(n + 1)) continue;
-    bestDays = Math.max(bestDays, runEndingAt(isMet, n, oldest));
+    bestDays = Math.max(bestDays, runEndingAt(isMet, isForgiven, n, oldest));
   }
   // A run that ends in a forgiven miss and carries on past it is caught by
   // the walk from its far end; today's run is walked from today.
-  bestDays = Math.max(bestDays, runEndingAt(isMet, todayN, oldest));
+  bestDays = Math.max(bestDays, runEndingAt(isMet, isForgiven, todayN, oldest));
 
   // A miss is a grace only when today's streak forgave it, as Home's week
   // strip has it (computeStreak): one walk, from today. A miss a streak
@@ -321,7 +340,7 @@ export function streakRecord(days: Day[], today: string, goalToday: number, join
   // draw the same day two ways (a dashed ring here, an empty dot there).
   // Every month, back to the first, is drawn by this same walk.
   const graces = new Set<number>();
-  runEndingAt(isMet, todayN, oldest, (n, s) => {
+  runEndingAt(isMet, isForgiven, todayN, oldest, (n, s) => {
     if (s === "grace") graces.add(n);
   });
 

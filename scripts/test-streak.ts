@@ -56,6 +56,19 @@ check("two misses within seven days end it", streak(hist("MM.MM.MM")), 4);
 check("two misses eight days apart are both forgiven", streak(hist("M.MMMMMMM.MM")), 10);
 check("a miss right before today's pending day is forgiven", streak(hist("MMM.s")), 3);
 check("but not two", streak(hist("MM..s")), 0);
+// F: a miss forgiven by hand.
+{
+  const f = (p: string) => hist(p.replaceAll("F", "s")).map((d) => {
+    const i = p.length - 1 - Math.round((Date.parse(TODAY) - Date.parse(d.date)) / 86_400_000);
+    return { ...d, forgiven: p[i] === "F" };
+  });
+  check("two misses in a week, one forgiven by hand: the streak stands", streak(f("MMFMM.MM")), 6);
+  check("its strip draws both clouded", week(f("MMFMM.MM")), "MgMMgMM");
+  check("either one of the two will do", streak(f("MMsMMFMM")), 6);
+  check("forgiven by hand adds nothing to the count", streak(f("MMFM")), 3);
+  check("the calendar and best agree", streakRecord(f("MMFMM.MM"), TODAY, 300).bestDays, 6);
+  check("a forgiven day can sit beside a grace", streak(f("MMFsMM")), 4);
+}
 check("grace never carries a streak of nothing", streak(hist(".M.")), 1);
 
 // Raising the goal mid-streak: earlier days keep the goal they had.

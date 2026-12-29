@@ -77,6 +77,16 @@ export function reminderDue(opts: {
 }
 
 /**
+ * How long Apple or Google may hold the streak reminder for a phone it can't
+ * reach: until that phone's midnight, as long as the reminder is any use. It
+ * was an hour until Dec 29 2026, so a phone with no signal from 8 to 9 PM
+ * (a flight, a dead battery) never got that day's at all.
+ */
+export function reminderTtlSeconds(minutesNow: number): number {
+  return Math.max(1, 24 * 60 - minutesNow) * 60;
+}
+
+/**
  * The words, as the owner asked for them on Nov 27 2026, after Duolingo's:
  * what is at stake in the title, the one thing to do under it, with the
  * minutes of the goal they chose. On a lock screen nobody has the app open,

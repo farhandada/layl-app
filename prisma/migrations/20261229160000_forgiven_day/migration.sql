@@ -1,0 +1,1 @@
+ALTER TABLE "ListenDay" ADD COLUMN "forgiven" BOOLEAN NOT NULL DEFAULT false;

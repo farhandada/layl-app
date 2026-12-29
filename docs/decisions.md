@@ -6272,3 +6272,24 @@ proven in Playwright's WebKit, not there.
 
 mp3quran's `server*.mp3quran.net` addresses all answer 301 to
 `cdn.mp3quran.net`; the worker follows it (`moved`).
+
+### A missed day forgiven by hand, and two ways a reminder went missing (Dec 29 2026)
+
+- **A day can be forgiven by hand** (the owner asked, for a tester).
+  `ListenDay.forgiven`, set by `pnpm streak:forgive <name> [--apply]`: drawn
+  clouded like a grace day, adds nothing to the count, and leaves the week's
+  own grace unspent. No minutes are written, so the day sheet, the month and
+  the weekly summary stay true. The script finds the day itself and says only
+  whether the streak comes back, never a date or a length.
+- **A tester's reminder didn't arrive one evening.** The cause was not
+  proven: nothing keeps a record of each send. Two real gaps were found on the
+  way and closed. (1) The phone's zone was sent only when the page loaded, and
+  iOS keeps the app loaded for days, so a phone that flew was still reminded
+  on the zone it left. It is now sent on every return to the app
+  (`pnpm test:zone-return`, fails on the old code). (2) Apple was told to hold
+  the reminder for an hour, so a phone with no signal from 8 to 9 PM never got
+  it; now until that phone's midnight (`reminderTtlSeconds`).
+- **"The circle has my 5 minutes, my streak has a cloud"** abroad is the two
+  days working as picked: the streak's day is the phone's and ends at its
+  midnight, a circle's is Central. Listening after midnight there is still the
+  day before in Central.

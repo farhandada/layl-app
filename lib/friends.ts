@@ -125,7 +125,7 @@ export async function getFriendProfile(viewerId: string, otherId: string, now: D
   const month = (theirToday ?? circleToday(now)).slice(0, 7);
   const since = new Date(now.getTime() - (RECENT_DAYS + 1) * 86_400_000);
   const [days, byReciter, monthPlays, states] = await Promise.all([
-    prisma.listenDay.findMany({ where: { accountId }, select: { date: true, secondsListened: true, goalSeconds: true } }),
+    prisma.listenDay.findMany({ where: { accountId }, select: { date: true, secondsListened: true, goalSeconds: true, forgiven: true } }),
     prisma.reciterListenDay.groupBy({
       by: ["reciterId"],
       where: { accountId, date: { startsWith: month }, reciter: { hiddenAt: null } },
@@ -221,7 +221,7 @@ export async function getFriends(viewerId: string, now: Date = new Date()): Prom
     ? await Promise.all([
         prisma.listenDay.findMany({
           where: { accountId: { in: shown } },
-          select: { accountId: true, date: true, secondsListened: true, goalSeconds: true },
+          select: { accountId: true, date: true, secondsListened: true, goalSeconds: true, forgiven: true },
         }),
         prisma.pushSubscription.findMany({
           where: { accountId: { in: shown } },

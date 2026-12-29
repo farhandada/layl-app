@@ -593,6 +593,9 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
 - **Push** (`lib/push.ts`, rules `lib/push-rules.ts`): streak reminder daily at
   its time while the goal is unmet; one daytime notification of any other kind
   per day (`daytimeTurnFree`). `pnpm test:push`, `pnpm test:push-send`.
+  The reminder is held for a phone with no signal until its own midnight
+  (`reminderTtlSeconds`), and the phone sends its zone on every return, not
+  only on load (`pnpm test:zone-return`).
   **The streak reminder opens `/#streak`**: the streak moment's own night
   before the goal, Play at the bottom (`components/streak-waiting.tsx`, the
   owner's pick 3, Dec 14 2026); never when met or already playing. A hash,
@@ -701,6 +704,10 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   its file missing (no signal, a deploy) took the whole app down with the
   recitation (`pnpm test:page-errors`, on a production build).
 - A recitation row is one button (whole row plays, only ⋮ at the right).
+- **A missed day is forgiven by hand only when the owner asks**
+  (`pnpm streak:forgive <name>`, `ListenDay.forgiven`): clouded, no minutes
+  written, the week's own grace unspent. Every read feeding `computeStreak`
+  selects `forgiven` (`pnpm test:streak`).
 - **The daily goal asks before it changes** (the owner's picks, Dec 14 2026;
   `components/daily-goal.tsx`): a moon on a line of four stops, then an
   iPhone alert, "10 min starting tomorrow" (their words; "today" when today

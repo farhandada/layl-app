@@ -146,7 +146,7 @@ export async function getStreak(accountId: string, today: string): Promise<Strea
   const [days, goal] = await Promise.all([
     prisma.listenDay.findMany({
       where: { accountId },
-      select: { date: true, secondsListened: true, goalSeconds: true },
+      select: { date: true, secondsListened: true, goalSeconds: true, forgiven: true },
     }),
     getGoalSeconds(accountId),
   ]);
@@ -158,7 +158,7 @@ export async function getProfileStreak(accountId: string, today: string, zone?: 
   const [rows, goal, account, byReciter] = await Promise.all([
     prisma.listenDay.findMany({
       where: { accountId },
-      select: { date: true, secondsListened: true, goalSeconds: true, playCount: true },
+      select: { date: true, secondsListened: true, goalSeconds: true, forgiven: true, playCount: true },
     }),
     getGoalSeconds(accountId),
     prisma.account.findUnique({ where: { id: accountId }, select: { createdAt: true } }),

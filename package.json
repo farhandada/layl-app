@@ -31,6 +31,8 @@
     "sources:credits": "tsx scripts/source-credits.ts",
     "test:rights": "tsx --conditions=react-server scripts/test-rights.ts",
     "test:recording-map": "tsx scripts/test-recording-map.ts",
+    "streak:forgive": "tsx --conditions=react-server scripts/forgive-day.ts",
+    "test:zone-return": "tsx scripts/test-zone-return.ts",
     "test:streak": "tsx scripts/test-streak.ts",
     "test:feedback": "tsx --conditions=react-server scripts/test-feedback.ts",
     "test:listening-private": "tsx scripts/test-listening-private.ts",

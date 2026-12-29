@@ -13,6 +13,7 @@ import {
   RANDOM_UNTIL_MINUTES,
   remindAtLabel,
   reminderDue,
+  reminderTtlSeconds,
   reminderText,
   daytimeTurnFree,
   remindMinuteOn,
@@ -34,6 +35,8 @@ function expect(name: string, got: unknown, want: unknown) {
 
 const base = { minutesNow: 21 * 60 + 2, remindAt: 21 * 60, today: "2026-11-18", lastSentOn: null, goalMet: false };
 expect("9:02 PM, goal not met, nothing sent today: due", reminderDue(base), true);
+expect("sent at 8 PM: held for a phone with no signal until its midnight", reminderTtlSeconds(20 * 60), 4 * 60 * 60);
+expect("sent at 11:59 PM: a minute, never zero", reminderTtlSeconds(24 * 60 - 1), 60);
 expect("goal already met: not due", reminderDue({ ...base, goalMet: true }), false);
 expect("already sent today: not due", reminderDue({ ...base, lastSentOn: "2026-11-18" }), false);
 expect("sent yesterday: due", reminderDue({ ...base, lastSentOn: "2026-11-17" }), true);

@@ -24,6 +24,7 @@ import {
   reminderDue,
   remindMinuteOn,
   reminderText,
+  reminderTtlSeconds,
 } from "@/lib/push-rules";
 
 /**
@@ -224,7 +225,7 @@ async function streakPass(sub: Sub, { today, minutesNow }: At): Promise<boolean>
   await prisma.pushSubscription.update({ where: { id: sub.id }, data: { lastSentOn: today } });
   const text = reminderText(streak.streakDays, Math.round(streak.goalSeconds / 60));
   // Home with the streak's own scene over it (components/streak-waiting.tsx).
-  return push(sub, { ...text, url: "/#streak", tag: "streak" });
+  return push(sub, { ...text, url: "/#streak", tag: "streak" }, reminderTtlSeconds(minutesNow));
 }
 
 /**
@@ -328,12 +329,13 @@ async function weeklyPass(sub: Sub, { today, minutesNow, weekday }: At, _now: Da
 async function push(
   sub: { id: string; endpoint: string; p256dh: string; auth: string },
   payload: { title: string; body: string; url: string; tag: string },
+  ttlSeconds = 60 * 60,
 ): Promise<boolean> {
   try {
     await webpush.sendNotification(
       { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
       JSON.stringify(payload),
-      { TTL: 60 * 60 },
+      { TTL: ttlSeconds },
     );
     return true;
   } catch (err) {
