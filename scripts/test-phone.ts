@@ -3148,6 +3148,98 @@ async function checkBrokenPictures(browser: Browser) {
 }
 
 /**
+ * "Keep listening" on the streak's moment: the moon goes into the streak
+ * card's own moon on Home, and goes down with the water where that can't be
+ * seen; nothing is opened (the owner, Dec 29 2026). Followed frame by frame.
+ */
+async function checkStreakEnding(browser: Browser) {
+  const page = await signedInPage(browser);
+  await page.goto(`${BASE}/`);
+  await page.waitForTimeout(2000);
+  await page.locator('section button[aria-label^="Play "]').first().click();
+  await page.waitForSelector("[data-player-bar]");
+  await page.waitForTimeout(1200);
+  // Playing one lower down scrolled Home, and the card has to be on screen.
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.waitForTimeout(300);
+
+  const ending = async (where: string, lands: string | null, pauseFirst = false) => {
+    if (pauseFirst) await page.evaluate(() => document.querySelectorAll("audio").forEach((a) => a.pause()));
+    const path = new URL(page.url()).pathname;
+    await page.evaluate(() => {
+      for (const k of Object.keys(localStorage)) if (k.startsWith("layl:streak-shown")) localStorage.removeItem(k);
+      window.dispatchEvent(new CustomEvent("recitations:streak-earned", { detail: { streakDays: 5 } }));
+    });
+    const scene = page.locator(".streak-moment");
+    await scene.waitFor({ timeout: 4000 });
+    await page.waitForTimeout(5800);
+    const seen = await page.evaluate(async (sel) => {
+      const root = document.querySelector<HTMLElement>(".streak-moment")!;
+      const button = [...root.querySelectorAll("button")].find((b) => b.textContent === "Keep listening")!;
+      const target = sel ? document.querySelector<HTMLElement>(sel) : null;
+      const moon = [...root.children].find((c) => (c as HTMLElement).style.width === "0px")!.querySelector("svg")!;
+      const at = () => {
+        const m = moon.getBoundingClientRect();
+        return { x: m.left + m.width / 2, y: m.top + m.height / 2, d: m.width };
+      };
+      button.click();
+      const t0 = performance.now();
+      let biggest = 0, both = 0, frames = 0, last = at(), gone = 0;
+      while (performance.now() - t0 < 2500) {
+        await new Promise((r) => requestAnimationFrame(r));
+        if (!root.isConnected) { gone = performance.now() - t0; break; }
+        const n = at();
+        frames++;
+        biggest = Math.max(biggest, Math.hypot(n.x - last.x, n.y - last.y));
+        const t = target?.getBoundingClientRect();
+        const off = t ? Math.hypot(n.x - t.left - t.width / 2, n.y - t.top - t.height / 2) : 0;
+        if (target && off > 6 && getComputedStyle(target).opacity !== "0" && frames > 2) both++;
+        last = n;
+      }
+      const t = target?.getBoundingClientRect();
+      return {
+        gone: Math.round(gone), frames, biggest: Math.round(biggest), both,
+        off: t ? Math.round(Math.hypot(last.x - t.left - t.width / 2, last.y - t.top - t.height / 2)) : null,
+        size: t ? Math.round(Math.abs(last.d - t.width)) : null,
+        below: last.y > innerHeight,
+        shown: target ? getComputedStyle(target).opacity : null,
+        left: document.querySelectorAll("[data-moon-coming]").length,
+      };
+    }, lands);
+    const said = JSON.stringify(seen);
+    check(`streakending: ${where}, the moment leaves`, seen.gone > 0 && seen.left === 0, said);
+    if (lands) {
+      check(`streakending: ${where}, the moon lands on the streak's own`, seen.off! <= 1 && seen.size! <= 1, said);
+      check(`streakending: ${where}, never two moons, and it is there after`, seen.both === 0 && seen.shown === "1", said);
+    } else check(`streakending: ${where}, the moon goes down with the water`, seen.below, said);
+    check(`streakending: ${where}, nothing is opened`, new URL(page.url()).pathname === path, page.url());
+    if (pauseFirst) {
+      await page.waitForTimeout(600);
+      const on = await page.evaluate(() => [...document.querySelectorAll("audio")].some((a) => !a.paused));
+      check(`streakending: ${where}, a paused recitation goes on`, on, String(on));
+    }
+  };
+
+  const card = "[data-moon-lands]";
+  await ending("Home", card);
+  check("streakending: Home, the full player stays shut", (await page.locator('[aria-label="Close now playing"]').count()) === 0, "");
+  await ending("Home paused", card, true);
+  await page.evaluate(() => window.scrollTo(0, 600));
+  await page.waitForTimeout(400);
+  await ending("Home scrolled down", null);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.locator('[aria-label="Open now playing"]').click();
+  await page.waitForTimeout(1500);
+  await ending("full player", null);
+  await page.locator('[aria-label="Close now playing"]').click();
+  await page.waitForTimeout(800);
+  await page.locator('nav a[href="/discover"]').first().click();
+  await page.waitForTimeout(3500);
+  await ending("Discover", null);
+  await page.context().close();
+}
+
+/**
  * The streak reminder opens Home at /#streak (lib/push.ts), and the
  * streak's own night stands over it until Play (components/streak-waiting.tsx,
  * the owner's pick 3, Dec 14 2026).
@@ -4049,6 +4141,7 @@ async function main() {
     if (want("next")) await checkNextOnEnd(browser);
     if (want("sleep")) await checkSleepTimer(browser);
     if (want("streakreminder")) await checkStreakReminder(browser);
+    if (want("streakending")) await checkStreakEnding(browser);
     if (want("travel")) await checkTravel(browser);
     if (want("goal")) await checkGoalChange(browser);
     if (want("wake")) await checkHeldOverPlay(browser);

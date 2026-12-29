@@ -65,7 +65,8 @@ export default function StreakCard({
           }
           className="relative flex min-h-[60px] w-full items-center gap-3.5 rounded-2xl pr-2 pl-2 text-left transition active:opacity-70"
         >
-          <span className="shrink-0" style={{ width: 40, height: 40 }}>
+          {/* Where the moon of the streak's moment goes (streak-celebration.tsx). */}
+          <span data-moon-lands className="shrink-0" style={{ width: 40, height: 40 }}>
             <StreakMoon fraction={moonFraction(days)} size={40} dark="#14212d" />
           </span>
           <span className={`min-w-0 flex-1 leading-tight ${view ? "" : "invisible"}`}>
@@ -98,6 +99,7 @@ export default function StreakCard({
                   <span key={d.date} className="flex flex-col items-center" style={{ width: 10, gap: 4 }}>
                     <span style={{ display: "flex", height: 10, alignItems: "center" }}>
                       <span
+                        data-streak-today={isToday ? "" : undefined}
                         style={{
                           display: "block",
                           width: ringed ? 10 : 8,

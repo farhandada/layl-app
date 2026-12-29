@@ -611,6 +611,12 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   owner's pick 3, Dec 14 2026); never when met or already playing. A hash,
   not a query: the worker's kept Home is matched by address
   (`pnpm test:phone streakreminder`).
+- **"Keep listening" sends the streak moment's moon into the streak card's
+  own moon** (the owner's pick, Dec 29 2026; `findLanding`,
+  `components/streak-celebration.tsx`), same phase, never two at once. Where
+  the card can't be seen it goes down with the water: never open or scroll
+  anything to reach it, never into a play button. A paused recitation goes on
+  from that tap (`pnpm test:phone streakending`).
 - **A phone's notifications end with the sign-in**
   (`lib/stop-notifications.ts`): before the logout request, never waiting on
   `serviceWorker.ready`; signing in drops only someone else's

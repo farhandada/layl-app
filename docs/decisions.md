@@ -1096,6 +1096,22 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   z-[80] now**: at z-50 they were level with the full player, which is
   drawn later and covered them, so no toast raised with the player open
   had ever been seen. `pnpm test:phone breaks` walks all of this.
+- **The streak moment's moon goes home** (Dec 29 2026). "Keep listening" was
+  a 220ms fade back to the screen underneath; the owner: "it doesnt flow cuz
+  whne u press keep listening it auto goes back to the same screen before idk
+  it seems boring". First pick, from stills (`mockups/streak-ending`): the
+  moon becomes the play button. Opening the full player for it from Home was
+  turned down ("seems unnatural to open it up"), so it landed in the mini
+  player's; built and recorded, then "concept is good but moon turning into
+  pause button idk it dont fit. why not have the moon go into the moon that
+  shows on [screen] for the streak?". Now: the water sinks with the week, the
+  moon keeps its phase and shrinks into the streak card's 40px moon by 720ms,
+  a ring goes out and today's dot pops, over by 1140ms. The sky is a layer of
+  its own so it can clear while the moon stays. The card's moon is hidden
+  while the other is on its way. Off Home, under the full player or with Home
+  scrolled down, the card isn't there to land on and the moon goes down with
+  the water. `pnpm test:phone streakending` follows it frame by frame: 0px
+  off, 0px in size, never both.
 - **The streak reminder opens the moon waiting** (Dec 14 2026). The owner
   asked to make the reminder "nicer, more fluid … the whole process". iOS
   draws a web app's notification itself (icon and two lines), so only the

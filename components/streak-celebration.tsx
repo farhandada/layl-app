@@ -193,8 +193,41 @@ function useMomentClock(reduce: boolean) {
   return [t, skip] as const;
 }
 
+/**
+ * "Keep listening", in milliseconds from the tap (the owner's pick, Dec 29
+ * 2026, mockups/streak-ending). It was a 220ms fade back to the screen
+ * underneath: "it doesnt flow... it seems boring". Now the water goes down
+ * and takes the week with it, and the moon goes home, into the streak card's
+ * own small moon, at the phase just earned. It first became the play button
+ * ("moon turning into pause button idk it dont fit"). Where the card can't
+ * be seen (another screen, the full player, Home scrolled down) nothing is
+ * opened or moved to reach it: the moon goes down with the water.
+ */
+const FLY_AT = 60;
+const LAND_AT = 720;
+const GONE_AT = 1140;
+
+type Landing = { card: HTMLElement; dx: number; dy: number; scale: number };
+
+/** The streak card's moon, if it can be seen under the moment, and the way to it. */
+function findLanding(root: HTMLElement, moon: HTMLElement): Landing | null {
+  for (const el of document.querySelectorAll<HTMLElement>("[data-moon-lands]")) {
+    const r = el.getBoundingClientRect();
+    const x = r.left + r.width / 2;
+    const y = r.top + r.height / 2;
+    // On top there once the moment is gone: Home is still there, covered,
+    // under the full player.
+    const top = document.elementsFromPoint(x, y).find((e) => !root.contains(e));
+    const card = el.closest("button");
+    if (!top || !card || !card.contains(top)) continue;
+    const m = moon.getBoundingClientRect();
+    return { card, dx: x - (m.left + m.width / 2), dy: y - (m.top + m.height / 2), scale: r.width / m.width };
+  }
+  return null;
+}
+
 function Moment({ days, onClose }: { days: number; onClose: () => void }) {
-  const { current, isPlaying } = usePlayer();
+  const { current, isPlaying, toggle } = usePlayer();
   // Earned on Discover, the sound is a passage and the player is whatever it
   // last held, paused: the line read "Al-Kahf · paused" over a passage that
   // was playing (seen in the Simulator, Nov 22 2026). The feed holds the
@@ -209,14 +242,52 @@ function Moment({ days, onClose }: { days: number; onClose: () => void }) {
     () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches,
   );
   const [t, skip] = useMomentClock(reduce);
-  const [leaving, setLeaving] = useState(false);
+  // Milliseconds since "Keep listening"; null until then.
+  const [out, setOut] = useState<number | null>(null);
+  const [landing, setLanding] = useState<Landing | null>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const moonRef = useRef<HTMLDivElement>(null);
+  const leaving = out !== null;
 
-  // Out with a fade rather than gone in a frame.
   const close = useCallback(() => {
     if (reduce) return onClose();
-    setLeaving(true);
-    window.setTimeout(onClose, 220);
-  }, [reduce, onClose]);
+    if (leaving) return;
+    setLanding(rootRef.current && moonRef.current ? findLanding(rootRef.current, moonRef.current) : null);
+    setOut(0);
+  }, [reduce, leaving, onClose]);
+
+  // The button says so, so a recitation that had stopped goes on. Not on
+  // Discover, where the sound is the feed's.
+  const keepListening = () => {
+    if (leaving) return;
+    if (current && !isPlaying && !clipSounding && window.location.pathname !== "/discover") toggle();
+    close();
+  };
+
+  useEffect(() => {
+    if (!leaving) return;
+    let raf = 0;
+    let start = 0;
+    const frame = (now: number) => {
+      if (!start) start = now;
+      if (now - start >= GONE_AT) return onClose();
+      setOut(now - start);
+      raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
+    return () => cancelAnimationFrame(raf);
+  }, [leaving, onClose]);
+
+  // The card's own moon is out of sight until this one is on it, or there
+  // are two. Put back whatever way this ends.
+  const landed = (out ?? 0) >= LAND_AT;
+  useEffect(() => {
+    const card = landing?.card;
+    if (!card) return;
+    const mark = landed ? "data-moon-landed" : "data-moon-coming";
+    card.setAttribute(mark, "");
+    return () => card.removeAttribute(mark);
+  }, [landing, landed]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -277,8 +348,26 @@ function Moment({ days, onClose }: { days: number; onClose: () => void }) {
   const slice = litPath(to);
   const footIn = easeOut(seg(t, BUTTON_AT, BUTTON_AT + 450));
 
+  // Leaving. The water starts slowly and is gone before the moon is down;
+  // the sky clears over the second half, so the screen comes up under a moon
+  // already most of the way there and its writing is never crossed.
+  const o = out ?? 0;
+  const sunk = easeIn(seg(o, 0, 460));
+  const wordsOut = 1 - easeOut(seg(o, 0, 220));
+  const skyOut = 1 - easeInOut(seg(o, 260, 640));
+  const fly = easeInOut(seg(o, FLY_AT, LAND_AT));
+  const settle = 1 - easeOut(seg(o, LAND_AT, LAND_AT + 160));
+  const ring = seg(o, LAND_AT, GONE_AT);
+  const drop = `translateY(${sunk * 50}dvh)`;
+  const flight = !leaving
+    ? undefined
+    : landing
+      ? `translate(${landing.dx * fly}px, ${landing.dy * fly}px) scale(${1 + (landing.scale - 1) * fly})`
+      : `translateY(${easeIn(seg(o, FLY_AT, 560)) * 75}dvh)`;
+
   return (
     <div
+      ref={rootRef}
       role="dialog"
       aria-modal="true"
       aria-label={`${days}-day streak`}
@@ -287,16 +376,17 @@ function Moment({ days, onClose }: { days: number; onClose: () => void }) {
       // behind the status bar in the theme colour (#080d13), and a sky that
       // began navy there met it in a hard line — the moment looked cut off
       // at the top (the owner's iPhone, Nov 28 2026).
-      className={`streak-moment fixed inset-0 z-[90] overflow-hidden ${NIGHT_SKY} text-text ${
-        leaving ? "streak-leave" : ""
-      }`}
+      className={`streak-moment fixed inset-0 z-[90] overflow-hidden text-text ${landed ? "pointer-events-none" : ""}`}
     >
-      <Stars dim={0.4 * glowUp} />
+      {/* The sky on a layer of its own: it clears while the moon stays. */}
+      <div aria-hidden className={`absolute inset-0 ${NIGHT_SKY}`} style={{ opacity: skyOut }}>
+        <Stars dim={0.4 * glowUp} />
+      </div>
       {/* The light on the horizon, before the moon. */}
       <div
         aria-hidden
         className="absolute inset-x-[-15%] top-[calc(57dvh-110px)] h-[220px] bg-[radial-gradient(50%_50%_at_50%_50%,rgba(209,250,229,.38),rgba(52,211,153,.10)_45%,transparent_70%)]"
-        style={{ opacity: easeInOut(glowUp) * (1 - 0.45 * seg(t, IGNITE_AT, IGNITE_AT + 1500)) }}
+        style={{ opacity: easeInOut(glowUp) * (1 - 0.45 * seg(t, IGNITE_AT, IGNITE_AT + 1500)) * wordsOut }}
       />
 
       {/* The count, in the sky between the clock and the moon: yesterday's in
@@ -307,7 +397,11 @@ function Moment({ days, onClose }: { days: number; onClose: () => void }) {
           2026; 1 of mockups/streak-moon, with the moon lowered too). */}
       <div
         className="absolute inset-x-0 text-center"
-        style={{ top: `calc((max(env(safe-area-inset-top), 20px) - 11px + ${MOON_AT} - ${0.4 * size}px - 110px) / 2)` }}
+        style={{
+          top: `calc((max(env(safe-area-inset-top), 20px) - 11px + ${MOON_AT} - ${0.4 * size}px - 110px) / 2)`,
+          opacity: wordsOut,
+          transform: leaving ? `translateY(${(wordsOut - 1) * 14}px)` : undefined,
+        }}
       >
         <div className="relative mx-auto h-[78px] overflow-hidden" aria-live="polite">
           <p
@@ -327,10 +421,16 @@ function Moment({ days, onClose }: { days: number; onClose: () => void }) {
         <p className={`mt-1 text-xl font-bold transition-colors duration-300 ${rolled ? "text-text" : "text-[#4d5a66]"}`}>day streak</p>
       </div>
 
-      <div className="absolute left-1/2" style={{ top: MOON_AT, width: 0, height: 0 }}>
+      {/* In front of the water once it is leaving: it falls past it. */}
+      <div
+        className="absolute left-1/2"
+        style={{ top: MOON_AT, width: 0, height: 0, transform: flight, zIndex: leaving && landing ? 1 : undefined }}
+      >
         <div
+          ref={moonRef}
           className="absolute"
           style={{
+            opacity: settle,
             width: size,
             height: size,
             left: -size / 2,
@@ -343,7 +443,7 @@ function Moment({ days, onClose }: { days: number; onClose: () => void }) {
             <StreakMoon
               fraction={fraction}
               from={from}
-              highlight={highlight}
+              highlight={highlight * (1 - fly)}
               size={size}
               glow={big ? 1 : 0.3 + 0.6 * bump(t, IGNITE_AT, IGNITE_AT + 1500)}
               dark="#0f1b24"
@@ -355,7 +455,23 @@ function Moment({ days, onClose }: { days: number; onClose: () => void }) {
             </svg>
           )}
         </div>
-        {lit && !reduce && (
+        {landing && landed && (
+          // The moment's own ring of moonlight, at the size it has here.
+          <span
+            aria-hidden
+            className="absolute rounded-full border-[#d1fae5]"
+            style={{
+              width: size * 0.8,
+              height: size * 0.8,
+              left: -size * 0.4,
+              top: -size * 0.4,
+              borderWidth: 1.5 / landing.scale,
+              transform: `scale(${1 + 0.9 * easeOut(ring)})`,
+              opacity: 0.8 * (1 - ring),
+            }}
+          />
+        )}
+        {lit && !reduce && !leaving && (
           <>
             {/* A ring of moonlight thrown off as the day lands. */}
             <span aria-hidden className="streak-burst pointer-events-none absolute rounded-full border-[3px] border-[#34d399]" style={{ width: size * 0.8, height: size * 0.8, left: -size * 0.4, top: -size * 0.4 }} />
@@ -367,12 +483,16 @@ function Moment({ days, onClose }: { days: number; onClose: () => void }) {
 
       {/* The water, in front of the moon so it rises out of it: the sign-in
           screen's navy sea, not the green it was. */}
-      <div className="absolute inset-x-0 top-[57dvh] bottom-0 flex flex-col">
+      <div className="absolute inset-x-0 top-[57dvh] bottom-0 flex flex-col" style={{ transform: leaving ? drop : undefined }}>
         <Sea />
         <div className="-mt-px flex-1 bg-[linear-gradient(#0f1e31_0,#0c1828_150px,#080d13_420px)]" />
       </div>
 
       {/* The week, on a band of darker water. Room is kept while it loads, so nothing jumps. */}
+      <div
+        className="absolute inset-0"
+        style={{ transform: leaving ? drop : undefined, opacity: 1 - easeOut(seg(o, 60, 320)), pointerEvents: "none" }}
+      >
       <div className="streak-week-in absolute inset-x-4 top-[calc(57dvh+68px)] rounded-[20px] border border-[#d1fae5]/[0.08] bg-[#040a12]/55 px-2 pt-3 pb-2.5">
         <div className="h-[52px]">
           {week && (
@@ -395,16 +515,21 @@ function Moment({ days, onClose }: { days: number; onClose: () => void }) {
           )}
         </p>
       </div>
+      </div>
 
       <div
         className="absolute inset-x-6 bottom-[calc(1.25rem+env(safe-area-inset-bottom))] space-y-2.5"
-        style={{ opacity: footIn, transform: `translateY(${(1 - footIn) * 14}px)`, pointerEvents: footIn > 0.5 ? undefined : "none" }}
+        style={{
+          opacity: footIn * wordsOut,
+          transform: leaving ? drop : `translateY(${(1 - footIn) * 14}px)`,
+          pointerEvents: footIn > 0.5 && !leaving ? undefined : "none",
+        }}
       >
         {/* Only on a screen tall enough to hold it clear of the week above.
             Shorter phones still have it in Settings. */}
         <ReminderOffer className="hidden pb-1.5 [@media(min-height:800px)]:flex" />
         <button
-          onClick={close}
+          onClick={keepListening}
           className="flex min-h-14 w-full items-center justify-center rounded-full bg-text text-base font-extrabold text-bg outline-none transition active:scale-[0.98]"
         >
           Keep listening
