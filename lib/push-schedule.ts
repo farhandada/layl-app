@@ -1,3 +1,4 @@
+import { zoneAt, type DayZone } from "@/lib/day-zone";
 import { clockIn, dateKeyIn } from "@/lib/time-zone";
 import {
   DAYTIME_FROM_MINUTES,
@@ -36,6 +37,8 @@ import {
  */
 export type ScheduleSub = {
   timeZone: string;
+  /** The zone the streak's day, and so its reminder, goes by (lib/day-zone.ts); absent or empty is the phone's. */
+  day?: DayZone;
   endpoint: string;
   remindAt: number | null;
   kahf: boolean;
@@ -47,43 +50,56 @@ export type ScheduleSub = {
 const FRIDAY = 5;
 const SUNDAY = 0;
 
-/** The minutes into `day` (on the phone's clock) at which this phone has a moment. */
-export function momentsOn(sub: ScheduleSub, dateKey: string, weekday: number): number[] {
-  const out: number[] = [];
-  if (sub.remindAt !== null) out.push(remindMinuteOn(sub.remindAt, sub.endpoint, dateKey));
-  if (sub.kahf && weekday === FRIDAY) out.push(KAHF_FROM_MINUTES);
-  if (sub.weekly && weekday === SUNDAY) out.push(WEEKLY_FROM_MINUTES);
-  if (sub.followed) {
-    for (let m = DAYTIME_FROM_MINUTES; m < DAYTIME_UNTIL_MINUTES; m += 60) out.push(m);
-    // The last daytime minute too, or one due at 21:40 would wait for the
-    // morning where the old pass told it that evening.
-    out.push(DAYTIME_UNTIL_MINUTES - 1);
-  }
-  return out;
+type Moments = (dateKey: string, weekday: number) => number[];
+
+/** The minutes into a day at which the streak reminder has its moment, on the streak's own clock. */
+const reminderMoments =
+  (sub: ScheduleSub): Moments =>
+  (dateKey) =>
+    sub.remindAt === null ? [] : [remindMinuteOn(sub.remindAt, sub.endpoint, dateKey)];
+
+/** …and every other kind, on the phone's. */
+const phoneMoments =
+  (sub: ScheduleSub): Moments =>
+  (_dateKey, weekday) => {
+    const out: number[] = [];
+    if (sub.kahf && weekday === FRIDAY) out.push(KAHF_FROM_MINUTES);
+    if (sub.weekly && weekday === SUNDAY) out.push(WEEKLY_FROM_MINUTES);
+    if (sub.followed) {
+      for (let m = DAYTIME_FROM_MINUTES; m < DAYTIME_UNTIL_MINUTES; m += 60) out.push(m);
+      // The last daytime minute too, or one due at 21:40 would wait for the
+      // morning where the old pass told it that evening.
+      out.push(DAYTIME_UNTIL_MINUTES - 1);
+    }
+    return out;
+  };
+
+/** Whether one of `moments` falls in (from, to] on `zone`'s clock. */
+function hasMoment(zone: string, moments: Moments, from: Date, to: Date): boolean {
+  const a = clockIn(zone, from);
+  const b = clockIn(zone, to);
+  const dayA = dateKeyIn(zone, from);
+  const dayB = dateKeyIn(zone, to);
+  // A zone Intl can't read: wake, as the pass before this did every time.
+  if (!a || !b || !dayA || !dayB) return true;
+  const inRange = (m: number, lo: number, hi: number) => m > lo && m <= hi;
+  if (dayA === dayB) return moments(dayB, b.weekday).some((m) => inRange(m, a.minutes, b.minutes));
+  return (
+    moments(dayA, a.weekday).some((m) => inRange(m, a.minutes, 24 * 60)) ||
+    moments(dayB, b.weekday).some((m) => inRange(m, -1, b.minutes))
+  );
 }
 
 /**
  * Whether any phone has a moment in (from, to]. The window is a tick or two
- * long; one crossing midnight on the phone's clock is read as the end of one
- * day and the start of the next.
+ * long; one crossing midnight on a clock is read as the end of one day and
+ * the start of the next.
  */
 export function momentBetween(subs: ScheduleSub[], from: Date, to: Date): boolean {
   if (to <= from) return false;
-  for (const sub of subs) {
-    if (sub.disabled) continue;
-    const a = clockIn(sub.timeZone, from);
-    const b = clockIn(sub.timeZone, to);
-    const dayA = dateKeyIn(sub.timeZone, from);
-    const dayB = dateKeyIn(sub.timeZone, to);
-    // A zone Intl can't read: wake, as the pass before this did every time.
-    if (!a || !b || !dayA || !dayB) return true;
-    const inRange = (m: number, lo: number, hi: number) => m > lo && m <= hi;
-    if (dayA === dayB) {
-      if (momentsOn(sub, dayB, b.weekday).some((m) => inRange(m, a.minutes, b.minutes))) return true;
-    } else {
-      if (momentsOn(sub, dayA, a.weekday).some((m) => inRange(m, a.minutes, 24 * 60))) return true;
-      if (momentsOn(sub, dayB, b.weekday).some((m) => inRange(m, -1, b.minutes))) return true;
-    }
-  }
-  return false;
+  return subs.some((sub) => {
+    if (sub.disabled) return false;
+    const home = (sub.day && zoneAt(sub.day, to)) ?? sub.timeZone;
+    return hasMoment(home, reminderMoments(sub), from, to) || hasMoment(sub.timeZone, phoneMoments(sub), from, to);
+  });
 }

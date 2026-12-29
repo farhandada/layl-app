@@ -30,6 +30,8 @@
 import { prisma } from "@/lib/prisma";
 import { identityFor, parseAvatar } from "@/lib/account-identity";
 import { circleToday } from "@/lib/circle-day";
+import { zoneAt } from "@/lib/day-zone";
+import { DAY_ZONE_SELECT, dayZoneOf } from "@/lib/day-zone-store";
 import { friendStreak } from "@/lib/friend-streak";
 import { newInviteCode, normalizeInviteCode } from "@/lib/invite-code";
 import { onRepeatOrder, RECENT_DAYS } from "@/lib/on-repeat";
@@ -112,7 +114,7 @@ export async function getFriendProfile(viewerId: string, otherId: string, now: D
   if (!how) return null;
   const account = await prisma.account.findUnique({
     where: { id: otherId },
-    select: { id: true, name: true, role: true, avatar: true, disabledAt: true, showProfile: true, profileNoticeAt: true, dailyGoalSeconds: true },
+    select: { id: true, name: true, role: true, avatar: true, disabledAt: true, showProfile: true, profileNoticeAt: true, dailyGoalSeconds: true, ...DAY_ZONE_SELECT },
   });
   // A switched-off tester can't sign in to see anyone; nor are they seen.
   if (!account || account.disabledAt) return null;
@@ -120,7 +122,7 @@ export async function getFriendProfile(viewerId: string, otherId: string, now: D
   if (!open(account)) return { ...who, shown: false };
 
   const accountId = account.id;
-  const zone = await zoneOf(accountId);
+  const zone = zoneAt(dayZoneOf(account), now) ?? (await zoneOf(accountId));
   const theirToday = dateKeyIn(zone ?? undefined, now);
   const month = (theirToday ?? circleToday(now)).slice(0, 7);
   const since = new Date(now.getTime() - (RECENT_DAYS + 1) * 86_400_000);
@@ -157,7 +159,7 @@ export async function getFriendProfile(viewerId: string, otherId: string, now: D
   };
 }
 
-/** The zone of the phone they last turned notifications on with, if any. */
+/** For an account with no zone of its own yet: the phone's they last turned notifications on with, if any. */
 async function zoneOf(accountId: string): Promise<string | null> {
   const sub = await prisma.pushSubscription.findFirst({
     where: { accountId },
@@ -214,7 +216,7 @@ export async function getFriends(viewerId: string, now: Date = new Date()): Prom
   if (how.size === 0) return [];
   const accounts = await prisma.account.findMany({
     where: { id: { in: [...how.keys()] }, disabledAt: null },
-    select: { id: true, name: true, role: true, avatar: true, showProfile: true, profileNoticeAt: true, dailyGoalSeconds: true },
+    select: { id: true, name: true, role: true, avatar: true, showProfile: true, profileNoticeAt: true, dailyGoalSeconds: true, ...DAY_ZONE_SELECT },
   });
   const shown = accounts.filter(open).map((a) => a.id);
   const [days, subs] = shown.length
@@ -241,7 +243,7 @@ export async function getFriends(viewerId: string, now: Date = new Date()): Prom
     if (!a) return [];
     const streakDays = open(a)
       ? friendStreak(daysOf.get(id) ?? [], a.dailyGoalSeconds ?? DEFAULT_GOAL_SECONDS, {
-          zoneToday: dateKeyIn(zone.get(id), now),
+          zoneToday: dateKeyIn(zoneAt(dayZoneOf(a), now) ?? zone.get(id), now),
           circleDay,
         }).streakDays
       : null;

@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
-import { createPortal } from "react-dom";
+import { useId, useState } from "react";
+import PhoneAlert from "@/components/phone-alert";
 import StreakMoon from "@/components/streak-moon";
 import { useToast } from "@/components/toast-provider";
 import { tapHaptic } from "@/lib/haptic";
@@ -152,84 +152,16 @@ export default function DailyGoal({ view, className = "" }: { view: StreakView; 
         ))}
       </div>
       {alert && (
-        <GoalAlert
+        <PhoneAlert
+          title="Change daily goal?"
           line={`${alert.minutes} min starting ${metToday ? "tomorrow" : "today"}.`}
+          other={{ label: "Cancel", onPick: dismiss }}
+          main={{ label: "Change", onPick: () => change(alert.minutes) }}
           leaving={alert.leaving}
           busy={busy}
-          onCancel={dismiss}
-          onChange={() => change(alert.minutes)}
+          onDismiss={dismiss}
         />
       )}
     </div>
-  );
-}
-
-/**
- * The question, as the phone's own alert asks one: a small box mid-screen,
- * two plain text buttons, the system's font. On `document.body`, above the
- * sheet it was asked from (z-70) and under a toast (z-80).
- */
-function GoalAlert({
-  line,
-  leaving,
-  busy,
-  onCancel,
-  onChange,
-}: {
-  line: string;
-  leaving: boolean;
-  busy: boolean;
-  onCancel: () => void;
-  onChange: () => void;
-}) {
-  const id = useId();
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onCancel();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [onCancel]);
-
-  return createPortal(
-    <div
-      role="alertdialog"
-      aria-modal="true"
-      aria-labelledby={`${id}-t`}
-      aria-describedby={`${id}-d`}
-      data-leaving={leaving || undefined}
-      className="goal-alert fixed inset-0 z-[75] grid place-items-center"
-      style={{ fontFamily: "-apple-system, system-ui, sans-serif" }}
-    >
-      <div className="goal-alert-dim absolute inset-0 bg-black/45" onClick={onCancel} />
-      <div className="goal-alert-box relative w-[270px] overflow-hidden rounded-[14px] bg-[rgb(37_40_44/0.96)] text-center text-white backdrop-blur-xl">
-        <div className="px-4 pt-[19px] pb-5">
-          <p id={`${id}-t`} className="text-[17px] leading-[22px] font-semibold tracking-[-0.4px]">
-            Change daily goal?
-          </p>
-          <p id={`${id}-d`} className="mt-0.5 text-[13px] leading-[18px]">
-            {line}
-          </p>
-        </div>
-        <div className="flex border-t-[0.5px] border-[rgb(84_84_88/0.65)] text-[17px] tracking-[-0.4px] text-accent">
-          <button
-            type="button"
-            onClick={onCancel}
-            className="h-12 flex-1 border-r-[0.5px] border-[rgb(84_84_88/0.65)] active:bg-white/10"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            onClick={onChange}
-            disabled={busy}
-            className="h-12 flex-1 font-semibold active:bg-white/10 disabled:opacity-50"
-          >
-            Change
-          </button>
-        </div>
-      </div>
-    </div>,
-    document.body,
   );
 }

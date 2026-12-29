@@ -3,6 +3,7 @@ import { requestAccount } from "@/lib/account";
 import { prisma } from "@/lib/prisma";
 import { markPushScheduleStale, vapidPublicKey } from "@/lib/push";
 import { isRemindAt, NOTIFY_KINDS, reminderText, type NotifyKind } from "@/lib/push-rules";
+import { accountToday } from "@/lib/day-zone-store";
 import { getStreak } from "@/lib/listen-days";
 import { Prisma } from "@/app/generated/prisma/client";
 import { dateKeyIn } from "@/lib/time-zone";
@@ -33,7 +34,7 @@ export async function GET(req: Request) {
         select: { remindAt: true, kahf: true, followed: true, circles: true, weekly: true },
       })
     : null;
-  const today = dateKeyIn(params.get("tz") ?? "") ?? null;
+  const today = await accountToday(accountId, dateKeyIn(params.get("tz") ?? "") ?? undefined);
   let preview: { title: string; body: string } | null = null;
   if (today) {
     const streak = await getStreak(accountId, today);

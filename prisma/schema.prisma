@@ -330,6 +330,13 @@ model Account {
   /// already in a circle on Dec 21 2026, or the join page that said so.
   /// Null = never told, and their profile stays shut to everyone.
   profileNoticeAt  DateTime?
+  /// The zone their streak's day ends in (lib/day-zone.ts): in force until
+  /// nextDayZoneAt, when nextDayZone takes over. The city is what they chose
+  /// in Settings; null is Automatic, the phone's.
+  dayZone          String?
+  dayZoneCity      String?
+  nextDayZone      String?
+  nextDayZoneAt    DateTime?
   createdAt        DateTime  @default(now())
 
   friendsA          Friendship[] @relation("FriendA")

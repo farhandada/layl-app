@@ -179,7 +179,7 @@ export async function resetIfTutorial(accountId: string): Promise<boolean> {
     prisma.linkRequest.deleteMany({ where: mine }),
     prisma.account.updateMany({
       where,
-      data: { avatar: null, dailyGoalSeconds: 300, inviteLinkUsedAt: null },
+      data: { avatar: null, dailyGoalSeconds: 300, inviteLinkUsedAt: null, dayZone: null, dayZoneCity: null, nextDayZone: null, nextDayZoneAt: null },
     }),
   ]);
   return true;

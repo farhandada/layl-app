@@ -5,6 +5,24 @@
 export const TIME_ZONE_COOKIE = "tz";
 
 /**
+ * One formatter a zone, kept: making one costs far more than using it, and
+ * a day is asked for on every listening report and every second a recitation
+ * plays. Only a zone Intl knows gets in; the cap is for odd spellings of one.
+ */
+const MAX_KEPT = 1000;
+function formatter(kept: Map<string, Intl.DateTimeFormat>, zone: string, make: () => Intl.DateTimeFormat) {
+  let f = kept.get(zone);
+  if (!f) {
+    f = make();
+    if (kept.size >= MAX_KEPT) kept.clear();
+    kept.set(zone, f);
+  }
+  return f;
+}
+const dates = new Map<string, Intl.DateTimeFormat>();
+const clocks = new Map<string, Intl.DateTimeFormat>();
+
+/**
  * Today's YYYY-MM-DD in `zone`, or null when the zone isn't one Intl knows —
  * a cookie is the client's to write, so it is checked rather than trusted.
  */
@@ -12,14 +30,13 @@ export function dateKeyIn(zone: string | undefined, now: Date = new Date()): str
   if (!zone) return null;
   try {
     // Written encoded ("America%2FChicago"); harmless if already decoded.
-    zone = decodeURIComponent(zone);
+    const timeZone = decodeURIComponent(zone);
     // en-CA formats as YYYY-MM-DD.
-    return new Intl.DateTimeFormat("en-CA", {
-      timeZone: zone,
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    }).format(now);
+    return formatter(
+      dates,
+      timeZone,
+      () => new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }),
+    ).format(now);
   } catch {
     return null;
   }
@@ -35,14 +52,12 @@ export function clockIn(
 ): { weekday: number; hour: number; minutes: number } | null {
   if (!zone) return null;
   try {
-    zone = decodeURIComponent(zone);
-    const parts = new Intl.DateTimeFormat("en-US", {
-      timeZone: zone,
-      weekday: "short",
-      hour: "numeric",
-      minute: "numeric",
-      hourCycle: "h23",
-    }).formatToParts(now);
+    const timeZone = decodeURIComponent(zone);
+    const parts = formatter(
+      clocks,
+      timeZone,
+      () => new Intl.DateTimeFormat("en-US", { timeZone, weekday: "short", hour: "numeric", minute: "numeric", hourCycle: "h23" }),
+    ).formatToParts(now);
     const weekday = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(
       parts.find((p) => p.type === "weekday")?.value ?? "",
     );

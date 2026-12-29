@@ -40,7 +40,7 @@ export function countPageError(error: unknown): void {
  */
 const TOLD_KEY = "layl:policy-told";
 /** Every change said so far, kept as a list: a phone told of one still has the next to hear. */
-const TOLD = ["errors", "juz"];
+const TOLD = ["errors", "juz", "zone"];
 
 function told(): string[] {
   try {

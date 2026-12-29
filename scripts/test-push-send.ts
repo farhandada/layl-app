@@ -160,6 +160,21 @@ async function main() {
   got = await pass(new Date("2026-11-30T03:10:00Z"));
   check("third pass sends nothing", got.length === 0, JSON.stringify(got));
 
+  // ---- 3a: the same evening, the phone in London and the day kept on Chicago ----
+  // (lib/day-zone.ts). Goal unmet, nothing sent yet: 9:05 PM in London is 3
+  // PM at home and too early; 9:10 PM at home is ten past three there.
+  const homeZone = (dayZone: string | null) => prisma.account.update({ where: { id: me.id }, data: { dayZone } });
+  const phone = (timeZone: string) => prisma.pushSubscription.update({ where: { endpoint: ids.endpoint }, data: { timeZone, lastSentOn: null } });
+  await homeZone(ZONE);
+  await phone("Europe/London");
+  got = await pass(new Date("2026-11-29T21:05:00Z"));
+  check("abroad, day kept at home: nothing at 9 PM there", !has(got, "streak"), JSON.stringify(got));
+  got = await pass(new Date("2026-11-30T03:10:00Z"));
+  check("…the reminder comes at 9 PM at home", !!has(got, "streak"), JSON.stringify(got));
+  await homeZone(null);
+  await phone(ZONE);
+  await prisma.pushSubscription.update({ where: { endpoint: ids.endpoint }, data: { lastSentOn: today } });
+
   // ---- 3b: Monday, a free day ---------------------------------------------------
   // 10 AM: Sunday's new recitation, which lost its turn, is told now.
   await listened({ accountId: me.id, date: "2026-11-30", secondsListened: 180, goalSeconds: 300 });

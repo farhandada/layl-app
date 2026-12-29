@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { addListening, getStreak } from "@/lib/listen-days";
 import { requestAccount } from "@/lib/account";
+import { accountToday } from "@/lib/day-zone-store";
 import { openJuzOf } from "@/lib/circle-juz";
 import { SURAH_AYAH_COUNTS } from "@/lib/surahs";
 import { countsAsPlay, creditableSeconds } from "@/lib/listening-guard";
@@ -42,7 +43,7 @@ const Body = z.object({
    * backfills them as you listen.
    */
   durationSeconds: z.coerce.number().min(1).max(60 * 60 * 12).optional(),
-  /** The listener's own calendar date — see lib/local-date.ts. */
+  /** The phone's date, for an account with no zone yet — see lib/local-date.ts. */
   localDate: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/)
@@ -71,7 +72,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Invalid body" }, { status: 400 });
   }
 
-  const { trackId, event, positionSeconds, durationSeconds, localDate, elapsedSeconds } =
+  const { trackId, event, positionSeconds, durationSeconds, elapsedSeconds } =
     parsed.data;
   const { accountId } = await requestAccount(req);
   // Sent from a page opened as somebody else: nothing is written. 409 so it
@@ -80,10 +81,14 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Reported for another account" }, { status: 409 });
   }
 
-  const track = await prisma.track.findUnique({
-    where: { id: trackId },
-    select: { id: true, durationSeconds: true, reciterId: true, surahNumber: true },
-  });
+  const [track, localDate] = await Promise.all([
+    prisma.track.findUnique({
+      where: { id: trackId },
+      select: { id: true, durationSeconds: true, reciterId: true, surahNumber: true },
+    }),
+    // The account's own day (lib/day-zone.ts), whatever date the page knew.
+    accountToday(accountId, parsed.data.localDate),
+  ]);
   if (!track) {
     return NextResponse.json({ error: "Track not found" }, { status: 404 });
   }

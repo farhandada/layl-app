@@ -7,6 +7,8 @@ import { getStreak } from "@/lib/listen-days";
 import { getCirclesListened } from "@/lib/circles";
 import { circleToday } from "@/lib/circle-day";
 import { addDays, met } from "@/lib/streak";
+import { zoneAt } from "@/lib/day-zone";
+import { DAY_ZONE_SELECT, dayZoneOf } from "@/lib/day-zone-store";
 import type { ScheduleSub } from "@/lib/push-schedule";
 import {
   daytimeTurnFree,
@@ -115,10 +117,11 @@ export async function sendDueReminders(now = new Date()): Promise<number> {
 
   const changesBefore = scheduleState.changes;
   const subs = await prisma.pushSubscription.findMany({
-    include: { account: { select: { disabledAt: true } } },
+    include: { account: { select: { disabledAt: true, ...DAY_ZONE_SELECT } } },
   });
   const seen: ScheduleSub[] = subs.map((s) => ({
     timeZone: s.timeZone,
+    day: dayZoneOf(s.account),
     endpoint: s.endpoint,
     remindAt: s.remindAt,
     kahf: s.kahf,
@@ -135,6 +138,11 @@ export async function sendDueReminders(now = new Date()): Promise<number> {
     const clock = clockIn(sub.timeZone, now);
     if (!today || minutesNow === null || !clock) continue;
     const at = { today, minutesNow, weekday: clock.weekday };
+    // The streak's reminder goes by the zone the streak's day ends in
+    // (lib/day-zone.ts); everything else is about where the phone is.
+    const home = zoneAt(dayZoneOf(sub.account), now) ?? sub.timeZone;
+    const homeClock = clockIn(home, now);
+    const homeAt = homeClock ? { today: dateKeyIn(home, now)!, minutesNow: homeClock.minutes, weekday: homeClock.weekday } : at;
     let turn: Turn;
     try {
       turn = await turnFor(sub, at, now);
@@ -148,7 +156,7 @@ export async function sendDueReminders(now = new Date()): Promise<number> {
     // once: Al-Kahf, a circle pass, new recitations, the week.
     for (const kind of [kahfPass, streakPass, circlesPass, followedPass, weeklyPass]) {
       try {
-        if (await kind(sub, at, now, turn)) sent++;
+        if (await kind(sub, kind === streakPass ? homeAt : at, now, turn)) sent++;
       } catch (err) {
         console.error(`push: ${kind.name} for ${sub.id} failed`, err);
         failed = true;

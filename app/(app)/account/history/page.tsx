@@ -1,8 +1,7 @@
 import BackButton from "@/components/back-button";
 import TrackList from "@/components/track-list";
-import { dateKeyIn, TIME_ZONE_COOKIE } from "@/lib/time-zone";
-import { getListeningHistory } from "@/lib/queries";
-import { cookies } from "next/headers";
+import { dateKeyIn } from "@/lib/time-zone";
+import { currentDayZone, getListeningHistory } from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "History · Layl" };
@@ -16,7 +15,7 @@ export const metadata = { title: "History · Layl" };
 export default async function HistoryPage() {
   const [days, zone] = await Promise.all([
     getListeningHistory(),
-    cookies().then((c) => c.get(TIME_ZONE_COOKIE)?.value),
+    currentDayZone(),
   ]);
   const { today, yesterday } = todayAndYesterday(zone);
 

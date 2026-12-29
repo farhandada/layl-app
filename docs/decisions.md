@@ -6293,3 +6293,34 @@ mp3quran's `server*.mp3quran.net` addresses all answer 301 to
   days working as picked: the streak's day is the phone's and ends at its
   midnight, a circle's is Central. Listening after midnight there is still the
   day before in Central.
+
+### A person's day ends in one zone, their account's (Dec 29 2026)
+
+- **Why.** The day was whatever the phone's clock said. Past midnight abroad is
+  still the evening before at home, so the same minutes were the circle's one
+  day (Central) and the streak's next, and the streak drew a cloud. A phone
+  that flies also changed what "today" was, mid-streak.
+- **The owner's answers**, one question at a time: it moves the streak and its
+  reminder (not circles); a trip asks once; a change starts tomorrow; Settings,
+  with a city search. Midnight stays the cutoff. Three screens drawn first
+  (`mockups/time-zone`), then "Build these". The drawn alert had iOS blue
+  buttons; built, it is the daily goal's alert, in the app's green
+  (`components/phone-alert.tsx`, now shared).
+- **Tomorrow is the later of the two zones' next midnights** (`chooseZone`).
+  Changing at once would let 11 PM buy another evening, and the plain "next
+  midnight at home" repeats a date going west (Honolulu is still on yesterday
+  at Chicago's midnight). 180 switches across the US clock change, stepped ten
+  minutes at a time: no date repeated or skipped (`pnpm test:day-zone`).
+- **The server works the date out.** A page left open over a change would go on
+  reporting the old one, so `/api/plays`, its stats, the goal and the kept
+  pages read the account's zone; the phone's date counts only for an account no
+  phone has told a zone yet.
+- **When it asks.** Automatic and a different clock: until answered. A city
+  chosen: only once the phone has moved since (Makkah picked in Texas is no
+  trip). Two zones on one clock (Chicago, Winnipeg) are never asked about.
+  "Keep" pins the city; "Use London" stays Automatic.
+- **Told first.** The policy gained a line, so nothing is sent until this phone
+  has shown the policy note (`toldOfPolicy`, change "zone").
+- **`dateKeyIn` and `clockIn` keep their formatters.** Making an
+  `Intl.DateTimeFormat` costs far more than using one: with home zones added,
+  `test:push-schedule` ran past six minutes; kept, 11 seconds.

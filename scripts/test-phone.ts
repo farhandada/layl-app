@@ -3191,6 +3191,88 @@ async function checkStreakReminder(browser: Browser) {
 }
 
 /**
+ * The time zone a streak's day goes by (lib/day-zone.ts; the owner's picks,
+ * Dec 29 2026): a phone on another zone asks once, waits for an answer and
+ * moves nothing before it; Settings holds the choice, any city, from tomorrow.
+ */
+async function checkTravel(browser: Browser) {
+  await import("dotenv/config");
+  const { prisma } = await import("../lib/prisma");
+  const { SESSION_COOKIE, createSessionToken } = await import("../lib/auth");
+  const { newInviteCode } = await import("../lib/invite-code");
+  const NAME = "Phonetravel Tester";
+  await prisma.account.deleteMany({ where: { name: NAME } });
+  const me = await prisma.account.create({ data: { name: NAME, role: "listener", avatar: "emblem:crescent:gold", inviteCode: newInviteCode(), profileNoticeAt: new Date(), dayZone: "America/Chicago" } });
+  await prisma.listenDay.create({ data: { accountId: me.id, date: "2026-12-01", secondsListened: 400, goalSeconds: 300 } });
+  const row = () => prisma.account.findUniqueOrThrow({ where: { id: me.id }, select: { dayZone: true, dayZoneCity: true, nextDayZone: true } });
+  const shot = async (page: Page, name: string) => {
+    if (process.env.PHONE_SHOTS) await page.screenshot({ path: `${process.env.PHONE_SHOTS}/${name}.png` });
+  };
+  try {
+    const context = await browser.newContext({ ...DEVICE, timezoneId: "Europe/London" });
+    await context.addCookies([
+      { name: "tz", value: encodeURIComponent("Europe/London"), url: BASE },
+      { name: SESSION_COOKIE, value: await createSessionToken("listener", me.id), url: BASE },
+    ]);
+    await context.addInitScript({ content: "window.__name = (f) => f;" });
+    const page = await context.newPage();
+    const alert = page.locator('[role="alertdialog"]');
+    await page.goto(`${BASE}/`);
+    await alert.waitFor({ timeout: 30_000 });
+    await page.waitForTimeout(400);
+    const said = (await alert.innerText()).replace(/\s+/g, " ").trim();
+    check("travel: landing in another zone asks", said === "Keep Chicago time? Your phone is on London time. Switching starts tomorrow. Use London Keep Chicago", said);
+    await shot(page, "travel-alert");
+    await page.mouse.click(20, 200);
+    await page.waitForTimeout(300);
+    check("travel: a tap outside doesn't answer it", (await alert.count()) === 1, "");
+    await alert.getByRole("button", { name: "Keep Chicago" }).click();
+    await alert.waitFor({ state: "detached", timeout: 15_000 });
+    check("travel: Keep holds Chicago", JSON.stringify(await row()) === JSON.stringify({ dayZone: "America/Chicago", dayZoneCity: "Chicago", nextDayZone: null }), JSON.stringify(await row()));
+    const answered = page.waitForResponse((r) => r.url().includes("/api/account/time-zone"));
+    await page.goto(`${BASE}/account/settings`);
+    await answered;
+    await page.waitForTimeout(2000);
+    check("travel: asked once a trip", (await alert.count()) === 0, "");
+
+    const setting = page.locator("button", { hasText: "Time zone" });
+    const box = await setting.boundingBox();
+    check("time zone: Settings says the city, a full target", (await setting.innerText()).replace(/\s+/g, " ").trim() === "Time zone Chicago" && !!box && box.height >= 48, `${await setting.innerText()} ${box?.height}`);
+    await shot(page, "zone-settings");
+    await setting.tap();
+    const sheet = page.locator('[role="dialog"]');
+    await sheet.waitFor();
+    await page.waitForTimeout(700);
+    const names = await sheet.locator("li button span.block.text-base").allInnerTexts();
+    check("time zone: Automatic first, then the one chosen", names[0] === "Automatic" && names[1] === "Chicago" && names.filter((n) => n === "Chicago").length === 1, names.join(", "));
+    await shot(page, "zone-sheet");
+    const field = sheet.locator("input");
+    const y = async () => Math.round((await field.boundingBox())!.y);
+    // From the tap: the sheet rises for the keyboard then, once.
+    await field.tap();
+    await page.waitForTimeout(900);
+    const y0 = await y();
+    await field.fill("mecca");
+    await page.waitForTimeout(900);
+    check("time zone: the field stays put as the list shortens", (await y()) === y0, `${y0} then ${await y()}`);
+    await shot(page, "zone-search");
+    await sheet.locator("li button", { hasText: "Makkah" }).tap();
+    await sheet.waitFor({ state: "detached", timeout: 15_000 });
+    check("time zone: a city picked waits for tomorrow", JSON.stringify(await row()) === JSON.stringify({ dayZone: "America/Chicago", dayZoneCity: "Makkah", nextDayZone: "Asia/Riyadh" }), JSON.stringify(await row()));
+    check("time zone: …and says so", (await page.getByText("Makkah time starting tomorrow").count()) === 1, "");
+    check("time zone: the row has it", (await setting.innerText()).includes("Makkah"), await setting.innerText());
+    await setting.tap();
+    await sheet.waitFor();
+    await page.waitForTimeout(700);
+    await shot(page, "zone-pending");
+    check("time zone: the sheet marks it as starting tomorrow", (await sheet.innerText()).includes("Starting tomorrow"), "");
+    await context.close();
+  } finally {
+    await prisma.account.deleteMany({ where: { name: NAME } });
+  }
+}
+
+/**
  * The streak sheet's Daily goal asks before it changes (the owner's pick,
  * Dec 14 2026): moving the moon to another stop brings an iPhone alert, the
  * goal is untouched until Change, Cancel puts the moon back, and the alert
@@ -3967,6 +4049,7 @@ async function main() {
     if (want("next")) await checkNextOnEnd(browser);
     if (want("sleep")) await checkSleepTimer(browser);
     if (want("streakreminder")) await checkStreakReminder(browser);
+    if (want("travel")) await checkTravel(browser);
     if (want("goal")) await checkGoalChange(browser);
     if (want("wake")) await checkHeldOverPlay(browser);
     if (want("awake")) await checkScreenAwake(browser);

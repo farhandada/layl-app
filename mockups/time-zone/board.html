@@ -1,0 +1,76 @@
+<!doctype html><meta charset="utf-8">
+<style>
+*{box-sizing:border-box;margin:0}
+body{background:#05080c;font-family:-apple-system,"SF Pro Text",system-ui,sans-serif;color:#f4f4f5;padding:44px 48px 40px;width:1400px}
+.board{display:flex;gap:56px;justify-content:center}
+.col{width:390px}
+.cap{font-size:22px;font-weight:700;margin-bottom:6px}.cap b{color:#34d399;margin-right:10px}
+.sub{font-size:15px;color:#97a3b0;margin-bottom:18px;height:20px}
+.phone{position:relative;width:390px;height:844px;border-radius:54px;background:#080d13;overflow:hidden;box-shadow:0 0 0 10px #16191d,0 0 0 11px #2a2f36}
+.island{position:absolute;top:11px;left:50%;transform:translateX(-50%);width:124px;height:36px;border-radius:20px;background:#000;z-index:9}
+.status{position:absolute;top:0;left:0;right:0;height:58px;display:flex;justify-content:space-between;align-items:center;padding:6px 34px 0;font-size:16px;font-weight:600;z-index:8}
+.status i{display:block;width:26px;height:12px;border:1.5px solid #f4f4f5;border-radius:4px;opacity:.9;position:relative}.status i:after{content:"";position:absolute;inset:1.5px;right:5px;background:#f4f4f5;border-radius:1.5px}
+.page{padding:66px 16px 0}
+.back{width:44px;height:44px;display:flex;align-items:center;color:#f4f4f5}
+h1{font-size:30px;font-weight:700;letter-spacing:-.02em;margin:4px 0 20px}
+h2{font-size:14px;font-weight:600;color:#97a3b0;margin:28px 4px 8px}
+.group{background:#0f161e;border-radius:16px;overflow:hidden}
+.row{min-height:52px;display:flex;align-items:center;gap:12px;padding:8px 14px;font-size:16px}
+.row+.row{border-top:1px solid #202b37;border-image:linear-gradient(to right,transparent 48px,#202b37 48px) 1}
+.row svg{width:22px;height:22px;stroke:#97a3b0;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.row .l{flex:1}.row .v{color:#97a3b0;display:flex;align-items:center;gap:4px}
+.row .v svg{width:18px;height:18px}
+.sw{width:51px;height:31px;border-radius:16px;background:#34d399;position:relative}.sw:after{content:"";position:absolute;top:2px;right:2px;width:27px;height:27px;border-radius:50%;background:#fff}
+.dim{position:absolute;inset:0;background:rgba(0,0,0,.55)}
+.sheet{position:absolute;left:0;right:0;bottom:0;height:600px;background:#0f161e;border-radius:24px 24px 0 0;padding:10px 20px 0}
+.grab{width:36px;height:5px;border-radius:3px;background:#2b3744;margin:0 auto 14px}
+.sheet h3{font-size:20px;font-weight:700;margin-bottom:14px}
+.search{height:44px;border-radius:12px;background:#161f2a;display:flex;align-items:center;gap:8px;padding:0 12px;color:#97a3b0;font-size:16px}
+.search svg{width:18px;height:18px;stroke:#97a3b0;fill:none;stroke-width:2;stroke-linecap:round}
+.z{min-height:56px;display:flex;align-items:center;border-top:1px solid #1b2530;font-size:16px}
+.z:first-of-type{border-top:0;margin-top:8px}
+.z .n{flex:1}.z .n small{display:block;font-size:13px;color:#97a3b0;margin-top:2px}
+.z .t{color:#97a3b0;font-variant-numeric:tabular-nums}
+.z svg{width:20px;height:20px;stroke:#34d399;fill:none;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;margin-left:12px}
+.note{position:absolute;left:20px;right:20px;bottom:40px;font-size:13px;color:#97a3b0;text-align:center}
+.alert{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:270px;border-radius:14px;background:rgba(37,37,40,.97);text-align:center;overflow:hidden}
+.alert .b{padding:19px 16px 16px}.alert .tt{font-size:17px;font-weight:600;line-height:22px}.alert .m{font-size:13px;line-height:17px;margin-top:3px}
+.alert .btns{display:flex;border-top:.5px solid rgba(84,84,88,.65)}
+.alert .btns div{flex:1;height:44px;line-height:44px;font-size:17px;color:#0a84ff}.alert .btns div+div{border-left:.5px solid rgba(84,84,88,.65);font-weight:600}
+.home{font-size:18px;font-weight:800;margin:6px 4px 14px}.card{height:84px;border-radius:22px;background:linear-gradient(#0c1e33,#0a1524);border:1px solid #1c2b3a;margin-bottom:14px}.ph{height:150px;border-radius:16px;background:#0f161e;margin-bottom:14px}
+</style>
+<div class="board">
+<div class="col"><div class="cap"><b>1</b>Settings</div><div class="sub">A new row under Notifications</div>
+<div class="phone"><div class="island"></div><div class="status"><span>9:41</span><i></i></div>
+<div class="page"><div class="back"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></div>
+<h1>Settings</h1><h2 style="margin-top:0">Listening</h2>
+<div class="group">
+<div class="row"><svg viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="l">Notifications</span><span class="v">8 PM<svg viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></span></div>
+<div class="row"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg><span class="l">Time zone</span><span class="v">Automatic<svg viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></span></div>
+<div class="row"><svg viewBox="0 0 24 24"><path d="m13 19 9-7-9-7z"/><path d="m2 19 9-7-9-7z"/></svg><span class="l">Skip breaks</span><span class="sw"></span></div>
+</div>
+<h2>Friends</h2><div class="group"><div class="row"><svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg><span class="l">Show my profile</span><span class="sw"></span></div></div>
+</div></div></div>
+
+<div class="col"><div class="cap"><b>2</b>Picking one</div><div class="sub">Automatic, or search any city</div>
+<div class="phone"><div class="island"></div><div class="status"><span>9:41</span><i></i></div>
+<div class="page"><div class="back"></div><h1>Settings</h1></div><div class="dim"></div>
+<div class="sheet"><div class="grab"></div><h3>Time zone</h3>
+<div class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>City</div>
+<div class="z"><span class="n">Automatic<small>This phone, Chicago</small></span><span class="t">9:41 AM</span><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg></div>
+<div class="z"><span class="n">Chicago</span><span class="t">9:41 AM</span></div>
+<div class="z"><span class="n">New York</span><span class="t">10:41 AM</span></div>
+<div class="z"><span class="n">London</span><span class="t">3:41 PM</span></div>
+<div class="z"><span class="n">Makkah</span><span class="t">6:41 PM</span></div>
+<div class="z"><span class="n">Karachi</span><span class="t">8:41 PM</span></div>
+<div class="z"><span class="n">Kuala Lumpur</span><span class="t">11:41 PM</span></div>
+</div></div></div>
+
+<div class="col"><div class="cap"><b>3</b>Travelling</div><div class="sub">Asked once, when the phone changes zones</div>
+<div class="phone"><div class="island"></div><div class="status"><span>3:41</span><i></i></div>
+<div class="page"><div class="home" style="margin-top:14px">Good afternoon</div><div class="card"></div><div class="ph"></div><div class="ph"></div><div class="ph"></div></div>
+<div class="dim" style="background:rgba(0,0,0,.45)"></div>
+<div class="alert"><div class="b"><div class="tt">Keep Chicago time?</div><div class="m">Your phone is on London time.<br>Switching starts tomorrow.</div></div>
+<div class="btns"><div>Use London</div><div>Keep Chicago</div></div></div>
+</div></div>
+</div>

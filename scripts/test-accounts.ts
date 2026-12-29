@@ -35,6 +35,8 @@ import { prisma } from "@/lib/prisma";
 import { createTester } from "@/lib/testers";
 import { formatInviteCode } from "@/lib/invite-code";
 
+import * as dayZone from "../app/api/account/time-zone/route";
+import { dateKeyIn } from "@/lib/time-zone";
 import * as playlists from "../app/api/playlists/route";
 import * as playlist from "../app/api/playlists/[id]/route";
 import * as playlistTracks from "../app/api/playlists/[id]/tracks/route";
@@ -104,6 +106,7 @@ const PERSONAL_WRITES: Record<string, string[]> = {
   "/api/plays": ["POST"],
   "/api/streak/goal": ["POST"],
   "/api/account/avatar": ["POST"],
+  "/api/account/time-zone": ["POST"],
   "/api/account/delete": ["POST"],
   "/api/push/subscription": ["POST", "DELETE"],
   "/api/favorites": ["POST"],
@@ -278,6 +281,36 @@ async function main() {
     });
     check("A's picture and daily goal are set on A", rowA?.avatar === "emblem:crescent:gold" && rowA.dailyGoalSeconds === 900, JSON.stringify(rowA));
     check("…and B's and the owner's are exactly as they were", JSON.stringify(othersAfter) === JSON.stringify(othersBefore));
+
+    // The zone a streak's day ends in (lib/day-zone.ts): a phone opening, a
+    // trip answered both ways, a city picked, and whose day a report lands on.
+    {
+      type Said = { zone: { zone: string | null; city: string | null; next: string | null }; ask: boolean };
+      const say = async (body: unknown, as = ta) => (await dayZone.POST(req("/api/account/time-zone", "POST", as, body))).json() as Promise<Said>;
+      const first = await say({ phone: "America/Chicago", settled: null });
+      check("zone: the first phone's is taken, unasked", first.zone.zone === "America/Chicago" && !first.ask, JSON.stringify(first));
+      const landed = await say({ phone: "Pacific/Kiritimati", settled: "America/Chicago" });
+      check("zone: a phone in another zone asks and moves nothing", landed.ask && landed.zone.zone === "America/Chicago" && !landed.zone.next, JSON.stringify(landed));
+      const held = await say({ choose: { keep: true } });
+      check("zone: Keep holds the city", held.zone.city === "Chicago" && held.zone.zone === "America/Chicago" && !held.zone.next, JSON.stringify(held));
+      const day = "1999-01-01";
+      const heard = (await (await plays.POST(req("/api/plays", "POST", ta, { trackId: track.id, event: "clip", elapsedSeconds: 2, localDate: day, accountId: a.id }))).json()) as { date?: string };
+      const home = dateKeyIn("America/Chicago");
+      check("zone: listening lands on the account's day, not the date the phone sent", heard.date === home && (await prisma.listenDay.count({ where: { accountId: a.id, date: day } })) === 0, JSON.stringify(heard));
+      await prisma.listenDay.deleteMany({ where: { accountId: a.id } });
+      await prisma.reciterListenDay.deleteMany({ where: { accountId: a.id } });
+      await prisma.circleListenDay.deleteMany({ where: { accountId: a.id } });
+      const makkah = await say({ choose: { city: "Makkah" } });
+      check("zone: a city picked starts tomorrow", makkah.zone.city === "Makkah" && makkah.zone.zone === "America/Chicago" && makkah.zone.next === "Asia/Riyadh", JSON.stringify(makkah));
+      const bad = await Promise.all([{ choose: { city: "Nowhere" } }, { choose: { phone: "Not/AZone" } }, { phone: 5 }, {}, null].map((b) => dayZone.POST(req("/api/account/time-zone", "POST", ta, b))));
+      check("zone: anything else is refused", bad.every((r) => r.status === 400), bad.map((r) => r.status).join());
+      check("zone: B's is untouched", (await prisma.account.findUnique({ where: { id: b.id }, select: { dayZone: true } }))?.dayZone === null);
+      const gate = await proxy(new NextRequest("http://localhost:3000/api/account/time-zone", { method: "POST", headers: { cookie: `${SESSION_COOKIE}=${ta}` } }));
+      check("zone: a tester may set their own", gate.status !== 403, String(gate.status));
+      // The rest of this file sends its own dates, as a phone with no zone kept.
+      await prisma.account.update({ where: { id: a.id }, data: { dayZone: null, dayZoneCity: null, nextDayZone: null, nextDayZoneAt: null } });
+      resetListeningGuard();
+    }
 
     // A phone that travelled (components/time-zone-cookie.tsx) moves the
     // zone of its own reminder and nothing else; signed in as someone else,

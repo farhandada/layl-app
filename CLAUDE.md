@@ -596,6 +596,16 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   The reminder is held for a phone with no signal until its own midnight
   (`reminderTtlSeconds`), and the phone sends its zone on every return, not
   only on load (`pnpm test:zone-return`).
+- **A person's day ends in one zone, their account's** (the owner's picks, Dec
+  29 2026; `lib/day-zone.ts`, `Account.dayZone`, Settings → Time zone,
+  `mockups/time-zone`): the streak, its reminder and every "today" and "this
+  month" of their listening. The server works the date out (`accountToday`,
+  `currentDayZone`), never the phone's word; `localDateKey()` reads the same
+  zone. **A change starts tomorrow**, at the later of the two midnights, so no
+  date repeats or skips. A phone in another zone asks once a trip
+  (`components/travel-zone.tsx`), nothing moving until answered. Circles stay
+  Central; Al-Kahf, daytime notifications and the night sky stay the phone's.
+  `pnpm test:day-zone`, `pnpm test:phone travel`.
   **The streak reminder opens `/#streak`**: the streak moment's own night
   before the goal, Play at the bottom (`components/streak-waiting.tsx`, the
   owner's pick 3, Dec 14 2026); never when met or already playing. A hash,

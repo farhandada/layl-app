@@ -9,10 +9,12 @@ import { surahAlsoKnownAs } from "@/lib/surah-aliases";
 import { isWholeSurah, SURAH_AYAH_COUNTS, SURAH_NAMES, SURAH_NAMES_ARABIC } from "@/lib/surahs";
 import "server-only";
 import { prisma } from "@/lib/prisma";
+import { cache } from "react";
 import { cookies } from "next/headers";
 import { currentAccount } from "@/lib/account";
 import { localDateKey } from "@/lib/local-date";
 import { onRepeatOrder, RECENT_DAYS } from "@/lib/on-repeat";
+import { accountZone } from "@/lib/day-zone-store";
 import { dateKeyIn, TIME_ZONE_COOKIE } from "@/lib/time-zone";
 import { getProfileStreak, getStreak } from "@/lib/listen-days";
 import type { ProfileStreak, StreakView } from "@/lib/streak";
@@ -731,6 +733,22 @@ export async function countTracksNeedingReview(): Promise<number> {
 }
 
 /**
+ * The zone the signed-in account's days are counted in (lib/day-zone.ts),
+ * or the phone's own from its cookie before the account has one. Undefined
+ * outside a request (a script). Once per request.
+ */
+export const currentDayZone = cache(async (): Promise<string | undefined> => {
+  let phone: string | undefined;
+  try {
+    phone = (await cookies()).get(TIME_ZONE_COOKIE)?.value;
+  } catch {
+    return undefined;
+  }
+  const { accountId } = await currentAccount();
+  return (await accountZone(accountId)) ?? phone;
+});
+
+/**
  * The current calendar month on the phone's clock, as the YYYY-MM prefix
  * ReciterListenDay rows are keyed by. The server runs in UTC, which is a
  * different month for hours at every month's end — see
@@ -738,12 +756,7 @@ export async function countTracksNeedingReview(): Promise<number> {
  * request or before the phone has said where it is.
  */
 async function currentMonthPrefix(): Promise<string> {
-  let zone: string | undefined;
-  try {
-    zone = (await cookies()).get(TIME_ZONE_COOKIE)?.value;
-  } catch {
-    // Not in a request (a script): the server's clock.
-  }
+  const zone = await currentDayZone();
   return (dateKeyIn(zone) ?? localDateKey()).slice(0, 7);
 }
 
@@ -757,12 +770,7 @@ async function currentMonthPrefix(): Promise<string> {
  * `useStreak` re-reads on mount, so a page served from cache corrects itself.
  */
 export async function getHomeStreak(): Promise<StreakView | null> {
-  let zone: string | undefined;
-  try {
-    zone = (await cookies()).get(TIME_ZONE_COOKIE)?.value;
-  } catch {
-    return null;
-  }
+  const zone = await currentDayZone();
   const today = dateKeyIn(zone);
   if (!today) return null;
   const { accountId } = await currentAccount();
@@ -775,12 +783,7 @@ export async function getHomeStreak(): Promise<StreakView | null> {
  * time-zone cookie, and the card fetches it then.
  */
 export async function getAccountStreak(): Promise<ProfileStreak | null> {
-  let zone: string | undefined;
-  try {
-    zone = (await cookies()).get(TIME_ZONE_COOKIE)?.value;
-  } catch {
-    return null;
-  }
+  const zone = await currentDayZone();
   const today = dateKeyIn(zone);
   if (!today) return null;
   const { accountId } = await currentAccount();
@@ -795,12 +798,7 @@ export async function getAccountStreak(): Promise<ProfileStreak | null> {
  * time-zone cookie, and the line then shows no count rather than a guess.
  */
 export async function getPlayedTodayCount(): Promise<number | null> {
-  let zone: string | undefined;
-  try {
-    zone = (await cookies()).get(TIME_ZONE_COOKIE)?.value;
-  } catch {
-    return null;
-  }
+  const zone = await currentDayZone();
   const today = dateKeyIn(zone);
   if (!today) return null;
   const { accountId } = await currentAccount();
@@ -930,12 +928,7 @@ export async function getMostPlayedTracks(limit = 5): Promise<PlayerTrack[]> {
  */
 export async function getOnRepeatTracks(limit = 10): Promise<PlayerTrack[]> {
   const { accountId } = await currentAccount();
-  let zone: string | undefined;
-  try {
-    zone = (await cookies()).get(TIME_ZONE_COOKIE)?.value;
-  } catch {
-    zone = undefined;
-  }
+  const zone = await currentDayZone();
   const month = (dateKeyIn(zone) ?? localDateKey()).slice(0, 7);
   const since = new Date(Date.now() - RECENT_DAYS * 86_400_000);
   const [monthRows, states] = await Promise.all([
@@ -1307,12 +1300,7 @@ export type HistoryDay = { date: string; tracks: PlayerTrack[] };
  */
 export async function getListeningHistory(limit = 100): Promise<HistoryDay[]> {
   const { accountId } = await currentAccount();
-  let zone: string | undefined;
-  try {
-    zone = (await cookies()).get(TIME_ZONE_COOKIE)?.value;
-  } catch {
-    zone = undefined;
-  }
+  const zone = await currentDayZone();
   const states = await prisma.trackState.findMany({
     where: { accountId, lastPlayedAt: { not: null }, track: publishedWhere() },
     orderBy: { lastPlayedAt: "desc" },

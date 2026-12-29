@@ -22,7 +22,7 @@
  * and what an error said is PageError (lib/page-error.ts). A
  * new per-person table, tracker or service means a line here first.
  */
-export const POLICY_UPDATED = "22 December 2026";
+export const POLICY_UPDATED = "29 December 2026";
 export const POLICY_CONTACT = "farhanmdada@gmail.com";
 
 const SUMMARY = [
@@ -106,8 +106,8 @@ export default function PrivacyPolicy() {
           your profile is switched on, and when you were first told what friends see.
         </Item>
         <Item title="Your settings.">
-          Your daily goal, which notifications you switched on and your reminder time, and your phone’s time zone,
-          so a reminder set for 9 PM arrives at 9 PM where you are.
+          Your daily goal, which notifications you switched on and your reminder time, your phone’s time
+          zone, and the time zone or city your streak’s day goes by, so a reminder set for 9 PM arrives at 9 PM there.
         </Item>
         <Item title="Notifications.">
           If you turn notifications on, the delivery address your phone’s push service gives us. It identifies the

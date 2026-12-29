@@ -10,7 +10,7 @@
  * an hour: its moments are hourly, since new recitations are written by the
  * import worker and never pass through the server to say so.
  *
- * With `momentsOn` emptied of any one kind this fails, which is the bar.
+ * With `phoneMoments` or `reminderMoments` emptied of any one kind this fails, which is the bar.
  */
 import { momentBetween, type ScheduleSub } from "../lib/push-schedule";
 import {
@@ -22,6 +22,7 @@ import {
   weeklyDue,
 } from "../lib/push-rules";
 import { sunsetMinutes } from "../lib/sunset";
+import { chooseZone, zoneAt } from "../lib/day-zone";
 import { clockIn, dateKeyIn } from "../lib/time-zone";
 
 let failures = 0;
@@ -47,6 +48,13 @@ for (const [i, timeZone] of ZONES.entries()) {
     });
   }
 }
+// Phones away from home: the streak's reminder on Chicago's clock, or on one
+// that takes over midweek; every other kind still on the phone's own.
+for (const [k, remindAt] of REMIND.entries()) {
+  const away = { timeZone: "Europe/London", remindAt, kahf: true, weekly: true, followed: true, disabled: false };
+  subs.push({ ...away, endpoint: `https://push.example.test/home-${k}`, day: { zone: "America/Chicago", city: "Chicago", next: null, nextAt: null } });
+  subs.push({ ...away, endpoint: `https://push.example.test/moves-${k}`, day: chooseZone({ zone: "Asia/Karachi", city: null, next: null, nextAt: null }, "America/Chicago", null, new Date(Date.UTC(2026, 11, 2, 9))) });
+}
 
 // When a recitation was published, for "new from": one at 03:10 UTC on the
 // first day (overnight for the Americas), one mid-afternoon in Chicago.
@@ -59,8 +67,9 @@ const KINDS: Kind[] = ["streak", "kahf", "weekly", "followed"];
 
 function dueAt(sub: ScheduleSub, kind: Kind, t: number): string | null {
   const now = new Date(t);
-  const today = dateKeyIn(sub.timeZone, now)!;
-  const clock = clockIn(sub.timeZone, now)!;
+  const zone = kind === "streak" && sub.day ? zoneAt(sub.day, now)! : sub.timeZone;
+  const today = dateKeyIn(zone, now)!;
+  const clock = clockIn(zone, now)!;
   const m = clock.minutes;
   switch (kind) {
     case "streak":
@@ -130,7 +139,7 @@ for (const [key, tOld] of old.out) {
 for (const [key, t] of neu.out) {
   if (old.out.has(key)) continue;
   const sub = subs[Number(key.split("|")[0])];
-  const late = key.includes("|streak|") && clockIn(sub.timeZone, new Date(t))!.minutes > 23 * 60 + 55;
+  const late = key.includes("|streak|") && clockIn(sub.day ? zoneAt(sub.day, new Date(t))! : sub.timeZone, new Date(t))!.minutes > 23 * 60 + 55;
   if (!late) fail(`${key}: new pass sent where the old one didn't`);
 }
 

@@ -4,6 +4,7 @@ import {
   ChevronRight,
   Download,
   FastForward,
+  Globe,
   Inbox,
   KeyRound,
   LifeBuoy,
@@ -24,6 +25,9 @@ import { SETTINGS_ROW as row, SettingsGroup, SettingsIcon } from "@/components/s
 import { DownloadsRow } from "@/components/account-client";
 import { NotificationsRow } from "@/components/daily-reminder";
 import SkipBreaksRow from "@/components/skip-breaks-row";
+import TimeZoneRow from "@/components/time-zone-row";
+import { NO_DAY_ZONE } from "@/lib/day-zone";
+import { readDayZone } from "@/lib/day-zone-store";
 import ShowProfileRow from "@/components/show-profile-row";
 import { profileSharing } from "@/lib/friends";
 import { getSessionExpiry } from "@/lib/session-role";
@@ -51,7 +55,7 @@ export default async function SettingsPage() {
     currentProfile(),
     getSessionExpiry(),
   ]);
-  const sharing = await profileSharing(accountId);
+  const [sharing, dayZone] = await Promise.all([profileSharing(accountId), readDayZone(accountId)]);
   const isOwner = role === "admin";
   // Written the way the invite wrote it (lib/account.ts).
   const ownCode = isOwner ? null : await currentInviteCode();
@@ -81,6 +85,7 @@ export default async function SettingsPage() {
           streak it changes, and only there (the owner's pick, Nov 2026). */}
       <SettingsGroup title="Listening">
         <NotificationsRow className={row} icon={<SettingsIcon icon={Bell} />} />
+        <TimeZoneRow initial={dayZone ?? NO_DAY_ZONE} className={row} icon={<SettingsIcon icon={Globe} />} />
         <SkipBreaksRow className={row} icon={<SettingsIcon icon={FastForward} />} />
       </SettingsGroup>
 

@@ -8,7 +8,8 @@ import { markToldOfPolicy, toldOfPolicy } from "@/lib/usage-client";
 const AFTER_MS = 2500;
 
 /**
- * Says once, on each phone, that the privacy policy has changed: a circle's
+ * Says once, on each phone, that the privacy policy has changed: the zone
+ * a streak's day goes by (Dec 29 2026, lib/day-zone.ts), a circle's
  * juz (Dec 21 2026, lib/circle-juz.ts), and before it that what broke
  * is now kept when a page fails (lib/page-error.ts). The policy promises this
  * before a change takes effect, and that phone keeps nothing more until it

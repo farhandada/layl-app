@@ -161,6 +161,8 @@ export const TESTER_WRITES: readonly RegExp[] = [
   /^\/api\/streak\/goal$/,
   // Their own picture: an emblem or an Arabic letter, and a colour.
   /^\/api\/account\/avatar$/,
+  // The zone their own streak's day ends in (lib/day-zone.ts).
+  /^\/api\/account\/time-zone$/,
   // Removing themself and everything kept under their account (Privacy).
   /^\/api\/account\/delete$/,
   // The daily reminder for their own streak (lib/push.ts).

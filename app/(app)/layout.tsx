@@ -7,6 +7,7 @@ import HoldReload from "@/components/hold-reload";
 import KeyboardWatch from "@/components/keyboard-watch";
 import InstallPromptCatcher from "@/components/install-prompt-catcher";
 import TimeZoneCookie from "@/components/time-zone-cookie";
+import TravelZone from "@/components/travel-zone";
 import GapSkipLoader from "@/components/gap-skip-loader";
 import DiscoverWarm from "@/components/discover-warm";
 import DiscoverHost from "@/components/discover-host";
@@ -42,6 +43,7 @@ export default async function AppLayout({
         <KeyboardWatch />
         <InstallPromptCatcher />
         <TimeZoneCookie />
+        <TravelZone />
         <GapSkipLoader />
         <DiscoverWarm />
         <DiscoverHost />
