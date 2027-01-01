@@ -13,7 +13,7 @@ import { cache } from "react";
 import { cookies } from "next/headers";
 import { currentAccount } from "@/lib/account";
 import { localDateKey } from "@/lib/local-date";
-import { onRepeatOrder, RECENT_DAYS } from "@/lib/on-repeat";
+import { onRepeatMonths, onRepeatOrder, RECENT_DAYS } from "@/lib/on-repeat";
 import { accountZone } from "@/lib/day-zone-store";
 import { dateKeyIn, TIME_ZONE_COOKIE } from "@/lib/time-zone";
 import { getProfileStreak, getStreak } from "@/lib/listen-days";
@@ -921,7 +921,7 @@ export async function getMostPlayedTracks(limit = 5): Promise<PlayerTrack[]> {
 }
 
 /**
- * Home's On repeat and its See all: this month's plays first, topped up from
+ * Home's On repeat and its See all: this month's plays and last month's fading out, topped up from
  * what was played lately (lib/on-repeat.ts). The month is the phone's, off
  * the time-zone cookie as the streak reads it; before a phone has set one,
  * the server's.
@@ -929,12 +929,12 @@ export async function getMostPlayedTracks(limit = 5): Promise<PlayerTrack[]> {
 export async function getOnRepeatTracks(limit = 10): Promise<PlayerTrack[]> {
   const { accountId } = await currentAccount();
   const zone = await currentDayZone();
-  const month = (dateKeyIn(zone) ?? localDateKey()).slice(0, 7);
+  const today = dateKeyIn(zone) ?? localDateKey();
   const since = new Date(Date.now() - RECENT_DAYS * 86_400_000);
   const [monthRows, states] = await Promise.all([
     prisma.trackListenMonth.findMany({
-      where: { accountId, month, track: publishedWhere() },
-      select: { trackId: true, plays: true },
+      where: { accountId, month: { in: onRepeatMonths(today) }, track: publishedWhere() },
+      select: { trackId: true, month: true, plays: true },
     }),
     // Both what this month's rows need for ties and the top-up: anything
     // this month was played this month, so the last 31 days hold it all.
@@ -943,7 +943,7 @@ export async function getOnRepeatTracks(limit = 10): Promise<PlayerTrack[]> {
       select: { trackId: true, playCount: true, lastPlayedAt: true },
     }),
   ]);
-  const ids = onRepeatOrder(monthRows, states, limit);
+  const ids = onRepeatOrder(monthRows, states, limit, today);
   if (ids.length === 0) return [];
   const tracks = await prisma.track.findMany({
     where: { id: { in: ids } },

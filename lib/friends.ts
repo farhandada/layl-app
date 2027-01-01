@@ -34,7 +34,7 @@ import { zoneAt } from "@/lib/day-zone";
 import { DAY_ZONE_SELECT, dayZoneOf } from "@/lib/day-zone-store";
 import { friendStreak } from "@/lib/friend-streak";
 import { newInviteCode, normalizeInviteCode } from "@/lib/invite-code";
-import { onRepeatOrder, RECENT_DAYS } from "@/lib/on-repeat";
+import { onRepeatMonths, onRepeatOrder, RECENT_DAYS } from "@/lib/on-repeat";
 import { DEFAULT_GOAL_SECONDS } from "@/lib/streak";
 import { dateKeyIn } from "@/lib/time-zone";
 import type { Role } from "@/lib/auth";
@@ -100,7 +100,7 @@ export type FriendProfile = Who & {
         bestDays: number;
         /** Most listened this month, first to fifth. Order only. */
         reciters: { id: string; name: string; photoUrl: string | null }[];
-        /** Most on repeat this month, ids in order; the page reads the tracks as the viewer. */
+        /** Most on repeat lately (lib/on-repeat.ts), ids in order; the page reads the tracks as the viewer. */
         onRepeatIds: string[];
       }
   );
@@ -124,7 +124,8 @@ export async function getFriendProfile(viewerId: string, otherId: string, now: D
   const accountId = account.id;
   const zone = zoneAt(dayZoneOf(account), now) ?? (await zoneOf(accountId));
   const theirToday = dateKeyIn(zone ?? undefined, now);
-  const month = (theirToday ?? circleToday(now)).slice(0, 7);
+  const today = theirToday ?? circleToday(now);
+  const month = today.slice(0, 7);
   const since = new Date(now.getTime() - (RECENT_DAYS + 1) * 86_400_000);
   const [days, byReciter, monthPlays, states] = await Promise.all([
     prisma.listenDay.findMany({ where: { accountId }, select: { date: true, secondsListened: true, goalSeconds: true, forgiven: true, wonBack: true, restoring: true } }),
@@ -136,8 +137,8 @@ export async function getFriendProfile(viewerId: string, otherId: string, now: D
       take: PROFILE_RECITERS,
     }),
     prisma.trackListenMonth.findMany({
-      where: { accountId, month, track: { publishedAt: { not: null }, reciter: { hiddenAt: null } } },
-      select: { trackId: true, plays: true },
+      where: { accountId, month: { in: onRepeatMonths(today) }, track: { publishedAt: { not: null }, reciter: { hiddenAt: null } } },
+      select: { trackId: true, month: true, plays: true },
     }),
     prisma.trackState.findMany({
       where: { accountId, playCount: { gt: 0 }, lastPlayedAt: { gte: since }, track: { publishedAt: { not: null }, reciter: { hiddenAt: null } } },
@@ -155,7 +156,7 @@ export async function getFriendProfile(viewerId: string, otherId: string, now: D
     shown: true,
     ...friendStreak(days, account.dailyGoalSeconds ?? DEFAULT_GOAL_SECONDS, { zoneToday: theirToday, circleDay: circleToday(now) }),
     reciters: ranked.flatMap((id) => byId.get(id) ?? []),
-    onRepeatIds: onRepeatOrder(monthPlays, states, PROFILE_ON_REPEAT, now),
+    onRepeatIds: onRepeatOrder(monthPlays, states, PROFILE_ON_REPEAT, today, now),
   };
 }
 

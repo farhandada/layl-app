@@ -1,41 +1,70 @@
 /**
- * On repeat: what this person has been playing most this month (the owner,
+ * On repeat: what this person has been playing most lately (the owner,
  * Dec 16 2026: "i haven't listened to those jawns in a while"). It used to
  * rank TrackState.playCount, an all-time total, so a recitation played twenty
  * times in November stayed on top for good. They picked 3 of three: count
- * each month's plays (TrackListenMonth) and rank this month's, like Spotify's
- * — over "only what was played in the last 30 days" and "an all-time count
- * that fades".
+ * each month's plays (TrackListenMonth) and rank those, like Spotify's.
  *
- * The month starts empty (on the 1st, and on the day this shipped), so the
- * rows after this month's are topped up from what was played lately
- * (`RECENT_DAYS`), never from the all-time total alone: something not played
- * in a month does not come back to fill a gap. Pure; the query is
- * `getOnRepeatTracks` in lib/queries.ts. `pnpm test:on-repeat`.
+ * **Last month's plays fade out across this one** (the owner, Jan 1 2027:
+ * "on repeat is showing stuff i just played … did we reset at new years",
+ * then "Fade it out"). Ranked on this month alone, the 1st put anything
+ * played once that day above all of December. Last month's plays now count
+ * in full on the 1st and for nothing on the last day, so the order at the end
+ * of a month is the order the next one opens with: no reset.
+ *
+ * Whatever a month holds, something not played for `RECENT_DAYS` is out: the
+ * complaint of Dec 16. So a carried play counts only for a recitation played
+ * since then, and so does the top-up that fills the rows left. Pure; the
+ * queries are `getOnRepeatTracks` (lib/queries.ts) and `getFriendProfile`
+ * (lib/friends.ts). `pnpm test:on-repeat`.
  */
 
-/** How far back a top-up reaches: a month, as the name says. */
+/** How long something stays On repeat without being played. */
 export const RECENT_DAYS = 30;
 
-export type MonthPlays = { trackId: string; plays: number };
+export type MonthPlays = { trackId: string; month: string; plays: number };
 export type PlayedState = { trackId: string; playCount: number; lastPlayedAt: Date | null };
 
+/** The two months ranked on `today` ("YYYY-MM-DD"): its own, then the one before. */
+export function onRepeatMonths(today: string): [string, string] {
+  const [y, m] = today.split("-").map(Number);
+  const before = m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, "0")}`;
+  return [today.slice(0, 7), before];
+}
+
+/** What one of last month's plays is worth on `today`: 1 on the 1st, 0 on the month's last day. */
+export function carriedWeight(today: string): number {
+  const [y, m, d] = today.split("-").map(Number);
+  const days = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return (days - d) / (days - 1);
+}
+
+/** `today` is the listener's own date (lib/day-zone.ts), never the server's. */
 export function onRepeatOrder(
-  month: MonthPlays[],
+  rows: MonthPlays[],
   states: PlayedState[],
   limit: number,
+  today: string,
   now: Date = new Date(),
 ): string[] {
   const last = new Map(states.map((s) => [s.trackId, s.lastPlayedAt?.getTime() ?? 0]));
-  const ranked = month
-    .filter((m) => m.plays > 0)
-    // More plays this month first; between equals, the one played last.
-    .sort((a, b) => b.plays - a.plays || (last.get(b.trackId) ?? 0) - (last.get(a.trackId) ?? 0))
-    .map((m) => m.trackId);
-  const ids = ranked.slice(0, limit);
+  const since = now.getTime() - RECENT_DAYS * 86_400_000;
+  const [month, before] = onRepeatMonths(today);
+  const carried = carriedWeight(today);
+
+  const score = new Map<string, number>();
+  for (const r of rows) {
+    const worth =
+      r.month === month ? r.plays : r.month === before && (last.get(r.trackId) ?? 0) >= since ? r.plays * carried : 0;
+    if (worth > 0) score.set(r.trackId, (score.get(r.trackId) ?? 0) + worth);
+  }
+  const ids = [...score]
+    // Most played first; between equals, the one played last.
+    .sort(([a, x], [b, y]) => y - x || (last.get(b) ?? 0) - (last.get(a) ?? 0))
+    .map(([id]) => id)
+    .slice(0, limit);
   if (ids.length >= limit) return ids;
 
-  const since = now.getTime() - RECENT_DAYS * 86_400_000;
   const taken = new Set(ids);
   const topUp = states
     .filter((s) => s.playCount > 0 && !taken.has(s.trackId) && (s.lastPlayedAt?.getTime() ?? 0) >= since)

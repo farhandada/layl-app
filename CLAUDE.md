@@ -662,8 +662,10 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   `staleTimes` comment before raising it. **A deploy must not empty the phone**
   (`warmShell`); `pnpm test:sw` after touching the worker.
 - **Each kind of list has one home across tabs**; previews link with See all.
-- **On repeat is this month's plays** (`TrackListenMonth`, `lib/on-repeat.ts`,
-  the owner's pick 3, Dec 16 2026), topped up from the last 30 days, never
+- **On repeat is this month's plays, last month's fading out** across it
+  (`TrackListenMonth`, `lib/on-repeat.ts`; the owner, Dec 16 2026 and Jan 1
+  2027): full on the 1st, nothing on the last day, so no month resets it.
+  Anything not played in 30 days is out; topped up from those 30 days, never
   all-time. Kept by month, never by day (the day sheet's rule). Whether Home
   is a new account's still reads all-time (`pnpm test:on-repeat`).
 - Home, Library, Search, first-open, sign-in, streak (moon of 14 days),

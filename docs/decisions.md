@@ -6054,7 +6054,18 @@ things; the owner asked for 1 to 4 fixed and stills for 5 to 7.
   ten. The owner's rule of Nov 2026 allowed a recitation in two sections of
   one screen; it still may be (Recently added is untouched: it answers
   "what is new"). `pnpm test:home-shelves`.
-- **On repeat is this month's plays** (`TrackListenMonth`,
+- **On repeat is this month's plays, last month's fading out** (Jan 1 2027,
+  `carriedWeight`). The owner, on the 1st: "on repeat is shoiwng stuff i just
+  played. isnt that wrong. did we reset at new years or sum". The month had
+  started empty, so one play that day outranked all of December, and would
+  have on every 1st. Offered: carry last month's plays and fade them as the
+  month goes on. "Fade it out". Weight runs from 1 on the 1st to 0 on the last
+  day, so the last day's order is the order the 1st opens with. A carried play
+  counts only if the recitation was played in the last 30 days, or a December
+  favourite dropped since would lead mid-January (the Dec 16 complaint,
+  below). Friends' profiles use the same ranking; the privacy policy says
+  "this month and last" (1 January 2027, `TOLD` "repeat").
+- **On repeat is counted by month** (`TrackListenMonth`,
   `lib/on-repeat.ts`, `getOnRepeatTracks`, Dec 16 2026). The owner: "i
   haven't listened to those jawns in a while". It ranked
   `TrackState.playCount`, an all-time total, so November's favourites held

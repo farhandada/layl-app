@@ -22,7 +22,7 @@
  * and what an error said is PageError (lib/page-error.ts). A
  * new per-person table, tracker or service means a line here first.
  */
-export const POLICY_UPDATED = "29 December 2026";
+export const POLICY_UPDATED = "1 January 2027";
 export const POLICY_CONTACT = "farhanmdada@gmail.com";
 
 const SUMMARY = [
@@ -197,7 +197,7 @@ export default function PrivacyPolicy() {
           Your friends are the people in your circles and anyone you joined through a friend link, yours or
           theirs. A friend can open your profile: your name and picture, your current streak and your best
           one, the reciters you listened to most this month in order, and the three recitations you played
-          most this month in order. Not how many minutes or plays, not your goal, not which days or when. Nobody
+          most this month and last in order. Not how many minutes or plays, not your goal, not which days or when. Nobody
           sees it until you have been shown this, and Settings has a switch, Show my profile, that turns it off;
           with it off a friend sees your name and picture only. Anyone who opens a friend link sees the name
           of whose it is. Removing a friend who came by link ends it for both of you, and leaving a circle ends
