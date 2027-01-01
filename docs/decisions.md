@@ -1319,6 +1319,10 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   the next one counted down; the celebration pops the count beside "Full
   moon". The glow that grew past day 14 and the ring per thirty days went
   with this. `/?streak-demo=14` and `=15` show both sides of it.
+  The Full moons row opens on the newest and is the finger's after that: an
+  inline `ref` scrolled it on every draw, and the sheet redraws each second a
+  recitation plays, so once a 3rd moon made the row wider than the screen it
+  kept jumping back (the owner, Dec 31 2026). `pnpm test:phone moonrow`.
 - **Each kind of list has one home, across the tabs.** The owner's rule
   (Nov 2026): a recitation can appear in two sections of one screen, but the
   same *section* must not turn up on several tabs. Home has the streak, Pick

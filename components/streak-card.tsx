@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Check } from "lucide-react";
 import BottomSheet from "@/components/bottom-sheet";
 import StreakMoon, { MoonBeads, MoonTally } from "@/components/streak-moon";
@@ -232,6 +232,13 @@ function FullMoons({ moons, days }: { moons: string[]; days: number }) {
   const toNext = FULL_MOON_DAYS - day;
   // On the day a moon is earned it is the newest tile; the next begins tomorrow.
   const filling = day > 0 && toNext > 0;
+  // Opens on the newest, which is what was just earned, and then is the
+  // finger's: said on every draw, it threw the row back to the newest each
+  // second a recitation played (the owner, Dec 31 2026).
+  const row = useRef<HTMLOListElement>(null);
+  useLayoutEffect(() => {
+    if (row.current) row.current.scrollLeft = row.current.scrollWidth;
+  }, [moons.length]);
   return (
     <div className="mt-5">
       <div className="flex items-baseline justify-between">
@@ -239,11 +246,8 @@ function FullMoons({ moons, days }: { moons: string[]; days: number }) {
         <MoonTally count={moons.length} className="text-[13px]" />
       </div>
       <ol
+        ref={row}
         className="-mx-5 mt-3 flex gap-2 overflow-x-auto px-5 pb-1"
-        // Opens on the newest, which is what was just earned.
-        ref={(el) => {
-          if (el) el.scrollLeft = el.scrollWidth;
-        }}
       >
         {moons.map((date, i) => (
           <li key={date} className="w-[30%] min-w-[96px] shrink-0 rounded-2xl bg-bg/60 px-1 pt-3.5 pb-3 text-center">

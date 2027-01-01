@@ -4302,6 +4302,61 @@ async function checkLongTimes(browser: Browser) {
   }
 }
 
+/**
+ * The streak sheet's Full moons row stays where it was slid to (the owner, Dec
+ * 31 2026: "the full moon thing still tweaking", on 3 moons and a 4th to
+ * come, the first count too wide for the screen). Every redraw of the sheet
+ * sent it back to the newest, and it redraws each second a recitation plays.
+ */
+async function checkMoonRow(browser: Browser) {
+  await import("dotenv/config");
+  const { newInviteCode } = await import("../lib/invite-code");
+  const { prisma } = await import("../lib/prisma");
+  const { createSessionToken, SESSION_COOKIE } = await import("../lib/auth");
+  if (!/@(localhost|127\.0\.0\.1)/.test(process.env.DATABASE_URL ?? "")) throw new Error("moonrow writes rows: local database only");
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago" }).format(new Date());
+  const a = await prisma.account.create({
+    data: { name: "Moonrow Me", role: "listener", inviteCode: newInviteCode(), avatar: "initial::green", profileNoticeAt: new Date(), createdAt: new Date(Date.now() - 60 * 864e5) },
+  });
+  try {
+    // 44 days: three full moons, and two days into the fourth.
+    await prisma.listenDay.createMany({
+      data: Array.from({ length: 44 }, (_, d) => ({ accountId: a.id, date: new Date(Date.parse(today) - d * 864e5).toISOString().slice(0, 10), playCount: 3, secondsListened: 1200 })),
+    });
+    const context = await browser.newContext({ ...DEVICE });
+    await context.addInitScript({ content: "window.__name = (f) => f;" });
+    await context.addCookies([
+      { name: SESSION_COOKIE, value: await createSessionToken("listener", a.id), url: BASE },
+      { name: "tz", value: encodeURIComponent("America/Chicago"), url: BASE },
+    ]);
+    const page = await context.newPage();
+    page.setDefaultTimeout(10_000);
+    await page.goto(`${BASE}/`);
+    await page.waitForTimeout(1500);
+    await page.locator('button[aria-label$="Open streak."]').first().tap();
+    await page.waitForTimeout(900);
+    const row = page.locator('[role="dialog"] ol').last();
+    const at = () => row.evaluate((e) => ({ left: Math.round(e.scrollLeft), end: e.scrollWidth - e.clientWidth }));
+    const says = (await row.innerText()).replace(/\s+/g, " ");
+    check("moonrow: three earned and the 4th in 12 days", /1st .*2nd .*3rd .*In 12 days 4th/.test(says), says);
+    const opened = await at();
+    check("moonrow: it opens on the newest", opened.end > 20 && Math.abs(opened.left - opened.end) <= 2, JSON.stringify(opened));
+    if (process.env.PHONE_SHOT) await page.screenshot({ path: `${process.env.PHONE_SHOT}-moonrow.png` });
+    await row.evaluate((e) => { e.scrollLeft = 0; });
+    // What a return to the app does, and each second of a recitation: redraw.
+    const redrawn = page.waitForResponse((r) => r.url().includes("/api/plays/stats"));
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await redrawn;
+    await page.waitForTimeout(500);
+    const after = await at();
+    check("moonrow: slid back to the first, it stays there", after.left === 0, JSON.stringify(after));
+    if (process.env.PHONE_SHOT) await page.screenshot({ path: `${process.env.PHONE_SHOT}-moonrow-back.png` });
+    await context.close();
+  } finally {
+    await prisma.account.delete({ where: { id: a.id } });
+  }
+}
+
 async function main() {
   const browser = await launchWebKit({ headless: !headed });
   const want = (name: string) => only.length === 0 || only.includes(name);
@@ -4309,6 +4364,7 @@ async function main() {
     console.log(`WebKit ${browser.version()} as ${DEVICE.viewport.width}x${DEVICE.viewport.height}, ${BASE}, surah ${SURAH}\n`);
     if (want("ingate")) await checkInAppGate(browser);
     if (want("longtimes")) await checkLongTimes(browser);
+    if (want("moonrow")) await checkMoonRow(browser);
     if (want("circlejoin")) await checkCircleJoin(browser);
     if (want("friends")) await checkFriends(browser);
     if (want("feedback")) await checkFeedback(browser);
