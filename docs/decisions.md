@@ -2203,6 +2203,27 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   paused lets the load go) fails on the first check without the fix.
   Not covered: the newer-build case itself (no way to serve a second build
   locally); it goes through the same `doMpaNavigation`.
+- **An update says it is one** (`askWhyNot`, `lib/build-check.ts`;
+  `components/held-screen.tsx`, `update-screen.tsx`, `say-why-not.tsx`; Dec 31
+  2026). The owner: while an update goes out "im not able to press on some
+  stuff and it says couldn't load. in that instance could we say something
+  different". Measured first: two weeks of Caddy's log held one 502, because
+  it holds a request up to 60s while the app restarts (about 55s), so a tap is
+  not refused but waits. Two production builds swapped behind a stand-in for
+  Caddy (`scripts/test-update-swap.ts`) then showed what a phone got, during
+  and just after alike: **an empty page**. Next 16.4 clears a screen whose
+  grey shapes were already up when another build answers, and never makes the
+  full load it means to (render-tree.js, exit 2); why it doesn't was not
+  found. Where a screen's own file is gone (404) it was `error.tsx`,
+  "Couldn't load this", whose Try again could never work.
+  Now `/api/build` alone is not held by Caddy: 502-504 from it is "updating",
+  another build is "updated", anything else keeps the old words. A tap
+  unanswered for 2.5s, or a page empty for 0.6s, asks. The new build is
+  loaded by itself unless a recitation is sounding or paused part way; then
+  there is Reload, which `leave()` lets through the hold. After 3 minutes down
+  it stops saying "updating". **A crash restart reads the same as an update**:
+  both are the app not answering. With the fix out the swap fails 8 of 9.
+  Saves, follows and joins keep their own messages (not asked for).
 - **An app left open picks up a new build where no one sees it**
   (`lib/build-check.ts`, `/api/build`, Dec 7 2026). A friend's phone played
   the Discover overlap fixed at 09:00 at 12:41: their Ar-Rahman 1-25 is

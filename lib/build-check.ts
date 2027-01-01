@@ -59,6 +59,67 @@ export function newerBuild(status: number, redirected: boolean, body: unknown, o
   return build;
 }
 
+/**
+ * Why something didn't load, when an update could be the reason.
+ *
+ * Jan 1 2027, the owner: while an update goes out "it says couldn't load…
+ * could we say something different". Reproduced on a production build: with
+ * the old build's files gone, a tap on a screen not yet opened drew "Couldn't
+ * load this", and its Try again could never work. During the restart itself
+ * Caddy holds every request (one 502 in two weeks of its log), so a tap sat
+ * on the grey shapes with nothing said. /api/build alone is not held
+ * (deploy/Caddyfile), so a gateway error from it means the app is down now.
+ *
+ * - `updating`: the server isn't answering behind Caddy;
+ * - `updated`: it runs another build than this page;
+ * - `same`: it is up, on this page's own build;
+ * - `unknown`: no signal, no answer in time, anything else. Never an update.
+ */
+export type WhyNot = "updating" | "updated" | "same" | "unknown";
+
+/** What an answer from /api/build says. Pure, for the test. */
+export function whyNot(status: number, redirected: boolean, body: unknown, own: string): WhyNot {
+  if (redirected) return "unknown";
+  if (status >= 502 && status <= 504) return "updating";
+  if (newerBuild(status, redirected, body, own)) return "updated";
+  return status === 200 && (body as { build?: unknown } | null)?.build === own ? "same" : "unknown";
+}
+
+const ANSWER_WITHIN_MS = 5000;
+let askingWhy: Promise<WhyNot> | null = null;
+
+/** Asks the server. One question at a time, however many things failed at once. */
+export function askWhyNot(): Promise<WhyNot> {
+  askingWhy ??= fetch("/api/build", { cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(ANSWER_WITHIN_MS) })
+    .then(async (res) => {
+      const body: unknown = await res.json().catch(() => null);
+      const why = whyNot(res.status, res.type === "opaqueredirect" || res.redirected, body, OWN_BUILD);
+      if (why === "updated") markStale((body as { build: string }).build);
+      return why;
+    })
+    .catch((): WhyNot => "unknown")
+    .finally(() => {
+      askingWhy = null;
+    });
+  return askingWhy;
+}
+
+/** Whether loading the new build now takes nothing from the listener, and hasn't just been tried. */
+export function freeToLoad(): boolean {
+  return !sounding() && !pausedPartWay() && !alreadyReloadedFor();
+}
+
+let leaving = false;
+
+/** A full page load on purpose is coming: lib/hold-reload.ts lets it through. */
+export function leave(): void {
+  leaving = true;
+}
+
+export function isLeaving(): boolean {
+  return leaving;
+}
+
 let stale = false;
 let serverBuild: string | null = null;
 
@@ -76,7 +137,9 @@ function alreadyReloadedFor(): boolean {
   }
 }
 
-async function reloadFromNetwork(): Promise<void> {
+/** Loads the server's build, on this screen or at `url`. */
+export async function loadNewBuild(url: string = window.location.href): Promise<void> {
+  leave();
   try {
     sessionStorage.setItem(RELOADED_FOR, serverBuild ?? "held");
   } catch {
@@ -86,12 +149,14 @@ async function reloadFromNetwork(): Promise<void> {
   try {
     // The worker's copy of this page is the old build's; without it the
     // load goes to the network and comes back new.
-    for (const key of await caches.keys()) await (await caches.open(key)).delete(window.location.href);
+    for (const key of await caches.keys()) await (await caches.open(key)).delete(url);
     void navigator.serviceWorker?.getRegistration().then((r) => r?.update()).catch(() => {});
   } catch {
     // No Cache API: the load still goes, Next's own check finishes the job.
   }
-  window.location.reload();
+  // An address differing only by its #part would not load at all.
+  if (new URL(url, window.location.href).href === window.location.href) window.location.reload();
+  else window.location.assign(url);
 }
 
 /** Installs the check; returns its removal. */
@@ -104,7 +169,7 @@ export function watchForNewBuild(): () => void {
     if (gone) return;
     if (reloadNow({ stale, hidden: document.hidden, sounding: sounding(), pausedPartWay: pausedPartWay(), alreadyFor: alreadyReloadedFor() })) {
       gone = true;
-      void reloadFromNetwork();
+      void loadNewBuild();
     }
   };
 

@@ -1,7 +1,8 @@
 "use client";
 
-import { Component, lazy, Suspense, useState, type ComponentType, type LazyExoticComponent, type ReactNode } from "react";
-import { useToast } from "@/components/toast-provider";
+import { Component, lazy, Suspense, useEffect, useState, type ComponentType, type LazyExoticComponent, type ReactNode } from "react";
+import { useSayWhyNot } from "@/components/say-why-not";
+import { askWhyNot } from "@/lib/build-check";
 import { countPageError } from "@/lib/usage-client";
 
 type Closes = { onClose: (changed: boolean) => void };
@@ -24,6 +25,10 @@ export function isMissingFile(error: unknown): boolean {
  * React has nowhere to put that failure but the nearest boundary, and the
  * player is drawn in the layout, above error.tsx, so there was none.
  *
+ * After an update the word is that, with Reload: asking again can't bring a
+ * file the server no longer has (`useSayWhyNot`). While one is going out the
+ * file is held, not refused, so a slow one asks why (`StillComing`).
+ *
  * `lazy` keeps a failure for good, so a boundary alone would close the sheet
  * on every later tap as well: the next opening gets a new `lazy`, which asks
  * for the file again (the bundler forgets a file that failed).
@@ -34,19 +39,18 @@ export function latePart<P extends Closes>(load: Load<P>) {
   let current = lazy(load);
 
   function LatePart(props: P) {
-    const toast = useToast();
+    const sayWhyNot = useSayWhyNot();
     // The one this opening began with: swapping it under an open sheet would
     // build the sheet again from nothing.
     const [Part] = useState<LazyExoticComponent<ComponentType<P>>>(() => current);
+    const giveUp = () => {
+      current = lazy(load);
+      void sayWhyNot();
+      props.onClose(false);
+    };
     return (
-      <MissingFile
-        onMissing={() => {
-          current = lazy(load);
-          toast("Couldn’t open. Try again.", { failed: true });
-          props.onClose(false);
-        }}
-      >
-        <Suspense fallback={null}>
+      <MissingFile onMissing={giveUp}>
+        <Suspense fallback={<StillComing onUpdating={giveUp} />}>
           <Part {...props} />
         </Suspense>
       </MissingFile>
@@ -58,6 +62,28 @@ export function latePart<P extends Closes>(load: Load<P>) {
     load().catch(() => {});
   };
   return LatePart;
+}
+
+/** How long a file may take before it is worth asking whether an update holds it. */
+const SLOW_MS = 2500;
+
+/** Draws nothing; gives up on the part only where an update is going out. */
+function StillComing({ onUpdating }: { onUpdating: () => void }) {
+  useEffect(() => {
+    let gone = false;
+    const timer = setTimeout(() => {
+      void askWhyNot().then((why) => {
+        if (!gone && why === "updating") onUpdating();
+      });
+    }, SLOW_MS);
+    return () => {
+      gone = true;
+      clearTimeout(timer);
+    };
+    // Once per opening: the parent's closure is new on every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return null;
 }
 
 class MissingFile extends Component<{ onMissing: () => void; children: ReactNode }, { error: unknown }> {

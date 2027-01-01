@@ -56,6 +56,19 @@
 		max_size 512MB
 	}
 
+	# Which build is running, asked by a phone when something won't load
+	# (lib/build-check.ts). The one address not held below: a 502 here, at
+	# once, is how the app knows to say "Layl is updating".
+	@build path /api/build
+	handle @build {
+		reverse_proxy app:3000 {
+			lb_try_duration 0s
+			transport http {
+				dial_timeout 2s
+			}
+		}
+	}
+
 	reverse_proxy app:3000 {
 		# Every deploy stops the app and starts the new image, and Next plus
 		# `prisma migrate deploy` take tens of seconds to come up on a quarter

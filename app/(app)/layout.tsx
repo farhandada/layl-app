@@ -4,6 +4,7 @@ import ToastProvider from "@/components/toast-provider";
 import StreakCelebration from "@/components/streak-celebration";
 import RefreshOnOpen from "@/components/refresh-on-open";
 import HoldReload from "@/components/hold-reload";
+import HeldScreen from "@/components/held-screen";
 import KeyboardWatch from "@/components/keyboard-watch";
 import InstallPromptCatcher from "@/components/install-prompt-catcher";
 import TimeZoneCookie from "@/components/time-zone-cookie";
@@ -40,6 +41,7 @@ export default async function AppLayout({
         {/* A deploy or a dropped connection must not reload the page under
             a playing recitation (lib/hold-reload.ts). */}
         <HoldReload />
+        <HeldScreen />
         <KeyboardWatch />
         <InstallPromptCatcher />
         <TimeZoneCookie />

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { useToast } from "@/components/toast-provider";
+import { useSayWhyNot } from "@/components/say-why-not";
 import { watchForNewBuild } from "@/lib/build-check";
 import { holdReloadWhilePlaying } from "@/lib/hold-reload";
 
@@ -10,8 +10,8 @@ import { holdReloadWhilePlaying } from "@/lib/hold-reload";
  * and loads a new build where no one sees it (lib/build-check.ts).
  */
 export default function HoldReload() {
-  const toast = useToast();
-  useEffect(() => holdReloadWhilePlaying(() => toast("Couldn't open. Try again.", { failed: true })), [toast]);
+  const sayWhyNot = useSayWhyNot();
+  useEffect(() => holdReloadWhilePlaying(() => void sayWhyNot()), [sayWhyNot]);
   useEffect(() => watchForNewBuild(), []);
   return null;
 }
