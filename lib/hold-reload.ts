@@ -29,7 +29,7 @@
  * so it is marked stale and reloads itself the next time it is hidden with
  * nothing playing, where no one sees it (lib/build-check.ts decides when).
  */
-import { markStale, sounding } from "@/lib/build-check";
+import { isLeaving, leave, markStale, sounding } from "@/lib/build-check";
 
 type NavigateEventLike = Event & {
   navigationType: string;
@@ -38,11 +38,9 @@ type NavigateEventLike = Event & {
   destination: { sameDocument: boolean; url: string };
 };
 
-let leaving = false;
-
 /** A full page load on purpose (signing out), never held back. */
 export function leaveTo(url: string): void {
-  leaving = true;
+  leave();
   window.location.replace(url);
 }
 
@@ -68,7 +66,7 @@ export function holdReloadWhilePlaying(onHeld: () => void): () => void {
     const hold = shouldHold(
       { navigationType: e.navigationType, cancelable: e.cancelable, userInitiated: e.userInitiated, sameDocument: e.destination.sameDocument, sameOrigin },
       sounding(),
-      leaving,
+      isLeaving(),
     );
     if (!hold) return;
     e.preventDefault();

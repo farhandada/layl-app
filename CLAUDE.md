@@ -365,6 +365,12 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   asked on open and on return, reloaded hidden with nothing sounding and no
   recitation paused part way (its lock-screen tile). `/api/build` reads no
   DB. `pnpm test:phone build`.
+- **An update says it is one, and only when it is** (`askWhyNot`,
+  `lib/build-check.ts`; `components/held-screen.tsx`): `/api/build` is the one
+  address Caddy doesn't hold, so never add a retry to it. Next leaves a tapped
+  screen empty when a new build answers; the notice loads it, or offers Reload
+  under a recitation. `pnpm test:page-errors update`,
+  `scripts/test-update-swap.ts` (two real builds).
 - Downloads live in the Cache API, served by the worker with Range
   (`lib/downloads.ts`). R2 needs `pnpm r2:cors --apply https://<site>`.
 - **Library and Downloaded open with no signal once something is
