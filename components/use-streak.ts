@@ -23,7 +23,7 @@ import type { StreakView } from "@/lib/streak";
  * arrives. An unknown streak is drawn blank, never as zero: "0 days" on a
  * day with a streak of one was seen offline.
  */
-export function useStreak(initial: StreakView | null = null): [StreakView | null, () => void] {
+export function useStreak(initial: StreakView | null = null): [StreakView | null, () => void, (view: StreakView) => void] {
   const [view, setView] = useState<StreakView | null>(initial);
 
   const load = useCallback(() => {
@@ -50,8 +50,8 @@ export function useStreak(initial: StreakView | null = null): [StreakView | null
   }, [load]);
 
   const live = useLiveToday(view?.todaySeconds ?? null);
-  if (!view || live === null || live === view.todaySeconds) return [view, load];
+  if (!view || live === null || live === view.todaySeconds) return [view, load, setView];
   const onServer = Math.max(view.todaySeconds, knownTodaySeconds(localDateKey()));
   const todaySeconds = onServer >= view.goalSeconds ? live : Math.min(live, view.goalSeconds - 1);
-  return [{ ...view, todaySeconds }, load];
+  return [{ ...view, todaySeconds }, load, setView];
 }

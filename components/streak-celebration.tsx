@@ -4,6 +4,22 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import StreakMoon, { litPath, MoonTally } from "@/components/streak-moon";
 import StreakWeek from "@/components/streak-week";
+import { StreakWon } from "@/components/streak-restore";
+import {
+  bump,
+  easeIn,
+  easeInOut,
+  easeOut,
+  LandingRing,
+  leavingAt,
+  MOON_AT,
+  NIGHT_SKY,
+  Sea,
+  seg,
+  Stars,
+  useGoOn,
+  useLeaving,
+} from "@/components/streak-scene";
 import { useStreak } from "@/components/use-streak";
 import { usePlayer } from "@/components/player-provider";
 import { useAccountId, useRole } from "@/components/role-provider";
@@ -13,7 +29,6 @@ import { useToast } from "@/components/toast-provider";
 import { ReminderOffer } from "@/components/daily-reminder";
 import { FULL_MOON_DAYS, isMilestone, moonDay, moonFraction, sundayWeek } from "@/lib/streak";
 import { trackDisplayTitle } from "@/lib/types";
-import { glade, wavePath } from "@/lib/moon-water";
 import { nowPlayingHeld } from "@/lib/now-playing";
 
 /**
@@ -31,25 +46,13 @@ import { nowPlayingHeld } from "@/lib/now-playing";
  * Replaces the "3-day streak!" toast, Nov 2026.
  */
 
-/**
- * Where the moon's centre stands once risen. 37dvh until Dec 1 2026, which
- * left a band of bare sky between it and the water and pushed the count up
- * under the clock; lowered so the moon sits over the sea it rose from
- * (1 of mockups/streak-moon, the owner's pick).
- */
-export const MOON_AT = "43dvh";
-
-/**
- * The moment's sky, shared with the scene the streak reminder opens
- * (components/streak-waiting.tsx), so the two are one place.
- */
-export const NIGHT_SKY =
-  "bg-[linear-gradient(#080d13,rgba(8,13,19,0)_16dvh),radial-gradient(100%_60%_at_50%_38%,#10283b_0%,#070c12_70%)]";
-
 const PENDING_BASE = "layl:streak-pending";
 const SHOWN_BASE = "layl:streak-shown";
+/** Apart from the day's own moment: a day begun at one and then restored has both. */
+const WON_BASE = "layl:streak-won";
 
-type Pending = { date: string; streakDays: number };
+type Earned = { streakDays: number; wonBack?: boolean };
+type Pending = Earned & { date: string };
 
 function read<T>(key: string): T | null {
   try {
@@ -69,7 +72,7 @@ function write(key: string, value: unknown) {
 }
 
 export default function StreakCelebration() {
-  const [showing, setShowing] = useState<number | null>(null);
+  const [showing, setShowing] = useState<Earned | null>(null);
   // Per account, like the streak itself: one phone signed in as the owner
   // and later as a tester — or as two testers — must not have one's moment
   // hide the other's. The owner keeps the "admin" key it was stored under.
@@ -95,26 +98,26 @@ export default function StreakCelebration() {
 
   useEffect(() => {
     const PENDING_KEY = `${PENDING_BASE}:${who}`;
-    const SHOWN_KEY = `${SHOWN_BASE}:${who}`;
     // Shown at most once a day, however many tabs or reloads.
-    const show = (streakDays: number) => {
+    const show = ({ streakDays, wonBack }: Earned) => {
+      const SHOWN_KEY = `${wonBack ? WON_BASE : SHOWN_BASE}:${who}`;
       const today = localDateKey();
       if (read<string>(SHOWN_KEY) === today) return;
       write(SHOWN_KEY, today);
       write(PENDING_KEY, null);
-      setShowing(streakDays);
+      setShowing({ streakDays, wonBack });
     };
     const showPending = () => {
       if (document.visibilityState !== "visible") return;
       const pending = read<Pending>(PENDING_KEY);
       if (!pending) return;
-      if (pending.date === localDateKey()) show(pending.streakDays);
+      if (pending.date === localDateKey()) show(pending);
       else write(PENDING_KEY, null);
     };
 
-    const stop = onStreakEarned(({ streakDays }) => {
-      if (document.visibilityState === "visible") show(streakDays);
-      else write(PENDING_KEY, { date: localDateKey(), streakDays } satisfies Pending);
+    const stop = onStreakEarned((earned) => {
+      if (document.visibilityState === "visible") show(earned);
+      else write(PENDING_KEY, { date: localDateKey(), ...earned } satisfies Pending);
     });
     // Through a microtask so no state is set in the effect body itself.
     queueMicrotask(showPending);
@@ -122,8 +125,11 @@ export default function StreakCelebration() {
     // so the animation can be watched in the iOS Simulator, where there's no
     // console to fire the event from. Production builds drop this branch.
     if (process.env.NODE_ENV === "development") {
-      const demo = Number(new URLSearchParams(window.location.search).get("streak-demo"));
-      if (demo > 0) queueMicrotask(() => setShowing(demo));
+      const asked = new URLSearchParams(window.location.search);
+      const demo = Number(asked.get("streak-demo"));
+      if (demo > 0) queueMicrotask(() => setShowing({ streakDays: demo }));
+      const won = Number(asked.get("won-demo"));
+      if (won > 0) queueMicrotask(() => setShowing({ streakDays: won, wonBack: true }));
     }
     document.addEventListener("visibilitychange", showPending);
     return () => {
@@ -133,7 +139,15 @@ export default function StreakCelebration() {
   }, [who]);
 
   if (showing === null) return null;
-  return createPortal(<Moment days={showing} onClose={() => setShowing(null)} />, document.body);
+  const close = () => setShowing(null);
+  return createPortal(
+    showing.wonBack ? (
+      <StreakWon days={showing.streakDays} onClose={close} />
+    ) : (
+      <Moment days={showing.streakDays} onClose={close} />
+    ),
+    document.body,
+  );
 }
 
 /**
@@ -159,13 +173,6 @@ const HIGHLIGHT_UNTIL = IGNITE_AT + 1500;
 const HIGHLIGHT_FADE_MS = 900;
 /** Nothing moves after this; the clock stops. */
 const END_AT = HIGHLIGHT_UNTIL + HIGHLIGHT_FADE_MS;
-
-const clamp = (x: number) => Math.max(0, Math.min(1, x));
-const seg = (t: number, a: number, b: number) => clamp((t - a) / (b - a));
-const easeOut = (x: number) => 1 - Math.pow(1 - x, 3);
-const easeInOut = (x: number) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
-const easeIn = (x: number) => x * x * x;
-const bump = (t: number, a: number, b: number) => Math.sin(Math.PI * seg(t, a, b));
 
 /**
  * Milliseconds since the moment opened, one render a frame until END_AT.
@@ -193,41 +200,8 @@ function useMomentClock(reduce: boolean) {
   return [t, skip] as const;
 }
 
-/**
- * "Keep listening", in milliseconds from the tap (the owner's pick, Dec 29
- * 2026, mockups/streak-ending). It was a 220ms fade back to the screen
- * underneath: "it doesnt flow... it seems boring". Now the water goes down
- * and takes the week with it, and the moon goes home, into the streak card's
- * own small moon, at the phase just earned. It first became the play button
- * ("moon turning into pause button idk it dont fit"). Where the card can't
- * be seen (another screen, the full player, Home scrolled down) nothing is
- * opened or moved to reach it: the moon goes down with the water.
- */
-const FLY_AT = 60;
-const LAND_AT = 720;
-const GONE_AT = 1140;
-
-type Landing = { card: HTMLElement; dx: number; dy: number; scale: number };
-
-/** The streak card's moon, if it can be seen under the moment, and the way to it. */
-function findLanding(root: HTMLElement, moon: HTMLElement): Landing | null {
-  for (const el of document.querySelectorAll<HTMLElement>("[data-moon-lands]")) {
-    const r = el.getBoundingClientRect();
-    const x = r.left + r.width / 2;
-    const y = r.top + r.height / 2;
-    // On top there once the moment is gone: Home is still there, covered,
-    // under the full player.
-    const top = document.elementsFromPoint(x, y).find((e) => !root.contains(e));
-    const card = el.closest("button");
-    if (!top || !card || !card.contains(top)) continue;
-    const m = moon.getBoundingClientRect();
-    return { card, dx: x - (m.left + m.width / 2), dy: y - (m.top + m.height / 2), scale: r.width / m.width };
-  }
-  return null;
-}
-
 function Moment({ days, onClose }: { days: number; onClose: () => void }) {
-  const { current, isPlaying, toggle } = usePlayer();
+  const { current, isPlaying } = usePlayer();
   // Earned on Discover, the sound is a passage and the player is whatever it
   // last held, paused: the line read "Al-Kahf · paused" over a passage that
   // was playing (seen in the Simulator, Nov 22 2026). The feed holds the
@@ -242,60 +216,16 @@ function Moment({ days, onClose }: { days: number; onClose: () => void }) {
     () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches,
   );
   const [t, skip] = useMomentClock(reduce);
-  // Milliseconds since "Keep listening"; null until then.
-  const [out, setOut] = useState<number | null>(null);
-  const [landing, setLanding] = useState<Landing | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const moonRef = useRef<HTMLDivElement>(null);
-  const leaving = out !== null;
+  const { leaving, landing, close, o, landed } = useLeaving({ rootRef, moonRef, reduce, onClose });
+  const goOn = useGoOn();
 
-  const close = useCallback(() => {
-    if (reduce) return onClose();
-    if (leaving) return;
-    setLanding(rootRef.current && moonRef.current ? findLanding(rootRef.current, moonRef.current) : null);
-    setOut(0);
-  }, [reduce, leaving, onClose]);
-
-  // The button says so, so a recitation that had stopped goes on. Not on
-  // Discover, where the sound is the feed's.
   const keepListening = () => {
     if (leaving) return;
-    if (current && !isPlaying && !clipSounding && window.location.pathname !== "/discover") toggle();
+    goOn();
     close();
   };
-
-  useEffect(() => {
-    if (!leaving) return;
-    let raf = 0;
-    let start = 0;
-    const frame = (now: number) => {
-      if (!start) start = now;
-      if (now - start >= GONE_AT) return onClose();
-      setOut(now - start);
-      raf = requestAnimationFrame(frame);
-    };
-    raf = requestAnimationFrame(frame);
-    return () => cancelAnimationFrame(raf);
-  }, [leaving, onClose]);
-
-  // The card's own moon is out of sight until this one is on it, or there
-  // are two. Put back whatever way this ends.
-  const landed = (out ?? 0) >= LAND_AT;
-  useEffect(() => {
-    const card = landing?.card;
-    if (!card) return;
-    const mark = landed ? "data-moon-landed" : "data-moon-coming";
-    card.setAttribute(mark, "");
-    return () => card.removeAttribute(mark);
-  }, [landing, landed]);
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") close();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [close]);
 
   const lit = t >= IGNITE_AT;
   const rolled = t >= TICK_AT;
@@ -348,22 +278,7 @@ function Moment({ days, onClose }: { days: number; onClose: () => void }) {
   const slice = litPath(to);
   const footIn = easeOut(seg(t, BUTTON_AT, BUTTON_AT + 450));
 
-  // Leaving. The water starts slowly and is gone before the moon is down;
-  // the sky clears over the second half, so the screen comes up under a moon
-  // already most of the way there and its writing is never crossed.
-  const o = out ?? 0;
-  const sunk = easeIn(seg(o, 0, 460));
-  const wordsOut = 1 - easeOut(seg(o, 0, 220));
-  const skyOut = 1 - easeInOut(seg(o, 260, 640));
-  const fly = easeInOut(seg(o, FLY_AT, LAND_AT));
-  const settle = 1 - easeOut(seg(o, LAND_AT, LAND_AT + 160));
-  const ring = seg(o, LAND_AT, GONE_AT);
-  const drop = `translateY(${sunk * 50}dvh)`;
-  const flight = !leaving
-    ? undefined
-    : landing
-      ? `translate(${landing.dx * fly}px, ${landing.dy * fly}px) scale(${1 + (landing.scale - 1) * fly})`
-      : `translateY(${easeIn(seg(o, FLY_AT, 560)) * 75}dvh)`;
+  const { wordsOut, skyOut, fly, settle, drop, flight } = leavingAt(o, landing);
 
   return (
     <div
@@ -455,22 +370,7 @@ function Moment({ days, onClose }: { days: number; onClose: () => void }) {
             </svg>
           )}
         </div>
-        {landing && landed && (
-          // The moment's own ring of moonlight, at the size it has here.
-          <span
-            aria-hidden
-            className="absolute rounded-full border-[#d1fae5]"
-            style={{
-              width: size * 0.8,
-              height: size * 0.8,
-              left: -size * 0.4,
-              top: -size * 0.4,
-              borderWidth: 1.5 / landing.scale,
-              transform: `scale(${1 + 0.9 * easeOut(ring)})`,
-              opacity: 0.8 * (1 - ring),
-            }}
-          />
-        )}
+        <LandingRing o={o} landing={landing} size={size} />
         {lit && !reduce && !leaving && (
           <>
             {/* A ring of moonlight thrown off as the day lands. */}
@@ -547,57 +447,6 @@ function Moment({ days, onClose }: { days: number; onClose: () => void }) {
 }
 
 /**
- * The horizon: the sign-in screen's sea (lib/moon-water.ts and its navy),
- * cut to the strip nearest the sky, with the moon's light broken across it.
- * The swells' fills meet the deep water's first colour at the bottom edge,
- * so there is no seam.
- */
-const SEA_H = 60;
-const SEA = [
-  { top: 5, amp: 2.5, len: 130, phase: 0.4, from: "#1a3150", to: "#13243a", drift: 26 },
-  { top: 27, amp: 4, len: 170, phase: 1.8, from: "#13243a", to: "#0f1e31", drift: 21 },
-].map((w) => ({ ...w, d: wavePath(w.top, w.amp, w.len, w.phase, 390, SEA_H) }));
-const SEA_LIGHT = [glade(2, 9, 25, 116, 76, 195), glade(3, 31, 46, 76, 40, 195)];
-
-export function Sea() {
-  return (
-    <svg viewBox={`0 0 390 ${SEA_H}`} className="block w-full shrink-0" aria-hidden>
-      <defs>
-        {SEA.map((w, i) => (
-          <linearGradient key={i} id={`streak-sea-${i}`} x1="0" y1={w.top} x2="0" y2={SEA_H} gradientUnits="userSpaceOnUse">
-            <stop offset="0" stopColor={w.from} />
-            <stop offset="1" stopColor={w.to} />
-          </linearGradient>
-        ))}
-      </defs>
-      {SEA.map((w, i) => (
-        <g key={i}>
-          <path
-            d={w.d}
-            fill={`url(#streak-sea-${i})`}
-            className="login-wave"
-            style={{ "--wave-len": `${-w.len}px`, animationDuration: `${w.drift}s` } as React.CSSProperties}
-          />
-          <g className="login-shimmer" fill="#d1fae5">
-            {SEA_LIGHT[i].map(([x, y, width, height], j) => (
-              <rect
-                key={j}
-                x={x}
-                y={y}
-                width={width}
-                height={height}
-                rx={height / 2}
-                style={{ animationDelay: `${((i * 7 + j) * 0.37) % 3}s` }}
-              />
-            ))}
-          </g>
-        </g>
-      ))}
-    </svg>
-  );
-}
-
-/**
  * A handful of sparks off the moon as the day lands. Fixed angles, so it's
  * the same every time; kept short of the count above the moon.
  */
@@ -615,28 +464,6 @@ function Sparks({ size }: { size: number }) {
             ["--d" as string]: `${size * (0.5 + (i % 3) * 0.06)}px`,
             animationDelay: `${(i % 4) * 30}ms`,
           }}
-        />
-      ))}
-    </div>
-  );
-}
-
-/**
- * Placed by a fixed sequence, so the sky is the same every time. `dim` fades
- * them as the light comes up on the horizon.
- */
-export function Stars({ dim = 0 }: { dim?: number }) {
-  const stars: { x: number; y: number; o: number }[] = [];
-  let seed = 3;
-  const next = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
-  for (let i = 0; i < 40; i++) stars.push({ x: next() * 100, y: 6 + next() * 38, o: 0.3 + ((i * 7) % 10) / 14 });
-  return (
-    <div aria-hidden className="absolute inset-0" style={{ opacity: 1 - dim }}>
-      {stars.map((s, i) => (
-        <span
-          key={i}
-          className="streak-star absolute h-0.5 w-0.5 rounded-full bg-white"
-          style={{ left: `${s.x}%`, top: `${s.y}dvh`, opacity: s.o, animationDelay: `${(i % 9) * 0.15}s` }}
         />
       ))}
     </div>

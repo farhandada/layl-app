@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { dateKeyIn } from "@/lib/time-zone";
 import { circleToday } from "@/lib/circle-day";
-import { computeStreak, DEFAULT_GOAL_SECONDS, GOAL_MINUTES, streakRecord, type ProfileStreak, type StreakView } from "@/lib/streak";
+import { addDays, computeStreak, DEFAULT_GOAL_SECONDS, GOAL_MINUTES, streakRecord, winBackTarget, type ProfileStreak, type StreakView } from "@/lib/streak";
 
 /**
  * Each account's listening days and goal, all in ListenDay keyed by account,
@@ -33,7 +33,7 @@ export async function setGoalMinutes(
   accountId: string,
   minutes: number,
   today?: string,
-): Promise<{ goalSeconds: number; startsTomorrow: boolean; newlyMet: boolean }> {
+): Promise<{ goalSeconds: number; startsTomorrow: boolean; newlyMet: boolean; won: boolean }> {
   if (!(GOAL_MINUTES as readonly number[]).includes(minutes)) {
     throw new Error("Not an offered goal");
   }
@@ -43,7 +43,7 @@ export async function setGoalMinutes(
     today
       ? prisma.listenDay.findUnique({
           where: { accountId_date: { accountId, date: today } },
-          select: { secondsListened: true, goalSeconds: true },
+          select: { secondsListened: true, goalSeconds: true, restoring: true },
         })
       : null,
   ]);
@@ -54,25 +54,66 @@ export async function setGoalMinutes(
     UPDATE "CircleListenDay" SET "goalSeconds" = ${dailyGoalSeconds}
     WHERE "accountId" = ${accountId} AND "date" = ${circleToday()}
       AND "secondsListened" < COALESCE("goalSeconds", ${previousGoal})`;
-  if (!today || !row) return { goalSeconds: dailyGoalSeconds, startsTomorrow: false, newlyMet: false };
+  if (!today || !row) return { goalSeconds: dailyGoalSeconds, startsTomorrow: false, newlyMet: false, won: false };
 
   const metAlready = row.secondsListened >= (row.goalSeconds ?? previousGoal);
-  if (metAlready) return { goalSeconds: dailyGoalSeconds, startsTomorrow: true, newlyMet: false };
+  if (metAlready) return { goalSeconds: dailyGoalSeconds, startsTomorrow: true, newlyMet: false, won: false };
 
   await prisma.listenDay.update({
     where: { accountId_date: { accountId, date: today } },
     data: { goalSeconds: dailyGoalSeconds },
   });
+  // While a streak is being won back only the double is a moment.
+  const won = row.restoring && row.secondsListened >= winBackTarget(dailyGoalSeconds);
+  if (won) await winBack(accountId, today);
   return {
     goalSeconds: dailyGoalSeconds,
     startsTomorrow: false,
-    newlyMet: row.secondsListened >= dailyGoalSeconds,
+    newlyMet: !row.restoring && row.secondsListened >= dailyGoalSeconds,
+    won,
   };
+}
+
+/** The day before `today` becomes a day of the streak. */
+async function winBack(accountId: string, today: string): Promise<void> {
+  const date = addDays(today, -1);
+  await prisma.listenDay.upsert({
+    where: { accountId_date: { accountId, date } },
+    create: { accountId, date, wonBack: true },
+    update: { wonBack: true },
+  });
+}
+
+/**
+ * Restore was tapped (app/api/streak/restore): today takes on the double.
+ * Null when there is nothing to win back. What was listened before the tap
+ * counts, so this can be the win itself; the total is the one this write
+ * returned, so it and a listening report landing together can't both miss
+ * the crossing.
+ */
+export async function restoreStreak(
+  accountId: string,
+  today: string,
+): Promise<{ view: StreakView; won: boolean } | null> {
+  const before = await getStreak(accountId, today);
+  if (!before.winBack) return null;
+  const { goalSeconds } = before;
+  const day = await prisma.listenDay.upsert({
+    where: { accountId_date: { accountId, date: today } },
+    create: { accountId, date: today, goalSeconds, restoring: true },
+    update: { goalSeconds, restoring: true },
+    select: { secondsListened: true },
+  });
+  const won = day.secondsListened >= winBackTarget(goalSeconds);
+  if (won) await winBack(accountId, today);
+  return { view: await getStreak(accountId, today), won };
 }
 
 /**
  * Adds a report's listening to today and says whether *this* report is the
- * one that met the goal. The before-value is derived from what was just added
+ * one that met the goal, or, once Restore has been tapped, the one that
+ * reached the double and won yesterday back (`won`): the goal alone is then
+ * no moment of its own. The before-value is derived from what was just added
  * rather than read first: `increment` returns its own after-value, so two
  * devices reporting at once can't both see the crossing and both celebrate.
  */
@@ -81,7 +122,7 @@ export async function addListening(
   date: string,
   seconds: number,
   started: boolean,
-): Promise<{ crossed: boolean; secondsListened: number }> {
+): Promise<{ crossed: boolean; won: boolean; secondsListened: number }> {
   const [accountGoal, existing] = await Promise.all([
     getGoalSeconds(accountId),
     prisma.listenDay.findUnique({
@@ -129,8 +170,13 @@ export async function addListening(
   }
 
   const before = day.secondsListened - seconds;
+  const bar = day.restoring ? winBackTarget(goalSeconds) : goalSeconds;
+  const crossed = before < bar && day.secondsListened >= bar;
+  const won = crossed && day.restoring;
+  if (won) await winBack(accountId, date);
   return {
-    crossed: before < goalSeconds && day.secondsListened >= goalSeconds,
+    crossed,
+    won,
     // Sent back on the report so the phone's figure for today is the
     // server's own, with nothing read for it (lib/today-listening.ts).
     secondsListened: day.secondsListened,
@@ -146,7 +192,7 @@ export async function getStreak(accountId: string, today: string): Promise<Strea
   const [days, goal] = await Promise.all([
     prisma.listenDay.findMany({
       where: { accountId },
-      select: { date: true, secondsListened: true, goalSeconds: true, forgiven: true },
+      select: { date: true, secondsListened: true, goalSeconds: true, forgiven: true, wonBack: true, restoring: true },
     }),
     getGoalSeconds(accountId),
   ]);
@@ -158,7 +204,7 @@ export async function getProfileStreak(accountId: string, today: string, zone?: 
   const [rows, goal, account, byReciter] = await Promise.all([
     prisma.listenDay.findMany({
       where: { accountId },
-      select: { date: true, secondsListened: true, goalSeconds: true, forgiven: true, playCount: true },
+      select: { date: true, secondsListened: true, goalSeconds: true, forgiven: true, wonBack: true, restoring: true, playCount: true },
     }),
     getGoalSeconds(accountId),
     prisma.account.findUnique({ where: { id: accountId }, select: { createdAt: true } }),

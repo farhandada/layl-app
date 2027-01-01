@@ -24,12 +24,13 @@ export function dayTime(seconds: number): string {
 
 /**
  * Whether a calendar day has anything to open: something listened or
- * started, today (its goal still counting), or a day the streak forgave.
+ * started, today (its goal still counting), or a day the streak forgave
+ * or won back.
  * A missed day with nothing on record, one before you joined and one still
  * to come stay plain numbers.
  */
 export function dayOpens(d: MonthDay): boolean {
-  return !!d.seconds || !!d.plays || d.status === "today" || d.status === "grace";
+  return !!d.seconds || !!d.plays || d.status === "today" || d.status === "grace" || d.status === "won";
 }
 
 /** Each reciter's row, so the sheet is its full height before the names arrive. */
@@ -124,6 +125,8 @@ export default function DaySheet({ day, joined, onClose }: { day: MonthDay; join
                   <Check size={17} strokeWidth={3} />
                   Met
                 </span>
+              ) : day.status === "won" ? (
+                <span className="text-accent">Restored</span>
               ) : day.status === "grace" ? (
                 <span className="text-muted">Streak kept</span>
               ) : isToday && goal ? (

@@ -57,15 +57,16 @@ export async function requestAccount(req: Request): Promise<Session> {
  * owner is looked up now too (it used to be skipped).
  */
 export const currentProfile = cache(
-  async (): Promise<Session & { name: string | null; avatar: string | null }> => {
+  async (): Promise<Session & { name: string | null; avatar: string | null; createdAt: Date | null }> => {
     const session = await currentAccount();
     const row = await prisma.account
-      .findUnique({ where: { id: session.accountId }, select: { name: true, avatar: true } })
+      .findUnique({ where: { id: session.accountId }, select: { name: true, avatar: true, createdAt: true } })
       .catch(() => null);
     return {
       ...session,
       name: session.role === "admin" ? null : (row?.name ?? null),
       avatar: row?.avatar ?? null,
+      createdAt: row?.createdAt ?? null,
     };
   },
 );

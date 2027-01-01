@@ -63,26 +63,37 @@ export const pill =
   "flex h-[60px] w-full items-center gap-3 rounded-full border border-white/[0.09] bg-white/[0.06] pr-2.5 pl-2 text-left transition active:scale-[0.99]";
 export const playCircle = "flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent text-[#04130d]";
 
-export function PlayPill({ resume, start }: { resume: PlayerTrack | null; start: PlayerTrack[] }) {
-  const { current, isPlaying, toggle, playQueue } = usePlayer();
-  const heardOf = useHeardOf();
+/**
+ * The pill's track and its tap, for anything else that starts the same
+ * recitation (Restore, components/streak-card.tsx).
+ */
+export function usePlayFirst(resume: PlayerTrack | null, start: PlayerTrack[]) {
+  const { current, toggle, playQueue } = usePlayer();
   const resumeThenReciter = useResumeThenReciter();
   // What is sounding now is what the pill is about, whatever Home was drawn
   // with: Home stays mounted while you listen.
   const track = current ?? resume ?? start[0] ?? null;
-  if (!track) return null;
-
-  const playing = current?.id === track.id && isPlaying;
-  const { heard, length } = heardOf(track);
-  const { partway, label } = progressOf(track, heard, length);
-  const title = trackDisplayTitle(track);
   const play = () => {
+    if (!track) return;
     if (current?.id === track.id) return toggle();
     if (resume?.id === track.id) return resumeThenReciter(track);
     // Nothing in progress: the first tap shouldn't end in silence after one
     // surah, so the rest of what was offered queues behind it.
     playQueue(start, 0);
   };
+  return { track, play };
+}
+
+export function PlayPill({ resume, start }: { resume: PlayerTrack | null; start: PlayerTrack[] }) {
+  const { current, isPlaying } = usePlayer();
+  const heardOf = useHeardOf();
+  const { track, play } = usePlayFirst(resume, start);
+  if (!track) return null;
+
+  const playing = current?.id === track.id && isPlaying;
+  const { heard, length } = heardOf(track);
+  const { partway, label } = progressOf(track, heard, length);
+  const title = trackDisplayTitle(track);
   return (
     <button
       type="button"

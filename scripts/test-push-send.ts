@@ -228,6 +228,38 @@ async function main() {
   check("3 PM: nothing more that day", got.length === 0, JSON.stringify(got));
   got = await pass(new Date("2026-12-12T16:00:00Z")); // Saturday 10 AM
   check("Saturday: the held recitation is told", got.length === 1 && has(got, "followed")?.body === "Al-Mulk", JSON.stringify(got));
+
+  // ---- 7: the morning after a miss, and that evening ------------------------------
+  // Wednesday Mar 10 2027; five days to Monday, Tuesday missed.
+  await prisma.listenDay.deleteMany({ where: { accountId: me.id } });
+  for (const date of ["2027-03-04", "2027-03-05", "2027-03-06", "2027-03-07", "2027-03-08"]) {
+    await listened({ accountId: me.id, date, secondsListened: 400, goalSeconds: 300 });
+  }
+  const sub = { where: { endpoint: ids.endpoint } };
+  await prisma.pushSubscription.update({ ...sub, data: { remindAt: 21 * 60, followedSentOn: null } });
+  await prisma.track.update({ where: { id: track.id }, data: { publishedAt: new Date("2027-03-10T10:00:00Z") } });
+  got = await pass(new Date("2027-03-10T14:59:00Z"));
+  check("8:59 AM: too early to restore", !has(got, "streak"), JSON.stringify(got));
+  got = await pass(new Date("2027-03-10T15:00:00Z"));
+  check(
+    "9 AM: restore your streak, and it is the day's one turn",
+    got.length === 1 && got[0].title === "Restore your 5-day streak" && got[0].body === "Listen for 10 minutes today." && got[0].url === "/#streak",
+    JSON.stringify(got),
+  );
+  got = await pass(new Date("2027-03-10T15:05:00Z"));
+  check("…once", got.length === 0, JSON.stringify(got));
+  // Tapped, and six of the ten minutes in: past the goal, not yet the double.
+  await prisma.listenDay.create({ data: { accountId: me.id, date: "2027-03-10", secondsListened: 360, goalSeconds: 300, restoring: true } });
+  got = await pass(new Date("2027-03-11T03:00:00Z"));
+  check("9 PM, restoring: what is left of the double", got.length === 1 && got[0].title === "Restore your 5-day streak" && got[0].body === "Listen for 4 more minutes today.", JSON.stringify(got));
+  // The next miss: already tapped by 9 AM, so the morning says nothing.
+  await prisma.listenDay.updateMany({ where: { accountId: me.id, date: "2027-03-10" }, data: { restoring: true } });
+  await prisma.pushSubscription.update({ ...sub, data: { restoreSentOn: null, lastSentOn: null, followedSentOn: "2027-03-10" } });
+  got = await pass(new Date("2027-03-10T15:10:00Z"));
+  check("already tapped: no morning notification", got.length === 0, JSON.stringify(got));
+  await prisma.listenDay.updateMany({ where: { accountId: me.id, date: "2027-03-10" }, data: { secondsListened: 600 } });
+  got = await pass(new Date("2027-03-11T03:00:00Z"));
+  check("the double reached: no reminder", got.length === 0, JSON.stringify(got));
 }
 
 async function cleanup() {

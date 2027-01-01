@@ -720,9 +720,20 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   its file missing (no signal, a deploy) took the whole app down with the
   recitation (`pnpm test:page-errors`, on a production build).
 - A recitation row is one button (whole row plays, only ⋮ at the right).
+- **A missed day is won back, never forgiven by itself** (the owner's idea,
+  Dec 31 2026; `winBack` in `lib/streak.ts` and `lib/listen-days.ts`,
+  `components/streak-restore.tsx`): the day after one miss the streak reads 0
+  with Restore; tapped, and double the goal listened that day (the extra at
+  most 15 min), the missed day counts as a real one. Streaks of 3 or more,
+  once a Sunday to Saturday week, only a win spends it. From `WIN_BACK_FROM`;
+  clouds before it stay. The moon's light fails and goes dark: no cracks
+  (turned down), and never the line "your days come back at 10". Once taken
+  on, the normal goal is no moment, the double is. A day won back is a met
+  day with a ring (their pick 2); app copy never mentions the cloud. The scenes share
+  `components/streak-scene.tsx`. `pnpm test:streak`, `pnpm test:restore-phone`.
 - **A missed day is forgiven by hand only when the owner asks**
   (`pnpm streak:forgive <name>`, `ListenDay.forgiven`): clouded, no minutes
-  written, the week's own grace unspent. Every read feeding `computeStreak`
+  written, the week's win-back unspent. Every read feeding `computeStreak`
   selects `forgiven` (`pnpm test:streak`).
 - **The daily goal asks before it changes** (the owner's picks, Dec 14 2026;
   `components/daily-goal.tsx`): a moon on a line of four stops, then an

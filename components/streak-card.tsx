@@ -1,6 +1,7 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Check } from "lucide-react";
 import BottomSheet from "@/components/bottom-sheet";
 import StreakMoon, { MoonBeads, MoonTally } from "@/components/streak-moon";
@@ -8,8 +9,23 @@ import StreakWeek from "@/components/streak-week";
 import StreakWaiting from "@/components/streak-waiting";
 import DailyGoal from "@/components/daily-goal";
 import { RemindMeRow } from "@/components/daily-reminder";
+import { usePlayFirst } from "@/components/home-play";
+import { usePlayer } from "@/components/player-provider";
+import { useAccountId } from "@/components/role-provider";
+import { RIM, StreakRestore, type LostStreak } from "@/components/streak-restore";
+import { useToast } from "@/components/toast-provider";
 import { useStreak } from "@/components/use-streak";
+import { localDateKey } from "@/lib/local-date";
+import { emitStreakEarned, onStreakEarned, type StreakEarned } from "@/lib/streak-event";
+import type { PlayerTrack } from "@/lib/types";
 import { FULL_MOON_DAYS, moonDay, moonFraction, sundayWeek, type StreakView } from "@/lib/streak";
+
+/** The day this account's lost streak last opened by itself: once, then it is the card's. */
+const askedKey = (accountId: string) => `layl:streak-lost:${accountId}`;
+/** Looked at again this often while another sheet has the screen. */
+const AGAIN_MS = 1200;
+/** Restore's scene is gone by then; a message under it would never be read. */
+const SCENE_MS = 3500;
 
 /**
  * The top of Home: one night card holding the streak and, under it, whatever
@@ -32,20 +48,109 @@ export default function StreakCard({
   initial = null,
   children,
   play,
+  resume = null,
+  start = [],
 }: {
   initial?: StreakView | null;
   children?: React.ReactNode;
   /** The one thing to play, for the scene the streak reminder opens (StreakWaiting). */
   play?: React.ReactNode;
+  /** The same thing, for Restore to start inside its own tap. */
+  resume?: PlayerTrack | null;
+  start?: PlayerTrack[];
 }) {
-  const [view] = useStreak(initial);
+  const [view, load, setView] = useStreak(initial);
   const [open, setOpen] = useState(false);
+  const { isPlaying } = usePlayer();
+  const { play: playFirst } = usePlayFirst(resume, start);
+  const accountId = useAccountId();
+  const toast = useToast();
+
+  // A streak lost yesterday (lib/streak.ts, WinBack). `lost` is what the
+  // scene opened on, held so nothing changes under it as the card does.
+  const winBack = view?.winBack;
+  const [lost, setLost] = useState<LostStreak | null>(null);
+  const [taking, setTaking] = useState(false);
+  const restoring = !!winBack && (winBack.taken || taking);
+  const openRestore = useCallback(() => {
+    if (!view?.winBack) return;
+    setLost({ ...view.winBack, goalSeconds: view.goalSeconds, todaySeconds: view.todaySeconds });
+    try {
+      localStorage.setItem(askedKey(accountId), localDateKey());
+    } catch {
+      // Private browsing: it may open itself once more.
+    }
+  }, [view, accountId]);
+
+  // By itself once, the first time Home is on screen that day, and never over
+  // another sheet.
+  const offered = !!winBack && !restoring;
+  const viewDate = view?.week.at(-1)?.date;
+  useEffect(() => {
+    if (!offered) return;
+    const look = () => {
+      if (document.hidden || document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
+      // A Home kept from yesterday has yesterday's offer until it is read again.
+      if (viewDate !== localDateKey()) return;
+      try {
+        if (localStorage.getItem(askedKey(accountId)) === localDateKey()) return window.clearInterval(timer);
+      } catch {}
+      window.clearInterval(timer);
+      openRestore();
+    };
+    const timer = window.setInterval(look, AGAIN_MS);
+    queueMicrotask(look);
+    return () => window.clearInterval(timer);
+  }, [offered, viewDate, accountId, openRestore]);
+
+  // Won while it was open (enough was already listened): the other moment takes over.
+  useEffect(() => onStreakEarned(({ wonBack }) => wonBack && window.setTimeout(() => setLost(null), 900)), []);
+
+  const restore = () => {
+    if (!isPlaying) playFirst();
+    setTaking(true);
+    const from = Date.now();
+    fetch("/api/streak/restore", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ localDate: localDateKey() }),
+    })
+      .then(async (res) => {
+        // Nothing to restore any more: the day turned over, or another phone won it.
+        if (res.status === 409) return load();
+        if (!res.ok) throw new Error();
+        const data = (await res.json()) as { view: StreakView; streakEarned?: StreakEarned };
+        setView(data.view);
+        if (data.streakEarned) emitStreakEarned(data.streakEarned);
+      })
+      .catch(() => {
+        window.setTimeout(
+          () => toast("Couldn't restore your streak. Try again.", { failed: true }),
+          Math.max(0, SCENE_MS - (Date.now() - from)),
+        );
+      })
+      .finally(() => setTaking(false));
+  };
 
   const days = view?.streakDays ?? 0;
   const goal = view?.goalSeconds ?? 300;
   const today = view?.todaySeconds ?? 0;
   const doneToday = today >= goal;
-  const left = Math.max(1, Math.ceil((goal - today) / 60));
+  const left = Math.max(1, Math.ceil(((restoring ? winBack.targetSeconds : goal) - today) / 60));
+  const title = winBack
+    ? `${restoring ? "Restoring" : "Restore"} ${winBack.days} days`
+    : days === 0
+      ? "Start a streak"
+      : `${days}-day streak`;
+  const note = offered
+    ? `Listen ${Math.round(winBack.targetSeconds / 60)} min today`
+    : restoring || !doneToday
+      ? `${left} min to go today`
+      : null;
+  // Restoring, the small moon fills back to where it was as the minutes come in.
+  const fraction = restoring
+    ? Math.max(RIM + 0.02, moonFraction(winBack.days) * Math.min(1, today / winBack.targetSeconds))
+    : moonFraction(days);
   // A view kept on the phone from before moons were counted has none.
   const moons = view?.moons?.length ?? 0;
 
@@ -55,9 +160,11 @@ export default function StreakCard({
         <NightStars />
         <button
           type="button"
-          onClick={() => setOpen(true)}
+          onClick={winBack ? openRestore : () => setOpen(true)}
           aria-label={
-            view
+            winBack
+              ? `${title}. ${note}.`
+              : view
               ? `${days}-day streak${doneToday ? ", today's goal met" : `, ${left} minutes to go today`}${
                   moons ? `, ${moons} full ${moons === 1 ? "moon" : "moons"} earned` : ""
                 }. Open streak.`
@@ -67,21 +174,23 @@ export default function StreakCard({
         >
           {/* Where the moon of the streak's moment goes (streak-celebration.tsx). */}
           <span data-moon-lands className="shrink-0" style={{ width: 40, height: 40 }}>
-            <StreakMoon fraction={moonFraction(days)} size={40} dark="#14212d" />
+            <StreakMoon fraction={fraction} size={40} dark="#14212d" />
           </span>
-          <span className={`min-w-0 flex-1 leading-tight ${view ? "" : "invisible"}`}>
-            <span className="block truncate text-[18px] font-extrabold tracking-tight">
-              {days === 0 ? "Start a streak" : `${days}-day streak`}
+          <span className={`@container min-w-0 flex-1 leading-tight ${view ? "" : "invisible"}`}>
+            <span
+              className="block truncate text-[18px] font-extrabold tracking-tight"
+              // "Restoring 12 days" is longer than a streak's own line, and came
+              // out "Restoring 12 da…": sized to the room there is, at most
+              // 0.52em a letter in this face.
+              style={winBack && { fontSize: `clamp(12px, calc(100cqw / ${title.length * 0.52}), 18px)` }}
+            >
+              {title}
             </span>
             {/* Met: the streak alone, no second line (the owner, Dec 15 2026:
                 "no need to put how much u listened today under streak").
                 Before that "✓ N min today", and before that "Done for today".
                 The button's 60px floor holds the card's height either way. */}
-            {!doneToday && (
-              <span className="mt-0.5 block truncate text-[13.5px] text-[#c0c9d3]">
-                {`${left} min to go today`}
-              </span>
-            )}
+            {note && <span className="mt-0.5 block truncate text-[13.5px] text-[#c0c9d3]">{note}</span>}
           </span>
           <span className="flex shrink-0 flex-col items-end" style={{ gap: 8 }}>
             {/* Inline styles, not arbitrary classes: in the iOS Simulator's
@@ -100,6 +209,7 @@ export default function StreakCard({
                     <span style={{ display: "flex", height: 10, alignItems: "center" }}>
                       <span
                         data-streak-today={isToday ? "" : undefined}
+                        data-won={d.status === "won" ? "" : undefined}
                         style={{
                           display: "block",
                           width: ringed ? 10 : 8,
@@ -108,13 +218,15 @@ export default function StreakCard({
                           borderRadius: 9999,
                           boxSizing: "border-box",
                           background:
-                            d.status === "met"
+                            d.status === "met" || d.status === "won"
                               ? "#bfe9d6"
                               : d.status === "grace"
                                 ? "#5b6774"
                                 : ringed || future
                                   ? "transparent"
                                   : "#24323f",
+                          // Won back: a met day with a ring round it, clear of the dot.
+                          boxShadow: d.status === "won" ? "0 0 0 1.5px #0d1b2b, 0 0 0 2.75px #bfe9d6" : undefined,
                           // Still to come this week: an outline, where a day missed is filled.
                           border: ringed ? "2px solid var(--color-accent)" : future ? "1.5px solid #34495c" : undefined,
                         }}
@@ -140,7 +252,12 @@ export default function StreakCard({
         {children && <div className="relative mt-2">{children}</div>}
       </div>
       {open && view && <StreakSheet view={view} onClose={() => setOpen(false)} />}
-      {play && <StreakWaiting view={view} play={play} />}
+      {play && <StreakWaiting view={view} play={play} onRestore={openRestore} />}
+      {lost &&
+        createPortal(
+          <StreakRestore lost={lost} play={play} onRestore={restore} onClose={() => setLost(null)} />,
+          document.body,
+        )}
     </>
   );
 }

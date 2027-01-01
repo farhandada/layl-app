@@ -20,9 +20,9 @@
  * Makes two throwaway testers and deletes them (their rows cascade) whether
  * it passes or not, and puts back the one track's counters it moves.
  */
+import "dotenv/config";
 import { circleInvite } from "../lib/circles";
 import { themeOf } from "../lib/quran-themes";
-import "dotenv/config";
 
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
@@ -53,6 +53,9 @@ import * as clips from "../app/api/clips/route";
 import * as plays from "../app/api/plays/route";
 import * as avatar from "../app/api/account/avatar/route";
 import * as goal from "../app/api/streak/goal/route";
+import * as restore from "../app/api/streak/restore/route";
+import { getStreak } from "@/lib/listen-days";
+import { addDays } from "@/lib/streak";
 import * as push from "../app/api/push/subscription/route";
 import * as removeSelf from "../app/api/account/delete/route";
 import * as feedback from "../app/api/feedback/route";
@@ -105,6 +108,7 @@ const PERSONAL_WRITES: Record<string, string[]> = {
   "/api/auth/logout": ["POST"],
   "/api/plays": ["POST"],
   "/api/streak/goal": ["POST"],
+  "/api/streak/restore": ["POST"],
   "/api/account/avatar": ["POST"],
   "/api/account/time-zone": ["POST"],
   "/api/account/delete": ["POST"],
@@ -464,6 +468,73 @@ async function main() {
     check("a goal lowered mid-day lowers the circle day's goal", (await circleGoal()) === 300, String(await circleGoal()));
     await goal.POST(req("/api/streak/goal", "POST", ta, { minutes: 15 }));
     check("…and a circle day already met keeps the goal it was met under", (await circleGoal()) === 300, String(await circleGoal()));
+
+    // Winning a streak back (lib/streak.ts, WinBack): a far date, so nothing
+    // above is near it, and everything through the real handlers.
+    {
+      const T = "2098-06-11";
+      const five = { goalSeconds: 300 };
+      await goal.POST(req("/api/streak/goal", "POST", ta, { minutes: 5 }));
+      const reset = async (todaySeconds: number) => {
+        await prisma.listenDay.deleteMany({ where: { accountId: a.id, date: { startsWith: "2098-" } } });
+        await prisma.listenDay.createMany({
+          data: [
+            ...[6, 5, 4, 3, 2].map((n) => ({ accountId: a.id, date: addDays(T, -n), secondsListened: 400, ...five })),
+            ...(todaySeconds ? [{ accountId: a.id, date: T, secondsListened: todaySeconds, ...five }] : []),
+          ],
+        });
+      };
+      const tap = async () => {
+        const res = await restore.POST(req("/api/streak/restore", "POST", ta, { localDate: T }));
+        return { status: res.status, body: await res.json() };
+      };
+      const report = async () => {
+        resetListeningGuard();
+        const res = await plays.POST(req("/api/plays", "POST", ta, { trackId: track.id, event: "clip", elapsedSeconds: 30, localDate: T, accountId: a.id }));
+        return (await res.json()).streakEarned as { streakDays: number; wonBack?: boolean } | undefined;
+      };
+      await reset(0);
+      const taken = await tap();
+      check("restore: taken on, and said back", taken.status === 200 && taken.body.view.winBack?.taken === true && !taken.body.streakEarned, JSON.stringify(taken.body.view?.winBack));
+      check("restore: a second tap changes nothing", (await tap()).status === 200);
+      const set = (secondsListened: number) => prisma.listenDay.update({ where: { accountId_date: { accountId: a.id, date: T } }, data: { secondsListened } });
+      await set(285);
+      check("restore: the goal alone is no moment while restoring", (await report()) === undefined);
+      await set(585);
+      const won = await report();
+      check("restore: the double wins it, the missed day and today both counted", won?.streakDays === 7 && won.wonBack === true, JSON.stringify(won));
+      check("restore: once", (await report()) === undefined);
+      check("restore: nothing left to restore", (await tap()).status === 409);
+
+      await reset(620);
+      const atOnce = await tap();
+      check("restore: what was listened before the tap counts", atOnce.body.streakEarned?.streakDays === 7 && atOnce.body.streakEarned.wonBack === true, JSON.stringify(atOnce.body.streakEarned));
+
+      await reset(285);
+      check("restore: not tapped, the goal is day one as ever", JSON.stringify(await report()) === JSON.stringify({ streakDays: 1 }));
+      await set(620);
+      check("restore: double listened but never tapped wins nothing", (await getStreak(a.id, T)).streakDays === 1);
+
+      // Two phones report at once across the line: one of them celebrates.
+      await reset(570);
+      await tap();
+      resetListeningGuard();
+      const both = await Promise.all([15, 15].map((elapsedSeconds) =>
+        plays.POST(req("/api/plays", "POST", ta, { trackId: track.id, event: "clip", elapsedSeconds, localDate: T, accountId: a.id })).then((r) => r.json())));
+      check("restore: two phones at once, one moment", both.filter((r) => r.streakEarned?.wonBack).length === 1, JSON.stringify(both.map((r) => r.streakEarned)));
+
+      // The goal lowered while restoring moves the double with it.
+      await reset(0);
+      await goal.POST(req("/api/streak/goal", "POST", ta, { minutes: 15, localDate: T }));
+      await tap();
+      await set(700);
+      const lowered = await (await goal.POST(req("/api/streak/goal", "POST", ta, { minutes: 5, localDate: T }))).json();
+      check("restore: a goal lowered past the double wins it there", lowered.streakEarned?.wonBack === true && lowered.streakEarned.streakDays === 7, JSON.stringify(lowered.streakEarned));
+      const other = await restore.POST(req("/api/streak/restore", "POST", tb, { localDate: T }));
+      check("restore: B has nothing of A's to restore", other.status === 409, String(other.status));
+      await prisma.listenDay.deleteMany({ where: { accountId: a.id, date: { startsWith: "2098-" } } });
+      await goal.POST(req("/api/streak/goal", "POST", ta, { minutes: 15 }));
+    }
 
     // The same seconds are counted for circles on Central's day, whatever
     // date the phone gave (the owner, Dec 13 2026: one day for a circle).

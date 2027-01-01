@@ -42,7 +42,7 @@ async function main() {
   const read = () =>
     prisma.listenDay.findMany({
       where: { accountId },
-      select: { date: true, secondsListened: true, goalSeconds: true, forgiven: true },
+      select: { date: true, secondsListened: true, goalSeconds: true, forgiven: true, wonBack: true },
     });
   const days = await read();
   const now = friendStreak(days, goal, at).streakDays;

@@ -159,6 +159,8 @@ export const TESTER_WRITES: readonly RegExp[] = [
   /^\/api\/auth\/logout$/,
   /^\/api\/plays$/,
   /^\/api\/streak\/goal$/,
+  // Taking on the double that wins their own lost streak back (lib/streak.ts).
+  /^\/api\/streak\/restore$/,
   // Their own picture: an emblem or an Arabic letter, and a colour.
   /^\/api\/account\/avatar$/,
   // The zone their own streak's day ends in (lib/day-zone.ts).

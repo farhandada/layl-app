@@ -16,6 +16,8 @@ import {
   reminderTtlSeconds,
   reminderText,
   daytimeTurnFree,
+  restoreDue,
+  restoreText,
   remindMinuteOn,
   circleDue,
   circleText,
@@ -161,6 +163,17 @@ expect("its own kind went today: spent", daytimeTurnFree({ ...turn, sentOn: { ..
 expect("Friday morning, Al-Kahf still to come: held for it", daytimeTurnFree({ ...turn, kahfPending: true }), false);
 expect("…and Al-Kahf itself may take it", daytimeTurnFree({ ...turn, kind: "kahf", kahfPending: true }), true);
 expect("Al-Kahf after new recitations already went: not a second", daytimeTurnFree({ ...turn, kind: "kahf", kahfPending: true, sentOn: { ...none, followed: "2026-11-27" } }), false);
+expect("a streak to restore went today: the turn is spent", daytimeTurnFree({ ...turn, sentOn: { ...none, restore: "2026-11-27" } }), false);
+expect("a streak to restore goes before the week's summary", daytimeTurnFree({ ...turn, kind: "restore", weeklyPending: true }), true);
+expect("…but a Friday stays Al-Kahf's", daytimeTurnFree({ ...turn, kind: "restore", kahfPending: true }), false);
+const morning = { minutesNow: 9 * 60, today: "2027-03-10", restoreSentOn: null, offered: true };
+expect("restore: 9 AM", restoreDue(morning), true);
+expect("restore: not before", restoreDue({ ...morning, minutesNow: 9 * 60 - 1 }), false);
+expect("restore: not past noon", restoreDue({ ...morning, minutesNow: 12 * 60 }), false);
+expect("restore: once", restoreDue({ ...morning, restoreSentOn: "2027-03-10" }), false);
+expect("restore: nothing to restore", restoreDue({ ...morning, offered: false }), false);
+expect("restore: the words", restoreText(12, 10, false), { title: "Restore your 12-day streak", body: "Listen for 10 minutes today." });
+expect("restore: …partway", restoreText(12, 1, true), { title: "Restore your 12-day streak", body: "Listen for 1 more minute today." });
 expect("Sunday before 6 PM: held for the week", daytimeTurnFree({ ...turn, kind: "circles", weeklyPending: true }), false);
 expect("…and the week may take it", daytimeTurnFree({ ...turn, kind: "weekly", weeklyPending: true }), true);
 

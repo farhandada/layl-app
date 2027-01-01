@@ -18,6 +18,8 @@ import CircleNews from "@/components/circle-news";
 import ProfileNotice from "@/components/profile-notice";
 import { profileSharing } from "@/lib/friends";
 import { CIRCLE_NEWS_FOR } from "@/lib/circle-news";
+import RestoreNews from "@/components/restore-news";
+import { winBackFrom } from "@/lib/streak";
 import RequestNews, { AddedNews } from "@/components/request-news";
 import { addedNews } from "@/lib/link-requests";
 import { REQUEST_NEWS } from "@/lib/request-news";
@@ -95,6 +97,8 @@ export default async function HomePage({
     : await profileSharing(profile.accountId)
         .then((p) => p.owedNotice)
         .catch(() => false);
+  // The cloud became something you win back: said once to those who had it.
+  const hadClouds = !firstOpen && !!profile.createdAt && profile.createdAt.toISOString().slice(0, 10) < winBackFrom();
   const [firstOpenReciters, firstOpenCode] = firstOpen
     ? await Promise.all([getPopularReciters(12), currentInviteCode()])
     : [[], null];
@@ -196,6 +200,8 @@ export default async function HomePage({
       <div className="mb-7">
         <StreakCard
           initial={streak}
+          resume={continueListening[0] ?? null}
+          start={startTracks}
           play={<PlayPill resume={continueListening[0] ?? null} start={startTracks} />}
         >
           <HomePlay resume={continueListening[0] ?? null} start={startTracks} kahf={kahf} />
@@ -210,6 +216,7 @@ export default async function HomePage({
         {sent?.kind === "reciter" && <RequestNews reciter={sent.reciter} alsoSeen={sent.trackIds} />}
         {sent?.kind === "added" && <AddedNews tracks={sent.tracks} />}
         {profileNotice && !circleNews && !requestNews && !sent && <ProfileNotice />}
+        {hadClouds && !streak?.winBack && !profileNotice && !circleNews && !requestNews && !sent && <RestoreNews from={winBackFrom()} days={streak?.streakDays ?? null} />}
       </div>
 
       {isNew && popularTracks.length >= 2 && (

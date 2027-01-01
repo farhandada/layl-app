@@ -928,7 +928,8 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
 - **The streak is a moon, counted per sign-in, and the rules are one pure
   file.** `lib/streak.ts` decides: a day counts once its goal is met (5 min
   by default, 5/10/15/30 in Settings, stored on each day so raising it never
-  un-meets a past day), one missed day in any seven is a grace day, today is
+  un-meets a past day), a missed day can be won back the day after (Dec 31
+  2026; until then one in any seven was a grace day), today is
   never a miss, days end at midnight on the phone's clock. Words are *days*,
   never "nights" or "in a row" — the user listens at any hour. Every
   account's days are `ListenDay`, keyed by account (`lib/listen-days.ts`).
@@ -1096,6 +1097,47 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   z-[80] now**: at z-50 they were level with the full player, which is
   drawn later and covered them, so no toast raised with the player open
   had ever been seen. `pnpm test:phone breaks` walks all of this.
+- **A missed day is won back, never forgiven by itself** (Dec 31 2026). The
+  owner: "instead of having a cloud ... you can like regain that streak, and
+  you can do that once every single week ... 2 times the amount of listening
+  for that next day". Their answers, one card at a time: that next day only,
+  and it must be tapped, though listening from earlier that day counts;
+  double, the extra capped at 15 min (5 to 10, 10 to 20, 15 to 30, 30 to 45);
+  the missed day then counts (12, miss, today = 14); the goal alone starts a
+  new streak at 1; two misses in a row are gone; streaks of 3 or more; one a
+  Sunday to Saturday week, spent only by a win; full screen once, then the
+  card all day; friends see the old number until the day is over; clouds from
+  before stay. Filled in and told to them: a Saturday won on Sunday spends the
+  new week's, and forgiving by hand stays a cloud.
+  - **The picture is theirs.** Cracks were drawn twice and turned down ("i
+    dont like the crack"); the light flickering and going dark is their own
+    words, "signifying ur moon is starting over". Under two flashes a second.
+    "Your 12 days come back at 10" was drawn and removed ("they alr know
+    that"). Restore starts the recitation, and after Restore, X and Keep
+    listening alike the moon goes home into the card (they approved it).
+  - **A day won back is ringed**, on the calendar, Home's week and the streak
+    sheet: 2 of three drawn (an edge of light, a ring, two dots).
+  - **It is announced full screen, once** (`components/restore-news.tsx`). A
+    sheet saying "This replaces the cloud" came first; the owner had the line
+    out, then asked for "new feature" above it and "the whole screen with
+    animation". It shows the thing. A row of five days with a 2x and a ring
+    came first; the owner asked for flicker, then numbers: 15 falls to 0 as
+    the moon fails and comes back as 17, the word "double" turning green
+    (at the line's own size: larger and glowing it "looks weird").
+    Laid out as two groups ("the way everything is placed bothers me"): the
+    count and a larger moon over the water, every word with the button at the
+    foot, "Available once a week" (their words) under it.
+  - **The way out began again on every render.** Home draws many times a
+    second while something plays and each passed a new `onClose`; the exit's
+    effect listed it, so after Restore the scene never left. The goal's moment
+    hid this, its parent holding still. `useLeaving` keeps it in a ref
+    (`pnpm test:restore-phone`, "goes home").
+  - **Sizes**: "Restoring 12 days" was cut on a 393pt phone, so the card's
+    title is sized to its own box while a streak is being won back.
+  - **Notifications**: one at 9 AM, that day's one daytime turn, under the
+    streak reminder's own switch; Al-Kahf's goes first on a Friday, and the
+    evening reminder, reworded, covers that day. It costs a phone with only
+    the reminder on a second wake a day (`pnpm test:push-schedule`).
 - **The streak moment's moon goes home** (Dec 29 2026). "Keep listening" was
   a 220ms fade back to the screen underneath; the owner: "it doesnt flow cuz
   whne u press keep listening it auto goes back to the same screen before idk

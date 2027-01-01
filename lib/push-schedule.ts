@@ -20,7 +20,7 @@ import {
  *
  * Nothing about what is sent or when changes. A pass can find something due
  * for only two reasons: a moment on a phone's clock arrives (its reminder
- * time, Friday 1 PM, Sunday 6 PM, a daytime hour for new recitations), or
+ * time, 9 AM for a streak that can be restored, Friday 1 PM, Sunday 6 PM, a daytime hour for new recitations), or
  * something in the database changed (listening, a setting, a circle, a new
  * recitation). Everything in the second group arrives through this server
  * and wakes the database itself, and instrumentation.ts runs a pass behind
@@ -63,6 +63,8 @@ const phoneMoments =
   (sub: ScheduleSub): Moments =>
   (_dateKey, weekday) => {
     const out: number[] = [];
+    // "Restore your 12-day streak" goes with the reminder's switch.
+    if (sub.remindAt !== null) out.push(DAYTIME_FROM_MINUTES);
     if (sub.kahf && weekday === FRIDAY) out.push(KAHF_FROM_MINUTES);
     if (sub.weekly && weekday === SUNDAY) out.push(WEEKLY_FROM_MINUTES);
     if (sub.followed) {

@@ -68,6 +68,11 @@ const run = (last: string, n: number) => Array.from({ length: n }, (_, i) => met
   // Really ended a week ago: no reading revives it.
   check("ended long ago reads 0", friendStreak(run("2026-12-10", 6), GOAL, { zoneToday: null, circleDay: day }).streakDays === 0);
   check("best outlives the streak", friendStreak(run("2026-12-10", 6), GOAL, { zoneToday: null, circleDay: day }).bestDays === 6);
+  // Missed yesterday, still to be won back today: the old number, until the day is over.
+  const lost = run("2027-03-08", 12);
+  const on = (zoneToday: string) => friendStreak(lost, GOAL, { zoneToday, circleDay: zoneToday }).streakDays;
+  check("can be won back today: friends see the old number", on("2027-03-10") === 12, String(on("2027-03-10")));
+  check("…and 0 once that day is over", on("2027-03-11") === 0, String(on("2027-03-11")));
   check("nothing played", friendStreak([], GOAL, { zoneToday: null, circleDay: day }).streakDays === 0);
 }
 

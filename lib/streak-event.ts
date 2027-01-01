@@ -18,6 +18,8 @@ const EVENT = "recitations:streak-earned";
 export type StreakEarned = {
   /** Days in the streak, including the one just earned. */
   streakDays: number;
+  /** Yesterday was won back by this: the streak's own moment (components/streak-restore.tsx). */
+  wonBack?: boolean;
 };
 
 export function emitStreakEarned(detail: StreakEarned): void {

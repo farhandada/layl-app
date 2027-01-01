@@ -25,8 +25,11 @@ export async function POST(req: Request) {
   // Lowering the goal can meet today on the spot: the celebration plays now,
   // the way a play report that crosses the goal would have it.
   const streakEarned =
-    result.newlyMet && localDate
-      ? { streakDays: (await getStreak(accountId, localDate)).streakDays }
+    (result.newlyMet || result.won) && localDate
+      ? {
+          streakDays: (await getStreak(accountId, localDate)).streakDays,
+          ...(result.won ? { wonBack: true } : {}),
+        }
       : undefined;
   return NextResponse.json({
     ok: true,

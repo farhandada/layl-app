@@ -102,6 +102,19 @@ export function reminderText(streakDays: number, goalMinutes: number) {
 }
 
 /**
+ * The day after a miss, while the streak can still be won back (lib/streak.ts,
+ * WinBack): the morning one and that evening's reminder say the same thing.
+ * `toGo` is the minutes left of the double; `started` once some of it is in.
+ */
+export function restoreText(lostDays: number, toGo: number, started: boolean) {
+  const minutes = toGo === 1 ? "minute" : "minutes";
+  return {
+    title: `Restore your ${lostDays}-day streak`,
+    body: started ? `Listen for ${toGo} more ${minutes} today.` : `Listen for ${toGo} ${minutes} today.`,
+  };
+}
+
+/**
  * The kinds of notification, each its own switch (Settings → Notifications).
  * Every kind but the streak reminder is a plain switch; the reminder is its
  * time, null when off.
@@ -117,7 +130,25 @@ export type NotifyKind = (typeof NOTIFY_KINDS)[number];
  */
 export const DAYTIME_FROM_MINUTES = 9 * 60;
 export const DAYTIME_UNTIL_MINUTES = 22 * 60;
+/** The morning a lost streak can be restored: told by noon or left to the evening's reminder. */
+export const RESTORE_UNTIL_MINUTES = 12 * 60;
 const isDaytime = (m: number) => m >= DAYTIME_FROM_MINUTES && m < DAYTIME_UNTIL_MINUTES;
+
+/**
+ * "Restore your 12-day streak", the morning after a miss (the owner, Dec 31
+ * 2026). Once, and not to someone who has already tapped Restore. Goes with
+ * the streak reminder's own switch.
+ */
+export function restoreDue(opts: {
+  minutesNow: number;
+  today: string;
+  restoreSentOn: string | null;
+  /** Yesterday's streak can be won back, and Restore hasn't been tapped. */
+  offered: boolean;
+}): boolean {
+  if (!opts.offered || opts.restoreSentOn === opts.today) return false;
+  return opts.minutesNow >= DAYTIME_FROM_MINUTES && opts.minutesNow < RESTORE_UNTIL_MINUTES;
+}
 
 /**
  * How long the newest recitation must have been out before "new from"
@@ -271,6 +302,8 @@ export function kahfReminderText() {
   return { title: "Did you recite Al-Kahf yet?", body: "Listen with your favorite reciter." };
 }
 
+export type DaytimeKind = NotifyKind | "restore";
+
 /**
  * One notification in the daytime, whichever kind (the owner, Nov 27 2026:
  * "don't bombard them … maybe just once a day"). Al-Kahf, a circle's news, new
@@ -284,19 +317,23 @@ export function kahfReminderText() {
  * on a Friday for Al-Kahf until it has gone, been heard or sunset has
  * passed, on a Sunday for the weekly summary until it has gone — or new
  * recitations at 9:30 AM would take the turn Al-Kahf wants at 1 PM.
+ *
+ * "restore" (a lost streak, today only) takes the turn from every kind but
+ * Al-Kahf: on a Friday the day stays Al-Kahf's and the evening reminder says
+ * it instead. On a Sunday it goes before the week's summary.
  */
 export function daytimeTurnFree(opts: {
-  kind: NotifyKind;
+  kind: DaytimeKind;
   today: string;
   /** The date each daytime kind last went on. */
-  sentOn: Record<NotifyKind, string | null>;
+  sentOn: Partial<Record<DaytimeKind, string | null>>;
   /** Al-Kahf's switch is on, it is Friday before sunset, and it hasn't been heard or sent. */
   kahfPending: boolean;
   /** The weekly summary's switch is on, it is Sunday, and it hasn't gone. */
   weeklyPending: boolean;
 }): boolean {
-  if (NOTIFY_KINDS.some((k) => opts.sentOn[k] === opts.today)) return false;
+  if (Object.values(opts.sentOn).some((date) => date === opts.today)) return false;
   if (opts.kahfPending && opts.kind !== "kahf") return false;
-  if (opts.weeklyPending && opts.kind !== "weekly" && opts.kind !== "kahf") return false;
+  if (opts.weeklyPending && !["weekly", "kahf", "restore"].includes(opts.kind)) return false;
   return true;
 }

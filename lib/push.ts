@@ -6,13 +6,15 @@ import { clockIn, dateKeyIn } from "@/lib/time-zone";
 import { getStreak } from "@/lib/listen-days";
 import { getCirclesListened } from "@/lib/circles";
 import { circleToday } from "@/lib/circle-day";
-import { addDays, met } from "@/lib/streak";
+import { addDays, met, type WinBack } from "@/lib/streak";
 import { zoneAt } from "@/lib/day-zone";
 import { DAY_ZONE_SELECT, dayZoneOf } from "@/lib/day-zone-store";
 import type { ScheduleSub } from "@/lib/push-schedule";
 import {
   daytimeTurnFree,
-  type NotifyKind,
+  type DaytimeKind,
+  restoreDue,
+  restoreText,
   circleDue,
   circleText,
   followedDue,
@@ -153,10 +155,10 @@ export async function sendDueReminders(now = new Date()): Promise<number> {
     }
     // One kind failing (a bad row, a query) must not cost the others theirs.
     // The order is who takes the day's one turn when several are due at
-    // once: Al-Kahf, a circle pass, new recitations, the week.
-    for (const kind of [kahfPass, streakPass, circlesPass, followedPass, weeklyPass]) {
+    // once: Al-Kahf, a streak to restore, a circle pass, new recitations, the week.
+    for (const kind of [kahfPass, restorePass, streakPass, circlesPass, followedPass, weeklyPass]) {
       try {
-        if (await kind(sub, kind === streakPass ? homeAt : at, now, turn)) sent++;
+        if (await kind(sub, kind === streakPass ? homeAt : at, now, turn, homeAt.today)) sent++;
       } catch (err) {
         console.error(`push: ${kind.name} for ${sub.id} failed`, err);
         failed = true;
@@ -178,7 +180,7 @@ type At = { today: string; minutesNow: number; weekday: number };
  * the day is being held for Al-Kahf or the weekly summary.
  */
 type Turn = {
-  sentOn: Record<NotifyKind, string | null>;
+  sentOn: Record<DaytimeKind, string | null>;
   kahfPending: boolean;
   weeklyPending: boolean;
   /** Friday's sunset on the phone's clock; 0 on any other day. */
@@ -190,7 +192,7 @@ const SUNDAY = 0;
 
 async function turnFor(sub: Sub, { today, minutesNow, weekday }: At, now: Date): Promise<Turn> {
   const turn: Turn = {
-    sentOn: { kahf: sub.kahfSentOn, followed: sub.followedSentOn, circles: sub.circleSentOn, weekly: sub.weeklySentOn },
+    sentOn: { kahf: sub.kahfSentOn, followed: sub.followedSentOn, circles: sub.circleSentOn, weekly: sub.weeklySentOn, restore: sub.restoreSentOn },
     kahfPending: false,
     weeklyPending: sub.weekly && weekday === SUNDAY && sub.weeklySentOn !== today,
     sunset: 0,
@@ -206,7 +208,7 @@ async function turnFor(sub: Sub, { today, minutesNow, weekday }: At, now: Date):
   return turn;
 }
 
-const free = (kind: NotifyKind, today: string, turn: Turn) =>
+const free = (kind: DaytimeKind, today: string, turn: Turn) =>
   daytimeTurnFree({ kind, today, sentOn: turn.sentOn, kahfPending: turn.kahfPending, weeklyPending: turn.weeklyPending });
 
 async function kahfPass(sub: Sub, { today, minutesNow, weekday }: At, _now: Date, turn: Turn): Promise<boolean> {
@@ -221,17 +223,46 @@ async function kahfPass(sub: Sub, { today, minutesNow, weekday }: At, _now: Date
   return push(sub, { ...kahfReminderText(), url: "/surah/18", tag: "kahf" });
 }
 
+/**
+ * The morning after a miss that can be won back (lib/streak.ts, WinBack).
+ * When is the phone's morning; which day was missed is the streak's own
+ * (`home`). Most mornings nothing was, which one row answers.
+ */
+async function restorePass(sub: Sub, { today, minutesNow }: At, _now: Date, turn: Turn, home: string): Promise<boolean> {
+  const asks = { minutesNow, today, restoreSentOn: sub.restoreSentOn };
+  if (sub.remindAt === null || !restoreDue({ ...asks, offered: true }) || !free("restore", today, turn)) return false;
+  const date = addDays(home, -1);
+  const yesterday = await prisma.listenDay.findUnique({ where: { accountId_date: { accountId: sub.accountId, date } } });
+  if (met(yesterday ?? undefined) || yesterday?.forgiven) return false;
+
+  const { winBack, todaySeconds } = await getStreak(sub.accountId, home);
+  if (!winBack || !restoreDue({ ...asks, offered: !winBack.taken })) return false;
+  await prisma.pushSubscription.update({ where: { id: sub.id }, data: { restoreSentOn: today } });
+  turn.sentOn.restore = today;
+  return push(sub, { ...restoreWords(winBack, todaySeconds), url: "/#streak", tag: "streak" });
+}
+
+/** The minutes still to listen, counting what today already has. */
+function restoreWords(winBack: WinBack, todaySeconds: number) {
+  const toGo = Math.max(1, Math.ceil((winBack.targetSeconds - todaySeconds) / 60));
+  return restoreText(winBack.days, toGo, todaySeconds >= 60);
+}
+
 async function streakPass(sub: Sub, { today, minutesNow }: At): Promise<boolean> {
   if (sub.remindAt === null) return false;
   const remindAt = remindMinuteOn(sub.remindAt, sub.endpoint, today);
   if (sub.lastSentOn === today || minutesNow < remindAt) return false;
 
   const streak = await getStreak(sub.accountId, today);
-  const goalMet = streak.todaySeconds >= streak.goalSeconds;
+  const { winBack } = streak;
+  // Restoring: the goal alone isn't what today is for.
+  const goalMet = streak.todaySeconds >= (winBack?.taken ? winBack.targetSeconds : streak.goalSeconds);
   if (!reminderDue({ minutesNow, remindAt, today, lastSentOn: sub.lastSentOn, goalMet })) return false;
 
   await prisma.pushSubscription.update({ where: { id: sub.id }, data: { lastSentOn: today } });
-  const text = reminderText(streak.streakDays, Math.round(streak.goalSeconds / 60));
+  const text = winBack
+    ? restoreWords(winBack, streak.todaySeconds)
+    : reminderText(streak.streakDays, Math.round(streak.goalSeconds / 60));
   // Home with the streak's own scene over it (components/streak-waiting.tsx).
   return push(sub, { ...text, url: "/#streak", tag: "streak" }, reminderTtlSeconds(minutesNow));
 }

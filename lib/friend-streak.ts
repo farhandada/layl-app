@@ -25,10 +25,15 @@ export function friendStreak(
   goalSeconds: number,
   at: { zoneToday: string | null; circleDay: string },
 ): FriendStreak {
-  const read = (today: string): FriendStreak => ({
-    streakDays: computeStreak(days, today, goalSeconds).streakDays,
-    bestDays: streakRecord(days, today, goalSeconds).bestDays,
-  });
+  const read = (today: string): FriendStreak => {
+    const view = computeStreak(days, today, goalSeconds);
+    return {
+      // A streak that can still be won back today keeps its number for
+      // friends until the day is over (the owner, Dec 31 2026).
+      streakDays: Math.max(view.streakDays, view.winBack?.days ?? 0),
+      bestDays: streakRecord(days, today, goalSeconds).bestDays,
+    };
+  };
   if (at.zoneToday) return read(at.zoneToday);
   const ahead = addDays(at.circleDay, 1);
   const could = [addDays(at.circleDay, -1), at.circleDay];

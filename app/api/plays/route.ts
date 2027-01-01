@@ -111,7 +111,7 @@ export async function POST(req: Request) {
    * threshold. A read-then-compare would let both see the same before-value
    * and both celebrate.
    */
-  const bumpListenDay = async (): Promise<{ streakDays: number | null; todaySeconds: number } | null> => {
+  const bumpListenDay = async (): Promise<{ streakDays: number | null; won: boolean; todaySeconds: number } | null> => {
     // Older cached clients won't send this yet, and there's nothing to log
     // without a date to key it on.
     if (!localDate) return null;
@@ -122,7 +122,7 @@ export async function POST(req: Request) {
       ? Math.round(creditableSeconds(accountId, Math.min(elapsedSeconds, MAX_ELAPSED_SECONDS)))
       : 0;
 
-    const [{ crossed, secondsListened }] = await Promise.all([
+    const [{ crossed, won, secondsListened }] = await Promise.all([
       addListening(accountId, localDate, seconds, event === "start"),
       // Per-reciter breakdown — drives the reciter profile's monthly total
       // and Home's most-listened list, each the listener's own. Skipped when
@@ -142,11 +142,11 @@ export async function POST(req: Request) {
           })
         : null,
     ]);
-    if (!crossed) return { streakDays: null, todaySeconds: secondsListened };
+    if (!crossed) return { streakDays: null, won, todaySeconds: secondsListened };
 
     // Only walked on the one report per day that meets the goal, so the
     // full read this does costs nothing on the common path.
-    return { streakDays: (await getStreak(accountId, localDate)).streakDays, todaySeconds: secondsListened };
+    return { streakDays: (await getStreak(accountId, localDate)).streakDays, won, todaySeconds: secondsListened };
   };
 
   /**
@@ -164,7 +164,7 @@ export async function POST(req: Request) {
         ? { juz: { surah: track.surahNumber, last: SURAH_AYAH_COUNTS[track.surahNumber - 1], juz } }
         : {}),
       ...(day ? { todaySeconds: day.todaySeconds, date: localDate } : {}),
-      ...(day?.streakDays != null ? { streakEarned: { streakDays: day.streakDays } } : {}),
+      ...(day?.streakDays != null ? { streakEarned: { streakDays: day.streakDays, ...(day.won ? { wonBack: true } : {}) } } : {}),
     });
 
   // A clip in Discover's feed is listening, and counts toward the day's goal

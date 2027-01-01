@@ -141,7 +141,7 @@ function MonthCalendar({ months, joined }: { months: MonthDay[][]; joined: strin
   });
   // getDay() is Sunday 0, and the week here starts on Sunday.
   const lead = first.getDay();
-  const metCount = month.filter((d) => d.status === "met").length;
+  const metCount = month.filter((d) => d.status === "met" || d.status === "won").length;
   const joinedHere = joined !== null && joined.slice(0, 7) === month[0].date.slice(0, 7);
   return (
     <section className="mt-7" aria-label={`${name}: ${dayCount(metCount)}`}>
@@ -228,6 +228,8 @@ const JOINED_STYLE = "font-bold text-[#e8c26a] ring-[1.5px] ring-[#e8c26a] ring-
 
 const DAY_STYLE: Record<MonthDayStatus, string> = {
   met: "bg-accent/15 font-bold text-accent",
+  // Won back: a met day, ringed (the owner's pick 2 of three, Dec 31 2026).
+  won: "bg-accent/15 font-bold text-accent ring-[1.5px] ring-accent ring-inset",
   grace: "border-[1.5px] border-dashed border-accent/45 text-muted",
   missed: "text-muted",
   today: "text-text ring-[1.5px] ring-accent ring-inset",

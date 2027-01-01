@@ -18,7 +18,7 @@ function hist(pattern: string, goal = 300): Day[] {
 }
 const week = (days: Day[], goal = 300) =>
   computeStreak(days, TODAY, goal)
-    .week.map((d) => ({ met: "M", grace: "g", missed: ".", today: "t" })[d.status])
+    .week.map((d) => ({ met: "M", won: "W", grace: "g", missed: ".", today: "t" })[d.status])
     .join("");
 const streak = (days: Day[], goal = 300) => computeStreak(days, TODAY, goal).streakDays;
 
@@ -120,7 +120,7 @@ check("1,100 days: under 200 ms", Date.now() - t0 < 200 ? "ok" : `${Date.now() -
 const best = (days: Day[]) => streakRecord(days, TODAY, 300).bestDays;
 const month = (days: Day[]) =>
   streakRecord(days, TODAY, 300)
-    .month.map((d) => ({ met: "M", grace: "g", missed: ".", today: "t", future: "f", before: "b" })[d.status])
+    .month.map((d) => ({ met: "M", won: "W", grace: "g", missed: ".", today: "t", future: "f", before: "b" })[d.status])
     .join("");
 check("best: nothing ever", best([]), 0);
 check("best: a forgiven miss doesn't end the run", best(hist("M".repeat(13) + "." + "MMM")), 16);
@@ -143,7 +143,7 @@ for (const [label, pattern] of [
   const fromMonth = streakRecord(days, TODAY, 300)
     .month.filter((d) => d.date > addDays(TODAY, -7) && d.date <= TODAY)
     // Home draws a day before you started as an empty dot, as a miss.
-    .map((d) => ({ met: "M", grace: "g", missed: ".", today: "t", future: "f", before: "." })[d.status])
+    .map((d) => ({ met: "M", won: "W", grace: "g", missed: ".", today: "t", future: "f", before: "." })[d.status])
     .join("");
   check(`month agrees with Home's week: ${label}`, fromMonth, strip.slice(-fromMonth.length));
 }
@@ -192,7 +192,7 @@ check("month: starts on the 1st", streakRecord([], TODAY, 300).month[0].date, "2
       c === "." ? [] : [{ date: addDays(today, i - (n - 1)), secondsListened: c === "M" ? goal + 60 : 120, goalSeconds: goal }],
     );
     const w = sundayWeek(computeStreak(days, today, goal).week);
-    return w.map((d) => ({ met: "M", grace: "g", missed: ".", today: "t", future: "_" })[d.status]).join("") + " " + w.findIndex((d) => d.today);
+    return w.map((d) => ({ met: "M", won: "W", grace: "g", missed: ".", today: "t", future: "_" })[d.status]).join("") + " " + w.findIndex((d) => d.today);
   };
   // 2026-12-13 is a Sunday, 2026-12-19 a Saturday.
   check("sunday week: Sunday morning, a full week before", sw("MMMMMMs", "2026-12-13"), "t______ 0");
@@ -207,6 +207,57 @@ check("month: starts on the 1st", streakRecord([], TODAY, 300).month[0].date, "2
 }
 
 const t1 = Date.now();
+// Winning a streak back (the owner, Dec 31 2026). Misses from WIN_BACK_FROM on
+// are not clouded; the day after one, double the goal restores it.
+{
+  const T = "2027-03-10"; // a Wednesday
+  // M met, . missed, W won back, F by hand; the last is today: a number of minutes.
+  const at = (p: string, mins: number, extra: Partial<Day> = {}, today = T): Day[] => [
+    ...[...p].map((c, i) => ({
+      date: addDays(today, i - p.length),
+      secondsListened: c === "M" ? 300 : 0,
+      goalSeconds: 300,
+      ...(c === "W" ? { wonBack: true } : {}),
+      ...(c === "F" ? { forgiven: true } : {}),
+    })),
+    { date: today, secondsListened: mins * 60, goalSeconds: 300, ...extra },
+  ];
+  const view = (p: string, mins = 0, extra: Partial<Day> = {}, today = T) => computeStreak(at(p, mins, extra, today), today, 300);
+  const offer = (v: { winBack?: { days: number; targetSeconds: number; taken: boolean } }) =>
+    v.winBack ? `${v.winBack.days} ${v.winBack.targetSeconds / 60}${v.winBack.taken ? " taken" : ""}` : "none";
+  check("win back: a miss is no longer clouded", view("MMMMM.").streakDays, 0);
+  check("win back: …and is offered, at double", offer(view("MMMMM.")), "5 10");
+  check("win back: nothing missed, nothing offered", offer(view("MMMMMM")), "none");
+  check("win back: today alone unmet offers nothing", offer(view("MMMMMM", 2)), "none");
+  check("win back: two misses in a row are gone", offer(view("MMMMM..")), "none");
+  check("win back: two days is too short", offer(view("MM.")), "none");
+  check("win back: three is enough", offer(view("MMM.")), "3 10");
+  check("win back: tapped", offer(view("MMMMM.", 4, { restoring: true })), "5 10 taken");
+  check("win back: goal met, not double: a new streak of one", view("MMMMM.", 6, { restoring: true }).streakDays, 1);
+  check("win back: …and the offer still stands today", offer(view("MMMMM.", 6)), "5 10");
+  check("win back: won, the missed day and today both count", view("M".repeat(12) + "W", 10).streakDays, 14);
+  check("win back: won, nothing is left to offer", offer(view("MMMMMW", 10)), "none");
+  check("win back: the day is drawn won", view("MMMMMW", 10).week.map((d) => d.status).join(" "), "met met met met met won met");
+  check("win back: fourteen is a full moon", view("M".repeat(12) + "W", 10).moons.length, 1);
+  // Won on Monday the 8th (the miss was Sunday the 7th); Tuesday missed, today Wednesday.
+  check("win back: one a week", offer(view("MMMMWM.")), "none");
+  // Won on Saturday the 6th, last week's pass: Tuesday's miss is offered.
+  check("win back: last week's win doesn't spend this week's", offer(view("MMMWMMM.")), "7 10");
+  // A Saturday miss is won back on Sunday, out of the new week.
+  check("win back: a Saturday miss won on Sunday spends the new week", offer(view("MMMWM.", 0, {}, "2027-03-09")), "none");
+  check("win back: the day before forgiven by hand still stands", offer(view("MMMF.")), "3 10");
+  check("win back: a day forgiven by hand needs no winning", offer(view("MMMMF")), "none");
+  const target = (goal: number) => computeStreak(at("MMMM.", 0, { goalSeconds: goal * 60 }), T, goal * 60).winBack!.targetSeconds / 60;
+  check("win back: 5, 10, 15 and 30 ask for", [5, 10, 15, 30].map(target).join(" "), "10 20 30 45");
+  const rec = streakRecord(at("M".repeat(12) + "W", 10), T, 300);
+  check("win back: the best and the calendar agree", `${rec.bestDays} ${rec.month.filter((d) => d.status === "won").length}`, "14 1");
+  // The changeover: a miss the day before launch is clouded, launch day's is not.
+  check("win back: a miss before launch stays clouded", computeStreak(at("MMMM.", 0, {}, "2027-01-01"), "2027-01-01", 300).streakDays, 4);
+  check("win back: …and isn't offered", offer(view("MMMM.", 0, {}, "2027-01-01")), "none");
+  check("win back: launch day's miss is offered", `${view("MMMM.", 0, {}, "2027-01-02").streakDays} ${offer(view("MMMM.", 0, {}, "2027-01-02"))}`, "0 4 10");
+  check("win back: an old cloud holds on behind new days", computeStreak(at("MMMM.MMMM", 5, {}, "2027-01-05"), "2027-01-05", 300).streakDays, 9);
+}
+
 check("best: 1,100 days", streakRecord(hist("M".repeat(1100)), TODAY, 300).bestDays, 1100);
 check("record: 1,100 days under 200 ms", Date.now() - t1 < 200 ? "ok" : `${Date.now() - t1} ms`, "ok");
 

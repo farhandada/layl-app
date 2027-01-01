@@ -3884,7 +3884,7 @@ async function checkDayTap(browser: Browser) {
   try {
     const row = (n: number, secondsListened: number, playCount: number, goalSeconds: number | null) => ({ accountId: me.id, date: day(n), secondsListened, playCount, goalSeconds });
     await prisma.listenDay.createMany({
-      data: [row(6, 1500, 3, 600), row(5, 240, 1, 600), row(4, 1200, 0, null), row(2, 3900, 4, 600), row(1, 600, 2, 600), row(0, 150, 1, 600)],
+      data: [row(6, 1500, 3, 600), row(5, 240, 1, 600), row(4, 1200, 0, null), { ...row(3, 0, 0, 600), forgiven: true }, row(2, 3900, 4, 600), row(1, 600, 2, 600), row(0, 150, 1, 600)],
     });
     const heard = (n: number, reciterId: string, secondsListened: number) => ({ accountId: me.id, date: day(n), reciterId, secondsListened });
     await prisma.reciterListenDay.createMany({

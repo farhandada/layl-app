@@ -18,6 +18,7 @@ import {
   kahfReminderDue,
   RANDOM_REMIND_AT,
   reminderDue,
+  restoreDue,
   remindMinuteOn,
   weeklyDue,
 } from "../lib/push-rules";
@@ -56,14 +57,19 @@ for (const [k, remindAt] of REMIND.entries()) {
   subs.push({ ...away, endpoint: `https://push.example.test/moves-${k}`, day: chooseZone({ zone: "Asia/Karachi", city: null, next: null, nextAt: null }, "America/Chicago", null, new Date(Date.UTC(2026, 11, 2, 9))) });
 }
 
+// The streak's own two and nothing else: no hourly moment stands in for 9 AM's.
+for (const timeZone of ZONES) {
+  subs.push({ timeZone, endpoint: `https://push.example.test/plain-${timeZone}`, remindAt: 21 * 60, kahf: false, weekly: false, followed: false, disabled: false });
+}
+
 // When a recitation was published, for "new from": one at 03:10 UTC on the
 // first day (overnight for the Americas), one mid-afternoon in Chicago.
 const START = Date.UTC(2026, 10, 30, 0, 0); // Monday Nov 30
 const PUBLISHED = [START + (3 * 60 + 10) * 60_000, START + 2 * 86_400_000 + (20 * 60 + 41) * 60_000];
 const MINUTES = 8 * 24 * 60;
 
-type Kind = "streak" | "kahf" | "weekly" | "followed";
-const KINDS: Kind[] = ["streak", "kahf", "weekly", "followed"];
+type Kind = "streak" | "kahf" | "weekly" | "followed" | "restore";
+const KINDS: Kind[] = ["streak", "kahf", "weekly", "followed", "restore"];
 
 function dueAt(sub: ScheduleSub, kind: Kind, t: number): string | null {
   const now = new Date(t);
@@ -82,6 +88,8 @@ function dueAt(sub: ScheduleSub, kind: Kind, t: number): string | null {
         : null;
     case "weekly":
       return weeklyDue({ weekday: clock.weekday, minutesNow: m, today, weeklySentOn: null }) ? today : null;
+    case "restore":
+      return restoreDue({ minutesNow: m, today, restoreSentOn: null, offered: true }) ? today : null;
     case "followed": {
       const newest = PUBLISHED.filter((p) => p <= t).at(-1);
       if (newest === undefined) return null;
@@ -150,11 +158,12 @@ console.log(`  ${checked} sends compared over 8 days, ${subs.length} phones in $
 console.log(`  passes a day: old ${old.passes / 8}, new ${perDay.toFixed(1)} (all phones together, app idle)`);
 console.log(`  "new from" at most ${worstFollowed} min later than before; every other kind no later`);
 
-// One phone, reminder only: the realistic case wakes once a day.
+// One phone, reminder only: the realistic case wakes twice a day, at its
+// reminder and at 9 AM for a streak that can be restored.
 const one: ScheduleSub[] = [{ ...subs[2], kahf: false, weekly: false, followed: false }];
 let wakes = 0;
 for (let i = 1; i < 24 * 60; i++) if (momentBetween(one, new Date(START + (i - 1) * 60_000), new Date(START + i * 60_000))) wakes++;
-if (wakes !== 1) fail(`a phone with only a reminder woke the database ${wakes} times in a day, want 1`);
+if (wakes !== 2) fail(`a phone with only a reminder woke the database ${wakes} times in a day, want 2`);
 
 const disabled: ScheduleSub[] = [{ ...subs[2], disabled: true }];
 for (let i = 1; i < 24 * 60; i++) {

@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import StreakMoon, { litPath } from "@/components/streak-moon";
 import StreakWeek from "@/components/streak-week";
-import { MOON_AT, NIGHT_SKY, Sea, Stars } from "@/components/streak-celebration";
+import { MOON_AT, NIGHT_SKY, Sea, Stars } from "@/components/streak-scene";
 import { usePlayer } from "@/components/player-provider";
 import { moonDay, moonFraction, sundayWeek, type StreakView } from "@/lib/streak";
 
@@ -37,7 +37,16 @@ export const STREAK_HASH = "#streak";
 /** The moon's box, the celebration's (not a milestone's). */
 const SIZE = 172;
 
-export default function StreakWaiting({ view, play }: { view: StreakView | null; play: React.ReactNode }) {
+export default function StreakWaiting({
+  view,
+  play,
+  onRestore,
+}: {
+  view: StreakView | null;
+  play: React.ReactNode;
+  /** Yesterday's streak can still be won back: that is what the tap is about, not the goal. */
+  onRestore: () => void;
+}) {
   const [asked, setAsked] = useState(false);
   const { isPlaying } = usePlayer();
   // Read as the tap arrives, not as a dependency: Play starting sound under
@@ -61,8 +70,17 @@ export default function StreakWaiting({ view, play }: { view: StreakView | null;
     return () => window.removeEventListener("hashchange", check);
   }, []);
 
+  const restoring = asked && !!view?.winBack;
+  useEffect(() => {
+    if (!restoring) return;
+    queueMicrotask(() => {
+      setAsked(false);
+      onRestore();
+    });
+  }, [restoring, onRestore]);
+
   const met = view ? view.todaySeconds >= view.goalSeconds : false;
-  if (!asked || !view || met) return null;
+  if (!asked || !view || met || restoring) return null;
   return createPortal(
     <Waiting view={view} play={play} onClose={() => setAsked(false)} />,
     document.body,

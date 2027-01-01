@@ -434,6 +434,9 @@ model PushSubscription {
   circleSentOn String?
   circleAhead  Json?
   weeklySentOn String?
+  /// The phone's date "Restore your N-day streak" last went out on. Goes with
+  /// the streak reminder's switch (remindAt); there is none of its own.
+  restoreSentOn String?
   createdAt  DateTime @default(now())
 
   account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
@@ -487,6 +490,14 @@ model ListenDay {
   /// A missed day the owner forgave by hand (scripts/forgive-day.ts): drawn
   /// clouded like a grace day, and the week's own grace is still there.
   forgiven Boolean @default(false)
+
+  /// A missed day won back the day after by listening double the goal: it
+  /// counts as met from then on (lib/streak.ts, WinBack).
+  wonBack Boolean @default(false)
+
+  /// On the day after a miss: Restore was tapped, so reaching double today
+  /// wins yesterday back. Nothing once the day is over.
+  restoring Boolean @default(false)
 
   account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
 

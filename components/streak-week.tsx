@@ -11,14 +11,14 @@ type Day = Pick<WeekDay, "date" | "status"> & { today?: boolean };
  * the big moon beside it (a 3-day crescent next to three half moons).
  *
  * Walked back from the newest day: a met day is the streak's count on that
- * day, a grace day leaves the count as it was, anything else ends the run.
+ * day (one won back included), a grace day leaves the count as it was, anything else ends the run.
  */
 export function phasesFor(week: Day[], streakDays: number): (number | null)[] {
   const out: (number | null)[] = week.map(() => null);
   let count = streakDays;
   for (let i = week.length - 1; i >= 0; i--) {
     const s = week[i].status;
-    if (s === "met") {
+    if (s === "met" || s === "won") {
       out[i] = moonFraction(Math.max(1, count));
       count--;
     } else if (s === "grace" || s === "today" || s === "future") {
@@ -64,7 +64,13 @@ export default function StreakWeek({
           >
             <span className={`relative flex h-[30px] w-[30px] items-center justify-center ${isToday && popToday ? "streak-pop" : ""}`}>
               {phase !== null ? (
-                <StreakMoon fraction={phase} size={28} />
+                <>
+                  <StreakMoon fraction={phase} size={28} />
+                  {/* Won back: ringed, as on Home's card and the calendar. */}
+                  {d.status === "won" && (
+                    <span aria-hidden data-won="" className="absolute inset-0 rounded-full border-[1.5px] border-[#bfe9d6]" />
+                  )}
+                </>
               ) : d.status === "grace" ? (
                 <svg width="28" height="28" viewBox="0 0 100 100" aria-label="Grace day">
                   <circle cx="50" cy="50" r="38" fill="#1a2733" />

@@ -9,10 +9,12 @@
  * - A day counts once that day's goal is met (5 minutes by default, raised in
  *   Settings). The goal is stored on each day, so raising it never un-meets a
  *   day already kept.
- * - One missed day in any seven is forgiven — a "grace day", drawn clouded on
- *   Home. A second miss inside those seven ends the streak. The real history
- *   is why: 20 minutes one day and 3 the next ended a streak that was plainly
- *   still a habit.
+ * - A missed day ends the streak, and for the day after it can be won back:
+ *   tap Restore, then listen double the goal that day (the owner, Dec 31
+ *   2026; `WinBack` below). Won, the missed day counts as a day. Once a
+ *   Sunday-to-Saturday week, and only a win spends it.
+ * - Before that (`WIN_BACK_FROM`) one missed day in any seven was forgiven
+ *   by itself, a "grace day", drawn clouded. Those clouds stay.
  * - A missed day can also be forgiven by hand (`Day.forgiven`, the
  *   owner's ask, Dec 29 2026). It is drawn clouded like a grace day, adds
  *   nothing to the count, and doesn't use up the one in seven.
@@ -29,8 +31,32 @@ export const DEFAULT_GOAL_SECONDS = 5 * 60;
 /** The goals Settings offers, in minutes. */
 export const GOAL_MINUTES = [5, 10, 15, 30] as const;
 
-/** At most one forgiven miss within this many days. */
+/** At most one forgiven miss within this many days, for misses before WIN_BACK_FROM. */
 const GRACE_WINDOW_DAYS = 7;
+
+/**
+ * The first day a miss is no longer clouded by itself and has to be won
+ * back. The day this ships: a miss before it was forgiven under the rule
+ * people were living by, and stays forgiven. `WIN_BACK_FROM` in
+ * .env.development moves it on this Mac only.
+ */
+const WIN_BACK_FROM = "2027-01-01";
+
+export function winBackFrom(): string {
+  const dev = process.env.NODE_ENV !== "production" ? process.env.WIN_BACK_FROM : undefined;
+  return dev || WIN_BACK_FROM;
+}
+
+/** A streak shorter than this isn't worth a screen about losing it. */
+export const WIN_BACK_MIN_DAYS = 3;
+
+/** The most the doubled day asks for on top of the goal: 30 minutes becomes 45, not an hour. */
+const WIN_BACK_MAX_EXTRA_SECONDS = 15 * 60;
+
+/** What the day after a miss has to reach to win the streak back. */
+export function winBackTarget(goalSeconds: number): number {
+  return goalSeconds + Math.min(goalSeconds, WIN_BACK_MAX_EXTRA_SECONDS);
+}
 
 export type Day = {
   date: string; // YYYY-MM-DD, the phone's own date
@@ -38,6 +64,10 @@ export type Day = {
   goalSeconds: number | null;
   /** Missed, and forgiven by hand (scripts/forgive-day.ts). Nothing on a day that was met. */
   forgiven?: boolean;
+  /** Missed, and won back the day after: a day of the streak like any other. */
+  wonBack?: boolean;
+  /** On this day, Restore was tapped: reaching winBackTarget wins back the day before. */
+  restoring?: boolean;
   /** Recitations started that day; only the account calendar's day sheet reads it. */
   playCount?: number;
   /** How many reciters that day's listening was of, for the same sheet. */
@@ -47,12 +77,24 @@ export type Day = {
 export type DayStatus =
   /** The goal was met. */
   | "met"
+  /** Missed, and won back the day after by listening double. Counts as met. */
+  | "won"
   /** Missed, but forgiven: the streak carried on through it. */
   | "grace"
   /** Missed, and not part of the current streak. */
   | "missed"
   /** Today, goal not yet met. */
   | "today";
+
+/** A streak lost yesterday that can still be won back today. */
+export type WinBack = {
+  /** What the streak was when it was lost. */
+  days: number;
+  /** Seconds today has to reach; everything listened today counts. */
+  targetSeconds: number;
+  /** Restore has been tapped. */
+  taken: boolean;
+};
 
 export type StreakView = {
   /** Days met in the current streak. Graces don't add to it. */
@@ -73,10 +115,13 @@ export type StreakView = {
    * a streak, in this streak or one before it. Kept through a break.
    */
   moons: string[];
+  /** Only on the day after a miss that can be won back, until it is. */
+  winBack?: WinBack;
 };
 
 export function met(day: Day | undefined): boolean {
   if (!day) return false;
+  if (day.wonBack) return true;
   return day.secondsListened >= (day.goalSeconds ?? DEFAULT_GOAL_SECONDS);
 }
 
@@ -98,10 +143,18 @@ function forgivenDays(days: Day[]): (n: number) => boolean {
   return (n) => set.has(n);
 }
 
+/** Which days were won back, drawn with their own mark. */
+function wonDays(days: Day[]): Set<number> {
+  return new Set(days.filter((d) => d.wonBack).map((d) => dayNumber(d.date)));
+}
+
+/** The Sunday starting day `n`'s week. Day 0 was a Thursday. */
+const sundayOf = (n: number) => n - ((((n + 4) % 7) + 7) % 7);
+
 /**
  * The streak as it stood at the end of day `end`, walking back from it: met
- * days count, one miss in any seven is forgiven if the day before it was met,
- * and anything else ends it. `mark` is told what each day behind `end` was.
+ * days count, one miss in any seven before WIN_BACK_FROM is forgiven if the
+ * day before it was met, and anything else ends it. `mark` is told what each day behind `end` was.
  */
 function runEndingAt(
   isMet: (n: number) => boolean,
@@ -112,6 +165,7 @@ function runEndingAt(
 ): number {
   let streakDays = isMet(end) ? 1 : 0;
   const forgiven: number[] = [];
+  const noGraceFrom = dayNumber(winBackFrom());
   // Hard stop well past any plausible streak, so a corrupt row can't spin this.
   for (let cursor = end - 1; cursor >= oldest - 1; cursor--) {
     if (isMet(cursor)) {
@@ -124,6 +178,7 @@ function runEndingAt(
       mark?.(cursor, "grace");
       continue;
     }
+    if (cursor >= noGraceFrom) break;
     const tooClose = forgiven.some((f) => Math.abs(cursor - f) < GRACE_WINDOW_DAYS);
     if (tooClose) break;
     // A grace only bridges to something: the day before it must be met, or
@@ -156,6 +211,7 @@ export function computeStreak(days: Day[], today: string, goalToday: number): St
   if (todayMet) metDays.add(todayN);
   const isMet = (n: number) => metDays.has(n);
   const isForgiven = forgivenDays(days);
+  const won = wonDays(days);
 
   const status = new Map<number, DayStatus>();
   status.set(todayN, todayMet ? "met" : "today");
@@ -168,7 +224,7 @@ export function computeStreak(days: Day[], today: string, goalToday: number): St
     // behind it came out empty — two days of 15 minutes drawn as missed.
     return {
       date: addDays(today, i - 6),
-      status: status.get(n) ?? (isMet(n) ? "met" : "missed"),
+      status: won.has(n) ? "won" : (status.get(n) ?? (isMet(n) ? "met" : "missed")),
     };
   });
 
@@ -183,6 +239,21 @@ export function computeStreak(days: Day[], today: string, goalToday: number): St
   }
 
   const goalSeconds = todayRow?.goalSeconds ?? goalToday;
+
+  // Yesterday missed, and the day before it still standing (two misses in a
+  // row are gone), with this week's win unspent. A win is spent in the week
+  // it was made: the day after the day it won back.
+  let winBack: WinBack | undefined;
+  const missed = todayN - 1;
+  const standing = isMet(missed - 1) || isForgiven(missed - 1);
+  if (missed >= dayNumber(winBackFrom()) && !isMet(missed) && !isForgiven(missed) && standing) {
+    const spent = [...won].some((n) => sundayOf(n + 1) === sundayOf(todayN));
+    const lost = spent ? 0 : runEndingAt(isMet, isForgiven, missed - 1, oldest);
+    if (lost >= WIN_BACK_MIN_DAYS) {
+      winBack = { days: lost, targetSeconds: winBackTarget(goalSeconds), taken: todayRow?.restoring === true };
+    }
+  }
+
   return {
     streakDays,
     todaySeconds,
@@ -190,6 +261,7 @@ export function computeStreak(days: Day[], today: string, goalToday: number): St
     ...(goalToday !== goalSeconds ? { nextGoalSeconds: goalToday } : {}),
     week,
     moons,
+    ...(winBack ? { winBack } : {}),
   };
 }
 
@@ -322,6 +394,7 @@ export function streakRecord(days: Day[], today: string, goalToday: number, join
   if ((todayRow?.secondsListened ?? 0) >= (todayRow?.goalSeconds ?? goalToday)) metDays.add(todayN);
   const isMet = (n: number) => metDays.has(n);
   const isForgiven = forgivenDays(days);
+  const won = wonDays(days);
 
   let bestDays = 0;
   for (const n of metDays) {
@@ -361,7 +434,9 @@ export function streakRecord(days: Day[], today: string, goalToday: number, join
         n > todayN
           ? "future"
           : isMet(n)
-            ? "met"
+            ? won.has(n)
+              ? "won"
+              : "met"
             : n === todayN
               ? "today"
               : graces.has(n)
