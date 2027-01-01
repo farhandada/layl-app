@@ -3400,6 +3400,97 @@ async function checkGoalChange(browser: Browser) {
   await moveTo(before);
   check("goal: letting go where it was asks nothing", (await alert.count()) === 0, "");
 
+  // The moon is under the finger between stops, not waiting at one (the owner,
+  // Dec 31 2026: "not like smooth"), and no frame of it is a hop.
+  {
+    const b = (await slider.boundingBox())!;
+    const xOf = (stop: number) => b.x + 24 + ((b.width - 48) * stop) / 3;
+    const moonX = () => page.locator("[data-goal-moon]").evaluate((e) => { const r = e.getBoundingClientRect(); return r.x + r.width / 2; });
+    await page.evaluate(() => {
+      const w = window as unknown as { goalXs: number[] };
+      w.goalXs = [];
+      const moon = document.querySelector("[data-goal-moon]")!;
+      const read = () => { w.goalXs.push(moon.getBoundingClientRect().x); if (w.goalXs.length < 600) requestAnimationFrame(read); };
+      read();
+    });
+    const y = b.y + b.height / 2;
+    const to = before === 0 ? 1 : before - 1;
+    await page.mouse.move(xOf(before), y);
+    await page.mouse.down();
+    const offs: number[] = [];
+    for (let i = 1; i <= 24; i++) {
+      await page.mouse.move(xOf(before + ((to - before) * i) / 24), y);
+      await page.waitForTimeout(16);
+      if (i % 6 === 0 && i < 24) {
+        await page.waitForTimeout(150);
+        offs.push(Math.round(Math.abs((await moonX()) - xOf(before + ((to - before) * i) / 24))));
+      }
+    }
+    check("goal: the moon stays under the finger between stops", offs.every((o) => o <= 2), `px off at 1/4, 1/2, 3/4: ${offs.join(", ")}`);
+    await page.mouse.move(xOf(before + (to - before) * 0.3), y, { steps: 12 });
+    await page.mouse.up();
+    await page.waitForTimeout(700);
+    const hop = await page.evaluate(() => { const xs = (window as unknown as { goalXs: number[] }).goalXs; return Math.max(...xs.slice(1).map((v, i) => Math.abs(v - xs[i]))); });
+    const rest = Math.abs((await moonX()) - xOf(before));
+    check("goal: let go between stops, it settles on the nearest", rest <= 1 && (await alert.count()) === 0, `${rest.toFixed(1)}px off`);
+    check("goal: …and never hops", hop < (b.width - 48) / 6, `${hop.toFixed(1)}px the most in one frame, stops ${Math.round((b.width - 48) / 3)}px apart`);
+
+    // Every other way a finger goes: each ends with the moon on the stop the
+    // finger left it at, asking for exactly that one.
+    const ends = async (where: string, stop: number) => {
+      await page.waitForTimeout(700);
+      const off = Math.abs((await moonX()) - xOf(stop));
+      const said = ((await alert.textContent().catch(() => "")) ?? "").replace(/\s+/g, " ");
+      const right = stop === before ? (await alert.count()) === 0 : said.includes(`${minutes[stop]} min starting`);
+      check(`goal: ${where}`, off <= 1 && right && (await value()) === stop, `${off.toFixed(1)}px off, value ${await value()}, "${said}"`);
+      if (await alert.count()) await alert.getByRole("button", { name: "Cancel" }).click();
+      await page.waitForTimeout(700);
+      const back = Math.abs((await moonX()) - xOf(before));
+      if (back > 1) check(`goal: ${where}, then Cancel puts the moon back`, false, `${back.toFixed(1)}px off`);
+    };
+    const drag = async (path: number[], steps: number) => {
+      await page.mouse.move(xOf(path[0]), y);
+      await page.mouse.down();
+      for (const p of path.slice(1)) await page.mouse.move(xOf(p), y, { steps });
+      await page.mouse.up();
+    };
+    const far = before < 2 ? 3 : 0;
+    await drag([before, far], 2);
+    await ends("a fast flick to the far end", far);
+    await drag([before, 3, 0, 3, 0, far], 6);
+    await ends("end to end and back, over and over", far);
+    await drag([before, far, before], 10);
+    await ends("out and back asks nothing", before);
+    await drag([before, far === 3 ? 4 : -1], 10);
+    await ends("dragged off the end", far);
+    for (const stop of [0, 1, 2, 3]) {
+      await page.mouse.click(xOf(stop), y);
+      await ends(`a tap on ${minutes[stop]}`, stop);
+    }
+    // Taken 15px off its centre it stays put: it is held, not fetched.
+    const inward = before === 0 ? 1 : -1;
+    await page.mouse.move(xOf(before) + inward * 15, y);
+    await page.mouse.down();
+    await page.waitForTimeout(200);
+    const fetched = Math.abs((await moonX()) - xOf(before));
+    await page.mouse.up();
+    check("goal: taken off its centre, the moon doesn't jump", fetched <= 1, `${fetched.toFixed(1)}px`);
+    // A tap while the last question is still fading out is not lost.
+    await page.mouse.click(xOf(far), y);
+    await page.waitForTimeout(500);
+    await alert.getByRole("button", { name: "Cancel" }).click();
+    await page.mouse.click(xOf(to), y);
+    await ends("a tap right after Cancel", to);
+    // Caught again while it is still gliding back.
+    await drag([before, before + (to - before) * 0.45], 6);
+    await page.waitForTimeout(60);
+    await drag([before, to], 8);
+    await ends("caught mid-glide and dragged on", to);
+    await slider.focus();
+    await page.keyboard.press(to < before ? "ArrowLeft" : "ArrowRight");
+    await ends("an arrow key moves one stop", to);
+  }
+
   await moveTo(other);
   const asked = ((await alert.textContent().catch(() => "")) ?? "").replace(/\s+/g, " ");
   check("goal: another stop asks first", /Change daily goal\?/.test(asked) && asked.includes(`${minutes[other]} min starting ${met ? "tomorrow" : "today"}.`), asked);

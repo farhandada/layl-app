@@ -1151,6 +1151,13 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   `<input type="range">` lies unseen over the drawing, which is also what
   keeps the sheet's swipe-to-close off it. `pnpm test:phone goal` (fails on
   the pills); dragged in the Simulator on a met day.
+  **Under the finger, Dec 31 2026** (the owner: "it's not like smooth"): the
+  input's step of 1 meant the moon stood still and then hopped 102px. A
+  finer step followed the finger but 8 to 13px off it, as WebKit's own thumb
+  isn't the 48px asked for. So the component reads the finger itself, holds
+  the moon where it was grabbed and draws it with a spring (`useGlide`), at
+  most 1px off at rest and never more than about 11px in one frame; the
+  input is left to the keyboard and VoiceOver. Dragged, flicked and tapped in the Simulator.
 - **The daily reminder is web push, sent from inside the app server.**
   `lib/push.ts` sends; `lib/push-rules.ts` decides (`pnpm test:push`): from
   the phone's chosen time until midnight, once a day, never once the goal is
