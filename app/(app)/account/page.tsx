@@ -128,7 +128,7 @@ export default async function AccountPage() {
   );
 }
 
-/** "45 min", "5 h 26 min", "37 h" (lib/listen-time.ts). */
+/** "45 min", "5 h 26 min", "37 h 12 min" (lib/listen-time.ts). */
 function formatListened(seconds: number): string {
   return listenTime(Math.floor(seconds / 60));
 }

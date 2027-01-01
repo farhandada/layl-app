@@ -4107,12 +4107,106 @@ async function checkPictureTabs(browser: Browser) {
   await page.context().close();
 }
 
+/**
+ * Minutes past ten hours (the owner, Dec 31 2026), and every long time on one
+ * line: "479 h 20 min" broke in two on Profile at 375px and "23 h 58 min" in
+ * the day sheet at 320px. A throwaway account with long days, on both widths.
+ */
+async function checkLongTimes(browser: Browser) {
+  await import("dotenv/config");
+  const { newInviteCode } = await import("../lib/invite-code");
+  const { prisma } = await import("../lib/prisma");
+  const { createSessionToken, SESSION_COOKIE } = await import("../lib/auth");
+  const { circleToday } = await import("../lib/circle-day");
+  if (!/@(localhost|127\.0\.0\.1)/.test(process.env.DATABASE_URL ?? "")) throw new Error("longtimes writes rows: local database only");
+  const made: string[] = [];
+  try {
+    for (const name of ["Longtimes Me", "Longtimes Friend"]) {
+      const a = await prisma.account.create({
+        data: { name, role: "listener", inviteCode: newInviteCode(), avatar: "initial::green", profileNoticeAt: new Date(), createdAt: new Date(Date.now() - 40 * 864e5) },
+      });
+      made.push(a.id);
+    }
+    const [me] = made;
+    const today = circleToday();
+    const circle = await prisma.circle.create({
+      data: { name: "test-phone longtimes", code: newInviteCode(), createdById: me, members: { create: made.map((accountId) => ({ accountId })) } },
+    });
+    await prisma.circleListenDay.createMany({ data: made.map((accountId) => ({ accountId, date: today, secondsListened: 23 * 3600 + 58 * 60 })) });
+    const days = Array.from({ length: 20 }, (_, d) => new Date(Date.parse(today) - d * 864e5).toISOString().slice(0, 10));
+    await prisma.listenDay.createMany({ data: days.map((date) => ({ accountId: me, date, playCount: 5, secondsListened: 23 * 3600 + 58 * 60 })) });
+    const reciters = await prisma.reciter.findMany({ where: { tracks: { some: { publishedAt: { not: null } } } }, take: 8, select: { id: true } });
+    await prisma.reciterListenDay.createMany({
+      data: reciters.map((r, i) => ({ accountId: me, date: today, reciterId: r.id, secondsListened: (400 - i) * 3600 + 57 * 60 })),
+    });
+    const tracks = await prisma.track.findMany({ where: { publishedAt: { not: null } }, orderBy: { durationSeconds: "desc" }, take: 20, select: { id: true } });
+    await prisma.favorite.createMany({ data: tracks.map((t) => ({ accountId: me, trackId: t.id })) });
+    await prisma.trackState.createMany({ data: tracks.map((t) => ({ accountId: me, trackId: t.id, playCount: 5, lastPlayedAt: new Date() })) });
+    await prisma.trackListenMonth.createMany({ data: tracks.map((t) => ({ accountId: me, month: today.slice(0, 7), trackId: t.id, plays: 5 })) });
+    const token = await createSessionToken("listener", me);
+
+    await Promise.all(
+      [375, 320].map(async (width) => {
+        const context = await browser.newContext({ ...DEVICE, viewport: { width, height: 812 } });
+        await context.addInitScript({ content: "window.__name = (f) => f;" });
+        await context.addCookies([{ name: SESSION_COOKIE, value: token, url: BASE }]);
+        const page = await context.newPage();
+        page.setDefaultTimeout(15_000);
+        // Times as drawn: how many hold hours and minutes, and any broken or off the edge.
+        const look = async (where: string, within = "body") => {
+          const time = page.locator(within).getByText(/\d{2,} ?h \d+ ?m/).filter({ visible: true }).first();
+          const there = await time.waitFor().then(() => true, () => false);
+          await page.waitForTimeout(900);
+          const bad = await page.locator(within).evaluate((root) => {
+            const out: string[] = [];
+            for (const e of root.querySelectorAll<HTMLElement>("p, span, dd")) {
+              const t = (e.textContent ?? "").trim();
+              if (!/^\d{2,} ?h \d+ ?m(in)?$/.test(t) || !e.offsetWidth) continue;
+              const range = document.createRange();
+              range.selectNodeContents(e);
+              const r = range.getBoundingClientRect();
+              if (r.height > parseFloat(getComputedStyle(e).fontSize) * 2 || r.right > innerWidth || r.left < 0) out.push(`${t} ${Math.round(r.width)}x${Math.round(r.height)}`);
+            }
+            return out;
+          });
+          if (process.env.PHONE_SHOT) await page.screenshot({ path: `${process.env.PHONE_SHOT}-${where.replace(/\W+/g, "-")}-${width}.png` });
+          check(`longtimes: ${where} at ${width}px shows minutes on one line`, there && bad.length === 0, there ? bad.join(" | ") : "no hours and minutes on it");
+        };
+        await page.goto(`${BASE}/account`);
+        await look("profile", "main");
+        await page.locator("button", { hasText: new RegExp(`^${Number(today.slice(8))}$`) }).last().tap();
+        await look("day sheet", "[data-day-sheet]");
+        await page.goto(`${BASE}/reciter/${reciters[0].id}`);
+        await look("reciter", "main");
+        await page.goto(`${BASE}/library/favorites`);
+        await look("favorites", "main");
+        for (const [i, where] of ["on repeat sheet", "most listened sheet"].entries()) {
+          await page.goto(`${BASE}/`);
+          if (i === 0) await look("home", "main");
+          await page.getByRole("button", { name: "See all", exact: true }).nth(i).tap();
+          await look(where, '[role="dialog"]');
+        }
+        await page.goto(`${BASE}/circles/${circle.id}`);
+        await look("circle", "main");
+        await page.getByText("This week", { exact: true }).first().tap();
+        await page.getByRole("button", { name: "Past days", exact: true }).tap();
+        await look("past days", '[role="dialog"]');
+        await context.close();
+      }),
+    );
+  } finally {
+    await prisma.circle.deleteMany({ where: { name: "test-phone longtimes" } });
+    await prisma.account.deleteMany({ where: { id: { in: made } } });
+  }
+}
+
 async function main() {
   const browser = await launchWebKit({ headless: !headed });
   const want = (name: string) => only.length === 0 || only.includes(name);
   try {
     console.log(`WebKit ${browser.version()} as ${DEVICE.viewport.width}x${DEVICE.viewport.height}, ${BASE}, surah ${SURAH}\n`);
     if (want("ingate")) await checkInAppGate(browser);
+    if (want("longtimes")) await checkLongTimes(browser);
     if (want("circlejoin")) await checkCircleJoin(browser);
     if (want("friends")) await checkFriends(browser);
     if (want("feedback")) await checkFeedback(browser);

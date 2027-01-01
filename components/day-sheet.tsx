@@ -6,7 +6,7 @@ import BottomSheet from "@/components/bottom-sheet";
 import PrefetchLink from "@/components/prefetch-link";
 import ReciterAvatar from "@/components/reciter-avatar";
 import { useLiveToday } from "@/components/use-live-today";
-import { listenTime } from "@/lib/listen-time";
+import { bigTimeSize, listenTime } from "@/lib/listen-time";
 import { localDateKey } from "@/lib/local-date";
 import type { DayReciter } from "@/lib/listen-days";
 import type { MonthDay } from "@/lib/streak";
@@ -107,11 +107,16 @@ export default function DaySheet({ day, joined, onClose }: { day: MonthDay; join
         <div className="flex items-end justify-between gap-4">
           <div className="min-w-0">
             <p className="text-xs text-muted">Listened</p>
-            <p data-day-listened className="text-[44px] leading-[1.05] font-bold tracking-[-0.035em] tabular-nums">
+            {/* 140: the sheet's edges, the gap and "Goal · 15 min". */}
+            <p
+              data-day-listened
+              className="leading-[1.05] font-bold tracking-[-0.035em] whitespace-nowrap tabular-nums"
+              style={{ fontSize: bigTimeSize(dayTime(seconds), 140) }}
+            >
               {dayTime(seconds)}
             </p>
           </div>
-          <div className="text-right">
+          <div className="shrink-0 text-right whitespace-nowrap">
             <p className="text-xs text-muted">{goal ? `Goal · ${Math.round(goal / 60)} min` : "Goal"}</p>
             <p data-day-goal className="text-[17px] font-semibold">
               {met ? (

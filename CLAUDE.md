@@ -748,8 +748,9 @@ Each bullet: the rule, the file, the test. Detail in docs/decisions.md.
   list or a reciter's page holds more than 5 new (`lib/new-track.ts`,
   `pnpm test:new-track`).
   Anything in the bottom 32px of a full-screen view is under the stack fade.
-- Toasts are z-[80]. Listening time reads as hours past 60 min
-  (`lib/listen-time.ts`). Jumu'ah is maghrib to maghrib (`lib/sunset.ts`).
+- Toasts are z-[80]. Listening time reads as hours past 60 min, its minutes
+  always kept, a large one on one line (`lib/listen-time.ts`,
+  `pnpm test:phone longtimes`). Jumu'ah is maghrib to maghrib (`lib/sunset.ts`).
 - Avatars: the owner's six emblems, thirty letters, five colours; nothing kept
   until Save. Ask before adding an emblem.
 - Android is a tester's phone too (`lib/install-prompt.ts`).

@@ -2318,8 +2318,13 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
     stop at that one's end without loading the next (with the `ended`
     branch disabled, "the next one loaded"). Unconfirmed on a locked iPhone.
 - **Listening time reads as hours past sixty minutes** (`lib/listen-time.ts`:
-  "45 min", "5 h 26 min", "37 h" from ten hours; "5h 26m" on a circle's
-  sky). The owner, Nov 27 2026, on "326 min" for their top reciter. Use it
+  "45 min", "5 h 26 min", "37 h 12 min"; "5h 26m" on a circle's
+  sky). The owner, Nov 27 2026, on "326 min" for their top reciter. The
+  minutes were left off from ten hours until Dec 31 2026, when the owner
+  asked for them in all eleven places the rule is read. That broke the two
+  44px times onto a second line ("479 h 20 min" on Profile at 375px,
+  "23 h 58 min" in the day sheet at 320px): `bigTimeSize` shrinks them only
+  when they don't fit. `pnpm test:phone longtimes` holds all of it. Use it
   wherever listening is counted; goals stay in minutes.
 - **The Now Playing tile is held by whatever sounds** (`lib/now-playing.ts`,
   Nov 20 2026). The player owned the Media Session alone, so with a Discover

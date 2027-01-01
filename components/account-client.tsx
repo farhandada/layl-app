@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useSidewaysPager } from "@/components/use-sideways-pager";
+import { bigTimeSize } from "@/lib/listen-time";
 import { localDateKey } from "@/lib/local-date";
 import { useToast } from "@/components/toast-provider";
 import { type MonthDay, type MonthDayStatus, type ProfileStreak } from "@/lib/streak";
@@ -51,9 +52,16 @@ export function ListeningCard({
         <div className="flex items-end justify-between gap-4">
           <div className="min-w-0">
             <p className="text-xs text-muted">Listened</p>
-            <p className="text-[44px] leading-[1.05] font-bold tracking-[-0.035em] tabular-nums">{listened}</p>
+            {/* 168: the card's edges, the gap and a three-digit streak. */}
+            <p
+              data-listened
+              className="leading-[1.05] font-bold tracking-[-0.035em] whitespace-nowrap tabular-nums"
+              style={{ fontSize: bigTimeSize(listened, 168) }}
+            >
+              {listened}
+            </p>
           </div>
-          <div className={`text-right ${streak === null ? "invisible" : ""}`}>
+          <div className={`shrink-0 text-right whitespace-nowrap ${streak === null ? "invisible" : ""}`}>
             <p className="text-xs text-muted">Streak</p>
             {streak?.streakDays ? (
               <p className="text-[22px] font-bold text-accent">{dayCount(streak.streakDays)}</p>
