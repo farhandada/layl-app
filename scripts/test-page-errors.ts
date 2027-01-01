@@ -9,8 +9,8 @@
  *
  *   pnpm build && pnpm start -p 3100, then pnpm test:page-errors
  *
- * Each walk is its own phone, all at once, so it takes about as long as the
- * slowest one.
+ * Each walk is its own phone, five at a time: seventeen at once on a busy Mac
+ * all timed out on their first page (Dec 31 2026).
  */
 import "dotenv/config";
 import { devices, type Browser, type Page, type Route } from "playwright";
@@ -366,8 +366,10 @@ async function main() {
   console.log(`${heard === 2 ? "ok  " : "FAIL"}  a planted error is heard  (${heard} of 2)`);
   if (heard !== 2) failed++;
   await control.page.context().close();
-  await Promise.all(
-    Object.entries({ ...WALKS, ...UPDATES }).filter(([name]) => !only || name.includes(only)).map(async ([name, walk]) => {
+  const waiting = Object.entries({ ...WALKS, ...UPDATES }).filter(([name]) => !only || name.includes(only));
+  const walkOn = async () => {
+    for (let next = waiting.shift(); next; next = waiting.shift()) {
+      const [name, walk] = next;
       const { page, errors } = await phone(browser, token);
       let stopped = "";
       await walk(page).catch((err) => (stopped = String((err as Error).message).split("\n")[0]));
@@ -376,8 +378,9 @@ async function main() {
       console.log(`${ok ? "ok  " : "FAIL"}  ${name}${stopped ? `  (walk stopped: ${stopped})` : ""}`);
       for (const [line, n] of Map.groupBy(errors, (e) => e)) console.log(`        ${n.length}× ${line}`);
       await page.context().close();
-    }),
-  );
+    }
+  };
+  await Promise.all(Array.from({ length: 5 }, walkOn));
   await browser.close();
   console.log(failed ? `\n${failed} failed` : "\nall passed");
   process.exit(failed ? 1 : 0);
