@@ -44,8 +44,9 @@ export function listenTimeShort(minutes: number): string {
  * only as small as it needs. "479 h 20 min" broke in two on Profile at 375px,
  * and "23 h 58 min" in the day sheet at 320px, once minutes were kept past
  * ten hours (Dec 31 2026). `taken` is the width everything else on the line
- * uses, in px; 0.52em is a character of it, bold and tightened.
+ * uses, in px; 0.52em is a character of it, bold and tightened. `most` is the
+ * size it has when there is room: Profile's is 34 (the owner, Dec 31 2026).
  */
-export function bigTimeSize(text: string, taken: number): string {
-  return `min(44px, calc((100vw - ${taken}px) / ${(text.length * 0.52).toFixed(2)}))`;
+export function bigTimeSize(text: string, taken: number, most = 44): string {
+  return `min(${most}px, calc((100vw - ${taken}px) / ${(text.length * 0.52).toFixed(2)}))`;
 }

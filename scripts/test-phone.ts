@@ -4174,6 +4174,17 @@ async function checkLongTimes(browser: Browser) {
         };
         await page.goto(`${BASE}/account`);
         await look("profile", "main");
+        // Small h and min, and the two labels level (the owner's pick 2, Dec 31 2026).
+        const card = await page.locator("[data-listened]").evaluate((p) => {
+          const px = (e: Element) => parseFloat(getComputedStyle(e).fontSize);
+          const labels = [...p.closest("section")!.querySelectorAll("p")].filter((e) => /^(Listened|Streak)$/.test(e.textContent ?? ""));
+          return { number: px(p), unit: px(p.querySelector("span") ?? p), tops: labels.map((e) => Math.round(e.getBoundingClientRect().top)) };
+        });
+        check(
+          `longtimes: profile at ${width}px has small units, labels level`,
+          card.number <= 34 && card.unit < card.number * 0.6 && card.tops.length === 2 && card.tops[0] === card.tops[1],
+          JSON.stringify(card),
+        );
         await page.locator("button", { hasText: new RegExp(`^${Number(today.slice(8))}$`) }).last().tap();
         await look("day sheet", "[data-day-sheet]");
         await page.goto(`${BASE}/reciter/${reciters[0].id}`);

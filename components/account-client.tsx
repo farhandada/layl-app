@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useSidewaysPager } from "@/components/use-sideways-pager";
-import { bigTimeSize } from "@/lib/listen-time";
+import { bigTimeSize, listenParts, listenTime } from "@/lib/listen-time";
 import { localDateKey } from "@/lib/local-date";
 import { useToast } from "@/components/toast-provider";
 import { type MonthDay, type MonthDayStatus, type ProfileStreak } from "@/lib/streak";
@@ -14,9 +14,12 @@ import { formatBytes, removeAllDownloads } from "@/lib/downloads";
 /**
  * The account screen's numbers and this month's calendar (the owner's picks,
  * 2 and 2 of mockups/profile/board-stats.png and board-body.png, Dec 5 2026):
- * time listened large, the streak in green, then plays, days listened and the
- * best streak; under it the month, each day the goal was met lit and a
- * forgiven day ringed, the way Home's week strip draws a grace.
+ * time listened, its numbers large and its h and min small and grey (the
+ * owner's pick 2 of mockups/profile/board-listened-size.png, Dec 31 2026: all
+ * of it at 44px was too big once it held minutes), the streak in green, then
+ * plays, days listened and the best streak; under it the month, each day the
+ * goal was met lit and a forgiven day ringed, the way Home's week strip draws
+ * a grace.
  *
  * The streak and the calendar hang on the phone's own date, so they come
  * with the page when the time-zone cookie is set (getAccountStreak) and are
@@ -24,12 +27,12 @@ import { formatBytes, removeAllDownloads } from "@/lib/downloads";
  * cache corrects itself. Unknown is drawn blank, never as zero.
  */
 export function ListeningCard({
-  listened,
+  minutes,
   plays,
   daysListened,
   initial,
 }: {
-  listened: string;
+  minutes: number;
   plays: number;
   daysListened: number;
   initial: ProfileStreak | null;
@@ -49,19 +52,27 @@ export function ListeningCard({
   return (
     <>
       <section className="mt-6 rounded-[20px] bg-surface px-[18px] pt-[18px] pb-4">
-        <div className="flex items-end justify-between gap-4">
-          <div className="min-w-0">
+        {/* Two columns of label over figure, the labels on one line and the
+            figures on one baseline though their sizes differ. */}
+        <div className="grid grid-flow-col grid-cols-[1fr_auto] grid-rows-[auto_auto] items-baseline gap-x-4 gap-y-0.5">
+          <div className="contents">
             <p className="text-xs text-muted">Listened</p>
             {/* 168: the card's edges, the gap and a three-digit streak. */}
             <p
               data-listened
-              className="leading-[1.05] font-bold tracking-[-0.035em] whitespace-nowrap tabular-nums"
-              style={{ fontSize: bigTimeSize(listened, 168) }}
+              className="leading-[1.15] font-bold tracking-[-0.035em] whitespace-nowrap tabular-nums"
+              style={{ fontSize: bigTimeSize(listenTime(minutes), 168, 34) }}
             >
-              {listened}
+              {listenParts(minutes).map((p, i) => (
+                <Fragment key={p.unit}>
+                  {i > 0 && " "}
+                  {p.value}
+                  <span className="text-[0.53em] font-semibold tracking-[-0.01em] text-muted"> {p.unit}</span>
+                </Fragment>
+              ))}
             </p>
           </div>
-          <div className={`shrink-0 text-right whitespace-nowrap ${streak === null ? "invisible" : ""}`}>
+          <div className={`contents text-right whitespace-nowrap ${streak === null ? "invisible" : ""}`}>
             <p className="text-xs text-muted">Streak</p>
             {streak?.streakDays ? (
               <p className="text-[22px] font-bold text-accent">{dayCount(streak.streakDays)}</p>

@@ -2324,7 +2324,11 @@ lowest accepted 0.770 → 0.709 against a 0.6 bar, negatives unmoved. Re-run
   asked for them in all eleven places the rule is read. That broke the two
   44px times onto a second line ("479 h 20 min" on Profile at 375px,
   "23 h 58 min" in the day sheet at 320px): `bigTimeSize` shrinks them only
-  when they don't fit. `pnpm test:phone longtimes` holds all of it. Use it
+  when they don't fit. On Profile the whole time at 44px then read as too
+  big, so its numbers are 34px at most with a small grey h and min, and the
+  card's two labels share a line (the owner's pick 2 of
+  `mockups/profile/board-listened-size.png`, same day).
+  `pnpm test:phone longtimes` holds all of it. Use it
   wherever listening is counted; goals stay in minutes.
 - **The Now Playing tile is held by whatever sounds** (`lib/now-playing.ts`,
   Nov 20 2026). The player owned the Media Session alone, so with a Discover

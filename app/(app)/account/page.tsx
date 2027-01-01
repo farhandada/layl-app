@@ -1,5 +1,4 @@
 import { ChevronRight, Settings } from "lucide-react";
-import { listenTime } from "@/lib/listen-time";
 import BackButton from "@/components/back-button";
 import PrefetchLink from "@/components/prefetch-link";
 import AvatarPicker from "@/components/avatar-picker";
@@ -99,7 +98,7 @@ export default async function AccountPage() {
 
       <div className="profile-ease relative mt-14 [--profile-delay:160ms]">
         <ListeningCard
-          listened={formatListened(seconds)}
+          minutes={Math.floor(seconds / 60)}
           plays={plays}
           daysListened={daysListened}
           initial={streak}
@@ -126,9 +125,4 @@ export default async function AccountPage() {
       </div>
     </ProfileColour>
   );
-}
-
-/** "45 min", "5 h 26 min", "37 h 12 min" (lib/listen-time.ts). */
-function formatListened(seconds: number): string {
-  return listenTime(Math.floor(seconds / 60));
 }
